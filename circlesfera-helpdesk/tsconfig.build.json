@@ -8,7 +8,9 @@
     "node_modules",
     "dist",
     "**/*.spec.ts",
+    "**/*.db-test.ts",
     "src/testing",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.db.config.ts"
   ]
 }

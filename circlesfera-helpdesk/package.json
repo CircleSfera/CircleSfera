@@ -15,6 +15,7 @@
     "check:deps": "node ../scripts/check-module-boundaries.mjs",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:check-migrations": "../scripts/check-prisma-schema-migrations.sh circlesfera-helpdesk HELPDESK_DATABASE_URL",

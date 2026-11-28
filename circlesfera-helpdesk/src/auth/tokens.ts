@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 /** A random 32-byte token, as it travels: in a cookie, a body or a terminal. */
 export function newToken(): string {
@@ -26,4 +26,14 @@ export function newRecoveryCode(): string {
 /** A recovery code as it is compared: lower-case, letters and digits only. */
 export function normalizeRecoveryCode(code: string): string {
   return code.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * What is kept of a recovery code: its HMAC-SHA256 under a server key, so a
+ * copy of the table cannot be checked against all 2^50 codes offline.
+ */
+export function recoveryCodeHash(key: Buffer, code: string): string {
+  return createHmac('sha256', key)
+    .update(normalizeRecoveryCode(code))
+    .digest('hex');
 }

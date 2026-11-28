@@ -7,6 +7,7 @@ import {
   newRecoveryCode,
   newToken,
   normalizeRecoveryCode,
+  recoveryCodeHash,
   tokenHash,
 } from './tokens.js';
 
@@ -65,6 +66,18 @@ describe('tokens', () => {
     }
     expect(new Set(codes).size).toBe(200);
     expect(normalizeRecoveryCode(' ABCDE-fgh23 ')).toBe('abcdefgh23');
+  });
+
+  it('keep a recovery code as its HMAC under a server key, not a bare SHA-256', () => {
+    const key = randomBytes(32);
+    const code = 'abcde-fgh23';
+
+    const kept = recoveryCodeHash(key, code);
+
+    expect(kept).toMatch(/^[0-9a-f]{64}$/);
+    expect(recoveryCodeHash(key, ' ABCDEFGH23')).toBe(kept);
+    expect(kept).not.toBe(tokenHash('abcdefgh23'));
+    expect(recoveryCodeHash(randomBytes(32), code)).not.toBe(kept);
   });
 });
 

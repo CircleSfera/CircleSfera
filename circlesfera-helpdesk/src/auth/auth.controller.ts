@@ -8,6 +8,7 @@ import {
   Post,
   Res,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import type { CookieOptions, Response } from 'express';
@@ -19,6 +20,7 @@ import {
   type ChallengeStep,
   type SecondFactorInput,
 } from './auth.service.js';
+import { RefusalFloorInterceptor } from './refusal-floor.js';
 import { optionalStringField, stringField } from './request-body.js';
 import { SESSION_ABSOLUTE_MS, type SignedIn } from './sessions.service.js';
 
@@ -33,10 +35,12 @@ const CODE_MAX = 64;
 
 /**
  * The agents' sign-in. The routes before a session are throttled per
- * address; those of a signed-in agent are not.
+ * address; those of a signed-in agent are not. Every refusal a handler gives
+ * waits for the same floor (RefusalFloorInterceptor).
  */
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
+@UseInterceptors(RefusalFloorInterceptor)
 export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,

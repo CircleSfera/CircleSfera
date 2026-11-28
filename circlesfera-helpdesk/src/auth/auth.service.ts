@@ -7,7 +7,6 @@ import type {
   HelpdeskSignInChallenge,
   Prisma,
 } from '@prisma/client';
-import { generateSecret, generateURI, verifySync } from 'otplib';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { normalizeEmail } from './agent-email.js';
 import { AUTH_CONFIG, type AuthConfig } from './auth.config.js';
@@ -19,10 +18,11 @@ import { SessionsService, type SignedIn } from './sessions.service.js';
 import {
   newRecoveryCode,
   newToken,
-  normalizeRecoveryCode,
   RECOVERY_CODE_COUNT,
+  recoveryCodeHash,
   tokenHash,
 } from './tokens.js';
+import { totp } from './totp.js';
 
 const MINUTE_MS = 60 * 1000;
 /** Wrong passwords and codes in a row before an agent is locked. */
@@ -31,8 +31,6 @@ export const LOCK_MS = 15 * MINUTE_MS;
 /** How long the step between the password and the session lasts. */
 export const CHALLENGE_MS = 5 * MINUTE_MS;
 export const CHALLENGE_MAX_ATTEMPTS = 5;
-/** A code of the step before or after the current one is still right. */
-const TOTP_TOLERANCE_SECONDS = 30;
 
 export type ChallengeStep =
   | { step: 'second_factor'; challenge: string }
@@ -49,39 +47,59 @@ type LiveChallenge = {
   secret: string;
 };
 
+type Db = Prisma.TransactionClient;
+
 const invalidCredentials = () => authError(AuthErrorCode.INVALID_CREDENTIALS);
 const invalidChallenge = () => authError(AuthErrorCode.INVALID_CHALLENGE);
 const invalidCode = () => authError(AuthErrorCode.INVALID_CODE);
 const invalidInvitation = () => authError(AuthErrorCode.INVALID_INVITATION);
 
-function isLocked(agent: HelpdeskAgent, now = Date.now()): boolean {
+/** An agent that may try now: not disabled, and not locked. */
+function mayTry(now = new Date()) {
+  return {
+    disabledAt: null,
+    OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+  } satisfies Prisma.HelpdeskAgentWhereInput;
+}
+
+function isLocked(agent: HelpdeskAgent, now: number): boolean {
   return agent.lockedUntil !== null && agent.lockedUntil.getTime() > now;
 }
 
-/** The time step of a right code, or null. Six digits, nothing else. */
-function totpTimeStep(secret: string, code: string): number | null {
-  if (!/^\d{6}$/.test(code)) return null;
-  const result = verifySync({
-    token: code,
-    secret,
-    epochTolerance: TOTP_TOLERANCE_SECONDS,
-  });
-  // A right TOTP code names the time step it belongs to.
-  return result.valid ? (result as { timeStep: number }).timeStep : null;
-}
-
 /** Uses a challenge once; a second use, at the same time or later, fails. */
-async function takeChallenge(db: Prisma.TransactionClient, id: string) {
+async function takeChallenge(db: Db, id: string) {
   const taken = await db.helpdeskSignInChallenge.updateMany({
-    where: { id, usedAt: null, attempts: { lt: CHALLENGE_MAX_ATTEMPTS } },
+    where: { id, usedAt: null },
     data: { usedAt: new Date() },
   });
   if (taken.count !== 1) throw invalidChallenge();
 }
 
+/** Locks an agent that is not locked yet, and starts its count again. */
+async function lockAgent(db: Db, agent: HelpdeskAgent) {
+  const now = new Date();
+  const locked = await db.helpdeskAgent.updateMany({
+    where: {
+      id: agent.id,
+      OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }],
+    },
+    data: {
+      failedSignIns: 0,
+      lockedUntil: new Date(now.getTime() + LOCK_MS),
+    },
+  });
+  if (locked.count === 1) {
+    await recordAuthEvent(db, agent.organizationId, agent.id, 'LOCKED');
+  }
+}
+
 /**
  * The agents' own sign-in: a password, then a mandatory second factor
  * (TOTP, or one of ten recovery codes), then an opaque session.
+ *
+ * Every password or code is counted before it is checked, by one guarded
+ * write that refuses a locked or disabled agent: requests sent side by side
+ * cannot check more than five between them.
  */
 @Injectable()
 export class AuthService {
@@ -130,16 +148,21 @@ export class AuthService {
       }
       throw invalidCredentials();
     }
-    const matches = await passwords.matches(agent.passwordHash, input.password);
-    // Refused whatever the password, and not counted: a locked agent's lock
-    // is not made longer by more tries.
-    if (agent.disabledAt !== null || isLocked(agent)) {
+    const claimed = await this.claimAttempt(agent);
+    if (claimed === null) {
+      // Locked or disabled: refused whatever the password, and as slowly.
+      await passwords.matches(await passwords.dummyHash(), input.password);
       throw invalidCredentials();
     }
-    if (!matches) {
-      await this.countFailure(agent, 'SIGN_IN_FAILED');
+    if (!(await passwords.matches(agent.passwordHash, input.password))) {
+      await this.recordFailure(agent, 'SIGN_IN_FAILED', claimed);
       throw invalidCredentials();
     }
+    // A right password is not a failure: its count is given back.
+    await this.prisma.helpdeskAgent.updateMany({
+      where: { id: agent.id, failedSignIns: { gt: 0 } },
+      data: { failedSignIns: { decrement: 1 } },
+    });
     return this.openChallenge(agent, organization);
   }
 
@@ -200,9 +223,10 @@ export class AuthService {
       input.challenge,
       'ENROLL',
     );
-    const step = totpTimeStep(secret, input.code);
+    const claimed = await this.claimCodeAttempt(challenge, agent);
+    const step = totp.timeStep(secret, input.code);
     if (step === null) {
-      await this.countFailure(agent, 'SECOND_FACTOR_FAILED', challenge.id);
+      await this.recordFailure(agent, 'SECOND_FACTOR_FAILED', claimed);
       throw invalidCode();
     }
     const recoveryCodes = Array.from(
@@ -228,7 +252,7 @@ export class AuthService {
       await tx.helpdeskRecoveryCode.createMany({
         data: recoveryCodes.map((code) => ({
           agentId: agent.id,
-          codeHash: tokenHash(normalizeRecoveryCode(code)),
+          codeHash: recoveryCodeHash(this.config.recoveryCodeKey, code),
         })),
       });
       return this.finishSignIn(tx, agent, 'ENROLLED');
@@ -242,14 +266,20 @@ export class AuthService {
       input.challenge,
       'SECOND_FACTOR',
     );
+    const claimed = await this.claimCodeAttempt(challenge, agent);
     if ('recoveryCode' in input) {
-      return this.withRecoveryCode(challenge, agent, input.recoveryCode);
+      return this.withRecoveryCode(
+        challenge,
+        agent,
+        input.recoveryCode,
+        claimed,
+      );
     }
-    const step = totpTimeStep(secret, input.code);
+    const step = totp.timeStep(secret, input.code);
     const last = agent.totpLastTimeStep;
     // A code already taken, or an earlier one, is a wrong code.
     if (step === null || (last !== null && step <= last)) {
-      await this.countFailure(agent, 'SECOND_FACTOR_FAILED', challenge.id);
+      await this.recordFailure(agent, 'SECOND_FACTOR_FAILED', claimed);
       throw invalidCode();
     }
     return this.prisma.$transaction(async (tx) => {
@@ -298,17 +328,18 @@ export class AuthService {
     challenge: HelpdeskSignInChallenge,
     agent: HelpdeskAgent,
     recoveryCode: string,
+    claimed: number,
   ): Promise<string> {
     const stored = await this.prisma.helpdeskRecoveryCode.findUnique({
       where: {
         agentId_codeHash: {
           agentId: agent.id,
-          codeHash: tokenHash(normalizeRecoveryCode(recoveryCode)),
+          codeHash: recoveryCodeHash(this.config.recoveryCodeKey, recoveryCode),
         },
       },
     });
     if (stored === null || stored.usedAt !== null) {
-      await this.countFailure(agent, 'SECOND_FACTOR_FAILED', challenge.id);
+      await this.recordFailure(agent, 'SECOND_FACTOR_FAILED', claimed);
       throw invalidCode();
     }
     return this.prisma.$transaction(async (tx) => {
@@ -340,7 +371,7 @@ export class AuthService {
       return { step: 'second_factor', challenge };
     }
     // The secret is kept on the challenge until a code made with it is right.
-    const secret = generateSecret();
+    const secret = totp.newSecret();
     await this.prisma.helpdeskSignInChallenge.create({
       data: {
         ...data,
@@ -348,11 +379,11 @@ export class AuthService {
         totpSecret: sealSecret(this.config.totpKey, secret),
       },
     });
-    const otpauthUri = generateURI({
-      issuer: `${organization.name} Help Desk`,
-      label: agent.email,
+    const otpauthUri = totp.uri(
+      `${organization.name} Help Desk`,
+      agent.email,
       secret,
-    });
+    );
     return { step: 'enroll', challenge, otpauthUri };
   }
 
@@ -391,49 +422,75 @@ export class AuthService {
   }
 
   /**
-   * A wrong password or code: counted on the agent (and on the challenge),
-   * and the fifth in a row locks the agent for 15 minutes.
+   * Counts one password or code of an agent before it is checked, in one
+   * guarded UPDATE ... RETURNING: the new count, or null when the agent is
+   * locked or disabled. What was read before does not decide.
    */
-  private async countFailure(
+  private async claimAttempt(agent: HelpdeskAgent): Promise<number | null> {
+    const [claimed] = await this.prisma.helpdeskAgent.updateManyAndReturn({
+      where: { id: agent.id, ...mayTry() },
+      data: { failedSignIns: { increment: 1 } },
+      select: { failedSignIns: true },
+    });
+    if (claimed === undefined) return null;
+    if (claimed.failedSignIns > LOCK_AFTER_FAILURES) {
+      // More were sent at once than may be checked: this one is not.
+      await lockAgent(this.prisma, agent);
+      return null;
+    }
+    return claimed.failedSignIns;
+  }
+
+  /** The same for a code, counted on its challenge too. */
+  private async claimCodeAttempt(
+    challenge: HelpdeskSignInChallenge,
+    agent: HelpdeskAgent,
+  ): Promise<number> {
+    const [counted] =
+      await this.prisma.helpdeskSignInChallenge.updateManyAndReturn({
+        where: {
+          id: challenge.id,
+          usedAt: null,
+          attempts: { lt: CHALLENGE_MAX_ATTEMPTS },
+        },
+        data: { attempts: { increment: 1 } },
+        select: { id: true },
+      });
+    const claimed =
+      counted === undefined ? null : await this.claimAttempt(agent);
+    if (claimed === null) throw invalidChallenge();
+    return claimed;
+  }
+
+  /**
+   * A wrong password or code, already counted: recorded, and the fifth in a
+   * row locks the agent for 15 minutes.
+   */
+  private async recordFailure(
     agent: HelpdeskAgent,
     kind: HelpdeskAgentAuthEventKind,
-    challengeId?: string,
+    claimed: number,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      if (challengeId !== undefined) {
-        await tx.helpdeskSignInChallenge.update({
-          where: { id: challengeId },
-          data: { attempts: { increment: 1 } },
-        });
-      }
-      const counted = await tx.helpdeskAgent.update({
-        where: { id: agent.id },
-        data: { failedSignIns: { increment: 1 } },
-      });
       await recordAuthEvent(tx, agent.organizationId, agent.id, kind);
-      if (counted.failedSignIns >= LOCK_AFTER_FAILURES) {
-        await tx.helpdeskAgent.update({
-          where: { id: agent.id },
-          data: {
-            failedSignIns: 0,
-            lockedUntil: new Date(Date.now() + LOCK_MS),
-          },
-        });
-        await recordAuthEvent(tx, agent.organizationId, agent.id, 'LOCKED');
-      }
+      if (claimed >= LOCK_AFTER_FAILURES) await lockAgent(tx, agent);
     });
   }
 
-  /** A whole sign-in: the counter starts again and a session opens. */
+  /**
+   * A whole sign-in: the count starts again and a session opens, unless the
+   * agent was locked or disabled in the meantime.
+   */
   private async finishSignIn(
-    tx: Prisma.TransactionClient,
+    tx: Db,
     agent: HelpdeskAgent,
     event?: HelpdeskAgentAuthEventKind,
   ): Promise<string> {
-    await tx.helpdeskAgent.update({
-      where: { id: agent.id },
+    const finished = await tx.helpdeskAgent.updateMany({
+      where: { id: agent.id, ...mayTry() },
       data: { failedSignIns: 0 },
     });
+    if (finished.count !== 1) throw invalidChallenge();
     if (event !== undefined) {
       await recordAuthEvent(tx, agent.organizationId, agent.id, event);
     }

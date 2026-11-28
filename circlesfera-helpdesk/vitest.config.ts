@@ -25,6 +25,7 @@ export default defineConfig({
         'src/testing/**',
         '**/*.d.ts',
         '**/*.spec.ts',
+        '**/*.db-test.ts',
       ],
       // A ratchet, as in circlesfera-backend: set to the measured coverage
       // and only ever raised, never lowered.

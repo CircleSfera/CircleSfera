@@ -142,6 +142,7 @@ export async function runCli(
           `  ${invited.token}`,
           '',
           'It is accepted with POST /api/v1/auth/accept-invitation.',
+          'Hand it to the agent directly: never paste it into a chat, a ticket or an email.',
         ].join('\n'),
       );
       return 0;

@@ -14,14 +14,14 @@ import {
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../app.setup.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { newEncryptionKey } from '../testing/helpdesk-app.js';
+import { newAuthKey } from '../testing/helpdesk-app.js';
 
 describe('GET /api/v1/health', () => {
   let app: INestApplication;
   const prisma = { $queryRaw: vi.fn() };
 
   beforeAll(async () => {
-    vi.stubEnv('HELPDESK_TOTP_ENCRYPTION_KEY', newEncryptionKey());
+    vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
     // The whole app as it starts, with the database replaced.
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
@@ -99,7 +99,7 @@ describe('GET /api/v1/health with a database that drops packets', () => {
     if (address === null || typeof address === 'string') {
       throw new Error('the test server has no port');
     }
-    vi.stubEnv('HELPDESK_TOTP_ENCRYPTION_KEY', newEncryptionKey());
+    vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
     // The real client, with a connection timeout short enough for a test.
     prisma = new PrismaService(
       `postgresql://nobody@127.0.0.1:${address.port}/none`,

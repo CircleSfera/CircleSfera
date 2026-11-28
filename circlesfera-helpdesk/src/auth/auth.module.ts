@@ -5,6 +5,7 @@ import { AUTH_CONFIG, loadAuthConfig } from './auth.config.js';
 import { AuthController } from './auth.controller.js';
 import { CsrfGuard, SessionGuard } from './auth.guards.js';
 import { AuthService } from './auth.service.js';
+import { PACER, RefusalFloorInterceptor, realPacer } from './refusal-floor.js';
 import { SessionsService } from './sessions.service.js';
 
 /** Requests to the routes before a session, per address and minute. */
@@ -19,6 +20,8 @@ export const AUTH_THROTTLE_LIMIT = 20;
   providers: [
     // Read when the app starts: a missing or malformed setting stops it.
     { provide: AUTH_CONFIG, useFactory: () => loadAuthConfig() },
+    { provide: PACER, useValue: realPacer },
+    RefusalFloorInterceptor,
     SessionsService,
     AuthService,
     // In this order: a forged request is refused before anything is looked

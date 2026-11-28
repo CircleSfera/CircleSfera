@@ -6,12 +6,13 @@ import request from 'supertest';
 import { vi } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../app.setup.js';
+import { PACER, type Pacer } from '../auth/refusal-floor.js';
 import { createOrganization, inviteAgent } from '../cli/commands.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FakePrisma } from './fake-prisma.js';
 
 /** A fresh key, as an operator would make one: 32 random bytes in base64. */
-export function newEncryptionKey(): string {
+export function newAuthKey(): string {
   return randomBytes(32).toString('base64');
 }
 
@@ -19,21 +20,42 @@ export const WEB_ORIGIN = 'https://helpdesk.example.test';
 export const PASSWORD = 'correct horse battery';
 
 /**
+ * The refusal floor's clock, for tests: time moves only when the floor
+ * waits, and every wait is kept. No test sleeps for real.
+ */
+export class FakePacer implements Pacer {
+  time = 0;
+  readonly waits: number[] = [];
+
+  now(): number {
+    return this.time;
+  }
+
+  async sleep(ms: number): Promise<void> {
+    this.waits.push(ms);
+    this.time += ms;
+  }
+}
+
+/**
  * The whole app as it starts, with the database in memory and a key of its
  * own. Each call is a fresh app: its own data and its own throttle counts.
  */
 export async function startHelpdesk(env: Record<string, string> = {}) {
-  vi.stubEnv('HELPDESK_TOTP_ENCRYPTION_KEY', newEncryptionKey());
+  vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
   vi.stubEnv('HELPDESK_WEB_ORIGIN', WEB_ORIGIN);
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const prisma = new FakePrisma();
+  const pacer = new FakePacer();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
     .useValue(prisma)
+    .overrideProvider(PACER)
+    .useValue(pacer)
     .compile();
   const app = configureApp(moduleRef.createNestApplication({ logger: false }));
   await app.init();
-  return new Helpdesk(app, prisma);
+  return new Helpdesk(app, prisma, pacer);
 }
 
 export interface EnrolledAgent {
@@ -61,6 +83,7 @@ export class Helpdesk {
   constructor(
     readonly app: INestApplication,
     readonly prisma: FakePrisma,
+    readonly pacer: FakePacer,
   ) {}
 
   close(): Promise<void> {

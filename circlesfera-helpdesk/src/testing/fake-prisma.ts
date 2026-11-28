@@ -147,6 +147,8 @@ function applyData(row: Row, data: Row): void {
     if (value === undefined) continue;
     if (isPlainObject(value) && 'increment' in value) {
       row[key] = (row[key] as number) + (value.increment as number);
+    } else if (isPlainObject(value) && 'decrement' in value) {
+      row[key] = (row[key] as number) - (value.decrement as number);
     } else {
       row[key] = value;
     }
@@ -288,6 +290,13 @@ export class FakePrisma {
         const rows = table().filter((row) => matches(row, args.where));
         for (const row of rows) applyData(row, args.data);
         return { count: rows.length };
+      },
+      // One statement, as UPDATE ... RETURNING: nothing runs between the
+      // check of the where and the write.
+      updateManyAndReturn: async (args: { where?: Where; data: Row }) => {
+        const rows = table().filter((row) => matches(row, args.where));
+        for (const row of rows) applyData(row, args.data);
+        return rows.map((row) => structuredClone(row));
       },
       deleteMany: async (args: { where?: Where } = {}) => {
         const keep = table().filter((row) => !matches(row, args.where));

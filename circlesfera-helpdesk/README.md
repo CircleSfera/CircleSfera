@@ -42,15 +42,22 @@ switch and contract, one change per step:
 npm ci                     # also generates the Prisma client
 npm run build && npm run typecheck && npm run lint && npm run check:deps
 npm run test:cov           # coverage floors in vitest.config.ts
+npm run test:db            # needs HELPDESK_DATABASE_URL to a migrated test database
 ```
+
+`test:cov` needs no database (an in-memory stand-in). `test:db` runs the
+tests that need a real PostgreSQL, such as the lockout under requests sent
+side by side; CI runs it after the drift check, on the `helpdesk` schema of
+its Postgres. It writes rows: point it at a database for tests only.
 
 The server reads (names only; the values are set where it runs):
 
 | Variable | Required | What it is |
 | --- | --- | --- |
 | `HELPDESK_DATABASE_URL` | always | The Help Desk database, never CircleSfera's `DATABASE_URL` |
-| `HELPDESK_TOTP_ENCRYPTION_KEY` | always | 32 random bytes in base64 (`openssl rand -base64 32`): the AES-256-GCM key the agents' TOTP secrets are kept with. Changing it makes every enrolled second factor unreadable |
+| `HELPDESK_AUTH_KEY` | always | Secret. 32 random bytes in base64 (`openssl rand -base64 32`). Two keys are derived from it with HKDF-SHA256: the AES-256-GCM key of the agents' TOTP secrets and the HMAC-SHA256 key of their recovery codes. Changing it makes every enrolled second factor and every recovery code unusable |
 | `HELPDESK_WEB_ORIGIN` | outside development and test | The agent web app's origin, such as `https://helpdesk.example.com`; a state-changing request from any other origin is refused |
+| `HELPDESK_TRUST_PROXY` | no | Not a secret. How many proxies in front of the server to trust, a whole number, default 0. With 0 the address of a request is the socket's and `X-Forwarded-For` is ignored; behind proxies, set it to their number so the per-address throttle sees each client, not the proxy |
 | `HELPDESK_PORT` | no | Default 3010 |
 | `NODE_ENV` | no | `development` or `test` allow plain-HTTP cookies and no web origin; anything else, unset included, is production |
 
@@ -64,9 +71,8 @@ HELPDESK_DATABASE_URL=postgresql://user:pass@localhost:5432/empty \
   ../scripts/check-prisma-schema-migrations.sh circlesfera-helpdesk HELPDESK_DATABASE_URL
 ```
 
-The server itself reads the address with `pg` and ignores a `?schema=`
-parameter: it uses the database's `public` schema. Give it a database of its
-own, as production has.
+The server uses the schema the address names with `?schema=` (else
+`public`), as the Prisma CLI and the migrations do.
 
 ## Agents' sign-in
 
@@ -77,18 +83,26 @@ CircleSfera staff is the optional `hostRef`, a reference the CircleSfera
 organization keeps.
 
 - **Password**: argon2id, 12 to 128 characters.
-- **Second factor, mandatory**: TOTP. The secret is encrypted at rest with
-  `HELPDESK_TOTP_ENCRYPTION_KEY` (AES-256-GCM); a code is taken once (its time
-  step is kept). Ten single-use recovery codes, shown once at enrolment.
+- **Second factor, mandatory**: TOTP. The secret is encrypted at rest
+  (AES-256-GCM, a key derived from `HELPDESK_AUTH_KEY`); a code is taken once
+  (its time step is kept). Ten single-use recovery codes, shown once at
+  enrolment and kept as their HMAC-SHA256 under another derived key.
 - **Sessions**: opaque. A random 32-byte token in the `helpdesk_session`
   cookie (httpOnly, SameSite=Strict, Secure outside development and test);
   only its SHA-256 is stored. A session ends after 12 hours without use, 7
   days after it began, at sign-out, or when its agent is disabled.
 - **Refusals**: an unknown organization, an unknown email, a wrong password and
-  a disabled or locked agent get the same answer, and take as long (a dummy
-  hash is compared). Five wrong passwords or codes in a row lock the agent for
-  15 minutes. The routes before a session are throttled per address (20 a
-  minute, in memory: one instance).
+  a disabled or locked agent get the same answer (a dummy hash is compared
+  when there is no agent to compare against), and every refused sign-in,
+  enrolment, second factor or invitation answers after the same floor of
+  500 ms from the start of its handler.
+- **Lockout**: five wrong passwords or codes in a row lock the agent for 15
+  minutes. Each password or code is counted before it is checked, by one
+  guarded `UPDATE ... RETURNING` that refuses a locked or disabled agent, so
+  requests sent side by side check five at most between them; a right
+  password gives its count back, and a whole sign-in starts it again. The
+  routes before a session are also throttled per address (20 a minute, in
+  memory: one instance; see `HELPDESK_TRUST_PROXY`).
 - **Forged requests**: every POST carries `X-Helpdesk-Request: 1`, and an
   `Origin`, when sent, must be `HELPDESK_WEB_ORIGIN`. Every route needs a
   session except health and the routes before one.
@@ -112,10 +126,13 @@ hours. Both are used once.
 
 ### Creating organizations and agents
 
-The operator runs these against the Help Desk database (after `npm run
-build`, with `HELPDESK_DATABASE_URL` set). No email is sent: the invitation
-token is printed once, to the terminal, and only its hash is kept; hand it to
-the agent, who accepts it with `POST /api/v1/auth/accept-invitation`.
+The owner runs these on the server, against the Help Desk database (after
+`npm run build`, with `HELPDESK_DATABASE_URL` set). No email is sent: the
+invitation token is printed once, to the terminal, and only its hash is kept.
+The owner hands it to the agent in person or over a channel meant for
+secrets; it is never pasted into a chat, a ticket, an email thread or a log.
+The agent accepts it with `POST /api/v1/auth/accept-invitation` within 24
+hours; until then whoever holds it can set the agent's password.
 
 ```bash
 npm run organization:create -- --slug circlesfera --name CircleSfera
