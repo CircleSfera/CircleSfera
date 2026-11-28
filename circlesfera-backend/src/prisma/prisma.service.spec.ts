@@ -32,12 +32,26 @@ vi.mock('pg', () => {
 });
 
 import {
+  DATABASE_CONNECT_TIMEOUT_MS,
   POST_INTERNAL_OMIT,
   PrismaService,
   USER_SECRET_OMIT,
 } from './prisma.service.js';
 
 describe('PrismaService', () => {
+  it('builds its pool with a bounded wait for a connection', () => {
+    const service = new PrismaService(
+      'postgresql://test:test@localhost:5432/test',
+    ) as unknown as {
+      options: { adapter: { pool: { opts: Record<string, unknown> } } };
+    };
+
+    expect(service.options.adapter.pool.opts).toEqual({
+      connectionString: 'postgresql://test:test@localhost:5432/test',
+      connectionTimeoutMillis: DATABASE_CONNECT_TIMEOUT_MS,
+    });
+  });
+
   it('instantiates adapter and manages connect/disconnect lifecycle', async () => {
     const service = new PrismaService(
       'postgresql://test:test@localhost:5432/test',
