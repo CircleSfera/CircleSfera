@@ -4,5 +4,11 @@
     "rootDir": "./src",
     "types": ["node"]
   },
-  "exclude": ["node_modules", "dist", "**/*.spec.ts", "vitest.config.ts"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.spec.ts",
+    "src/testing",
+    "vitest.config.ts"
+  ]
 }
