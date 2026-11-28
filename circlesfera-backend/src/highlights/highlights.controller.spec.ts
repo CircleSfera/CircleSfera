@@ -10,7 +10,6 @@ import {
   vi,
 } from 'vitest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import {
   BEARER,
   createControllerApp,
@@ -34,10 +33,7 @@ describe('HighlightsController', () => {
     app = await createControllerApp({
       controllers: [HighlightsController],
       providers: [{ provide: HighlightsService, useValue: mockService }],
-      guards: [
-        { guard: JwtAuthGuard, mode: 'session' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
-      ],
+      guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
 
@@ -115,15 +111,14 @@ describe('HighlightsController', () => {
     );
   });
 
-  it('lists highlights for a public profile id', async () => {
-    mockService.findAll.mockResolvedValue([]);
-
-    await request(app.getHttpServer())
-      .get('/api/v1/highlights/profile/profile-9')
-      .expect(200);
-
-    // Anonymous viewers are forwarded as undefined.
-    expect(mockService.findAll).toHaveBeenCalledWith('profile-9', undefined);
+  // PD-095: highlights are read with a session only.
+  it.each([
+    ['/api/v1/highlights/profile/profile-9', mockService.findAll],
+    ['/api/v1/highlights/user/profile-9', mockService.findAll],
+    ['/api/v1/highlights/hl-1', mockService.findOne],
+  ])('refuses %s without a session', async (path, handler) => {
+    await request(app.getHttpServer()).get(path).expect(401);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('forwards the session profile as viewer when signed in', async () => {
@@ -145,19 +140,27 @@ describe('HighlightsController', () => {
 
     await request(app.getHttpServer())
       .get('/api/v1/highlights/user/profile-9')
+      .set(BEARER)
       .expect(200);
 
-    expect(mockService.findAll).toHaveBeenCalledWith('profile-9', undefined);
+    expect(mockService.findAll).toHaveBeenCalledWith(
+      'profile-9',
+      TEST_USER.profileId,
+    );
   });
 
-  it('loads a highlight by id without requiring a session', async () => {
+  it('loads a highlight by id for the session profile', async () => {
     mockService.findOne.mockResolvedValue({ id: 'hl-1' });
 
     await request(app.getHttpServer())
       .get('/api/v1/highlights/hl-1')
+      .set(BEARER)
       .expect(200);
 
-    expect(mockService.findOne).toHaveBeenCalledWith('hl-1', undefined);
+    expect(mockService.findOne).toHaveBeenCalledWith(
+      'hl-1',
+      TEST_USER.profileId,
+    );
   });
 
   it('deletes a highlight owned by the session profile', async () => {

@@ -162,7 +162,39 @@ describe('Login Page Integration', () => {
 
     await waitFor(() => {
       expect(profileApi.getMyProfile).toHaveBeenCalled();
-      expect(mockNavigate).toHaveBeenCalledWith('/');
+      expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true });
+    });
+  });
+
+  // PD-095: a visitor sent to sign in from a post or a Profile goes back
+  // there; an address of another site is never followed.
+  describe('back to what the visitor opened', () => {
+    it.each([
+      ['/accounts/login?next=%2Fp%2Fpost-1', '/p/post-1'],
+      ['/accounts/login?next=%2Fana%3Ftab%3Dtagged', '/ana?tab=tagged'],
+      ['/accounts/login?next=https%3A%2F%2Fevil.example%2F', '/'],
+      ['/accounts/login?next=%2F%2Fevil.example', '/'],
+      ['/accounts/login', '/'],
+    ])('from %s, signs in and opens %s', async (entry, target) => {
+      const { i18n } = renderWithProviders(<Login />, {
+        routerProps: { initialEntries: [entry] },
+      });
+
+      fillAndSubmit(i18n!);
+
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith(target, { replace: true }),
+      );
+    });
+
+    it('keeps the address when the visitor chooses to sign up instead', () => {
+      const { i18n } = renderWithProviders(<Login />, {
+        routerProps: { initialEntries: ['/accounts/login?next=%2Fp%2Fpost-1'] },
+      });
+
+      expect(
+        screen.getByRole('link', { name: i18n!.t('auth.login.sign_up_link') }),
+      ).toHaveAttribute('href', '/accounts/signup?next=%2Fp%2Fpost-1');
     });
   });
 
@@ -469,7 +501,9 @@ describe('Login Page Integration', () => {
 
     fillAndSubmit(i18n!);
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'));
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
+    );
     expect(logged).toHaveBeenCalledWith(
       'Failed to fetch profile:',
       new Error('down'),
@@ -544,7 +578,9 @@ describe('Login Page Integration', () => {
           }),
         ),
       );
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'));
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
+      );
     });
 
     it('returns to the sign-in form from the code step', async () => {
@@ -598,7 +634,9 @@ describe('Login Page Integration', () => {
 
       clickPasskey(i18n!);
 
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'));
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }),
+      );
       expect(passkeyApi.getLoginOptions).toHaveBeenCalledWith('testuser');
       expect(startAuthentication).toHaveBeenCalledWith({
         optionsJSON: { challenge: 'c' },

@@ -41,7 +41,7 @@ describe('SeoController', () => {
   });
 
   it('delegates sitemap and robots.txt', async () => {
-    mockService.generateSitemapIndex.mockResolvedValue('<sitemapindex/>');
+    mockService.generateSitemapIndex.mockReturnValue('<sitemapindex/>');
     mockService.generateRobotsTxt.mockReturnValue('User-agent: *');
 
     const sitemap = await request(app.getHttpServer())
@@ -59,27 +59,62 @@ describe('SeoController', () => {
     expect(mockService.generateRobotsTxt).toHaveBeenCalledWith();
   });
 
-  it('serves a part of the site map, and nothing for a part that is not there', async () => {
-    mockService.generateSitemapPart.mockResolvedValueOnce('<urlset/>');
+  it('serves the part of CircleSfera’s own pages, and no part of Profiles or posts (PD-095)', async () => {
+    mockService.generateSitemapPart.mockReturnValueOnce('<urlset/>');
     const part = await request(app.getHttpServer())
-      .get('/api/v1/sitemap/profiles/2')
+      .get('/api/v1/sitemap/pages/1')
       .expect(200);
     expect(part.text).toBe('<urlset/>');
     expect(part.headers['content-type']).toContain('application/xml');
-    expect(mockService.generateSitemapPart).toHaveBeenCalledWith('profiles', 2);
+    expect(mockService.generateSitemapPart).toHaveBeenCalledWith('pages', 1);
 
-    mockService.generateSitemapPart.mockResolvedValueOnce(null);
+    mockService.generateSitemapPart.mockReturnValueOnce(null);
     await request(app.getHttpServer())
-      .get('/api/v1/sitemap/posts/99')
+      .get('/api/v1/sitemap/pages/2')
       .expect(404);
+    for (const kind of ['profiles', 'posts', 'messages']) {
+      await request(app.getHttpServer())
+        .get(`/api/v1/sitemap/${kind}/1`)
+        .expect(404);
+    }
     await request(app.getHttpServer())
-      .get('/api/v1/sitemap/messages/1')
-      .expect(404);
-    await request(app.getHttpServer())
-      .get('/api/v1/sitemap/posts/one')
+      .get('/api/v1/sitemap/pages/one')
       .expect(400);
-    // An unknown kind never reaches the database.
+    // A kind that is not listed is not asked for.
     expect(mockService.generateSitemapPart).toHaveBeenCalledTimes(2);
+  });
+
+  it('says not to list a Profile or post page, and leaves CircleSfera’s own pages listable (PD-095)', async () => {
+    mockService.generateOpenGraphHtml.mockResolvedValue('<html/>');
+
+    for (const path of ['/p/post-1', '/ana', '/explore/tags/sfera']) {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/og')
+        .query({ path })
+        .expect(200);
+      expect(res.headers['x-robots-tag'], path).toBe('noindex');
+    }
+    for (const path of ['/', '/pricing', '/help/plans']) {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/og')
+        .query({ path })
+        .expect(200);
+      expect(res.headers['x-robots-tag'], path).toBeUndefined();
+    }
+    const home = await request(app.getHttpServer()).get('/api/v1/og');
+    expect(home.headers['x-robots-tag']).toBeUndefined();
+  });
+
+  it('keeps the images of the preview cards out of search', async () => {
+    mockService.generatePostOgImage.mockResolvedValue('<svg/>');
+    mockService.generateProfileOgImage.mockResolvedValue('<svg/>');
+
+    for (const route of ['og-image/post/post-1', 'og-image/profile/ana']) {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/${route}`)
+        .expect(200);
+      expect(res.headers['x-robots-tag']).toBe('noindex');
+    }
   });
 
   it('generates Open Graph HTML with a path or the root fallback', async () => {

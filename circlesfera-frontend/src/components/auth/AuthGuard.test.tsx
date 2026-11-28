@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { profileApi } from '../../services/profile.service';
 import { useAuthStore } from '../../stores/authStore';
@@ -13,17 +13,44 @@ vi.mock('../../services/auth.service', () => ({
   authApi: { logout: vi.fn() },
 }));
 
+// The sign-in page, as the guards see it: where it was opened with.
+function LoginPage() {
+  const { search } = useLocation();
+  return (
+    <GuestGuard>
+      <div>Login page</div>
+      <output data-testid="login-search">{search}</output>
+    </GuestGuard>
+  );
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/accounts/login" element={<div>Login page</div>} />
+        <Route path="/accounts/login" element={<LoginPage />} />
         <Route path="/onboarding" element={<div>Onboarding page</div>} />
         <Route
           path="/feed"
           element={
             <AuthGuard>
               <div>Private feed</div>
+            </AuthGuard>
+          }
+        />
+        <Route
+          path="/p/:id"
+          element={
+            <AuthGuard>
+              <div>A post</div>
+            </AuthGuard>
+          }
+        />
+        <Route
+          path="/:username"
+          element={
+            <AuthGuard>
+              <div>A profile</div>
             </AuthGuard>
           }
         />
@@ -67,6 +94,42 @@ describe('AuthGuard', () => {
 
     expect(await screen.findByText('Login page')).toBeInTheDocument();
     expect(profileApi.getMyProfile).not.toHaveBeenCalled();
+  });
+
+  // PD-095: content asks for an account; the visitor signs in and is back
+  // on what they opened.
+  it.each([
+    ['/p/post-1', '?next=%2Fp%2Fpost-1', 'A post'],
+    ['/ana?tab=tagged', '?next=%2Fana%3Ftab%3Dtagged', 'A profile'],
+  ])(
+    'sends a visitor who opens %s to sign in, and back there after',
+    async (path, search, content) => {
+      renderAt(path);
+
+      expect(await screen.findByText('Login page')).toBeInTheDocument();
+      expect(screen.getByTestId('login-search')).toHaveTextContent(search);
+      expect(screen.queryByText(content)).not.toBeInTheDocument();
+
+      // Signing in (Login sets the session; the session is then confirmed).
+      act(() => {
+        useAuthStore.setState({
+          isAuthenticated: true,
+          isSessionChecked: true,
+          profile: profile(true) as never,
+        });
+      });
+
+      expect(await screen.findByText(content)).toBeInTheDocument();
+      expect(screen.queryByText('Login page')).not.toBeInTheDocument();
+    },
+  );
+
+  it('carries the address of any page it asks an account for', async () => {
+    renderAt('/feed');
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+    expect(screen.getByTestId('login-search')).toHaveTextContent(
+      '?next=%2Ffeed',
+    );
   });
 
   it('shows nothing private until the server confirms a remembered session', async () => {

@@ -12,7 +12,6 @@ import {
 import { AuthService } from '../auth/auth.service.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -56,7 +55,6 @@ describe('ProfilesController', () => {
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },
         { guard: EmailVerifiedGuard, mode: 'allow' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
       ],
     });
   });
@@ -74,15 +72,13 @@ describe('ProfilesController', () => {
     expect(mockService.getMyProfile).not.toHaveBeenCalled();
   });
 
-  it('searches profiles without a caller profile', async () => {
-    mockService.searchProfiles.mockResolvedValue([]);
-
+  it('refuses a search of profiles without a session (PD-095)', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/profiles/search')
       .query({ q: 'alice' })
-      .expect(200);
+      .expect(401);
 
-    expect(mockService.searchProfiles).toHaveBeenCalledWith('alice', undefined);
+    expect(mockService.searchProfiles).not.toHaveBeenCalled();
   });
 
   it('passes the caller profile id when an authenticated viewer searches profiles', async () => {
@@ -252,21 +248,20 @@ describe('ProfilesController', () => {
     expect(res.body.profile.id).toBe('profile-2');
   });
 
-  it('checks username availability and loads a public profile by username', async () => {
+  it('checks username availability without a session, but loads no profile without one (PD-095)', async () => {
     mockService.checkUsernameAvailability.mockResolvedValue({
       available: true,
     });
-    mockService.getProfile.mockResolvedValue({ username: 'alice' });
 
     await request(app.getHttpServer())
       .get('/api/v1/profiles/check-username/alice')
       .expect(200);
     await request(app.getHttpServer())
       .get('/api/v1/profiles/alice')
-      .expect(200);
+      .expect(401);
 
     expect(mockService.checkUsernameAvailability).toHaveBeenCalledWith('alice');
-    expect(mockService.getProfile).toHaveBeenCalledWith('alice', undefined);
+    expect(mockService.getProfile).not.toHaveBeenCalled();
   });
 
   it('passes the caller profile id when an authenticated viewer loads a public profile', async () => {

@@ -19,7 +19,6 @@ import {
 import { RequireOwnership } from '../auth/decorators/require-ownership.decorator.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
@@ -50,14 +49,14 @@ export class CommentsController {
   // List top-level comments with nested replies for a post.
   @Get()
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: Object })
   async findByPost(
     @Param('postId') postId: string,
     @Query() pagination: PaginationDto,
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.commentsService.findByPost(postId, pagination, user?.profileId);
+    return this.commentsService.findByPost(postId, pagination, user.profileId);
   }
 
   // Edit a comment (author only).

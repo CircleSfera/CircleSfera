@@ -111,6 +111,25 @@ describe('Register', () => {
     expect(navigate).not.toHaveBeenCalledWith('/onboarding');
   });
 
+  // PD-095: a visitor asked for an account by a link goes back to it.
+  it('goes back to what the visitor opened while the email is not verified', async () => {
+    vi.mocked(authApi.register).mockResolvedValue({} as never);
+    vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+      data: { id: 'p1', username: 'ana', emailConfirmed: false },
+    } as never);
+    const { i18n } = renderWithProviders(<Register />, {
+      routerProps: { initialEntries: ['/accounts/signup?next=%2Fp%2Fpost-1'] },
+    });
+
+    expect(
+      screen.getByRole('link', { name: i18n!.t('auth.register.sign_in_link') }),
+    ).toHaveAttribute('href', '/accounts/login?next=%2Fp%2Fpost-1');
+
+    fillForm(i18n!, yearsAgo(20));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/p/post-1'));
+  });
+
   it('tells the person about the newsletter and sends their no', async () => {
     vi.mocked(authApi.register).mockResolvedValue({} as never);
     vi.mocked(profileApi.getMyProfile).mockResolvedValue({

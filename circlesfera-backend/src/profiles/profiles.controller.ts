@@ -24,7 +24,6 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import {
   ACCESS_TOKEN_COOKIE,
   accessTokenCookieOptions,
@@ -51,13 +50,13 @@ export class ProfilesController {
   // Search for profiles by username or full name. Hidden from either side of a block.
   @Get('search')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async searchProfiles(
     @Query('q') query: string,
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.profilesService.searchProfiles(query, user?.profileId);
+    return this.profilesService.searchProfiles(query, user.profileId);
   }
 
   // Get all profiles owned by the authenticated identity.
@@ -151,16 +150,17 @@ export class ProfilesController {
     return this.profilesService.checkUsernameAvailability(username);
   }
 
-  // Get a public profile by username. Hidden from either side of a block.
+  // Get a profile by username, to a signed-in viewer (PD-095). Hidden from
+  // either side of a block.
   @Get(':username')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @MemberAllowed('browse')
   @ApiResponse({ status: 200, type: Object })
   async getProfile(
     @Param('username') username: string,
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.profilesService.getProfile(username, user?.profileId);
+    return this.profilesService.getProfile(username, user.profileId);
   }
 
   // Update the authenticated user's active profile.

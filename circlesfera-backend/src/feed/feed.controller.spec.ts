@@ -10,7 +10,6 @@ import {
   vi,
 } from 'vitest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import {
   BEARER,
   createControllerApp,
@@ -32,10 +31,7 @@ describe('FeedController', () => {
     app = await createControllerApp({
       controllers: [FeedController],
       providers: [{ provide: FeedService, useValue: mockService }],
-      guards: [
-        { guard: JwtAuthGuard, mode: 'session' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
-      ],
+      guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
 
@@ -94,19 +90,13 @@ describe('FeedController', () => {
     );
   });
 
-  it('loads For You without a profile when anonymous', async () => {
-    mockService.getHybridFeed.mockResolvedValue({ data: [] });
-
+  it('refuses For You without a session (PD-095)', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/feed/foryou')
       .query({ page: 1, limit: 10 })
-      .expect(200);
+      .expect(401);
 
-    expect(mockService.getHybridFeed).toHaveBeenCalledWith(
-      null,
-      expect.objectContaining({ page: 1, limit: 10 }),
-      null,
-    );
+    expect(mockService.getHybridFeed).not.toHaveBeenCalled();
   });
 
   it('loads Following as the session profile', async () => {

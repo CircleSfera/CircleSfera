@@ -6,46 +6,119 @@ import {
 } from '../common/policies/removed-content.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-// Public, unauthenticated surfaces (sitemap, Open Graph) may only describe
-// profiles and posts that any anonymous visitor could already open: active,
-// non-deactivated, non-banned accounts that are not private, and posts that are
-// public, published and not moderated out.
-const PUBLIC_PROFILE_WHERE = {
-  privacyLevel: { not: Visibility.PRIVATE },
-  user: {
-    isActive: true,
-    deactivatedAt: null,
-    isRootBanned: false,
-    isTestAccount: false,
-  },
-} satisfies Prisma.ProfileWhereInput;
+// The youngest a person may be for a link to their Profile or post to show
+// their content in its preview card (PD-095): a minor's content shows the
+// plain CircleSfera card. An account without a date of birth is not known to
+// be an adult, and shows the plain card too, as the ads rule reads it (PD-094).
+export const LINK_PREVIEW_MIN_AGE = 18;
 
-const PUBLIC_POST_WHERE = {
-  visibility: Visibility.PUBLIC,
-  moderationStatus: 'VISIBLE',
-  deletedAt: null,
-  archivedAt: null,
-  scheduledStatus: 'PUBLISHED',
-  profile: PUBLIC_PROFILE_WHERE,
-} satisfies Prisma.PostWhereInput;
+/**
+ * The latest date of birth of someone `minAge` or older on `day`, as
+ * `ageOn` counts (calendar dates at midnight UTC). On a day that the year of
+ * birth does not have (29 February), the last day of that month.
+ */
+export function latestBirthDateOfAge(minAge: number, day: Date): Date {
+  const year = day.getUTCFullYear() - minAge;
+  const month = day.getUTCMonth();
+  const date = new Date(Date.UTC(year, month, day.getUTCDate()));
+  return date.getUTCMonth() === month
+    ? date
+    : new Date(Date.UTC(year, month + 1, 0));
+}
 
-// A sitemap file may hold 50,000 addresses; each part here holds fewer, so
-// that one request to this public route reads a bounded number of rows.
-export const SITEMAP_PART_SIZE = 10_000;
+// A shared link shows the content of a Profile only when anyone with an
+// account could open it and it is fit for a card outside CircleSfera
+// (PD-095): a public Profile of an adult, on an account that is active, not
+// deactivated, deleted, banned or a Test Account, and not banned or suspended
+// itself. Everything else shows the plain CircleSfera card.
+function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
+  return {
+    privacyLevel: Visibility.PUBLIC,
+    isAccountBanned: false,
+    OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+    user: {
+      isActive: true,
+      deletedAt: null,
+      deactivatedAt: null,
+      isRootBanned: false,
+      isTestAccount: false,
+      dateOfBirth: { lte: latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now) },
+    },
+  };
+}
 
-export const SITEMAP_KINDS = ['pages', 'profiles', 'posts'] as const;
+// And of a post: public, published, for every age, and not removed, hidden,
+// flagged, deleted or archived, by such a Profile.
+function previewPostWhere(now: Date): Prisma.PostWhereInput {
+  return {
+    visibility: Visibility.PUBLIC,
+    moderationStatus: 'VISIBLE',
+    contentRating: 'GENERAL',
+    deletedAt: null,
+    archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
+    profile: previewProfileWhere(now),
+  };
+}
+
+// The site map lists CircleSfera's own pages only: Profiles and posts are
+// not for search engines (PD-095).
+export const SITEMAP_KINDS = ['pages'] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 const SITE = 'https://circlesfera.com';
 
-// The pages of the site that anyone can open, with how often they change.
+// The pages search engines may list, with how often they change (PD-095):
+// the landing, pricing, features, principles, the help centre, the legal
+// pages, and where to sign in or up.
 const STATIC_PAGES = [
   { path: '/', changefreq: 'daily', priority: '1.0' },
-  { path: '/explore', changefreq: 'hourly', priority: '0.9' },
   { path: '/pricing', changefreq: 'weekly', priority: '0.8' },
+  { path: '/features', changefreq: 'weekly', priority: '0.8' },
+  { path: '/principles', changefreq: 'monthly', priority: '0.7' },
+  { path: '/help', changefreq: 'weekly', priority: '0.7' },
+  { path: '/terms', changefreq: 'monthly', priority: '0.4' },
+  { path: '/privacy', changefreq: 'monthly', priority: '0.4' },
+  { path: '/guidelines', changefreq: 'monthly', priority: '0.4' },
   { path: '/accounts/login', changefreq: 'monthly', priority: '0.5' },
-  { path: '/register', changefreq: 'monthly', priority: '0.5' },
+  { path: '/accounts/signup', changefreq: 'monthly', priority: '0.5' },
 ];
+
+// Whether search engines may list a page of the site: only CircleSfera's own
+// pages (those above, a feature and an article of the help centre). Any
+// other address, a Profile or a post among them, is marked not to be listed.
+export function isIndexablePath(requestedPath: string): boolean {
+  const bare = sanitizeSitePath(requestedPath).split(/[?#]/)[0];
+  const path = bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
+  return (
+    STATIC_PAGES.some((p) => p.path === path) ||
+    /^\/(features|help)\/[^/]+$/.test(path)
+  );
+}
+
+// The start of a caption or a bio, for a preview card.
+function startOf(text: string, length: number): string {
+  return text.length > length ? `${text.substring(0, length)}...` : text;
+}
+
+// The plain CircleSfera card: what a link shows when its Profile or post may
+// not be previewed, or does not exist. It names no one.
+export const PLAIN_CARD_SVG = `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bgGradPlain" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0B0F19" />
+          <stop offset="100%" stop-color="#111827" />
+        </linearGradient>
+        <linearGradient id="brandGradPlain" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0EA5E9" />
+          <stop offset="100%" stop-color="#6366F1" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="630" fill="url(#bgGradPlain)" />
+      <rect x="0" y="0" width="1200" height="8" fill="url(#brandGradPlain)" />
+      <text x="600" y="320" font-family="Inter, sans-serif" font-size="72" font-weight="900" fill="url(#brandGradPlain)" text-anchor="middle">CircleSfera</text>
+      <text x="600" y="380" font-family="Inter, sans-serif" font-size="28" fill="#9CA3AF" text-anchor="middle">Sign in to see it on CircleSfera</text>
+    </svg>`;
 
 // Where each part is published: at the root of the site, so that it may list
 // any address of the site (a sitemap lists only addresses under its own
@@ -53,17 +126,10 @@ const STATIC_PAGES = [
 export const sitemapPartUrl = (kind: SitemapKind, page: number) =>
   `${SITE}/sitemap-${kind}-${page}.xml`;
 
-const day = (date: Date) => date.toISOString().split('T')[0];
-
-function urlEntry(
-  loc: string,
-  changefreq: string,
-  priority: string,
-  lastmod?: Date,
-) {
+function urlEntry(loc: string, changefreq: string, priority: string) {
   return `  <url>
     <loc>${escapeMarkup(loc)}</loc>
-${lastmod ? `    <lastmod>${day(lastmod)}</lastmod>\n` : ''}    <changefreq>${changefreq}</changefreq>
+    <changefreq>${changefreq}</changefreq>
     <priority>${priority}</priority>
   </url>
 `;
@@ -98,98 +164,53 @@ function sanitizeSitePath(path: string): string {
 export class SeoService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  // The site map index: the fixed pages, then the public Profiles and the
-  // public posts in parts of SITEMAP_PART_SIZE, however many there are.
-  async generateSitemapIndex(): Promise<string> {
-    const [profiles, posts] = await Promise.all([
-      this.prisma.profile.count({ where: PUBLIC_PROFILE_WHERE }),
-      this.prisma.post.count({ where: PUBLIC_POST_WHERE }),
-    ]);
-    const parts = [
-      sitemapPartUrl('pages', 1),
-      ...this.partUrls('profiles', profiles),
-      ...this.partUrls('posts', posts),
-    ];
+  // The site map index: the one part of CircleSfera's own pages.
+  generateSitemapIndex(): string {
+    const parts = SITEMAP_KINDS.map((kind) => sitemapPartUrl(kind, 1));
     return `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join('')}</sitemapindex>`;
   }
 
-  // One part of the site map, or null when there is no such part. Parts are
-  // read in a fixed order (oldest first), so a new Profile or post goes to
-  // the last part and the earlier ones keep their addresses.
-  async generateSitemapPart(
-    kind: SitemapKind,
-    page: number,
-  ): Promise<string | null> {
-    if (!Number.isInteger(page) || page < 1) return null;
-    if (kind === 'pages') {
-      if (page !== 1) return null;
-      return urlset(
-        STATIC_PAGES.map((p) =>
-          urlEntry(`${SITE}${p.path}`, p.changefreq, p.priority),
-        ),
-      );
-    }
-
-    const window = {
-      skip: (page - 1) * SITEMAP_PART_SIZE,
-      take: SITEMAP_PART_SIZE,
-    };
-    if (kind === 'profiles') {
-      const rows = await this.prisma.profile.findMany({
-        where: PUBLIC_PROFILE_WHERE,
-        select: { username: true, updatedAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        ...window,
-      });
-      if (rows.length === 0) return null;
-      return urlset(
-        rows.map((r) =>
-          urlEntry(`${SITE}/${r.username}`, 'daily', '0.7', r.updatedAt),
-        ),
-      );
-    }
-
-    const rows = await this.prisma.post.findMany({
-      where: PUBLIC_POST_WHERE,
-      select: { id: true, createdAt: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      ...window,
-    });
-    if (rows.length === 0) return null;
+  // One part of the site map, or null when there is no such part.
+  generateSitemapPart(kind: SitemapKind, page: number): string | null {
+    if (kind !== 'pages' || page !== 1) return null;
     return urlset(
-      rows.map((r) =>
-        urlEntry(`${SITE}/p/${r.id}`, 'weekly', '0.6', r.createdAt),
+      STATIC_PAGES.map((p) =>
+        urlEntry(`${SITE}${p.path}`, p.changefreq, p.priority),
       ),
     );
   }
 
-  private partUrls(kind: SitemapKind, total: number): string[] {
-    const parts = Math.ceil(total / SITEMAP_PART_SIZE);
-    return Array.from({ length: parts }, (_, i) => sitemapPartUrl(kind, i + 1));
-  }
-
+  // Crawlers may still fetch every address: a Profile or a post answers with
+  // a "noindex" (meta and X-Robots-Tag) rather than being closed here, so
+  // that link previews, which read robots.txt too, still find their card.
   generateRobotsTxt(): string {
     const baseUrl = 'https://circlesfera.com';
     return `User-agent: *
 Allow: /
-Allow: /p/*
-Allow: /explore
 Disallow: /settings
 Disallow: /wallet
 Disallow: /admin
 Disallow: /messages
 Disallow: /api/
+Allow: /api/v1/og-image/
 
 Sitemap: ${baseUrl}/sitemap.xml
 `;
   }
 
+  // The page a crawler or a link preview reads for an address of the site.
+  // A public post or Profile of an adult shows its card (image, author and
+  // the start of the caption); anything else shows the plain CircleSfera
+  // card (PD-095). Only CircleSfera's own pages may be listed by search
+  // engines: every other address carries "noindex".
   async generateOpenGraphHtml(requestedPath: string): Promise<string> {
     const baseUrl = 'https://circlesfera.com';
     const path = sanitizeSitePath(requestedPath);
+    const indexable = isIndexablePath(path);
     const fallbackImage = 'https://circlesfera.com/assets/og-default.jpg';
+    const now = new Date();
 
     // Default meta tags
     let title = 'CircleSfera - The Next-Gen Social Network';
@@ -202,7 +223,7 @@ Sitemap: ${baseUrl}/sitemap.xml
         const postId = path.split('/p/')[1]?.split('?')[0];
         if (postId) {
           const post = await this.prisma.post.findFirst({
-            where: { id: postId, ...PUBLIC_POST_WHERE },
+            where: { id: postId, ...previewPostWhere(now) },
             include: { profile: true },
           });
 
@@ -210,7 +231,9 @@ Sitemap: ${baseUrl}/sitemap.xml
             title = post.caption
               ? `${post.profile?.fullName || post.profile?.username} on CircleSfera: "${post.caption.substring(0, 50)}..."`
               : `Post by ${post.profile?.fullName || post.profile?.username}`;
-            description = post.caption || description;
+            description = post.caption
+              ? startOf(post.caption, 100)
+              : description;
 
             // Point to dynamic OpenGraph image generator endpoint
             imageUrl = `${baseUrl}/api/v1/og-image/post/${encodeURIComponent(post.id)}`;
@@ -220,6 +243,7 @@ Sitemap: ${baseUrl}/sitemap.xml
       // 2. Profile Route Match: /:username (Ignore static routes)
       else if (
         path.length > 1 &&
+        !indexable &&
         !path.startsWith('/api') &&
         !path.startsWith('/accounts') &&
         !path.startsWith('/explore')
@@ -228,7 +252,7 @@ Sitemap: ${baseUrl}/sitemap.xml
         const profile = await this.prisma.profile.findFirst({
           where: {
             username: { equals: username, mode: 'insensitive' },
-            ...PUBLIC_PROFILE_WHERE,
+            ...previewProfileWhere(now),
           },
           include: {
             _count: { select: { followers: true, following: true } },
@@ -238,7 +262,7 @@ Sitemap: ${baseUrl}/sitemap.xml
         if (profile) {
           title = `${profile.fullName} (@${profile.username}) | CircleSfera`;
           description = profile.bio
-            ? profile.bio
+            ? startOf(profile.bio, 100)
             : `Follow @${profile.username} on CircleSfera. ${profile._count?.followers || 0} Followers.`;
 
           // Point to dynamic OpenGraph image generator endpoint
@@ -261,7 +285,7 @@ Sitemap: ${baseUrl}/sitemap.xml
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>${safeTitle}</title>
+${indexable ? '' : '    <meta name="robots" content="noindex">\n'}    <title>${safeTitle}</title>
     <meta name="description" content="${safeDescription}">
     
     <!-- Open Graph meta tags -->
@@ -285,30 +309,30 @@ Sitemap: ${baseUrl}/sitemap.xml
 </html>`;
   }
 
-  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Post.
+  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Post: the plain
+  // CircleSfera card for a post that may not be previewed (PD-095).
   async generatePostOgImage(postId: string): Promise<string> {
     const post = await this.prisma.post.findFirst({
-      where: { id: postId, ...PUBLIC_POST_WHERE },
+      where: { id: postId, ...previewPostWhere(new Date()) },
       include: {
         profile: true,
         _count: { select: { likes: true, comments: SHOWN_COMMENTS_COUNT } },
       },
     });
+    if (!post) return PLAIN_CARD_SVG;
 
     const authorName = escapeMarkup(
-      post?.profile?.fullName || post?.profile?.username || 'CircleSfera User',
+      post.profile?.fullName || post.profile?.username || 'CircleSfera User',
     );
-    const username = escapeMarkup(post?.profile?.username || 'user');
+    const username = escapeMarkup(post.profile?.username || 'user');
     const caption = escapeMarkup(
-      post?.caption
-        ? post.caption.length > 90
-          ? `${post.caption.substring(0, 90)}...`
-          : post.caption
+      post.caption
+        ? startOf(post.caption, 90)
         : 'Visual content on CircleSfera',
     );
-    const likes = post?._count?.likes || 0;
-    const comments = post?._count?.comments || 0;
-    const isVerified = post?.profile?.verificationLevel !== 'BASIC';
+    const likes = post._count?.likes || 0;
+    const comments = post._count?.comments || 0;
+    const isVerified = post.profile?.verificationLevel !== 'BASIC';
 
     return `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -336,12 +360,13 @@ Sitemap: ${baseUrl}/sitemap.xml
     </svg>`;
   }
 
-  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Profile.
+  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Profile: the
+  // plain CircleSfera card for one that may not be previewed (PD-095).
   async generateProfileOgImage(username: string): Promise<string> {
     const profile = await this.prisma.profile.findFirst({
       where: {
         username: { equals: username, mode: 'insensitive' },
-        ...PUBLIC_PROFILE_WHERE,
+        ...previewProfileWhere(new Date()),
       },
       include: {
         _count: {
@@ -353,21 +378,18 @@ Sitemap: ${baseUrl}/sitemap.xml
         },
       },
     });
+    if (!profile) return PLAIN_CARD_SVG;
 
-    const fullName = escapeMarkup(
-      profile?.fullName || profile?.username || 'CircleSfera User',
-    );
-    const userHandle = escapeMarkup(profile?.username || 'user');
+    const fullName = escapeMarkup(profile.fullName || profile.username);
+    const userHandle = escapeMarkup(profile.username);
     const bio = escapeMarkup(
-      profile?.bio
-        ? profile.bio.length > 100
-          ? `${profile.bio.substring(0, 100)}...`
-          : profile.bio
-        : `Explore @${profile?.username || 'user'} profile on CircleSfera.`,
+      profile.bio
+        ? startOf(profile.bio, 100)
+        : `Explore @${profile.username} profile on CircleSfera.`,
     );
-    const followers = profile?._count?.followers || 0;
-    const following = profile?._count?.following || 0;
-    const postsCount = profile?._count?.posts || 0;
+    const followers = profile._count?.followers || 0;
+    const following = profile._count?.following || 0;
+    const postsCount = profile._count?.posts || 0;
 
     return `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
       <defs>
