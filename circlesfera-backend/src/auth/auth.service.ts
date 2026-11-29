@@ -28,6 +28,10 @@ import {
 } from '../common/auth/sign-in-lookup.js';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
@@ -141,9 +145,9 @@ export class AuthService {
       throw new ConflictException('Email already registered');
     }
 
-    // Check if username is taken
+    // Check if username is taken, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: dto.username, mode: 'insensitive' } },
+      where: usernameEquals(dto.username),
     });
 
     if (existingProfile) {
@@ -379,11 +383,21 @@ export class AuthService {
     let namedProfileId: string | undefined;
 
     if (!signIn) {
-      // Try finding by username in profile
-      const profile = await this.prisma.profile.findFirst({
-        where: { username: { equals: dto.identifier, mode: 'insensitive' } },
-        select: { id: true, signIn: withAccount },
-      });
+      // The Profile with exactly that username; else the one with it in
+      // other case. Never one a pattern in the identifier would match.
+      const named = { id: true, username: true, signIn: withAccount } as const;
+      const profile =
+        (await this.prisma.profile.findUnique({
+          where: { username: dto.identifier },
+          select: named,
+        })) ??
+        withUsername(
+          await this.prisma.profile.findFirst({
+            where: usernameEquals(dto.identifier),
+            select: named,
+          }),
+          dto.identifier,
+        );
       signIn = profile?.signIn ?? null;
       namedProfileId = profile?.id;
     }

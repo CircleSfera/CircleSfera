@@ -21,6 +21,10 @@ import {
   isTestViewerProfile,
 } from '../common/policies/test-account.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import {
+  containsIgnoringCase,
+  startsWithIgnoringCase,
+} from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   USER_HARD_DELETED_EVENT,
@@ -409,18 +413,8 @@ export class SearchService {
           ? [
               {
                 OR: [
-                  {
-                    username: {
-                      startsWith: typed,
-                      mode: 'insensitive' as const,
-                    },
-                  },
-                  {
-                    fullName: {
-                      startsWith: typed,
-                      mode: 'insensitive' as const,
-                    },
-                  },
+                  { username: startsWithIgnoringCase(typed) },
+                  { fullName: startsWithIgnoringCase(typed) },
                 ],
               },
             ]
@@ -457,10 +451,7 @@ export class SearchService {
       return [];
     return this.prisma.hashtag.findMany({
       where: {
-        tag: {
-          contains: query.toLowerCase(),
-          mode: 'insensitive',
-        },
+        tag: containsIgnoringCase(query.toLowerCase()),
         isHidden: false,
         posts: {
           some: {
@@ -492,8 +483,8 @@ export class SearchService {
     const profiles = await this.prisma.profile.findMany({
       where: {
         OR: [
-          { username: { contains: sanitizedQuery, mode: 'insensitive' } },
-          { fullName: { contains: sanitizedQuery, mode: 'insensitive' } },
+          { username: containsIgnoringCase(sanitizedQuery) },
+          { fullName: containsIgnoringCase(sanitizedQuery) },
         ],
         // Banned or suspended Profiles, and accounts that are closed or
         // deactivated, are not findable. A private Profile is: its name and
@@ -662,7 +653,7 @@ export class SearchService {
     // accounts, visible under moderation, never across a block.
     const posts = await this.prisma.post.findMany({
       where: {
-        caption: { contains: sanitizedQuery, mode: 'insensitive' },
+        caption: containsIgnoringCase(sanitizedQuery),
         visibility: 'PUBLIC',
         moderationStatus: 'VISIBLE',
         deletedAt: null,

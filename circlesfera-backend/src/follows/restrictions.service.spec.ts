@@ -19,7 +19,10 @@ describe('RestrictionsService', () => {
         findFirst: vi.fn(async ({ where }: any) =>
           where.username.equals === 'nobody'
             ? null
-            : { id: `id-${where.username.equals}` },
+            : {
+                id: `id-${where.username.equals}`,
+                username: where.username.equals,
+              },
         ),
       },
       restriction: {

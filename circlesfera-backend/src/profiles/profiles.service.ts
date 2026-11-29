@@ -18,6 +18,11 @@ import {
 } from '../common/policies/block.policy.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import {
+  containsIgnoringCase,
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { buildMediaCreateInput } from '../common/utils/media-lifecycle.util.js';
 import { resolvePlaceAttachment } from '../common/utils/place.util.js';
 import { isVerifiedCompany } from '../company-verification/company-mark.js';
@@ -198,8 +203,8 @@ export class ProfilesService {
       });
     }
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+    const found = await this.prisma.profile.findFirst({
+      where: usernameEquals(username),
       include: {
         user: {
           select: {
@@ -225,6 +230,7 @@ export class ProfilesService {
         },
       },
     });
+    const profile = withUsername(found, username);
 
     if (!profile) {
       throw AppException.NotFound(
@@ -309,8 +315,8 @@ export class ProfilesService {
     return this.prisma.profile.findMany({
       where: {
         OR: [
-          { username: { contains: query, mode: 'insensitive' } },
-          { fullName: { contains: query, mode: 'insensitive' } },
+          { username: containsIgnoringCase(query) },
+          { fullName: containsIgnoringCase(query) },
         ],
         // Banned or suspended Profiles and closed accounts are not findable,
         // as in the people search.
@@ -353,9 +359,9 @@ export class ProfilesService {
       };
     }
 
-    // Check if username exists
+    // Check if username exists, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: usernameEquals(username),
       select: { id: true },
     });
 

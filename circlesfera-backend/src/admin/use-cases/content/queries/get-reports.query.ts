@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { $Enums, Prisma } from '@prisma/client';
+import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import { toAdminUser } from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
@@ -45,12 +46,8 @@ export class GetReportsQuery {
 
       where.OR = [
         ...(isReason ? [{ reason: search.toUpperCase() as ReportReason }] : []),
-        { details: { contains: search, mode: 'insensitive' } },
-        {
-          reporter: {
-            username: { contains: search, mode: 'insensitive' },
-          },
-        },
+        { details: containsIgnoringCase(search) },
+        { reporter: { username: containsIgnoringCase(search) } },
       ];
     }
 
