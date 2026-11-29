@@ -22,8 +22,11 @@ export type AdConsentSource = (typeof AD_CONSENT_SOURCES)[number];
  * proof of what the person saw. It is the date the owner decided them; it
  * changes whenever the texts change, and then the person is asked again
  * (after a "no", not before AD_CONSENT_NO_REASK_MONTHS).
+ *
+ * 2026-11-29: the "Never" list says no ad at all is shown to anyone under 18
+ * or without a date of birth (PD-094), where it said they got general ads.
  */
-export const AD_CONSENT_TEXT_VERSION = '2026-11-22';
+export const AD_CONSENT_TEXT_VERSION = '2026-11-29';
 
 /** After a "no", the screen is not shown again for at least this long. */
 export const AD_CONSENT_NO_REASK_MONTHS = 6;
@@ -33,6 +36,14 @@ export const AD_CONSENT_NO_REASK_MONTHS = 6;
  * not shown and the answer is always GENERAL.
  */
 export const AD_PERSONALISATION_MIN_AGE = 18;
+
+/**
+ * No ad of any kind, contextual ones and promoted posts included, is shown
+ * to anyone younger, nor to an account without a date of birth (PD-094,
+ * which amends PD-084). Their views are never counted nor charged, and the
+ * audience a promotion is sold on leaves them out.
+ */
+export const ADS_MIN_AGE = 18;
 
 /**
  * The feature flag (Admin → Experiments) that shows the screen and

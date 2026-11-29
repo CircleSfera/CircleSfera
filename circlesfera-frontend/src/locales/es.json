@@ -50,7 +50,7 @@
       "never_title": "Nunca",
       "never_items": {
         "sensitive": "Los datos sensibles (como la salud, la religión, las opiniones políticas o la orientación sexual) nunca se usan para elegir anuncios.",
-        "minors": "Nadie menor de 18 años recibe anuncios personalizados: siempre recibe anuncios generales."
+        "minors": "A los menores de 18 años, y a las cuentas sin fecha de nacimiento, no les mostramos ningún anuncio."
       },
       "change": "Puedes cambiar tu elección cuando quieras en Ajustes → Anuncios. Si dejas de personalizar, se deja de hacer desde ese momento.",
       "close": "Cerrar"
@@ -61,8 +61,8 @@
       "since": "Desde el {{date}}",
       "none": "Aún no has elegido. Hasta que lo hagas, solo recibes anuncios generales.",
       "change_hint": "Toca la otra opción para cambiarla. Se aplica al momento.",
-      "minor": "Solo recibes anuncios generales: los anuncios nunca se personalizan para menores de 18 años.",
-      "no_birth_date": "Solo recibes anuncios generales porque tu cuenta no tiene fecha de nacimiento, y los anuncios nunca se personalizan para menores de 18 años. Al verificar tu identidad se añade la de tu documento.",
+      "minor": "No te mostramos ningún anuncio: a los menores de 18 años no les mostramos anuncios.",
+      "no_birth_date": "No te mostramos ningún anuncio porque tu cuenta no tiene fecha de nacimiento: a los menores de 18 años, y a las cuentas sin fecha de nacimiento, no les mostramos ningún anuncio. Al verificar tu identidad se añade la de tu documento.",
       "add_birth_date": "Verifica tu identidad en Ajustes → Cuenta",
       "saved": "Tu elección se ha guardado",
       "load_error": "No se ha podido cargar tu elección."

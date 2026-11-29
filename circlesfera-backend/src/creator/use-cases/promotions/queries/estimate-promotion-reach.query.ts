@@ -1,3 +1,4 @@
+import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -9,11 +10,13 @@ import {
   PROMOTION_AUDIENCE_MINIMUM,
   promotionMaxShows,
 } from '../../../../common/promotions/promotion-reach.js';
+import { adultBornBefore } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 // The people there are to reach, by country, counted at most every ten
-// minutes for every buyer instead of on each choice.
-const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country';
+// minutes for every buyer instead of on each choice. Adults only since
+// PD-094: a count kept from before, with minors in it, is never read.
+const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country:adults';
 const AUDIENCE_CACHE_MS = 10 * 60 * 1000;
 
 // People whose country is not known: reached only by a promotion aimed
@@ -58,7 +61,10 @@ export class EstimatePromotionReachQuery {
   /**
    * The people a promoted post can be shown to, by country: active in the
    * last days, not a Test Account (a real promotion is never shown to one),
-   * and with no plan that leaves promoted posts out of their feed. A
+   * ADS_MIN_AGE or older by the date of birth on the account (no ad for a
+   * minor nor for an account without one, PD-094; adultBornBefore picks the
+   * people the feed's adAgeFrom calls adult), and with no plan that leaves
+   * promoted posts out of their feed. A
    * person's country is the one in their settings, or else the one of their
    * network at sign-up (viewerCountryOf), as the feed reads it.
    */
@@ -67,9 +73,11 @@ export class EstimatePromotionReachQuery {
       await this.cacheManager.get<Record<string, number>>(AUDIENCE_CACHE_KEY);
     if (cached) return cached;
 
+    const now = new Date();
     const since = new Date(
-      Date.now() - PROMOTION_AUDIENCE_ACTIVE_DAYS * 24 * 60 * 60 * 1000,
+      now.getTime() - PROMOTION_AUDIENCE_ACTIVE_DAYS * 24 * 60 * 60 * 1000,
     );
+    const bornBefore = adultBornBefore(ADS_MIN_AGE, now);
     const rows = await this.prisma.$queryRaw<
       Array<{ country: string | null; people: number | bigint }>
     >`
@@ -79,6 +87,8 @@ export class EstimatePromotionReachQuery {
       LEFT JOIN "user_settings" s ON s."userId" = u."id"
       WHERE u."isActive" = true
         AND u."isTestAccount" = false
+        AND u."dateOfBirth" IS NOT NULL
+        AND u."dateOfBirth" < ${bornBefore}
         AND (u."lastSeenAt" >= ${since} OR u."createdAt" >= ${since})
         AND NOT EXISTS (
           SELECT 1
