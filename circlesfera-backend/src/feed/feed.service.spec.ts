@@ -1,6 +1,14 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -12,7 +20,9 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 
 // A viewer who turned 18 today (UTC), and one a day short of it. On 29
 // February of a leap year, someone born on 28 February 18 years ago.
-const TODAY = new Date();
+// "Today" is fixed and the clock is held on it (only Date is faked), so a run
+// that crosses midnight cannot turn the minor into an adult.
+const TODAY = new Date('2026-06-15T12:00:00.000Z');
 const ADULT = (() => {
   const [y, m, d] = [
     TODAY.getUTCFullYear() - 18,
@@ -26,6 +36,13 @@ const MINOR = new Date(ADULT.getTime() + 24 * 60 * 60 * 1000);
 
 describe('FeedService', () => {
   let service: FeedService;
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
 
   const mockPrismaService = {
     // The plans of the viewing Profile: none unless a test gives one.
@@ -210,7 +227,9 @@ describe('FeedService', () => {
 
         expect(result.asOf).toBe(fixedNow.toISOString());
       } finally {
+        // Back to the file's held clock, not the real one.
         vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
       }
     });
 
