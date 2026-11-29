@@ -97,7 +97,8 @@ describe('Promotion audience by Profile (e2e)', () => {
       where: { id: { in: subscriptionIds } },
     });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-    await prisma.platformPlan.deleteMany({ where: { id: planId } });
+    // Without the plan's id the filter would be empty and match every plan.
+    if (planId) await prisma.platformPlan.deleteMany({ where: { id: planId } });
     await prisma.$disconnect();
   });
 
