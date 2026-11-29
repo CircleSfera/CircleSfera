@@ -143,7 +143,15 @@ export class PostsController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: Object })
   async why(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
-    return this.postWhyService.why(id, user.profileId);
+    const answer = await this.postWhyService.why(id, user.profileId);
+    // A team member browses as the Business Profile they work on, whose
+    // owner's age and country decide a promotion: the member is shown no
+    // promoted post, so the reason is never "promoted" for them (PD-094).
+    if (!user.memberRole) return answer;
+    return {
+      ...answer,
+      reasons: answer.reasons.filter((reason) => reason.code !== 'promoted'),
+    };
   }
 
   // Get a single post by ID.

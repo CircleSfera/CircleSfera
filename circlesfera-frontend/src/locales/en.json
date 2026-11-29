@@ -50,7 +50,7 @@
       "never_title": "Never",
       "never_items": {
         "sensitive": "Sensitive data (such as health, religion, political opinions or sexual orientation) is never used to choose ads.",
-        "minors": "Nobody under 18 gets personalised ads: they always get general ads."
+        "minors": "We show no ads at all to anyone under 18, or to accounts without a date of birth."
       },
       "change": "You can change your choice at any time in Settings → Ads. If you stop personalisation, it stops from that moment.",
       "close": "Close"
@@ -61,8 +61,8 @@
       "since": "Since {{date}}",
       "none": "You have not chosen yet. Until you do, you only get general ads.",
       "change_hint": "Tap the other option to change it. It applies at once.",
-      "minor": "You only get general ads: ads are never personalised for anyone under 18.",
-      "no_birth_date": "You only get general ads because your account has no date of birth, and ads are never personalised for anyone under 18. Verifying your identity adds it from your document.",
+      "minor": "We show you no ads: we show no ads to anyone under 18.",
+      "no_birth_date": "We show you no ads because your account has no date of birth: we show no ads at all to anyone under 18, or to accounts without a date of birth. Verifying your identity adds it from your document.",
       "add_birth_date": "Verify your identity in Settings → Account",
       "saved": "Your choice is saved",
       "load_error": "Your choice could not be loaded."

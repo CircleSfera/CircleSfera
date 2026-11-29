@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { adultBornBefore } from '../../../../common/utils/ad-age.util.js';
 import { EstimatePromotionReachQuery } from './estimate-promotion-reach.query.js';
 
 describe('EstimatePromotionReachQuery', () => {
@@ -28,7 +29,7 @@ describe('EstimatePromotionReachQuery', () => {
       maxShows: 3500,
     });
     expect(cache.set).toHaveBeenCalledWith(
-      'promotions:audience-by-country',
+      'promotions:audience-by-country:adults',
       { ES: 3487, MX: 1503, '': 700 },
       600_000,
     );
@@ -37,6 +38,29 @@ describe('EstimatePromotionReachQuery', () => {
     const sql = prisma.$queryRaw.mock.calls[0][0].join('');
     expect(sql).toContain('"isTestAccount" = false');
     expect(sql).toContain("'no_promoted_content' = ANY");
+  });
+
+  it('counts only people 18 or older by their date of birth, as the feed shows promotions (PD-094)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T10:00:00Z'));
+    try {
+      cache.get.mockResolvedValue(undefined);
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await query.execute(5, 7);
+
+      const [strings, ...values] = prisma.$queryRaw.mock.calls[0];
+      const sql = strings.join('?');
+      // No date of birth: never counted.
+      expect(sql).toContain('u."dateOfBirth" IS NOT NULL');
+      // Born before the bound: 18 or older today, the same people adAgeFrom
+      // calls adult; someone born on 29 November 2008 turns 18 today.
+      expect(sql).toMatch(/u\."dateOfBirth" < \?/);
+      expect(values).toContainEqual(adultBornBefore(18));
+      expect(adultBornBefore(18)).toEqual(new Date('2008-11-30T00:00:00Z'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads the kept count instead of counting again; everywhere counts everyone', async () => {

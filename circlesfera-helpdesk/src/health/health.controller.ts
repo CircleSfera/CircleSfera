@@ -4,6 +4,7 @@ import {
   Inject,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Public } from '../auth/auth.guards.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface HealthStatus {
@@ -19,6 +20,7 @@ export class HealthController {
    * The server answers and its database does. A database that does not
    * answer is a 503, without the reason: it may name the server.
    */
+  @Public()
   @Get()
   async check(): Promise<HealthStatus> {
     try {
