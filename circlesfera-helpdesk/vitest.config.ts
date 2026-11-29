@@ -16,8 +16,17 @@ export default defineConfig({
       reporter: ['text', 'json', 'html'],
       // Every source file counts, read by a test or not.
       include: ['src/**/*.ts'],
-      // The entry point, type-only files and the tests themselves.
-      exclude: ['src/main.ts', '**/*.d.ts', '**/*.spec.ts'],
+      // The entry points (main.ts, and cli.ts of the operator's commands,
+      // whose work is in cli/commands.ts), type-only files, the tests
+      // themselves and their helpers.
+      exclude: [
+        'src/main.ts',
+        'src/cli.ts',
+        'src/testing/**',
+        '**/*.d.ts',
+        '**/*.spec.ts',
+        '**/*.db-test.ts',
+      ],
       // A ratchet, as in circlesfera-backend: set to the measured coverage
       // and only ever raised, never lowered.
       thresholds: {

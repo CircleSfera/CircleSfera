@@ -157,6 +157,15 @@ jobs:
           HELPDESK_DATABASE_URL: postgresql://prisma:prisma@localhost:5432/schema_check?schema=helpdesk
         run: ./scripts/check-prisma-schema-migrations.sh circlesfera-helpdesk HELPDESK_DATABASE_URL
 
+      # The tests that need a real database (the lockout under requests sent
+      # side by side), on the helpdesk schema the step above has migrated.
+      - name: "Help Desk: Database Tests"
+        env:
+          HELPDESK_DATABASE_URL: postgresql://prisma:prisma@localhost:5432/schema_check?schema=helpdesk
+        run: |
+          cd circlesfera-helpdesk
+          npm run test:db
+
       - name: "Frontend: Install, Lint, Test and Build"
         run: |
           cd circlesfera-frontend

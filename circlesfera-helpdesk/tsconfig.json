@@ -19,5 +19,5 @@
     "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*"],
-  "exclude": ["vitest.config.ts", "node_modules", "dist"]
+  "exclude": ["vitest.config.ts", "vitest.db.config.ts", "node_modules", "dist"]
 }

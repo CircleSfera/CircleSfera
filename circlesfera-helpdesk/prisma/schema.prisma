@@ -8,7 +8,12 @@
 // and their columns are opaque references the host understands (ADR-0027).
 // Every record keeps its organization, directly or through its ticket.
 //
-// Agents' own sign-in comes in step 2: there is no agent or sign-in model yet.
+// Step 2 adds the agents' own sign-in: an agent belongs to one organization,
+// signs in with a password and a mandatory second factor, and holds opaque
+// server-side sessions. Every sign-in record keeps its organization through
+// its agent; the auth events keep it directly. Tickets still name their agent
+// by the host's reference (assignedAgentRef); linking them to HelpdeskAgent
+// comes with a later step.
 
 generator client {
   provider = "prisma-client-js"
@@ -32,14 +37,146 @@ model HelpdeskOrganization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tickets        SupportTicket[]
-  savedReplies   HelpdeskSavedReply[]
-  inboundEmails  HelpdeskInboundEmail[]
-  serviceTargets HelpdeskServiceTarget[]
-  ratings        HelpdeskRating[]
-  articles       HelpdeskArticle[]
+  tickets         SupportTicket[]
+  savedReplies    HelpdeskSavedReply[]
+  inboundEmails   HelpdeskInboundEmail[]
+  serviceTargets  HelpdeskServiceTarget[]
+  ratings         HelpdeskRating[]
+  articles        HelpdeskArticle[]
+  agents          HelpdeskAgent[]
+  agentAuthEvents HelpdeskAgentAuthEvent[]
 
   @@map("helpdesk_organizations")
+}
+
+// =============================================================================
+// === Agents and their sign-in
+// =============================================================================
+
+// A person who answers tickets for one organization. Signing in to another
+// organization takes another agent, even with the same email.
+model HelpdeskAgent {
+  id               String            @id @default(uuid())
+  organizationId   String
+  // Always stored lower-case
+  email            String
+  name             String
+  role             HelpdeskAgentRole @default(AGENT)
+  // argon2id; null until the invitation is accepted
+  passwordHash     String?
+  // AES-256-GCM with a key derived from HELPDESK_AUTH_KEY; null until enrolled
+  totpSecret       String?
+  totpEnabledAt    DateTime?
+  // The time step of the last code taken: a code is never taken twice
+  totpLastTimeStep Int?
+  // Wrong passwords and second-factor codes since the last sign-in
+  failedSignIns    Int               @default(0)
+  lockedUntil      DateTime?
+  disabledAt       DateTime?
+  // An agent's link to CircleSfera staff is a reference the CircleSfera
+  // organization keeps (ADR-0034); opaque here, no relation.
+  hostRef          String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization  HelpdeskOrganization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sessions      HelpdeskAgentSession[]
+  challenges    HelpdeskSignInChallenge[]
+  recoveryCodes HelpdeskRecoveryCode[]
+  invitations   HelpdeskAgentInvitation[]
+  authEvents    HelpdeskAgentAuthEvent[]
+
+  @@unique([organizationId, email])
+  @@map("helpdesk_agents")
+}
+
+// A signed-in agent. The cookie holds a random token; only its SHA-256 is
+// kept. It ends after 12 h without use, 7 days after it began, or when
+// revoked.
+model HelpdeskAgentSession {
+  id         String    @id @default(uuid())
+  agentId    String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  // The absolute end, whatever the use
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  agent HelpdeskAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("helpdesk_agent_sessions")
+}
+
+// The step between a right password and a session: the second factor, or
+// enrolling one. Five minutes, five codes, used once.
+model HelpdeskSignInChallenge {
+  id         String                @id @default(uuid())
+  agentId    String
+  tokenHash  String                @unique
+  kind       HelpdeskChallengeKind
+  // The secret offered while enrolling (encrypted as totpSecret); it moves
+  // to the agent only once a code made with it is right.
+  totpSecret String?
+  attempts   Int                   @default(0)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime              @default(now())
+
+  agent HelpdeskAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("helpdesk_sign_in_challenges")
+}
+
+// Ten single-use codes for an agent without their authenticator; only their
+// SHA-256 is kept.
+model HelpdeskRecoveryCode {
+  id        String    @id @default(uuid())
+  agentId   String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  agent HelpdeskAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, codeHash])
+  @@map("helpdesk_recovery_codes")
+}
+
+// How an agent sets their first password: a one-time token the operator
+// hands over. 24 hours, used once; only its SHA-256 is kept.
+model HelpdeskAgentInvitation {
+  id        String    @id @default(uuid())
+  agentId   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  agent HelpdeskAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@map("helpdesk_agent_invitations")
+}
+
+// What happened to an agent's sign-in, written once and never changed. No
+// address, no user agent, no secret: what happened, to whom, when.
+model HelpdeskAgentAuthEvent {
+  id             String                     @id @default(uuid())
+  organizationId String
+  // Null when the email named no agent of the organization
+  agentId        String?
+  kind           HelpdeskAgentAuthEventKind
+  createdAt      DateTime                   @default(now())
+
+  organization HelpdeskOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  agent        HelpdeskAgent?       @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([agentId, createdAt])
+  @@map("helpdesk_agent_auth_events")
 }
 
 // =============================================================================
@@ -368,4 +505,29 @@ enum HelpdeskEventKind {
   PRIORITY
   ASSIGNMENT
   HANDOVER
+}
+
+enum HelpdeskAgentRole {
+  ADMIN
+  AGENT
+}
+
+enum HelpdeskChallengeKind {
+  // The agent has a second factor: enter a code
+  SECOND_FACTOR
+  // The agent has none yet: set one up
+  ENROLL
+}
+
+enum HelpdeskAgentAuthEventKind {
+  AGENT_INVITED
+  INVITATION_ACCEPTED
+  SIGN_IN_FAILED
+  SECOND_FACTOR_FAILED
+  LOCKED
+  ENROLLED
+  SIGNED_IN
+  RECOVERY_CODE_USED
+  SIGNED_OUT
+  SIGNED_OUT_EVERYWHERE
 }
