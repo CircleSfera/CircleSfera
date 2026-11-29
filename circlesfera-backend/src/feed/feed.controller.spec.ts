@@ -16,7 +16,10 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
-import { FeedController } from './feed.controller.js';
+import {
+  FeedController,
+  withoutPromotionsForMembers,
+} from './feed.controller.js';
 import { FeedService } from './feed.service.js';
 
 describe('FeedController', () => {
@@ -136,5 +139,31 @@ describe('FeedController', () => {
       data: [],
       meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
     });
+  });
+});
+
+describe('withoutPromotionsForMembers (PD-094)', () => {
+  const feed = {
+    data: [{ id: 'a' }, { id: 'promo', isPromoted: true }, { id: 'b' }],
+    meta: { total: 3, page: 1, limit: 10, totalPages: 1 },
+  };
+
+  it("takes promoted posts out of a team member's feed", () => {
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    expect(withoutPromotionsForMembers(member, feed)).toEqual({
+      data: [{ id: 'a' }, { id: 'b' }],
+      meta: feed.meta,
+    });
+  });
+
+  it("leaves the owner's own feed as it was built", () => {
+    expect(withoutPromotionsForMembers(TEST_USER, feed)).toBe(feed);
+    expect(withoutPromotionsForMembers(null, feed)).toBe(feed);
+  });
+
+  it('leaves a result without a page of posts unchanged', () => {
+    const member = { ...TEST_USER, memberRole: 'ADMINISTRATOR' as const };
+    const odd = { items: [] };
+    expect(withoutPromotionsForMembers(member, odd)).toBe(odd);
   });
 });
