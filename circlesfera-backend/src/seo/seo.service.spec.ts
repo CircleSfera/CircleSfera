@@ -8,6 +8,7 @@ import {
   PLAIN_CARD_SVG,
   SeoService,
   SITEMAP_KINDS,
+  SITEMAP_PART_SIZE,
   type SitemapKind,
 } from './seo.service.js';
 
@@ -28,6 +29,35 @@ describe('SeoService', () => {
     },
   };
 
+  const page = (path: string) => service.generateOpenGraphPage(path);
+  const html = async (path: string) => (await page(path)).html;
+
+  // PD-095: who may be shown, and listed. Fixed at one day.
+  const now = new Date('2026-11-29T10:00:00.000Z');
+  const previewProfile = {
+    privacyLevel: 'PUBLIC',
+    isAccountBanned: false,
+    OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+    user: {
+      isActive: true,
+      deletedAt: null,
+      deactivatedAt: null,
+      isRootBanned: false,
+      isTestAccount: false,
+      // Born on 29 November 2008 or before: 18 or older that day.
+      dateOfBirth: { lte: new Date('2008-11-29T00:00:00.000Z') },
+    },
+  };
+  const previewPost = {
+    visibility: 'PUBLIC',
+    moderationStatus: 'VISIBLE',
+    contentRating: 'GENERAL',
+    deletedAt: null,
+    archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
+    profile: previewProfile,
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -38,29 +68,55 @@ describe('SeoService', () => {
 
     service = module.get<SeoService>(SeoService);
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
 
-  // PD-095: search engines list only CircleSfera's own pages.
+  // PD-095: search engines list CircleSfera's own pages and every public
+  // Profile of an adult; no post.
   describe('the site map', () => {
     const locs = (xml: string | null) =>
       [...(xml ?? '').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-    it('the index lists the one part of CircleSfera’s own pages, and no Profile or post', () => {
-      const xml = service.generateSitemapIndex();
+    it('the index lists the pages, then as many parts of listable Profiles as they fill, and no post', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(
+        SITEMAP_PART_SIZE * 2 + 1,
+      );
+
+      const xml = await service.generateSitemapIndex();
 
       expect(xml).toContain('<sitemapindex');
       expect(locs(xml)).toEqual([
         'https://circlesfera.com/sitemap-pages-1.xml',
+        'https://circlesfera.com/sitemap-profiles-1.xml',
+        'https://circlesfera.com/sitemap-profiles-2.xml',
+        'https://circlesfera.com/sitemap-profiles-3.xml',
       ]);
-      expect(SITEMAP_KINDS).toEqual(['pages']);
+      expect(SITEMAP_KINDS).toEqual(['pages', 'profiles']);
+      expect(mockPrismaService.profile.count).toHaveBeenCalledWith({
+        where: previewProfile,
+      });
+      expect(mockPrismaService.post.count).not.toHaveBeenCalled();
     });
 
-    it('the pages part lists CircleSfera’s own pages only, and has no second page', () => {
-      const xml = service.generateSitemapPart('pages', 1);
+    it('with no listable Profile, the index lists only the pages', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(0);
+      const xml = await service.generateSitemapIndex();
+      expect(locs(xml)).toEqual([
+        'https://circlesfera.com/sitemap-pages-1.xml',
+      ]);
+    });
+
+    it('the pages part lists CircleSfera’s own pages, and has no second page', async () => {
+      const xml = await service.generateSitemapPart('pages', 1);
 
       expect(locs(xml)).toEqual([
         'https://circlesfera.com/',
@@ -74,18 +130,44 @@ describe('SeoService', () => {
         'https://circlesfera.com/accounts/login',
         'https://circlesfera.com/accounts/signup',
       ]);
-      expect(service.generateSitemapPart('pages', 2)).toBeNull();
-      expect(service.generateSitemapPart('pages', 0)).toBeNull();
+      await expect(service.generateSitemapPart('pages', 2)).resolves.toBeNull();
+      await expect(service.generateSitemapPart('pages', 0)).resolves.toBeNull();
     });
 
-    it('has no part of Profiles or posts, and reads nothing to say so', () => {
-      for (const kind of ['profiles', 'posts']) {
-        expect(service.generateSitemapPart(kind as SitemapKind, 1)).toBeNull();
-      }
-      expect(mockPrismaService.profile.findMany).not.toHaveBeenCalled();
+    it('a Profiles part reads its own window, oldest first, of the Profiles the preview may show', async () => {
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([
+        { username: 'ana', updatedAt: new Date('2026-01-01') },
+        { username: 'a&b', updatedAt: new Date('2026-01-02') },
+      ]);
+
+      const xml = await service.generateSitemapPart('profiles', 3);
+
+      expect(locs(xml)).toEqual([
+        'https://circlesfera.com/ana',
+        'https://circlesfera.com/a&amp;b',
+      ]);
+      expect(xml).toContain('<lastmod>2026-01-01</lastmod>');
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: previewProfile,
+        select: { username: true, updatedAt: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: SITEMAP_PART_SIZE * 2,
+        take: SITEMAP_PART_SIZE,
+      });
+    });
+
+    it('a Profiles part past the end is not there, and posts have no part', async () => {
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.generateSitemapPart('profiles', 9),
+      ).resolves.toBeNull();
+      await expect(
+        service.generateSitemapPart('profiles', 0),
+      ).resolves.toBeNull();
+      await expect(
+        service.generateSitemapPart('posts' as SitemapKind, 1),
+      ).resolves.toBeNull();
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
-      expect(mockPrismaService.profile.count).not.toHaveBeenCalled();
-      expect(mockPrismaService.post.count).not.toHaveBeenCalled();
     });
   });
 
@@ -104,7 +186,7 @@ describe('SeoService', () => {
     });
   });
 
-  describe('which pages search engines may list (PD-095)', () => {
+  describe('which of CircleSfera’s own pages search engines may list', () => {
     it.each([
       '/',
       '/pricing',
@@ -124,20 +206,19 @@ describe('SeoService', () => {
       expect(isIndexablePath(path)).toBe(true);
     });
 
+    // A Profile's page is decided from the database (below).
     it.each([
       '/ana',
-      '/ana/',
       '/p/post-1',
       '/post/post-1',
       '/frames',
       '/explore',
       '/explore/tags/sfera',
-      '/explore/places/1',
       '/audio/1',
       '/stories/highlights/1',
       '/live/1',
       '/features/a/b',
-    ])('marks %s not to be listed', (path) => {
+    ])('does not list %s by its address alone', (path) => {
       expect(isIndexablePath(path)).toBe(false);
     });
   });
@@ -170,27 +251,33 @@ describe('SeoService', () => {
     });
   });
 
-  describe('generateOpenGraphHtml', () => {
+  describe('generateOpenGraphPage', () => {
+    const noindex = '<meta name="robots" content="noindex">';
+
     it('should generate fallback meta tags for home route', async () => {
-      const html = await service.generateOpenGraphHtml('/');
-      expect(html).toContain(
+      const home = await page('/');
+      expect(home.html).toContain(
         '<title>CircleSfera - The Next-Gen Social Network</title>',
       );
-      expect(html).toContain('og:image');
+      expect(home.html).toContain('og:image');
+      expect(home.indexable).toBe(true);
+      expect(home.html).not.toContain(noindex);
     });
 
-    it('should generate meta tags for post route', async () => {
+    it('should generate meta tags for post route, not to be listed', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce({
         id: 'p-1',
         caption: 'Amazing post description',
         profile: { fullName: 'Alice', username: 'alice' },
       });
 
-      const html = await service.generateOpenGraphHtml('/p/p-1');
-      expect(html).toContain(
+      const post = await page('/p/p-1');
+      expect(post.html).toContain(
         'Alice on CircleSfera: &quot;Amazing post description...&quot;',
       );
-      expect(html).toContain('/api/v1/og-image/post/p-1');
+      expect(post.html).toContain('/api/v1/og-image/post/p-1');
+      expect(post.indexable).toBe(false);
+      expect(post.html).toContain(noindex);
     });
 
     it('should generate meta tags for post route without caption or when post missing', async () => {
@@ -199,122 +286,100 @@ describe('SeoService', () => {
         caption: null,
         profile: { fullName: null, username: 'bob' },
       });
-
-      const htmlWithNullCaption = await service.generateOpenGraphHtml('/p/p-2');
-      expect(htmlWithNullCaption).toContain('Post by bob');
+      expect(await html('/p/p-2')).toContain('Post by bob');
 
       mockPrismaService.post.findFirst.mockResolvedValueOnce(null);
-      const htmlNullPost = await service.generateOpenGraphHtml('/p/p-missing');
-      expect(htmlNullPost).toContain(
+      expect(await html('/p/p-missing')).toContain(
         '<title>CircleSfera - The Next-Gen Social Network</title>',
       );
     });
 
-    it('should generate meta tags for profile route', async () => {
+    // PD-095 as amended: every public Profile of an adult is listed, with
+    // its name, username and bio.
+    it('lists the page of a Profile the preview may show, with its name, username and bio', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         username: 'bob',
         fullName: 'Bob Smith',
         bio: 'Tech enthusiast',
-        _count: { followers: 50, following: 10 },
       });
 
-      const html = await service.generateOpenGraphHtml('/bob');
-      expect(html).toContain('Bob Smith (@bob) | CircleSfera');
-      expect(html).toContain('Tech enthusiast');
-      expect(html).toContain('/api/v1/og-image/profile/bob');
+      const profile = await page('/bob');
+      expect(profile.html).toContain('Bob Smith (@bob) | CircleSfera');
+      expect(profile.html).toContain('Tech enthusiast');
+      expect(profile.html).toContain('/api/v1/og-image/profile/bob');
+      expect(profile.indexable).toBe(true);
+      expect(profile.html).not.toContain(noindex);
     });
 
-    it('should generate meta tags for profile route without bio or when profile missing', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        username: 'charlie',
-        fullName: 'Charlie',
-        bio: null,
-        _count: { followers: 10, following: 5 },
-      });
-
-      const htmlNoBio = await service.generateOpenGraphHtml('/charlie');
-      expect(htmlNoBio).toContain(
-        'Follow @charlie on CircleSfera. 10 Followers.',
-      );
-
+    it('does not list a Profile page the preview may not show', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
-      const htmlNullProfile = await service.generateOpenGraphHtml('/notfound');
-      expect(htmlNullProfile).toContain(
+
+      const profile = await page('/minor-profile');
+      expect(profile.indexable).toBe(false);
+      expect(profile.html).toContain(noindex);
+      expect(profile.html).toContain(
         '<title>CircleSfera - The Next-Gen Social Network</title>',
       );
     });
 
-    // PD-095: a preview shows the content of a public Profile of an adult,
-    // and of its public posts; a private Profile, a minor, a removed or
-    // restricted item gets the plain card.
+    it('names a Profile without a bio by its username, with no count', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'charlie',
+        fullName: null,
+        bio: null,
+      });
+
+      const profile = await html('/charlie');
+      expect(profile).toContain('charlie (@charlie) | CircleSfera');
+      expect(profile).toContain('@charlie on CircleSfera.');
+      expect(profile).not.toMatch(/Followers|Following|Posts|Likes/);
+    });
+
+    it('marks every other page of the app not to be listed', async () => {
+      for (const path of ['/explore', '/frames', '/explore/tags/sfera']) {
+        const other = await page(path);
+        expect(other.indexable, path).toBe(false);
+        expect(other.html, path).toContain(noindex);
+      }
+    });
+
     describe('which Profiles and posts a preview may show', () => {
-      const now = new Date('2026-11-29T10:00:00.000Z');
-      const previewProfile = {
-        privacyLevel: 'PUBLIC',
-        isAccountBanned: false,
-        OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
-        user: {
-          isActive: true,
-          deletedAt: null,
-          deactivatedAt: null,
-          isRootBanned: false,
-          isTestAccount: false,
-          // Born on 29 November 2008 or before: 18 or older that day.
-          dateOfBirth: { lte: new Date('2008-11-29T00:00:00.000Z') },
-        },
-      };
-      const previewPost = {
-        visibility: 'PUBLIC',
-        moderationStatus: 'VISIBLE',
-        contentRating: 'GENERAL',
-        deletedAt: null,
-        archivedAt: null,
-        scheduledStatus: 'PUBLISHED',
-        profile: previewProfile,
-      };
-
-      beforeEach(() => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(now);
-      });
-      afterEach(() => {
-        vi.useRealTimers();
-      });
-
       it('reads a post page only from a public post of such a Profile', async () => {
         mockPrismaService.post.findFirst.mockResolvedValueOnce(null);
-        await service.generateOpenGraphHtml('/p/p-1');
-        expect(mockPrismaService.post.findFirst.mock.calls[0][0].where).toEqual(
-          { id: 'p-1', ...previewPost },
-        );
+        await page('/p/p-1');
+        expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
+          where: { id: 'p-1', ...previewPost },
+          include: { profile: true },
+        });
       });
 
       it('reads a Profile page only from a public Profile of an adult', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
-        await service.generateOpenGraphHtml('/ana');
-        expect(
-          mockPrismaService.profile.findFirst.mock.calls[0][0].where,
-        ).toEqual({
-          username: { equals: 'ana', mode: 'insensitive' },
-          ...previewProfile,
+        await page('/ana');
+        expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
+          where: {
+            username: { equals: 'ana', mode: 'insensitive' },
+            ...previewProfile,
+          },
         });
       });
 
-      it('draws a card image from the same rule', async () => {
+      it('draws a card image from the same rule, reading no count', async () => {
         mockPrismaService.post.findFirst.mockResolvedValueOnce(null);
         mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
 
         await service.generatePostOgImage('p-1');
         await service.generateProfileOgImage('ana');
 
-        expect(mockPrismaService.post.findFirst.mock.calls[0][0].where).toEqual(
-          { id: 'p-1', ...previewPost },
-        );
-        expect(
-          mockPrismaService.profile.findFirst.mock.calls[0][0].where,
-        ).toEqual({
-          username: { equals: 'ana', mode: 'insensitive' },
-          ...previewProfile,
+        expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
+          where: { id: 'p-1', ...previewPost },
+          include: { profile: true },
+        });
+        expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
+          where: {
+            username: { equals: 'ana', mode: 'insensitive' },
+            ...previewProfile,
+          },
         });
       });
 
@@ -336,15 +401,15 @@ describe('SeoService', () => {
             : mockPrismaService.profile.findFirst;
           read.mockResolvedValueOnce(null);
 
-          const html = await service.generateOpenGraphHtml(path);
+          const plain = await html(path);
 
-          expect(html).toContain(
+          expect(plain).toContain(
             '<title>CircleSfera - The Next-Gen Social Network</title>',
           );
-          expect(html).toContain(
+          expect(plain).toContain(
             '<meta property="og:image" content="https://circlesfera.com/assets/og-default.jpg">',
           );
-          expect(html).not.toContain('/api/v1/og-image/');
+          expect(plain).not.toContain('/api/v1/og-image/');
         },
       );
     });
@@ -356,7 +421,7 @@ describe('SeoService', () => {
         caption,
         profile: { fullName: 'Ana', username: 'ana' },
       });
-      const post = await service.generateOpenGraphHtml('/p/p-long');
+      const post = await html('/p/p-long');
       expect(post).toContain(`content="${'a'.repeat(100)}..."`);
       expect(post).not.toContain('SECRET-END');
 
@@ -364,40 +429,13 @@ describe('SeoService', () => {
         username: 'ana',
         fullName: 'Ana',
         bio: `${'b'.repeat(100)}SECRET-END`,
-        _count: { followers: 1, following: 1 },
       });
-      const profile = await service.generateOpenGraphHtml('/ana');
-      expect(profile).not.toContain('SECRET-END');
-    });
-
-    it('marks a Profile or post page not to be listed, and leaves CircleSfera’s own pages listable', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'p-1',
-        caption: 'Hello',
-        profile: { fullName: 'Ana', username: 'ana' },
-      });
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        username: 'ana',
-        fullName: 'Ana',
-        bio: null,
-        _count: { followers: 1, following: 1 },
-      });
-      const noindex = '<meta name="robots" content="noindex">';
-
-      expect(await service.generateOpenGraphHtml('/p/p-1')).toContain(noindex);
-      expect(await service.generateOpenGraphHtml('/ana')).toContain(noindex);
-      expect(await service.generateOpenGraphHtml('/explore')).toContain(
-        noindex,
-      );
-      expect(await service.generateOpenGraphHtml('/')).not.toContain(noindex);
-      expect(await service.generateOpenGraphHtml('/pricing')).not.toContain(
-        noindex,
-      );
+      expect(await html('/ana')).not.toContain('SECRET-END');
     });
 
     it('looks up no Profile for one of CircleSfera’s own pages', async () => {
-      await service.generateOpenGraphHtml('/pricing');
-      await service.generateOpenGraphHtml('/help/plans');
+      await page('/pricing');
+      await page('/help/plans');
       expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
     });
 
@@ -408,20 +446,18 @@ describe('SeoService', () => {
         profile: { fullName: '<b>Eve</b>', username: 'eve' },
       });
 
-      const html = await service.generateOpenGraphHtml('/p/p-xss');
-      expect(html).not.toContain('<script>alert(1)</script>');
-      expect(html).not.toContain('<b>Eve</b>');
-      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-      expect(html).toContain('&quot;&gt;');
-      expect(html).toContain('&amp; more');
+      const escaped = await html('/p/p-xss');
+      expect(escaped).not.toContain('<script>alert(1)</script>');
+      expect(escaped).not.toContain('<b>Eve</b>');
+      expect(escaped).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(escaped).toContain('&quot;&gt;');
+      expect(escaped).toContain('&amp; more');
     });
 
     it('does not reflect a hostile path into markup or the redirect script', async () => {
-      const html = await service.generateOpenGraphHtml(
-        '/p/"</script><script>alert(1)</script>',
-      );
-      expect(html).not.toContain('</script><script>alert(1)');
-      expect(html).toContain('\\u003c/script>');
+      const hostile = await html('/p/"</script><script>alert(1)</script>');
+      expect(hostile).not.toContain('</script><script>alert(1)');
+      expect(hostile).toContain('\\u003c/script>');
     });
 
     it.each([
@@ -432,11 +468,11 @@ describe('SeoService', () => {
       '/a\\b',
       '/a\nb',
     ])('falls back to the home page for unsafe path %j', async (path) => {
-      const html = await service.generateOpenGraphHtml(path);
-      expect(html).toContain(
+      const unsafe = await html(path);
+      expect(unsafe).toContain(
         'window.location.replace("https://circlesfera.com/")',
       );
-      expect(html).not.toContain('evil.example');
+      expect(unsafe).not.toContain('evil.example');
     });
 
     it('should fall back gracefully on database error', async () => {
@@ -444,24 +480,27 @@ describe('SeoService', () => {
         new Error('DB failure'),
       );
 
-      const html = await service.generateOpenGraphHtml('/p/p-fail');
-      expect(html).toContain(
+      expect(await html('/p/p-fail')).toContain(
         '<title>CircleSfera - The Next-Gen Social Network</title>',
       );
     });
   });
 
   describe('generatePostOgImage & generateProfileOgImage', () => {
-    it('should generate SVG card for post with long caption', async () => {
+    // PD-095: a card shows the image, the author's name and username and the
+    // start of the caption or bio; no count of any kind, no mark.
+    const COUNTS = /Likes|Comments|Followers|Following|Posts|✓|❤|💬/;
+
+    it('draws a post card with the author and the start of the caption, and nothing else', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce({
         id: 'post-1',
         caption:
           'This is an extremely long post caption designed to test the truncation logic when the text exceeds ninety characters in length!',
+        hideLikes: false,
         profile: {
           username: 'creator',
           fullName: 'Creator User',
           verificationLevel: 'VERIFIED',
-          user: {},
         },
         _count: { likes: 10, comments: 2 },
       });
@@ -469,8 +508,30 @@ describe('SeoService', () => {
       const svg = await service.generatePostOgImage('post-1');
       expect(svg).toContain('<svg');
       expect(svg).toContain('Creator User');
-      expect(svg).toContain('10 Likes');
-      expect(svg).toContain('CircleSfera');
+      expect(svg).toContain('@creator');
+      expect(svg).toContain('This is an extremely long post caption');
+      expect(svg).not.toContain('in length!');
+      expect(svg).not.toMatch(COUNTS);
+      expect(svg).not.toContain('>10<');
+    });
+
+    it('shows no count on a post whose author hid its likes', async () => {
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        id: 'post-hidden',
+        caption: 'Hidden likes',
+        hideLikes: true,
+        profile: {
+          username: 'ana',
+          fullName: 'Ana',
+          verificationLevel: 'BASIC',
+        },
+        _count: { likes: 777, comments: 555 },
+      });
+
+      const svg = await service.generatePostOgImage('post-hidden');
+      expect(svg).not.toMatch(COUNTS);
+      expect(svg).not.toContain('777');
+      expect(svg).not.toContain('555');
     });
 
     it('draws the plain CircleSfera card for a post that may not be previewed', async () => {
@@ -478,99 +539,54 @@ describe('SeoService', () => {
 
       const svg = await service.generatePostOgImage('post-none');
       expect(svg).toBe(PLAIN_CARD_SVG);
-      expect(svg).toContain('<svg');
-      expect(svg).not.toContain('Likes');
+      expect(svg).not.toMatch(COUNTS);
       expect(svg).not.toContain('@');
     });
 
-    it('should generate SVG card for post with short caption and BASIC verification', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'post-short',
-        caption: 'Short caption',
-        profile: {
-          username: 'basicuser',
-          fullName: null,
-          verificationLevel: 'BASIC',
-          user: {},
-        },
-        _count: { likes: 0, comments: 0 },
-      });
-
-      const svg = await service.generatePostOgImage('post-short');
-      expect(svg).toContain('<svg');
-      expect(svg).toContain('basicuser');
-      expect(svg).toContain('Short caption');
-    });
-
-    it('should generate SVG card for post with no caption', async () => {
+    it('draws a post card without a caption or a full name', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce({
         id: 'post-nocap',
         caption: null,
-        profile: {
-          username: 'nocap',
-          fullName: 'No Cap User',
-          verificationLevel: 'VERIFIED',
-          user: {},
-        },
-        _count: null,
+        profile: { username: 'nocap', fullName: null },
       });
 
       const svg = await service.generatePostOgImage('post-nocap');
       expect(svg).toContain('Visual content on CircleSfera');
-      expect(svg).toContain('0 Likes');
+      expect(svg).toContain('nocap');
+      expect(svg).not.toMatch(COUNTS);
     });
 
-    it('should generate SVG card for profile with short bio and null bio', async () => {
-      mockPrismaService.profile.findFirst = vi.fn().mockResolvedValueOnce({
-        username: 'shortbio',
-        fullName: null,
-        bio: 'Just a short bio',
-        _count: null,
-        user: {},
-      });
-
-      const svgShort = await service.generateProfileOgImage('shortbio');
-      expect(svgShort).toContain('Just a short bio');
-      expect(svgShort).toContain('0 Followers');
-
-      mockPrismaService.profile.findFirst = vi.fn().mockResolvedValueOnce({
-        username: 'nobio',
-        fullName: 'No Bio User',
-        bio: null,
-        _count: { followers: 5, following: 3, posts: 1 },
-        user: {},
-      });
-
-      const svgNoBio = await service.generateProfileOgImage('nobio');
-      expect(svgNoBio).toContain('Explore @nobio profile on CircleSfera.');
-    });
-
-    it('should generate SVG card for profile with long bio', async () => {
-      mockPrismaService.profile.findFirst = vi.fn().mockResolvedValueOnce({
+    it('draws a Profile card with its name, username and the start of its bio, and no count', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         username: 'procreator',
         fullName: 'Pro Creator',
         bio: 'This is an extremely long user biography specifically crafted to test truncation beyond one hundred characters in length for SVG rendering.',
+        verificationLevel: 'VERIFIED',
         _count: { followers: 1250, following: 100, posts: 45 },
-        user: { verificationLevel: 'BASIC' },
       });
 
       const svg = await service.generateProfileOgImage('procreator');
-      expect(svg).toContain('<svg');
       expect(svg).toContain('Pro Creator');
-      expect(svg).toContain('1250 Followers');
-      expect(svg).toContain('CircleSfera');
+      expect(svg).toContain('@procreator');
+      expect(svg).not.toContain('SVG rendering');
+      expect(svg).not.toMatch(COUNTS);
+      expect(svg).not.toContain('1250');
+
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'nobio',
+        fullName: null,
+        bio: null,
+      });
+      const noBio = await service.generateProfileOgImage('nobio');
+      expect(noBio).toContain('Explore @nobio profile on CircleSfera.');
+      expect(noBio).not.toMatch(COUNTS);
     });
 
     it('escapes markup in SVG cards', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce({
         id: 'post-xss',
         caption: '<script>alert(1)</script>',
-        profile: {
-          username: 'eve',
-          fullName: 'Eve <img>',
-          verificationLevel: 'BASIC',
-        },
-        _count: { likes: 1, comments: 1 },
+        profile: { username: 'eve', fullName: 'Eve <img>' },
       });
       const postSvg = await service.generatePostOgImage('post-xss');
       expect(postSvg).not.toContain('<script>');
@@ -581,7 +597,6 @@ describe('SeoService', () => {
         username: 'eve',
         fullName: '"><x>',
         bio: "'</text><script>",
-        _count: { followers: 0, following: 0, posts: 0 },
       });
       const profileSvg = await service.generateProfileOgImage('eve');
       expect(profileSvg).not.toContain('<script>');
@@ -593,15 +608,6 @@ describe('SeoService', () => {
       const svg = await service.generateProfileOgImage('<script>hostile');
       expect(svg).not.toContain('hostile');
       expect(svg).toBe(PLAIN_CARD_SVG);
-    });
-
-    it('draws the plain CircleSfera card for a Profile that may not be previewed', async () => {
-      mockPrismaService.profile.findFirst = vi.fn().mockResolvedValueOnce(null);
-
-      const svg = await service.generateProfileOgImage('unknownuser');
-      expect(svg).toBe(PLAIN_CARD_SVG);
-      expect(svg).not.toContain('unknownuser');
-      expect(svg).not.toContain('Followers');
     });
   });
 
@@ -630,21 +636,36 @@ describe('SeoService', () => {
       ['a page of the app', '/explore', 0],
       ['a path that is not of this site', '//evil.example/p/1', 0],
     ])('reads at most once for %s', async (_what, path, most) => {
-      mockPrismaService.post.findFirst.mockResolvedValue(null);
-      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.post.findFirst.mockResolvedValueOnce(null);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
 
-      await service.generateOpenGraphHtml(path);
+      await page(path);
 
       expect(reads()).toBeLessThanOrEqual(most);
+      mockPrismaService.post.findFirst.mockReset();
+      mockPrismaService.profile.findFirst.mockReset();
     });
 
-    it('reads nothing for the site map, its index or its part', () => {
-      service.generateSitemapIndex();
-      service.generateSitemapPart('pages', 1);
+    it('reads the site map index in one count, whatever it holds', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(10 ** 7);
+
+      await service.generateSitemapIndex();
 
       expect(reads()).toBe(0);
-      expect(mockPrismaService.profile.count).not.toHaveBeenCalled();
-      expect(mockPrismaService.post.count).not.toHaveBeenCalled();
+      expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads one bounded window for a part of the site map, and nothing for the pages', async () => {
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
+
+      await service.generateSitemapPart('pages', 1);
+      expect(reads()).toBe(0);
+      await service.generateSitemapPart('profiles', 1);
+
+      expect(reads()).toBe(1);
+      expect(
+        mockPrismaService.profile.findMany.mock.calls[0][0].take,
+      ).toBeLessThanOrEqual(50_000);
     });
   });
 });

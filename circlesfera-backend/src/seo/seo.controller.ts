@@ -11,12 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
-import {
-  isIndexablePath,
-  SeoService,
-  SITEMAP_KINDS,
-  type SitemapKind,
-} from './seo.service.js';
+import { SeoService, SITEMAP_KINDS, type SitemapKind } from './seo.service.js';
 
 @Controller()
 export class SeoController {
@@ -27,7 +22,7 @@ export class SeoController {
   @Header('Content-Type', 'application/xml')
   @Header('Cache-Control', 'public, max-age=3600')
   @ApiResponse({ status: 200, type: String })
-  getSitemap() {
+  async getSitemap() {
     return this.seoService.generateSitemapIndex();
   }
 
@@ -36,12 +31,12 @@ export class SeoController {
   @Header('Content-Type', 'application/xml')
   @Header('Cache-Control', 'public, max-age=3600')
   @ApiResponse({ status: 200, type: String })
-  getSitemapPart(
+  async getSitemapPart(
     @Param('kind') kind: string,
     @Param('page', ParseIntPipe) page: number,
   ) {
     const part = (SITEMAP_KINDS as readonly string[]).includes(kind)
-      ? this.seoService.generateSitemapPart(kind as SitemapKind, page)
+      ? await this.seoService.generateSitemapPart(kind as SitemapKind, page)
       : null;
     if (!part) throw new NotFoundException();
     return part;
@@ -55,9 +50,9 @@ export class SeoController {
   }
 
   // The page crawlers and link previews read for an address of the site
-  // (the web server sends them here). Only CircleSfera's own pages may be
-  // listed by search engines; a Profile, a post or any other address says
-  // not to be (PD-095).
+  // (the web server sends them here). Search engines may list CircleSfera's
+  // own pages and the Profiles PD-095 allows; a post or any other address
+  // says not to be.
   @Get('og')
   @Header('Content-Type', 'text/html')
   @ApiResponse({ status: 200, type: String })
@@ -68,8 +63,9 @@ export class SeoController {
     if (!path) {
       path = '/';
     }
-    if (!isIndexablePath(path)) res.setHeader('X-Robots-Tag', 'noindex');
-    return this.seoService.generateOpenGraphHtml(path);
+    const page = await this.seoService.generateOpenGraphPage(path);
+    if (!page.indexable) res.setHeader('X-Robots-Tag', 'noindex');
+    return page.html;
   }
 
   // The images of the preview cards are for the card, not for search.

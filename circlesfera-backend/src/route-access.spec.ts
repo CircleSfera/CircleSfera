@@ -1,21 +1,20 @@
 import 'reflect-metadata';
-import { readdirSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RequestMethod } from '@nestjs/common';
 import {
   GUARDS_METADATA,
   METHOD_METADATA,
+  MODULE_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { RouteAccessFixtureModule } from './common/testing/route-access.fixture.js';
 
 // CircleSfera is used with an account (PD-095): every route asks for a
 // session, but the short list below, each with why it is open. A route added
 // without a session guard, or one moved to JwtOptionalGuard, fails here until
-// it is written into that list with its reason.
-
-const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// it is written into that list with its reason. The routes are those the
+// application mounts: every controller reached from AppModule, whatever its
+// file is called, with the routes its classes inherit.
 
 // The guards that refuse a request without a session (401).
 const SESSION_GUARDS = new Set(['JwtAuthGuard', 'AdminJwtAuthGuard']);
@@ -116,12 +115,60 @@ const CONTENT_ROUTES = [
 
 type Route = { key: string; guards: string[]; where: string };
 
-function files(suffix: string, dir = src): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return files(suffix, full);
-    return entry.name.endsWith(suffix) ? [full] : [];
-  });
+type Class = { name: string; prototype: Record<string, unknown> };
+
+// A module as Nest takes it in `imports`: a class, a dynamic module (its own
+// `imports` and `controllers` beside the class's), a promise of one, or a
+// forward reference.
+type ModuleRef =
+  | Class
+  | { module: Class; imports?: ModuleRef[]; controllers?: Class[] }
+  | { forwardRef: () => ModuleRef }
+  | Promise<ModuleRef>;
+
+// Every controller the module and what it imports mount.
+async function controllersOf(
+  root: ModuleRef,
+  seen = new Set<unknown>(),
+  found = new Set<Class>(),
+): Promise<Set<Class>> {
+  let ref = await root;
+  if (ref && 'forwardRef' in ref) ref = await ref.forwardRef();
+  if (!ref || seen.has(ref)) return found;
+  seen.add(ref);
+
+  const cls = 'module' in ref ? ref.module : (ref as Class);
+  const dynamic = 'module' in ref ? ref : { imports: [], controllers: [] };
+  for (const controller of [
+    ...((Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, cls) ??
+      []) as Class[]),
+    ...(dynamic.controllers ?? []),
+  ]) {
+    found.add(controller);
+  }
+  for (const child of [
+    ...((Reflect.getMetadata(MODULE_METADATA.IMPORTS, cls) ??
+      []) as ModuleRef[]),
+    ...(dynamic.imports ?? []),
+  ]) {
+    await controllersOf(child, seen, found);
+  }
+  return found;
+}
+
+// The methods of a class, its own and those it inherits, nearest first.
+function methodNames(cls: Class): string[] {
+  const names = new Set<string>();
+  for (
+    let proto: object | null = cls.prototype;
+    proto && proto !== Object.prototype;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    for (const key of Object.getOwnPropertyNames(proto)) {
+      if (key !== 'constructor') names.add(key);
+    }
+  }
+  return [...names];
 }
 
 const asList = (value: unknown): string[] =>
@@ -137,30 +184,25 @@ const guardNames = (target: object): string[] =>
     (Reflect.getMetadata(GUARDS_METADATA, target) ?? []) as { name: string }[]
   ).map((g) => g.name);
 
-async function allRoutes(): Promise<Route[]> {
+async function routesOf(root: ModuleRef): Promise<Route[]> {
   const routes: Route[] = [];
-  for (const file of files('.controller.ts')) {
-    const module = await import(pathToFileURL(file).href);
-    for (const [name, cls] of Object.entries(module)) {
-      if (typeof cls !== 'function') continue;
-      const base = Reflect.getMetadata(PATH_METADATA, cls);
-      if (base === undefined) continue;
-      const classGuards = guardNames(cls);
-      const proto = (cls as { prototype: Record<string, unknown> }).prototype;
-      for (const key of Object.getOwnPropertyNames(proto)) {
-        const handler = proto[key];
-        if (typeof handler !== 'function') continue;
-        const method = Reflect.getMetadata(METHOD_METADATA, handler);
-        if (method === undefined) continue;
-        const guards = [...classGuards, ...guardNames(handler)];
-        for (const b of asList(base)) {
-          for (const p of asList(Reflect.getMetadata(PATH_METADATA, handler))) {
-            routes.push({
-              key: `${RequestMethod[method]} ${joinPath(b, p)}`,
-              guards,
-              where: `${path.relative(src, file)} ${name}.${key}`,
-            });
-          }
+  for (const cls of await controllersOf(root)) {
+    const base = Reflect.getMetadata(PATH_METADATA, cls);
+    if (base === undefined) continue;
+    const classGuards = guardNames(cls);
+    for (const key of methodNames(cls)) {
+      const handler = cls.prototype[key];
+      if (typeof handler !== 'function') continue;
+      const method = Reflect.getMetadata(METHOD_METADATA, handler);
+      if (method === undefined) continue;
+      const guards = [...classGuards, ...guardNames(handler)];
+      for (const b of asList(base)) {
+        for (const p of asList(Reflect.getMetadata(PATH_METADATA, handler))) {
+          routes.push({
+            key: `${RequestMethod[method]} ${joinPath(b, p)}`,
+            guards,
+            where: `${cls.name}.${key}`,
+          });
         }
       }
     }
@@ -177,11 +219,30 @@ describe('Who may reach each route (PD-095)', { timeout: 60_000 }, () => {
   let routes: Route[];
 
   beforeAll(async () => {
-    routes = await allRoutes();
+    const { AppModule } = await import('./app.module.js');
+    routes = await routesOf(AppModule as unknown as ModuleRef);
   }, 60_000);
 
   it('reads every route of the backend', () => {
     expect(routes.length).toBeGreaterThan(300);
+  });
+
+  it('finds a controller whatever its file is called, through a dynamic module, with its inherited routes', async () => {
+    const fixture = await routesOf(
+      RouteAccessFixtureModule as unknown as ModuleRef,
+    );
+    const open = fixture
+      .filter((r) => !needsSession(r))
+      .map((r) => r.key)
+      .sort();
+    expect(open).toEqual([
+      'GET /fixture-inner/mounted',
+      'GET /fixture/inherited',
+      'GET /fixture/own',
+    ]);
+    expect(fixture.find((r) => r.key === 'GET /fixture/safe')?.guards).toEqual([
+      'JwtAuthGuard',
+    ]);
   });
 
   it('asks for a session on every route but the listed public ones', () => {

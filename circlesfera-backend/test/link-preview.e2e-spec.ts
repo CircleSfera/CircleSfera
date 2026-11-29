@@ -14,8 +14,8 @@ import { uniqueSuffix } from './utils/unique-id.js';
 // an adult shows its card (author, the start of the caption); a private
 // Profile, a minor's content, an account without a date of birth, a removed,
 // hidden or mature post, a suspended Profile show the plain CircleSfera card.
-// Profiles and posts are never listed for search engines, and their pages say
-// not to be.
+// Search engines may list the public Profiles of adults (as amended, "like
+// Instagram"), never another Profile nor a post, whose pages say not to be.
 describe('Link previews and search engines (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -152,13 +152,19 @@ describe('Link previews and search engines (e2e)', () => {
 
     const image = await card(`/api/v1/og-image/post/${adultPostId}`);
     expect(image.text).toContain(marker('adult'));
+    expect(image.text).not.toMatch(/Likes|Comments|Followers|✓/);
     expect(image.robots).toBe('noindex');
   });
 
-  it('shows the card of a public Profile of an adult, marked not to be listed', async () => {
+  // PD-095 as amended ("like Instagram"): a public Profile of an adult is
+  // listed by search engines, with its name, username and bio.
+  it('shows the card of a public Profile of an adult, which search engines may list', async () => {
     const res = await og(`/${adult.username}`).expect(200);
     expect(res.text).toContain(marker('adult'));
-    expect(res.headers['x-robots-tag']).toBe('noindex');
+    expect(res.text).toContain(`@${adult.username}`);
+    expect(res.text).not.toContain('noindex');
+    expect(res.text).not.toMatch(/Followers/);
+    expect(res.headers['x-robots-tag']).toBeUndefined();
   });
 
   it.each([
@@ -194,27 +200,38 @@ describe('Link previews and search engines (e2e)', () => {
         expect(body).not.toContain('Author prv');
       }
       expect(page.text).toContain('assets/og-default.jpg');
+      expect(page.headers['x-robots-tag']).toBe('noindex');
     },
   );
 
-  it('lists no Profile and no post for search engines', async () => {
+  it('lists the public Profiles of adults for search engines, and no other Profile and no post', async () => {
     const index = await request(app.getHttpServer())
       .get('/api/v1/sitemap.xml')
       .expect(200);
-    expect(index.text).toContain('sitemap-pages-1.xml');
-    expect(index.text).not.toContain('sitemap-profiles');
-    expect(index.text).not.toContain('sitemap-posts');
+    const text = String(index.text ?? index.body);
+    expect(text).toContain('sitemap-pages-1.xml');
+    expect(text).not.toContain('sitemap-posts');
+    const parts = [...text.matchAll(/sitemap-profiles-(\d+)\.xml/g)].map(
+      (m) => m[1],
+    );
+    expect(parts.length).toBeGreaterThan(0);
 
-    const pages = await request(app.getHttpServer())
-      .get('/api/v1/sitemap/pages/1')
-      .expect(200);
-    expect(pages.text).not.toContain(adult.username);
-    expect(pages.text).not.toContain('/p/');
-    for (const kind of ['profiles', 'posts']) {
-      await request(app.getHttpServer())
-        .get(`/api/v1/sitemap/${kind}/1`)
-        .expect(404);
+    let listed = '';
+    for (const part of parts) {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/sitemap/profiles/${part}`)
+        .expect(200);
+      listed += String(res.text ?? res.body);
     }
+    expect(listed).toContain(`https://circlesfera.com/${adult.username}<`);
+    for (const username of Object.values(plainProfiles)) {
+      expect(listed).not.toContain(`/${username}<`);
+    }
+    expect(listed).not.toContain('/p/');
+
+    await request(app.getHttpServer())
+      .get('/api/v1/sitemap/posts/1')
+      .expect(404);
   });
 
   it('leaves CircleSfera’s own pages listable', async () => {

@@ -227,14 +227,21 @@ server {
     }
 
     # The parts the site map index lists, at the root so that each may list
-    # any address of the site. Only CircleSfera's own pages: Profiles and
-    # posts are not for search engines (PD-095).
-    location ~ ^/sitemap-(pages)-([0-9]+)\.xml$ {
+    # any address of the site: CircleSfera's own pages and the Profiles
+    # search engines may list. Posts are not listed (PD-095).
+    location ~ ^/sitemap-(pages|profiles)-([0-9]+)\.xml$ {
         proxy_pass $backend_upstream/api/v1/sitemap/$1/$2;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Any other part (the posts parts of before, or a name that never was) is
+    # not there: without this it would reach the app and answer its page.
+    # Regular expressions are tried in order, so the parts above win.
+    location ~ ^/sitemap-[^/]*\.xml$ {
+        return 404;
     }
 
     location = /robots.txt {

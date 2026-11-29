@@ -25,8 +25,19 @@ export function safeReturnPath(raw: string | null | undefined): string {
   try {
     const base = window.location.origin;
     const url = new URL(raw, base);
-    if (url.origin !== base || NOT_A_RETURN.has(url.pathname)) return '/';
-    return `${url.pathname}${url.search}${url.hash}`;
+    // The address is normalised (`/.//x`, `/%2e//x` and `/a/..//x` become
+    // `//x`): what is returned is checked again, as the router would read it
+    // as another site.
+    const path = url.pathname;
+    if (
+      url.origin !== base ||
+      path.startsWith('//') ||
+      path.startsWith('/\\') ||
+      NOT_A_RETURN.has(path)
+    ) {
+      return '/';
+    }
+    return `${path}${url.search}${url.hash}`;
   } catch {
     return '/';
   }

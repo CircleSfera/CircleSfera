@@ -174,6 +174,9 @@ describe('Login Page Integration', () => {
       ['/accounts/login?next=%2Fana%3Ftab%3Dtagged', '/ana?tab=tagged'],
       ['/accounts/login?next=https%3A%2F%2Fevil.example%2F', '/'],
       ['/accounts/login?next=%2F%2Fevil.example', '/'],
+      ['/accounts/login?next=%2F.%2F%2Fevil.example', '/'],
+      ['/accounts/login?next=%2F%252e%2F%2Fevil.example', '/'],
+      ['/accounts/login?next=%2Fa%2F..%2F%2Fevil.example', '/'],
       ['/accounts/login', '/'],
     ])('from %s, signs in and opens %s', async (entry, target) => {
       const { i18n } = renderWithProviders(<Login />, {

@@ -20,7 +20,7 @@ describe('SeoController', () => {
     generateSitemapIndex: vi.fn(),
     generateSitemapPart: vi.fn(),
     generateRobotsTxt: vi.fn(),
-    generateOpenGraphHtml: vi.fn(),
+    generateOpenGraphPage: vi.fn(),
     generatePostOgImage: vi.fn(),
     generateProfileOgImage: vi.fn(),
   };
@@ -41,7 +41,7 @@ describe('SeoController', () => {
   });
 
   it('delegates sitemap and robots.txt', async () => {
-    mockService.generateSitemapIndex.mockReturnValue('<sitemapindex/>');
+    mockService.generateSitemapIndex.mockResolvedValue('<sitemapindex/>');
     mockService.generateRobotsTxt.mockReturnValue('User-agent: *');
 
     const sitemap = await request(app.getHttpServer())
@@ -59,20 +59,20 @@ describe('SeoController', () => {
     expect(mockService.generateRobotsTxt).toHaveBeenCalledWith();
   });
 
-  it('serves the part of CircleSfera’s own pages, and no part of Profiles or posts (PD-095)', async () => {
-    mockService.generateSitemapPart.mockReturnValueOnce('<urlset/>');
+  it('serves the parts of pages and Profiles, and no part of posts (PD-095)', async () => {
+    mockService.generateSitemapPart.mockResolvedValueOnce('<urlset/>');
     const part = await request(app.getHttpServer())
-      .get('/api/v1/sitemap/pages/1')
+      .get('/api/v1/sitemap/profiles/2')
       .expect(200);
     expect(part.text).toBe('<urlset/>');
     expect(part.headers['content-type']).toContain('application/xml');
-    expect(mockService.generateSitemapPart).toHaveBeenCalledWith('pages', 1);
+    expect(mockService.generateSitemapPart).toHaveBeenCalledWith('profiles', 2);
 
-    mockService.generateSitemapPart.mockReturnValueOnce(null);
+    mockService.generateSitemapPart.mockResolvedValueOnce(null);
     await request(app.getHttpServer())
       .get('/api/v1/sitemap/pages/2')
       .expect(404);
-    for (const kind of ['profiles', 'posts', 'messages']) {
+    for (const kind of ['posts', 'messages']) {
       await request(app.getHttpServer())
         .get(`/api/v1/sitemap/${kind}/1`)
         .expect(404);
@@ -84,25 +84,28 @@ describe('SeoController', () => {
     expect(mockService.generateSitemapPart).toHaveBeenCalledTimes(2);
   });
 
-  it('says not to list a Profile or post page, and leaves CircleSfera’s own pages listable (PD-095)', async () => {
-    mockService.generateOpenGraphHtml.mockResolvedValue('<html/>');
+  it('says not to list a page the service does not list, and nothing for one it lists (PD-095)', async () => {
+    mockService.generateOpenGraphPage.mockResolvedValueOnce({
+      html: '<html>post</html>',
+      indexable: false,
+    });
+    const post = await request(app.getHttpServer())
+      .get('/api/v1/og')
+      .query({ path: '/p/post-1' })
+      .expect(200);
+    expect(post.text).toBe('<html>post</html>');
+    expect(post.headers['x-robots-tag']).toBe('noindex');
 
-    for (const path of ['/p/post-1', '/ana', '/explore/tags/sfera']) {
-      const res = await request(app.getHttpServer())
-        .get('/api/v1/og')
-        .query({ path })
-        .expect(200);
-      expect(res.headers['x-robots-tag'], path).toBe('noindex');
-    }
-    for (const path of ['/', '/pricing', '/help/plans']) {
-      const res = await request(app.getHttpServer())
-        .get('/api/v1/og')
-        .query({ path })
-        .expect(200);
-      expect(res.headers['x-robots-tag'], path).toBeUndefined();
-    }
-    const home = await request(app.getHttpServer()).get('/api/v1/og');
-    expect(home.headers['x-robots-tag']).toBeUndefined();
+    mockService.generateOpenGraphPage.mockResolvedValueOnce({
+      html: '<html>ana</html>',
+      indexable: true,
+    });
+    const profile = await request(app.getHttpServer())
+      .get('/api/v1/og')
+      .query({ path: '/ana' })
+      .expect(200);
+    expect(profile.text).toBe('<html>ana</html>');
+    expect(profile.headers['x-robots-tag']).toBeUndefined();
   });
 
   it('keeps the images of the preview cards out of search', async () => {
@@ -118,7 +121,10 @@ describe('SeoController', () => {
   });
 
   it('generates Open Graph HTML with a path or the root fallback', async () => {
-    mockService.generateOpenGraphHtml.mockResolvedValue('<html/>');
+    mockService.generateOpenGraphPage.mockResolvedValue({
+      html: '<html/>',
+      indexable: true,
+    });
 
     await request(app.getHttpServer())
       .get('/api/v1/og')
@@ -130,12 +136,12 @@ describe('SeoController', () => {
       .query({ path: '' })
       .expect(200);
 
-    expect(mockService.generateOpenGraphHtml).toHaveBeenNthCalledWith(
+    expect(mockService.generateOpenGraphPage).toHaveBeenNthCalledWith(
       1,
       '/u/alice',
     );
-    expect(mockService.generateOpenGraphHtml).toHaveBeenNthCalledWith(2, '/');
-    expect(mockService.generateOpenGraphHtml).toHaveBeenNthCalledWith(3, '/');
+    expect(mockService.generateOpenGraphPage).toHaveBeenNthCalledWith(2, '/');
+    expect(mockService.generateOpenGraphPage).toHaveBeenNthCalledWith(3, '/');
   });
 
   it('generates OG images by post id and username', async () => {

@@ -18,6 +18,11 @@ describe('the address to return to after signing in (PD-095)', () => {
     'https://evil.example/p/1',
     '//evil.example/p/1',
     '/\\evil.example',
+    // Paths that only become another site once normalised.
+    '/.//evil.example',
+    '/%2e//evil.example',
+    '/a/..//evil.example',
+    '/./\\evil.example',
     'javascript:alert(1)',
     '/accounts/login',
     '/accounts/login?next=%2Fp%2F1',

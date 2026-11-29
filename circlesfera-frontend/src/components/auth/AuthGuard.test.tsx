@@ -215,4 +215,16 @@ describe('GuestGuard', () => {
     renderAt('/signup');
     await waitFor(() => expect(screen.getByText('Home')).toBeInTheDocument());
   });
+
+  // An address that only becomes another site once normalised must not
+  // reach the router, which throws on it.
+  it.each([
+    '%2F.%2F%2Fevil.example',
+    '%2F%252e%2F%2Fevil.example',
+    '%2Fa%2F..%2F%2Fevil.example',
+  ])('sends a signed-in account home, not to next=%s', async (next) => {
+    useAuthStore.setState({ isAuthenticated: true, isSessionChecked: true });
+    renderAt(`/accounts/login?next=${next}`);
+    await waitFor(() => expect(screen.getByText('Home')).toBeInTheDocument());
+  });
 });
