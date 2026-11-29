@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module.js';
@@ -41,12 +40,15 @@ describe('the sign-in settings', () => {
     expect(config.recoveryCodeKey).toEqual(
       deriveKey(master, RECOVERY_CODE_KEY_INFO),
     );
-    // HKDF-SHA256 with an empty salt, as RFC 5869 defines it.
-    const prk = createHmac('sha256', Buffer.alloc(32)).update(master).digest();
-    const okm = createHmac('sha256', prk)
-      .update(Buffer.concat([Buffer.from(TOTP_KEY_INFO), Buffer.from([1])]))
-      .digest();
-    expect(config.totpKey).toEqual(okm);
+  });
+
+  it('derives with HKDF-SHA256 and an empty salt, as RFC 5869 defines it', () => {
+    // RFC 5869, appendix A.3 (SHA-256, empty salt, empty info): the first
+    // 32 bytes of its output keying material.
+    const ikm = Buffer.alloc(22, 0x0b);
+    expect(deriveKey(ikm, '').toString('hex')).toBe(
+      '8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d',
+    );
   });
 
   it('allows no web origin in development and test only', () => {

@@ -64,7 +64,7 @@ model HelpdeskAgent {
   role             HelpdeskAgentRole @default(AGENT)
   // argon2id; null until the invitation is accepted
   passwordHash     String?
-  // AES-256-GCM with HELPDESK_TOTP_ENCRYPTION_KEY; null until enrolled
+  // AES-256-GCM with a key derived from HELPDESK_AUTH_KEY; null until enrolled
   totpSecret       String?
   totpEnabledAt    DateTime?
   // The time step of the last code taken: a code is never taken twice
