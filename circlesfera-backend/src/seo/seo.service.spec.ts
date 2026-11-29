@@ -149,6 +149,9 @@ describe('SeoService', () => {
     });
 
     it('a Profiles part reads its own window, oldest first, of the Profiles the preview may show', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(
+        SITEMAP_PART_SIZE * 2 + 2,
+      );
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
         { username: 'ana', updatedAt: new Date('2026-01-01') },
         { username: 'a&b', updatedAt: new Date('2026-01-02') },
@@ -171,7 +174,7 @@ describe('SeoService', () => {
     });
 
     it('a Profiles part past the end is not there, and posts have no part', async () => {
-      mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.profile.count.mockResolvedValueOnce(1);
       await expect(
         service.generateSitemapPart('profiles', 9),
       ).resolves.toBeNull();
@@ -185,6 +188,7 @@ describe('SeoService', () => {
     });
 
     it('leaves out a Profile named like an address of the site', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(3);
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
         { username: 'Explore', updatedAt: new Date('2026-01-01') },
         { username: 'api', updatedAt: new Date('2026-01-01') },
@@ -197,34 +201,47 @@ describe('SeoService', () => {
     });
 
     // Search engines fetch the site map often: what it reads is kept for an
-    // hour, the end of the list included.
-    it('reads the index and each part once an hour', async () => {
+    // hour. The index and the parts read one cached count, so they agree.
+    it('reads the count, the index and each part once an hour', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(1);
-      mockPrismaService.profile.findMany
-        .mockResolvedValueOnce([
-          { username: 'ana', updatedAt: new Date('2026-01-01') },
-        ])
-        .mockResolvedValueOnce([]);
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([
+        { username: 'ana', updatedAt: new Date('2026-01-01') },
+      ]);
 
       const index = await service.generateSitemapIndex();
       expect(await service.generateSitemapIndex()).toBe(index);
       const part = await service.generateSitemapPart('profiles', 1);
       expect(await service.generateSitemapPart('profiles', 1)).toBe(part);
-      await expect(
-        service.generateSitemapPart('profiles', 2),
-      ).resolves.toBeNull();
-      await expect(
-        service.generateSitemapPart('profiles', 2),
-      ).resolves.toBeNull();
 
       expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
-      expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(2);
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(1);
       expect(mockCache.set).toHaveBeenCalledWith(
-        'seo:sitemap:index',
+        'seo:sitemap:count',
+        '1',
+        SITEMAP_CACHE_TTL_MS,
+      );
+      expect(mockCache.set).toHaveBeenCalledWith(
+        'seo:sitemap:index:1',
         index,
         SITEMAP_CACHE_TTL_MS,
       );
       expect(SITEMAP_CACHE_TTL_MS).toBe(3_600_000);
+    });
+
+    // Any page number can be asked for: past the end nothing is read and
+    // nothing is kept, so the cache cannot be filled from outside.
+    it('reads and keeps nothing for a part past the end', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(1);
+
+      for (const page of [2, 3, 10_000_000]) {
+        await expect(
+          service.generateSitemapPart('profiles', page),
+        ).resolves.toBeNull();
+      }
+
+      expect(mockPrismaService.profile.findMany).not.toHaveBeenCalled();
+      const keys = mockCache.set.mock.calls.map((call) => call[0]);
+      expect(keys).toEqual(['seo:sitemap:count']);
     });
 
     it('still answers from the database when the cache fails', async () => {
@@ -818,12 +835,14 @@ describe('SeoService', () => {
     });
 
     it('reads one bounded window for a part of the site map, and nothing for the pages', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(1);
       mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
 
       await service.generateSitemapPart('pages', 1);
       expect(reads()).toBe(0);
       await service.generateSitemapPart('profiles', 1);
 
+      // One window (the count is read once an hour, not per part).
       expect(reads()).toBe(1);
       expect(
         mockPrismaService.profile.findMany.mock.calls[0][0].take,

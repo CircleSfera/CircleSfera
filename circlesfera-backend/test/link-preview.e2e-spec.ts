@@ -69,7 +69,8 @@ describe('Link previews and search engines (e2e)', () => {
   // before is forgotten, so these Profiles are read from the database.
   const forgetSitemap = async (parts = 20) => {
     const cache = app.get<Cache>(CACHE_MANAGER);
-    await cache.del('seo:sitemap:index');
+    // The count decides the index (its key carries it) and which parts exist.
+    await cache.del('seo:sitemap:count');
     for (let part = 1; part <= parts; part++) {
       await cache.del(`seo:sitemap:profiles:${part}`);
     }

@@ -223,13 +223,25 @@ export class SeoService {
     return value;
   }
 
+  // How many Profiles the site map lists. The index and the parts read this
+  // one cached count, so they agree for the same hour, and a part past it is
+  // answered without reading the database or keeping anything.
+  private async listedProfiles(): Promise<number> {
+    const count = await this.cached('count', async () =>
+      String(
+        await this.prisma.profile.count({
+          where: previewProfileWhere(new Date()),
+        }),
+      ),
+    );
+    return Number(count) || 0;
+  }
+
   // The site map index: the part of CircleSfera's own pages, then as many
   // parts of listable Profiles as they fill.
   async generateSitemapIndex(): Promise<string> {
-    return this.cached('index', async () => {
-      const profiles = await this.prisma.profile.count({
-        where: previewProfileWhere(new Date()),
-      });
+    const profiles = await this.listedProfiles();
+    return this.cached(`index:${profiles}`, async () => {
       const parts = [
         sitemapPartUrl('pages', 1),
         ...Array.from(
@@ -263,7 +275,11 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
     }
     if (kind !== 'profiles') return null;
 
-    // An empty string is kept for a part past the end.
+    // A part past the end is not a part: nothing is read or kept for it, so
+    // asking for any page number cannot fill the cache.
+    const profiles = await this.listedProfiles();
+    if (page > Math.ceil(profiles / SITEMAP_PART_SIZE)) return null;
+
     const part = await this.cached(`profiles:${page}`, async () => {
       const rows = await this.prisma.profile.findMany({
         where: previewProfileWhere(new Date()),
