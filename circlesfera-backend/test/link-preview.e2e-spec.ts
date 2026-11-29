@@ -1,5 +1,7 @@
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import type { Cache } from 'cache-manager';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,12 +28,10 @@ describe('Link previews and search engines (e2e)', () => {
   const author = async (
     what: string,
     user: { dateOfBirth?: Date | null } = {},
+    username = `u${what}${id}`.slice(0, 30),
   ) => {
     const created = await createUserWithProfile(prisma, {
-      profile: {
-        username: `u${what}${id}`.slice(0, 30),
-        fullName: `Author ${marker(what)}`,
-      },
+      profile: { username, fullName: `Author ${marker(what)}` },
     });
     userIds.push(created.user.id);
     if (user.dateOfBirth !== undefined) {
@@ -58,6 +58,22 @@ describe('Link previews and search engines (e2e)', () => {
   let adultPostId: string;
   const plain: Record<string, string> = {};
   const plainProfiles: Record<string, string> = {};
+  // A minor's private `john_<id>` beside an adult's public `john.<id>`: in a
+  // LIKE, `_` matches the dot. And an adult's public `ann_<id>`, found by
+  // its own name although it has an underscore.
+  const minorJohn = `john_${id}`.slice(0, 30);
+  const adultJohn = `john.${id}`.slice(0, 30);
+  const adultAnn = `ann_${id}`.slice(0, 30);
+
+  // The site map is kept in the cache for an hour: what other specs read
+  // before is forgotten, so these Profiles are read from the database.
+  const forgetSitemap = async (parts = 20) => {
+    const cache = app.get<Cache>(CACHE_MANAGER);
+    await cache.del('seo:sitemap:index');
+    for (let part = 1; part <= parts; part++) {
+      await cache.del(`seo:sitemap:profiles:${part}`);
+    }
+  };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -102,15 +118,14 @@ describe('Link previews and search engines (e2e)', () => {
 
     const nearlyEighteen = new Date();
     nearlyEighteen.setUTCFullYear(nearlyEighteen.getUTCFullYear() - 17);
-    const minor = await author('minor', {
-      dateOfBirth: new Date(
-        Date.UTC(
-          nearlyEighteen.getUTCFullYear(),
-          nearlyEighteen.getUTCMonth(),
-          nearlyEighteen.getUTCDate(),
-        ),
+    const minorBirth = new Date(
+      Date.UTC(
+        nearlyEighteen.getUTCFullYear(),
+        nearlyEighteen.getUTCMonth(),
+        nearlyEighteen.getUTCDate(),
       ),
-    });
+    );
+    const minor = await author('minor', { dateOfBirth: minorBirth });
     const noBirth = await author('nobirth', { dateOfBirth: null });
     const closed = await author('private');
     await prisma.profile.update({
@@ -133,6 +148,19 @@ describe('Link previews and search engines (e2e)', () => {
         await createPost(prisma, profile.id, { caption: marker(what) })
       ).id;
     }
+
+    const john = await author(
+      'minorjohn',
+      { dateOfBirth: minorBirth },
+      minorJohn,
+    );
+    await prisma.profile.update({
+      where: { id: john.id },
+      data: { privacyLevel: 'PRIVATE' },
+    });
+    await author('adultjohn', {}, adultJohn);
+    await author('adultann', {}, adultAnn);
+    await forgetSitemap();
   });
 
   afterAll(async () => {
@@ -224,14 +252,59 @@ describe('Link previews and search engines (e2e)', () => {
       listed += String(res.text ?? res.body);
     }
     expect(listed).toContain(`https://circlesfera.com/${adult.username}<`);
-    for (const username of Object.values(plainProfiles)) {
+    for (const username of [...Object.values(plainProfiles), minorJohn]) {
       expect(listed).not.toContain(`/${username}<`);
     }
+    expect(listed).toContain(`https://circlesfera.com/${adultJohn}<`);
     expect(listed).not.toContain('/p/');
 
     await request(app.getHttpServer())
       .get('/api/v1/sitemap/posts/1')
       .expect(404);
+  });
+
+  // The minor's private john_<id> must not show, nor be listed with, the
+  // adult's public john.<id>.
+  it('never shows another Profile whose name the address only looks like', async () => {
+    const res = await og(`/${minorJohn}`).expect(200);
+    expect(res.headers['x-robots-tag']).toBe('noindex');
+    expect(res.text).toContain('<meta name="robots" content="noindex">');
+    expect(res.text).not.toContain(marker('adultjohn'));
+    expect(res.text).not.toContain(marker('minorjohn'));
+    expect(res.text).not.toContain('canonical');
+    expect(res.text).toContain('assets/og-default.jpg');
+
+    const image = await card(`/api/v1/og-image/profile/${minorJohn}`);
+    expect(image.text).not.toContain(marker('adultjohn'));
+    expect(image.text).not.toContain('Author prv');
+  });
+
+  it('lists a Profile only at its own address, and points the others there', async () => {
+    const own = await og(`/${adultJohn}`).expect(200);
+    expect(own.headers['x-robots-tag']).toBeUndefined();
+    expect(own.text).toContain(marker('adultjohn'));
+    expect(own.text).toContain(
+      `<link rel="canonical" href="https://circlesfera.com/${adultJohn}">`,
+    );
+
+    for (const path of [
+      `/${adultJohn.toUpperCase()}`,
+      `/${adultJohn}/`,
+      `/${adultJohn}?x=1`,
+    ]) {
+      const other = await og(path).expect(200);
+      expect(other.headers['x-robots-tag'], path).toBe('noindex');
+      expect(other.text, path).toContain(marker('adultjohn'));
+      expect(other.text, path).toContain(
+        `<link rel="canonical" href="https://circlesfera.com/${adultJohn}">`,
+      );
+    }
+  });
+
+  it('finds a Profile with an underscore in its name by that name', async () => {
+    const res = await og(`/${adultAnn}`).expect(200);
+    expect(res.text).toContain(marker('adultann'));
+    expect(res.headers['x-robots-tag']).toBeUndefined();
   });
 
   it('leaves CircleSfera’s own pages listable', async () => {

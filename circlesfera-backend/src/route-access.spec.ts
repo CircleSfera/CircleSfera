@@ -120,11 +120,11 @@ type Class = { name: string; prototype: Record<string, unknown> };
 // A module as Nest takes it in `imports`: a class, a dynamic module (its own
 // `imports` and `controllers` beside the class's), a promise of one, or a
 // forward reference.
-type ModuleRef =
+type SettledModuleRef =
   | Class
   | { module: Class; imports?: ModuleRef[]; controllers?: Class[] }
-  | { forwardRef: () => ModuleRef }
-  | Promise<ModuleRef>;
+  | { forwardRef: () => ModuleRef };
+type ModuleRef = SettledModuleRef | Promise<SettledModuleRef>;
 
 // Every controller the module and what it imports mount.
 async function controllersOf(
@@ -132,7 +132,7 @@ async function controllersOf(
   seen = new Set<unknown>(),
   found = new Set<Class>(),
 ): Promise<Set<Class>> {
-  let ref = await root;
+  let ref: SettledModuleRef = await root;
   if (ref && 'forwardRef' in ref) ref = await ref.forwardRef();
   if (!ref || seen.has(ref)) return found;
   seen.add(ref);

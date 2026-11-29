@@ -1,5 +1,8 @@
+import { isReservedUsername } from '@circlesfera/shared';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { type Prisma, Visibility } from '@prisma/client';
+import type { Cache } from 'cache-manager';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // The youngest a person may be for a link to their Profile or post to show
@@ -67,6 +70,10 @@ export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 // A sitemap file may hold 50,000 addresses; each part here holds fewer, so
 // that one request to this public route reads a bounded number of rows.
 export const SITEMAP_PART_SIZE = 10_000;
+
+// The index and each part of Profiles are kept in the cache for an hour.
+export const SITEMAP_CACHE_PREFIX = 'seo:sitemap:';
+export const SITEMAP_CACHE_TTL_MS = 60 * 60 * 1000;
 
 const SITE = 'https://circlesfera.com';
 
@@ -159,6 +166,23 @@ function escapeMarkup(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const USERNAME_PATTERN = /^[A-Za-z0-9._]{3,30}$/;
+
+// The username a Profile's page names: the one part of the address, when it
+// may be a username and is not an address of the site (RESERVED_USERNAMES,
+// compared whole: /explorer.mike and /apiary are Profiles).
+export function profileSegment(path: string): string | null {
+  const bare = path.split(/[?#]/)[0];
+  const segment = /^\/([^/]+)\/?$/.exec(bare)?.[1];
+  if (!segment || !USERNAME_PATTERN.test(segment)) return null;
+  return isReservedUsername(segment) ? null : segment;
+}
+
+// A case-insensitive `equals` is a LIKE in the database, where `_` and `%`
+// match any character: they are escaped so that `john_doe` never finds
+// `john.doe`.
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+
 // Only same-origin absolute paths are echoed into the page. Anything else
 // (scheme-relative, userinfo tricks, control characters) falls back to the home
 // page instead of being reflected.
@@ -172,29 +196,58 @@ function sanitizeSitePath(path: string): string {
 
 @Injectable()
 export class SeoService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+  ) {}
+
+  // What the site map reads from the database is kept for an hour: search
+  // engines fetch it often, and a part read at a large offset is costly.
+  private async cached(
+    key: string,
+    build: () => Promise<string>,
+  ): Promise<string> {
+    const fullKey = `${SITEMAP_CACHE_PREFIX}${key}`;
+    try {
+      const hit = await this.cache.get<string>(fullKey);
+      if (typeof hit === 'string') return hit;
+    } catch {
+      // Without the cache the site map is read from the database.
+    }
+    const value = await build();
+    try {
+      await this.cache.set(fullKey, value, SITEMAP_CACHE_TTL_MS);
+    } catch {
+      // Served all the same; read again next time.
+    }
+    return value;
+  }
 
   // The site map index: the part of CircleSfera's own pages, then as many
   // parts of listable Profiles as they fill.
   async generateSitemapIndex(): Promise<string> {
-    const profiles = await this.prisma.profile.count({
-      where: previewProfileWhere(new Date()),
-    });
-    const parts = [
-      sitemapPartUrl('pages', 1),
-      ...Array.from(
-        { length: Math.ceil(profiles / SITEMAP_PART_SIZE) },
-        (_, i) => sitemapPartUrl('profiles', i + 1),
-      ),
-    ];
-    return `<?xml version="1.0" encoding="UTF-8"?>
+    return this.cached('index', async () => {
+      const profiles = await this.prisma.profile.count({
+        where: previewProfileWhere(new Date()),
+      });
+      const parts = [
+        sitemapPartUrl('pages', 1),
+        ...Array.from(
+          { length: Math.ceil(profiles / SITEMAP_PART_SIZE) },
+          (_, i) => sitemapPartUrl('profiles', i + 1),
+        ),
+      ];
+      return `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join('')}</sitemapindex>`;
+    });
   }
 
   // One part of the site map, or null when there is no such part. Profiles
-  // are read in a fixed order (oldest first), so a new one goes to the last
-  // part and the earlier parts keep their addresses.
+  // are read in a fixed order (oldest first): a new one goes to the last
+  // part, but one that leaves (made private, deleted, sanctioned) moves the
+  // later ones back a place, so a Profile may change parts. A Profile named
+  // like an address of the site is left out (its page is that address).
   async generateSitemapPart(
     kind: SitemapKind,
     page: number,
@@ -210,19 +263,41 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
     }
     if (kind !== 'profiles') return null;
 
-    const rows = await this.prisma.profile.findMany({
-      where: previewProfileWhere(new Date()),
-      select: { username: true, updatedAt: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      skip: (page - 1) * SITEMAP_PART_SIZE,
-      take: SITEMAP_PART_SIZE,
+    // An empty string is kept for a part past the end.
+    const part = await this.cached(`profiles:${page}`, async () => {
+      const rows = await this.prisma.profile.findMany({
+        where: previewProfileWhere(new Date()),
+        select: { username: true, updatedAt: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * SITEMAP_PART_SIZE,
+        take: SITEMAP_PART_SIZE,
+      });
+      if (rows.length === 0) return '';
+      return urlset(
+        rows
+          .filter((r) => !isReservedUsername(r.username))
+          .map((r) =>
+            urlEntry(`${SITE}/${r.username}`, 'daily', '0.7', r.updatedAt),
+          ),
+      );
     });
-    if (rows.length === 0) return null;
-    return urlset(
-      rows.map((r) =>
-        urlEntry(`${SITE}/${r.username}`, 'daily', '0.7', r.updatedAt),
-      ),
-    );
+    return part || null;
+  }
+
+  // The Profile named `username`, whatever its case, when the preview may
+  // show it. Compared again by value: no pattern ever finds another name.
+  private async findPreviewProfile(username: string, now: Date) {
+    const profile = await this.prisma.profile.findFirst({
+      where: {
+        username: { equals: escapeLike(username), mode: 'insensitive' },
+        ...previewProfileWhere(now),
+      },
+    });
+    return profile &&
+      profile.username.toLowerCase() === username.toLowerCase() &&
+      !isReservedUsername(profile.username)
+      ? profile
+      : null;
   }
 
   // Crawlers may still fetch every address: a post or any page not to be
@@ -256,6 +331,7 @@ Sitemap: ${baseUrl}/sitemap.xml
     const baseUrl = 'https://circlesfera.com';
     const path = sanitizeSitePath(requestedPath);
     let indexable = isIndexablePath(path);
+    let canonicalUrl: string | undefined;
     const fallbackImage = 'https://circlesfera.com/assets/og-default.jpg';
     const now = new Date();
 
@@ -287,24 +363,20 @@ Sitemap: ${baseUrl}/sitemap.xml
           }
         }
       }
-      // 2. Profile Route Match: /:username (Ignore static routes)
-      else if (
-        path.length > 1 &&
-        !indexable &&
-        !path.startsWith('/api') &&
-        !path.startsWith('/accounts') &&
-        !path.startsWith('/explore')
-      ) {
-        const username = path.substring(1).split('?')[0]; // Remove leading slash
-        const profile = await this.prisma.profile.findFirst({
-          where: {
-            username: { equals: username, mode: 'insensitive' },
-            ...previewProfileWhere(now),
-          },
-        });
+      // 2. A Profile's page: /<username>, one part that may be a username
+      // and is not an address of the site.
+      else {
+        const username = profileSegment(path);
+        const profile = username
+          ? await this.findPreviewProfile(username, now)
+          : null;
 
         if (profile) {
-          indexable = true;
+          // Listed only at its own address: exactly its name, with no
+          // query. Any other spelling (/ANA, /ana/, /ana?x=1) shows the same
+          // card, points to that address and is not listed.
+          indexable = path === `/${profile.username}`;
+          canonicalUrl = `${baseUrl}/${profile.username}`;
           title = `${profile.fullName || profile.username} (@${profile.username}) | CircleSfera`;
           description = profile.bio
             ? startOf(profile.bio, 100)
@@ -323,14 +395,14 @@ Sitemap: ${baseUrl}/sitemap.xml
     const safeDescription = escapeMarkup(description);
     const safeImage = escapeMarkup(imageUrl);
     const pageUrl = `${baseUrl}${path}`;
-    const safeUrl = escapeMarkup(pageUrl);
+    const safeUrl = escapeMarkup(canonicalUrl ?? pageUrl);
     const redirectTarget = JSON.stringify(pageUrl).replace(/</g, '\\u003c');
 
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-${indexable ? '' : '    <meta name="robots" content="noindex">\n'}    <title>${safeTitle}</title>
+${indexable ? '' : '    <meta name="robots" content="noindex">\n'}${canonicalUrl ? `    <link rel="canonical" href="${safeUrl}">\n` : ''}    <title>${safeTitle}</title>
     <meta name="description" content="${safeDescription}">
     
     <!-- Open Graph meta tags -->
@@ -403,12 +475,9 @@ ${indexable ? '' : '    <meta name="robots" content="noindex">\n'}    <title>${s
   // name, username and the start of its bio, no count (PD-095); the plain
   // CircleSfera card for one that may not be previewed.
   async generateProfileOgImage(username: string): Promise<string> {
-    const profile = await this.prisma.profile.findFirst({
-      where: {
-        username: { equals: username, mode: 'insensitive' },
-        ...previewProfileWhere(new Date()),
-      },
-    });
+    const profile = USERNAME_PATTERN.test(username)
+      ? await this.findPreviewProfile(username, new Date())
+      : null;
     if (!profile) return PLAIN_CARD_SVG;
 
     const fullName = escapeMarkup(profile.fullName || profile.username);

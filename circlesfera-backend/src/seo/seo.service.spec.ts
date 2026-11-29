@@ -1,4 +1,5 @@
 import { ageOn } from '@circlesfera/shared';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -6,7 +7,9 @@ import {
   isIndexablePath,
   latestBirthDateOfAge,
   PLAIN_CARD_SVG,
+  profileSegment,
   SeoService,
+  SITEMAP_CACHE_TTL_MS,
   SITEMAP_KINDS,
   SITEMAP_PART_SIZE,
   type SitemapKind,
@@ -58,11 +61,22 @@ describe('SeoService', () => {
     profile: previewProfile,
   };
 
+  // A cache that keeps what it is given, emptied before each test.
+  const store = new Map<string, unknown>();
+  const mockCache = {
+    get: vi.fn(async (key: string) => store.get(key)),
+    set: vi.fn(async (key: string, value: unknown) => {
+      store.set(key, value);
+    }),
+  };
+
   beforeEach(async () => {
+    store.clear();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SeoService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: CACHE_MANAGER, useValue: mockCache },
       ],
     }).compile();
 
@@ -168,6 +182,90 @@ describe('SeoService', () => {
         service.generateSitemapPart('posts' as SitemapKind, 1),
       ).resolves.toBeNull();
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves out a Profile named like an address of the site', async () => {
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([
+        { username: 'Explore', updatedAt: new Date('2026-01-01') },
+        { username: 'api', updatedAt: new Date('2026-01-01') },
+        { username: 'explorer.mike', updatedAt: new Date('2026-01-01') },
+      ]);
+
+      const xml = await service.generateSitemapPart('profiles', 1);
+
+      expect(locs(xml)).toEqual(['https://circlesfera.com/explorer.mike']);
+    });
+
+    // Search engines fetch the site map often: what it reads is kept for an
+    // hour, the end of the list included.
+    it('reads the index and each part once an hour', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(1);
+      mockPrismaService.profile.findMany
+        .mockResolvedValueOnce([
+          { username: 'ana', updatedAt: new Date('2026-01-01') },
+        ])
+        .mockResolvedValueOnce([]);
+
+      const index = await service.generateSitemapIndex();
+      expect(await service.generateSitemapIndex()).toBe(index);
+      const part = await service.generateSitemapPart('profiles', 1);
+      expect(await service.generateSitemapPart('profiles', 1)).toBe(part);
+      await expect(
+        service.generateSitemapPart('profiles', 2),
+      ).resolves.toBeNull();
+      await expect(
+        service.generateSitemapPart('profiles', 2),
+      ).resolves.toBeNull();
+
+      expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(2);
+      expect(mockCache.set).toHaveBeenCalledWith(
+        'seo:sitemap:index',
+        index,
+        SITEMAP_CACHE_TTL_MS,
+      );
+      expect(SITEMAP_CACHE_TTL_MS).toBe(3_600_000);
+    });
+
+    it('still answers from the database when the cache fails', async () => {
+      mockCache.get.mockRejectedValueOnce(new Error('cache down'));
+      mockCache.set.mockRejectedValueOnce(new Error('cache down'));
+      mockPrismaService.profile.count.mockResolvedValueOnce(0);
+
+      await expect(service.generateSitemapIndex()).resolves.toContain(
+        'sitemap-pages-1.xml',
+      );
+    });
+  });
+
+  describe('the username a Profile page names', () => {
+    it.each([
+      ['/ana', 'ana'],
+      ['/Ana', 'Ana'],
+      ['/ana/', 'ana'],
+      ['/ana?tab=x', 'ana'],
+      ['/explorer.mike', 'explorer.mike'],
+      ['/apiary', 'apiary'],
+      ['/accounts_x', 'accounts_x'],
+      ['/john_doe', 'john_doe'],
+    ])('%s names %s', (path, username) => {
+      expect(profileSegment(path)).toBe(username);
+    });
+
+    it.each([
+      '/',
+      '/explore',
+      '/EXPLORE',
+      '/api',
+      '/accounts',
+      '/robots.txt',
+      '/ana/tagged',
+      '/p/1',
+      '/ab',
+      '/a-b-c',
+      '/%5F%5F%5F',
+    ])('%s names no Profile', (path) => {
+      expect(profileSegment(path)).toBeNull();
     });
   });
 
@@ -307,14 +405,78 @@ describe('SeoService', () => {
       expect(profile.html).toContain('Bob Smith (@bob) | CircleSfera');
       expect(profile.html).toContain('Tech enthusiast');
       expect(profile.html).toContain('/api/v1/og-image/profile/bob');
+      expect(profile.html).toContain(
+        '<link rel="canonical" href="https://circlesfera.com/bob">',
+      );
+      expect(profile.html).toContain(
+        '<meta property="og:url" content="https://circlesfera.com/bob">',
+      );
       expect(profile.indexable).toBe(true);
       expect(profile.html).not.toContain(noindex);
+    });
+
+    // Another spelling of a Profile's address shows its card and points to
+    // its own address, and is not listed as a second page.
+    it.each(['/BOB', '/bob/', '/bob?x=1'])(
+      'does not list %s, a second address of the Profile',
+      async (path) => {
+        mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+          username: 'bob',
+          fullName: 'Bob Smith',
+          bio: null,
+        });
+
+        const profile = await page(path);
+        expect(profile.indexable).toBe(false);
+        expect(profile.html).toContain(noindex);
+        expect(profile.html).toContain(
+          '<link rel="canonical" href="https://circlesfera.com/bob">',
+        );
+        expect(profile.html).toContain(
+          '<meta property="og:url" content="https://circlesfera.com/bob">',
+        );
+      },
+    );
+
+    // A case-insensitive lookup is a LIKE, where `_` matches any character:
+    // the minor's private `john_doe` must never show, nor list, the adult
+    // `john.doe`.
+    it('escapes the wildcards of the name, and shows nothing for another name the database returns', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'john.doe',
+        fullName: 'John Doe',
+        bio: 'Not the one asked for',
+      });
+
+      const profile = await page('/john_doe');
+
+      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
+        where: {
+          username: { equals: 'john\\_doe', mode: 'insensitive' },
+          ...previewProfile,
+        },
+      });
+      expect(profile.indexable).toBe(false);
+      expect(profile.html).toContain(noindex);
+      expect(profile.html).not.toContain('John Doe');
+      expect(profile.html).not.toContain('canonical');
+      expect(profile.html).toContain(
+        '<title>CircleSfera - The Next-Gen Social Network</title>',
+      );
+    });
+
+    it('looks up no Profile for an address of the site, however it is written', async () => {
+      for (const path of ['/explore', '/EXPLORE', '/api', '/accounts']) {
+        const other = await page(path);
+        expect(other.indexable, path).toBe(false);
+      }
+      expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
     });
 
     it('does not list a Profile page the preview may not show', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
 
-      const profile = await page('/minor-profile');
+      const profile = await page('/minor_profile');
       expect(profile.indexable).toBe(false);
       expect(profile.html).toContain(noindex);
       expect(profile.html).toContain(
@@ -391,8 +553,8 @@ describe('SeoService', () => {
         '/p/minor-post',
         '/p/removed-post',
         '/p/restricted-post',
-        '/private-profile',
-        '/minor-profile',
+        '/private_profile',
+        '/minor_profile',
       ])(
         'shows the plain card for %s when it may not be previewed',
         async (path) => {
