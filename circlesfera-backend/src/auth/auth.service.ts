@@ -113,10 +113,15 @@ export class AuthService {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 
-    const dateOfBirth = new Date(dto.dateOfBirth);
-    if (Number.isNaN(dateOfBirth.getTime())) {
+    const given = new Date(dto.dateOfBirth);
+    if (Number.isNaN(given.getTime())) {
       throw new BadRequestException('Invalid date of birth');
     }
+    // A date of birth is a day: kept at midnight UTC, as the sign-up form
+    // sends it, so an API client's time of day never moves an age by a day.
+    const dateOfBirth = new Date(
+      Date.UTC(given.getUTCFullYear(), given.getUTCMonth(), given.getUTCDate()),
+    );
     const minimumDob = new Date();
     minimumDob.setFullYear(minimumDob.getFullYear() - 16);
     minimumDob.setHours(0, 0, 0, 0);

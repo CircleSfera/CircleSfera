@@ -336,6 +336,14 @@ describe('SeoService', () => {
     ])('does not list %s by its address alone', (path) => {
       expect(isIndexablePath(path)).toBe(false);
     });
+
+    it('cuts any run of trailing slashes at once, however long', () => {
+      expect(isIndexablePath(`/pricing${'/'.repeat(5)}`)).toBe(true);
+      const started = Date.now();
+      expect(isIndexablePath(`/a${'/'.repeat(100_000)}b`)).toBe(false);
+      expect(isIndexablePath('/'.repeat(100_000))).toBe(true);
+      expect(Date.now() - started).toBeLessThan(500);
+    });
   });
 
   describe('latestBirthDateOfAge', () => {

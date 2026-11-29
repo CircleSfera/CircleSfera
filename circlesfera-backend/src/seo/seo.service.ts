@@ -99,7 +99,11 @@ const STATIC_PAGES = [
 // address, a post among them, is marked not to be listed.
 export function isIndexablePath(requestedPath: string): boolean {
   const bare = sanitizeSitePath(requestedPath).split(/[?#]/)[0];
-  const path = bare.length > 1 ? bare.replace(/\/+$/, '') : bare;
+  // Trailing slashes are cut by hand: a regular expression on an address
+  // anyone can send would be slow on a long run of them.
+  let end = bare.length;
+  while (end > 1 && bare[end - 1] === '/') end--;
+  const path = bare.slice(0, end);
   return (
     STATIC_PAGES.some((p) => p.path === path) ||
     /^\/(features|help)\/[^/]+$/.test(path)
