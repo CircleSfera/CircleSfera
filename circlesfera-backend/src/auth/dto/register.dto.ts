@@ -13,6 +13,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { SUPPORTED_LOCALES } from '../../common/constants/locale.constants.js';
+import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
 
 export class RegisterDto implements IRegisterDto {
   @ApiProperty({ required: true, type: () => String, format: 'email' })
@@ -38,6 +39,7 @@ export class RegisterDto implements IRegisterDto {
   @Matches(/^[a-zA-Z0-9._]+$/, {
     message: 'Username can only contain letters, numbers, dots and underscores',
   })
+  @NotReservedUsername()
   username!: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 50 })

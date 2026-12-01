@@ -15,7 +15,6 @@ import {
   type CurrentUserData,
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { AnswerQnaDto } from './dto/answer-qna.dto.js';
 import { CreatePollDto } from './dto/create-poll.dto.js';
 import { CreateQnaBoxDto } from './dto/create-qna.dto.js';
@@ -41,13 +40,13 @@ export class InteractiveController {
   }
 
   @Get('poll/:id')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getPoll(
     @Param('id') id: string,
-    @CurrentUser('profileId') profileId: string | null,
+    @CurrentUser('profileId') profileId: string,
   ) {
-    return this.interactiveService.getPoll(id, profileId ?? undefined);
+    return this.interactiveService.getPoll(id, profileId);
   }
 
   @Post('poll/vote')
@@ -76,16 +75,17 @@ export class InteractiveController {
     return this.interactiveService.createQnaBox(user.profileId, dto);
   }
 
-  // Open to everyone for the question; the answers only reach the profile
-  // that owns the box, which the service decides from the session.
+  // Open to every signed-in viewer for the question (PD-095); the answers
+  // only reach the profile that owns the box, which the service decides from
+  // the session.
   @Get('qna/:id')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getQnaBox(
     @Param('id') id: string,
-    @CurrentUser('profileId') profileId: string | null,
+    @CurrentUser('profileId') profileId: string,
   ) {
-    return this.interactiveService.getQnaBox(id, profileId ?? undefined);
+    return this.interactiveService.getQnaBox(id, profileId);
   }
 
   @Post('qna/answer')

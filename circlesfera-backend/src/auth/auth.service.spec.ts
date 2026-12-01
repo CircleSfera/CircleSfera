@@ -257,6 +257,24 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('accessToken');
     });
 
+    it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+
+      await service.register({ ...dto, dateOfBirth: '1990-01-15T13:45:00Z' });
+
+      const account = mockPrismaService.user.create.mock.calls.at(-1)?.[0] as {
+        data: { dateOfBirth: Date };
+      };
+      expect(account.data.dateOfBirth.toISOString()).toBe(
+        '1990-01-15T00:00:00.000Z',
+      );
+    });
+
     it('refuses a leaked password before creating anything', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);

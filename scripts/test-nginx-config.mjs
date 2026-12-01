@@ -297,6 +297,25 @@ function verifyTrafficPolicies(content) {
       : 'An /uploads/ location skips the access check or may be kept by a shared cache',
   });
 
+  // Check 13: the site map has parts of pages and Profiles only (PD-095).
+  // Any other part, the posts parts of before among them, answers 404:
+  // otherwise it would reach the app and answer its page with 200. nginx
+  // tries regular expressions in order, so the parts come first.
+  const partsAt = content.search(
+    /location ~ \^\/sitemap-\(pages\|profiles\)-\(\[0-9\]\+\)\\\.xml\$ \{/,
+  );
+  const restAt = content.search(
+    /location ~ \^\/sitemap-\[\^\/\]\*\\\.xml\$ \{\s*return 404;\s*\}/,
+  );
+  const sitemapParts = partsAt !== -1 && restAt > partsAt;
+  findings.push({
+    rule: 'Site Map Parts That Exist Only',
+    passed: sitemapParts,
+    details: sitemapParts
+      ? 'Pages and Profiles parts reach the backend; any other part is 404'
+      : 'A site map part that does not exist would answer the app page',
+  });
+
   return findings;
 }
 

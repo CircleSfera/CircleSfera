@@ -17,7 +17,6 @@ import {
   type CurrentUserData,
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { CreateStudioTemplateDto } from './dto/create-studio-template.dto.js';
 import { UpdateStudioTemplateDto } from './dto/update-studio-template.dto.js';
 import { StudioTemplatesService } from './studio-templates.service.js';
@@ -46,13 +45,13 @@ export class StudioTemplatesController {
 
   /** The template offered from a Frame, for whoever can see the Frame. */
   @Get('of-post/:postId')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   forPost(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Param('postId', new ParseUUIDPipe()) postId: string,
   ) {
-    return this.templates.forPost(postId, user?.profileId);
+    return this.templates.forPost(postId, user.profileId);
   }
 
   @Post(':id/uses')

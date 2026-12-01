@@ -115,10 +115,16 @@ describe('Posts (e2e)', () => {
   it('/api/v1/posts (GET) - Find the created post in feed', () => {
     return request(app.getHttpServer())
       .get('/api/v1/posts')
+      .set('Cookie', [`access_token=${accessToken}`])
       .expect(200)
       .expect((res: request.Response) => {
         const posts = res.body.data;
         expect(Array.isArray(posts)).toBe(true);
       });
+  });
+
+  // PD-095: nobody reads posts without an account.
+  it('/api/v1/posts (GET) - refused without a session', () => {
+    return request(app.getHttpServer()).get('/api/v1/posts').expect(401);
   });
 });

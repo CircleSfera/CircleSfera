@@ -15,12 +15,12 @@ import {
   type CurrentUserData,
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { CreateHighlightDto } from './dto/create-highlight.dto.js';
 import { UpdateHighlightDto } from './dto/update-highlight.dto.js';
 import { HighlightsService } from './highlights.service.js';
 
-// REST controller for story highlights. Create/delete require authentication.
+// REST controller for story highlights. Every route asks for a session,
+// reads included (PD-095).
 @Controller('highlights')
 export class HighlightsController {
   constructor(
@@ -57,35 +57,32 @@ export class HighlightsController {
 
   // List all highlights for a specific profile.
   @Get('profile/:profileId')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   findAll(
     @Param('profileId') profileId: string,
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.highlightsService.findAll(profileId, user?.profileId);
+    return this.highlightsService.findAll(profileId, user.profileId);
   }
 
   // Deprecated: Use GET highlights/profile/:profileId
   @Get('user/:profileId')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   findAllLegacy(
     @Param('profileId') profileId: string,
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.highlightsService.findAll(profileId, user?.profileId);
+    return this.highlightsService.findAll(profileId, user.profileId);
   }
 
   // Get a single highlight by ID.
   @Get(':id')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
-  findOne(
-    @Param('id') id: string,
-    @CurrentUser() user: CurrentUserData | null,
-  ) {
-    return this.highlightsService.findOne(id, user?.profileId);
+  findOne(@Param('id') id: string, @CurrentUser() user: CurrentUserData) {
+    return this.highlightsService.findOne(id, user.profileId);
   }
 
   // Delete a highlight (requires auth).
