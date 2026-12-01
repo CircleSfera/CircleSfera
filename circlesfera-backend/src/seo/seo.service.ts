@@ -4,6 +4,10 @@ import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // Public, unauthenticated surfaces (sitemap, Open Graph) may only describe
@@ -225,15 +229,15 @@ Sitemap: ${baseUrl}/sitemap.xml
         !path.startsWith('/explore')
       ) {
         const username = path.substring(1).split('?')[0]; // Remove leading slash
-        const profile = await this.prisma.profile.findFirst({
-          where: {
-            username: { equals: username, mode: 'insensitive' },
-            ...PUBLIC_PROFILE_WHERE,
-          },
-          include: {
-            _count: { select: { followers: true, following: true } },
-          },
-        });
+        const profile = withUsername(
+          await this.prisma.profile.findFirst({
+            where: { ...usernameEquals(username), ...PUBLIC_PROFILE_WHERE },
+            include: {
+              _count: { select: { followers: true, following: true } },
+            },
+          }),
+          username,
+        );
 
         if (profile) {
           title = `${profile.fullName} (@${profile.username}) | CircleSfera`;
@@ -338,21 +342,21 @@ Sitemap: ${baseUrl}/sitemap.xml
 
   // Dynamically renders a 1200x630 SVG OpenGraph Card for a Profile.
   async generateProfileOgImage(username: string): Promise<string> {
-    const profile = await this.prisma.profile.findFirst({
-      where: {
-        username: { equals: username, mode: 'insensitive' },
-        ...PUBLIC_PROFILE_WHERE,
-      },
-      include: {
-        _count: {
-          select: {
-            followers: true,
-            following: true,
-            posts: { where: LISTED_POST },
+    const profile = withUsername(
+      await this.prisma.profile.findFirst({
+        where: { ...usernameEquals(username), ...PUBLIC_PROFILE_WHERE },
+        include: {
+          _count: {
+            select: {
+              followers: true,
+              following: true,
+              posts: { where: LISTED_POST },
+            },
           },
         },
-      },
-    });
+      }),
+      username,
+    );
 
     const fullName = escapeMarkup(
       profile?.fullName || profile?.username || 'CircleSfera User',

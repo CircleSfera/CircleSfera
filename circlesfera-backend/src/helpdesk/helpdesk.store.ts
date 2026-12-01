@@ -6,6 +6,7 @@ import type {
   TicketCategory,
   TicketStatus,
 } from '@prisma/client';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   ORGANIZATION_SCOPE,
@@ -880,8 +881,8 @@ export class HelpdeskStore {
             locale,
             ...(words.length > 0 && {
               OR: words.flatMap((word) => [
-                { title: { contains: word, mode: 'insensitive' as const } },
-                { body: { contains: word, mode: 'insensitive' as const } },
+                { title: containsIgnoringCase(word) },
+                { body: containsIgnoringCase(word) },
               ]),
             }),
           },

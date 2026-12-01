@@ -29,6 +29,10 @@ import { assertCanAccessStory } from '../common/policies/story-access.policy.js'
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
 import {
   buildMediaCreateInput,
@@ -525,10 +529,13 @@ export class StoriesService {
   // Param currentProfileId: Optional current user for authorization check
   // Returns Array of active stories or empty array if user not found
   async findByUser(username: string, currentProfileId?: string) {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-      select: { id: true, privacyLevel: true },
-    });
+    const profile = withUsername(
+      await this.prisma.profile.findFirst({
+        where: usernameEquals(username),
+        select: { id: true, username: true, privacyLevel: true },
+      }),
+      username,
+    );
 
     if (
       !profile ||

@@ -9,6 +9,7 @@ import { AdminAction, type Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import type Stripe from 'stripe';
 import { AIService } from '../ai/ai.service.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -105,13 +106,11 @@ export class AdminOpsService {
     const where: Prisma.UserExperimentWhereInput = search
       ? {
           OR: [
-            { experimentKey: { contains: search, mode: 'insensitive' } },
+            { experimentKey: containsIgnoringCase(search) },
             {
               user: {
                 profiles: {
-                  some: {
-                    username: { contains: search, mode: 'insensitive' },
-                  },
+                  some: { username: containsIgnoringCase(search) },
                 },
               },
             },
