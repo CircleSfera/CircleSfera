@@ -3,7 +3,7 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
-    container_name: CircleSfera-Postgres
+    container_name: circlesfera-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -23,7 +23,7 @@ services:
 
   redis:
     image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
-    container_name: CircleSfera-Redis
+    container_name: circlesfera-redis
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     ports:
       - '${REDIS_PORT:-6379}:6379'
@@ -45,7 +45,7 @@ services:
       context: .
       dockerfile: ./circlesfera-backend/Dockerfile
       target: build
-    container_name: CircleSfera-Backend
+    container_name: circlesfera-backend
     command: npm run dev
     # Backend port 3005 remains reachable for direct API work but unified via proxy
     ports:
@@ -78,7 +78,7 @@ services:
       target: build
       args:
         - VITE_API_URL=/api/v1
-    container_name: CircleSfera-Frontend
+    container_name: circlesfera-frontend
     command: npm run dev -- --host
     ports:
       - '5173:5173'
@@ -98,7 +98,7 @@ services:
 
   proxy:
     image: nginx:alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd5a8c6e91ca6c3a11
-    container_name: CircleSfera-Proxy
+    container_name: circlesfera-proxy
     ports:
       - '8080:80'
     environment:
