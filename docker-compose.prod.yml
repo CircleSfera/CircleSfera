@@ -135,7 +135,7 @@ services:
   #
   livekit:
     <<: *default-logging
-    image: livekit/livekit-server:v1.13.10@sha256:89ca9ce0791e18d6e03bf6e2c49ceb27e1c754eae8bd50c989386c1a5963791a
+    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
     container_name: CircleSfera-LiveKit
     ports:
       - "127.0.0.1:7880:7880"
@@ -212,7 +212,7 @@ services:
   # of what Postgres holds, rebuilt from it: no backup.
   clickhouse:
     <<: *default-logging
-    image: clickhouse/clickhouse-server:26.8.36.3@sha256:d426d2f612e1e189c90f9a3f8dcd85a03c6851273833817a296bb327e63aa7a7
+    image: clickhouse/clickhouse-server:26.8.55.16@sha256:243da9498c9f33815033072c3bdc05b836b7e9458ddd109c1040cba3856254e0
     container_name: CircleSfera-ClickHouse
     environment:
       - CLICKHOUSE_DB=circlesfera_analytics
