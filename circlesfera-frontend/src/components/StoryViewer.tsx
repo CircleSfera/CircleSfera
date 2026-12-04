@@ -25,7 +25,6 @@ import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
 import { placementOf, placementOfSticker } from '../utils/storySticker';
 import { parseFilter } from '../utils/styleUtils';
-import BrandAmbientBackground from './common/BrandAmbientBackground';
 import HlsVideoPlayer from './common/HlsVideoPlayer';
 import { CountdownWidget } from './interactive/CountdownWidget';
 import {
@@ -361,7 +360,7 @@ export default function StoryViewer({
 
   const modalContent = (
     <div
-      className="beside-sidebar fixed inset-0 z-50 bg-black flex items-center justify-center overflow-hidden"
+      className="beside-sidebar fixed inset-0 z-50 bg-surface-base flex items-center justify-center overflow-hidden"
       data-content-shell="playback"
     >
       {' '}
@@ -372,8 +371,8 @@ export default function StoryViewer({
           username: currentStory.profile?.username,
         })}
       </div>
-      {/* Desktop: the app background. Phones: the story itself, blurred. */}
-      <BrandAmbientBackground placement="editor" />
+      {/* Desktop: the app's flat base colour. Phones: the story itself,
+          blurred and dimmed. */}
       <div className="absolute inset-0 z-0 md:hidden">
         <AnimatePresence mode="wait">
           <motion.div
@@ -411,7 +410,6 @@ export default function StoryViewer({
           </motion.div>
         </AnimatePresence>
         <div className="absolute inset-0 bg-black/60" />
-        <div className="absolute inset-0 opacity-20 pointer-events-none mix-blend-overlay bg-linear-to-tr from-brand-primary/20 via-transparent to-brand-secondary/20" />
       </div>
       {/* Center content */}
       <div className="absolute inset-0 flex items-center justify-center z-10 md:p-8">
