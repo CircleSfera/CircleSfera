@@ -70,7 +70,8 @@ model User {
   botLabeledAt   DateTime?
   botLabelReason String?
 
-  // Stripe Connect / platform billing
+  // The person as a customer of the payment provider, who pays for plans and
+  // promotions.
   stripeCustomerId String? @unique
 
   // Relations (account-scoped; social content lives on Profile)
@@ -1776,12 +1777,12 @@ model Notification {
 }
 
 // =============================================================================
-// === Monetization / Stripe
+// === Platform Plans, promotions and their payments (Stripe)
 // =============================================================================
 
 model PlatformPlan {
   id                  String            @id @default(uuid())
-  name                String // e.g. "Pro Creator", "Verified"
+  name                String // e.g. "Verified", "Premium"
   description         String?
   priceCents          Int               @default(0) // Source of truth (e.g. 999 = €9.99)
   yearlyPriceCents    Int? // Yearly price in cents
@@ -1954,7 +1955,8 @@ model Promotion {
   spendDay         DateTime? @db.Date
   spentTodayCents  Int       @default(0)
 
-  // Monetization: Checkout Session ID is stored in stripePaymentIntentId (legacy field name).
+  // The promotion's Checkout Session ID is stored in stripePaymentIntentId
+  // (legacy field name).
 
   // chargedAt is set on checkout.session.completed. A cancelled or rejected
   // promotion is always refunded what it did not spend.
