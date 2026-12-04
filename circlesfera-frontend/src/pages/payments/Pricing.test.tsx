@@ -645,8 +645,8 @@ describe('Pricing', () => {
       {
         ...plan('Premium', 'p-premium', 999),
         description:
-          'Insignia de verificación, Analíticas básicas y Soporte prioritario.',
-        features: ['verified_badge', 'basic_analytics'],
+          'Insignia de verificación, Analíticas avanzadas y Soporte prioritario.',
+        features: ['verified_badge', 'advanced_analytics'],
       },
     ]);
     const english = renderWithProviders(<Pricing />);
@@ -664,7 +664,7 @@ describe('Pricing', () => {
     expect(
       await screen.findByText('Insignia de verificación'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Analíticas básicas')).toBeInTheDocument();
+    expect(screen.getByText('Analíticas avanzadas')).toBeInTheDocument();
   });
 
   it('says so when there are no plans', async () => {

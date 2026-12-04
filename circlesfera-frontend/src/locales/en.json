@@ -1612,7 +1612,11 @@
         "popular": "This post is getting a lot of engagement on the platform right now.",
         "network": "People in your network or that you follow are engaging with this post.",
         "close_friend": "The author of this post is on your Close Friends list.",
-        "generic": "We recommend this because of: {{signal}}"
+        "interest_match": "It is similar to what you have been interested in so far.",
+        "following": "You follow the person who posted it.",
+        "favorite": "This profile is in your Favorites.",
+        "new": "It is a post that is new to you.",
+        "generic": "For You recommends it to you."
       },
       "favorite": "Favorites"
     },
@@ -1812,7 +1816,6 @@
       "settings": "Settings",
       "message": "Message",
       "opening": "Opening...",
-      "subscribe": "Subscribe",
       "report_profile": "Report Profile",
       "block_user": "Block User",
       "close_friends": "Close friends",
@@ -1863,8 +1866,6 @@
       "no_users_found": "No users found."
     },
     "messages": {
-      "subscribed_success": "Successfully subscribed!",
-      "subscribe_error": "Error subscribing",
       "chat_error": "Could not open chat"
     },
     "badges": {
@@ -2725,7 +2726,6 @@
   },
   "creator": {
     "title": "Creator Studio",
-    "subtitle": "Manage your content, finances and audience",
     "new_content": "New content",
     "nav_label": "Creator Studio",
     "back_to_app": "Back to CircleSfera",
@@ -5345,21 +5345,9 @@
     "default_button": "Choose {{plan}}",
     "features": {
       "verified_badge": "Verification badge",
-      "basic_analytics": "Basic analytics",
       "priority_support": "Priority support",
-      "pro_growth_tools": "Pro growth tools",
-      "audience_insights": "Audience insights",
-      "profile_spotlight": "Profile spotlight",
-      "business_verification": "Business verification",
-      "multi_account": "Multiple accounts",
-      "dedicated_support": "Dedicated support",
-      "api_access_beta": "API access (beta)",
-      "verified_filter": "You appear in the verified filter",
       "no_promoted_content": "No promoted content",
       "profile_colour": "Profile colour",
-      "personalization": "Profile personalization",
-      "elite_badge": "Elite badge",
-      "business_badge": "Business badge",
       "advanced_analytics": "Advanced analytics",
       "team_access": "Team access: up to 5 people",
       "studio_pro": "Edits Studio Pro"
@@ -5550,7 +5538,7 @@
       "preset_badge": "Neon badge",
       "preset_story": "Story-style box",
       "preset_title_content": "BOLD TITLE",
-      "preset_subtitle_content": "Subscriptions & Pro Tiers",
+      "preset_subtitle_content": "New video every week",
       "preset_badge_content": "★ CIRCLE STUDIO",
       "preset_story_content": "@creator_handle"
     },
@@ -6213,7 +6201,7 @@
   "landing": {
     "seo": {
       "title": "CircleSfera — Your World, Connected.",
-      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You choose what you see and who can reach you."
+      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You always know why you see it."
     },
     "nav": {
       "log_in": "Log in",
@@ -6225,8 +6213,8 @@
     "hero": {
       "title_part1": "Your World,",
       "title_part2": "Connected.",
-      "lead": "A social network built to give you more control.",
-      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it, and you always know why you see what you see.",
+      "lead": "You always know why you see it.",
+      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
@@ -6322,7 +6310,7 @@
       }
     },
     "footer": {
-      "desc": "A social network built to give you more control.",
+      "desc": "You always know why you see it.",
       "platform": "Platform",
       "product": "Product",
       "features": "Features",
