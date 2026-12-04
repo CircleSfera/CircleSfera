@@ -37,7 +37,8 @@
   "license": "ISC",
   "type": "module",
   "overrides": {
-    "fast-uri": "4.2.4"
+    "fast-uri": "4.2.4",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
