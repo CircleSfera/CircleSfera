@@ -138,8 +138,9 @@ jobs:
               --body-file "$RUNNER_TEMP/body.md"
           fi
 
+      # Also after a copy failed, so that the summary is still written.
       - name: Tell when a tag could not be read
-        if: steps.refresh.outputs.unreachable != '0'
+        if: ${{ !cancelled() && steps.refresh.outcome == 'success' && steps.refresh.outputs.unreachable != '0' }}
         run: |
           {
             echo "### Could not be read"
