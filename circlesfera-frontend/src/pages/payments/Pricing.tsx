@@ -369,7 +369,8 @@ export default function Pricing() {
                       </span>
                     )}
                   </p>
-                  {/* The price is what is paid: the VAT is inside it. */}
+                  {/* The price is what is paid: the taxes of the buyer's
+                      country, where there are any, are inside it. */}
                   <p className="mt-2 text-xs text-white/50">
                     {t('vat.included')}
                   </p>
@@ -430,6 +431,14 @@ export default function Pricing() {
               );
             })}
           </div>
+        )}
+        {!isLoading && !isError && !!tierPlans?.length && (
+          <p
+            className="mt-4 text-center text-xs leading-relaxed text-white/50"
+            data-testid="pricing-final-price"
+          >
+            {t('vat.final_price')}
+          </p>
         )}
 
         {addOn && !isLoading && !isError && (

@@ -306,16 +306,18 @@ export class PaymentsService {
           }),
     });
 
+    // Sold worldwide, the tax inside a payment is the buyer country's, not
+    // always a VAT: the column says Tax.
     const header = userId
-      ? 'ID,Date,Type,Direction,Amount,VAT,Refunded,Currency,Status,Description\n'
-      : 'ID,Date,Type,Amount,VAT,Refunded,Currency,Status,Sender,Description\n';
+      ? 'ID,Date,Type,Direction,Amount,Tax,Refunded,Currency,Status,Description\n'
+      : 'ID,Date,Type,Amount,Tax,Refunded,Currency,Status,Sender,Description\n';
     const rows = transactions
       .map((tx) => {
         const parties = tx as typeof tx & {
           sender?: { email: string } | null;
         };
         const common = [tx.id, tx.createdAt.toISOString(), tx.type];
-        // The amount is what was paid; the VAT is the part of it that is VAT,
+        // The amount is what was paid; the tax is the part of it that is tax,
         // and refunded what the buyer got back of it.
         const money = [
           centsToEuros(tx.amount),
