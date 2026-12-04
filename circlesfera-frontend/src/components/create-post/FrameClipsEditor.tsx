@@ -14,7 +14,6 @@ import {
   FRAME_MIN_DURATION_SEC,
 } from '../../constants/uploadLimits';
 import type { StoryElement } from '../../types';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import { PHOTO_FILTERS } from '../photo-editor/photoEditor.constants';
 import {
   CREATE_FULL_SCREEN,
@@ -198,7 +197,6 @@ export default function FrameClipsEditor({
           />
         </Suspense>
       ) : null}
-      <BrandAmbientBackground placement="story" />
       <div className="relative flex items-center justify-between px-3 pt-[max(env(safe-area-inset-top),12px)] pb-2">
         <button
           type="button"

@@ -17,7 +17,6 @@ import {
   FRAME_MIN_DURATION_SEC,
   POST_MAX_DURATION_SEC,
 } from '../../../constants/uploadLimits';
-import BrandAmbientBackground from '../../common/BrandAmbientBackground';
 import { CREATE_FULL_SCREEN } from '../../create-post/createStyles';
 import { BUTTON_STACK } from '../../ui/buttonWidth';
 import { STORY_RECORD_MAX_SEC, useStoryCamera } from './useStoryCamera';
@@ -186,8 +185,6 @@ export default function StoryCapture({
       className={`${CREATE_FULL_SCREEN} flex flex-col text-white`}
       data-testid="story-capture"
     >
-      {/* As behind the story editor: the brand's wash around the camera. */}
-      <BrandAmbientBackground placement="story" />
       <div className="relative flex-1 min-h-0 md:flex md:items-center md:justify-center md:py-6">
         <div
           className={`absolute inset-0 overflow-hidden md:static md:inset-auto md:h-full md:aspect-9/16 ${
