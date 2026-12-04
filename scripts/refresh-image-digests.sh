@@ -11,8 +11,12 @@
 # Writes a Markdown report to the file given (one row per pin that moved), the
 # images it could not read to the same name with .unread added, and the copies
 # the registry must hold to the same name with .mirror added (name:tag|source|
-# digest|before or after: the digest pinned before and, when it moved, after).
-# Prints what it does. Needs skopeo. Run from the repository root.
+# digest|kept, replaced or after: a digest still pinned, one this run moves
+# off, and the one it moves to). Prints what it does. Needs skopeo. Run from
+# the repository root.
+#
+# With COPY_ONLY=1 (a run on a branch) nothing is read from the sources and no
+# file changes: it only lists the copies the branch's own pins need, as kept.
 #
 # A copy's digest is read from its listed source (mirror.gcr.io), the Compose
 # pins' from Docker Hub: on a day that mirror lags, the same tag can pin two
@@ -60,7 +64,12 @@ for pin in $pins; do
       continue
     fi
     lookup="$source:${name#*:}"
-    printf '%s|%s|%s|before\n' "$name" "$source" "$old" >> "$report.mirror"
+  fi
+  if [ "${COPY_ONLY:-}" = 1 ]; then
+    if [ -n "$name" ]; then
+      printf '%s|%s|%s|kept\n' "$name" "$source" "$old" >> "$report.mirror"
+    fi
+    continue
   fi
   # The public mirror the Dockerfiles name refuses anonymous readers once its
   # allowance for the runner's address is used up; Google's mirror of Docker
@@ -80,10 +89,16 @@ for pin in $pins; do
     echo "Could not read $lookup"
     printf -- '- `%s`: could not be read\n' "$lookup" >> "$report.unread"
     unreachable=$((unreachable + 1))
+    if [ -n "$name" ]; then
+      printf '%s|%s|%s|kept\n' "$name" "$source" "$old" >> "$report.mirror"
+    fi
     continue
   fi
   if [ "$new" = "$old" ]; then
     echo "Current: $image"
+    if [ -n "$name" ]; then
+      printf '%s|%s|%s|kept\n' "$name" "$source" "$old" >> "$report.mirror"
+    fi
     continue
   fi
   # The whole pin is matched, so two tags that once served the same digest
@@ -95,6 +110,7 @@ for pin in $pins; do
     PIN=$pin NEW="$image@$new" perl -pi -e 's/\Q$ENV{PIN}\E/$ENV{NEW}/g' "$file"
   done
   if [ -n "$name" ]; then
+    printf '%s|%s|%s|replaced\n' "$name" "$source" "$old" >> "$report.mirror"
     printf '%s|%s|%s|after\n' "$name" "$source" "$new" >> "$report.mirror"
   fi
   moved=$((moved + 1))
