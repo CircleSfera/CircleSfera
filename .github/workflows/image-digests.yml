@@ -63,7 +63,7 @@ jobs:
             fi
             echo "**To start the checks, close this pull request and reopen it.** A pull request opened or updated by a workflow starts none, and the merge queue needs them."
             echo
-            echo "The staging deploy builds and checks the new images before production gets them. Production keeps its database and cache running through a deploy: after this is deployed, run **Ops — recreate the database and the cache** to move them too."
+            echo "The staging deploy builds and checks the new images before production gets them. The production deploy then moves the database and the cache too, once the new version is healthy: a dump of the database first, a pause of a few seconds while Postgres starts, and back to the previous image if one is not healthy. A new tag (another Postgres major) is not moved by a deploy."
             echo
             echo "Rows marked *workflows: by hand* are pinned inside .github/workflows, which this workflow may not change: change them in a pull request of their own (and run **Ops — copy pinned images** for the copies in this repository's registry)."
           } > "$RUNNER_TEMP/body.md"
