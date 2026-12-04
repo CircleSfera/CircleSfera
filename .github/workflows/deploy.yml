@@ -56,7 +56,7 @@ jobs:
           # Our own copy of the pinned image of the build tool (see
           # "Ops — copy pinned images"); the sign-in above lets it be read.
           driver-opts: |
-            image=ghcr.io/circlesfera/circlesfera/mirror/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+            image=ghcr.io/circlesfera/circlesfera/mirror/buildkit:buildx-stable-1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       # The base images of the Dockerfiles come from our own copy, made here
       # when a digest is new: the public mirror stops serving once its

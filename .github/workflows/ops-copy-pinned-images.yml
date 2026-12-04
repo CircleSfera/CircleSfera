@@ -39,9 +39,9 @@ jobs:
           set -euo pipefail
           # name:tag | source | digest
           images='
-          pgvector:pg16|mirror.gcr.io/pgvector/pgvector|sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
-          buildkit:buildx-stable-1|mirror.gcr.io/moby/buildkit|sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
-          redis:7-alpine|mirror.gcr.io/library/redis|sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541
+          pgvector:pg16|mirror.gcr.io/pgvector/pgvector|sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+          buildkit:buildx-stable-1|mirror.gcr.io/moby/buildkit|sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+          redis:7-alpine|mirror.gcr.io/library/redis|sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
           '
           echo "$REGISTRY_TOKEN" | skopeo login ghcr.io --username "$REGISTRY_USER" --password-stdin
           echo "$images" | while IFS='|' read -r name source digest; do
