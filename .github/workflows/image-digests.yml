@@ -37,8 +37,10 @@ jobs:
       BRANCH: chore/image-digests
       MIRROR: ghcr.io/circlesfera/circlesfera/mirror
     steps:
+      # Only on main, the only ref that pushes; a run on a branch only copies.
       - name: Token of the CircleSfera app
         id: app
+        if: github.ref == 'refs/heads/main'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
@@ -51,7 +53,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ steps.app.outputs.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
 
       - name: Read what each pinned tag serves
         id: refresh
@@ -64,17 +66,26 @@ jobs:
         run: |
           set -euo pipefail
           echo "$REGISTRY_TOKEN" | skopeo login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          # name:tag|source|digest: each digest pinned before and after.
-          sort -u "$RUNNER_TEMP/rows.md.mirror" | while IFS='|' read -r name source digest; do
-            if skopeo inspect --raw "docker://$MIRROR/${name%%:*}@$digest" > /dev/null 2>&1; then
+          # name:tag|source|digest|when: each digest pinned before and after.
+          sort -u "$RUNNER_TEMP/rows.md.mirror" | while IFS='|' read -r name source digest when; do
+            held="docker://$MIRROR/${name%%:*}@$digest"
+            if skopeo inspect --raw "$held" > /dev/null 2>&1; then
               echo "Held: $name ${digest:7:12}"
               continue
             fi
             echo "Copying $source@$digest to $MIRROR/$name"
             # The tag moves; what main pins stays readable by its digest.
-            skopeo copy --all --preserve-digests --retry-times 2 \
-              "docker://$source@$digest" "docker://$MIRROR/$name"
-            copied="sha256:$(skopeo inspect --raw "docker://$MIRROR/$name" | sha256sum | cut -d' ' -f1)"
+            if ! skopeo copy --all --preserve-digests --retry-times 2 \
+              "docker://$source@$digest" "docker://$MIRROR/$name"; then
+              # A digest being moved off may be gone from the source; the
+              # pull request that moves off it matters more.
+              if [ "$when" = before ]; then
+                echo "::warning::Could not copy $name ${digest:7:12}, which is being moved off"
+                continue
+              fi
+              exit 1
+            fi
+            copied="sha256:$(skopeo inspect --raw "$held" | sha256sum | cut -d' ' -f1)"
             if [ "$copied" != "$digest" ]; then
               echo "The copy of $name has digest $copied, expected $digest"
               exit 1

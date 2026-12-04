@@ -11,8 +11,12 @@
 # Writes a Markdown report to the file given (one row per pin that moved), the
 # images it could not read to the same name with .unread added, and the copies
 # the registry must hold to the same name with .mirror added (name:tag|source|
-# digest, the digest pinned before and, when it moved, after). Prints what it
-# does. Needs skopeo. Run from the repository root.
+# digest|before or after: the digest pinned before and, when it moved, after).
+# Prints what it does. Needs skopeo. Run from the repository root.
+#
+# A copy's digest is read from its listed source (mirror.gcr.io), the Compose
+# pins' from Docker Hub: on a day that mirror lags, the same tag can pin two
+# digests until the next run.
 #
 # Usage: refresh-image-digests.sh <report file>
 
@@ -56,7 +60,7 @@ for pin in $pins; do
       continue
     fi
     lookup="$source:${name#*:}"
-    printf '%s|%s|%s\n' "$name" "$source" "$old" >> "$report.mirror"
+    printf '%s|%s|%s|before\n' "$name" "$source" "$old" >> "$report.mirror"
   fi
   # The public mirror the Dockerfiles name refuses anonymous readers once its
   # allowance for the runner's address is used up; Google's mirror of Docker
@@ -91,7 +95,7 @@ for pin in $pins; do
     PIN=$pin NEW="$image@$new" perl -pi -e 's/\Q$ENV{PIN}\E/$ENV{NEW}/g' "$file"
   done
   if [ -n "$name" ]; then
-    printf '%s|%s|%s\n' "$name" "$source" "$new" >> "$report.mirror"
+    printf '%s|%s|%s|after\n' "$name" "$source" "$new" >> "$report.mirror"
   fi
   moved=$((moved + 1))
   printf '| `%s` | `%s` | `%s` | %s |\n' "$lookup" "${old:7:12}" "${new:7:12}" \

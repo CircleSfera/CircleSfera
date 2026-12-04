@@ -35,7 +35,10 @@ jobs:
         with:
           client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
-          permission-contents: read
+          # The pull request changes workflow files: an app may put it in
+          # the merge queue only with write on contents and workflows.
+          permission-contents: write
+          permission-workflows: write
           permission-pull-requests: write
           permission-merge-queues: write
 
@@ -68,9 +71,16 @@ jobs:
             exit 0
           fi
           # Every required check, not only those of the run that called this.
-          if ! gh pr checks "$number" -R "$REPO" --required > /dev/null; then
-            echo "#$number has required checks not passed yet."
+          # 8: some are still running (their own run calls this again); any
+          # other failure is reported.
+          status=0
+          gh pr checks "$number" -R "$REPO" --required > /dev/null || status=$?
+          if [ "$status" = 8 ]; then
+            echo "#$number has required checks still running."
             exit 0
+          elif [ "$status" != 0 ]; then
+            echo "#$number has required checks that failed, or they could not be read ($status)."
+            exit 1
           fi
           queued=$(gh api graphql -f id="$(jq -r .id <<<"$pr")" -f query='
             query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { position } } } }' \
@@ -79,7 +89,10 @@ jobs:
             echo "#$number is already in the merge queue, at $queued."
             exit 0
           fi
-          position=$(gh api graphql -f id="$(jq -r .id <<<"$pr")" -f query='
-            mutation($id: ID!) { enqueuePullRequest(input: { pullRequestId: $id }) { mergeQueueEntry { position } } }' \
+          # Only the commit checked above: a push since then is refused.
+          position=$(gh api graphql -f id="$(jq -r .id <<<"$pr")" -f head="$HEAD_SHA" -f query='
+            mutation($id: ID!, $head: GitObjectID!) {
+              enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } }
+            }' \
             --jq '.data.enqueuePullRequest.mergeQueueEntry.position')
           echo "#$number is in the merge queue, at $position."
