@@ -251,6 +251,11 @@ jobs:
           # Verifies the server identity (SHA256 host key fingerprint).
           fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
           envs: ENV_PRODUCTION_B64,ABUSE_HASH_PEPPER,TURNSTILE_SECRET_KEY,CLICKHOUSE_PASSWORD,STRIPE_PAYMENT_METHOD_CONFIGURATION,VITE_TURNSTILE_SITE_KEY,GHCR_USER,GHCR_TOKEN,DEPLOY_SHA
+          # The action's default of 10 minutes would cut a deploy that waits
+          # for the restore drill's lock or for Postgres and Redis to move
+          # (and, if needed, to come back): a cut session leaves them halfway.
+          # Under the job's 30 minutes.
+          command_timeout: 25m
           script: |
             set -e
             echo "Starting deployment on OVH VPS..."
@@ -759,8 +764,8 @@ jobs:
 
             # Postgres and Redis keep running through the rollout above. When
             # the pin of one of them moved (the Image digests pull request;
-            # staging has already run the new one), it moves here, once this
-            # version is healthy: a fresh dump of the database first, then
+            # staging runs the new one first while it is on), it moves here,
+            # once this version is healthy: a fresh dump of the database first, then
             # the services whose pin moved are recreated on the same volumes,
             # and the deploy waits until they and the API are healthy. The
             # site pauses for the seconds the database takes to start; data
@@ -771,7 +776,8 @@ jobs:
             # image it runs and is reported. A service that is not healthy
             # three minutes after it moved goes back to the image it ran
             # before. Either alerts; neither rolls back this version, which
-            # is healthy, and the next deploy tries again.
+            # is healthy, and the next deploy tries again. If it is still not
+            # healthy on the image it ran before, the deploy fails.
             data_compose() { docker compose -f docker-compose.prod.yml --env-file .env.production "$@"; }
             tag_of() { ref="${1%@*}"; echo "${ref##*:}"; }
             data_move=""
@@ -786,12 +792,18 @@ jobs:
               fi
               pinned_ref=$(data_compose config --images "$service" 2>/dev/null || true)
               pinned=$(docker image inspect --format '{{.Id}}' "$pinned_ref" 2>/dev/null || true)
+              running_tag=$(tag_of "$running_ref")
+              # Back on the image it ran before a move that failed: the same
+              # tag as its pin, tried again.
+              case "$running_ref" in
+                circlesfera-previous/*) running_tag=$(tag_of "$pinned_ref") ;;
+              esac
               if [ -z "$running" ] || [ -z "$pinned" ]; then
                 echo "  ?   $service: could not compare its image with its pin"
               elif [ "$running" = "$pinned" ]; then
                 echo "  OK  $service runs its pinned image"
-              elif [ "$(tag_of "$running_ref")" != "$(tag_of "$pinned_ref")" ]; then
-                echo "  HELD $service: its pin moves from tag $(tag_of "$running_ref") to $(tag_of "$pinned_ref"); a new tag is upgraded by hand"
+              elif [ "$running_tag" != "$(tag_of "$pinned_ref")" ]; then
+                echo "  HELD $service: its pin moves from tag $running_tag to $(tag_of "$pinned_ref"); a new tag is upgraded by hand"
                 data_held="$data_held $service"
               # The image it runs now, under a name of its own, so that it can
               # come back and no prune removes it meanwhile.
@@ -832,8 +844,10 @@ jobs:
               if (umask 077; data_compose exec -T postgres \
                 pg_dump -U "${POSTGRES_USER}" -Fc "${POSTGRES_DB}" > "$data_dump"); then
                 echo "✅ Database dump written before moving:$data_move ($(du -h "$data_dump" | cut -f1))"
+                # A minute to stop, so Postgres ends with its checkpoint
+                # instead of a crash recovery on the next start.
                 # shellcheck disable=SC2086
-                if data_compose up -d --no-deps $data_move && data_healthy; then
+                if data_compose up -d --no-deps --timeout 60 $data_move && data_healthy; then
                   data_moved=1
                   echo "✅ Moved to their pinned images:$data_move"
                 else
@@ -848,10 +862,14 @@ jobs:
                   } > "$data_back"
                   # shellcheck disable=SC2086
                   docker compose -f docker-compose.prod.yml -f "$data_back" --env-file .env.production \
-                    up -d --no-deps $data_move || true
+                    up -d --no-deps --timeout 60 $data_move || true
                   rm -f "$data_back"
-                  data_healthy || echo "❌ Postgres, Redis or the API is still not healthy."
-                  data_moved=2
+                  if data_healthy; then
+                    data_moved=2
+                  else
+                    echo "❌ Postgres, Redis or the API is still not healthy on the images they ran before."
+                    data_moved=3
+                  fi
                 fi
               else
                 rm -f "$data_dump" || true
@@ -863,7 +881,9 @@ jobs:
               if [ "$data_moved" = "1" ]; then
                 curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"ℹ️ Moved to their pinned images:${data_move}.\"}" "$DEPLOY_WEBHOOK" || true
               elif [ "$data_moved" = "2" ]; then
-                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"🚨 *Deployment done*, but${data_move} could not move to the pinned image and run the previous one again. See the deploy log; the next deploy tries again.\"}" "$DEPLOY_WEBHOOK" || true
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ *Deployment done*, but${data_move} could not move to the pinned image and run the previous one, healthy. See the deploy log; the next deploy tries again.\"}" "$DEPLOY_WEBHOOK" || true
+              elif [ "$data_moved" = "3" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"🚨 *Deployment FAILED*:${data_move} could not move to the pinned image, and Postgres, Redis or the API is still not healthy on the image they ran before. The database dump of this deploy is on the server.\"}" "$DEPLOY_WEBHOOK" || true
               fi
               if [ -n "$data_held" ]; then
                 curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ A new tag is pinned for:${data_held}. It is not moved by a deploy: another major needs an upgrade of its data, by hand.\"}" "$DEPLOY_WEBHOOK" || true
@@ -909,6 +929,10 @@ jobs:
 
             if [ "$public_ok" != "1" ]; then
               echo "❌ Deployed, but a public address does not reach production through the host nginx."
+              exit 1
+            fi
+            if [ "$data_moved" = "3" ]; then
+              echo "❌ Deployed, but Postgres, Redis or the API is not healthy after their move and its undoing."
               exit 1
             fi
             echo "✅ Deployment completed successfully!"
