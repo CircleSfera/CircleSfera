@@ -276,8 +276,14 @@ describe('BillingSettings', () => {
     expect(
       screen.getByText('Come with Elite Creator and Business.'),
     ).toBeInTheDocument();
-    // Every plan gives a verified badge, not one called "Verified" alone.
-    expect(screen.getByText('Comes with any plan.')).toBeInTheDocument();
+    // The four plans give a verified badge; the Edits Studio Pro add-on
+    // does not.
+    expect(
+      screen.getByText(
+        'Comes with Verified, Premium, Elite Creator and Business.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Comes with any plan.')).not.toBeInTheDocument();
     expect(screen.queryByText('Pro insights')).not.toBeInTheDocument();
     expect(screen.queryByText('Included in Verified')).not.toBeInTheDocument();
   });

@@ -399,7 +399,7 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Comes with any plan.",
+      "verified_desc": "Comes with Verified, Premium, Elite Creator and Business.",
       "advanced_analytics": "Advanced analytics",
       "advanced_analytics_desc": "Come with Elite Creator and Business.",
       "status_active": "Active",
