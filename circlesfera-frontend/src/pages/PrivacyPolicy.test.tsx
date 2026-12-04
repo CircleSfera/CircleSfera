@@ -41,20 +41,26 @@ describe('PrivacyPolicy', () => {
     },
   );
 
-  // Owner-approved wording, 2026-11-25 (BD-034): a founding creator with no
-  // address gives Stripe the IP address of the connection, only to place
-  // the VAT; Stripe's review of the platform no longer claims it never sees
-  // an IP address.
-  it('says what IP address a founding creator gives Stripe, and what Stripe does not see in its review', () => {
+  // Founding creators are retired (owner, 2026-12-04): the payments bullet
+  // no longer speaks of an IP address sent to Stripe for a free year's VAT.
+  // What Stripe does not see in its review (owner-approved, 2026-11-25)
+  // stays.
+  it('says nothing of founding creators, and what Stripe does not see in its review', () => {
     expect(es.legal.privacy.sections.s2_content).toContain(
-      '• Pagos: si compras un plan o una promoción, los identificadores de Stripe y el historial de pagos. Los datos de tu tarjeta los gestiona Stripe; nosotros no los vemos. Si eres creador fundador y Stripe no tiene tu dirección, al empezar tu año gratis le enviamos la dirección IP de tu conexión, solo para saber en qué país calcular el IVA.\n',
+      '• Pagos: si compras un plan o una promoción, los identificadores de Stripe y el historial de pagos. Los datos de tu tarjeta los gestiona Stripe; nosotros no los vemos.\n• Seguridad:',
+    );
+    expect(es.legal.privacy.sections.s2_content).not.toMatch(
+      /creador fundador|año gratis/,
     );
     expect(es.legal.privacy.sections.s5_content).toContain(
       'para cumplir sus obligaciones como proveedor de pagos. En esa revisión no ve tu correo ni tus mensajes. No vendemos tus datos.',
     );
     expect(es.legal.privacy.sections.s5_content).not.toContain('dirección IP');
     expect(en.legal.privacy.sections.s2_content).toContain(
-      'we send it the IP address of your connection, only to know which country to work out the VAT for.',
+      'Your card details are handled by Stripe; we never see them.\n• Security:',
+    );
+    expect(en.legal.privacy.sections.s2_content).not.toMatch(
+      /founding creator|free year/,
     );
     expect(en.legal.privacy.sections.s5_content).toContain(
       'In that review it does not see your email or your messages.',
