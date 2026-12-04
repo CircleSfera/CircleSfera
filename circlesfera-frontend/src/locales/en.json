@@ -5408,6 +5408,7 @@
       "subtitle": "Edits Studio Pro goes beside Verified or Premium, or on its own. Elite Creator and Business include it.",
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
+      "monthly_only": "Monthly only for now",
       "points": {
         "export_4k": "Export in up to 4K on a computer",
         "export_60fps": "Export at 60 frames per second on a computer",
