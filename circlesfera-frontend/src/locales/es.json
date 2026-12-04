@@ -145,7 +145,7 @@
         "desc": "Datos y peligro"
       },
       "close_friends": {
-        "label": "Mejores Amigos",
+        "label": "Mejores amigos",
         "desc": "Círculo íntimo"
       },
       "notifications": {
@@ -243,7 +243,7 @@
           "desc": "Para artistas"
         },
         "business": {
-          "label": "Negocio",
+          "label": "Business",
           "desc": "Herramientas de marca"
         }
       },
@@ -265,7 +265,7 @@
       "username_min": "El usuario debe tener al menos 3 caracteres",
       "business": {
         "title": "Datos del negocio",
-        "hint": "Se muestran en tu perfil mientras sea un perfil de Negocio. Todos son opcionales.",
+        "hint": "Se muestran en tu perfil mientras sea un perfil Business. Todos son opcionales.",
         "category": "Categoría",
         "no_category": "Sin categoría",
         "email": "Correo de contacto",
@@ -399,9 +399,9 @@
       "price_monthly": "{{price}} al mes",
       "price_yearly": "{{price}} al año",
       "verified_badge": "Insignia de verificado",
-      "verified_desc": "Incluido en Verificado",
-      "pro_insights": "Estadísticas Pro",
-      "pro_desc": "Mejora para creadores élite",
+      "verified_desc": "Viene con cualquier plan.",
+      "advanced_analytics": "Analíticas avanzadas",
+      "advanced_analytics_desc": "Vienen con Elite Creator y Business.",
       "status_active": "Activa",
       "status_trialing": "Prueba gratuita",
       "free_year_until": "Gratis como creador fundador hasta el {{date}}. No te cobramos nada durante el año. Al terminar, si tienes una tarjeta guardada, el plan seguirá con un cobro de {{price}} al mes, IVA incluido, hasta que lo canceles; si no, termina solo.",
@@ -604,13 +604,13 @@
       "unsubscribe_error": "No se pudieron desactivar las alertas nativas. Inténtalo de nuevo."
     },
     "close_friends_modal": {
-      "title": "Mejores Amigos",
+      "title": "Mejores amigos",
       "search": "Buscar...",
       "search_min": "Escribe al menos 2 caracteres para buscar.",
       "loading": "Cargando...",
       "searching": "Buscando...",
       "no_users": "No se encontraron usuarios",
-      "list_title": "Lista de Mejores Amigos",
+      "list_title": "Lista de mejores amigos",
       "list_desc": "No enviamos notificaciones cuando editas tu lista de mejores amigos.",
       "done": "Hecho",
       "toggle_error": "No se pudo actualizar la lista. Inténtalo de nuevo."
@@ -1396,7 +1396,7 @@
       },
       "feed": {
         "seo_title": "Feed y Stories — CircleSfera",
-        "seo_desc": "Cómo funciona Inicio en CircleSfera: Para ti, Siguiendo, stories y highlights con control explícito.",
+        "seo_desc": "Cómo funciona Inicio en CircleSfera: Para ti, Siguiendo, stories y highlights. Siempre sabes por qué lo ves.",
         "title": "Feed y Stories",
         "lead": "Inicio es donde empieza CircleSfera tras registrarte — posts densos, stories efímeras y highlights que permanecen, con preferencias que puedes cambiar.",
         "points": {
@@ -1409,8 +1409,8 @@
             "body": "Las historias desaparecen. Las destacadas guardan en tu perfil los momentos que quieres conservar."
           },
           "p3": {
-            "title": "El control es tuyo",
-            "body": "Silenciar, ocultar y las preferencias del feed están en Ajustes. Tú decides qué se queda en tu feed."
+            "title": "Siempre sabes por qué lo ves",
+            "body": "El menú de cada publicación te dice por qué la ves. Silenciar, ocultar y las preferencias del feed están en Ajustes."
           }
         },
         "closing": "Crea una cuenta para abrir Inicio con las mismas superficies descritas aquí."
@@ -1493,8 +1493,8 @@
             "body": "Promociona una publicación con el presupuesto diario que elijas. El precio se ve antes de pagar, sin extras."
           },
           "p3": {
-            "title": "Perfiles de creador y de empresa",
-            "body": "Creator Studio viene con los perfiles de creador y de empresa. La analítica avanzada viene con los planes Elite Creator y Business."
+            "title": "Perfiles de creador y Business",
+            "body": "Creator Studio viene con los perfiles de creador y Business. La analítica avanzada viene con los planes Elite Creator y Business."
           }
         },
         "closing": "Lee Precios para el detalle de planes y luego crea una cuenta para abrir Creator Studio."
@@ -1542,7 +1542,7 @@
       "change_country": "Cambiarlo"
     },
     "header": {
-      "promoted": "Publicidad",
+      "promoted": "Promocionado",
       "more_options": "Más opciones"
     },
     "media": {
@@ -1605,13 +1605,13 @@
       "popular": "Popular",
       "new": "Nuevo para ti",
       "why": "¿Por qué?",
-      "close_friends": "Mejores Amigos",
+      "close_friends": "Mejores amigos",
       "following": "Siguiendo",
       "signals_desc": {
         "ranked_for_you": "Nuestro algoritmo ha clasificado este contenido como altamente relevante para ti basándose en tus intereses y actividad.",
         "popular": "Esta publicación está recibiendo mucha interacción en la plataforma en este momento.",
         "network": "Personas de tu red o a las que sigues están interactuando con esta publicación.",
-        "close_friend": "El autor de esta publicación está en tu lista de Mejores Amigos.",
+        "close_friend": "El autor de esta publicación está en tu lista de mejores amigos.",
         "generic": "Te recomendamos esto por: {{signal}}"
       },
       "favorite": "Favoritos"
@@ -1868,9 +1868,9 @@
       "chat_error": "No se pudo abrir el chat"
     },
     "badges": {
-      "premium": "Suscriptor Premium",
+      "verified": "Verificado",
       "elite": "Creador Elite",
-      "business": "Empresa oficial",
+      "business": "Perfil Business",
       "identity": "Identidad comprobada",
       "bot": "Posiblemente automatizada",
       "company": "Empresa verificada"
@@ -2743,7 +2743,7 @@
       "content": "Publicaciones",
       "stories": "Historias",
       "plans": "Planes",
-      "business": "Empresa",
+      "business": "Business",
       "founders": "Creadores fundadores"
     },
     "founders": {
@@ -4423,13 +4423,13 @@
       "level_label": "Nivel de verificación de perfil",
       "level_basic": "Estándar",
       "level_verified": "Verificado (insignia azul)",
-      "level_business": "Empresa (insignia dorada)",
+      "level_business": "Business (insignia dorada)",
       "level_elite": "Creador de élite (insignia roja)",
       "level_hint": "Define la insignia pública que se muestra en el perfil.",
       "account_type_label": "Tipo de cuenta",
       "account_personal": "Cuenta personal",
       "account_creator": "Cuenta de creador",
-      "account_business": "Cuenta de empresa",
+      "account_business": "Cuenta Business",
       "account_type_hint": "Define las herramientas (estadísticas, promociones) que puede usar la cuenta.",
       "detail_select_title": "Selecciona un usuario de la cola",
       "detail_select_description": "Para revisar su verificación de identidad y su nivel",
@@ -5367,7 +5367,7 @@
     "desc_verified": "La insignia de verificado en tu perfil.",
     "desc_premium": "La insignia de verificado y soporte prioritario.",
     "desc_elite": "Para perfiles de creador.",
-    "desc_business": "Para perfiles de empresa.",
+    "desc_business": "Para perfiles Business.",
     "button_verified": "Elegir Verified",
     "button_premium": "Elegir Premium",
     "button_elite": "Elegir Elite Creator",
@@ -5394,11 +5394,11 @@
       "manage_title": "Lo gestionas tú",
       "manage_desc": "Cambia o gestiona tu suscripción desde Ajustes.",
       "support_title": "Soporte para todos",
-      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con un plan, te respondemos antes."
+      "support_desc": "Cualquier cuenta puede escribir a Soporte. Con Premium, Elite Creator o Business, te respondemos antes."
     },
     "for_profile": {
       "CREATOR": "Para perfiles de creador. Cambia el tipo de este perfil en Ajustes para elegirlo.",
-      "BUSINESS": "Para perfiles de empresa. Cambia el tipo de este perfil en Ajustes para elegirlo."
+      "BUSINESS": "Para perfiles Business. Cambia el tipo de este perfil en Ajustes para elegirlo."
     },
     "all_questions": "Ver todas las preguntas",
     "not_in_app": "No disponible en la app.",
@@ -6278,12 +6278,12 @@
     },
     "principles": {
       "badge": "Principios",
-      "title": "Tu experiencia, tus reglas.",
+      "title": "Sabes por qué lo ves. Tú pones tus límites.",
       "subtitle": "Cinco principios guían cómo se diseña CircleSfera.",
       "items": {
         "control": {
           "title": "Control del usuario",
-          "desc": "Tú decides quién puede interactuar contigo, qué se queda en tu feed y qué recomendaciones recibes, y siempre sabes por qué ves cada cosa. La automatización ayuda, no anula tus elecciones."
+          "desc": "Tú decides quién puede interactuar contigo, y puedes silenciar, ocultar y cambiar las preferencias de tu feed. Siempre sabes por qué lo ves. La automatización ayuda, no anula tus elecciones."
         },
         "transparency": {
           "title": "Transparencia algorítmica",
@@ -6654,8 +6654,8 @@
       "CONTENT_POSTING_DISABLED": "Publicar está desactivado ahora mismo.",
       "EMAIL_NOT_VERIFIED": "Verifica tu email para hacer esto.",
       "IDENTITY_VERIFICATION_REQUIRED": "Verifica tu identidad para continuar.",
-      "CREATOR_ACCOUNT_REQUIRED": "Las herramientas de creador son para perfiles de Creador y de Empresa.",
-      "BUSINESS_ACCOUNT_REQUIRED": "Las estadísticas de empresa son para perfiles de Empresa.",
+      "CREATOR_ACCOUNT_REQUIRED": "Las herramientas de creador son para perfiles de creador y Business.",
+      "BUSINESS_ACCOUNT_REQUIRED": "Estas estadísticas son para perfiles Business.",
       "PLAN_REQUIRED": "Esto viene con los planes Elite Creator y Business.",
       "CAPTCHA_FAILED": "No hemos podido comprobar que eres una persona. Inténtalo de nuevo.",
       "CAPTCHA_REQUIRED": "Completa la comprobación de seguridad para continuar.",

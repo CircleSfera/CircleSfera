@@ -410,10 +410,10 @@ export default function BillingSettings() {
           </div>
           <div>
             <h4 className="text-sm font-medium text-white">
-              {t('settings.billing.pro_insights')}
+              {t('settings.billing.advanced_analytics')}
             </h4>
             <p className="text-xs text-white/50">
-              {t('settings.billing.pro_desc')}
+              {t('settings.billing.advanced_analytics_desc')}
             </p>
           </div>
         </div>

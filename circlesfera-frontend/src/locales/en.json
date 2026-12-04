@@ -399,9 +399,9 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Included in Verified",
-      "pro_insights": "Pro insights",
-      "pro_desc": "Elite creator upgrade",
+      "verified_desc": "Comes with any plan.",
+      "advanced_analytics": "Advanced analytics",
+      "advanced_analytics_desc": "Come with Elite Creator and Business.",
       "status_active": "Active",
       "status_trialing": "Free trial",
       "free_year_until": "Free as a founding creator until {{date}}. We charge you nothing during the year. When it ends, if you have a card saved, the plan continues with a charge of {{price}} a month, VAT included, until you cancel it; otherwise it ends by itself.",
@@ -1396,7 +1396,7 @@
       },
       "feed": {
         "seo_title": "Feed and Stories — CircleSfera",
-        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights with explicit control.",
+        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights. You always know why you see it.",
         "title": "Feed and Stories",
         "lead": "Home is where CircleSfera starts after signup — dense posts, ephemeral stories, and lasting highlights, with preferences you can change.",
         "points": {
@@ -1409,8 +1409,8 @@
             "body": "Stories disappear. Highlights keep the moments you want to save on your profile."
           },
           "p3": {
-            "title": "You are in control",
-            "body": "Mute, hide and feed preferences are in Settings. You decide what stays in your feed."
+            "title": "You always know why you see it",
+            "body": "The menu of each post tells you why you see it. Mute, hide and feed preferences are in Settings."
           }
         },
         "closing": "Create an account to open Home with the same surfaces described here."
@@ -1868,9 +1868,9 @@
       "chat_error": "Could not open chat"
     },
     "badges": {
-      "premium": "Premium subscriber",
+      "verified": "Verified",
       "elite": "Elite creator",
-      "business": "Official business",
+      "business": "Business profile",
       "identity": "Identity verified",
       "bot": "Possibly automated",
       "company": "Verified company"
@@ -5367,7 +5367,7 @@
     "desc_verified": "The verified badge on your profile.",
     "desc_premium": "The verified badge and priority support.",
     "desc_elite": "For creator profiles.",
-    "desc_business": "For business profiles.",
+    "desc_business": "For Business profiles.",
     "button_verified": "Choose Verified",
     "button_premium": "Choose Premium",
     "button_elite": "Choose Elite Creator",
@@ -5394,11 +5394,11 @@
       "manage_title": "You are in charge",
       "manage_desc": "Change or manage your subscription from Settings.",
       "support_title": "Support for everyone",
-      "support_desc": "Any account can write to Support. With a plan, we answer you first."
+      "support_desc": "Any account can write to Support. With Premium, Elite Creator or Business, we answer you first."
     },
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
-      "BUSINESS": "For business profiles. Change the type of this profile in Settings to choose it."
+      "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
     },
     "all_questions": "See all questions",
     "not_in_app": "Not available in the app.",
@@ -6278,12 +6278,12 @@
     },
     "principles": {
       "badge": "Principles",
-      "title": "Your experience, your rules.",
+      "title": "You know why you see it. You set your limits.",
       "subtitle": "Five principles guide how CircleSfera is designed.",
       "items": {
         "control": {
           "title": "User Control",
-          "desc": "You decide who can interact with you, what stays in your feed and which recommendations you get, and you always know why you see each thing. Automation helps; it does not override your choices."
+          "desc": "You decide who can interact with you, and you can mute, hide and change your feed preferences. You always know why you see it. Automation helps; it does not override your choices."
         },
         "transparency": {
           "title": "Algorithmic Transparency",
@@ -6654,7 +6654,7 @@
       "CONTENT_POSTING_DISABLED": "Posting is turned off right now.",
       "EMAIL_NOT_VERIFIED": "Verify your email to do this.",
       "IDENTITY_VERIFICATION_REQUIRED": "Verify your identity to continue.",
-      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for Creator and Business profiles.",
+      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for creator and Business profiles.",
       "BUSINESS_ACCOUNT_REQUIRED": "Business statistics are for Business profiles.",
       "PLAN_REQUIRED": "This comes with the Elite Creator and Business plans.",
       "CAPTCHA_FAILED": "We couldn't verify you're a person. Try again.",

@@ -263,6 +263,25 @@ describe('BillingSettings', () => {
     expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
   });
 
+  it('lists as benefits only what a plan includes today, named as the plans page names it', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+    });
+    const { i18n } = renderWithProviders(<BillingSettings />);
+    const t = i18n!.t.bind(i18n);
+
+    expect(
+      await screen.findByText(t('pricingPage.features.advanced_analytics')),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Come with Elite Creator and Business.'),
+    ).toBeInTheDocument();
+    // Every plan gives a verified badge, not one called "Verified" alone.
+    expect(screen.getByText('Comes with any plan.')).toBeInTheDocument();
+    expect(screen.queryByText('Pro insights')).not.toBeInTheDocument();
+    expect(screen.queryByText('Included in Verified')).not.toBeInTheDocument();
+  });
+
   it('a subscriber sees the plan, its renewal and opens the billing portal', async () => {
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
