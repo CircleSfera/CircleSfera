@@ -3,15 +3,18 @@
 
 -- "Do I control what I see?" no longer promises that the person chooses
 -- what they see: ads chosen with the Pixel or audiences are not their
--- choice (PD-084). It says the promise of BD-037 instead.
+-- choice (PD-084). It says the promise of BD-037 instead, and its title asks
+-- that question rather than "Do I control what I see?".
 UPDATE "helpdesk_article_texts"
 SET "body" = $t$Sí. En Ajustes puedes cambiar las preferencias del feed, silenciar y ocultar, y apelar decisiones. Tú decides quién puede interactuar contigo, y siempre sabes por qué lo ves.$t$,
+    "title" = $t$¿Sé por qué veo lo que veo?$t$,
     "updatedAt" = CURRENT_TIMESTAMP
 WHERE "id" = 'hda_faq_control_es'
   AND "body" LIKE '%Tú eliges qué ves%';
 
 UPDATE "helpdesk_article_texts"
 SET "body" = $t$Yes. In Settings you can change your feed preferences, mute and hide, and appeal decisions. You decide who can interact with you, and you always know why you see it.$t$,
+    "title" = $t$Do I know why I see what I see?$t$,
     "updatedAt" = CURRENT_TIMESTAMP
 WHERE "id" = 'hda_faq_control_en'
   AND "body" LIKE '%You choose what you see%';

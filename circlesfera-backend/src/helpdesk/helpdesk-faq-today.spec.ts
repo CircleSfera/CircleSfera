@@ -23,7 +23,8 @@ const updates = new Map(
       const id = /WHERE "id" = '([^']+)'/.exec(sql)?.[1] ?? '';
       const body = /\$t\$(.*?)\$t\$/s.exec(sql)?.[1] ?? '';
       const guard = /"body" LIKE '(%?.*?%)'/.exec(sql)?.[1] ?? '';
-      return [id, { body, guard }] as const;
+      const title = /"title" = \$t\$(.*?)\$t\$/s.exec(sql)?.[1];
+      return [id, { body, guard, title }] as const;
     }),
 );
 const text = (id: string) => updates.get(id)?.body ?? '';
@@ -84,6 +85,20 @@ describe('the help articles say what is true today', () => {
     );
     expect(text('hda_faq_control_es')).not.toMatch(/eliges qué ves/i);
     expect(text('hda_faq_control_en')).not.toMatch(/choose what you see/i);
+  });
+
+  it('no longer asks "Do I control what I see?", which its "Yes" would answer', () => {
+    expect(updates.get('hda_faq_control_es')?.title).toBe(
+      '¿Sé por qué veo lo que veo?',
+    );
+    expect(updates.get('hda_faq_control_en')?.title).toBe(
+      'Do I know why I see what I see?',
+    );
+    for (const id of updates.keys()) {
+      if (!id.startsWith('hda_faq_control_')) {
+        expect(updates.get(id)?.title).toBeUndefined();
+      }
+    }
   });
 
   it('no longer says anyone earns money through CircleSfera (BD-026)', () => {
