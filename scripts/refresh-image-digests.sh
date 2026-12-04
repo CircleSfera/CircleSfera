@@ -3,15 +3,16 @@
 # that pinned images keep getting the fixes of their maintainers. The tag
 # never changes, only the digest: a major version moves by hand.
 #
-# Files outside .github/workflows (the Dockerfiles and the Compose files) are
-# changed in place. Images pinned inside the workflows are only reported:
-# the token of a scheduled workflow may not change workflow files. The copies
-# the workflows read from this repository's registry (…/mirror/<name>:<tag>)
-# are checked against the source listed in ops-copy-pinned-images.yml.
+# Every file that pins one is changed in place: the Dockerfiles, the Compose
+# files and the workflows. The copies the workflows read from this
+# repository's registry (…/mirror/<name>:<tag>) are checked against the
+# source scripts/mirror-images.txt lists for them.
 #
 # Writes a Markdown report to the file given (one row per pin that moved), the
-# images it could not read to the same name with .unread added, and prints
-# what it does. Needs skopeo. Run from the repository root.
+# images it could not read to the same name with .unread added, and the copies
+# the registry must hold to the same name with .mirror added (name:tag|source|
+# digest, the digest pinned before and, when it moved, after). Prints what it
+# does. Needs skopeo. Run from the repository root.
 #
 # Usage: refresh-image-digests.sh <report file>
 
@@ -21,7 +22,7 @@ set -euo pipefail
 
 report=${1:?Usage: refresh-image-digests.sh <report file>}
 mirror=ghcr.io/circlesfera/circlesfera/mirror
-copies=.github/workflows/ops-copy-pinned-images.yml
+copies=scripts/mirror-images.txt
 
 files=$(git ls-files | grep -E '(^|/)Dockerfile[^/]*$|(^|/)docker-compose[^/]*\.ya?ml$|^\.github/workflows/[^/]+\.ya?ml$')
 # shellcheck disable=SC2086
@@ -36,17 +37,18 @@ served() {
 
 : > "$report"
 : > "$report.unread"
+: > "$report.mirror"
 moved=0
-in_workflows=0
 unreachable=0
 for pin in $pins; do
   image=${pin%@*}
   old=${pin#*@}
   lookup=$image
+  name=
   if [[ $image == "$mirror/"* ]]; then
-    # name:tag|source|digest, in the list of copies.
+    # name:tag|source, in the list of copies.
     name=${image#"$mirror/"}
-    source=$(grep -E "^[[:space:]]*$name\|" "$copies" | head -1 | cut -d'|' -f2 | xargs || true)
+    source=$(awk -F'|' -v n="$name" '$1 == n { print $2; exit }' "$copies" | xargs)
     if [ -z "$source" ]; then
       echo "No source listed for $image in $copies"
       printf -- '- `%s`: no source listed in %s\n' "$image" "$copies" >> "$report.unread"
@@ -54,6 +56,7 @@ for pin in $pins; do
       continue
     fi
     lookup="$source:${name#*:}"
+    printf '%s|%s|%s\n' "$name" "$source" "$old" >> "$report.mirror"
   fi
   # The public mirror the Dockerfiles name refuses anonymous readers once its
   # allowance for the runner's address is used up; Google's mirror of Docker
@@ -84,26 +87,19 @@ for pin in $pins; do
   echo "Moved: $image ${old:7:12} -> ${new:7:12}"
   # shellcheck disable=SC2086
   holders=$(grep -lF "$pin" $files || true)
-  outside=$(printf '%s\n' "$holders" | grep -v '^\.github/workflows/' || true)
-  inside=$(printf '%s\n' "$holders" | grep '^\.github/workflows/' || true)
-  for file in $outside; do
+  for file in $holders; do
     PIN=$pin NEW="$image@$new" perl -pi -e 's/\Q$ENV{PIN}\E/$ENV{NEW}/g' "$file"
   done
-  if [ -n "$outside" ]; then
-    moved=$((moved + 1))
-    printf '| `%s` | `%s` | `%s` | %s |\n' "$lookup" "${old:7:12}" "${new:7:12}" \
-      "$(printf '%s' "$outside" | paste -sd, - | sed 's/,/, /g')" >> "$report"
+  if [ -n "$name" ]; then
+    printf '%s|%s|%s\n' "$name" "$source" "$new" >> "$report.mirror"
   fi
-  if [ -n "$inside" ]; then
-    in_workflows=$((in_workflows + 1))
-    printf '| `%s` | `%s` | `%s` | %s (workflows: by hand) |\n' "$image" "${old:7:12}" "${new:7:12}" \
-      "$(printf '%s' "$inside" | paste -sd, - | sed 's/,/, /g')" >> "$report"
-  fi
+  moved=$((moved + 1))
+  printf '| `%s` | `%s` | `%s` | %s |\n' "$lookup" "${old:7:12}" "${new:7:12}" \
+    "$(printf '%s' "$holders" | paste -sd, - | sed 's/,/, /g')" >> "$report"
 done
 
-echo "Moved in place: $moved. Left in workflows: $in_workflows. Not read: $unreachable."
+echo "Moved: $moved. Not read: $unreachable."
 {
   echo "moved=$moved"
-  echo "in_workflows=$in_workflows"
   echo "unreachable=$unreachable"
 } >> "${GITHUB_OUTPUT:-/dev/null}"
