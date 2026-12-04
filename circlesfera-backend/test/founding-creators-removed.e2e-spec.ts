@@ -59,9 +59,14 @@ describe('Founding creators removed (e2e)', () => {
     cookies = [csrfCookie, ...sessionCookies(res)];
   });
 
+  // The app is closed even when the cleanup fails or setup stopped early.
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: person.email } });
-    await app.close();
+    try {
+      if (prisma)
+        await prisma.user.deleteMany({ where: { email: person.email } });
+    } finally {
+      if (app) await app.close();
+    }
   });
 
   it('serves no application or free year to a signed-in person', async () => {
