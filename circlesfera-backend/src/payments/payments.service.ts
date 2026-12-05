@@ -429,7 +429,7 @@ export class PaymentsService {
     if (activeSubs.some((s) => s.planId === plan.id)) {
       throw AppException.BadRequest(
         ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-        'You already have an active subscription to this plan. Manage it in the billing portal.',
+        'You already have an active subscription to this plan. Manage or cancel it in Settings → Subscription.',
       );
     }
 
@@ -475,7 +475,9 @@ export class PaymentsService {
       if (activeSubs.some((s) => !s.plan.addOn)) {
         throw AppException.Conflict(
           ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-          'This profile already has an active platform plan. Cancel or change it via the billing portal before starting another.',
+          // Cancelled in the app (Settings → Subscription); the provider's
+          // portal keeps only the card, billing details and invoices.
+          'This profile already has an active platform plan. Cancel it in Settings → Subscription before starting another.',
         );
       }
       // A plan that includes the Studio's Pro features is bought once the

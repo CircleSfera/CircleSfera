@@ -9,6 +9,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { paymentsApi } from '../../services/payments.service';
 import { useAuthStore } from '../../stores/authStore';
 import type { PlatformPlanDto } from '../../types';
@@ -47,6 +48,7 @@ interface BillingStatus {
 // take.
 export default function CreatorPlansTab({ onToast }: Props) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const profile = useAuthStore((state) => state.profile);
 
   const currentLevel = profile?.verificationLevel || 'BASIC';
@@ -84,16 +86,6 @@ export default function CreatorPlansTab({ onToast }: Props) {
         return;
       }
       onToast(apiErrorMessage(err, t, 'creator.plans.error_checkout'), 'error');
-    },
-  });
-
-  const portalMutation = useMutation({
-    mutationFn: paymentsApi.getBillingPortalUrl,
-    onSuccess: (data) => {
-      if (data?.url) window.location.href = data.url;
-    },
-    onError: (err: unknown) => {
-      onToast(apiErrorMessage(err, t, 'creator.plans.error_portal'), 'error');
     },
   });
 
@@ -163,12 +155,12 @@ export default function CreatorPlansTab({ onToast }: Props) {
             </h2>
           </div>
 
-          {/* Billing is handled on the web only: not in the apps. */}
+          {/* Billing is handled on the web only: not in the apps. The plan
+              is managed, cancelled or withdrawn from in the app, in
+              Settings → Subscription, never in the provider's portal. */}
           {sellsInApp() && (
             <Button
               variant="primary"
-              disabled={portalMutation.isPending}
-              isLoading={portalMutation.isPending}
               onClick={() => {
                 if (
                   !billingStatus?.hasActiveSubscription &&
@@ -176,7 +168,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                 ) {
                   onToast(t('creator.plans.select_plan_start'), 'success');
                 } else {
-                  portalMutation.mutate();
+                  navigate('/accounts/billing');
                 }
               }}
               className="min-h-11 px-5 shrink-0 self-start sm:self-auto"

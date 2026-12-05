@@ -337,7 +337,7 @@ describe('Pricing', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('held beside a plan, opens the billing portal instead of a second checkout', async () => {
+    it('held beside a plan, is managed in Settings → Subscription instead of a second checkout, never in the portal', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
         subscription: { planName: 'Premium', status: 'ACTIVE' },
@@ -345,9 +345,6 @@ describe('Pricing', () => {
           includedInPlan: false,
           subscription: { status: 'ACTIVE' },
         },
-      });
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-        url: 'https://billing.stripe.com/p/1',
       });
       const { i18n } = renderWithProviders(<Pricing />);
       const addOn = await screen.findByTestId('pricing-add-on');
@@ -360,10 +357,10 @@ describe('Pricing', () => {
           name: i18n!.t('pricingPage.manage_subscription'),
         }),
       );
-      await waitFor(() =>
-        expect(location.href).toBe('https://billing.stripe.com/p/1'),
-      );
+      expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+      expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
       expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+      expect(location.href).toBe('/');
     });
   });
 
@@ -406,13 +403,10 @@ describe('Pricing', () => {
     );
   });
 
-  it('a subscriber to a plan manages it in the billing portal instead of paying again', async () => {
+  it('a subscriber to a plan manages it in Settings → Subscription instead of paying again, never in the portal', async () => {
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
       subscription: { planName: 'Premium', status: 'ACTIVE' },
-    });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/p/1',
     });
     const { i18n } = renderWithProviders(<Pricing />);
 
@@ -425,9 +419,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/p/1'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
@@ -587,9 +580,6 @@ describe('Pricing', () => {
         verificationLevel: 'ELITE',
       } as never,
     });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/portal',
-    });
     const { i18n } = renderWithProviders(<Pricing />);
 
     expect(
@@ -601,9 +591,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/portal'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
