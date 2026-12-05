@@ -4177,6 +4177,53 @@ describe('PaymentsService', () => {
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
       });
 
+      it('when its payments cannot be read, it is tried again, and after the last try left to staff with the amount to work out', async () => {
+        addOnRow = addOn({
+          status: SubscriptionStatus.CANCELLED,
+          endedInPlanAt: today,
+          endedInPlanAttempts: 5,
+        });
+        stripeService.latestPaidInvoice.mockRejectedValue(transient());
+
+        // A try whose count cannot be written is simply tried again.
+        prisma.platformSubscription.updateMany.mockRejectedValueOnce(
+          new Error('db down'),
+        );
+        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        expect(addOnRow).toMatchObject({
+          endedInPlanAttempts: 5,
+          endedInPlanSettledAt: null,
+        });
+
+        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        expect(addOnRow).toMatchObject({
+          endedInPlanAttempts: 6,
+          endedInPlanSettledAt: null,
+        });
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+
+        addOnRow = addOn({
+          status: SubscriptionStatus.CANCELLED,
+          endedInPlanAt: today,
+          endedInPlanAttempts: 23,
+        });
+        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        expect(addOnRow).toMatchObject({
+          endedInPlanSettledAt: today,
+          endedInPlanAttempts: 24,
+          endedInPlanRefundCents: 0,
+          endedInPlanStaffOwesCents: null,
+        });
+        expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'the unused part could not be worked out and staff must refund it',
+          ),
+          expect.anything(),
+        );
+      });
+
       it('the hourly job takes the add-ons ended in a plan and not settled, the ones looked at longest ago first, a few at a time', async () => {
         await service.settleAddOnsEndedInPlan(10);
 
