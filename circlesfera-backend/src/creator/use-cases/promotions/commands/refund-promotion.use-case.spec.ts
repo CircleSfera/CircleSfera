@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
@@ -25,6 +25,8 @@ describe('RefundPromotionUseCase', () => {
     promotion: {
       findUnique: vi.fn(),
       update: vi.fn(),
+      // The claim, and letting go of it: free unless a test says otherwise.
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     transaction: {
       create: vi.fn(),
@@ -183,6 +185,120 @@ describe('RefundPromotionUseCase', () => {
     const result = await useCase.execute('promo-1', 'user-cancel');
 
     expect(result).toEqual({ refunded: true, amount: 10, currency: 'EUR' });
+  });
+
+  describe('one refund whoever asks (cancel, staff reject, the end-date job)', () => {
+    // The promotion's row as the database holds it: the claim takes it only
+    // when no other try holds it, or the other's claim is stale.
+    let row: Record<string, any>;
+    const holds = (where: Record<string, any>) =>
+      where.id === row.id &&
+      (!('refundedAt' in where) || row.refundedAt === null) &&
+      (!where.OR ||
+        where.OR.some(
+          (c: Record<string, any>) =>
+            (c.refundClaimedAt === null && row.refundClaimedAt === null) ||
+            (c.refundClaimedAt?.lt !== undefined &&
+              row.refundClaimedAt !== null &&
+              row.refundClaimedAt < c.refundClaimedAt.lt),
+        )) &&
+      (!(where.refundClaimedAt instanceof Date) ||
+        row.refundClaimedAt?.getTime() === where.refundClaimedAt.getTime());
+
+    beforeEach(() => {
+      row = basePromo({ refundClaimedAt: null });
+      mockPrismaService.promotion.findUnique.mockImplementation(async () => ({
+        ...row,
+      }));
+      mockPrismaService.promotion.updateMany.mockImplementation(
+        async ({ where, data }) => {
+          if (!holds(where)) return { count: 0 };
+          Object.assign(row, data);
+          return { count: 1 };
+        },
+      );
+      mockPrismaService.promotion.update.mockImplementation(async ({ data }) =>
+        Object.assign(row, data),
+      );
+      mockPrismaService.transaction.create.mockResolvedValue({});
+      mockStripeService.createRefundFromCheckoutSession.mockImplementation(
+        async ({ amountInCents }) => ({
+          id: 're_1',
+          amount: amountInCents,
+          currency: 'eur',
+        }),
+      );
+    });
+    afterEach(() => {
+      mockPrismaService.promotion.updateMany.mockReset();
+      mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('two asking at the same moment refund once: the second finds it claimed', async () => {
+      const [cancel, job] = await Promise.all([
+        useCase.execute('promo-1', 'user-cancel'),
+        useCase.execute('promo-1', 'ended-unspent'),
+      ]);
+
+      expect(
+        mockStripeService.createRefundFromCheckoutSession,
+      ).toHaveBeenCalledTimes(1);
+      expect(cancel).toEqual({ refunded: true, amount: 10, currency: 'EUR' });
+      expect(job).toEqual({ refunded: false, reason: 'in_progress' });
+      expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the provider under the promotion’s key, whatever the reason', async () => {
+      await useCase.execute('promo-1', 'admin-reject');
+      row = basePromo({ refundClaimedAt: null });
+      await useCase.execute('promo-1', 'ended-unspent');
+
+      const keys =
+        mockStripeService.createRefundFromCheckoutSession.mock.calls.map(
+          (call) => (call[0] as { idempotencyKey: string }).idempotencyKey,
+        );
+      expect(keys).toEqual([
+        'promotion-refund-promo-1',
+        'promotion-refund-promo-1',
+      ]);
+    });
+
+    it('lets go of the claim when the provider fails or has nothing to refund, so a later try can', async () => {
+      mockStripeService.createRefundFromCheckoutSession.mockRejectedValueOnce(
+        new Error('provider down'),
+      );
+      await expect(useCase.execute('promo-1', 'user-cancel')).rejects.toThrow(
+        'provider down',
+      );
+      expect(row.refundClaimedAt).toBeNull();
+
+      mockStripeService.createRefundFromCheckoutSession.mockResolvedValueOnce(
+        null,
+      );
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toEqual({ refunded: false, reason: 'skipped_unpaid' });
+      expect(row.refundClaimedAt).toBeNull();
+
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toMatchObject({ refunded: true });
+    });
+
+    it('takes over a claim left by a try that stopped half-way, ten minutes on', async () => {
+      row.refundClaimedAt = new Date(Date.now() - 5 * 60 * 1000);
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toEqual({ refunded: false, reason: 'in_progress' });
+
+      row.refundClaimedAt = new Date(Date.now() - 11 * 60 * 1000);
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toMatchObject({ refunded: true });
+      expect(
+        mockStripeService.createRefundFromCheckoutSession,
+      ).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('rethrows non-duplicate errors from the Transaction write', async () => {

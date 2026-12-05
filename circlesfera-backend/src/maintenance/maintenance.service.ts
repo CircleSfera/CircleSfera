@@ -2,6 +2,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
 import type { Cache } from 'cache-manager';
 import {
   CASE_RECORD_RETENTION_DAYS,
@@ -18,13 +19,26 @@ import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 
-// Promotions ended by date from this day on are refunded what they did not
-// spend (built on 5 Dec 2026). Those that ended before were only marked
-// completed, as the rule then was; refunding them is not done here.
-export const UNSPENT_REFUND_SINCE = new Date('2026-12-05T00:00:00.000Z');
-
 // How many promotions one run refunds at most; the rest wait for the next.
 const UNSPENT_REFUNDS_PER_RUN = 50;
+
+// How many runs (every 30 minutes, so a day) try to refund a promotion
+// before one that keeps failing is left to staff.
+const UNSPENT_REFUND_TRIES = 48;
+
+// A refusal of a refund that will not change by trying again: the card or
+// its bank refuses it, or the payment cannot be refunded (disputed, or too
+// old, for instance).
+function refusedForGood(error: unknown): boolean {
+  const type = (error as { type?: string })?.type;
+  return type === 'StripeCardError' || type === 'StripeInvalidRequestError';
+}
+
+// The provider's error, never its message: what staff are told.
+function errorCode(error: unknown): string {
+  const { type, code } = (error ?? {}) as { type?: string; code?: string };
+  return [type ?? 'unknown', code].filter(Boolean).join(': ');
+}
 
 @Injectable()
 export class MaintenanceService {
@@ -79,27 +93,36 @@ export class MaintenanceService {
     await this.refundUnspentOfEnded(now);
   }
 
-  // Refunds what each promotion ended by date did not spend, through the
-  // refund promotions use when cancelled or rejected (RefundPromotionUseCase:
-  // one key per promotion and reason at the provider, refundedAt and the
-  // refund's own transaction here). One refunded already, one that spent its
-  // whole budget (left at zero) and one never charged are not picked; one
-  // whose refund failed is picked again on the next run. A promotion spent
-  // in full by its views is completed with its budget at zero, so only the
-  // ones ended by date are here.
+  // Refunds what each promotion ended by date did not spend, whenever it
+  // ended (owner decision, 5 Dec 2026: those that ended before the rule are
+  // refunded too), through the refund promotions use when cancelled or
+  // rejected (RefundPromotionUseCase: claimed first and one key per
+  // promotion at the provider, so it is refunded once whoever asks;
+  // refundedAt and the refund's own transaction here). One refunded
+  // already, one that spent its whole budget (left at zero) and one never
+  // charged are not picked. A promotion spent in full by its views is
+  // completed with its budget at zero, so only the ones ended by date are
+  // here.
+  //
+  // One whose refund fails is tried again on the next runs; the ones tried
+  // longest ago come first, so one that keeps failing never holds up the
+  // others. One that cannot be refunded (the provider refuses it for good,
+  // its payment cannot be found, or it failed UNSPENT_REFUND_TRIES times)
+  // is not tried again: staff are told once, and refund it by hand.
   private async refundUnspentOfEnded(now: Date) {
-    let unspent: { id: string }[];
+    let unspent: { id: string; refundAttempts: number | null }[];
     try {
       unspent = await this.prisma.promotion.findMany({
         where: {
           status: 'COMPLETED',
-          endDate: { lt: now, gte: UNSPENT_REFUND_SINCE },
+          endDate: { lt: now },
           budgetCents: { gt: 0 },
           chargedAt: { not: null },
           refundedAt: null,
+          refundSkippedAt: null,
         },
-        select: { id: true },
-        orderBy: { endDate: 'asc' },
+        select: { id: true, refundAttempts: true },
+        orderBy: { updatedAt: 'asc' },
         take: UNSPENT_REFUNDS_PER_RUN,
       });
     } catch (error) {
@@ -107,24 +130,71 @@ export class MaintenanceService {
       return;
     }
     // Each on its own: one that fails does not hold back the others.
-    for (const { id } of unspent) {
+    for (const { id, refundAttempts } of unspent) {
+      const attempt = (refundAttempts ?? 0) + 1;
       try {
         const result = await this.refundPromotion.execute(id, 'ended-unspent');
         if (result.refunded) {
           this.logger.log(
             `Promotion ${id} ended with ${result.amount} ${result.currency} unspent: refunded.`,
           );
-        } else {
+        } else if (result.reason === 'skipped_unpaid') {
+          // Charged, but its payment cannot be refunded at the provider.
+          await this.stopRefundingUnspent(id, attempt, result.reason);
+        } else if (result.reason !== 'in_progress') {
           this.logger.warn(
             `Promotion ${id} ended with budget unspent, not refunded (${result.reason}).`,
           );
         }
       } catch (error) {
+        if (refusedForGood(error) || attempt >= UNSPENT_REFUND_TRIES) {
+          await this.stopRefundingUnspent(id, attempt, errorCode(error));
+          continue;
+        }
         this.logger.error(
-          `Could not refund the unspent budget of promotion ${id}; tried again on the next run`,
+          `Could not refund the unspent budget of promotion ${id} (try ${attempt}); tried again on a later run`,
           error,
         );
+        // Counted, and moved behind the others.
+        await this.prisma.promotion
+          .updateMany({
+            where: { id, refundedAt: null, refundSkippedAt: null },
+            data: { refundAttempts: attempt },
+          })
+          .catch(() => undefined);
       }
+    }
+  }
+
+  // Not tried again: kept with why, and staff told once.
+  private async stopRefundingUnspent(
+    id: string,
+    attempt: number,
+    reason: string,
+  ) {
+    try {
+      const { count } = await this.prisma.promotion.updateMany({
+        where: { id, refundedAt: null, refundSkippedAt: null },
+        data: {
+          refundAttempts: attempt,
+          refundSkippedAt: new Date(),
+          refundSkippedReason: reason,
+        },
+      });
+      if (count === 0) return;
+      const message = `The unspent budget of promotion ${id}, ended by date, could not be refunded (${reason}); staff must refund it`;
+      this.logger.error(message);
+      Sentry.captureMessage(message, {
+        level: 'warning',
+        tags: { area: 'promotion-unspent-refund' },
+        fingerprint: ['promotion-unspent-refund-skipped', id],
+        extra: { promotionId: id, reason, attempts: attempt },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not record that promotion ${id} is not refunded; tried again on the next run`,
+        error,
+      );
     }
   }
 

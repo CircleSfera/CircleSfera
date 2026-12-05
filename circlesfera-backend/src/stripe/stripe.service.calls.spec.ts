@@ -753,6 +753,57 @@ describe('StripeService refund of a checkout', () => {
     );
   });
 
+  it('returns the refund the payment already holds for the same promotion instead of a second one, whatever was asked', async () => {
+    const { service } = serviceWith();
+    client.checkout.sessions.retrieve.mockResolvedValue({
+      payment_intent: 'pi_1',
+      amount_total: 1000,
+    });
+    const standing = {
+      id: 're_cancel',
+      amount: 400,
+      status: 'succeeded',
+      metadata: { promotionId: 'promo-1', type: 'user-cancel' },
+    };
+    const refundsOf = (items: object[]) => ({
+      async *[Symbol.asyncIterator]() {
+        yield* items;
+      },
+    });
+    client.refunds.list.mockReturnValue(
+      refundsOf([
+        // One that gave nothing back does not count, nor another's.
+        { ...standing, id: 're_failed', status: 'failed' },
+        { ...standing, id: 're_other', metadata: { promotionId: 'promo-2' } },
+        standing,
+      ]),
+    );
+
+    await expect(
+      refund(service, 350, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      }),
+    ).resolves.toBe(standing);
+    expect(client.refunds.list).toHaveBeenCalledWith({
+      payment_intent: 'pi_1',
+      limit: 100,
+    });
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // None standing for it: refunded.
+    client.refunds.list.mockReturnValue(
+      refundsOf([{ ...standing, status: 'canceled' }]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(
+      refund(service, 350, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      }),
+    ).resolves.toEqual({ id: 're_new' });
+  });
+
   it('never refunds more than was paid', async () => {
     const { service } = serviceWith();
     client.checkout.sessions.retrieve.mockResolvedValue({

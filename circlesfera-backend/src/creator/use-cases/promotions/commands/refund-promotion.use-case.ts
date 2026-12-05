@@ -8,10 +8,18 @@ export type RefundPromotionResult =
       refunded: false;
       reason:
         | 'already_refunded'
+        // Another path (cancel, staff reject, the end-date job) is refunding
+        // it at this moment: that one refunds it.
+        | 'in_progress'
         | 'not_charged'
         | 'no_remaining_budget'
         | 'skipped_unpaid';
     };
+
+// How long a claim to refund a promotion holds: one older was left by a try
+// that stopped half-way, and is taken over (the provider's key, the same
+// for every try, answers with the refund that try made, if it made one).
+const REFUND_CLAIM_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class RefundPromotionUseCase {
@@ -20,6 +28,11 @@ export class RefundPromotionUseCase {
     @Inject(StripeService) private readonly stripeService: StripeService,
   ) {}
 
+  // Refunds what a promotion did not spend, once, whoever asks (cancel,
+  // staff reject, the end-date job): the promotion is claimed first, in one
+  // conditional write, so two asking at the same moment never both refund,
+  // and the provider's key is the promotion's, whatever the reason, so a try
+  // that stopped half-way and is taken over gets the same refund back.
   async execute(
     promotionId: string,
     reason: string,
@@ -42,15 +55,51 @@ export class RefundPromotionUseCase {
       return { refunded: false, reason: 'no_remaining_budget' };
     }
 
-    const refund = await this.stripeService.createRefundFromCheckoutSession({
-      checkoutSessionId: promo.stripePaymentIntentId,
-      amountInCents,
-      idempotencyKey: `promotion-refund-${promotionId}-${reason}`,
-      metadata: {
-        promotionId,
-        type: reason,
+    const claimedAt = new Date();
+    const { count } = await this.prisma.promotion.updateMany({
+      where: {
+        id: promotionId,
+        refundedAt: null,
+        OR: [
+          { refundClaimedAt: null },
+          {
+            refundClaimedAt: {
+              lt: new Date(claimedAt.getTime() - REFUND_CLAIM_MS),
+            },
+          },
+        ],
       },
+      data: { refundClaimedAt: claimedAt },
     });
+    if (count === 0) {
+      return { refunded: false, reason: 'in_progress' };
+    }
+    // Let go of the claim when nothing was refunded, so the next try can.
+    const release = () =>
+      this.prisma.promotion.updateMany({
+        where: { id: promotionId, refundClaimedAt: claimedAt },
+        data: { refundClaimedAt: null },
+      });
+
+    let refund: Awaited<
+      ReturnType<StripeService['createRefundFromCheckoutSession']>
+    >;
+    try {
+      refund = await this.stripeService.createRefundFromCheckoutSession({
+        checkoutSessionId: promo.stripePaymentIntentId,
+        amountInCents,
+        idempotencyKey: `promotion-refund-${promotionId}`,
+        metadata: {
+          promotionId,
+          type: reason,
+        },
+        // A refund the provider already holds for the promotion is the one.
+        oncePer: 'promotionId',
+      });
+    } catch (err) {
+      await release().catch(() => undefined);
+      throw err;
+    }
 
     if (refund) {
       await this.prisma.promotion.update({
@@ -111,6 +160,7 @@ export class RefundPromotionUseCase {
       };
     }
 
+    await release();
     return { refunded: false, reason: 'skipped_unpaid' };
   }
 }

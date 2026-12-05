@@ -223,13 +223,18 @@ export class StripeService implements OnModuleInit {
   }
 
   // Create a partial/full refund against the PaymentIntent of a Checkout Session.
-  // Returns null when the session has no charge to refund.
+  // Returns null when the session has no charge to refund. With `oncePer`, a
+  // metadata key: a refund that stands on the payment (succeeded, or pending
+  // on the bank) with the same value of that key is returned instead of a
+  // second one, also after the provider has forgotten the idempotency key or
+  // when it was asked with another amount.
   async createRefundFromCheckoutSession(params: {
     checkoutSessionId: string;
     amountInCents: number;
     reason?: Stripe.RefundCreateParams.Reason;
     idempotencyKey: string;
     metadata?: Stripe.MetadataParam;
+    oncePer?: string;
   }): Promise<Stripe.Refund | null> {
     if (params.amountInCents <= 0) {
       return null;
@@ -260,6 +265,23 @@ export class StripeService implements OnModuleInit {
 
     if (amount <= 0) {
       return null;
+    }
+
+    const onceKey = params.oncePer;
+    const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
+    if (onceKey && onceValue !== undefined) {
+      for await (const earlier of this.stripe.refunds.list({
+        payment_intent: paymentIntent,
+        limit: 100,
+      })) {
+        if (
+          earlier.status !== 'failed' &&
+          earlier.status !== 'canceled' &&
+          earlier.metadata?.[onceKey] === String(onceValue)
+        ) {
+          return earlier;
+        }
+      }
     }
 
     return this.stripe.refunds.create(
