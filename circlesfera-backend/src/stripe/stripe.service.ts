@@ -399,7 +399,30 @@ export class StripeService implements OnModuleInit {
     });
     const invoice = invoices.data[0];
     if (!invoice) return null;
+    return this.paidInvoiceOf(invoice);
+  }
 
+  // The paid invoices of a subscription, newest first, as latestPaidInvoice
+  // describes each, up to `limit`.
+  async paidInvoices(
+    subscriptionId: string,
+    limit = 24,
+  ): Promise<PaidSubscriptionInvoice[]> {
+    const paid: PaidSubscriptionInvoice[] = [];
+    for await (const invoice of this.stripe.invoices.list({
+      subscription: subscriptionId,
+      status: 'paid',
+      limit: Math.min(limit, 100),
+    })) {
+      paid.push(await this.paidInvoiceOf(invoice));
+      if (paid.length >= limit) break;
+    }
+    return paid;
+  }
+
+  private async paidInvoiceOf(
+    invoice: Stripe.Invoice,
+  ): Promise<PaidSubscriptionInvoice> {
     // The period the invoice paid for is that of its charged lines; the
     // invoice's own period_start/period_end describe the period before it.
     const lines = invoice.lines.data.filter(

@@ -1478,7 +1478,7 @@ describe('PaymentsService', () => {
         markOrder(),
       );
       expect(markCall()?.[0]).toEqual({
-        where: { id: 'sub_1', withdrawnAt: null },
+        where: { id: 'sub_1', withdrawnAt: null, endedInPlanSettledAt: null },
         data: {
           withdrawnAt: today,
           withdrawalRefundCents: 666,
@@ -3664,7 +3664,9 @@ describe('PaymentsService', () => {
         withdrawnAt: null,
         endedInPlanAt: null,
         endedInPlanAttempts: null,
+        endedInPlanEndAttempts: null,
         endedInPlanSettledAt: null,
+        withdrawalClaimedAt: null,
         updatedAt: addOnStart,
         ...over,
       });
@@ -3792,6 +3794,12 @@ describe('PaymentsService', () => {
             ) {
               return { count: 0 };
             }
+            if (where.withdrawnAt === null && addOnRow.withdrawnAt) {
+              return { count: 0 };
+            }
+            if (where.endedInPlanAt === null && addOnRow.endedInPlanAt) {
+              return { count: 0 };
+            }
           } else {
             return { count: 0 };
           }
@@ -3862,15 +3870,15 @@ describe('PaymentsService', () => {
         expect(order(stripeService.voidOpenInvoices)).toBeLessThan(
           order(stripeService.refundSubscriptionPayment),
         );
-        // 799 x 20/30 = 532.67, rounded down, under the key a withdrawal of
-        // the add-on would use.
+        // 799 x 20/30 = 532.67, rounded down, under a key of its own and of
+        // the payment refunded, never a withdrawal's.
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
           1,
         );
         expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
           paymentIntentId: 'pi_addon',
           amountInCents: 532,
-          idempotencyKey: 'plan-withdrawal-stripe_addon',
+          idempotencyKey: 'add-on-in-plan-stripe_addon-in_addon',
           metadata: {
             reason: 'add_on_in_plan',
             platformSubscriptionId: 'sub_addon',
@@ -3880,7 +3888,11 @@ describe('PaymentsService', () => {
           'stripe_addon',
         );
         expect(callOf(isSettled)?.[0]).toEqual({
-          where: { id: 'sub_addon', endedInPlanSettledAt: null },
+          where: {
+            id: 'sub_addon',
+            endedInPlanSettledAt: null,
+            withdrawnAt: null,
+          },
           data: {
             endedInPlanSettledAt: today,
             endedInPlanRefundCents: 532,
@@ -4034,12 +4046,14 @@ describe('PaymentsService', () => {
             data: { status: 'PROCESSED', processedAt: expect.any(Date) },
           });
           // The add-on is ended here, not settled yet; the failed try is
-          // counted and reported.
+          // counted, for the step that failed only, and reported.
           expect(addOnRow).toMatchObject({
             status: SubscriptionStatus.CANCELLED,
             endedInPlanAt: today,
             endedInPlanSettledAt: null,
-            endedInPlanAttempts: 1,
+            ...(failing === 'refundSubscriptionPayment'
+              ? { endedInPlanAttempts: 1, endedInPlanEndAttempts: null }
+              : { endedInPlanAttempts: null, endedInPlanEndAttempts: 1 }),
           });
           expect(sentry.captureException).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'StripeConnectionError' }),
@@ -4070,7 +4084,7 @@ describe('PaymentsService', () => {
           for (const [args] of calls) {
             expect(args).toMatchObject({
               amountInCents: 532,
-              idempotencyKey: 'plan-withdrawal-stripe_addon',
+              idempotencyKey: 'add-on-in-plan-stripe_addon-in_addon',
               metadata: {
                 reason: 'add_on_in_plan',
                 platformSubscriptionId: 'sub_addon',
@@ -4298,6 +4312,200 @@ describe('PaymentsService', () => {
             data: expect.objectContaining({ status: 'PROCESSED' }),
           }),
         );
+      });
+
+      describe('a withdrawal of the add-on at the same moment: one refund, recorded once', () => {
+        // The person's withdrawal reads the add-on running, as it was
+        // before the plan's notice ended it.
+        const readRunning = () => {
+          const running = {
+            ...addOnRow,
+            userId: 'user1',
+            planId: 'plan_studio',
+            providerStartedAt: addOnStart,
+            createdAt: addOnStart,
+            yearlyStartedAt: null,
+            billingInterval: 'month',
+            plan: {
+              id: 'plan_studio',
+              name: 'Edits Studio Pro',
+              priceCents: 799,
+              currency: 'eur',
+              features: ['studio_pro'],
+            },
+            profile: { username: 'ana' },
+          };
+          prisma.platformSubscription.findFirst = vi.fn(async (args: any) =>
+            args.where?.addOn === true ? { ...running } : null,
+          ) as any;
+        };
+        const refundReasons = () =>
+          (
+            vi.mocked(stripeService.refundSubscriptionPayment).mock
+              .calls as Row[][]
+          ).map(([args]) => args.metadata.reason);
+
+        it('a withdrawal that finds the add-on ended in a plan once it has read it asks the provider nothing and marks nothing: the end refunds it', async () => {
+          readRunning();
+          await elitePaid();
+          expect(addOnRow.endedInPlanSettledAt).toEqual(today);
+
+          await service.withdrawPlan('user1', 'prof_1', true).catch(() => {
+            // What the person is answered is not what is checked here.
+          });
+
+          expect(refundReasons()).toEqual(['add_on_in_plan']);
+          expect(addOnRow).toMatchObject({
+            withdrawnAt: null,
+            endedInPlanRefundCents: 532,
+          });
+          expect(addOnRow.withdrawalRefundCents).toBeUndefined();
+        });
+
+        it('a withdrawal that claimed the add-on before it ended in a plan refunds it: the end leaves it to it while it runs, then settles it with nothing more', async () => {
+          readRunning();
+          let settledMeanwhile: number | undefined;
+          // The plan is paid while the withdrawal is at the provider: the
+          // add-on ends with the plan's row, and its settling is tried.
+          stripeService.endSubscriptionNow.mockImplementationOnce(async () => {
+            await elitePaid();
+            settledMeanwhile = await service.settleAddOnsEndedInPlan();
+            return { id: 'stripe_addon', status: 'canceled' };
+          });
+
+          await service.withdrawPlan('user1', 'prof_1', true);
+
+          expect(settledMeanwhile).toBe(0);
+          expect(addOnRow).toMatchObject({
+            endedInPlanAt: today,
+            withdrawnAt: today,
+            withdrawalRefundCents: 532,
+            endedInPlanSettledAt: null,
+          });
+
+          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+
+          // One refund, the withdrawal's, under its own key; recorded once.
+          expect(refundReasons()).toEqual(['withdrawal']);
+          expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith(
+            expect.objectContaining({
+              idempotencyKey: 'plan-withdrawal-stripe_addon',
+            }),
+          );
+          expect(addOnRow).toMatchObject({
+            endedInPlanSettledAt: today,
+            endedInPlanRefundCents: 0,
+            endedInPlanStaffOwesCents: 0,
+          });
+          expect(sentry.captureMessage).not.toHaveBeenCalled();
+        });
+
+        it('a claim left by a withdrawal that stopped half-way holds the end back ten minutes at most', async () => {
+          addOnRow = addOn({
+            status: SubscriptionStatus.CANCELLED,
+            endedInPlanAt: today,
+            withdrawalClaimedAt: new Date(today.getTime() - 5 * 60 * 1000),
+          });
+          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+          expect(stripeService.endSubscriptionNow).not.toHaveBeenCalled();
+
+          addOnRow.withdrawalClaimedAt = new Date(
+            today.getTime() - 11 * 60 * 1000,
+          );
+          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+          expect(addOnRow).toMatchObject({
+            endedInPlanSettledAt: today,
+            endedInPlanRefundCents: 532,
+          });
+        });
+      });
+
+      it('a renewal the provider charged after the add-on ended (its end there kept failing) is refunded in full, beside the unused part of the period that held the end', async () => {
+        addOnRow = addOn({
+          status: SubscriptionStatus.CANCELLED,
+          endedInPlanAt: today,
+          endedInPlanEndAttempts: 30,
+        });
+        // The provider renewed it on 1 December, 799 by card.
+        const renewalStart = new Date(addOnStart.getTime() + 30 * DAY);
+        const renewal = paid({
+          id: 'in_renewal',
+          paymentIntentId: 'pi_renewal',
+          periodStart: renewalStart,
+          periodEnd: new Date(renewalStart.getTime() + 30 * DAY),
+        });
+        vi.setSystemTime(new Date(renewalStart.getTime() + 2 * DAY));
+        stripeService.latestPaidInvoice.mockResolvedValue(renewal);
+        (stripeService as any).paidInvoices = vi
+          .fn()
+          .mockResolvedValue([renewal, paid()]);
+
+        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
+          paymentIntentId: 'pi_renewal',
+          amountInCents: 799,
+          idempotencyKey: 'add-on-in-plan-stripe_addon-in_renewal',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'sub_addon',
+          },
+        });
+        // 799 x 20/30 from 11 November, as if it had ended there at once.
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
+          paymentIntentId: 'pi_addon',
+          amountInCents: 532,
+          idempotencyKey: 'add-on-in-plan-stripe_addon-in_addon',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'sub_addon',
+          },
+        });
+        expect(addOnRow).toMatchObject({
+          endedInPlanRefundCents: 799 + 532,
+          endedInPlanRefundId: 're_addon,re_addon',
+          endedInPlanStaffOwesCents: 0,
+        });
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it("an end at the provider that keeps failing never spends the refund's tries, and is told to staff once", async () => {
+        addOnRow = addOn({
+          status: SubscriptionStatus.CANCELLED,
+          endedInPlanAt: today,
+          endedInPlanAttempts: 23,
+          endedInPlanEndAttempts: 22,
+        });
+        stripeService.endSubscriptionNow.mockRejectedValue(transient());
+
+        for (let run = 0; run < 3; run++) {
+          await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
+        }
+
+        expect(addOnRow).toMatchObject({
+          endedInPlanAttempts: 23,
+          endedInPlanEndAttempts: 25,
+          endedInPlanSettledAt: null,
+        });
+        expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage).toHaveBeenCalledWith(
+          'Add-on stripe_addon of profile prof_1 ended beside a plan that includes it could not be ended at the provider after 24 tries; staff must end it there (it is still tried every hour)',
+          expect.objectContaining({
+            fingerprint: ['add-on-in-plan-not-ended', 'sub_addon'],
+          }),
+        );
+
+        // Once the provider answers, the refund still has its last try.
+        stripeService.endSubscriptionNow.mockResolvedValue({
+          id: 'stripe_addon',
+          status: 'canceled',
+        });
+        await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(1);
+        expect(addOnRow).toMatchObject({
+          endedInPlanRefundCents: 532,
+          endedInPlanStaffOwesCents: 0,
+        });
       });
     });
 

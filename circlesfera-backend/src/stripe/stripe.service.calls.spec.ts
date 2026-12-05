@@ -544,6 +544,45 @@ describe('StripeService withdrawal from a plan', () => {
     expect(client.invoicePayments.list).not.toHaveBeenCalled();
   });
 
+  it('lists the paid invoices of a subscription, newest first, each as the latest is described, up to the number asked', async () => {
+    const { service } = serviceWith();
+    const free = (id: string, start: string, end: string) => ({
+      id,
+      total: 0,
+      amount_paid: 0,
+      currency: 'eur',
+      period_start: at(start),
+      period_end: at(end),
+      lines: { data: [] },
+    });
+    client.invoices.list.mockReturnValueOnce(
+      listOf([
+        free('in_2', '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+        free('in_1', '2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+        free('in_0', '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+      ]),
+    );
+
+    const invoices = await service.paidInvoices('sub_1', 2);
+
+    expect(client.invoices.list).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      status: 'paid',
+      limit: 2,
+    });
+    expect(invoices).toEqual([
+      expect.objectContaining({
+        id: 'in_2',
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        paymentIntentId: null,
+      }),
+      expect.objectContaining({
+        id: 'in_1',
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+      }),
+    ]);
+  });
+
   it('refunds the amount asked on the payment, as asked by the customer, once per key', async () => {
     const { service } = serviceWith();
     client.refunds.list.mockReturnValue(listOf([]));
