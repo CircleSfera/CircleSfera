@@ -260,7 +260,11 @@ describe('MaintenanceService', () => {
               .filter((r) => matches(r, where))
               .sort((a, b) => a[key].getTime() - b[key].getTime())
               .slice(0, take)
-              .map((r) => ({ id: r.id, refundAttempts: r.refundAttempts }));
+              .map((r) => ({
+                id: r.id,
+                status: r.status,
+                refundAttempts: r.refundAttempts,
+              }));
           },
         );
         mockPrismaService.promotion.findUnique.mockImplementation(
@@ -434,8 +438,10 @@ describe('MaintenanceService', () => {
         expect(mockPrismaService.promotion.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: {
-              status: 'COMPLETED',
-              endDate: { lt: expect.any(Date) },
+              OR: [
+                { status: 'COMPLETED', endDate: { lt: expect.any(Date) } },
+                { status: { in: ['CANCELLED', 'REJECTED'] } },
+              ],
               budgetCents: { gt: 0 },
               chargedAt: { not: null },
               refundedAt: null,
@@ -505,7 +511,7 @@ describe('MaintenanceService', () => {
         });
         expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
         expect(mockSentry.captureMessage).toHaveBeenCalledWith(
-          'The unspent budget of promotion no-payment, ended by date, could not be refunded (skipped_unpaid); staff must refund it',
+          'The unspent budget of promotion no-payment (COMPLETED) could not be refunded (skipped_unpaid); staff must refund it',
           expect.objectContaining({
             level: 'warning',
             fingerprint: ['promotion-unspent-refund-skipped', 'no-payment'],
@@ -604,6 +610,83 @@ describe('MaintenanceService', () => {
         expect(rows.find((r) => r.id === 'fresh')!.refundedAt).toEqual(
           expect.any(Date),
         );
+      });
+
+      it('refunds a cancelled or rejected one left unrefunded, once its other try has let go of it', async () => {
+        // A double tap on cancel: the first tap held the refund, the second
+        // found it held and cancelled; the first one's provider call then
+        // failed and let go. A staff reject the same way.
+        rows = [
+          promo({
+            id: 'cancelled',
+            status: 'CANCELLED',
+            budgetCents: 750,
+            endDate: hourAgo(),
+          }),
+          promo({
+            id: 'rejected',
+            status: 'REJECTED',
+            budgetCents: 400,
+            // A rejection leaves the end date it had, still ahead.
+            endDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            // Still held by the reject's own try.
+            refundClaimedAt: new Date(Date.now() - 60 * 1000),
+          }),
+          // Neither one never charged nor one refunded already.
+          promo({
+            id: 'cancelled-unpaid',
+            status: 'CANCELLED',
+            budgetCents: 750,
+            chargedAt: null,
+            stripePaymentIntentId: null,
+          }),
+          promo({
+            id: 'rejected-refunded',
+            status: 'REJECTED',
+            budgetCents: 750,
+            refundedAt: new Date('2026-12-04T00:00:00Z'),
+          }),
+        ];
+
+        await service.checkExpiredPromotions();
+
+        // The held one is left to the try that holds it.
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            amountInCents: 750,
+            idempotencyKey: 'promotion-refund-cancelled',
+            metadata: { promotionId: 'cancelled', type: 'user-cancel' },
+          }),
+        );
+        expect(rows[0]).toMatchObject({
+          status: 'CANCELLED',
+          refundedAt: expect.any(Date),
+        });
+        expect(rows[1].refundedAt).toBeNull();
+
+        // That try failed and let go of it: the next run refunds it.
+        rows[1].refundClaimedAt = null;
+        await service.checkExpiredPromotions();
+
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            amountInCents: 400,
+            idempotencyKey: 'promotion-refund-rejected',
+            metadata: { promotionId: 'rejected', type: 'admin-reject' },
+          }),
+        );
+        expect(rows[1]).toMatchObject({
+          status: 'REJECTED',
+          refundedAt: expect.any(Date),
+        });
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(2);
+        expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(2);
+        expect(rows[2].refundedAt).toBeNull();
       });
     });
   });

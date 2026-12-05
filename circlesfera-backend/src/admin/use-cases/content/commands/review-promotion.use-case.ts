@@ -49,7 +49,10 @@ export class ReviewPromotionUseCase {
           promotionId,
           'admin-reject',
         );
-        refunded = result.refunded;
+        // Held by another try (the owner's cancel, the end-date job): that
+        // one refunds it, or, when it fails, the end-date job does once it
+        // lets go, so the notice says it is refunded.
+        refunded = result.refunded || result.reason === 'in_progress';
       } catch (err) {
         throw new BadRequestException(
           `Could not refund promotion before reject: ${

@@ -128,6 +128,51 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     expect(result.refund.status).toBe('none');
   });
 
+  it('says the refund is under way, never that there is nothing to refund, when another try holds it', async () => {
+    // A double tap: the first tap is refunding it at this moment.
+    mockPrismaService.promotion.findFirst.mockResolvedValue(basePromo());
+    mockRefundPromotionUseCase.execute.mockResolvedValue({
+      refunded: false,
+      reason: 'in_progress',
+    });
+    mockPrismaService.promotion.update.mockResolvedValue(
+      basePromo({ status: PromotionStatus.CANCELLED }),
+    );
+
+    const result = await useCase.cancelPromotion('user-1', 'promo-1');
+
+    expect(result.refund.status).toBe('in_progress');
+    // Not marked refunded: the try that holds it, or the end-date job,
+    // marks it.
+    expect(mockPrismaService.promotion.update).toHaveBeenCalledWith({
+      where: { id: 'promo-1' },
+      data: { status: PromotionStatus.CANCELLED, endDate: expect.any(Date) },
+    });
+  });
+
+  it.each([
+    ['in_progress', {}],
+    ['none', { refundSkippedAt: new Date() }],
+    ['none', { budgetCents: 0 }],
+    ['none', { chargedAt: null }],
+  ])(
+    'says %s when cancelled again before it is refunded (%o)',
+    async (status, over) => {
+      mockPrismaService.promotion.findFirst.mockResolvedValue(
+        basePromo({
+          status: PromotionStatus.CANCELLED,
+          refundSkippedAt: null,
+          ...over,
+        }),
+      );
+
+      const result = await useCase.cancelPromotion('user-1', 'promo-1');
+
+      expect(mockRefundPromotionUseCase.execute).not.toHaveBeenCalled();
+      expect(result.refund.status).toBe(status);
+    },
+  );
+
   it('throws BadRequestException and does not cancel when the refund attempt errors', async () => {
     mockPrismaService.promotion.findFirst.mockResolvedValue(basePromo());
     mockRefundPromotionUseCase.execute.mockRejectedValue(

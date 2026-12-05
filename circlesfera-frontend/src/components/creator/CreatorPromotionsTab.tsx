@@ -114,6 +114,9 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
           }),
           'success',
         );
+      } else if (result.refund?.status === 'in_progress') {
+        // Another try is refunding it; the amount is known once it has.
+        onToast(t('creator.promotions.finished_refund_under_way'), 'success');
       } else {
         onToast(t('creator.promotions.finished'), 'success');
       }

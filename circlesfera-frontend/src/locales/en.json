@@ -2880,6 +2880,7 @@
       "error_edit": "Could not update campaign",
       "finished": "Campaign cancelled",
       "finished_refund": "Campaign cancelled. {{amount}} will be refunded.",
+      "finished_refund_under_way": "Campaign cancelled. The budget not used is being refunded.",
       "error_cancel": "Error cancelling",
       "clicks": "Clicks",
       "ctr": "Click rate",

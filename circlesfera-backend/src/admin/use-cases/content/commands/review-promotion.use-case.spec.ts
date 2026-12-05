@@ -100,4 +100,25 @@ describe('ReviewPromotionUseCase', () => {
       refunded: false,
     });
   });
+
+  it('tells it is refunded when another try holds the refund, never that nothing comes back', async () => {
+    // The owner's cancel or the end-date job is refunding it at this
+    // moment; when that try fails, the end-date job refunds it later.
+    refund.execute.mockResolvedValueOnce({
+      refunded: false,
+      reason: 'in_progress',
+    });
+    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+
+    expect(prisma.promotion.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'REJECTED' }),
+      }),
+    );
+    expect(notifications.create.mock.calls[0][0].notice).toEqual({
+      key: 'promotion_rejected',
+      note: 'Spam',
+      refunded: true,
+    });
+  });
 });

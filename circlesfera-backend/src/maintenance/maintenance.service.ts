@@ -26,6 +26,14 @@ const UNSPENT_REFUNDS_PER_RUN = 50;
 // before one that keeps failing is left to staff.
 const UNSPENT_REFUND_TRIES = 48;
 
+// What the refund says at the provider and in the ledger, by what ended the
+// promotion: as the cancel or reject that left it to the job would have.
+const UNSPENT_REFUND_REASON: Record<string, string> = {
+  COMPLETED: 'ended-unspent',
+  CANCELLED: 'user-cancel',
+  REJECTED: 'admin-reject',
+};
+
 // A refusal of a refund that will not change by trying again: the card or
 // its bank refuses it, or the payment cannot be refunded (disputed, or too
 // old, for instance).
@@ -104,24 +112,35 @@ export class MaintenanceService {
   // completed with its budget at zero, so only the ones ended by date are
   // here.
   //
+  // A cancelled or rejected one with budget left and not refunded is picked
+  // too: its cancel or reject found the refund held by another try (a second
+  // tap, the job) and left it to that one, which may have failed and let go
+  // of it. Whatever ended it, what it did not spend is refunded.
+  //
   // One whose refund fails is tried again on the next runs; the ones tried
   // longest ago come first, so one that keeps failing never holds up the
   // others. One that cannot be refunded (the provider refuses it for good,
   // its payment cannot be found, or it failed UNSPENT_REFUND_TRIES times)
   // is not tried again: staff are told once, and refund it by hand.
   private async refundUnspentOfEnded(now: Date) {
-    let unspent: { id: string; refundAttempts: number | null }[];
+    let unspent: {
+      id: string;
+      status: string;
+      refundAttempts: number | null;
+    }[];
     try {
       unspent = await this.prisma.promotion.findMany({
         where: {
-          status: 'COMPLETED',
-          endDate: { lt: now },
+          OR: [
+            { status: 'COMPLETED', endDate: { lt: now } },
+            { status: { in: ['CANCELLED', 'REJECTED'] } },
+          ],
           budgetCents: { gt: 0 },
           chargedAt: { not: null },
           refundedAt: null,
           refundSkippedAt: null,
         },
-        select: { id: true, refundAttempts: true },
+        select: { id: true, status: true, refundAttempts: true },
         orderBy: { updatedAt: 'asc' },
         take: UNSPENT_REFUNDS_PER_RUN,
       });
@@ -130,17 +149,20 @@ export class MaintenanceService {
       return;
     }
     // Each on its own: one that fails does not hold back the others.
-    for (const { id, refundAttempts } of unspent) {
+    for (const { id, status, refundAttempts } of unspent) {
       const attempt = (refundAttempts ?? 0) + 1;
       try {
-        const result = await this.refundPromotion.execute(id, 'ended-unspent');
+        const result = await this.refundPromotion.execute(
+          id,
+          UNSPENT_REFUND_REASON[status] ?? 'ended-unspent',
+        );
         if (result.refunded) {
           this.logger.log(
             `Promotion ${id} ended with ${result.amount} ${result.currency} unspent: refunded.`,
           );
         } else if (result.reason === 'skipped_unpaid') {
           // Charged, but its payment cannot be refunded at the provider.
-          await this.stopRefundingUnspent(id, attempt, result.reason);
+          await this.stopRefundingUnspent(id, status, attempt, result.reason);
         } else if (result.reason !== 'in_progress') {
           this.logger.warn(
             `Promotion ${id} ended with budget unspent, not refunded (${result.reason}).`,
@@ -148,7 +170,12 @@ export class MaintenanceService {
         }
       } catch (error) {
         if (refusedForGood(error) || attempt >= UNSPENT_REFUND_TRIES) {
-          await this.stopRefundingUnspent(id, attempt, errorCode(error));
+          await this.stopRefundingUnspent(
+            id,
+            status,
+            attempt,
+            errorCode(error),
+          );
           continue;
         }
         this.logger.error(
@@ -169,6 +196,7 @@ export class MaintenanceService {
   // Not tried again: kept with why, and staff told once.
   private async stopRefundingUnspent(
     id: string,
+    status: string,
     attempt: number,
     reason: string,
   ) {
@@ -182,13 +210,13 @@ export class MaintenanceService {
         },
       });
       if (count === 0) return;
-      const message = `The unspent budget of promotion ${id}, ended by date, could not be refunded (${reason}); staff must refund it`;
+      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); staff must refund it`;
       this.logger.error(message);
       Sentry.captureMessage(message, {
         level: 'warning',
         tags: { area: 'promotion-unspent-refund' },
         fingerprint: ['promotion-unspent-refund-skipped', id],
-        extra: { promotionId: id, reason, attempts: attempt },
+        extra: { promotionId: id, status, reason, attempts: attempt },
       });
     } catch (error) {
       this.logger.error(

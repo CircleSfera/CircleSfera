@@ -101,7 +101,12 @@ export class ManagePromotionUseCase {
           amountCents: 0,
           amount: 0,
           currency: promo.currency,
-          status: promo.refundedAt ? 'already_refunded' : 'none',
+          status: promo.refundedAt
+            ? 'already_refunded'
+            : // Charged with budget left: the end-date job refunds it.
+              promo.chargedAt && promo.budgetCents > 0 && !promo.refundSkippedAt
+              ? 'in_progress'
+              : 'none',
         },
       };
     }
@@ -119,7 +124,7 @@ export class ManagePromotionUseCase {
       amountCents: number;
       amount: number;
       currency: string;
-      status: 'succeeded' | 'skipped_unpaid' | 'none';
+      status: 'succeeded' | 'skipped_unpaid' | 'in_progress' | 'none';
     } = { amountCents: 0, amount: 0, currency: promo.currency, status: 'none' };
 
     if (
@@ -160,12 +165,18 @@ export class ManagePromotionUseCase {
             currency: result.currency,
             status: 'succeeded',
           };
-        } else if (result.reason === 'skipped_unpaid') {
+        } else if (
+          result.reason === 'skipped_unpaid' ||
+          // Another try (a second tap, the end-date job) holds the refund:
+          // that one refunds it, or, when it fails, the end-date job does
+          // once it lets go. Under way, never "nothing to refund".
+          result.reason === 'in_progress'
+        ) {
           refundResult = {
             amountCents: 0,
             amount: 0,
             currency: promo.currency,
-            status: 'skipped_unpaid',
+            status: result.reason,
           };
         }
         // 'not_charged' / 'no_remaining_budget' / 'already_refunded':
