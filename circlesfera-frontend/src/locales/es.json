@@ -1,6 +1,7 @@
 {
   "vat": {
-    "included": "IVA incluido"
+    "included": "Impuestos incluidos",
+    "final_price": "Precio final en euros. Si en tu país hay impuestos, ya están dentro del precio; verás el desglose al pagar y en la factura."
   },
   "notFound": {
     "title": "Página no encontrada",

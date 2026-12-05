@@ -1,6 +1,7 @@
 {
   "vat": {
-    "included": "VAT included"
+    "included": "Taxes included",
+    "final_price": "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice."
   },
   "notFound": {
     "title": "Page not found",

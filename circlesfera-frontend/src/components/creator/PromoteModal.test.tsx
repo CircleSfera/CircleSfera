@@ -155,8 +155,15 @@ describe('PromoteModal', () => {
   it('says what is paid and when the promotion ends, and asks no objective or interests', () => {
     open(post);
 
-    // The budget includes VAT, as plan prices do.
-    expect(screen.getByText('VAT included')).toBeInTheDocument();
+    // The budget includes the taxes of the buyer's country, as plan prices
+    // do: sold worldwide, it never names one country's VAT.
+    expect(screen.getByText('Taxes included')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/VAT included/)).not.toBeInTheDocument();
 
     expect(
       screen.getByText(

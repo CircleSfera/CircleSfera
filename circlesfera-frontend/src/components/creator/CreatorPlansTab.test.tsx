@@ -205,13 +205,27 @@ describe('CreatorPlansTab', () => {
       );
     });
 
-    it('says under each price that it includes VAT', async () => {
+    it("says under each price that it includes taxes, never one country's VAT", async () => {
       const { i18n } = renderPlans();
       const buttons = await screen.findAllByRole('button', {
         name: i18n!.t('creator.plans.upgrade_now'),
       });
 
-      expect(screen.getAllByText('VAT included')).toHaveLength(buttons.length);
+      expect(screen.getAllByText('Taxes included')).toHaveLength(
+        buttons.length,
+      );
+      expect(screen.queryByText(/VAT included/)).not.toBeInTheDocument();
+    });
+
+    it('says the same in Spanish, never "IVA incluido"', async () => {
+      renderWithProviders(<CreatorPlansTab onToast={onToast} />, {
+        lng: 'es',
+      });
+
+      expect(
+        (await screen.findAllByText('Impuestos incluidos')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument();
     });
 
     it('explains a failed checkout in the app language', async () => {
