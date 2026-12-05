@@ -108,7 +108,8 @@ export default function AccountSettings() {
     },
   });
 
-  // The record of the money the person sent and received, as a file.
+  // The record of what the person paid for plans and promotions, refunds
+  // included, as a file.
   const downloadLedgerMutation = useMutation({
     mutationFn: () => paymentsApi.getLedger(),
     onSuccess: (ledger: Blob) => {

@@ -1613,7 +1613,11 @@
         "popular": "Esta publicación está recibiendo mucha interacción en la plataforma en este momento.",
         "network": "Personas de tu red o a las que sigues están interactuando con esta publicación.",
         "close_friend": "El autor de esta publicación está en tu lista de Mejores Amigos.",
-        "generic": "Te recomendamos esto por: {{signal}}"
+        "interest_match": "Se parece a lo que te ha interesado hasta ahora.",
+        "following": "Sigues a quien la ha publicado.",
+        "favorite": "Tienes este perfil en Favoritos.",
+        "new": "Es una publicación nueva para ti.",
+        "generic": "Te la recomienda Para ti."
       },
       "favorite": "Favoritos"
     },
@@ -1813,7 +1817,6 @@
       "settings": "Ajustes",
       "message": "Mensaje",
       "opening": "Abriendo...",
-      "subscribe": "Suscribirse",
       "report_profile": "Reportar Perfil",
       "block_user": "Bloquear Usuario",
       "close_friends": "Mejores amigos",
@@ -1864,8 +1867,6 @@
       "no_users_found": "No se encontraron usuarios."
     },
     "messages": {
-      "subscribed_success": "¡Suscrito con éxito!",
-      "subscribe_error": "Error al suscribirse",
       "chat_error": "No se pudo abrir el chat"
     },
     "badges": {
@@ -2726,7 +2727,6 @@
   },
   "creator": {
     "title": "Creator Studio",
-    "subtitle": "Gestiona tu contenido, finanzas y audiencia",
     "new_content": "Nuevo contenido",
     "nav_label": "Creator Studio",
     "back_to_app": "Volver a CircleSfera",
@@ -5253,21 +5253,9 @@
     "default_button": "Elegir {{plan}}",
     "features": {
       "verified_badge": "Insignia de verificación",
-      "basic_analytics": "Analíticas básicas",
       "priority_support": "Soporte prioritario",
-      "pro_growth_tools": "Herramientas pro de crecimiento",
-      "audience_insights": "Información de audiencia",
-      "profile_spotlight": "Perfil destacado",
-      "business_verification": "Verificación de negocio",
-      "multi_account": "Varias cuentas",
-      "dedicated_support": "Soporte dedicado",
-      "api_access_beta": "Acceso a la API (beta)",
-      "verified_filter": "Apareces en el filtro de verificados",
       "no_promoted_content": "Sin contenido promocionado",
       "profile_colour": "Color de perfil",
-      "personalization": "Personalización del perfil",
-      "elite_badge": "Insignia élite",
-      "business_badge": "Insignia de empresa",
       "advanced_analytics": "Analíticas avanzadas",
       "team_access": "Acceso de equipo: hasta 5 personas",
       "studio_pro": "Edits Studio Pro"
@@ -5458,7 +5446,7 @@
       "preset_badge": "Etiqueta neón",
       "preset_story": "Caja estilo historia",
       "preset_title_content": "TÍTULO IMPACTO",
-      "preset_subtitle_content": "Suscripciones y planes Pro",
+      "preset_subtitle_content": "Vídeo nuevo cada semana",
       "preset_badge_content": "★ CIRCLE STUDIO",
       "preset_story_content": "@usuario_creador"
     },
@@ -6121,7 +6109,7 @@
   "landing": {
     "seo": {
       "title": "CircleSfera — Your World, Connected.",
-      "description": "CircleSfera es una red social para posts, stories, Frames, Direct y Live. Tú eliges qué ves y quién puede interactuar contigo."
+      "description": "CircleSfera es una red social para posts, stories, Frames, Direct y Live. Siempre sabes por qué lo ves."
     },
     "nav": {
       "log_in": "Entrar",
@@ -6133,8 +6121,8 @@
     "hero": {
       "title_part1": "Your World,",
       "title_part2": "Connected.",
-      "lead": "Una red social hecha para que tú tengas el control.",
-      "subtitle": "Comparte, descubre contenido, conecta con otras personas y crea tu comunidad, sabiendo cómo funciona la plataforma. Tú decides con quién conectas y cómo lo vives, y siempre sabes por qué ves lo que ves.",
+      "lead": "Siempre sabes por qué lo ves.",
+      "subtitle": "Comparte, descubre contenido, conecta con otras personas y crea tu comunidad, sabiendo cómo funciona la plataforma. Tú decides con quién conectas y cómo lo vives.",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
@@ -6230,7 +6218,7 @@
       }
     },
     "footer": {
-      "desc": "Una red social hecha para que tú tengas el control.",
+      "desc": "Siempre sabes por qué lo ves.",
       "platform": "Plataforma",
       "product": "Producto",
       "features": "Funciones",
