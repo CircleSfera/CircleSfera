@@ -42,7 +42,13 @@ export type Notice =
   | { key: 'live_host_warned'; reason: string }
   | { key: 'bot_labeled' }
   | { key: 'promotion_approved' }
-  | { key: 'promotion_rejected'; note?: string; refunded?: boolean }
+  | {
+      key: 'promotion_rejected';
+      note?: string;
+      // Refunded now; or, another try holding the refund, under way.
+      refunded?: boolean;
+      refundUnderWay?: boolean;
+    }
   | {
       key: 'profile_warning';
       rule: ReportReason;
@@ -398,7 +404,7 @@ function renderEn(n: Notice): string {
     case 'promotion_approved':
       return 'Your promotion was approved and is now running.';
     case 'promotion_rejected':
-      return `${endSentence(withNote('Your promotion request was rejected.', 'Reason', n.note))}${n.refunded ? ' What was not spent is refunded.' : ''} ${APPEAL.en}`;
+      return `${endSentence(withNote('Your promotion request was rejected.', 'Reason', n.note))}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
     case 'profile_warning':
       return `Warning: this profile broke the community guidelines (${rule('en', n.rule)}). There is no penalty this time. It expires on ${day('en', n.expires)}. ${APPEAL.en}`;
     case 'profile_strike': {
@@ -549,7 +555,13 @@ function renderEs(n: Notice): string {
           'Motivo',
           n.note,
         ),
-      )}${n.refunded ? ' Te devolvemos lo que no se haya gastado.' : ''} ${APPEAL.es}`;
+      )}${
+        n.refunded
+          ? ' Te devolvemos lo que no se haya gastado.'
+          : n.refundUnderWay
+            ? ' Te estamos devolviendo lo que no se haya gastado.'
+            : ''
+      } ${APPEAL.es}`;
     case 'profile_warning':
       return `Advertencia: este perfil ha incumplido las normas de la comunidad (${rule('es', n.rule)}). Esta vez no hay sanción. Caduca el ${day('es', n.expires)}. ${APPEAL.es}`;
     case 'profile_strike': {

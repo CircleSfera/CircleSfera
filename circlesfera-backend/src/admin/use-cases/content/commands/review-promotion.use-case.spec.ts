@@ -101,9 +101,9 @@ describe('ReviewPromotionUseCase', () => {
     });
   });
 
-  it('tells it is refunded when another try holds the refund, never that nothing comes back', async () => {
+  it('tells the refund is under way when another try holds it, never that it was made nor that nothing comes back', async () => {
     // The owner's cancel or the end-date job is refunding it at this
-    // moment; when that try fails, the end-date job refunds it later.
+    // moment; that try may still find nothing to refund.
     refund.execute.mockResolvedValueOnce({
       refunded: false,
       reason: 'in_progress',
@@ -118,7 +118,22 @@ describe('ReviewPromotionUseCase', () => {
     expect(notifications.create.mock.calls[0][0].notice).toEqual({
       key: 'promotion_rejected',
       note: 'Spam',
-      refunded: true,
+      refunded: false,
+      refundUnderWay: true,
+    });
+  });
+
+  it('tells no refund when its payment holds one made outside and it is left to staff', async () => {
+    refund.execute.mockResolvedValueOnce({
+      refunded: false,
+      reason: 'refunded_outside',
+    });
+    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+
+    expect(notifications.create.mock.calls[0][0].notice).toEqual({
+      key: 'promotion_rejected',
+      note: 'Spam',
+      refunded: false,
     });
   });
 });

@@ -36,8 +36,10 @@ export class ReviewPromotionUseCase {
       throw new NotFoundException('Promotion not found');
     }
 
-    // The notice says money came back only when it did.
+    // The notice says money came back only when it did, and that it is on
+    // its way only when another try holds it.
     let refunded = false;
+    let refundUnderWay = false;
     if (
       status === PromotionStatus.REJECTED &&
       (promo.status === PromotionStatus.ACTIVE ||
@@ -49,10 +51,13 @@ export class ReviewPromotionUseCase {
           promotionId,
           'admin-reject',
         );
+        refunded = result.refunded;
         // Held by another try (the owner's cancel, the end-date job): that
         // one refunds it, or, when it fails, the end-date job does once it
-        // lets go, so the notice says it is refunded.
-        refunded = result.refunded || result.reason === 'in_progress';
+        // lets go. It is not refunded yet, and that try may still find
+        // nothing to refund, so the notice says only that it is under way.
+        // One left to staff ('refunded_outside') is told no refund at all.
+        refundUnderWay = !result.refunded && result.reason === 'in_progress';
       } catch (err) {
         throw new BadRequestException(
           `Could not refund promotion before reject: ${
@@ -95,7 +100,12 @@ export class ReviewPromotionUseCase {
         notice:
           status === PromotionStatus.ACTIVE
             ? { key: 'promotion_approved' }
-            : { key: 'promotion_rejected', note, refunded },
+            : {
+                key: 'promotion_rejected',
+                note,
+                refunded,
+                ...(refundUnderWay ? { refundUnderWay } : {}),
+              },
         // About the promotion, not the post: a rejection is appealed as
         // the promotion's, never as a post removed.
         targetType:
