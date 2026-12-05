@@ -427,9 +427,12 @@ describe('PaymentsService', () => {
         stripePriceId: 'price_monthly',
       });
 
+      // Managed and cancelled in the app, never in the provider's portal.
       await expect(
         service.createCheckout('u_1', 'plan_1', 'MONTHLY', 'prof_1'),
-      ).rejects.toThrow('You already have an active subscription to this plan');
+      ).rejects.toThrow(
+        'You already have an active subscription to this plan. Manage or cancel it in Settings → Subscription.',
+      );
     });
 
     it('throws Conflict ACTIVE_SUBSCRIPTION_EXISTS when subscribed to a different active plan', async () => {
@@ -452,7 +455,33 @@ describe('PaymentsService', () => {
 
       await expect(
         service.createCheckout('u_1', 'plan_1', 'MONTHLY', 'prof_1'),
-      ).rejects.toThrow('This profile already has an active platform plan');
+      ).rejects.toThrow(
+        'This profile already has an active platform plan. Cancel it in Settings → Subscription before starting another.',
+      );
+    });
+
+    it('never sends anyone to the billing portal to cancel or change a plan', async () => {
+      prisma.user.findUnique = vi.fn().mockResolvedValue({
+        id: 'u_1',
+        platformSubscriptions: [
+          {
+            planId: 'plan_1',
+            plan: { name: 'Premium', features: [] },
+            profileId: 'prof_1',
+            status: SubscriptionStatus.ACTIVE,
+          },
+        ],
+      });
+      for (const planId of ['plan_1', 'plan_2']) {
+        prisma.platformPlan.findFirst = vi.fn().mockResolvedValue({
+          features: [],
+          id: planId,
+          stripePriceId: 'price_monthly',
+        });
+        await expect(
+          service.createCheckout('u_1', planId, 'MONTHLY', 'prof_1'),
+        ).rejects.not.toThrow(/portal/);
+      }
     });
 
     it('throws error when requested billingCycle price is missing', async () => {

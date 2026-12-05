@@ -86,6 +86,9 @@ const planOfLevel: Record<string, string> = {
   BUSINESS: 'Business',
 };
 
+// Where a plan held is managed: Settings → Subscription.
+const MANAGE_PLAN_PATH = '/accounts/billing';
+
 const ASSURANCES = [
   { key: 'secure', icon: ShieldCheck },
   { key: 'upfront', icon: Eye },
@@ -179,14 +182,9 @@ export default function Pricing() {
       given,
     }: {
       plan: PlatformPlanDto;
-      given?: WithdrawalConsentGiven;
+      given: WithdrawalConsentGiven;
     }) => {
-      // A plan already held opens the billing portal; a new one is a
-      // purchase and comes with the consent.
-      if (!given) {
-        return paymentsApi.getBillingPortalUrl();
-      }
-
+      // A new plan is a purchase and comes with the consent.
       return paymentsApi.createSubscriptionCheckout(
         plan.id,
         // The add-on is sold by the month only.
@@ -209,18 +207,23 @@ export default function Pricing() {
       navigate('/accounts/signup');
       return;
     }
+    // A plan (or the add-on) already held is managed in the app, in
+    // Settings → Subscription: cancelled or withdrawn from there, never in
+    // the payment provider's portal, which keeps only the card, the billing
+    // details and the invoices.
     if (isPlanActive(plan)) {
-      setLoadingPlanId(plan.id);
-      checkoutMutation.mutate({ plan });
+      navigate(MANAGE_PLAN_PATH);
       return;
     }
     consent.ask((given) => {
-      setLoadingPlanId(plan.id);
       // The billing status may have arrived while the dialog was open: a
-      // plan held by then opens the portal, not a second checkout.
-      checkoutMutation.mutate(
-        isPlanActiveRef.current(plan) ? { plan } : { plan, given },
-      );
+      // plan held by then is managed, not bought a second time.
+      if (isPlanActiveRef.current(plan)) {
+        navigate(MANAGE_PLAN_PATH);
+        return;
+      }
+      setLoadingPlanId(plan.id);
+      checkoutMutation.mutate({ plan, given });
     });
   };
 

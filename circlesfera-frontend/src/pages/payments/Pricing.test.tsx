@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -26,9 +27,29 @@ import Pricing from './Pricing';
 const sells = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
 
-vi.mock('../../components/payments/WithdrawalConsent', async () =>
-  (await import('../../test/withdrawalConsentGiven')).withdrawalConsentGiven(),
-);
+// A test can hold the consent dialog open: what it would run waits in
+// `pending` until the test gives the consent.
+const consentDialog = vi.hoisted(() => ({
+  open: false,
+  pending: null as null | ((given: { withdrawalConsent: true }) => void),
+}));
+vi.mock('../../components/payments/WithdrawalConsent', async () => {
+  const given = (
+    await import('../../test/withdrawalConsentGiven')
+  ).withdrawalConsentGiven();
+  return {
+    useWithdrawalConsent: () => {
+      const consent = given.useWithdrawalConsent();
+      return {
+        ...consent,
+        ask: (run: (given: { withdrawalConsent: true }) => void) => {
+          if (consentDialog.open) consentDialog.pending = run;
+          else consent.ask(run);
+        },
+      };
+    },
+  };
+});
 
 vi.mock('../../services/payments.service', () => ({
   paymentsApi: {
@@ -337,7 +358,7 @@ describe('Pricing', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('held beside a plan, opens the billing portal instead of a second checkout', async () => {
+    it('held beside a plan, is managed in Settings → Subscription instead of a second checkout, never in the portal', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
         subscription: { planName: 'Premium', status: 'ACTIVE' },
@@ -345,9 +366,6 @@ describe('Pricing', () => {
           includedInPlan: false,
           subscription: { status: 'ACTIVE' },
         },
-      });
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-        url: 'https://billing.stripe.com/p/1',
       });
       const { i18n } = renderWithProviders(<Pricing />);
       const addOn = await screen.findByTestId('pricing-add-on');
@@ -360,10 +378,10 @@ describe('Pricing', () => {
           name: i18n!.t('pricingPage.manage_subscription'),
         }),
       );
-      await waitFor(() =>
-        expect(location.href).toBe('https://billing.stripe.com/p/1'),
-      );
+      expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+      expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
       expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+      expect(location.href).toBe('/');
     });
   });
 
@@ -406,13 +424,44 @@ describe('Pricing', () => {
     );
   });
 
-  it('a subscriber to a plan manages it in the billing portal instead of paying again', async () => {
-    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+  it('a plan found held while the consent dialog is open is managed in Settings → Subscription, not bought again', async () => {
+    let answerStatus: (status: unknown) => void = () => {};
+    vi.mocked(paymentsApi.getBillingStatus).mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }) as ReturnType<typeof paymentsApi.getBillingStatus>,
+    );
+    consentDialog.open = true;
+    onTestFinished(() => {
+      consentDialog.open = false;
+      consentDialog.pending = null;
+    });
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('pricingPage.button_premium'),
+      }),
+    );
+    expect(consentDialog.pending).not.toBeNull();
+    // The billing status arrives while the dialog is still open.
+    answerStatus({
       hasActiveSubscription: true,
       subscription: { planName: 'Premium', status: 'ACTIVE' },
     });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/p/1',
+    expect(
+      await screen.findByText(i18n!.t('pricingPage.current_plan')),
+    ).toBeInTheDocument();
+    act(() => consentDialog.pending?.({ withdrawalConsent: true }));
+
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  it('a subscriber to a plan manages it in Settings → Subscription instead of paying again, never in the portal', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Premium', status: 'ACTIVE' },
     });
     const { i18n } = renderWithProviders(<Pricing />);
 
@@ -425,9 +474,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/p/1'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
@@ -610,9 +658,6 @@ describe('Pricing', () => {
         verificationLevel: 'ELITE',
       } as never,
     });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/portal',
-    });
     const { i18n } = renderWithProviders(<Pricing />);
 
     expect(
@@ -624,9 +669,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/portal'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 

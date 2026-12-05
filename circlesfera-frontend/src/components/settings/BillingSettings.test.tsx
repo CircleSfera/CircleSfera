@@ -159,6 +159,29 @@ describe('BillingSettings', () => {
     );
   });
 
+  it('cancels in the app; the portal button is for the card, billing details and invoices only', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Premium',
+        status: 'ACTIVE',
+        currentPeriodEnd: '2026-11-06T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      },
+    });
+    renderWithProviders(<BillingSettings />, { lng: 'es' });
+
+    expect(
+      await screen.findByRole('button', { name: 'Cancelar plan' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Tarjeta y facturación' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Gestionar facturación/ }),
+    ).not.toBeInTheDocument();
+  });
+
   describe('withdrawal within 14 days', () => {
     const plan = (withdrawableUntil: string | null) => ({
       hasActiveSubscription: true,
