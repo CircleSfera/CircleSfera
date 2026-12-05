@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -26,9 +27,29 @@ import Pricing from './Pricing';
 const sells = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
 
-vi.mock('../../components/payments/WithdrawalConsent', async () =>
-  (await import('../../test/withdrawalConsentGiven')).withdrawalConsentGiven(),
-);
+// A test can hold the consent dialog open: what it would run waits in
+// `pending` until the test gives the consent.
+const consentDialog = vi.hoisted(() => ({
+  open: false,
+  pending: null as null | ((given: { withdrawalConsent: true }) => void),
+}));
+vi.mock('../../components/payments/WithdrawalConsent', async () => {
+  const given = (
+    await import('../../test/withdrawalConsentGiven')
+  ).withdrawalConsentGiven();
+  return {
+    useWithdrawalConsent: () => {
+      const consent = given.useWithdrawalConsent();
+      return {
+        ...consent,
+        ask: (run: (given: { withdrawalConsent: true }) => void) => {
+          if (consentDialog.open) consentDialog.pending = run;
+          else consent.ask(run);
+        },
+      };
+    },
+  };
+});
 
 vi.mock('../../services/payments.service', () => ({
   paymentsApi: {
@@ -401,6 +422,40 @@ describe('Pricing', () => {
         { withdrawalConsent: true },
       ),
     );
+  });
+
+  it('a plan found held while the consent dialog is open is managed in Settings → Subscription, not bought again', async () => {
+    let answerStatus: (status: unknown) => void = () => {};
+    vi.mocked(paymentsApi.getBillingStatus).mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }) as ReturnType<typeof paymentsApi.getBillingStatus>,
+    );
+    consentDialog.open = true;
+    onTestFinished(() => {
+      consentDialog.open = false;
+      consentDialog.pending = null;
+    });
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('pricingPage.button_premium'),
+      }),
+    );
+    expect(consentDialog.pending).not.toBeNull();
+    // The billing status arrives while the dialog is still open.
+    answerStatus({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Premium', status: 'ACTIVE' },
+    });
+    expect(
+      await screen.findByText(i18n!.t('pricingPage.current_plan')),
+    ).toBeInTheDocument();
+    act(() => consentDialog.pending?.({ withdrawalConsent: true }));
+
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
   it('a subscriber to a plan manages it in Settings → Subscription instead of paying again, never in the portal', async () => {
