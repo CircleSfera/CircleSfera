@@ -478,17 +478,9 @@ export class PaymentsService {
           'This profile already has an active platform plan. Cancel or change it via the billing portal before starting another.',
         );
       }
-      // A plan that includes the Studio's Pro features is bought once the
-      // add-on is cancelled, so the two are never charged together.
-      if (
-        plan.features.includes('studio_pro') &&
-        givingSubs.some((s) => s.plan.addOn && !s.cancelAtPeriodEnd)
-      ) {
-        throw AppException.Conflict(
-          ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-          'This plan includes Edits Studio Pro. Cancel Edits Studio Pro before choosing it.',
-        );
-      }
+      // A plan that includes the Studio's Pro features is bought with the
+      // add-on held: once the plan is paid, the add-on ends and the unused
+      // part of its period is refunded (endAddOnBesidePlanWithStudioPro).
     }
 
     const stripePriceId =
@@ -1626,8 +1618,33 @@ export class PaymentsService {
       );
     }
 
-    const invoice =
-      await this.stripeService.latestPaidInvoice(stripeSubscriptionId);
+    return {
+      ...(await this.unusedPartOwed(subscription, now)),
+      startedAt,
+    };
+  }
+
+  // What the unused part of the period last paid for a subscription comes
+  // to at `now`: refunded to the card of that payment as far as it goes, and
+  // the rest (paid from the customer's balance or a credit) owed by staff,
+  // in cents, with the invoice and payment it is refunded from. Nothing when
+  // nothing was paid. Nothing is changed here.
+  private async unusedPartOwed(
+    subscription: {
+      stripeSubscriptionId: string;
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    },
+    now: number,
+  ): Promise<{
+    refundCents: number;
+    owedByStaffCents: number;
+    invoiceId: string | null;
+    paymentIntentId: string | null;
+  }> {
+    const invoice = await this.stripeService.latestPaidInvoice(
+      subscription.stripeSubscriptionId,
+    );
     // Nothing paid (a free invoice, or none yet): nothing to refund.
     if (!invoice || invoice.totalCents <= 0) {
       return {
@@ -1635,12 +1652,11 @@ export class PaymentsService {
         owedByStaffCents: 0,
         invoiceId: invoice?.id ?? null,
         paymentIntentId: null,
-        startedAt,
       };
     }
     // What the card paid is refunded to it; what was paid from the
     // customer's balance or a credit is owed by staff (owner decision,
-    // 2026-11-22): the plan is withdrawn like any other either way.
+    // 2026-11-22): the plan ends like any other either way.
     const cardCents = invoice.paymentIntentId ? invoice.paidCents : 0;
     const balanceCents = Math.max(0, invoice.totalCents - cardCents);
     // The period paid for, as the invoice says; the row's when the invoice
@@ -1672,7 +1688,6 @@ export class PaymentsService {
       owedByStaffCents: balanceUnused + creditUnused - creditToCard,
       invoiceId: invoice.id,
       paymentIntentId: cardCents > 0 ? invoice.paymentIntentId : null,
-      startedAt,
     };
   }
 
@@ -2251,38 +2266,121 @@ export class PaymentsService {
     return count > 0;
   }
 
-  // Two checkouts at once can end with the add-on and a plan that includes
-  // it both running. The add-on then stops renewing: it ends with the
-  // period already paid, so nothing is charged twice again and no paid
-  // time is lost.
-  private async stopAddOnBesidePlanWithStudioPro(profileId: string) {
+  // A Profile whose plan includes the Studio's Pro features (Elite Creator,
+  // Business) holds no add-on beside it (owner decision, 5 Dec 2026): when
+  // such a plan runs beside the add-on (bought while holding it, or two
+  // checkouts at once), the add-on ends at once and the unused part of the
+  // period paid for it is refunded to the card, monthly or yearly alike. An
+  // add-on cancelled at the end of its period, still in force, ends the same
+  // way; one withdrawn from was already settled.
+  //
+  // Each step can be repeated, in the order that lets a notice sent again
+  // finish what a failed one left:
+  // 1. The refund, worked out from the invoice paid, first. Made again it is
+  //    found by its metadata and never made twice.
+  // 2. The end at the provider (one already ended counts as ended) and its
+  //    open invoices voided, so nothing more is charged.
+  // 3. The row marked CANCELLED, if no notice of its end did it first.
+  // Until the end at the provider is done the row still runs, so a notice
+  // sent again finds it. A failure fails the notice, which the provider
+  // sends again; a row already ended is not looked at again.
+  private async endAddOnBesidePlanWithStudioPro(profileId: string) {
     if (!(await this.planIncludesStudioPro(profileId))) return;
     const addOns = await this.prisma.platformSubscription.findMany({
       where: {
         profileId,
         addOn: true,
-        cancelAtPeriodEnd: false,
-        // An add-on still charged or still being tried again stops too.
+        withdrawnAt: null,
+        // An add-on still charged or still being tried again ends too.
         status: { in: [...ENTITLED_STATUSES] },
       },
-      select: { id: true, stripeSubscriptionId: true },
+      select: {
+        id: true,
+        stripeSubscriptionId: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+      },
     });
     for (const addOn of addOns) {
-      try {
-        await this.stripeService.cancelSubscription(
-          addOn.stripeSubscriptionId,
-          true,
-        );
-        await this.prisma.platformSubscription.update({
-          where: { id: addOn.id },
-          data: { cancelAtPeriodEnd: true },
+      await this.endAddOnIncludedInPlan(profileId, addOn);
+    }
+  }
+
+  private async endAddOnIncludedInPlan(
+    profileId: string,
+    addOn: {
+      id: string;
+      stripeSubscriptionId: string;
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    },
+  ) {
+    const stripeSubscriptionId = addOn.stripeSubscriptionId;
+    let owed: Awaited<ReturnType<PaymentsService['unusedPartOwed']>> | null =
+      null;
+    let refund: Stripe.Refund | null = null;
+    try {
+      owed = await this.unusedPartOwed(addOn, Date.now());
+      if (owed.refundCents > 0 && owed.paymentIntentId) {
+        refund = await this.stripeService.refundSubscriptionPayment({
+          paymentIntentId: owed.paymentIntentId,
+          amountInCents: owed.refundCents,
+          idempotencyKey: `add-on-in-plan-${stripeSubscriptionId}`,
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: addOn.id,
+          },
         });
-      } catch (err) {
-        this.logger.error(
-          `Failed to stop the add-on ${addOn.stripeSubscriptionId} beside a plan that includes it`,
-          err,
-        );
       }
+      await this.endAtProvider(stripeSubscriptionId);
+      await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
+    } catch (err) {
+      this.logger.error(
+        `The add-on ${stripeSubscriptionId} beside a plan that includes it could not be ended and refunded (${classifyStripeError(err)}); the notice is sent again`,
+      );
+      Sentry.captureException(err, {
+        tags: { area: 'add-on-in-plan' },
+        fingerprint: ['add-on-in-plan-unsettled', addOn.id],
+        extra: {
+          platformSubscriptionId: addOn.id,
+          stripeSubscriptionId,
+          profileId,
+          refundCents: owed?.refundCents ?? null,
+          refundId: refund?.id ?? null,
+        },
+      });
+      throw err;
+    }
+
+    await this.prisma.platformSubscription.updateMany({
+      where: { id: addOn.id, status: { in: [...ENTITLED_STATUSES] } },
+      data: { status: SubscriptionStatus.CANCELLED, cancelAtPeriodEnd: false },
+    });
+
+    // What the card could not take is the team's to pay back, as for a
+    // withdrawal.
+    const owedByStaffCents =
+      owed.owedByStaffCents +
+      Math.max(0, owed.refundCents - (refund?.amount ?? 0));
+    const message = `Add-on ${stripeSubscriptionId} of profile ${profileId} ended beside a plan that includes it: ${refund?.amount ?? 0} cents refunded${
+      owedByStaffCents > 0
+        ? `; ${owedByStaffCents} cents are owed by staff`
+        : ''
+    }`;
+    this.logger.log(message);
+    if (owedByStaffCents > 0) {
+      Sentry.captureMessage(message, {
+        level: 'warning',
+        tags: { area: 'add-on-in-plan' },
+        fingerprint: ['add-on-in-plan-owed', addOn.id],
+        extra: {
+          platformSubscriptionId: addOn.id,
+          stripeSubscriptionId,
+          paymentIntentId: owed.paymentIntentId,
+          refundId: refund?.id ?? null,
+          owedByStaffCents,
+        },
+      });
     }
   }
 
@@ -2673,7 +2771,7 @@ export class PaymentsService {
             });
             await this.keepWithdrawnEnded(tx, stripeSubscriptionId);
           });
-          await this.stopAddOnBesidePlanWithStudioPro(profileId);
+          await this.endAddOnBesidePlanWithStudioPro(profileId);
 
           // Phase 3: Elevate account type and verification level based on plan
           if (plan) {

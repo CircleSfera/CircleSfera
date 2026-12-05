@@ -752,13 +752,11 @@ describe('PaymentsService', () => {
         );
       });
 
-      it('asks to cancel the add-on before a plan that includes it, so the two are never charged together', async () => {
+      it('sells a plan that includes it to a Profile holding the add-on, which then ends with its unused part refunded', async () => {
         holding([sub('Edits Studio Pro', ['studio_pro'])]);
         buying('Elite Creator', ['verified_badge', 'studio_pro']);
 
-        await expect(checkout()).rejects.toThrow(
-          'This plan includes Edits Studio Pro. Cancel Edits Studio Pro before choosing it.',
-        );
+        await expect(checkout()).resolves.toEqual({ url: 'https://checkout' });
 
         holding([
           sub('Edits Studio Pro', ['studio_pro'], { cancelAtPeriodEnd: true }),
@@ -3610,108 +3608,368 @@ describe('PaymentsService', () => {
       );
     });
 
-    it('2c. stops the add-on renewing when a plan that includes it ends up running beside it', async () => {
-      stripeService.getSubscription.mockResolvedValue({
-        status: 'active',
-        items: {
-          data: [
-            {
-              current_period_start: Math.floor(Date.now() / 1000),
-              current_period_end: Math.floor(Date.now() / 1000) + 2592000,
-            },
-          ],
-        },
-        cancel_at_period_end: false,
+    describe('2c. the add-on held when a plan that includes it is paid (owner decision, 5 Dec 2026)', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      // The add-on's period started on 1 November; today is 11 November.
+      const addOnStart = new Date('2026-11-01T00:00:00.000Z');
+      const today = new Date('2026-11-11T00:00:00.000Z');
+      type Row = Record<string, any>;
+      let addOnRow: Row | null;
+      const addOn = (over: Row = {}): Row => ({
+        id: 'sub_addon',
+        stripeSubscriptionId: 'stripe_addon',
+        currentPeriodStart: addOnStart,
+        currentPeriodEnd: new Date(addOnStart.getTime() + 30 * DAY),
+        ...over,
       });
-      prisma.platformPlan.findUnique = vi.fn().mockResolvedValue({
-        id: 'plan_elite',
-        name: 'Elite Creator',
+      const paid = (over: Row = {}) => ({
+        id: 'in_addon',
+        totalCents: 799,
+        amountPaidCents: 799,
+        paidCents: 799,
+        creditCents: 0,
+        currency: 'eur',
+        periodStart: addOnStart,
+        periodEnd: new Date(addOnStart.getTime() + 30 * DAY),
+        paymentIntentId: 'pi_addon',
+        ...over,
       });
-      prisma.user.findUnique = vi
-        .fn()
-        .mockResolvedValue({ id: 'user1', email: 'user1@test.com' });
-      prisma.platformSubscription.count = vi.fn().mockResolvedValue(1);
-      prisma.platformSubscription.findMany = vi
-        .fn()
-        // Older plans of the Profile: none.
-        .mockResolvedValueOnce([])
-        // The add-on still renewing.
-        .mockResolvedValueOnce([
-          { id: 'sub_addon', stripeSubscriptionId: 'stripe_addon' },
-        ]);
-      prisma.platformSubscription.update = vi.fn().mockResolvedValue({});
-
-      await service.processWebhookEvent(
-        asEvent({
-          id: 'evt_race',
-          type: 'checkout.session.completed',
-          data: {
-            object: {
-              id: 'cs_race',
-              amount_total: 1999,
-              currency: 'eur',
-              subscription: 'sub_elite',
-              metadata: { userId: 'user1', planId: 'plan_elite' },
-            },
-          },
-        }),
-      );
-
-      // Ends with the period paid, never at once.
-      expect(stripeService.cancelSubscription).toHaveBeenCalledWith(
-        'stripe_addon',
-        true,
-      );
-      expect(prisma.platformSubscription.update).toHaveBeenCalledWith({
-        where: { id: 'sub_addon' },
-        data: { cancelAtPeriodEnd: true },
-      });
-    });
-
-    it('2d. a failure stopping the add-on does not fail the recording of the plan', async () => {
-      stripeService.getSubscription.mockResolvedValue({
-        status: 'active',
-        items: {
-          data: [
-            {
-              current_period_start: Math.floor(Date.now() / 1000),
-              current_period_end: Math.floor(Date.now() / 1000) + 2592000,
-            },
-          ],
-        },
-        cancel_at_period_end: false,
-      });
-      prisma.platformPlan.findUnique = vi
-        .fn()
-        .mockResolvedValue({ id: 'plan_elite', name: 'Elite Creator' });
-      prisma.user.findUnique = vi.fn().mockResolvedValue(null);
-      prisma.platformSubscription.count = vi.fn().mockResolvedValue(1);
-      prisma.platformSubscription.findMany = vi
-        .fn()
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          { id: 'sub_addon', stripeSubscriptionId: 'stripe_addon' },
-        ]);
-      stripeService.cancelSubscription.mockRejectedValueOnce(new Error('down'));
-
-      await expect(
+      const order = (fn: { mock: { invocationCallOrder: number[] } }) =>
+        fn.mock.invocationCallOrder[0];
+      // Where the add-on's row is marked ended.
+      const markCall = () =>
+        vi
+          .mocked(prisma.platformSubscription.updateMany)
+          .mock.calls.find(([args]) => (args as Row).where?.id === 'sub_addon');
+      const markOrder = () => {
+        const update = vi.mocked(prisma.platformSubscription.updateMany).mock;
+        return update.invocationCallOrder[
+          update.calls.findIndex(
+            ([args]) => (args as Row).where?.id === 'sub_addon',
+          )
+        ];
+      };
+      const elitePaid = (id = 'evt_elite') =>
         service.processWebhookEvent(
           asEvent({
-            id: 'evt_race2',
+            id,
             type: 'checkout.session.completed',
             data: {
               object: {
-                id: 'cs_race2',
+                id: `cs_${id}`,
                 amount_total: 1999,
                 currency: 'eur',
-                subscription: 'sub_elite2',
-                metadata: { userId: 'user1', planId: 'plan_elite' },
+                subscription: 'sub_elite',
+                metadata: {
+                  userId: 'user1',
+                  planId: 'plan_elite',
+                  profileId: 'prof_1',
+                },
               },
             },
           }),
-        ),
-      ).resolves.not.toThrow();
-      expect(prisma.platformSubscription.upsert).toHaveBeenCalled();
+        );
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(today);
+        addOnRow = addOn();
+        stripeService.getSubscription.mockResolvedValue({
+          id: 'sub_elite',
+          status: 'active',
+          items: {
+            data: [
+              {
+                current_period_start: today.getTime() / 1000,
+                current_period_end: today.getTime() / 1000 + 30 * 86400,
+              },
+            ],
+          },
+          cancel_at_period_end: false,
+        });
+        prisma.platformPlan.findUnique = vi.fn().mockResolvedValue({
+          id: 'plan_elite',
+          name: 'Elite Creator',
+          features: ['verified_badge', 'studio_pro'],
+          addOn: false,
+        });
+        prisma.user.findUnique = vi
+          .fn()
+          .mockResolvedValue({ id: 'user1', email: 'user1@test.com' });
+        // The plan just paid includes the Studio's Pro features.
+        prisma.platformSubscription.count = vi.fn().mockResolvedValue(1);
+        // The Profile holds no other plan; its add-on is the row above
+        // while it runs.
+        prisma.platformSubscription.findMany = vi.fn(async (args: any) =>
+          args.where?.addOn === true && addOnRow ? [{ ...addOnRow }] : [],
+        ) as any;
+        prisma.platformSubscription.updateMany = vi.fn(async (args: any) => {
+          if (args.where?.id === 'sub_addon') {
+            if (!addOnRow) return { count: 0 };
+            addOnRow = null;
+          }
+          return { count: 1 };
+        }) as any;
+        stripeService.latestPaidInvoice = vi.fn().mockResolvedValue(paid());
+        stripeService.refundSubscriptionPayment = vi
+          .fn()
+          .mockImplementation(async ({ amountInCents }) => ({
+            id: 're_addon',
+            amount: amountInCents,
+            currency: 'eur',
+            status: 'succeeded',
+          }));
+        stripeService.endSubscriptionNow = vi
+          .fn()
+          .mockResolvedValue({ id: 'stripe_addon', status: 'canceled' });
+        stripeService.voidOpenInvoices = vi.fn().mockResolvedValue(0);
+        sentry.captureException.mockClear();
+        sentry.captureMessage.mockClear();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('refunds the unused part of a monthly add-on, then ends it at once, voids its open invoices and marks it ended, before the benefits are synced', async () => {
+        await elitePaid();
+
+        // 799 x 20/30 = 532.67, rounded down.
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
+          paymentIntentId: 'pi_addon',
+          amountInCents: 532,
+          idempotencyKey: 'add-on-in-plan-stripe_addon',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'sub_addon',
+          },
+        });
+        expect(stripeService.latestPaidInvoice).toHaveBeenCalledWith(
+          'stripe_addon',
+        );
+        // At once, never at the end of its period.
+        expect(stripeService.endSubscriptionNow).toHaveBeenCalledWith(
+          'stripe_addon',
+        );
+        expect(stripeService.cancelSubscription).not.toHaveBeenCalled();
+        expect(stripeService.voidOpenInvoices).toHaveBeenCalledWith(
+          'stripe_addon',
+        );
+        expect(markCall()?.[0]).toEqual({
+          where: {
+            id: 'sub_addon',
+            status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+          },
+          data: {
+            status: SubscriptionStatus.CANCELLED,
+            cancelAtPeriodEnd: false,
+          },
+        });
+        // The refund first, so a notice sent again still finds the add-on
+        // running; then the end, the invoices, the row, the benefits.
+        expect(order(stripeService.refundSubscriptionPayment)).toBeLessThan(
+          order(stripeService.endSubscriptionNow),
+        );
+        expect(order(stripeService.endSubscriptionNow)).toBeLessThan(
+          order(stripeService.voidOpenInvoices),
+        );
+        expect(order(stripeService.voidOpenInvoices)).toBeLessThan(markOrder());
+        expect(markOrder()).toBeLessThan(order(usersService.syncUserTier));
+        // The plan is recorded and its receipt sent; nothing owed by staff.
+        expect(prisma.platformSubscription.upsert).toHaveBeenCalled();
+        expect(emailService.sendSubscriptionReceipt).toHaveBeenCalled();
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+        expect(prisma.webhookEvent.update).toHaveBeenCalledWith({
+          where: { externalId: 'evt_elite' },
+          data: { status: 'PROCESSED', processedAt: expect.any(Date) },
+        });
+      });
+
+      it('refunds the unused share of the year of a yearly add-on', async () => {
+        const yearEnd = new Date(addOnStart.getTime() + 365 * DAY);
+        addOnRow = addOn({ currentPeriodEnd: yearEnd });
+        stripeService.latestPaidInvoice.mockResolvedValue(
+          paid({
+            totalCents: 7990,
+            amountPaidCents: 7990,
+            paidCents: 7990,
+            periodEnd: yearEnd,
+          }),
+        );
+
+        await elitePaid();
+
+        // 7990 x 355/365 = 7771.10, rounded down.
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith(
+          expect.objectContaining({ amountInCents: 7771 }),
+        );
+        expect(stripeService.endSubscriptionNow).toHaveBeenCalledWith(
+          'stripe_addon',
+        );
+      });
+
+      it('ends, with no refund, an add-on for which nothing was paid', async () => {
+        for (const invoice of [
+          null,
+          paid({ totalCents: 0, amountPaidCents: 0, paidCents: 0 }),
+        ]) {
+          addOnRow = addOn();
+          vi.mocked(stripeService.refundSubscriptionPayment).mockClear();
+          stripeService.latestPaidInvoice.mockResolvedValue(invoice);
+
+          await elitePaid(`evt_free_${invoice ? 'zero' : 'none'}`);
+
+          expect(
+            stripeService.refundSubscriptionPayment,
+          ).not.toHaveBeenCalled();
+          expect(stripeService.endSubscriptionNow).toHaveBeenCalledWith(
+            'stripe_addon',
+          );
+          expect(addOnRow).toBeNull();
+        }
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('ends an add-on cancelled at the end of its period too, while it is in force; never one withdrawn from', async () => {
+        await elitePaid();
+
+        const where = vi
+          .mocked(prisma.platformSubscription.findMany)
+          .mock.calls.map(([args]) => (args as Row).where)
+          .find((w) => w?.addOn === true);
+        expect(where).toEqual({
+          profileId: 'prof_1',
+          addOn: true,
+          withdrawnAt: null,
+          status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+        });
+      });
+
+      it('leaves the add-on alone beside a plan that does not include it', async () => {
+        prisma.platformSubscription.count = vi.fn().mockResolvedValue(0);
+
+        await elitePaid();
+
+        expect(stripeService.refundSubscriptionPayment).not.toHaveBeenCalled();
+        expect(stripeService.endSubscriptionNow).not.toHaveBeenCalled();
+        expect(markCall()).toBeUndefined();
+      });
+
+      it('tells the team what the card cannot take back: a part paid from the balance', async () => {
+        // 400 by card and 399 from the customer balance; 20 of 30 days left.
+        stripeService.latestPaidInvoice.mockResolvedValue(
+          paid({ paidCents: 400 }),
+        );
+
+        await elitePaid();
+
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith(
+          expect.objectContaining({ amountInCents: 266 }),
+        );
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(sentry.captureMessage).toHaveBeenCalledWith(
+          'Add-on stripe_addon of profile prof_1 ended beside a plan that includes it: 266 cents refunded; 266 cents are owed by staff',
+          expect.objectContaining({
+            tags: { area: 'add-on-in-plan' },
+            extra: expect.objectContaining({ owedByStaffCents: 266 }),
+          }),
+        );
+      });
+
+      it.each([
+        ['the refund', 'refundSubscriptionPayment'],
+        ['the end at the provider', 'endSubscriptionNow'],
+        ['voiding its invoices', 'voidOpenInvoices'],
+      ])(
+        'when %s fails, the notice fails and is sent again; the retry finishes it with the one refund',
+        async (_step, failing) => {
+          stripeService[failing].mockRejectedValueOnce(new Error('down'));
+
+          await expect(elitePaid('evt_retry_addon')).rejects.toThrow('down');
+          // Nothing marked: the add-on still runs, so the retry finds it.
+          expect(markCall()).toBeUndefined();
+          expect(addOnRow).not.toBeNull();
+          expect(sentry.captureException).toHaveBeenCalledWith(
+            expect.any(Error),
+            expect.objectContaining({ tags: { area: 'add-on-in-plan' } }),
+          );
+          expect(emailService.sendSubscriptionReceipt).not.toHaveBeenCalled();
+          expect(prisma.webhookEvent.updateMany).toHaveBeenCalledWith({
+            where: {
+              externalId: 'evt_retry_addon',
+              status: { not: 'PROCESSED' },
+            },
+            data: { status: 'FAILED' },
+          });
+
+          await elitePaid('evt_retry_addon');
+
+          // Asked again under the same key and metadata, the provider answers
+          // with the refund already made, never a second one.
+          const calls = vi.mocked(stripeService.refundSubscriptionPayment).mock
+            .calls as Row[][];
+          for (const [args] of calls) {
+            expect(args).toMatchObject({
+              idempotencyKey: 'add-on-in-plan-stripe_addon',
+              metadata: {
+                reason: 'add_on_in_plan',
+                platformSubscriptionId: 'sub_addon',
+              },
+            });
+          }
+          expect(addOnRow).toBeNull();
+          expect(emailService.sendSubscriptionReceipt).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it("a notice sent again after the add-on's end was recorded refunds nothing more", async () => {
+        await elitePaid('evt_twice');
+        await elitePaid('evt_twice_again');
+
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(stripeService.endSubscriptionNow).toHaveBeenCalledTimes(1);
+      });
+
+      it('counts as done an add-on the provider has already ended (its own end notice came first), and marks it once', async () => {
+        stripeService.endSubscriptionNow.mockRejectedValueOnce(
+          Object.assign(new Error('already canceled'), {
+            type: 'StripeInvalidRequestError',
+          }),
+        );
+        stripeService.getSubscription.mockImplementation(async (id: string) =>
+          id === 'stripe_addon'
+            ? { id, status: 'canceled', items: { data: [] } }
+            : {
+                id: 'sub_elite',
+                status: 'active',
+                cancel_at_period_end: false,
+                items: {
+                  data: [
+                    {
+                      current_period_start: today.getTime() / 1000,
+                      current_period_end: today.getTime() / 1000 + 30 * 86400,
+                    },
+                  ],
+                },
+              },
+        );
+
+        await elitePaid();
+
+        expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(markCall()).toBeDefined();
+        expect(prisma.webhookEvent.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: 'PROCESSED' }),
+          }),
+        );
+      });
     });
 
     it('2a. records the plan for the Profile the checkout names, looked for among those of the person, and records nothing without one', async () => {
