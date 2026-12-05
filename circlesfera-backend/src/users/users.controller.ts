@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Inject,
   Optional,
   Param,
@@ -156,6 +157,17 @@ export class UsersController {
     @Body() dto: UpdateLocaleDto,
   ) {
     return this.usersService.updateLocale(user.userId, dto.locale);
+  }
+
+  // The person dismissed the in-app notice that the Privacy Policy and the
+  // Terms changed (LEGAL_TEXTS_VERSION). Not behind the verified-email gate:
+  // the texts bind every account. Calling it again changes nothing.
+  @Post('me/legal-notice-seen')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: 200 })
+  async markLegalNoticeSeen(@CurrentUser() user: CurrentUserData) {
+    return this.usersService.markLegalNoticeSeen(user.userId);
   }
 
   // Identity Verification

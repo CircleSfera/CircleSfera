@@ -1,0 +1,119 @@
+import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FileText } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router-dom';
+import { isLegalPath } from '../../layouts/contentShell';
+import { profileApi } from '../../services';
+import { legalNoticeApi } from '../../services/legalNotice.service';
+import { useAuthStore } from '../../stores/authStore';
+import type { ProfileWithUser } from '../../types';
+import {
+  getCookieConsent,
+  onCookieConsentChange,
+} from '../../utils/cookieConsent';
+import { formatDate } from '../../utils/format';
+import { Button } from '../ui';
+
+// The day of the version, a calendar date, in the app language.
+function versionDate(language: string): string {
+  return formatDate(`${LEGAL_TEXTS_VERSION}T00:00:00Z`, language, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * The Privacy Policy and the Terms promise to tell people in the app when
+ * they change. Shown once to each signed-in person whose last seen version
+ * differs from the texts in force, with the way to both texts and their
+ * date. It blocks nothing: a card above the bottom bar, gone at "Got it" or
+ * at either link, both of which record the version as seen. It waits for the
+ * cookie banner, which sits in the same place, and is not drawn over the
+ * legal pages. A session acting as a team member's Profile carries no
+ * account, so it shows nothing: the person sees it in their own.
+ */
+export default function LegalTextsNotice() {
+  const { t, i18n } = useTranslation();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const { pathname } = useLocation();
+  const queryClient = useQueryClient();
+  const [dismissed, setDismissed] = useState(false);
+  const [cookieChoiceMade, setCookieChoiceMade] = useState(
+    () => getCookieConsent() !== null,
+  );
+
+  useEffect(() => onCookieConsentChange(() => setCookieChoiceMade(true)), []);
+
+  const { data } = useQuery({
+    queryKey: ['myProfile'],
+    queryFn: () => profileApi.getMyProfile(),
+    enabled: isAuthenticated,
+  });
+  const account = (data?.data as ProfileWithUser | undefined)?.user;
+
+  const seen = useMutation({
+    mutationFn: legalNoticeApi.markSeen,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['myProfile'] });
+    },
+  });
+
+  if (
+    !isAuthenticated ||
+    !account ||
+    account.legalNoticeSeenVersion === LEGAL_TEXTS_VERSION ||
+    dismissed ||
+    !cookieChoiceMade ||
+    isLegalPath(pathname)
+  ) {
+    return null;
+  }
+
+  const dismiss = () => {
+    setDismissed(true);
+    seen.mutate();
+  };
+
+  const linkClass =
+    'inline-flex h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-secondary hover:bg-white/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60';
+
+  return (
+    <section
+      aria-labelledby="legal-notice-title"
+      className="fixed inset-x-4 z-40 bottom-[calc(var(--nav-bottom-height)+env(safe-area-inset-bottom,0px)+12px)] md:inset-x-auto md:right-6 md:bottom-6 md:w-100"
+    >
+      <div className="rounded-2xl border border-white/10 bg-surface-high p-4 shadow-2xl">
+        <div className="flex items-start gap-3">
+          <FileText
+            className="mt-0.5 size-5 shrink-0 text-brand-secondary"
+            aria-hidden
+          />
+          <h2
+            id="legal-notice-title"
+            className="flex-1 text-sm font-semibold leading-5 text-white"
+          >
+            {t('legalNotice.title', { date: versionDate(i18n.language) })}
+          </h2>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1 pl-5">
+          <Link to="/privacy" className={linkClass} onClick={dismiss}>
+            {t('legalNotice.privacy')}
+          </Link>
+          <Link to="/terms" className={linkClass} onClick={dismiss}>
+            {t('legalNotice.terms')}
+          </Link>
+        </div>
+        <Button
+          type="button"
+          size="lg"
+          className="mt-3 w-full"
+          onClick={dismiss}
+        >
+          {t('legalNotice.ok')}
+        </Button>
+      </div>
+    </section>
+  );
+}

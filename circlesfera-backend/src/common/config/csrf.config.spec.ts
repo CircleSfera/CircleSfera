@@ -49,5 +49,6 @@ describe('isCsrfExempt', () => {
   it('asks every other route for a token', () => {
     expect(isCsrfExempt('/api/v1/posts')).toBe(false);
     expect(isCsrfExempt('/api/v1/payments/checkout')).toBe(false);
+    expect(isCsrfExempt('/api/v1/users/me/legal-notice-seen')).toBe(false);
   });
 });

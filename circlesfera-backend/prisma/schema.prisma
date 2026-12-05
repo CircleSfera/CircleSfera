@@ -42,6 +42,12 @@ model User {
   // language the participant chooses.
   locale Locale @default(es)
 
+  // The version (LEGAL_TEXTS_VERSION) of the Privacy Policy and the Terms the
+  // person was last told about in the app. The notice of a change shows while
+  // it differs; a new account starts at the current version. Null: an account
+  // from before the notice existed, never told.
+  legalNoticeSeenVersion String?
+
   // Test Account: isolated from real participants. Set only by the
   // staff script; no API flow may write it.
   isTestAccount Boolean @default(false)

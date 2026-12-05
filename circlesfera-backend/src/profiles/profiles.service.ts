@@ -554,6 +554,8 @@ export class ProfilesService {
             signupCountry: true,
             botLabeledAt: true,
             locale: true,
+            // Whether the app shows the notice that the legal texts changed.
+            legalNoticeSeenVersion: true,
             settings: {
               select: { isOnboarded: true },
             },
