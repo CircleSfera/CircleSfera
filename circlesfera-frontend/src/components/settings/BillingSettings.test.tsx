@@ -387,7 +387,9 @@ describe('BillingSettings', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('cancel') }));
     // The first step only asks.
     expect(paymentsApi.cancelPlan).not.toHaveBeenCalled();
-    expect(screen.getByText(/Premium/, { selector: 'p' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/every feature of Premium/, { selector: 'p' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', { name: t('cancel_confirm_button') }),
