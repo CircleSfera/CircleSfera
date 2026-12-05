@@ -123,7 +123,46 @@ describe('webrtcService', () => {
       expect(getUserMedia).toHaveBeenCalledWith({ audio: true, video: false });
     });
 
-    it('uses the relay servers the product gives, and its fallback when it gives none or fails', async () => {
+    it('with no relay servers given, asks no public server of a third party and still places the call', async () => {
+      // A service never given servers, as on a page just opened.
+      vi.resetModules();
+      const { webrtcService: fresh } = await import('./webrtc.service');
+      const { api: freshApi } = await import('../services');
+      const { useSocketStore: freshSocket } = await import(
+        '../stores/socketStore'
+      );
+      freshSocket.setState({ socket: { emit } as never });
+      vi.mocked(freshApi.get).mockResolvedValueOnce({ data: [] } as never);
+      await fresh.startCall('u-ana', 'audio');
+      expect(FakeConnection.last.config.iceServers).toEqual([]);
+
+      vi.mocked(freshApi.get).mockRejectedValueOnce(new Error('down'));
+      await fresh.startCall('u-ana', 'audio');
+      expect(FakeConnection.last.config.iceServers).toEqual([]);
+      expect(JSON.stringify(FakeConnection.last.config)).not.toMatch(
+        /google|stun:/,
+      );
+      // The offer still goes: a direct connection is tried.
+      expect(emit).toHaveBeenCalledWith('call:signal', {
+        targetId: 'u-ana',
+        signal: { type: 'offer', sdp: 'offer-sdp' },
+      });
+      fresh.cleanup();
+    });
+
+    it('a call that cannot connect ends and frees the line', async () => {
+      useCallStore.setState({ status: 'active' });
+      await webrtcService.startCall('u-ana', 'audio');
+      const connection = FakeConnection.last;
+
+      connection.connectionState = 'failed';
+      connection.onconnectionstatechange?.();
+
+      expect(connection.close).toHaveBeenCalled();
+      expect(call().status).toBe('idle');
+    });
+
+    it('uses the relay servers the product gives, and keeps the last ones when it fails', async () => {
       const servers = [{ urls: 'turn:relay.example', username: 'u' }];
       vi.mocked(api.get).mockResolvedValueOnce({ data: servers } as never);
       await webrtcService.startCall('u-ana', 'audio');
