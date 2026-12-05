@@ -1,4 +1,4 @@
-import { ApiErrorCode } from '@circlesfera/shared';
+import { ApiErrorCode, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -283,6 +283,22 @@ describe('AuthService', () => {
         (call) => (call[0] as { data: { locale: string } }).data.locale,
       );
       expect(locales).toEqual(['en', 'es']);
+    });
+
+    it('starts the new account at the legal texts in force, so it is never told they changed', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+
+      await service.register(dto);
+
+      const account = mockPrismaService.user.create.mock.calls[0][0] as {
+        data: { legalNoticeSeenVersion?: string };
+      };
+      expect(account.data.legalNoticeSeenVersion).toBe(LEGAL_TEXTS_VERSION);
     });
 
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {

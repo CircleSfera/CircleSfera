@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCookieConsent, persistCookieConsent } from './cookieConsent';
+import {
+  getCookieConsent,
+  onCookieConsentChange,
+  persistCookieConsent,
+} from './cookieConsent';
 
 const KEY = 'cs_cookie_consent';
 
@@ -23,6 +27,18 @@ describe('cookie consent', () => {
       expect(getCookieConsent()).toEqual(kept);
     },
   );
+
+  it('tells who listens each time an answer is kept, until they stop', () => {
+    const listener = vi.fn();
+    const stop = onCookieConsentChange(listener);
+
+    persistCookieConsent(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    stop();
+    persistCookieConsent(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ['text that is not an answer', 'not json'],

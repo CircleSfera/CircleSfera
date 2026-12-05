@@ -36,6 +36,7 @@ describe('UsersController', () => {
     updateSettings: vi.fn(),
     createIdentitySession: vi.fn(),
     syncIdentitySession: vi.fn(),
+    markLegalNoticeSeen: vi.fn(),
   };
 
   const mockExportService = {
@@ -235,6 +236,31 @@ describe('UsersController', () => {
       message: 'Account scheduled for deletion',
       scheduled_deletion_at: when.toISOString(),
     });
+  });
+
+  it('records the legal notice as seen only for a session, as the caller userId', async () => {
+    mockUsersService.markLegalNoticeSeen.mockResolvedValue({
+      legalNoticeSeenVersion: '2026-12-05',
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(ADMIN_BEARER)
+      .expect(401);
+    expect(mockUsersService.markLegalNoticeSeen).not.toHaveBeenCalled();
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(BEARER)
+      .expect(200);
+
+    expect(mockUsersService.markLegalNoticeSeen).toHaveBeenCalledWith(
+      TEST_USER.userId,
+    );
+    expect(res.body).toEqual({ legalNoticeSeenVersion: '2026-12-05' });
   });
 
   it('rejects settings update with a non-whitelisted body field', async () => {
