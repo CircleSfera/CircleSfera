@@ -12,11 +12,19 @@ import axios from 'axios';
 import { ReviewReportUseCase } from '../admin/use-cases/content/commands/review-report.use-case.js';
 import { AIService } from '../ai/ai.service.js';
 import { redactSensitiveText } from '../common/utils/redaction.util.js';
-import { sanitizeUrl } from '../common/utils/url-sanitizer.util.js';
 import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SlackStaff } from './slack-staff.js';
+
+// No brackets: what is already redacted (`[REDACTED]@host`) stays as it is.
+const EMAIL_ADDRESS =
+  /[^\s@"'<>(),;:[\]]+@[^\s@"'<>(),;:[\]]+\.[^\s@"'<>(),;:[\]]+/g;
+
+/** Free text for a Slack alert: no secret and no email address. */
+function forSlack(text: string): string {
+  return redactSensitiveText(text)?.replace(EMAIL_ADDRESS, '[email]');
+}
 
 // What each report button decides, as in the Admin Panel: dismiss the report,
 // an upheld violation (the strike ladder turns it into a warning, a strike, a
@@ -161,12 +169,15 @@ export class SlackService {
     path?: string;
     correlationId?: string;
   }): Promise<boolean> {
+    // Slack carries internal alerts, not what people typed (Privacy Policy
+    // section 5): the path without its query string, which holds searches
+    // and addresses, and no email address in the message or the stack.
     const sanitizedPath = errorInfo.path
-      ? sanitizeUrl(errorInfo.path)
+      ? errorInfo.path.split('?')[0]
       : 'Unknown';
-    const sanitizedMessage = redactSensitiveText(errorInfo.message);
+    const sanitizedMessage = forSlack(errorInfo.message);
     const sanitizedStack = errorInfo.stack
-      ? redactSensitiveText(errorInfo.stack).substring(0, 2000)
+      ? forSlack(errorInfo.stack).substring(0, 2000)
       : undefined;
 
     const payload = {
@@ -314,9 +325,6 @@ export class SlackService {
                     text: `*Amount:*\n${(paymentInfo.amount / 100).toFixed(2)} ${paymentInfo.currency?.toUpperCase() || 'USD'}`,
                   },
                 ]
-              : []),
-            ...(paymentInfo.userId
-              ? [{ type: 'mrkdwn', text: `*User ID:*\n${paymentInfo.userId}` }]
               : []),
             ...(paymentInfo.description
               ? [
@@ -497,7 +505,19 @@ export class SlackService {
             { profiles: { some: { username: searchTerm } } },
           ],
         },
-        include: { profiles: true },
+        select: {
+          id: true,
+          isActive: true,
+          createdAt: true,
+          profiles: {
+            select: {
+              username: true,
+              isAccountBanned: true,
+              suspendedUntil: true,
+            },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
       });
 
       if (!user) {
@@ -506,7 +526,21 @@ export class SlackService {
         };
       }
 
-      // Only to whoever asked, and no email, bio or post: the details of a
+      // The Profile asked for by its username; asked by email, the first
+      // Profile of the account. Its own ban or suspension is its status.
+      const profile =
+        user.profiles.find((p) => p.username === searchTerm) ??
+        user.profiles[0];
+      const status = !user.isActive
+        ? '🚫 Baneado/Inactivo'
+        : profile?.isAccountBanned
+          ? '🚫 Perfil baneado'
+          : profile?.suspendedUntil && profile.suspendedUntil > new Date()
+            ? `⏸️ Perfil suspendido hasta el ${profile.suspendedUntil.toISOString().split('T')[0]}`
+            : '✅ Activo';
+
+      // Only to whoever asked, and only the username, the status and the
+      // sign-up date (Privacy Policy section 5): the other details of a
       // person are read in the Admin Panel.
       return {
         response_type: 'ephemeral',
@@ -515,7 +549,7 @@ export class SlackService {
             type: 'header',
             text: {
               type: 'plain_text',
-              text: `🔍 Información de Usuario: @${user.profiles[0]?.username || 'Desconocido'}`,
+              text: `🔍 Información de Usuario: @${profile?.username || 'Desconocido'}`,
             },
           },
           {
@@ -524,17 +558,12 @@ export class SlackService {
               { type: 'mrkdwn', text: `*ID:*\n\`${user.id}\`` },
               {
                 type: 'mrkdwn',
-                text: `*Estado:*\n${user.isActive ? '✅ Activo' : '🚫 Baneado/Inactivo'}`,
-              },
-              {
-                type: 'mrkdwn',
-                text: `*Verificado:*\n${user.profiles?.[0]?.verificationLevel || 'BASIC'}`,
+                text: `*Estado:*\n${status}`,
               },
               {
                 type: 'mrkdwn',
                 text: `*Registro:*\n${user.createdAt.toISOString().split('T')[0]}`,
               },
-              { type: 'mrkdwn', text: `*Role:*\n${user.role}` },
             ],
           },
         ],
