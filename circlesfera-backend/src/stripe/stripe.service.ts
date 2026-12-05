@@ -25,6 +25,21 @@ const keyMode = (key: string) => /^(?:sk|rk)_(live|test)_/.exec(key)?.[1];
 // until this moves with it.
 const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-11-18.endive';
 
+// A payment already holds a refund made some other way (by hand in the
+// provider's dashboard, for instance) than the one asked for: nothing is
+// refunded, as what is left to give back is not known.
+export class RefundedOutsideError extends Error {
+  constructor(
+    readonly paymentIntentId: string,
+    readonly refundId: string,
+  ) {
+    super(
+      `Payment ${paymentIntentId} already holds refund ${refundId}, made outside this flow`,
+    );
+    this.name = 'RefundedOutsideError';
+  }
+}
+
 // The newest paid invoice of a subscription. Amounts are integer cents:
 // `totalCents` is what the invoice came to (0 for a free one),
 // `amountPaidCents` what was paid of it by a payment (not from the
@@ -223,13 +238,20 @@ export class StripeService implements OnModuleInit {
   }
 
   // Create a partial/full refund against the PaymentIntent of a Checkout Session.
-  // Returns null when the session has no charge to refund.
+  // Returns null when the session has no charge to refund. With `oncePer`, a
+  // metadata key: a refund that stands on the payment (succeeded, or pending
+  // on the bank) with the same value of that key is returned instead of a
+  // second one, also after the provider has forgotten the idempotency key or
+  // when it was asked with another amount; when none does but another refund
+  // stands on the payment, nothing is refunded and RefundedOutsideError is
+  // thrown, for staff to decide.
   async createRefundFromCheckoutSession(params: {
     checkoutSessionId: string;
     amountInCents: number;
     reason?: Stripe.RefundCreateParams.Reason;
     idempotencyKey: string;
     metadata?: Stripe.MetadataParam;
+    oncePer?: string;
   }): Promise<Stripe.Refund | null> {
     if (params.amountInCents <= 0) {
       return null;
@@ -260,6 +282,30 @@ export class StripeService implements OnModuleInit {
 
     if (amount <= 0) {
       return null;
+    }
+
+    const onceKey = params.oncePer;
+    const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
+    if (onceKey && onceValue !== undefined) {
+      let outside: string | undefined;
+      for await (const earlier of this.stripe.refunds.list({
+        payment_intent: paymentIntent,
+        limit: 100,
+      })) {
+        if (earlier.status === 'failed' || earlier.status === 'canceled') {
+          continue;
+        }
+        if (earlier.metadata?.[onceKey] === String(onceValue)) {
+          return earlier;
+        }
+        outside ??= earlier.id;
+      }
+      // A refund standing on the payment without the key (one made by hand
+      // in the dashboard, for instance) gave back an amount nobody here
+      // knows the reason of: refunding again could give back twice.
+      if (outside) {
+        throw new RefundedOutsideError(paymentIntent, outside);
+      }
     }
 
     return this.stripe.refunds.create(
