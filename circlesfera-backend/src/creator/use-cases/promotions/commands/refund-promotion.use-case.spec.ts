@@ -384,6 +384,31 @@ describe('RefundPromotionUseCase', () => {
       expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
     });
 
+    it.each(['failed', 'canceled'])(
+      'records nothing as refunded when the provider holds the refund as %s: left to staff once',
+      async (status) => {
+        mockStripeService.createRefundFromCheckoutSession.mockResolvedValue({
+          id: 're_failed',
+          amount: 3000,
+          currency: 'eur',
+          status,
+        });
+
+        await expect(
+          useCase.execute('promo-1', 'ended-unspent'),
+        ).resolves.toEqual({ refunded: false, reason: 'refund_failed' });
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(row.refundedAt).toBeNull();
+        expect(row.refundSkippedReason).toBe('refund_failed');
+        expect(row.refundClaimedAt).toBeNull();
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining('could not be refunded (refund_failed)'),
+          expect.anything(),
+        );
+      },
+    );
+
     it('takes over a claim left by a try that stopped half-way, ten minutes on', async () => {
       row.refundClaimedAt = new Date(Date.now() - 5 * 60 * 1000);
       await expect(

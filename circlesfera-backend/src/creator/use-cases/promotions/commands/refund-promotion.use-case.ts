@@ -20,7 +20,10 @@ export type RefundPromotionResult =
         | 'skipped_unpaid'
         // Its payment holds a refund made outside (by hand in the
         // dashboard): nothing refunded, left to staff (refundSkippedAt).
-        | 'refunded_outside';
+        | 'refunded_outside'
+        // The provider holds the refund as failed or cancelled: no money
+        // went back. Nothing recorded as refunded, left to staff.
+        | 'refund_failed';
     };
 
 // How long a claim to refund a promotion holds: one older was left by a try
@@ -113,6 +116,15 @@ export class RefundPromotionUseCase {
       throw err;
     }
 
+    // A refund the provider failed or cancelled gave no money back (the
+    // same key returns it again for a day): never recorded as made.
+    if (
+      refund &&
+      (refund.status === 'failed' || refund.status === 'canceled')
+    ) {
+      return this.leaveToStaff(promo, claimedAt, release, 'refund_failed');
+    }
+
     if (refund) {
       const refundedCents = refund.amount || amountInCents;
       // The budget includes VAT: the refund gives back its share of the VAT
@@ -187,16 +199,16 @@ export class RefundPromotionUseCase {
     return { refunded: false, reason: 'skipped_unpaid' };
   }
 
-  // Its payment holds a refund made outside (by hand in the dashboard): not
-  // refunded again, by any path (cancel, staff reject, the end-date job),
-  // and not tried again. Kept with why, and staff told once, to decide what
-  // is still owed.
+  // Its payment holds a refund made outside (by hand in the dashboard), or
+  // the provider failed its refund: not refunded again, by any path (cancel,
+  // staff reject, the end-date job), and not tried again. Kept with why, and
+  // staff told once, to decide what is still owed.
   private async leaveToStaff(
     promo: { id: string; status: string },
     claimedAt: Date,
     release: () => Promise<unknown>,
+    reason: 'refunded_outside' | 'refund_failed' = 'refunded_outside',
   ): Promise<RefundPromotionResult> {
-    const reason = 'refunded_outside';
     const { count } = await this.prisma.promotion.updateMany({
       where: {
         id: promo.id,

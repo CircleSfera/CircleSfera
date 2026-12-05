@@ -168,7 +168,8 @@ export class MaintenanceService {
         } else if (
           result.reason !== 'in_progress' &&
           // Kept with why, and staff told, by the refund itself.
-          result.reason !== 'refunded_outside'
+          result.reason !== 'refunded_outside' &&
+          result.reason !== 'refund_failed'
         ) {
           this.logger.warn(
             `Promotion ${id} ended with budget unspent, not refunded (${result.reason}).`,
