@@ -10,7 +10,9 @@ export async function getVisitorId(): Promise<string | null> {
 
   loading = (async () => {
     try {
-      const agent = await FingerprintJS.load();
+      // monitoring off: the library otherwise sends, now and then, a request
+      // to its maker's server (openfpcdn.io), a third party.
+      const agent = await FingerprintJS.load({ monitoring: false });
       const result = await agent.get();
       cachedVisitorId = result.visitorId;
       return cachedVisitorId;
