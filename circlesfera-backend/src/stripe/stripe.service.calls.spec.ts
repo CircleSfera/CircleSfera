@@ -462,12 +462,54 @@ describe('StripeService withdrawal from a plan', () => {
     expect(client.invoicePayments.list).not.toHaveBeenCalled();
   });
 
+  it('lists the paid invoices of a subscription, newest first, each as the latest is described, up to the number asked', async () => {
+    const { service } = serviceWith();
+    const free = (id: string, start: string, end: string) => ({
+      id,
+      total: 0,
+      amount_paid: 0,
+      currency: 'eur',
+      period_start: at(start),
+      period_end: at(end),
+      lines: { data: [] },
+    });
+    client.invoices.list.mockReturnValueOnce(
+      listOf([
+        free('in_2', '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+        free('in_1', '2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+        free('in_0', '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+      ]),
+    );
+
+    const invoices = await service.paidInvoices('sub_1', 2);
+
+    expect(client.invoices.list).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      status: 'paid',
+      limit: 2,
+    });
+    expect(invoices).toEqual([
+      expect.objectContaining({
+        id: 'in_2',
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        paymentIntentId: null,
+      }),
+      expect.objectContaining({
+        id: 'in_1',
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+      }),
+    ]);
+  });
+
   it('refunds the amount asked on the payment, as asked by the customer, once per key', async () => {
     const { service } = serviceWith();
     client.refunds.list.mockReturnValue(listOf([]));
     client.refunds.create.mockResolvedValue({ id: 're_1', amount: 666 });
 
-    await expect(refund(service)).resolves.toEqual({ id: 're_1', amount: 666 });
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_1', amount: 666 },
+      refundedCents: 666,
+    });
     expect(client.refunds.list).toHaveBeenCalledWith({
       payment_intent: 'pi_1',
       limit: 100,
@@ -531,13 +573,78 @@ describe('StripeService withdrawal from a plan', () => {
 
   it('refunds nothing when nothing is asked or nothing is left', async () => {
     const { service } = serviceWith();
-    await expect(refund(service, { amountInCents: 0 })).resolves.toBeNull();
+    await expect(refund(service, { amountInCents: 0 })).resolves.toEqual({
+      refund: null,
+      refundedCents: 0,
+    });
 
     client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
     client.refunds.list.mockReturnValue(
       listOf([{ amount: 999, status: 'succeeded', metadata: {} }]),
     );
-    await expect(refund(service)).resolves.toBeNull();
+    await expect(refund(service)).resolves.toEqual({
+      refund: null,
+      refundedCents: 0,
+    });
+    expect(client.refunds.create).not.toHaveBeenCalled();
+  });
+
+  it('counts every refund already made for the subscription, whatever its reason, and refunds only the rest of what is asked', async () => {
+    const { service } = serviceWith();
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
+    // The add-on was refunded 500 when a plan that includes it was paid.
+    client.refunds.list.mockReturnValue(
+      listOf([
+        {
+          id: 're_plan',
+          amount: 500,
+          status: 'succeeded',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'ps_1',
+          },
+        },
+        // Another subscription's refund is not this one's.
+        {
+          amount: 100,
+          status: 'succeeded',
+          metadata: { reason: 'withdrawal', platformSubscriptionId: 'ps_2' },
+        },
+      ]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_2', amount: 166 });
+
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_2', amount: 166 },
+      refundedCents: 666,
+    });
+    expect(client.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 166 }),
+      expect.anything(),
+    );
+  });
+
+  it('refunds nothing more when the refunds already made for the subscription cover what is asked', async () => {
+    const { service } = serviceWith();
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
+    client.refunds.list.mockReturnValue(
+      listOf([
+        {
+          id: 're_plan',
+          amount: 700,
+          status: 'succeeded',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'ps_1',
+          },
+        },
+      ]),
+    );
+
+    await expect(refund(service)).resolves.toEqual({
+      refund: null,
+      refundedCents: 700,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -551,9 +658,10 @@ describe('StripeService withdrawal from a plan', () => {
     };
     client.refunds.list.mockReturnValue(listOf([earlier]));
 
-    await expect(refund(service, { amountInCents: 650 })).resolves.toBe(
-      earlier,
-    );
+    await expect(refund(service, { amountInCents: 650 })).resolves.toEqual({
+      refund: earlier,
+      refundedCents: 666,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -567,7 +675,10 @@ describe('StripeService withdrawal from a plan', () => {
     };
     client.refunds.list.mockReturnValue(listOf([pending]));
 
-    await expect(refund(service)).resolves.toBe(pending);
+    await expect(refund(service)).resolves.toEqual({
+      refund: pending,
+      refundedCents: 666,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -591,7 +702,10 @@ describe('StripeService withdrawal from a plan', () => {
     );
     client.refunds.create.mockResolvedValue({ id: 're_3', amount: 666 });
 
-    await expect(refund(service)).resolves.toEqual({ id: 're_3', amount: 666 });
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_3', amount: 666 },
+      refundedCents: 666,
+    });
     expect(client.refunds.create).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 666 }),
       { idempotencyKey: 'plan-withdrawal-sub_1-2' },

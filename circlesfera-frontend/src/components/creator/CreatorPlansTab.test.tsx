@@ -156,6 +156,38 @@ describe('CreatorPlansTab', () => {
     ).toBeInTheDocument();
   });
 
+  it('with the add-on held, says before paying that a plan including it ends it and refunds its unused part', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      { ...plan('Premium', 'plan-premium', 999), features: ['verified_badge'] },
+      {
+        ...plan('Elite Creator', 'plan-elite', 1999),
+        features: ['verified_badge', 'studio_pro'],
+      },
+      {
+        ...plan('Edits Studio Pro', 'plan-studio', 799),
+        features: ['studio_pro'],
+      },
+    ] as never);
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+      subscription: null,
+      studioPro: { includedInPlan: false, subscription: { status: 'ACTIVE' } },
+    });
+    renderWithProviders(<CreatorPlansTab onToast={onToast} />, { lng: 'es' });
+
+    expect(
+      await screen.findByTestId('plan-plan-elite-add-on-ends'),
+    ).toHaveTextContent(
+      'Incluye Edits Studio Pro: al elegirlo, tu complemento Edits Studio Pro termina y te devolvemos la parte que no hayas usado.',
+    );
+    expect(
+      screen.queryByTestId('plan-plan-premium-add-on-ends'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('plan-plan-studio-add-on-ends'),
+    ).not.toBeInTheDocument();
+  });
+
   it('writes plan prices as currency in Spanish', async () => {
     renderWithProviders(<CreatorPlansTab onToast={onToast} />, {
       lng: 'es',

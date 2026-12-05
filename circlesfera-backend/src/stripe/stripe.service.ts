@@ -45,6 +45,15 @@ export interface PaidSubscriptionInvoice {
   paymentIntentId: string | null;
 }
 
+// What a refund of part of a subscription's payment gave back: the refund
+// made or found (null when none was), and how much of what was asked stands
+// refunded on the payment for that subscription, whatever the reason of the
+// refunds that make it up, in cents.
+export interface SubscriptionPaymentRefund {
+  refund: Stripe.Refund | null;
+  refundedCents: number;
+}
+
 @Injectable()
 export class StripeService implements OnModuleInit {
   public readonly stripe: Stripe;
@@ -390,7 +399,30 @@ export class StripeService implements OnModuleInit {
     });
     const invoice = invoices.data[0];
     if (!invoice) return null;
+    return this.paidInvoiceOf(invoice);
+  }
 
+  // The paid invoices of a subscription, newest first, as latestPaidInvoice
+  // describes each, up to `limit`.
+  async paidInvoices(
+    subscriptionId: string,
+    limit = 24,
+  ): Promise<PaidSubscriptionInvoice[]> {
+    const paid: PaidSubscriptionInvoice[] = [];
+    for await (const invoice of this.stripe.invoices.list({
+      subscription: subscriptionId,
+      status: 'paid',
+      limit: Math.min(limit, 100),
+    })) {
+      paid.push(await this.paidInvoiceOf(invoice));
+      if (paid.length >= limit) break;
+    }
+    return paid;
+  }
+
+  private async paidInvoiceOf(
+    invoice: Stripe.Invoice,
+  ): Promise<PaidSubscriptionInvoice> {
     // The period the invoice paid for is that of its charged lines; the
     // invoice's own period_start/period_end describe the period before it.
     const lines = invoice.lines.data.filter(
@@ -442,21 +474,25 @@ export class StripeService implements OnModuleInit {
     };
   }
 
-  // Refunds part of a subscription's payment to the card it came from. Never
-  // more than what is left of that payment after the refunds that stand on
-  // it. A refund already made for the same reason and subscription (by its
-  // metadata) that still stands (succeeded, or pending on the bank) is
-  // returned instead of refunding twice, so a retry refunds nothing more. A
-  // failed or cancelled one gave nothing back: it is not counted, and the key
-  // names how many failed, so the next try is a new refund rather than the
-  // answer of the failed one. Null when there is nothing to refund.
+  // Refunds part of a subscription's payment to the card it came from, so
+  // that what stands refunded on it for that subscription comes to the
+  // amount asked. Every refund made for the subscription (by its metadata)
+  // counts, whatever its reason: the unused part of a period is paid back
+  // once, whether a withdrawal or the end of an add-on in a plan asked first.
+  // Never more than what is left of the payment after the refunds that stand
+  // on it. A refund already made for the same reason and subscription that
+  // still stands (succeeded, or pending on the bank) is returned instead of
+  // refunding twice, so a retry refunds nothing more. A failed or cancelled
+  // one gave nothing back: it is not counted, and the key names how many
+  // failed, so the next try is a new refund rather than the answer of the
+  // failed one.
   async refundSubscriptionPayment(params: {
     paymentIntentId: string;
     amountInCents: number;
     idempotencyKey: string;
     metadata: { reason: string; platformSubscriptionId: string };
-  }): Promise<Stripe.Refund | null> {
-    if (params.amountInCents <= 0) return null;
+  }): Promise<SubscriptionPaymentRefund> {
+    if (params.amountInCents <= 0) return { refund: null, refundedCents: 0 };
 
     const refunds: Stripe.Refund[] = [];
     for await (const refund of this.stripe.refunds.list({
@@ -467,13 +503,18 @@ export class StripeService implements OnModuleInit {
     }
     const gaveNothing = (refund: Stripe.Refund) =>
       refund.status === 'failed' || refund.status === 'canceled';
-    const ours = (refund: Stripe.Refund) =>
-      refund.metadata?.reason === params.metadata.reason &&
+    const forSubscription = (refund: Stripe.Refund) =>
       refund.metadata?.platformSubscriptionId ===
-        params.metadata.platformSubscriptionId;
+      params.metadata.platformSubscriptionId;
+    const ours = (refund: Stripe.Refund) =>
+      forSubscription(refund) &&
+      refund.metadata?.reason === params.metadata.reason;
     const standing = refunds.filter((refund) => !gaveNothing(refund));
+    const refundedBefore = standing
+      .filter(forSubscription)
+      .reduce((sum, refund) => sum + refund.amount, 0);
     const earlier = standing.find(ours);
-    if (earlier) return earlier;
+    if (earlier) return { refund: earlier, refundedCents: refundedBefore };
     const failedTries = refunds.filter(
       (refund) => gaveNothing(refund) && ours(refund),
     ).length;
@@ -486,12 +527,12 @@ export class StripeService implements OnModuleInit {
       0,
     );
     const amount = Math.min(
-      params.amountInCents,
+      params.amountInCents - refundedBefore,
       payment.amount_received - alreadyRefunded,
     );
-    if (amount <= 0) return null;
+    if (amount <= 0) return { refund: null, refundedCents: refundedBefore };
 
-    return this.stripe.refunds.create(
+    const refund = await this.stripe.refunds.create(
       {
         payment_intent: params.paymentIntentId,
         amount,
@@ -500,6 +541,7 @@ export class StripeService implements OnModuleInit {
       },
       { idempotencyKey: `${params.idempotencyKey}-${failedTries}` },
     );
+    return { refund, refundedCents: refundedBefore + refund.amount };
   }
 
   // Voids the open invoices of a subscription, so none is collected after
