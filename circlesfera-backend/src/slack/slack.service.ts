@@ -17,7 +17,9 @@ import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SlackStaff } from './slack-staff.js';
 
-const EMAIL_ADDRESS = /[^\s@"'<>(),;:]+@[^\s@"'<>(),;:]+\.[^\s@"'<>(),;:]+/g;
+// No brackets: what is already redacted (`[REDACTED]@host`) stays as it is.
+const EMAIL_ADDRESS =
+  /[^\s@"'<>(),;:[\]]+@[^\s@"'<>(),;:[\]]+\.[^\s@"'<>(),;:[\]]+/g;
 
 /** Free text for a Slack alert: no secret and no email address. */
 function forSlack(text: string): string {
