@@ -497,7 +497,12 @@ export class SlackService {
             { profiles: { some: { username: searchTerm } } },
           ],
         },
-        include: { profiles: true },
+        select: {
+          id: true,
+          isActive: true,
+          createdAt: true,
+          profiles: { select: { username: true } },
+        },
       });
 
       if (!user) {
@@ -506,7 +511,8 @@ export class SlackService {
         };
       }
 
-      // Only to whoever asked, and no email, bio or post: the details of a
+      // Only to whoever asked, and only the username, the status and the
+      // sign-up date (Privacy Policy section 5): the other details of a
       // person are read in the Admin Panel.
       return {
         response_type: 'ephemeral',
@@ -528,13 +534,8 @@ export class SlackService {
               },
               {
                 type: 'mrkdwn',
-                text: `*Verificado:*\n${user.profiles?.[0]?.verificationLevel || 'BASIC'}`,
-              },
-              {
-                type: 'mrkdwn',
                 text: `*Registro:*\n${user.createdAt.toISOString().split('T')[0]}`,
               },
-              { type: 'mrkdwn', text: `*Role:*\n${user.role}` },
             ],
           },
         ],

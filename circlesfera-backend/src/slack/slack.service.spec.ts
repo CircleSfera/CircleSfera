@@ -505,14 +505,31 @@ describe('SlackService', () => {
 
       const res = await service.handleUserCommand('shading', 'U123');
 
-      // Only to whoever asked, with no email, bio or post.
+      // Only to whoever asked, and only the username, the status and the
+      // sign-up date (Privacy Policy section 5): no email, bio, post,
+      // verification level nor role.
       expect(res.response_type).toBe('ephemeral');
       expect(res.blocks[0].text.text).toContain('@shading');
       const shown = JSON.stringify(res);
       expect(shown).toContain('usr-1');
+      expect(shown).toContain('Activo');
+      expect(shown).toContain('2026-01-15');
       expect(shown).not.toContain('user@circle.com');
       expect(shown).not.toContain('Creator of worlds');
       expect(shown).not.toContain('First post');
+      expect(shown).not.toContain('VERIFIED');
+      expect(shown).not.toMatch(/Verificado|Role|USER/);
+      // Nor is anything else of the person read from the database.
+      expect(mockPrismaService.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: {
+            id: true,
+            isActive: true,
+            createdAt: true,
+            profiles: { select: { username: true } },
+          },
+        }),
+      );
     });
 
     it('returns formatted user card when user has no bio and empty posts', async () => {
