@@ -6,46 +6,104 @@ name: Image digests
 # for them: the mirror the Dockerfiles name refuses the listing of tags it
 # needs, and it does not read the Compose files.
 #
-# When something moved, it opens one pull request (or updates the open one).
-# A pull request this workflow opens or pushes to starts no checks, and checks
-# started any other way do not count as its required ones: someone closes and
-# reopens it to start them, as its description says. The staging deploy proves
-# the new images before production gets them. Images pinned inside the
-# workflows are listed in that pull request to be changed by hand; when only
-# those moved, or a tag could not be read, the run fails so that someone is
-# told.
+# It copies to this repository's registry every digest the workflows read
+# from there (scripts/mirror-images.txt) that it does not hold yet, before
+# any check needs it. On main, when something moved, it opens one pull
+# request (or updates the open one) as the CircleSfera GitHub App, so that
+# its checks start, and the workflow "Image digests — queue" puts it in the
+# merge queue once they pass. The staging deploy proves the new images before
+# production gets them; the production deploy moves Postgres and Redis too.
+# When a tag could not be read, the run fails so that someone is told.
 on:
   schedule:
     - cron: '0 5 * * *'
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  # The copies in this repository's registry.
+  packages: write
 
 concurrency:
-  group: image-digests
+  group: image-digests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   refresh:
     name: Refresh pinned image digests
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       BRANCH: chore/image-digests
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      MIRROR: ghcr.io/circlesfera/circlesfera/mirror
     steps:
+      # Only on main, the only ref that pushes; a run on a branch only copies.
+      - name: Token of the CircleSfera app
+        id: app
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # The pins inside .github/workflows move too.
+          permission-workflows: write
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token || github.token }}
 
+      # On a branch it reads no tag and changes no file: it only copies what
+      # the branch pins.
       - name: Read what each pinned tag serves
         id: refresh
+        env:
+          COPY_ONLY: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: ./scripts/refresh-image-digests.sh "$RUNNER_TEMP/rows.md"
 
+      - name: Copy the digests the registry does not hold yet
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$REGISTRY_TOKEN" | skopeo login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          # name:tag|source|digest|when: kept (still pinned), replaced (moved
+          # off by this run) or after (moved to).
+          sort -u "$RUNNER_TEMP/rows.md.mirror" | while IFS='|' read -r name source digest when; do
+            held="docker://$MIRROR/${name%%:*}@$digest"
+            if skopeo inspect --raw "$held" > /dev/null 2>&1; then
+              echo "Held: $name ${digest:7:12}"
+              continue
+            fi
+            echo "Copying $source@$digest to $MIRROR/$name"
+            # The tag moves; what main pins stays readable by its digest.
+            if ! skopeo copy --all --preserve-digests --retry-times 2 \
+              "docker://$source@$digest" "docker://$MIRROR/$name"; then
+              # A digest this run moves off may be gone from the source; the
+              # pull request that moves off it matters more. One still
+              # pinned must be held, or the checks cannot start it.
+              if [ "$when" = replaced ]; then
+                echo "::warning::Could not copy $name ${digest:7:12}, which is being moved off"
+                continue
+              fi
+              exit 1
+            fi
+            copied="sha256:$(skopeo inspect --raw "$held" | sha256sum | cut -d' ' -f1)"
+            if [ "$copied" != "$digest" ]; then
+              echo "The copy of $name has digest $copied, expected $digest"
+              exit 1
+            fi
+            echo "Copied: $name ${digest:7:12}"
+          done
+
       - name: Open or update the pull request
-        if: steps.refresh.outputs.moved != '0'
+        if: github.ref == 'refs/heads/main' && steps.refresh.outputs.moved != '0'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
           {
@@ -61,14 +119,13 @@ jobs:
               cat "$RUNNER_TEMP/rows.md.unread"
               echo
             fi
-            echo "**To start the checks, close this pull request and reopen it.** A pull request opened or updated by a workflow starts none, and the merge queue needs them."
+            echo "The copies the workflows read from this repository's registry are already made. Once the required checks pass, **Image digests — queue** puts this pull request in the merge queue; a commit anyone else pushes here keeps it out."
             echo
             echo "The staging deploy builds and checks the new images before production gets them. The production deploy then moves the database and the cache too, once the new version is healthy: a dump of the database first, a pause of a few seconds while Postgres starts, and back to the previous image if one is not healthy. A new tag (another Postgres major) is not moved by a deploy."
-            echo
-            echo "Rows marked *workflows: by hand* are pinned inside .github/workflows, which this workflow may not change: change them in a pull request of their own (and run **Ops — copy pinned images** for the copies in this repository's registry)."
           } > "$RUNNER_TEMP/body.md"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
           git commit -qam "chore(images): pinned images move to what their tags serve today"
           git push --force origin "$BRANCH"
@@ -81,19 +138,14 @@ jobs:
               --body-file "$RUNNER_TEMP/body.md"
           fi
 
-      - name: Tell when only workflow pins moved, or a tag could not be read
-        if: steps.refresh.outputs.unreachable != '0' || (steps.refresh.outputs.moved == '0' && steps.refresh.outputs.in_workflows != '0')
+      # Also after a copy failed, so that the summary is still written.
+      - name: Tell when a tag could not be read
+        if: ${{ !cancelled() && steps.refresh.outcome == 'success' && steps.refresh.outputs.unreachable != '0' }}
         run: |
           {
-            echo "### Pinned images to change by hand"
-            echo
-            echo "| Image | Before | After | Where |"
-            echo "| --- | --- | --- | --- |"
-            cat "$RUNNER_TEMP/rows.md"
-            echo
             echo "### Could not be read"
             echo
             cat "$RUNNER_TEMP/rows.md.unread"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Pinned images inside the workflows moved (${{ steps.refresh.outputs.in_workflows }}) or could not be read (${{ steps.refresh.outputs.unreachable }}); see the summary."
+          echo "${{ steps.refresh.outputs.unreachable }} pinned images could not be read; see the summary."
           exit 1

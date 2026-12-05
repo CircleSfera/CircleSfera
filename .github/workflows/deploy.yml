@@ -54,7 +54,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Our own copy of the pinned image of the build tool (see
-          # "Ops — copy pinned images"); the sign-in above lets it be read.
+          # scripts/mirror-images.txt); the sign-in above lets it be read.
           driver-opts: |
             image=ghcr.io/circlesfera/circlesfera/mirror/buildkit:buildx-stable-1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
