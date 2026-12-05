@@ -10,12 +10,21 @@ import {
   READ_NOTIFICATION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
 } from '../common/constants/data-retention.constants.js';
+import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+
+// Promotions ended by date from this day on are refunded what they did not
+// spend (built on 5 Dec 2026). Those that ended before were only marked
+// completed, as the rule then was; refunding them is not done here.
+export const UNSPENT_REFUND_SINCE = new Date('2026-12-05T00:00:00.000Z');
+
+// How many promotions one run refunds at most; the rest wait for the next.
+const UNSPENT_REFUNDS_PER_RUN = 50;
 
 @Injectable()
 export class MaintenanceService {
@@ -28,19 +37,25 @@ export class MaintenanceService {
     private readonly postDistribution: PostDistributionService,
     private readonly helpdeskData: HelpdeskDataPort,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(RefundPromotionUseCase)
+    private readonly refundPromotion: RefundPromotionUseCase,
   ) {}
 
   // Expired stories are not deleted: each stays in its author's archive.
 
-  // Checks for promotions that have ended and marks them COMPLETED.
-  // Runs every 30 minutes.
+  // Promotions that have ended by date are marked COMPLETED, so nothing
+  // more is spent, and what each did not spend of its budget is refunded
+  // (PD-021: the refund is always proportional; PD-094). Runs every 30
+  // minutes.
   @Cron(CronExpression.EVERY_30_MINUTES)
   async checkExpiredPromotions() {
     this.logger.log('Checking for expired promotions...');
 
+    const now = new Date();
     try {
-      const now = new Date();
-
+      // Completed first: a view is only charged to an ACTIVE promotion,
+      // under a lock of its row, so the budget left is final before it is
+      // refunded.
       const result = await this.prisma.promotion.updateMany({
         where: {
           status: { in: ['ACTIVE', 'PAUSED'] },
@@ -58,6 +73,58 @@ export class MaintenanceService {
       }
     } catch (error) {
       this.logger.error('Error in checkExpiredPromotions cron job', error);
+    }
+    // Only promotions already completed are refunded, so this runs even
+    // when marking the newly ended failed.
+    await this.refundUnspentOfEnded(now);
+  }
+
+  // Refunds what each promotion ended by date did not spend, through the
+  // refund promotions use when cancelled or rejected (RefundPromotionUseCase:
+  // one key per promotion and reason at the provider, refundedAt and the
+  // refund's own transaction here). One refunded already, one that spent its
+  // whole budget (left at zero) and one never charged are not picked; one
+  // whose refund failed is picked again on the next run. A promotion spent
+  // in full by its views is completed with its budget at zero, so only the
+  // ones ended by date are here.
+  private async refundUnspentOfEnded(now: Date) {
+    let unspent: { id: string }[];
+    try {
+      unspent = await this.prisma.promotion.findMany({
+        where: {
+          status: 'COMPLETED',
+          endDate: { lt: now, gte: UNSPENT_REFUND_SINCE },
+          budgetCents: { gt: 0 },
+          chargedAt: { not: null },
+          refundedAt: null,
+        },
+        select: { id: true },
+        orderBy: { endDate: 'asc' },
+        take: UNSPENT_REFUNDS_PER_RUN,
+      });
+    } catch (error) {
+      this.logger.error('Could not look for unspent promotion budgets', error);
+      return;
+    }
+    // Each on its own: one that fails does not hold back the others.
+    for (const { id } of unspent) {
+      try {
+        const result = await this.refundPromotion.execute(id, 'ended-unspent');
+        if (result.refunded) {
+          this.logger.log(
+            `Promotion ${id} ended with ${result.amount} ${result.currency} unspent: refunded.`,
+          );
+        } else {
+          this.logger.warn(
+            `Promotion ${id} ended with budget unspent, not refunded (${result.reason}).`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Could not refund the unspent budget of promotion ${id}; tried again on the next run`,
+          error,
+        );
+      }
     }
   }
 
