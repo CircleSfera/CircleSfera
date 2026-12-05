@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { paymentsApi } from '../../services/payments.service';
+import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
 import { Button } from '../ui';
 import PlanWithdrawal from './PlanWithdrawal';
@@ -11,6 +12,10 @@ type Subscription = {
   status: string;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  // What each period is charged, and how often: by the month or the year.
+  priceCents?: number | null;
+  billingInterval?: string | null;
+  currency?: string | null;
   // The last moment to withdraw from it, within 14 days of buying it.
   withdrawableUntil?: string | null;
 };
@@ -96,6 +101,25 @@ export default function StudioProBilling({
             {date(subscription.currentPeriodEnd)}
           </p>
         ) : null}
+        {state !== 'included' && subscription && !!subscription.priceCents && (
+          <p
+            className="text-xs text-white/50 mt-1"
+            data-testid="studio-pro-price"
+          >
+            {t(
+              subscription.billingInterval === 'year'
+                ? 'settings.billing.price_yearly'
+                : 'settings.billing.price_monthly',
+              {
+                price: formatCents(
+                  subscription.priceCents,
+                  i18n.language,
+                  subscription.currency || 'EUR',
+                ),
+              },
+            )}
+          </p>
+        )}
       </div>
 
       {subscription &&
