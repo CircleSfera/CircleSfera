@@ -1847,6 +1847,19 @@ model PlatformSubscription {
   withdrawalOwedByStaffCents Int?
   withdrawalRefundId         String?
   withdrawalFinishedAt       DateTime?
+  // An add-on ended because a plan that includes it was paid (owner
+  // decision, 5 Dec 2026): when it ended (the row is CANCELLED from then
+  // on, and the unused part is counted from then), how many tries to settle
+  // it at the provider failed, and, once settled (ended there and the unused
+  // part refunded, or reported to staff when the card cannot take it), what
+  // was refunded to the card, the provider's refund and what staff owe, in
+  // cents.
+  endedInPlanAt              DateTime?
+  endedInPlanAttempts        Int?
+  endedInPlanSettledAt       DateTime?
+  endedInPlanRefundCents     Int?
+  endedInPlanRefundId        String?
+  endedInPlanStaffOwesCents  Int?
   // When the subscription started at the provider (the purchase): the 14
   // days to withdraw count from it.
   providerStartedAt          DateTime?
