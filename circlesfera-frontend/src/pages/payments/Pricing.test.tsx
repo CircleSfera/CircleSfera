@@ -623,14 +623,37 @@ describe('Pricing', () => {
     expect(screen.getByText('€9.99')).toBeInTheDocument();
   });
 
-  it('says on every plan that its price includes VAT', async () => {
-    const { i18n } = renderWithProviders(<Pricing />);
-    await screen.findByText('Premium');
+  it("says under every price, the add-on's included, that taxes are inside it, and how they are shown", async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      ...PLANS,
+      plan('Edits Studio Pro', 'p-studio', 799),
+    ]);
+    renderWithProviders(<Pricing />);
+    await screen.findByTestId('pricing-add-on');
 
-    expect(screen.getAllByText('VAT included')).toHaveLength(
-      screen.getAllByRole('article').length,
+    // Three plans and the add-on: an article each.
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+    expect(screen.getAllByText('Taxes included')).toHaveLength(4);
+    expect(screen.getByTestId('pricing-final-price')).toHaveTextContent(
+      "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice.",
     );
-    expect(i18n!.t('vat.included')).toBe('VAT included');
+    // Sold worldwide: no price names one country's VAT.
+    expect(screen.queryByText(/VAT included/)).not.toBeInTheDocument();
+  });
+
+  it('says so in Spanish too, never "IVA incluido"', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      ...PLANS,
+      plan('Edits Studio Pro', 'p-studio', 799),
+    ]);
+    renderWithProviders(<Pricing />, { lng: 'es' });
+    await screen.findByTestId('pricing-add-on');
+
+    expect(screen.getAllByText('Impuestos incluidos')).toHaveLength(4);
+    expect(screen.getByTestId('pricing-final-price')).toHaveTextContent(
+      'Precio final en euros. Si en tu país hay impuestos, ya están dentro del precio; verás el desglose al pagar y en la factura.',
+    );
+    expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument();
   });
 
   it('hides the billing cycle choice when no plan has a yearly price', async () => {
@@ -714,8 +737,8 @@ describe('Pricing', () => {
       {
         ...plan('Premium', 'p-premium', 999),
         description:
-          'Insignia de verificación, Analíticas básicas y Soporte prioritario.',
-        features: ['verified_badge', 'basic_analytics'],
+          'Insignia de verificación, Analíticas avanzadas y Soporte prioritario.',
+        features: ['verified_badge', 'advanced_analytics'],
       },
     ]);
     const english = renderWithProviders(<Pricing />);
@@ -733,7 +756,7 @@ describe('Pricing', () => {
     expect(
       await screen.findByText('Insignia de verificación'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Analíticas básicas')).toBeInTheDocument();
+    expect(screen.getByText('Analíticas avanzadas')).toBeInTheDocument();
   });
 
   it('says so when there are no plans', async () => {

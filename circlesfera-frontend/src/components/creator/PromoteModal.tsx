@@ -255,6 +255,9 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
             <p className="text-xs text-white/50 leading-relaxed">
               {t('creator.promote.total_hint', { count: durationDays })}
             </p>
+            <p className="text-xs text-white/50 leading-relaxed">
+              {t('vat.final_price')}
+            </p>
             <WithdrawalConsentBox
               checked={withdrawalConsent}
               onChange={setWithdrawalConsent}

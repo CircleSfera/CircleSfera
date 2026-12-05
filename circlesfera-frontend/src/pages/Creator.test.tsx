@@ -157,6 +157,20 @@ describe('Creator', () => {
     expect(screen.getByTestId('shell')).toHaveAttribute('data-tab', 'overview');
   });
 
+  // Founding creators are retired (BD-034, 2026-12-04): their old address
+  // is no section any more.
+  it('sends the old founding creators address to the overview', async () => {
+    visit('/creator/founders');
+
+    await waitFor(() => expect(where).toBe('/creator/overview'));
+    await waitFor(() =>
+      expect(screen.getByTestId('shell')).toHaveAttribute(
+        'data-tab',
+        'overview',
+      ),
+    );
+  });
+
   it.each(['finance', 'monetization'])(
     'sends the old %s address to plans, keeping what came with it',
     async (old) => {

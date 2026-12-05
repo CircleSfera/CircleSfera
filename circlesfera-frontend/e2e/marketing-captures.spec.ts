@@ -337,17 +337,13 @@ for (const lang of ['es', 'en'] as const) {
               engagementRate: 6.4,
               followerGrowth: 12,
               totalReach: 142000,
-              // Income and subscribers are not calculated yet: the server
-              // answers zero, and so does this example.
-              mrr: 0,
-              subscriberCount: 0,
               geoDistribution: [],
               activityHours: [],
-              retentionStatus: { active: 0, churning: 0, churned: 0 },
               insights: {
-                bestDayToPost: 'Saturday',
+                // The server names the day by its key, as WEEKDAYS does.
+                bestDayToPost: 'SATURDAY',
                 bestHourToPost: 19,
-                retentionRate: 0,
+                retentionRate: 38,
               },
             },
           });
