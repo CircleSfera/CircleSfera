@@ -22,6 +22,10 @@ describe('RefundPromotionUseCase', () => {
   let useCase: RefundPromotionUseCase;
 
   const mockPrismaService = {
+    // The writes inside run on the same mocks unless a test says otherwise.
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) =>
+      fn(mockPrismaService),
+    ),
     promotion: {
       findUnique: vi.fn(),
       update: vi.fn(),
@@ -185,6 +189,11 @@ describe('RefundPromotionUseCase', () => {
     const result = await useCase.execute('promo-1', 'user-cancel');
 
     expect(result).toEqual({ refunded: true, amount: 10, currency: 'EUR' });
+    // The mark rolled back with the duplicate is written on its own.
+    expect(mockPrismaService.promotion.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'promo-1', refundedAt: null },
+      data: { refundedAt: expect.any(Date) },
+    });
   });
 
   describe('one refund whoever asks (cancel, staff reject, the end-date job)', () => {
@@ -232,6 +241,48 @@ describe('RefundPromotionUseCase', () => {
     afterEach(() => {
       mockPrismaService.promotion.updateMany.mockReset();
       mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.$transaction.mockReset();
+      mockPrismaService.$transaction.mockImplementation(
+        async (fn: (tx: unknown) => unknown) => fn(mockPrismaService),
+      );
+    });
+
+    it('marks it refunded only with its ledger row: a failed write leaves neither, and the try that takes over records the same refund', async () => {
+      // The database's transaction: what is written inside is kept only
+      // when all of it is.
+      mockPrismaService.$transaction.mockImplementation(
+        async (fn: (tx: unknown) => unknown) => {
+          const staged = { ...row };
+          const result = await fn({
+            promotion: {
+              update: async ({ data }: { data: object }) =>
+                Object.assign(staged, data),
+            },
+            transaction: { create: mockPrismaService.transaction.create },
+          });
+          Object.assign(row, staged);
+          return result;
+        },
+      );
+      mockPrismaService.transaction.create.mockRejectedValueOnce(
+        new Error('DB connection lost'),
+      );
+
+      await expect(useCase.execute('promo-1', 'user-cancel')).rejects.toThrow(
+        'DB connection lost',
+      );
+      expect(row.refundedAt).toBeNull();
+      // Still claimed: nobody refunds it again until the claim is stale.
+      expect(row.refundClaimedAt).not.toBeNull();
+
+      row.refundClaimedAt = new Date(Date.now() - 11 * 60 * 1000);
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toMatchObject({ refunded: true });
+      expect(row.refundedAt).toBeInstanceOf(Date);
+      expect(mockPrismaService.transaction.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({ stripePaymentIntentId: 're_1' }),
+      });
     });
 
     it('two asking at the same moment refund once: the second finds it claimed', async () => {

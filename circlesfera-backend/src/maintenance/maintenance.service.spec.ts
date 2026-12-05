@@ -221,9 +221,15 @@ describe('MaintenanceService', () => {
 
       afterEach(() => {
         vi.useRealTimers();
+        mockPrismaService.$transaction.mockReset();
+        mockPrismaService.$transaction.mockResolvedValue([]);
       });
 
       beforeEach(() => {
+        // The refund's writes, run on the same table.
+        mockPrismaService.$transaction.mockImplementation(
+          async (fn: (tx: unknown) => unknown) => fn(mockPrismaService),
+        );
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
         rows = [];

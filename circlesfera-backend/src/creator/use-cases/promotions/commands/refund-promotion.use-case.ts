@@ -102,10 +102,6 @@ export class RefundPromotionUseCase {
     }
 
     if (refund) {
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: { refundedAt: new Date() },
-      });
       const refundedCents = refund.amount || amountInCents;
       // The budget includes VAT: the refund gives back its share of the VAT
       // of the payment, kept negative beside the amount.
@@ -117,28 +113,39 @@ export class RefundPromotionUseCase {
         payment && payment.amount > 0
           ? Math.round((refundedCents * payment.vatCents) / payment.amount)
           : 0;
+      const refundedAt = new Date();
+      // The promotion marked refunded and the refund's ledger row are
+      // written together (ADR-0021), or neither: when the write fails the
+      // claim stays until it is stale, and the try that takes it over gets
+      // the same refund back from the provider and records it.
       try {
-        await this.prisma.transaction.create({
-          data: {
-            type: 'PROMOTION_PAYMENT',
-            amount: -refundedCents,
-            vatCents: vatCents > 0 ? -vatCents : 0,
-            currency: (refund.currency || promo.currency).toUpperCase(),
-            status: 'REFUNDED',
-            // The person who paid, as on the payment refunded; the amount
-            // is negative.
-            senderId: promo.userId,
-            promotionId,
-            description: `Promotion refund (${reason})`,
-            // The Stripe refund id gives this row the same DB-layer
-            // duplicate protection (via Transaction.stripePaymentIntentId's
-            // unique constraint) as every other Transaction —
-            // a second concurrent call reusing the same idempotencyKey gets
-            // the same refund.id back from Stripe, so the second create()
-            // here hits the unique constraint (caught below) instead of
-            // double-counting the refund.
-            stripePaymentIntentId: refund.id,
-          },
+        await this.prisma.$transaction(async (tx) => {
+          await tx.promotion.update({
+            where: { id: promotionId },
+            data: { refundedAt },
+          });
+          await tx.transaction.create({
+            data: {
+              type: 'PROMOTION_PAYMENT',
+              amount: -refundedCents,
+              vatCents: vatCents > 0 ? -vatCents : 0,
+              currency: (refund.currency || promo.currency).toUpperCase(),
+              status: 'REFUNDED',
+              // The person who paid, as on the payment refunded; the amount
+              // is negative.
+              senderId: promo.userId,
+              promotionId,
+              description: `Promotion refund (${reason})`,
+              // The Stripe refund id gives this row the same DB-layer
+              // duplicate protection (via Transaction.stripePaymentIntentId's
+              // unique constraint) as every other Transaction —
+              // a second concurrent call reusing the same idempotencyKey gets
+              // the same refund.id back from Stripe, so the second create()
+              // here hits the unique constraint (caught below) instead of
+              // double-counting the refund.
+              stripePaymentIntentId: refund.id,
+            },
+          });
         });
       } catch (err: unknown) {
         const isDuplicateRefundRow =
@@ -149,9 +156,13 @@ export class RefundPromotionUseCase {
         if (!isDuplicateRefundRow) {
           throw err;
         }
-        // The first concurrent call already wrote this exact refund's
-        // Transaction row — treat this as the same successful outcome
-        // rather than surfacing a raw constraint error to the caller.
+        // This exact refund's Transaction row is written already, so it is
+        // recorded: only the mark on the promotion, rolled back with the
+        // duplicate, is left to write.
+        await this.prisma.promotion.updateMany({
+          where: { id: promotionId, refundedAt: null },
+          data: { refundedAt },
+        });
       }
       return {
         refunded: true,
