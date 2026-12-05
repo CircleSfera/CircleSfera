@@ -1,6 +1,10 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { StripeService } from '../../../../stripe/stripe.service.js';
+import {
+  RefundedOutsideError,
+  StripeService,
+} from '../../../../stripe/stripe.service.js';
 
 export type RefundPromotionResult =
   | { refunded: true; amount: number; currency: string }
@@ -13,7 +17,10 @@ export type RefundPromotionResult =
         | 'in_progress'
         | 'not_charged'
         | 'no_remaining_budget'
-        | 'skipped_unpaid';
+        | 'skipped_unpaid'
+        // Its payment holds a refund made outside (by hand in the
+        // dashboard): nothing refunded, left to staff (refundSkippedAt).
+        | 'refunded_outside';
     };
 
 // How long a claim to refund a promotion holds: one older was left by a try
@@ -23,6 +30,8 @@ const REFUND_CLAIM_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class RefundPromotionUseCase {
+  private readonly logger = new Logger(RefundPromotionUseCase.name);
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
@@ -97,6 +106,9 @@ export class RefundPromotionUseCase {
         oncePer: 'promotionId',
       });
     } catch (err) {
+      if (err instanceof RefundedOutsideError) {
+        return this.leaveToStaff(promo, claimedAt, release);
+      }
       await release().catch(() => undefined);
       throw err;
     }
@@ -173,5 +185,43 @@ export class RefundPromotionUseCase {
 
     await release();
     return { refunded: false, reason: 'skipped_unpaid' };
+  }
+
+  // Its payment holds a refund made outside (by hand in the dashboard): not
+  // refunded again, by any path (cancel, staff reject, the end-date job),
+  // and not tried again. Kept with why, and staff told once, to decide what
+  // is still owed.
+  private async leaveToStaff(
+    promo: { id: string; status: string },
+    claimedAt: Date,
+    release: () => Promise<unknown>,
+  ): Promise<RefundPromotionResult> {
+    const reason = 'refunded_outside';
+    const { count } = await this.prisma.promotion.updateMany({
+      where: {
+        id: promo.id,
+        refundClaimedAt: claimedAt,
+        refundSkippedAt: null,
+      },
+      data: {
+        refundClaimedAt: null,
+        refundSkippedAt: new Date(),
+        refundSkippedReason: reason,
+      },
+    });
+    if (count === 0) {
+      // Left to staff already: only the claim is let go.
+      await release();
+      return { refunded: false, reason };
+    }
+    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); staff must refund it`;
+    this.logger.error(message);
+    Sentry.captureMessage(message, {
+      level: 'warning',
+      tags: { area: 'promotion-unspent-refund' },
+      fingerprint: ['promotion-unspent-refund-skipped', promo.id],
+      extra: { promotionId: promo.id, status: promo.status, reason },
+    });
+    return { refunded: false, reason };
   }
 }

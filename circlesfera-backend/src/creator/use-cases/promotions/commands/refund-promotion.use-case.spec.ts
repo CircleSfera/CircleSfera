@@ -2,8 +2,17 @@ import { NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { StripeService } from '../../../../stripe/stripe.service.js';
+import {
+  RefundedOutsideError,
+  StripeService,
+} from '../../../../stripe/stripe.service.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
+
+const mockSentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+vi.mock('@sentry/nestjs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/nestjs')>()),
+  captureMessage: mockSentry.captureMessage,
+}));
 
 function basePromo(overrides: Record<string, unknown> = {}) {
   return {
@@ -212,7 +221,8 @@ describe('RefundPromotionUseCase', () => {
               row.refundClaimedAt < c.refundClaimedAt.lt),
         )) &&
       (!(where.refundClaimedAt instanceof Date) ||
-        row.refundClaimedAt?.getTime() === where.refundClaimedAt.getTime());
+        row.refundClaimedAt?.getTime() === where.refundClaimedAt.getTime()) &&
+      (!('refundSkippedAt' in where) || row.refundSkippedAt == null);
 
     beforeEach(() => {
       row = basePromo({ refundClaimedAt: null });
@@ -334,6 +344,44 @@ describe('RefundPromotionUseCase', () => {
       await expect(
         useCase.execute('promo-1', 'ended-unspent'),
       ).resolves.toMatchObject({ refunded: true });
+    });
+
+    it('refunds nothing when its payment holds a refund made outside (by hand in the dashboard): left to staff once, on every path', async () => {
+      // 100 paid, 70 spent, 30 refunded by hand earlier: the provider has
+      // no refund under the promotion's key, but one stands on the payment.
+      mockStripeService.createRefundFromCheckoutSession.mockRejectedValue(
+        new RefundedOutsideError('pi_1', 're_by_hand'),
+      );
+      row.status = 'CANCELLED';
+
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toEqual({ refunded: false, reason: 'refunded_outside' });
+      expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+      expect(row.refundedAt).toBeNull();
+      // Kept with why, not tried again, and its claim let go.
+      expect(row.refundSkippedAt).toBeInstanceOf(Date);
+      expect(row.refundSkippedReason).toBe('refunded_outside');
+      expect(row.refundClaimedAt).toBeNull();
+      expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+        'The unspent budget of promotion promo-1 (CANCELLED) could not be refunded (refunded_outside); staff must refund it',
+        expect.objectContaining({
+          tags: { area: 'promotion-unspent-refund' },
+          fingerprint: ['promotion-unspent-refund-skipped', 'promo-1'],
+        }),
+      );
+
+      // A staff reject (or a second tap) meeting it again: the same answer,
+      // no second alert, and its claim let go.
+      const skippedAt = row.refundSkippedAt;
+      await expect(useCase.execute('promo-1', 'admin-reject')).resolves.toEqual(
+        { refunded: false, reason: 'refunded_outside' },
+      );
+      expect(row.refundSkippedAt).toBe(skippedAt);
+      expect(row.refundClaimedAt).toBeNull();
+      expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
     });
 
     it('takes over a claim left by a try that stopped half-way, ten minutes on', async () => {

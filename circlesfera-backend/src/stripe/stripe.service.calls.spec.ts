@@ -1,7 +1,11 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isProviderErrorResponse, StripeService } from './stripe.service.js';
+import {
+  isProviderErrorResponse,
+  RefundedOutsideError,
+  StripeService,
+} from './stripe.service.js';
 
 // What the service asks the payment provider, and what it does with the
 // answer. The provider's client is replaced: nothing here reaches it.
@@ -720,6 +724,48 @@ describe('StripeService refund of a checkout', () => {
         oncePer: 'promotionId',
       }),
     ).resolves.toEqual({ id: 're_new' });
+  });
+
+  it('refunds nothing when the payment holds a refund made outside, as by hand in the dashboard, and says which', async () => {
+    const { service } = serviceWith();
+    client.checkout.sessions.retrieve.mockResolvedValue({
+      payment_intent: 'pi_1',
+      amount_total: 10000,
+    });
+    const refundsOf = (items: object[]) => ({
+      async *[Symbol.asyncIterator]() {
+        yield* items;
+      },
+    });
+    const ask = () =>
+      refund(service, 3000, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      });
+    // 100 paid, 70 spent, 30 refunded by hand earlier, with no metadata;
+    // one pending on the bank counts the same.
+    for (const status of ['succeeded', 'pending']) {
+      client.refunds.list.mockReturnValue(
+        refundsOf([{ id: 're_by_hand', amount: 3000, status, metadata: {} }]),
+      );
+
+      const error = await ask().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(RefundedOutsideError);
+      expect(error).toMatchObject({
+        paymentIntentId: 'pi_1',
+        refundId: 're_by_hand',
+      });
+    }
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // One made by hand that gave nothing back does not count.
+    client.refunds.list.mockReturnValue(
+      refundsOf([
+        { id: 're_failed', amount: 3000, status: 'failed', metadata: {} },
+      ]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(ask()).resolves.toEqual({ id: 're_new' });
   });
 
   it('never refunds more than was paid', async () => {

@@ -7,7 +7,10 @@ import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoriesService } from '../stories/stories.service.js';
-import { StripeService } from '../stripe/stripe.service.js';
+import {
+  RefundedOutsideError,
+  StripeService,
+} from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { MaintenanceService } from './maintenance.service.js';
 
@@ -519,6 +522,41 @@ describe('MaintenanceService', () => {
         );
       });
 
+      it('one whose payment holds a refund made outside (by hand) is not refunded nor picked again, and staff are told once', async () => {
+        // Cancelled before the rule under the old terms; 30 of its 100 were
+        // refunded by hand in the dashboard since.
+        rows = [
+          promo({ id: 'by-hand', status: 'CANCELLED', budgetCents: 3000 }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          new RefundedOutsideError('pi_1', 're_by_hand'),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(rows[0]).toMatchObject({
+          refundedAt: null,
+          refundSkippedAt: expect.any(Date),
+          refundSkippedReason: 'refunded_outside',
+          refundClaimedAt: null,
+          // Not a failed try.
+          refundAttempts: null,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          'The unspent budget of promotion by-hand (CANCELLED) could not be refunded (refunded_outside); staff must refund it',
+          expect.objectContaining({
+            level: 'warning',
+            fingerprint: ['promotion-unspent-refund-skipped', 'by-hand'],
+          }),
+        );
+      });
+
       it('a refund the provider refuses for good is not tried again, and staff are told once', async () => {
         rows = [
           promo({ id: 'disputed', status: 'COMPLETED', budgetCents: 300 }),
@@ -570,6 +608,90 @@ describe('MaintenanceService', () => {
           mockStripe.createRefundFromCheckoutSession,
         ).toHaveBeenCalledTimes(1);
         expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('tells staff nothing more about one another path left to them meanwhile', async () => {
+        rows = [
+          promo({ id: 'no-payment', status: 'COMPLETED', budgetCents: 300 }),
+        ];
+        // While the provider answers, a staff reject meets its payment's
+        // refund made by hand and leaves it to staff, telling them.
+        mockStripe.createRefundFromCheckoutSession.mockImplementation(
+          async () => {
+            Object.assign(rows[0], {
+              refundSkippedAt: new Date(),
+              refundSkippedReason: 'refunded_outside',
+            });
+            return null;
+          },
+        );
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].refundSkippedReason).toBe('refunded_outside');
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('refunds nothing, and does not fail the job, when the promotions cannot be read', async () => {
+        rows = [promo({ id: 'partial', budgetCents: 750 })];
+        mockPrismaService.promotion.findMany.mockRejectedValueOnce(
+          new Error('DB down'),
+        );
+
+        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(rows[0].refundedAt).toBeNull();
+      });
+
+      it('a failed try whose count cannot be written, or whose giving up cannot be recorded, is tried again on the next run, staff not told', async () => {
+        rows = [
+          promo({ id: 'flaky', status: 'COMPLETED', budgetCents: 300 }),
+          promo({
+            id: 'last',
+            status: 'COMPLETED',
+            budgetCents: 300,
+            refundAttempts: 47,
+          }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('provider down'), {
+            type: 'StripeConnectionError',
+          }),
+        );
+        const table =
+          mockPrismaService.promotion.updateMany.getMockImplementation()!;
+        // The writes of the count, and of giving up, fail; the rest is kept.
+        mockPrismaService.promotion.updateMany.mockImplementation(
+          async (args: { data: Partial<Row> }) => {
+            if (args.data.refundAttempts !== undefined) {
+              throw new Error('DB down');
+            }
+            return table(args);
+          },
+        );
+
+        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+
+        expect(rows[0]).toMatchObject({
+          refundAttempts: null,
+          refundSkippedAt: null,
+          refundClaimedAt: null,
+        });
+        expect(rows[1]).toMatchObject({
+          refundAttempts: 47,
+          refundSkippedAt: null,
+          refundClaimedAt: null,
+        });
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+
+        // Next run: both tried again.
+        await service.checkExpiredPromotions();
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(4);
       });
 
       it('promotions that keep failing never hold up one that ended later', async () => {

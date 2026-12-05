@@ -180,7 +180,9 @@ export class ManagePromotionUseCase {
           };
         }
         // 'not_charged' / 'no_remaining_budget' / 'already_refunded':
-        // nothing to refund — refundResult stays 'none'.
+        // nothing to refund — refundResult stays 'none'. 'refunded_outside'
+        // (its payment holds a refund made by hand): nothing refunded, left
+        // to staff, so no refund is told either.
       } catch (_err) {
         throw new BadRequestException(
           'Could not process refund. Promotion was not cancelled; please retry.',
