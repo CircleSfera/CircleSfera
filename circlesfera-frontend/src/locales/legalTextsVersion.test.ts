@@ -10,7 +10,7 @@ import es from './es.json';
 // nobody is left untold of a change.
 const TEXTS_OF_VERSION: Record<string, string> = {
   // Retention, recipients, newsletter, identity, paying and promotions.
-  '2026-12-05': 'bad3b607',
+  '2026-12-05': '0254e124',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

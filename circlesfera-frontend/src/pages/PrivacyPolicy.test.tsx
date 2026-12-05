@@ -116,8 +116,9 @@ describe('PrivacyPolicy', () => {
 
     for (const party of [
       'Apple (avisos en la app de iOS: el aviso, nunca el texto de tus mensajes)',
-      'Slack (avisos internos a nuestro equipo, solo con identificadores)',
-      'GIPHY',
+      'Slack (avisos internos a nuestro equipo y consultas de soporte sobre una cuenta: nombre de usuario, estado y fechas)',
+      // Whoever receives a GIF loads it from GIPHY too.
+      'Si envías o recibes GIF en los mensajes',
       'comprobamos el NIF en el sistema VIES de la Comisión Europea',
       'con un acceso de solo lectura que termina en una fecha fijada',
     ]) {
@@ -125,8 +126,8 @@ describe('PrivacyPolicy', () => {
     }
     for (const party of [
       'Apple (notifications in the iOS app: the notice, never the text of your messages)',
-      'Slack (internal alerts to our team, with identifiers only)',
-      'GIPHY',
+      'Slack (internal alerts to our team and support lookups of an account: username, status and dates)',
+      'If you send or receive GIFs in messages',
       "we check the tax ID in the European Commission's VIES system",
       'with read-only access that ends on a set date',
     ]) {
@@ -139,10 +140,10 @@ describe('PrivacyPolicy', () => {
       '• To send you the CircleSfera newsletter, which is only about CircleSfera: legitimate interest',
     );
     expect(es.legal.privacy.sections.s2_content).toContain(
-      'Stripe comprueba tu documento y un selfie. Nosotros solo guardamos que estás verificado y la fecha de nacimiento del documento.',
+      'Stripe comprueba tu documento y un selfie. Nosotros guardamos que estás verificado, la fecha de nacimiento del documento y el identificador de la verificación en Stripe.',
     );
     expect(en.legal.privacy.sections.s2_content).toContain(
-      'Stripe checks your document and a selfie. We only keep that you are verified and the date of birth on the document.',
+      'Stripe checks your document and a selfie. We keep that you are verified, the date of birth on the document and the identifier of the verification at Stripe.',
     );
   });
 });
