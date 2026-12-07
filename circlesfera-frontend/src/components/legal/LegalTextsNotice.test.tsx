@@ -109,6 +109,26 @@ describe('LegalTextsNotice', () => {
     expect(legalNoticeApi.markSeen).toHaveBeenCalledTimes(1);
   });
 
+  it('comes back when "Got it" could not be recorded, so it can be said again', async () => {
+    ownProfile({ legalNoticeSeenVersion: null });
+    vi.mocked(legalNoticeApi.markSeen).mockRejectedValueOnce(
+      new Error('offline'),
+    );
+    renderWithProviders(<LegalTextsNotice />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Got it' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Got it' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText(title)).not.toBeInTheDocument(),
+    );
+    expect(legalNoticeApi.markSeen).toHaveBeenCalledTimes(2);
+  });
+
   it('goes when the person opens one of the texts, and records them as seen', async () => {
     ownProfile({ legalNoticeSeenVersion: null });
     renderWithProviders(<LegalTextsNotice />);

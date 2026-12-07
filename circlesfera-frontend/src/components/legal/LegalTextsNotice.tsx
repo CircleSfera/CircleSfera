@@ -58,6 +58,8 @@ export default function LegalTextsNotice() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['myProfile'] });
     },
+    // Not recorded: the card comes back, so the person can say it again.
+    onError: () => setDismissed(false),
   });
 
   if (
