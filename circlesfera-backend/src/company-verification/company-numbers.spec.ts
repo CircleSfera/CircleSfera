@@ -106,14 +106,33 @@ describe('sealStoredNumbers', () => {
       registrationNumber: string | null;
     }[],
   ) => {
+    // As Prisma pages: after an id, or from a cursor row, which gives
+    // nothing once that row is gone.
     const prisma = {
       companyVerification: {
         findMany: vi.fn(
-          ({ cursor, take }: { cursor?: { id: string }; take: number }) => {
-            const from = cursor
-              ? rows.findIndex((row) => row.id === cursor.id) + 1
-              : 0;
-            return Promise.resolve(rows.slice(from, from + take));
+          ({
+            where,
+            cursor,
+            take,
+          }: {
+            where: { id?: { gt: string } };
+            cursor?: { id: string };
+            take: number;
+          }) => {
+            let from = 0;
+            if (cursor) {
+              const at = rows.findIndex((row) => row.id === cursor.id);
+              if (at < 0) return Promise.resolve([]);
+              from = at + 1;
+            }
+            const after = where.id?.gt;
+            return Promise.resolve(
+              rows
+                .slice(from)
+                .filter((row) => after === undefined || row.id > after)
+                .slice(0, take),
+            );
           },
         ),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -146,6 +165,33 @@ describe('sealStoredNumbers', () => {
     });
     expect(second.taxId).toBeNull();
     expect(openNumbers(crypto, second).registrationNumber).toBe('SC123456');
+  });
+
+  it('goes on to the end when the last row of a batch is deleted before the next', async () => {
+    const live = [
+      ...rows,
+      { id: 'd', taxId: 'A87654321', registrationNumber: null },
+      { id: 'e', taxId: 'B11111111', registrationNumber: null },
+    ];
+    const prisma = store(live);
+    const page = prisma.companyVerification.findMany.getMockImplementation();
+    prisma.companyVerification.findMany.mockImplementationOnce(async (args) => {
+      const first = await page?.(args);
+      // Row b, the last of the first batch, is deleted meanwhile.
+      live.splice(
+        live.findIndex((row) => row.id === 'b'),
+        1,
+      );
+      return first;
+    });
+    await expect(
+      sealStoredNumbers(prisma as never, crypto, { batch: 2 }),
+    ).resolves.toEqual({ scanned: 5, sealed: 4 });
+    expect(
+      prisma.companyVerification.updateMany.mock.calls.map(
+        ([args]) => args.where.id,
+      ),
+    ).toEqual(['a', 'c', 'd', 'e']);
   });
 
   it('writes nothing on a dry run, and leaves a row changed meanwhile for the next run', async () => {

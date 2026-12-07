@@ -36,28 +36,30 @@ export function isSealed(value: string): boolean {
 // Encrypts the numbers stored before they were, once, so that none stays
 // readable at rest (src/scripts/encrypt-company-numbers.ts). A row changed
 // meanwhile is left for the next run; one already sealed is not touched.
+// Each batch starts after the last id seen, not from a cursor row: a row
+// deleted between batches would end the run early.
 export async function sealStoredNumbers(
   prisma: Pick<PrismaClient, 'companyVerification'>,
   crypto: Seal,
   { dryRun = false, batch = 200 } = {},
 ) {
-  let cursor: string | undefined;
+  let lastId: string | undefined;
   let scanned = 0;
   let sealed = 0;
   for (;;) {
     const rows = await prisma.companyVerification.findMany({
       where: {
+        ...(lastId && { id: { gt: lastId } }),
         OR: [{ taxId: { not: null } }, { registrationNumber: { not: null } }],
       },
       select: { id: true, taxId: true, registrationNumber: true },
       orderBy: { id: 'asc' },
       take: batch,
-      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
     });
     if (rows.length === 0) break;
     for (const row of rows) {
       scanned++;
-      cursor = row.id;
+      lastId = row.id;
       const plain = (value: string | null) => !!value && !isSealed(value);
       if (!plain(row.taxId) && !plain(row.registrationNumber)) continue;
       const seal = (value: string | null) =>
