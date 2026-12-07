@@ -8,7 +8,10 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock('./api', () => ({ apiClient: client }));
 
-import { companyVerificationApi as api } from './companyVerification.service';
+import {
+  companyVerificationApi as api,
+  companyVerificationStaffApi as staffApi,
+} from './companyVerification.service';
 
 describe('companyVerificationApi', () => {
   beforeEach(() => {
@@ -44,6 +47,16 @@ describe('companyVerificationApi', () => {
     ]);
     expect(client.delete).toHaveBeenCalledWith(
       '/company-verification/documents/d1',
+    );
+  });
+
+  it('staff read a masked VAT number in full from its own route', async () => {
+    client.get.mockResolvedValueOnce({ data: { taxId: '750102001801' } });
+    await expect(staffApi.taxId('app-1')).resolves.toEqual({
+      taxId: '750102001801',
+    });
+    expect(client.get).toHaveBeenCalledWith(
+      'admin/company-verifications/app-1/tax-id',
     );
   });
 

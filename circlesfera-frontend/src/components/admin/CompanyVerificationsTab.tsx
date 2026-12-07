@@ -1,3 +1,4 @@
+import { isEuCountry } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, FileText, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
@@ -7,6 +8,7 @@ import {
   companyVerificationStaffApi,
   type StaffCompanyApplication,
 } from '../../services/companyVerification.service';
+import { countryName } from '../../utils/countries';
 import { formatDay } from '../../utils/format';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
@@ -115,6 +117,16 @@ function ApplicationCard({
         'error',
       ),
   });
+  // A VAT number that holds a person's identity number comes masked; read
+  // in full when asked (the server records it), kept only on this screen.
+  const [fullTaxId, setFullTaxId] = useState<string | null>(null);
+  const readTaxId = useMutation({
+    mutationFn: () => companyVerificationStaffApi.taxId(application.id),
+    onSuccess: (res) => setFullTaxId(res.taxId),
+    onError: () =>
+      adminToast(t('admin.company_verifications.tax_id_failed'), 'error'),
+  });
+  const taxIdHidden = application.taxIdMasked && fullTaxId === null;
 
   const decide = useMutation({
     mutationFn: (approve: boolean) =>
@@ -167,6 +179,22 @@ function ApplicationCard({
 
   const yes = t('admin.company_verifications.yes');
   const no = t('admin.company_verifications.no');
+  // Applications made before the country was asked are Spanish.
+  const country = application.country ?? 'ES';
+  const eu = isEuCountry(country);
+  // In the EU the VAT number, elsewhere the tax or registration number; a
+  // sole trader outside Spain may give none.
+  const number = eu
+    ? (fullTaxId ?? application.taxId)
+    : application.registrationNumber;
+  // A calendar day, kept at midnight UTC: read in UTC so no time zone moves
+  // it to the day before.
+  const issuedOn = application.registryDocumentIssuedOn
+    ? new Date(application.registryDocumentIssuedOn).toLocaleDateString(
+        i18n.language,
+        { dateStyle: 'medium', timeZone: 'UTC' },
+      )
+    : null;
   const fact = (label: string, value: string) => (
     <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
       <dt className="shrink-0 text-xs text-white/50 sm:w-40">{label}</dt>
@@ -195,14 +223,33 @@ function ApplicationCard({
           t('admin.company_verifications.kind'),
           t(`admin.company_verifications.kinds.${application.kind}`),
         )}
-        {fact(t('admin.company_verifications.tax_id'), application.taxId)}
+        {fact(
+          t('admin.company_verifications.country'),
+          `${countryName(country, i18n.language)} (${country})`,
+        )}
+        {fact(
+          eu
+            ? t('admin.company_verifications.tax_id')
+            : t('admin.company_verifications.registration_number'),
+          number
+            ? taxIdHidden
+              ? `${number} · ${t('admin.company_verifications.tax_id_masked')}`
+              : number
+            : t('admin.company_verifications.number_none'),
+        )}
+        {issuedOn
+          ? fact(t('admin.company_verifications.registry_issued_on'), issuedOn)
+          : null}
         {fact(
           t('admin.company_verifications.vies'),
-          application.viesValid === null
-            ? t('admin.company_verifications.vies_unknown')
-            : application.viesValid
-              ? `${yes}${application.viesName ? ` · ${application.viesName}` : ''}`
-              : no,
+          // VIES is asked only about a VAT number of the EU.
+          !eu || !application.taxId
+            ? t('admin.company_verifications.vies_not_asked')
+            : application.viesValid === null
+              ? t('admin.company_verifications.vies_unknown')
+              : application.viesValid
+                ? `${yes}${application.viesName ? ` · ${application.viesName}` : ''}`
+                : no,
         )}
         {fact(
           t('admin.company_verifications.domain'),
@@ -237,17 +284,34 @@ function ApplicationCard({
             )
           : null}
       </dl>
-      {application.kind === 'SOLE_TRADER' && identityName === undefined ? (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="min-h-11"
-          isLoading={readName.isPending}
-          onClick={() => readName.mutate()}
-        >
-          {t('admin.company_verifications.show_identity_name')}
-        </Button>
+      {taxIdHidden ||
+      (application.kind === 'SOLE_TRADER' && identityName === undefined) ? (
+        <div className="flex flex-wrap gap-2">
+          {taxIdHidden ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-11"
+              isLoading={readTaxId.isPending}
+              onClick={() => readTaxId.mutate()}
+            >
+              {t('admin.company_verifications.show_tax_id')}
+            </Button>
+          ) : null}
+          {application.kind === 'SOLE_TRADER' && identityName === undefined ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-11"
+              isLoading={readName.isPending}
+              onClick={() => readName.mutate()}
+            >
+              {t('admin.company_verifications.show_identity_name')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
