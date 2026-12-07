@@ -249,6 +249,19 @@ export default function CreatorPlansTab({ onToast }: Props) {
                     {t('pricingPage.add_on.included')}
                   </p>
                 )}
+                {/* A plan that includes Edits Studio Pro ends the add-on
+                    held, with its unused part refunded: said before paying. */}
+                {!active &&
+                  !isAddOnPlan(plan) &&
+                  studioProState(billingStatus) === 'held' &&
+                  plan.features.includes('studio_pro') && (
+                    <p
+                      className="text-xs leading-relaxed text-white/60"
+                      data-testid={`plan-${plan.id}-add-on-ends`}
+                    >
+                      {t('pricingPage.add_on.ends_with_plan')}
+                    </p>
+                  )}
                 {!active && !included && !sellsInApp() && (
                   <p className="text-sm text-white/60">
                     {t('pricingPage.not_in_app')}

@@ -340,6 +340,75 @@ describe('Pricing', () => {
       );
     });
 
+    it('held, says before paying that a plan including it ends it and refunds its unused part, on those plans only', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        { ...plan('Premium', 'p-premium', 999), features: ['verified_badge'] },
+        {
+          ...plan('Elite Creator', 'p-elite', 1999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Business', 'p-business', 4999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Edits Studio Pro', 'p-studio', 799),
+          features: ['studio_pro'],
+        },
+      ]);
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+        hasActiveSubscription: false,
+        subscription: null,
+        studioPro: {
+          includedInPlan: false,
+          subscription: { status: 'ACTIVE' },
+        },
+      });
+      vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
+        url: 'https://checkout.stripe.com/c/3',
+      });
+      const { i18n } = renderWithProviders(<Pricing />);
+      const said =
+        "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.";
+
+      const elite = await screen.findByRole('button', {
+        name: i18n!.t('pricingPage.button_elite'),
+      });
+      await waitFor(() => expect(elite).toHaveAccessibleDescription(said));
+      // Business is for business profiles, not this creator one; Premium
+      // does not include it.
+      expect(screen.getAllByText(said)).toHaveLength(1);
+
+      // Bought like any plan: the server ends the add-on once it is paid.
+      fireEvent.click(elite);
+      await waitFor(() =>
+        expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
+          'p-elite',
+          'MONTHLY',
+          { withdrawalConsent: true },
+        ),
+      );
+    });
+
+    it('not held, says nothing of it on the plans that include it', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        {
+          ...plan('Elite Creator', 'p-elite', 1999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Edits Studio Pro', 'p-studio', 799),
+          features: ['studio_pro'],
+        },
+      ]);
+      const { i18n } = renderWithProviders(<Pricing />);
+      await screen.findByTestId('pricing-add-on');
+
+      expect(
+        screen.queryByText(i18n!.t('pricingPage.add_on.ends_with_plan')),
+      ).not.toBeInTheDocument();
+    });
+
     it('is not sold to a Profile whose plan includes it', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,

@@ -324,6 +324,14 @@ export default function Pricing() {
                 isAuthenticated &&
                 !isActive &&
                 !planFitsProfile(plan, currentUser?.accountType);
+              // A plan that includes Edits Studio Pro, chosen while the
+              // add-on is held: the add-on then ends and its unused part is
+              // refunded. Said before paying.
+              const endsAddOn =
+                !isActive &&
+                !notForThisProfile &&
+                addOnState === 'held' &&
+                (plan.features ?? []).includes('studio_pro');
 
               return (
                 <article
@@ -410,7 +418,9 @@ export default function Pricing() {
                       aria-describedby={
                         notForThisProfile
                           ? `plan-${plan.id}-profile`
-                          : undefined
+                          : endsAddOn
+                            ? `plan-${plan.id}-add-on-ends`
+                            : undefined
                       }
                     >
                       {loadingPlanId === plan.id ? (
@@ -428,6 +438,14 @@ export default function Pricing() {
                       className="mt-3 text-center text-sm leading-relaxed text-white/60"
                     >
                       {t(`pricingPage.for_profile.${plan.forAccountType}`)}
+                    </p>
+                  )}
+                  {endsAddOn && (
+                    <p
+                      id={`plan-${plan.id}-add-on-ends`}
+                      className="mt-3 text-center text-sm leading-relaxed text-white/60"
+                    >
+                      {t('pricingPage.add_on.ends_with_plan')}
                     </p>
                   )}
                 </article>
