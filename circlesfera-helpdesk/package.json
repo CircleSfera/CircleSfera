@@ -48,7 +48,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@nestjs/testing": "12.6.3",
     "@swc/core": "1.16.22",
     "@types/cookie-parser": "1.4.10",
