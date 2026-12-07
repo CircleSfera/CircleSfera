@@ -212,7 +212,7 @@ services:
   # of what Postgres holds, rebuilt from it: no backup.
   clickhouse:
     <<: *default-logging
-    image: clickhouse/clickhouse-server:26.8.55.16@sha256:243da9498c9f33815033072c3bdc05b836b7e9458ddd109c1040cba3856254e0
+    image: clickhouse/clickhouse-server:26.8.55.16@sha256:b183a9a48a572846da889d789c63645de57a3ee78b3bc2df72c723a42e2d3227
     container_name: CircleSfera-ClickHouse
     environment:
       - CLICKHOUSE_DB=circlesfera_analytics

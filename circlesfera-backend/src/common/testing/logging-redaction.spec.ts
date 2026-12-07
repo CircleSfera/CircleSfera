@@ -436,7 +436,9 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
         'sk_live_51OzTestKey123456789012345678',
       );
       expect(payloadString).not.toContain('mySuperSecretPass');
-      expect(payloadString).toContain('secretKey=%5BREDACTED%5D');
+      // The path goes without its query string at all.
+      expect(payloadString).toContain('*Path:*\\n/api/v1/billing"');
+      expect(payloadString).not.toContain('secretKey');
       expect(payloadString).toContain('[REDACTED_STRIPE_KEY]');
       expect(payloadString).toContain('[REDACTED_JWT]');
       expect(payloadString).toContain(

@@ -1849,6 +1849,26 @@ model PlatformSubscription {
   withdrawalOwedByStaffCents Int?
   withdrawalRefundId         String?
   withdrawalFinishedAt       DateTime?
+  // When a withdrawal last started settling at the provider: taken only
+  // while the row is not ended in a plan, so an add-on is refunded by its
+  // withdrawal or by its end in a plan, never both at once.
+  withdrawalClaimedAt        DateTime?
+  // An add-on ended because a plan that includes it was paid (owner
+  // decision, 5 Dec 2026): when it ended (the row is CANCELLED from then
+  // on, and the unused part is counted from then), how many tries to refund
+  // it failed and, apart, how many tries to end it at the provider failed,
+  // and, once settled (ended there and the unused part refunded, or
+  // reported to staff when the card cannot take it), what was refunded to
+  // the card, the provider's refunds (their ids, comma-separated, when a
+  // renewal charged after it ended was refunded too) and what staff owe, in
+  // cents.
+  endedInPlanAt              DateTime?
+  endedInPlanAttempts        Int?
+  endedInPlanEndAttempts     Int?
+  endedInPlanSettledAt       DateTime?
+  endedInPlanRefundCents     Int?
+  endedInPlanRefundId        String?
+  endedInPlanStaffOwesCents  Int?
   // When the subscription started at the provider (the purchase): the 14
   // days to withdraw count from it.
   providerStartedAt          DateTime?
@@ -1964,6 +1984,16 @@ model Promotion {
   stripePaymentIntentId String?   @unique
   chargedAt             DateTime?
   refundedAt            DateTime?
+  // When a refund of what it did not spend was claimed (cancel, staff
+  // reject or the end-date job): one at a time, so it is refunded once; a
+  // claim older than ten minutes is taken over.
+  refundClaimedAt       DateTime?
+  // The end-date job's tries to refund what it did not spend that failed,
+  // and when and why it stopped trying (a refusal that trying again will
+  // not change, or too many failures): staff are told once and refund it.
+  refundAttempts        Int?
+  refundSkippedAt       DateTime?
+  refundSkippedReason   String?
   // Why staff rejected it, told to the advertiser; it may be appealed once.
   rejectionReason       String?
   // When staff approved or rejected it: the six months to appeal a

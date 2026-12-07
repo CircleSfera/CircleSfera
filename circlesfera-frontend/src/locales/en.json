@@ -392,7 +392,7 @@
       "active_desc": "Active subscription with full benefits",
       "loading": "Loading...",
       "view_plans": "View plans",
-      "manage": "Manage billing",
+      "manage": "Card and billing",
       "portal_error": "Could not access billing portal.",
       "no_subscription": "No active subscription",
       "cancels_on": "Cancels on",
@@ -400,9 +400,9 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Included in Verified",
-      "pro_insights": "Pro insights",
-      "pro_desc": "Elite creator upgrade",
+      "verified_desc": "Comes with Verified, Premium, Elite Creator and Business.",
+      "advanced_analytics": "Advanced analytics",
+      "advanced_analytics_desc": "Come with Elite Creator and Business.",
       "status_active": "Active",
       "status_trialing": "Free trial",
       "status_past_due": "Payment overdue: we keep trying and you keep your plan. Check your card in the billing portal.",
@@ -1392,7 +1392,7 @@
       },
       "feed": {
         "seo_title": "Feed and Stories — CircleSfera",
-        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights with explicit control.",
+        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights. You always know why you see it.",
         "title": "Feed and Stories",
         "lead": "Home is where CircleSfera starts after signup — dense posts, ephemeral stories, and lasting highlights, with preferences you can change.",
         "points": {
@@ -1405,8 +1405,8 @@
             "body": "Stories disappear. Highlights keep the moments you want to save on your profile."
           },
           "p3": {
-            "title": "You are in control",
-            "body": "Mute, hide and feed preferences are in Settings. You decide what stays in your feed."
+            "title": "You always know why you see it",
+            "body": "The menu of each post tells you why you see it. Mute, hide and feed preferences are in Settings."
           }
         },
         "closing": "Create an account to open Home with the same surfaces described here."
@@ -1865,9 +1865,9 @@
       "chat_error": "Could not open chat"
     },
     "badges": {
-      "premium": "Premium subscriber",
+      "verified": "Verified",
       "elite": "Elite creator",
-      "business": "Official business",
+      "business": "Business profile",
       "identity": "Identity verified",
       "bot": "Possibly automated",
       "company": "Verified company"
@@ -2815,6 +2815,7 @@
       "error_edit": "Could not update campaign",
       "finished": "Campaign cancelled",
       "finished_refund": "Campaign cancelled. {{amount}} will be refunded.",
+      "finished_refund_under_way": "Campaign cancelled. The budget not used is being refunded.",
       "error_cancel": "Error cancelling",
       "clicks": "Clicks",
       "ctr": "Click rate",
@@ -2936,7 +2937,6 @@
     },
     "plans": {
       "error_checkout": "Error starting checkout",
-      "error_portal": "Error accessing portal",
       "loading_plans": "Loading…",
       "subscription_status": "Your plan",
       "current_plan": "{{plan}}",
@@ -5258,7 +5258,7 @@
     "desc_verified": "The verified badge on your profile.",
     "desc_premium": "The verified badge and priority support.",
     "desc_elite": "For creator profiles.",
-    "desc_business": "For business profiles.",
+    "desc_business": "For Business profiles.",
     "button_verified": "Choose Verified",
     "button_premium": "Choose Premium",
     "button_elite": "Choose Elite Creator",
@@ -5285,11 +5285,11 @@
       "manage_title": "You are in charge",
       "manage_desc": "Change or manage your subscription from Settings.",
       "support_title": "Support for everyone",
-      "support_desc": "Any account can write to Support. With a plan, we answer you first."
+      "support_desc": "Any account can write to Support. With Premium, Elite Creator or Business, we answer you first."
     },
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
-      "BUSINESS": "For business profiles. Change the type of this profile in Settings to choose it."
+      "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
     },
     "all_questions": "See all questions",
     "not_in_app": "Not available in the app.",
@@ -5299,6 +5299,7 @@
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
       "monthly_only": "Monthly only for now",
+      "ends_with_plan": "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.",
       "points": {
         "export_4k": "Export in up to 4K on a computer",
         "export_60fps": "Export at 60 frames per second on a computer",
@@ -6170,12 +6171,12 @@
     },
     "principles": {
       "badge": "Principles",
-      "title": "Your experience, your rules.",
+      "title": "You know why you see it. You set your limits.",
       "subtitle": "Five principles guide how CircleSfera is designed.",
       "items": {
         "control": {
           "title": "User Control",
-          "desc": "You decide who can interact with you, what stays in your feed and which recommendations you get, and you always know why you see each thing. Automation helps; it does not override your choices."
+          "desc": "You decide who can interact with you, and you can mute, hide and change your feed preferences. You always know why you see it. Automation helps; it does not override your choices."
         },
         "transparency": {
           "title": "Algorithmic Transparency",
@@ -6496,7 +6497,7 @@
       "INSUFFICIENT_FUNDS": "There aren't enough funds for this payment.",
       "PLAN_NOT_FOUND": "That plan isn't available.",
       "PRICE_NOT_FOUND": "That price isn't available.",
-      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage it from billing.",
+      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage or cancel it in Settings → Subscription.",
       "STRIPE_CUSTOMER_MISSING": "We couldn't find your billing details. Contact support.",
       "PROMOTION_ID_MISSING": "That promotion is missing. Try again.",
       "POST_NOT_FOUND": "This post is no longer available.",
@@ -6546,7 +6547,7 @@
       "CONTENT_POSTING_DISABLED": "Posting is turned off right now.",
       "EMAIL_NOT_VERIFIED": "Verify your email to do this.",
       "IDENTITY_VERIFICATION_REQUIRED": "Verify your identity to continue.",
-      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for Creator and Business profiles.",
+      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for creator and Business profiles.",
       "BUSINESS_ACCOUNT_REQUIRED": "Business statistics are for Business profiles.",
       "PLAN_REQUIRED": "This comes with the Elite Creator and Business plans.",
       "CAPTCHA_FAILED": "We couldn't verify you're a person. Try again.",

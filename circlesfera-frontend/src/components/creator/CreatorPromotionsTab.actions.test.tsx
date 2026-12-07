@@ -401,6 +401,28 @@ describe('CreatorPromotionsTab with campaigns', () => {
       );
     });
 
+    it('says the refund is under way when another try is making it', async () => {
+      vi.mocked(creatorApi.cancelPromotion).mockResolvedValue({
+        data: {
+          refund: { status: 'in_progress', amount: 0, currency: 'EUR' },
+        },
+      } as never);
+      await show([promo('a')]);
+      await open('Caption a');
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Cancel the campaign' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+      await waitFor(() =>
+        expect(toastSpy).toHaveBeenCalledWith(
+          'Campaign cancelled. The budget not used is being refunded.',
+          'success',
+        ),
+      );
+    });
+
     it('keeps asking when the cancellation fails', async () => {
       vi.mocked(creatorApi.cancelPromotion).mockRejectedValue(
         new Error('down'),

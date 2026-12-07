@@ -106,6 +106,31 @@ describe('BillingSettings', () => {
     expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
   });
 
+  it('lists as benefits only what a plan includes today, named as the plans page names it', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+    });
+    const { i18n } = renderWithProviders(<BillingSettings />);
+    const t = i18n!.t.bind(i18n);
+
+    expect(
+      await screen.findByText(t('pricingPage.features.advanced_analytics')),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Come with Elite Creator and Business.'),
+    ).toBeInTheDocument();
+    // The four plans give a verified badge; the Edits Studio Pro add-on
+    // does not.
+    expect(
+      screen.getByText(
+        'Comes with Verified, Premium, Elite Creator and Business.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Comes with any plan.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pro insights')).not.toBeInTheDocument();
+    expect(screen.queryByText('Included in Verified')).not.toBeInTheDocument();
+  });
+
   it('a subscriber sees the plan, its renewal and opens the billing portal', async () => {
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
@@ -132,6 +157,29 @@ describe('BillingSettings', () => {
     await waitFor(() =>
       expect(location.href).toBe('https://billing.stripe.com/session/x'),
     );
+  });
+
+  it('cancels in the app; the portal button is for the card, billing details and invoices only', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Premium',
+        status: 'ACTIVE',
+        currentPeriodEnd: '2026-11-06T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      },
+    });
+    renderWithProviders(<BillingSettings />, { lng: 'es' });
+
+    expect(
+      await screen.findByRole('button', { name: 'Cancelar plan' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Tarjeta y facturación' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Gestionar facturación/ }),
+    ).not.toBeInTheDocument();
   });
 
   describe('withdrawal within 14 days', () => {
@@ -205,7 +253,9 @@ describe('BillingSettings', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('cancel') }));
     // The first step only asks.
     expect(paymentsApi.cancelPlan).not.toHaveBeenCalled();
-    expect(screen.getByText(/Premium/, { selector: 'p' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/every feature of Premium/, { selector: 'p' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', { name: t('cancel_confirm_button') }),
