@@ -5103,7 +5103,7 @@
       },
       "country": "Country",
       "tax_id": "VAT number",
-      "tax_id_masked": "holds an identity number",
+      "tax_id_masked": "personal data",
       "show_tax_id": "Show full VAT number",
       "tax_id_failed": "The VAT number could not be read",
       "registration_number": "Tax or registration number",

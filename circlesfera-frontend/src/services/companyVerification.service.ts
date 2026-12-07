@@ -123,9 +123,8 @@ export const companyVerificationApi = {
 
 // What staff see of an application in the Backoffice.
 export interface StaffCompanyApplication extends CompanyApplication {
-  // The VAT number of a sole trader where it holds their identity number
-  // (BG, CZ, HR, LV, SE) comes with its last 4 characters only; staff ask
-  // for it in full (recorded).
+  // The VAT number of a sole trader, in any country, comes with its last 4
+  // characters only; staff ask for it in full (recorded).
   taxIdMasked: boolean;
   viesName: string | null;
   domainProof: 'DNS' | 'META' | null;

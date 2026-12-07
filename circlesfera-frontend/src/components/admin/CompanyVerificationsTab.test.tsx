@@ -183,14 +183,14 @@ describe('CompanyVerificationsTab', () => {
     expect(old).toHaveTextContent('B12345674');
   });
 
-  it('a VAT number that holds an identity number shows its last 4 characters, and in full only when asked', async () => {
+  it('a sole trader’s VAT number shows its last 4 characters, and in full only when asked', async () => {
     api.queue.mockResolvedValue({
       items: [
         application({
           kind: 'SOLE_TRADER',
-          legalName: 'Anna Svensson',
-          country: 'SE',
-          taxId: '••••1801',
+          legalName: 'Ana Ruiz',
+          country: 'ES',
+          taxId: '••••678Z',
           taxIdMasked: true,
           domain: null,
         }),
@@ -199,12 +199,12 @@ describe('CompanyVerificationsTab', () => {
     });
     api.taxId
       .mockRejectedValueOnce(new Error('x'))
-      .mockResolvedValueOnce({ taxId: '750102001801' });
+      .mockResolvedValueOnce({ taxId: '12345678Z' });
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     const card = await screen.findByTestId('company-application-app-1');
-    expect(card).toHaveTextContent(
-      `••••1801 · ${i18n!.t('admin.company_verifications.tax_id_masked')}`,
-    );
+    // Every sole trader's number is masked, not only those that hold an
+    // identity number: the label says why without claiming one.
+    expect(card).toHaveTextContent('••••678Z · personal data');
     expect(api.taxId).not.toHaveBeenCalled();
     const show = screen.getByRole('button', {
       name: i18n!.t('admin.company_verifications.show_tax_id'),
@@ -218,10 +218,10 @@ describe('CompanyVerificationsTab', () => {
         'error',
       ),
     );
-    expect(card).not.toHaveTextContent('750102001801');
+    expect(card).not.toHaveTextContent('12345678Z');
 
     fireEvent.click(show);
-    await waitFor(() => expect(card).toHaveTextContent('750102001801'));
+    await waitFor(() => expect(card).toHaveTextContent('12345678Z'));
     expect(api.taxId).toHaveBeenCalledWith('app-1');
     expect(card).not.toHaveTextContent(
       i18n!.t('admin.company_verifications.tax_id_masked'),
@@ -231,6 +231,24 @@ describe('CompanyVerificationsTab', () => {
         name: i18n!.t('admin.company_verifications.show_tax_id'),
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it('says in Spanish that a sole trader’s masked number is personal data', async () => {
+    api.queue.mockResolvedValue({
+      items: [
+        application({
+          kind: 'SOLE_TRADER',
+          taxId: '••••678Z',
+          taxIdMasked: true,
+          domain: null,
+        }),
+      ],
+      total: 1,
+    });
+    renderWithProviders(<CompanyVerificationsTab />, { lng: 'es' });
+    const card = await screen.findByTestId('company-application-app-1');
+    expect(card).toHaveTextContent('••••678Z · dato personal');
+    expect(card).not.toHaveTextContent('número de identidad');
   });
 
   it('a number shown in full has nothing to ask for', async () => {

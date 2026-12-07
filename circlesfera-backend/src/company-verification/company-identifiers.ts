@@ -116,8 +116,9 @@ export type CompanyIdentifiers = {
 //   personal identity number instead of a tax number: refused where its
 //   format is known (see isPersonalIdNumber). A company's number is never
 //   judged as a personal one. Where a sole trader's VAT number holds their
-//   identity number (EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID) it is their tax
-//   number all the same: accepted, and protected (company-numbers.ts).
+//   identity number (as in Bulgaria, Czechia, Croatia, Latvia or Sweden) it
+//   is their tax number all the same: accepted, and protected, as every
+//   sole trader's is (company-numbers.ts).
 // The number that does not apply to the country is not kept.
 export function companyIdentifiers(
   details: CompanyIdentifiersInput,

@@ -160,7 +160,7 @@ export class CompanyVerificationReviewService {
   }
 
   // The VAT number in full, when staff ask for one shown with its last 4
-  // characters only because it holds a person's identity number. Only
+  // characters only because it is a sole trader's. Only
   // while the application waits for a decision; each reading is recorded.
   async taxId(adminId: string, id: string) {
     const application = await this.prisma.companyVerification.findFirst({

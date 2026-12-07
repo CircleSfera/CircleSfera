@@ -117,7 +117,7 @@ function ApplicationCard({
         'error',
       ),
   });
-  // A VAT number that holds a person's identity number comes masked; read
+  // A sole trader's VAT number, in any country, comes masked; read
   // in full when asked (the server records it), kept only on this screen.
   const [fullTaxId, setFullTaxId] = useState<string | null>(null);
   const readTaxId = useMutation({

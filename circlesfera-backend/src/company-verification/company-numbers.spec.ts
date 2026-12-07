@@ -1,4 +1,3 @@
-import { EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID } from '@circlesfera/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
 import {
@@ -16,16 +15,6 @@ const crypto = new CryptoService({
 } as never);
 
 describe('company numbers at rest', () => {
-  it('the five member states are those whose sole traders’ VAT numbers hold an identity number', () => {
-    expect([...EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID].sort()).toEqual([
-      'BG',
-      'CZ',
-      'HR',
-      'LV',
-      'SE',
-    ]);
-  });
-
   it('are stored encrypted, each time differently, and read back as given', () => {
     const sealed = sealNumbers(crypto, {
       country: 'SE',
@@ -66,35 +55,51 @@ describe('company numbers at rest', () => {
     expect(isSealed('2015/123456/07')).toBe(false);
   });
 
-  it('a sole trader’s VAT number in those states is shown to staff with its last 4 characters only', () => {
+  it('a sole trader’s VAT number, in every country, is shown to staff with its last 4 characters only', () => {
     const staff = (kind: string, country: string | null, taxId: string) =>
       numbersForStaff(crypto, {
         kind,
         country,
         ...sealNumbers(crypto, { taxId, registrationNumber: null }),
       });
-    for (const country of EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID) {
-      expect(staff('SOLE_TRADER', country, '12345678901')).toMatchObject({
-        taxId: '••••8901',
+    // Spain's NIF is the DNI with its letter, Ireland's usually the PPS
+    // number, Sweden's the personnummer: every one names a person.
+    for (const [country, taxId, masked] of [
+      ['ES', '12345678Z', '••••678Z'],
+      ['IE', '1234567TA', '••••67TA'],
+      ['SE', '750102001801', '••••1801'],
+      ['IT', '12345678901', '••••8901'],
+      ['DE', '123456789', '••••6789'],
+      // Before the country was asked, Spanish.
+      [null, '12345678Z', '••••678Z'],
+    ] as const) {
+      expect(staff('SOLE_TRADER', country, taxId)).toMatchObject({
+        taxId: masked,
         taxIdMasked: true,
       });
       // A company's is not a person's.
-      expect(staff('COMPANY', country, '12345678901')).toMatchObject({
-        taxId: '12345678901',
+      expect(staff('COMPANY', country, taxId)).toMatchObject({
+        taxId,
         taxIdMasked: false,
       });
     }
-    expect(staff('SOLE_TRADER', 'IT', '12345678901')).toMatchObject({
-      taxId: '12345678901',
-      taxIdMasked: false,
-    });
-    // Before the country was asked, Spanish.
-    expect(staff('SOLE_TRADER', null, '12345678Z')).toMatchObject({
-      taxId: '12345678Z',
-      taxIdMasked: false,
-    });
-    expect(holdsPersonalId({ kind: 'SOLE_TRADER', country: 'LV' })).toBe(true);
+    expect(holdsPersonalId({ kind: 'SOLE_TRADER' })).toBe(true);
+    expect(holdsPersonalId({ kind: 'COMPANY' })).toBe(false);
     expect(maskNumber('750102001801')).toBe('••••1801');
+  });
+
+  it('a sole trader with no VAT number has nothing masked', () => {
+    expect(
+      numbersForStaff(crypto, {
+        kind: 'SOLE_TRADER',
+        country: 'US',
+        ...sealNumbers(crypto, { taxId: null, registrationNumber: '123' }),
+      }),
+    ).toMatchObject({
+      taxId: null,
+      registrationNumber: '123',
+      taxIdMasked: false,
+    });
   });
 });
 
@@ -182,7 +187,7 @@ describe('sealStoredNumbers', () => {
         live.findIndex((row) => row.id === 'b'),
         1,
       );
-      return first;
+      return first ?? [];
     });
     await expect(
       sealStoredNumbers(prisma as never, crypto, { batch: 2 }),

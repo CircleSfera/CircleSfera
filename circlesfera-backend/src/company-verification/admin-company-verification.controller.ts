@@ -60,8 +60,7 @@ export class AdminCompanyVerificationController {
     return this.review.identityName(admin.adminId, id);
   }
 
-  // A VAT number shown masked because it holds a person's identity number,
-  // in full.
+  // A VAT number shown masked because it is a sole trader's, in full.
   @Get(':id/tax-id')
   @Header('Cache-Control', 'no-store')
   @ApiResponse({ status: 200 })

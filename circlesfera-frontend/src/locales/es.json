@@ -5103,7 +5103,7 @@
       },
       "country": "País",
       "tax_id": "NIF-IVA",
-      "tax_id_masked": "contiene un número de identidad",
+      "tax_id_masked": "dato personal",
       "show_tax_id": "Ver NIF-IVA completo",
       "tax_id_failed": "No se pudo leer el NIF-IVA",
       "registration_number": "Número fiscal o de registro",

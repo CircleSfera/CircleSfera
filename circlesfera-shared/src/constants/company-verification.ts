@@ -8,6 +8,13 @@
  *   registration number.
  * - A sole trader outside Spain may leave the number out, and never gives a
  *   personal identity number.
+ * - A sole trader's VAT number is accepted and asked of VIES even where it
+ *   is, or contains, the person's identity number (Spain's NIF, Sweden's
+ *   personnummer, ...): it is their legal tax number (owner decision, 8
+ *   December 2026). It is protected instead: stored encrypted like every
+ *   company number, shown to staff with only its last 4 characters, in
+ *   every country, until one of them asks to see it (the reading is
+ *   recorded), and never shown publicly.
  */
 
 /** The member states of the European Union, as ISO 3166-1 alpha-2 codes. */
@@ -56,24 +63,6 @@ export function isEuCountry(country: string): country is EuCountryCode {
 export function viesPrefix(country: EuCountryCode): string {
   return country === 'GR' ? 'EL' : country;
 }
-
-/**
- * The member states where the VAT number of a sole trader is, or contains,
- * the person's identity number: Bulgaria (EGN), Czechia (rodné číslo),
- * Croatia (OIB), Latvia (personas kods) and Sweden (personnummer followed by
- * 01). It is still their legal tax number, so it is accepted and asked of
- * VIES as in any member state, not refused (owner decision, 8 December
- * 2026); it is protected instead: stored encrypted like every company
- * number, shown to staff with only its last 4 characters until one of them
- * asks to see it (the reading is recorded), and never shown publicly.
- */
-export const EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID: readonly EuCountryCode[] = [
-  'BG',
-  'CZ',
-  'HR',
-  'LV',
-  'SE',
-];
 
 /**
  * The shape of the VAT number of each member state, without its prefix, upper

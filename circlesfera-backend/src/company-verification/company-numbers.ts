@@ -1,4 +1,3 @@
-import { EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID } from '@circlesfera/shared';
 import type { PrismaClient } from '@prisma/client';
 import type { CryptoService } from '../common/services/crypto.service.js';
 
@@ -94,18 +93,13 @@ export function openNumbers<T extends Numbers>(crypto: Open, row: T): T {
   };
 }
 
-// Whether the VAT number of an application holds the identity number of a
-// person: a sole trader's in the member states listed in shared.
-export function holdsPersonalId(application: {
-  kind: string;
-  country: string | null;
-}): boolean {
-  return (
-    application.kind === 'SOLE_TRADER' &&
-    (EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID as readonly string[]).includes(
-      application.country ?? 'ES',
-    )
-  );
+// Whether the VAT number of an application identifies a person: a sole
+// trader's, in every country. A sole trader's tax number is the person's,
+// and in many states it is their identity number itself (Spain's NIF is the
+// DNI with its letter, Ireland's usually the PPS number, Sweden's the
+// personnummer), so no list of states is kept. A company's never is.
+export function holdsPersonalId(application: { kind: string }): boolean {
+  return application.kind === 'SOLE_TRADER';
 }
 
 // Only the last 4 characters.
@@ -113,12 +107,13 @@ export function maskNumber(value: string): string {
   return `${MASK}${value.slice(-4)}`;
 }
 
-// What staff see of the numbers: in full, except a VAT number that holds a
-// person's identity number, which shows its last 4 characters until a
-// member of staff asks for it (recorded).
-export function numbersForStaff<
-  T extends Numbers & { kind: string; country: string | null },
->(crypto: Open, row: T): T & { taxIdMasked: boolean } {
+// What staff see of the numbers: in full, except a sole trader's VAT
+// number, which shows its last 4 characters until a member of staff asks
+// for it (recorded).
+export function numbersForStaff<T extends Numbers & { kind: string }>(
+  crypto: Open,
+  row: T,
+): T & { taxIdMasked: boolean } {
   const open = openNumbers(crypto, row);
   const masked = holdsPersonalId(row) && !!open.taxId;
   return {

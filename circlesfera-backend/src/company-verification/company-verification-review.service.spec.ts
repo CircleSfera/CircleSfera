@@ -99,7 +99,7 @@ describe('CompanyVerificationReviewService', () => {
     }
   });
 
-  it('shows staff the numbers decrypted, and a VAT number that holds a person’s identity number with its last 4 characters only', async () => {
+  it('shows staff the numbers decrypted, and a sole trader’s VAT number, in any country, with its last 4 characters only', async () => {
     const row = (over: object) => ({
       kind: 'COMPANY',
       country: 'ES',
@@ -120,6 +120,12 @@ describe('CompanyVerificationReviewService', () => {
         kind: 'SOLE_TRADER',
         country: 'IT',
         taxId: 'enc(12345678901)',
+      }),
+      row({
+        id: 'es-sole',
+        kind: 'SOLE_TRADER',
+        country: 'ES',
+        taxId: 'enc(12345678Z)',
       }),
       row({ id: 'us', country: 'US', registrationNumber: 'enc(123456789)' }),
       // Stored before numbers were encrypted.
@@ -149,9 +155,15 @@ describe('CompanyVerificationReviewService', () => {
       },
       {
         id: 'it-sole',
-        taxId: '12345678901',
+        taxId: '••••8901',
         registrationNumber: null,
-        taxIdMasked: false,
+        taxIdMasked: true,
+      },
+      {
+        id: 'es-sole',
+        taxId: '••••678Z',
+        registrationNumber: null,
+        taxIdMasked: true,
       },
       {
         id: 'us',
