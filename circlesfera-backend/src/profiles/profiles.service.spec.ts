@@ -1003,6 +1003,17 @@ describe('ProfilesService', () => {
       expect(await mark()).toBe(false);
       holds(acme, { ...acme, legalName: 'Acme Spain SL' });
       expect(await mark()).toBe(false);
+      // So does another country, or another registration number outside
+      // the EU; an approval from before the country was asked is Spanish.
+      holds(
+        { ...acme, country: 'US', taxId: null, registrationNumber: '1' },
+        { ...acme, country: 'US', taxId: null, registrationNumber: '2' },
+      );
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: 'ES' }, { ...acme, country: 'PT' });
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: null }, { ...acme, country: 'ES' });
+      expect(await mark()).toBe(true);
       holds(null, null);
       expect(await mark()).toBe(false);
 

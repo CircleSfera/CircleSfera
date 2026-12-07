@@ -1,9 +1,10 @@
 // The values of company verification, in one place.
 
-// The VIES REST service of the European Commission: GET <base>/<number>
-// answers whether a Spanish VAT number is registered for trade in the EU.
-export const VIES_ES_URL =
-  'https://ec.europa.eu/taxation_customs/vies/rest-api/ms/ES/vat';
+// The VIES REST service of the European Commission: GET
+// <base>/<prefix>/vat/<number> answers whether a VAT number of a member state
+// is registered for trade in the EU.
+export const VIES_URL =
+  'https://ec.europa.eu/taxation_customs/vies/rest-api/ms';
 export const VIES_TIMEOUT_MS = 10_000;
 
 // What the company puts in a DNS TXT record of its domain, or in a meta tag

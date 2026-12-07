@@ -77,6 +77,22 @@ describe('CompanyVerificationReviewService', () => {
     expect(query.select.documents.select.content).toBeUndefined();
   });
 
+  it('shows staff where the company is registered, its number there and the day of its registry document', async () => {
+    await service.queue();
+    await service.detail('app-1');
+    for (const query of [
+      prisma.companyVerification.findMany.mock.calls[0][0],
+      prisma.companyVerification.findUnique.mock.calls[0][0],
+    ]) {
+      expect(query.select).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+      });
+    }
+  });
+
   it('shows one application, or says there is none', async () => {
     await expect(service.detail('app-1')).resolves.toEqual({ id: 'app-1' });
     prisma.companyVerification.findUnique.mockResolvedValueOnce(null);

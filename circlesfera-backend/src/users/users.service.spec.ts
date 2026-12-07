@@ -599,6 +599,16 @@ describe('UsersService', () => {
       expect(res.supportRequests[0].reference).toBe(7);
       expect(res.platformPlans[0].plan.name).toBe('Pro');
       expect(res.companyVerifications[0].legalName).toBe('Acme SL');
+      // Where the company is registered and the numbers it gave there are
+      // the person's data too.
+      expect(
+        heldModels.companyVerification.findMany.mock.calls[0][0].select,
+      ).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+      });
       // Never the documents of an application.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select

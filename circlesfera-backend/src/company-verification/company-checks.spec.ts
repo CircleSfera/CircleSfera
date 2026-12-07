@@ -136,7 +136,9 @@ describe('VIES', () => {
 
   it('says whether the number is registered, with the name it gives', async () => {
     const fetchImpl = answer(200, { isValid: true, name: ' ACME SL ' });
-    await expect(askVies('B12345674', fetchImpl as never)).resolves.toEqual({
+    await expect(
+      askVies('ES', 'B12345674', fetchImpl as never),
+    ).resolves.toEqual({
       valid: true,
       name: 'ACME SL',
     });
@@ -145,9 +147,20 @@ describe('VIES', () => {
     );
   });
 
+  it("asks about the number of any member state under its VIES prefix: Greece's is EL", async () => {
+    const fetchImpl = answer(200, { isValid: true, name: 'ACME GMBH' });
+    await askVies('DE', '123456789', fetchImpl as never);
+    await askVies('GR', '094259216', fetchImpl as never);
+    expect(fetchImpl.mock.calls.map((call) => call[0])).toEqual([
+      'https://ec.europa.eu/taxation_customs/vies/rest-api/ms/DE/vat/123456789',
+      'https://ec.europa.eu/taxation_customs/vies/rest-api/ms/EL/vat/094259216',
+    ]);
+  });
+
   it('keeps no name VIES hides, and tells an unknown number', async () => {
     await expect(
       askVies(
+        'ES',
         '12345678Z',
         answer(200, {
           isValid: false,
@@ -161,18 +174,20 @@ describe('VIES', () => {
   it('gives no answer when VIES or the national service is down, or replies oddly', async () => {
     await expect(
       askVies(
+        'ES',
         'B12345674',
         answer(200, { isValid: false, userError: 'MS_UNAVAILABLE' }) as never,
       ),
     ).resolves.toBeNull();
     await expect(
-      askVies('B12345674', answer(503, {}) as never),
+      askVies('ES', 'B12345674', answer(503, {}) as never),
     ).resolves.toBeNull();
     await expect(
-      askVies('B12345674', answer(200, { something: 1 }) as never),
+      askVies('ES', 'B12345674', answer(200, { something: 1 }) as never),
     ).resolves.toBeNull();
     await expect(
       askVies(
+        'ES',
         'B12345674',
         vi.fn().mockRejectedValue(new Error('timeout')) as never,
       ),
