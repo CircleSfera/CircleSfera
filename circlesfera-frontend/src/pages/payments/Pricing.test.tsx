@@ -308,7 +308,7 @@ describe('Pricing', () => {
       ]);
     });
 
-    it('is shown apart from the plans and bought by the month whatever the cycle shown', async () => {
+    it('without a yearly price, is shown apart from the plans and bought by the month whatever the cycle shown, saying so', async () => {
       vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
         url: 'https://checkout.stripe.com/c/2',
       });
@@ -321,11 +321,18 @@ describe('Pricing', () => {
           i18n!.t(`pricingPage.add_on.points.${point}`),
         );
       }
+      expect(
+        screen.queryByTestId('pricing-add-on-monthly-only'),
+      ).not.toBeInTheDocument();
       fireEvent.click(
         screen.getByRole('button', {
           name: i18n!.t('pricingPage.billing_yearly'),
         }),
       );
+      expect(addOn).toHaveTextContent('€7.99/month');
+      expect(
+        screen.getByTestId('pricing-add-on-monthly-only'),
+      ).toHaveTextContent('Monthly only for now');
       fireEvent.click(
         screen.getByRole('button', {
           name: i18n!.t('pricingPage.add_on.button'),
@@ -338,6 +345,77 @@ describe('Pricing', () => {
           { withdrawalConsent: true },
         ),
       );
+    });
+
+    it('with a yearly price, follows the cycle chosen: its price, its saving and its checkout', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        ...PLANS,
+        {
+          ...plan('Edits Studio Pro', 'p-studio', 799, 7990),
+          features: ['studio_pro'],
+        },
+      ]);
+      vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
+        url: 'https://checkout.stripe.com/c/2',
+      });
+      const { i18n } = renderWithProviders(<Pricing />);
+      const addOn = await screen.findByTestId('pricing-add-on');
+      const buy = () =>
+        fireEvent.click(
+          within(addOn).getByRole('button', {
+            name: i18n!.t('pricingPage.add_on.button'),
+          }),
+        );
+
+      expect(addOn).toHaveTextContent('€7.99/month');
+      buy();
+      await waitFor(() =>
+        expect(paymentsApi.createSubscriptionCheckout).toHaveBeenLastCalledWith(
+          'p-studio',
+          'MONTHLY',
+          { withdrawalConsent: true },
+        ),
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: i18n!.t('pricingPage.billing_yearly'),
+        }),
+      );
+      // 79.90 a year against 7.99 a month is 17 % less.
+      expect(addOn).toHaveTextContent('€79.90/year');
+      expect(addOn).toHaveTextContent('Save 17%');
+      expect(
+        screen.queryByTestId('pricing-add-on-monthly-only'),
+      ).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          within(addOn).getByRole('button', {
+            name: i18n!.t('pricingPage.add_on.button'),
+          }),
+        ).toBeEnabled(),
+      );
+      buy();
+      await waitFor(() =>
+        expect(paymentsApi.createSubscriptionCheckout).toHaveBeenLastCalledWith(
+          'p-studio',
+          'YEARLY',
+          { withdrawalConsent: true },
+        ),
+      );
+    });
+
+    it('says its yearly price in Spanish', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        ...PLANS,
+        plan('Edits Studio Pro', 'p-studio', 799, 7990),
+      ]);
+      renderWithProviders(<Pricing />, { lng: 'es' });
+      const addOn = await screen.findByTestId('pricing-add-on');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Anual' }));
+      expect(addOn).toHaveTextContent(/79,90\s€\/año/);
+      expect(addOn).toHaveTextContent('Ahorra 17%');
     });
 
     it('held, says before paying that a plan including it ends it and refunds its unused part, on those plans only', async () => {
