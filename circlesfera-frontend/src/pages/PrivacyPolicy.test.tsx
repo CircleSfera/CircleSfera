@@ -110,6 +110,38 @@ describe('PrivacyPolicy', () => {
     expect(enKept).not.toContain('• Activity, views and searches');
   });
 
+  it('says what company verification keeps, why, and for how long', () => {
+    const {
+      s2_content: esData,
+      s3_content: esWhy,
+      s6_content: esKept,
+    } = es.legal.privacy.sections;
+    const {
+      s2_content: enData,
+      s3_content: enWhy,
+      s6_content: enKept,
+    } = en.legal.privacy.sections;
+
+    expect(esData).toContain(
+      '• Verificación de empresa: si la pides para un perfil Business, el nombre legal, el país, el número fiscal o de registro (guardado cifrado)',
+    );
+    expect(esWhy).toContain(
+      '• Verificar que un perfil Business es de una empresa real y poder demostrarlo ante una reclamación: interés legítimo.',
+    );
+    expect(esKept).toContain(
+      '• Verificación de empresa: borradores, 30 días. Solicitudes rechazadas o retiradas, 12 meses desde que se deciden; sus documentos se borran al decidir. Las aprobadas, con sus documentos, mientras la verificación siga vigente y 12 meses después de que termine o de que elimines la cuenta',
+    );
+    expect(enData).toContain(
+      '• Company verification: if you ask for it for a Business profile, the legal name, the country, the tax or registration number (stored encrypted)',
+    );
+    expect(enWhy).toContain(
+      '• To verify that a Business profile belongs to a real company and to be able to prove it if there is a claim: legitimate interest.',
+    );
+    expect(enKept).toContain(
+      '• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account',
+    );
+  });
+
   it('names every party data goes to, and the newsletter with its basis', () => {
     const esShared = es.legal.privacy.sections.s5_content;
     const enShared = en.legal.privacy.sections.s5_content;
@@ -119,7 +151,7 @@ describe('PrivacyPolicy', () => {
       'Slack (avisos internos a nuestro equipo y consultas de soporte sobre una cuenta: nombre de usuario, estado y fechas)',
       // Whoever receives a GIF loads it from GIPHY too.
       'Si envías o recibes GIF en los mensajes',
-      'comprobamos el NIF en el sistema VIES de la Comisión Europea',
+      'comprobamos el número de IVA de las empresas de la Unión Europea en el sistema VIES de la Comisión Europea',
       'con un acceso de solo lectura que termina en una fecha fijada',
     ]) {
       expect(esShared).toContain(party);
@@ -128,7 +160,7 @@ describe('PrivacyPolicy', () => {
       'Apple (notifications in the iOS app: the notice, never the text of your messages)',
       'Slack (internal alerts to our team and support lookups of an account: username, status and dates)',
       'If you send or receive GIFs in messages',
-      "we check the tax ID in the European Commission's VIES system",
+      "we check the VAT number of companies in the European Union in the European Commission's VIES system",
       'with read-only access that ends on a set date',
     ]) {
       expect(enShared).toContain(party);

@@ -9,8 +9,9 @@ import es from './es.json';
 // changes, the version changes with it, and its fingerprint is added here, so
 // nobody is left untold of a change.
 const TEXTS_OF_VERSION: Record<string, string> = {
-  // Retention, recipients, newsletter, identity, paying and promotions.
-  '2026-12-05': 'cee176bd',
+  // Retention, recipients, newsletter, identity, company verification,
+  // paying and promotions.
+  '2026-12-05': '93bcfa34',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
