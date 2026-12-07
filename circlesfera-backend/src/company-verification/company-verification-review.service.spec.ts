@@ -73,7 +73,9 @@ describe('CompanyVerificationReviewService', () => {
 
   it('lists the applications waiting, oldest first, never with documents or the code', async () => {
     await expect(service.queue()).resolves.toEqual({
-      items: [{ id: 'app-1', taxIdMasked: false }],
+      items: [
+        { id: 'app-1', taxIdMasked: false, registrationNumberMasked: false },
+      ],
       total: 1,
     });
     const query = prisma.companyVerification.findMany.mock.calls[0][0];
@@ -99,7 +101,7 @@ describe('CompanyVerificationReviewService', () => {
     }
   });
 
-  it('shows staff the numbers decrypted, and a sole trader’s VAT number, in any country, with its last 4 characters only', async () => {
+  it('shows staff the numbers decrypted, and a sole trader’s, VAT or registration number, in any country, with its last 4 characters only', async () => {
     const row = (over: object) => ({
       kind: 'COMPANY',
       country: 'ES',
@@ -128,104 +130,142 @@ describe('CompanyVerificationReviewService', () => {
         taxId: 'enc(12345678Z)',
       }),
       row({ id: 'us', country: 'US', registrationNumber: 'enc(123456789)' }),
+      // Outside the EU a sole trader's number is a registration number, and
+      // may be a personal one: an Indian PAN, a US Social Security number
+      // run together.
+      row({
+        id: 'in-sole',
+        kind: 'SOLE_TRADER',
+        country: 'IN',
+        registrationNumber: 'enc(ABCPE1234F)',
+      }),
+      row({
+        id: 'us-sole',
+        kind: 'SOLE_TRADER',
+        country: 'US',
+        registrationNumber: 'enc(123456789)',
+      }),
       // Stored before numbers were encrypted.
       row({ id: 'old', country: null, taxId: 'B12345674' }),
       row({ id: 'bg-none', kind: 'SOLE_TRADER', country: 'BG' }),
     ]);
     const { items } = await service.queue();
     expect(
-      items.map(({ id, taxId, registrationNumber, taxIdMasked }) => ({
-        id,
-        taxId,
-        registrationNumber,
-        taxIdMasked,
-      })),
+      items.map(
+        ({
+          id,
+          taxId,
+          registrationNumber,
+          taxIdMasked,
+          registrationNumberMasked,
+        }) => [
+          id,
+          taxId,
+          registrationNumber,
+          taxIdMasked,
+          registrationNumberMasked,
+        ],
+      ),
     ).toEqual([
-      {
-        id: 'se-sole',
-        taxId: '••••1801',
-        registrationNumber: null,
-        taxIdMasked: true,
-      },
-      {
-        id: 'se-co',
-        taxId: '556036079301',
-        registrationNumber: null,
-        taxIdMasked: false,
-      },
-      {
-        id: 'it-sole',
-        taxId: '••••8901',
-        registrationNumber: null,
-        taxIdMasked: true,
-      },
-      {
-        id: 'es-sole',
-        taxId: '••••678Z',
-        registrationNumber: null,
-        taxIdMasked: true,
-      },
-      {
-        id: 'us',
-        taxId: null,
-        registrationNumber: '123456789',
-        taxIdMasked: false,
-      },
-      {
-        id: 'old',
-        taxId: 'B12345674',
-        registrationNumber: null,
-        taxIdMasked: false,
-      },
-      {
-        id: 'bg-none',
-        taxId: null,
-        registrationNumber: null,
-        taxIdMasked: false,
-      },
+      ['se-sole', '••••1801', null, true, false],
+      ['se-co', '556036079301', null, false, false],
+      ['it-sole', '••••8901', null, true, false],
+      ['es-sole', '••••678Z', null, true, false],
+      ['us', null, '123456789', false, false],
+      ['in-sole', null, '••••234F', false, true],
+      ['us-sole', null, '••••6789', false, true],
+      ['old', 'B12345674', null, false, false],
+      ['bg-none', null, null, false, false],
     ]);
 
-    prisma.companyVerification.findUnique.mockResolvedValueOnce(
-      row({
-        id: 'hr',
-        kind: 'SOLE_TRADER',
-        country: 'HR',
-        taxId: 'enc(12345678901)',
-      }),
-    );
+    prisma.companyVerification.findUnique
+      .mockResolvedValueOnce(
+        row({
+          id: 'hr',
+          kind: 'SOLE_TRADER',
+          country: 'HR',
+          taxId: 'enc(12345678901)',
+        }),
+      )
+      .mockResolvedValueOnce(
+        row({
+          id: 'in',
+          kind: 'SOLE_TRADER',
+          country: 'IN',
+          registrationNumber: 'enc(ABCPE1234F)',
+        }),
+      );
     await expect(service.detail('hr')).resolves.toMatchObject({
       taxId: '••••8901',
       taxIdMasked: true,
     });
+    await expect(service.detail('in')).resolves.toMatchObject({
+      registrationNumber: '••••234F',
+      registrationNumberMasked: true,
+    });
   });
 
-  it('gives the masked VAT number in full when staff ask, while the application waits, and records the reading', async () => {
-    prisma.companyVerification.findFirst.mockResolvedValueOnce({
-      taxId: 'enc(750102001801)',
+  it('answers a decision with a sole trader’s number masked, as every staff view shows it', async () => {
+    prisma.companyVerification.findUnique.mockResolvedValueOnce({
+      id: 'app-1',
+      kind: 'SOLE_TRADER',
+      country: 'IN',
+      taxId: null,
+      registrationNumber: 'enc(ABCPE1234F)',
     });
-    await expect(service.taxId('admin-1', 'app-1')).resolves.toEqual({
+    const decided = await service.decide('admin-1', 'app-1', {
+      approve: true,
+    });
+    expect(decided).toMatchObject({
+      registrationNumber: '••••234F',
+      registrationNumberMasked: true,
+    });
+    expect(JSON.stringify(decided)).not.toContain('ABCPE1234F');
+  });
+
+  it('gives a sole trader’s masked number in full when staff ask, whichever it is, while the application waits, and records the reading', async () => {
+    prisma.companyVerification.findFirst
+      .mockResolvedValueOnce({
+        taxId: 'enc(750102001801)',
+        registrationNumber: null,
+      })
+      .mockResolvedValueOnce({
+        taxId: null,
+        registrationNumber: 'enc(ABCPE1234F)',
+      });
+    await expect(service.number('admin-1', 'app-1')).resolves.toEqual({
       taxId: '750102001801',
+      registrationNumber: null,
     });
-    expect(prisma.companyVerification.findFirst.mock.calls[0][0].where).toEqual(
-      { id: 'app-1', status: 'PENDING' },
-    );
-    expect(prisma.adminAuditLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
+    await expect(service.number('admin-1', 'app-2')).resolves.toEqual({
+      taxId: null,
+      registrationNumber: 'ABCPE1234F',
+    });
+    expect(prisma.companyVerification.findFirst.mock.calls[0][0]).toEqual({
+      where: { id: 'app-1', status: 'PENDING' },
+      select: { taxId: true, registrationNumber: true },
+    });
+    const recorded = (targetId: string, details: string) => ({
+      data: {
         adminId: 'admin-1',
         action: 'COMPANY_IDENTITY_VIEWED',
         targetType: 'company_verification',
-        targetId: 'app-1',
-        details: 'VAT number read',
-      }),
+        targetId,
+        details,
+      },
     });
+    expect(prisma.adminAuditLog.create.mock.calls).toEqual([
+      [recorded('app-1', 'VAT number read')],
+      [recorded('app-2', 'Registration number read')],
+    ]);
     // The record never carries the number.
-    expect(
-      JSON.stringify(prisma.adminAuditLog.create.mock.calls),
-    ).not.toContain('750102001801');
+    const records = JSON.stringify(prisma.adminAuditLog.create.mock.calls);
+    expect(records).not.toContain('750102001801');
+    expect(records).not.toContain('ABCPE1234F');
 
     prisma.companyVerification.findFirst.mockResolvedValueOnce(null);
     prisma.adminAuditLog.create.mockClear();
-    await expect(service.taxId('admin-1', 'app-x')).rejects.toMatchObject({
+    await expect(service.number('admin-1', 'app-x')).rejects.toMatchObject({
       errorCode: 'COMPANY_VERIFICATION_NOT_FOUND',
     });
     expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
@@ -235,6 +275,7 @@ describe('CompanyVerificationReviewService', () => {
     await expect(service.detail('app-1')).resolves.toEqual({
       id: 'app-1',
       taxIdMasked: false,
+      registrationNumberMasked: false,
     });
     prisma.companyVerification.findUnique.mockResolvedValueOnce(null);
     await expect(service.detail('app-x')).rejects.toMatchObject({
@@ -371,7 +412,11 @@ describe('CompanyVerificationReviewService', () => {
     prisma.profile.findUnique.mockRejectedValueOnce(new Error('db down'));
     await expect(
       service.decide('admin-1', 'app-1', { approve: true }),
-    ).resolves.toEqual({ id: 'app-1', taxIdMasked: false });
+    ).resolves.toEqual({
+      id: 'app-1',
+      taxIdMasked: false,
+      registrationNumberMasked: false,
+    });
     expect(prisma.companyVerificationDocument.deleteMany).toHaveBeenCalled();
   });
 
@@ -379,7 +424,11 @@ describe('CompanyVerificationReviewService', () => {
     email.sendCompanyVerificationDecided.mockRejectedValueOnce(new Error('x'));
     await expect(
       service.decide('admin-1', 'app-1', { approve: true }),
-    ).resolves.toEqual({ id: 'app-1', taxIdMasked: false });
+    ).resolves.toEqual({
+      id: 'app-1',
+      taxIdMasked: false,
+      registrationNumberMasked: false,
+    });
   });
 
   describe('the verified name of a sole trader', () => {

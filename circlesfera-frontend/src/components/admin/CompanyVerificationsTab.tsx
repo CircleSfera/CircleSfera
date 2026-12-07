@@ -117,16 +117,36 @@ function ApplicationCard({
         'error',
       ),
   });
-  // A sole trader's VAT number, in any country, comes masked; read
-  // in full when asked (the server records it), kept only on this screen.
-  const [fullTaxId, setFullTaxId] = useState<string | null>(null);
-  const readTaxId = useMutation({
-    mutationFn: () => companyVerificationStaffApi.taxId(application.id),
-    onSuccess: (res) => setFullTaxId(res.taxId),
+  // Applications made before the country was asked are Spanish.
+  const country = application.country ?? 'ES';
+  const eu = isEuCountry(country);
+  // A sole trader's number, in any country, comes masked; read in full
+  // when asked (the server records it), kept only on this screen.
+  const [fullNumbers, setFullNumbers] = useState<{
+    taxId: string | null;
+    registrationNumber: string | null;
+  } | null>(null);
+  const readNumber = useMutation({
+    mutationFn: () => companyVerificationStaffApi.number(application.id),
+    onSuccess: (res) => setFullNumbers(res),
     onError: () =>
-      adminToast(t('admin.company_verifications.tax_id_failed'), 'error'),
+      adminToast(
+        t(
+          eu
+            ? 'admin.company_verifications.tax_id_failed'
+            : 'admin.company_verifications.registration_number_failed',
+        ),
+        'error',
+      ),
   });
-  const taxIdHidden = application.taxIdMasked && fullTaxId === null;
+  // In the EU the VAT number, elsewhere the tax or registration number; a
+  // sole trader outside Spain may give none.
+  const numberHidden =
+    (eu ? application.taxIdMasked : application.registrationNumberMasked) &&
+    fullNumbers === null;
+  const number = eu
+    ? (fullNumbers?.taxId ?? application.taxId)
+    : (fullNumbers?.registrationNumber ?? application.registrationNumber);
 
   const decide = useMutation({
     mutationFn: (approve: boolean) =>
@@ -179,14 +199,6 @@ function ApplicationCard({
 
   const yes = t('admin.company_verifications.yes');
   const no = t('admin.company_verifications.no');
-  // Applications made before the country was asked are Spanish.
-  const country = application.country ?? 'ES';
-  const eu = isEuCountry(country);
-  // In the EU the VAT number, elsewhere the tax or registration number; a
-  // sole trader outside Spain may give none.
-  const number = eu
-    ? (fullTaxId ?? application.taxId)
-    : application.registrationNumber;
   // A calendar day, kept at midnight UTC: read in UTC so no time zone moves
   // it to the day before.
   const issuedOn = application.registryDocumentIssuedOn
@@ -232,7 +244,7 @@ function ApplicationCard({
             ? t('admin.company_verifications.tax_id')
             : t('admin.company_verifications.registration_number'),
           number
-            ? taxIdHidden
+            ? numberHidden
               ? `${number} · ${t('admin.company_verifications.tax_id_masked')}`
               : number
             : t('admin.company_verifications.number_none'),
@@ -284,19 +296,23 @@ function ApplicationCard({
             )
           : null}
       </dl>
-      {taxIdHidden ||
+      {numberHidden ||
       (application.kind === 'SOLE_TRADER' && identityName === undefined) ? (
         <div className="flex flex-wrap gap-2">
-          {taxIdHidden ? (
+          {numberHidden ? (
             <Button
               type="button"
               variant="secondary"
               size="sm"
               className="min-h-11"
-              isLoading={readTaxId.isPending}
-              onClick={() => readTaxId.mutate()}
+              isLoading={readNumber.isPending}
+              onClick={() => readNumber.mutate()}
             >
-              {t('admin.company_verifications.show_tax_id')}
+              {t(
+                eu
+                  ? 'admin.company_verifications.show_tax_id'
+                  : 'admin.company_verifications.show_registration_number',
+              )}
             </Button>
           ) : null}
           {application.kind === 'SOLE_TRADER' && identityName === undefined ? (

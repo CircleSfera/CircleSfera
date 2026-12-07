@@ -88,17 +88,51 @@ describe('company numbers at rest', () => {
     expect(maskNumber('750102001801')).toBe('••••1801');
   });
 
-  it('a sole trader with no VAT number has nothing masked', () => {
+  it('a sole trader’s tax or registration number outside the EU is shown to staff with its last 4 characters only', () => {
+    const staff = (kind: string, country: string, registrationNumber: string) =>
+      numbersForStaff(crypto, {
+        kind,
+        country,
+        ...sealNumbers(crypto, { taxId: null, registrationNumber }),
+      });
+    // An Indian PAN and a US Social Security number run together name a
+    // person, and cannot be told from a business number by their shape.
+    for (const [country, number, masked] of [
+      ['IN', 'ABCPE1234F', '••••234F'],
+      ['US', '123456789', '••••6789'],
+      ['GB', 'SC123456', '••••3456'],
+    ] as const) {
+      expect(staff('SOLE_TRADER', country, number)).toEqual({
+        kind: 'SOLE_TRADER',
+        country,
+        taxId: null,
+        registrationNumber: masked,
+        taxIdMasked: false,
+        registrationNumberMasked: true,
+      });
+      // A company's is not a person's.
+      expect(staff('COMPANY', country, number)).toMatchObject({
+        registrationNumber: number,
+        registrationNumberMasked: false,
+      });
+    }
+  });
+
+  it('a sole trader with no number has nothing masked', () => {
     expect(
       numbersForStaff(crypto, {
         kind: 'SOLE_TRADER',
         country: 'US',
-        ...sealNumbers(crypto, { taxId: null, registrationNumber: '123' }),
+        taxId: null,
+        registrationNumber: null,
       }),
-    ).toMatchObject({
+    ).toEqual({
+      kind: 'SOLE_TRADER',
+      country: 'US',
       taxId: null,
-      registrationNumber: '123',
+      registrationNumber: null,
       taxIdMasked: false,
+      registrationNumberMasked: false,
     });
   });
 });

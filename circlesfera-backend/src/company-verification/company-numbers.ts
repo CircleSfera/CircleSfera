@@ -93,11 +93,12 @@ export function openNumbers<T extends Numbers>(crypto: Open, row: T): T {
   };
 }
 
-// Whether the VAT number of an application identifies a person: a sole
-// trader's, in every country. A sole trader's tax number is the person's,
-// and in many states it is their identity number itself (Spain's NIF is the
-// DNI with its letter, Ireland's usually the PPS number, Sweden's the
-// personnummer), so no list of states is kept. A company's never is.
+// Whether the numbers of an application identify a person: a sole
+// trader's, in every country, whichever is stored. A sole trader's tax
+// number is the person's, and in many states it is their identity number
+// itself (Spain's NIF is the DNI with its letter, Ireland's usually the PPS
+// number, Sweden's the personnummer, India's PAN, a US Social Security
+// number run together), so no list of states is kept. A company's never is.
 export function holdsPersonalId(application: { kind: string }): boolean {
   return application.kind === 'SOLE_TRADER';
 }
@@ -107,18 +108,25 @@ export function maskNumber(value: string): string {
   return `${MASK}${value.slice(-4)}`;
 }
 
-// What staff see of the numbers: in full, except a sole trader's VAT
-// number, which shows its last 4 characters until a member of staff asks
-// for it (recorded).
+// What staff see of the numbers: in full, except a sole trader's (the VAT
+// number in the EU, the tax or registration number elsewhere), which shows
+// its last 4 characters until a member of staff asks for it (recorded).
 export function numbersForStaff<T extends Numbers & { kind: string }>(
   crypto: Open,
   row: T,
-): T & { taxIdMasked: boolean } {
+): T & { taxIdMasked: boolean; registrationNumberMasked: boolean } {
   const open = openNumbers(crypto, row);
-  const masked = holdsPersonalId(row) && !!open.taxId;
+  const personal = holdsPersonalId(row);
+  const taxId = personal && open.taxId ? maskNumber(open.taxId) : null;
+  const registrationNumber =
+    personal && open.registrationNumber
+      ? maskNumber(open.registrationNumber)
+      : null;
   return {
     ...open,
-    ...(masked && open.taxId && { taxId: maskNumber(open.taxId) }),
-    taxIdMasked: masked,
+    ...(taxId && { taxId }),
+    ...(registrationNumber && { registrationNumber }),
+    taxIdMasked: !!taxId,
+    registrationNumberMasked: !!registrationNumber,
   };
 }

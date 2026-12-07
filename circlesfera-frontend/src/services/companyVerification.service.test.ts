@@ -50,13 +50,12 @@ describe('companyVerificationApi', () => {
     );
   });
 
-  it('staff read a masked VAT number in full from its own route', async () => {
-    client.get.mockResolvedValueOnce({ data: { taxId: '750102001801' } });
-    await expect(staffApi.taxId('app-1')).resolves.toEqual({
-      taxId: '750102001801',
-    });
+  it('staff read a masked number, VAT or registration, in full from its own route', async () => {
+    const full = { taxId: null, registrationNumber: 'ABCPE1234F' };
+    client.get.mockResolvedValueOnce({ data: full });
+    await expect(staffApi.number('app-1')).resolves.toEqual(full);
     expect(client.get).toHaveBeenCalledWith(
-      'admin/company-verifications/app-1/tax-id',
+      'admin/company-verifications/app-1/number',
     );
   });
 

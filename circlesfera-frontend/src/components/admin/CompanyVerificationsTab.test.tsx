@@ -11,7 +11,7 @@ vi.mock('../../services/companyVerification.service', () => ({
     document: vi.fn(),
     decide: vi.fn(),
     identityName: vi.fn(),
-    taxId: vi.fn(),
+    number: vi.fn(),
   },
 }));
 vi.mock('./adminToast', () => ({ adminToast: vi.fn() }));
@@ -28,6 +28,7 @@ const application = (over = {}) => ({
   registrationNumber: null as string | null,
   registryDocumentIssuedOn: null as string | null,
   taxIdMasked: false,
+  registrationNumberMasked: false,
   domain: 'acme.es',
   viesValid: true,
   viesName: 'ACME SL',
@@ -197,15 +198,15 @@ describe('CompanyVerificationsTab', () => {
       ],
       total: 1,
     });
-    api.taxId
+    api.number
       .mockRejectedValueOnce(new Error('x'))
-      .mockResolvedValueOnce({ taxId: '12345678Z' });
+      .mockResolvedValueOnce({ taxId: '12345678Z', registrationNumber: null });
     const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
     const card = await screen.findByTestId('company-application-app-1');
     // Every sole trader's number is masked, not only those that hold an
     // identity number: the label says why without claiming one.
     expect(card).toHaveTextContent('••••678Z · personal data');
-    expect(api.taxId).not.toHaveBeenCalled();
+    expect(api.number).not.toHaveBeenCalled();
     const show = screen.getByRole('button', {
       name: i18n!.t('admin.company_verifications.show_tax_id'),
     });
@@ -222,7 +223,7 @@ describe('CompanyVerificationsTab', () => {
 
     fireEvent.click(show);
     await waitFor(() => expect(card).toHaveTextContent('12345678Z'));
-    expect(api.taxId).toHaveBeenCalledWith('app-1');
+    expect(api.number).toHaveBeenCalledWith('app-1');
     expect(card).not.toHaveTextContent(
       i18n!.t('admin.company_verifications.tax_id_masked'),
     );
@@ -231,6 +232,90 @@ describe('CompanyVerificationsTab', () => {
         name: i18n!.t('admin.company_verifications.show_tax_id'),
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it('a sole trader’s tax or registration number outside the EU shows its last 4 characters, and in full only when asked', async () => {
+    api.queue.mockResolvedValue({
+      items: [
+        application({
+          kind: 'SOLE_TRADER',
+          legalName: 'Asha Rao',
+          country: 'IN',
+          taxId: null,
+          registrationNumber: '••••234F',
+          registrationNumberMasked: true,
+          registryDocumentIssuedOn: '2026-11-30T00:00:00.000Z',
+          domain: null,
+          viesValid: null,
+          viesName: null,
+        }),
+      ],
+      total: 1,
+    });
+    api.number
+      .mockRejectedValueOnce(new Error('x'))
+      .mockResolvedValueOnce({ taxId: null, registrationNumber: 'ABCPE1234F' });
+    const { i18n } = renderWithProviders(<CompanyVerificationsTab />);
+    const card = await screen.findByTestId('company-application-app-1');
+    expect(card).toHaveTextContent(
+      `${i18n!.t('admin.company_verifications.registration_number')}••••234F · personal data`,
+    );
+    expect(api.number).not.toHaveBeenCalled();
+    // The button names the number it shows, not a VAT number.
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('admin.company_verifications.show_tax_id'),
+      }),
+    ).not.toBeInTheDocument();
+    const show = screen.getByRole('button', {
+      name: i18n!.t('admin.company_verifications.show_registration_number'),
+    });
+
+    // A failed reading says so and keeps it masked.
+    fireEvent.click(show);
+    await waitFor(() =>
+      expect(adminToast).toHaveBeenCalledWith(
+        i18n!.t('admin.company_verifications.registration_number_failed'),
+        'error',
+      ),
+    );
+    expect(card).not.toHaveTextContent('ABCPE1234F');
+
+    fireEvent.click(show);
+    await waitFor(() => expect(card).toHaveTextContent('ABCPE1234F'));
+    expect(api.number).toHaveBeenCalledWith('app-1');
+    expect(card).not.toHaveTextContent(
+      i18n!.t('admin.company_verifications.tax_id_masked'),
+    );
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('admin.company_verifications.show_registration_number'),
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('labels in Spanish the button that shows a masked registration number', async () => {
+    api.queue.mockResolvedValue({
+      items: [
+        application({
+          kind: 'SOLE_TRADER',
+          country: 'IN',
+          taxId: null,
+          registrationNumber: '••••234F',
+          registrationNumberMasked: true,
+          domain: null,
+        }),
+      ],
+      total: 1,
+    });
+    renderWithProviders(<CompanyVerificationsTab />, { lng: 'es' });
+    const card = await screen.findByTestId('company-application-app-1');
+    expect(card).toHaveTextContent('••••234F · dato personal');
+    expect(
+      screen.getByRole('button', {
+        name: 'Ver número fiscal o de registro completo',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('says in Spanish that a sole trader’s masked number is personal data', async () => {

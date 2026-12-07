@@ -123,9 +123,11 @@ export const companyVerificationApi = {
 
 // What staff see of an application in the Backoffice.
 export interface StaffCompanyApplication extends CompanyApplication {
-  // The VAT number of a sole trader, in any country, comes with its last 4
-  // characters only; staff ask for it in full (recorded).
+  // A sole trader's number, in any country, comes with its last 4
+  // characters only: the VAT number in the EU, the tax or registration
+  // number elsewhere. Staff ask for it in full (recorded).
   taxIdMasked: boolean;
+  registrationNumberMasked: boolean;
   viesName: string | null;
   domainProof: 'DNS' | 'META' | null;
   profile: {
@@ -166,9 +168,12 @@ export const companyVerificationStaffApi = {
     const { data } = await apiClient.get(`${STAFF}/${id}/identity-name`);
     return data;
   },
-  // A masked VAT number in full, read when asked; never stored by the app.
-  async taxId(id: string): Promise<{ taxId: string | null }> {
-    const { data } = await apiClient.get(`${STAFF}/${id}/tax-id`);
+  // A masked number, VAT or registration, in full, read when asked; never
+  // stored by the app.
+  async number(
+    id: string,
+  ): Promise<{ taxId: string | null; registrationNumber: string | null }> {
+    const { data } = await apiClient.get(`${STAFF}/${id}/number`);
     return data;
   },
   async decide(id: string, decision: CompanyDecision) {

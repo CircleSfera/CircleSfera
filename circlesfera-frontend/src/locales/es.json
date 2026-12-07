@@ -5107,6 +5107,8 @@
       "show_tax_id": "Ver NIF-IVA completo",
       "tax_id_failed": "No se pudo leer el NIF-IVA",
       "registration_number": "Número fiscal o de registro",
+      "show_registration_number": "Ver número fiscal o de registro completo",
+      "registration_number_failed": "No se pudo leer el número fiscal o de registro",
       "number_none": "Ninguno (autónomo)",
       "registry_issued_on": "Documento del registro emitido el",
       "vies": "En VIES",

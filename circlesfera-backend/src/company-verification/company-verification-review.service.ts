@@ -159,25 +159,38 @@ export class CompanyVerificationReviewService {
     return numbersForStaff(this.crypto, application);
   }
 
-  // The VAT number in full, when staff ask for one shown with its last 4
-  // characters only because it is a sole trader's. Only
-  // while the application waits for a decision; each reading is recorded.
-  async taxId(adminId: string, id: string) {
+  // The number stored in full (the VAT number, or the tax or registration
+  // number outside the EU), when staff ask for one shown with its last 4
+  // characters only because it is a sole trader's. Only while the
+  // application waits for a decision; each reading is recorded, never with
+  // the number.
+  async number(adminId: string, id: string) {
     const application = await this.prisma.companyVerification.findFirst({
       where: { id, status: CompanyVerificationStatus.PENDING },
-      select: { taxId: true },
+      select: { taxId: true, registrationNumber: true },
     });
     if (!application) throw this.notFound();
+    const { taxId, registrationNumber } = openNumbers(this.crypto, application);
     await this.prisma.adminAuditLog.create({
       data: {
         adminId,
         action: AdminAction.COMPANY_IDENTITY_VIEWED,
         targetType: 'company_verification',
         targetId: id,
-        details: 'VAT number read',
+        details:
+          taxId && registrationNumber
+            ? 'VAT and registration numbers read'
+            : taxId
+              ? 'VAT number read'
+              : registrationNumber
+                ? 'Registration number read'
+                : 'No number to read',
       },
     });
-    return { taxId: openNumbers(this.crypto, application).taxId ?? null };
+    return {
+      taxId: taxId ?? null,
+      registrationNumber: registrationNumber ?? null,
+    };
   }
 
   // A document, decrypted for the member of staff who opens it; the
