@@ -86,6 +86,9 @@ const planOfLevel: Record<string, string> = {
   BUSINESS: 'Business',
 };
 
+// Where a plan held is managed: Settings → Subscription.
+const MANAGE_PLAN_PATH = '/accounts/billing';
+
 const ASSURANCES = [
   { key: 'secure', icon: ShieldCheck },
   { key: 'upfront', icon: Eye },
@@ -179,14 +182,9 @@ export default function Pricing() {
       given,
     }: {
       plan: PlatformPlanDto;
-      given?: WithdrawalConsentGiven;
+      given: WithdrawalConsentGiven;
     }) => {
-      // A plan already held opens the billing portal; a new one is a
-      // purchase and comes with the consent.
-      if (!given) {
-        return paymentsApi.getBillingPortalUrl();
-      }
-
+      // A new plan is a purchase and comes with the consent.
       return paymentsApi.createSubscriptionCheckout(
         plan.id,
         // The add-on is sold by the month only.
@@ -209,18 +207,23 @@ export default function Pricing() {
       navigate('/accounts/signup');
       return;
     }
+    // A plan (or the add-on) already held is managed in the app, in
+    // Settings → Subscription: cancelled or withdrawn from there, never in
+    // the payment provider's portal, which keeps only the card, the billing
+    // details and the invoices.
     if (isPlanActive(plan)) {
-      setLoadingPlanId(plan.id);
-      checkoutMutation.mutate({ plan });
+      navigate(MANAGE_PLAN_PATH);
       return;
     }
     consent.ask((given) => {
-      setLoadingPlanId(plan.id);
       // The billing status may have arrived while the dialog was open: a
-      // plan held by then opens the portal, not a second checkout.
-      checkoutMutation.mutate(
-        isPlanActiveRef.current(plan) ? { plan } : { plan, given },
-      );
+      // plan held by then is managed, not bought a second time.
+      if (isPlanActiveRef.current(plan)) {
+        navigate(MANAGE_PLAN_PATH);
+        return;
+      }
+      setLoadingPlanId(plan.id);
+      checkoutMutation.mutate({ plan, given });
     });
   };
 
@@ -321,6 +324,14 @@ export default function Pricing() {
                 isAuthenticated &&
                 !isActive &&
                 !planFitsProfile(plan, currentUser?.accountType);
+              // A plan that includes Edits Studio Pro, chosen while the
+              // add-on is held: the add-on then ends and its unused part is
+              // refunded. Said before paying.
+              const endsAddOn =
+                !isActive &&
+                !notForThisProfile &&
+                addOnState === 'held' &&
+                (plan.features ?? []).includes('studio_pro');
 
               return (
                 <article
@@ -369,7 +380,8 @@ export default function Pricing() {
                       </span>
                     )}
                   </p>
-                  {/* The price is what is paid: the VAT is inside it. */}
+                  {/* The price is what is paid: the taxes of the buyer's
+                      country, where there are any, are inside it. */}
                   <p className="mt-2 text-xs text-white/50">
                     {t('vat.included')}
                   </p>
@@ -406,7 +418,9 @@ export default function Pricing() {
                       aria-describedby={
                         notForThisProfile
                           ? `plan-${plan.id}-profile`
-                          : undefined
+                          : endsAddOn
+                            ? `plan-${plan.id}-add-on-ends`
+                            : undefined
                       }
                     >
                       {loadingPlanId === plan.id ? (
@@ -426,10 +440,26 @@ export default function Pricing() {
                       {t(`pricingPage.for_profile.${plan.forAccountType}`)}
                     </p>
                   )}
+                  {endsAddOn && (
+                    <p
+                      id={`plan-${plan.id}-add-on-ends`}
+                      className="mt-3 text-center text-sm leading-relaxed text-white/60"
+                    >
+                      {t('pricingPage.add_on.ends_with_plan')}
+                    </p>
+                  )}
                 </article>
               );
             })}
           </div>
+        )}
+        {!isLoading && !isError && !!tierPlans?.length && (
+          <p
+            className="mt-4 text-center text-xs leading-relaxed text-white/50"
+            data-testid="pricing-final-price"
+          >
+            {t('vat.final_price')}
+          </p>
         )}
 
         {addOn && !isLoading && !isError && (

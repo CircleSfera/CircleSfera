@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -26,9 +27,29 @@ import Pricing from './Pricing';
 const sells = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
 
-vi.mock('../../components/payments/WithdrawalConsent', async () =>
-  (await import('../../test/withdrawalConsentGiven')).withdrawalConsentGiven(),
-);
+// A test can hold the consent dialog open: what it would run waits in
+// `pending` until the test gives the consent.
+const consentDialog = vi.hoisted(() => ({
+  open: false,
+  pending: null as null | ((given: { withdrawalConsent: true }) => void),
+}));
+vi.mock('../../components/payments/WithdrawalConsent', async () => {
+  const given = (
+    await import('../../test/withdrawalConsentGiven')
+  ).withdrawalConsentGiven();
+  return {
+    useWithdrawalConsent: () => {
+      const consent = given.useWithdrawalConsent();
+      return {
+        ...consent,
+        ask: (run: (given: { withdrawalConsent: true }) => void) => {
+          if (consentDialog.open) consentDialog.pending = run;
+          else consent.ask(run);
+        },
+      };
+    },
+  };
+});
 
 vi.mock('../../services/payments.service', () => ({
   paymentsApi: {
@@ -319,6 +340,75 @@ describe('Pricing', () => {
       );
     });
 
+    it('held, says before paying that a plan including it ends it and refunds its unused part, on those plans only', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        { ...plan('Premium', 'p-premium', 999), features: ['verified_badge'] },
+        {
+          ...plan('Elite Creator', 'p-elite', 1999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Business', 'p-business', 4999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Edits Studio Pro', 'p-studio', 799),
+          features: ['studio_pro'],
+        },
+      ]);
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+        hasActiveSubscription: false,
+        subscription: null,
+        studioPro: {
+          includedInPlan: false,
+          subscription: { status: 'ACTIVE' },
+        },
+      });
+      vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({
+        url: 'https://checkout.stripe.com/c/3',
+      });
+      const { i18n } = renderWithProviders(<Pricing />);
+      const said =
+        "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.";
+
+      const elite = await screen.findByRole('button', {
+        name: i18n!.t('pricingPage.button_elite'),
+      });
+      await waitFor(() => expect(elite).toHaveAccessibleDescription(said));
+      // Business is for business profiles, not this creator one; Premium
+      // does not include it.
+      expect(screen.getAllByText(said)).toHaveLength(1);
+
+      // Bought like any plan: the server ends the add-on once it is paid.
+      fireEvent.click(elite);
+      await waitFor(() =>
+        expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalledWith(
+          'p-elite',
+          'MONTHLY',
+          { withdrawalConsent: true },
+        ),
+      );
+    });
+
+    it('not held, says nothing of it on the plans that include it', async () => {
+      vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+        {
+          ...plan('Elite Creator', 'p-elite', 1999),
+          features: ['verified_badge', 'studio_pro'],
+        },
+        {
+          ...plan('Edits Studio Pro', 'p-studio', 799),
+          features: ['studio_pro'],
+        },
+      ]);
+      const { i18n } = renderWithProviders(<Pricing />);
+      await screen.findByTestId('pricing-add-on');
+
+      expect(
+        screen.queryByText(i18n!.t('pricingPage.add_on.ends_with_plan')),
+      ).not.toBeInTheDocument();
+    });
+
     it('is not sold to a Profile whose plan includes it', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
@@ -337,7 +427,7 @@ describe('Pricing', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('held beside a plan, opens the billing portal instead of a second checkout', async () => {
+    it('held beside a plan, is managed in Settings → Subscription instead of a second checkout, never in the portal', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
         subscription: { planName: 'Premium', status: 'ACTIVE' },
@@ -345,9 +435,6 @@ describe('Pricing', () => {
           includedInPlan: false,
           subscription: { status: 'ACTIVE' },
         },
-      });
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-        url: 'https://billing.stripe.com/p/1',
       });
       const { i18n } = renderWithProviders(<Pricing />);
       const addOn = await screen.findByTestId('pricing-add-on');
@@ -360,10 +447,10 @@ describe('Pricing', () => {
           name: i18n!.t('pricingPage.manage_subscription'),
         }),
       );
-      await waitFor(() =>
-        expect(location.href).toBe('https://billing.stripe.com/p/1'),
-      );
+      expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+      expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
       expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+      expect(location.href).toBe('/');
     });
   });
 
@@ -406,13 +493,44 @@ describe('Pricing', () => {
     );
   });
 
-  it('a subscriber to a plan manages it in the billing portal instead of paying again', async () => {
-    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+  it('a plan found held while the consent dialog is open is managed in Settings → Subscription, not bought again', async () => {
+    let answerStatus: (status: unknown) => void = () => {};
+    vi.mocked(paymentsApi.getBillingStatus).mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }) as ReturnType<typeof paymentsApi.getBillingStatus>,
+    );
+    consentDialog.open = true;
+    onTestFinished(() => {
+      consentDialog.open = false;
+      consentDialog.pending = null;
+    });
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('pricingPage.button_premium'),
+      }),
+    );
+    expect(consentDialog.pending).not.toBeNull();
+    // The billing status arrives while the dialog is still open.
+    answerStatus({
       hasActiveSubscription: true,
       subscription: { planName: 'Premium', status: 'ACTIVE' },
     });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/p/1',
+    expect(
+      await screen.findByText(i18n!.t('pricingPage.current_plan')),
+    ).toBeInTheDocument();
+    act(() => consentDialog.pending?.({ withdrawalConsent: true }));
+
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  it('a subscriber to a plan manages it in Settings → Subscription instead of paying again, never in the portal', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: { planName: 'Premium', status: 'ACTIVE' },
     });
     const { i18n } = renderWithProviders(<Pricing />);
 
@@ -425,9 +543,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/p/1'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
@@ -554,14 +671,37 @@ describe('Pricing', () => {
     expect(screen.getByText('€9.99')).toBeInTheDocument();
   });
 
-  it('says on every plan that its price includes VAT', async () => {
-    const { i18n } = renderWithProviders(<Pricing />);
-    await screen.findByText('Premium');
+  it("says under every price, the add-on's included, that taxes are inside it, and how they are shown", async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      ...PLANS,
+      plan('Edits Studio Pro', 'p-studio', 799),
+    ]);
+    renderWithProviders(<Pricing />);
+    await screen.findByTestId('pricing-add-on');
 
-    expect(screen.getAllByText('VAT included')).toHaveLength(
-      screen.getAllByRole('article').length,
+    // Three plans and the add-on: an article each.
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+    expect(screen.getAllByText('Taxes included')).toHaveLength(4);
+    expect(screen.getByTestId('pricing-final-price')).toHaveTextContent(
+      "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice.",
     );
-    expect(i18n!.t('vat.included')).toBe('VAT included');
+    // Sold worldwide: no price names one country's VAT.
+    expect(screen.queryByText(/VAT included/)).not.toBeInTheDocument();
+  });
+
+  it('says so in Spanish too, never "IVA incluido"', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      ...PLANS,
+      plan('Edits Studio Pro', 'p-studio', 799),
+    ]);
+    renderWithProviders(<Pricing />, { lng: 'es' });
+    await screen.findByTestId('pricing-add-on');
+
+    expect(screen.getAllByText('Impuestos incluidos')).toHaveLength(4);
+    expect(screen.getByTestId('pricing-final-price')).toHaveTextContent(
+      'Precio final en euros. Si en tu país hay impuestos, ya están dentro del precio; verás el desglose al pagar y en la factura.',
+    );
+    expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument();
   });
 
   it('hides the billing cycle choice when no plan has a yearly price', async () => {
@@ -587,9 +727,6 @@ describe('Pricing', () => {
         verificationLevel: 'ELITE',
       } as never,
     });
-    vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-      url: 'https://billing.stripe.com/portal',
-    });
     const { i18n } = renderWithProviders(<Pricing />);
 
     expect(
@@ -601,9 +738,8 @@ describe('Pricing', () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(location.href).toBe('https://billing.stripe.com/portal'),
-    );
+    expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+    expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 

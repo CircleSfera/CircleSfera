@@ -31,7 +31,9 @@ import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   classifyStripeError,
+  type PaidSubscriptionInvoice,
   StripeService,
+  type SubscriptionPaymentRefund,
 } from '../stripe/stripe.service.js';
 import {
   type SubscriptionWithItems,
@@ -80,6 +82,47 @@ function csvText(value: string | null | undefined): string {
 
 // The provider's states of a subscription that has ended for good.
 const ENDED_AT_PROVIDER = ['canceled', 'incomplete_expired'];
+
+// The key of the refund of a withdrawal. A withdrawal and the end of an
+// add-on in a plan never share a key: asked with another amount under the
+// same key, the provider refuses the second for a day. They never refund at
+// once either (the withdrawal's claim, withdrawalClaimedAt), and each counts
+// what the other refunded on the payment (refundSubscriptionPayment).
+function withdrawalRefundKey(stripeSubscriptionId: string): string {
+  return `plan-withdrawal-${stripeSubscriptionId}`;
+}
+
+// The key of the refund of an add-on ended in a plan, one for each payment
+// refunded: the period that held its end and any renewal charged after it.
+function addOnInPlanRefundKey(
+  stripeSubscriptionId: string,
+  invoiceId: string | null,
+): string {
+  return `add-on-in-plan-${stripeSubscriptionId}-${invoiceId ?? 'none'}`;
+}
+
+// How long a withdrawal's claim holds: one older was left by a request that
+// stopped half-way, and no longer holds back the end of the add-on in a
+// plan (whose refund counts any refund that request made).
+const WITHDRAWAL_CLAIM_MS = 10 * 60 * 1000;
+
+// How many times refunding an add-on ended in a plan is tried (the notice,
+// then the hourly job) before a refund that keeps failing is left to staff.
+const ADD_ON_IN_PLAN_TRIES = 24;
+
+// How many times ending an add-on ended in a plan at the provider fails
+// before staff are told, once; counted apart from the refund's tries, so a
+// long outage of the provider never spends them. It is tried again every
+// hour after that too: until it ends there, the provider may charge it.
+const ADD_ON_END_TRIES = 24;
+
+// A refusal of a refund that will not change by trying again: the card or
+// its bank refuses it, or the payment cannot be refunded (disputed, for
+// instance).
+function refundRefusedForGood(err: unknown): boolean {
+  const type = (err as { type?: string })?.type;
+  return type === 'StripeCardError' || type === 'StripeInvalidRequestError';
+}
 
 // A subscription as the provider describes it, in a notice or read again.
 type StripeSubscriptionState = {
@@ -219,16 +262,18 @@ export class PaymentsService {
           }),
     });
 
+    // Sold worldwide, the tax inside a payment is the buyer country's, not
+    // always a VAT: the column says Tax.
     const header = userId
-      ? 'ID,Date,Type,Direction,Amount,VAT,Refunded,Currency,Status,Description\n'
-      : 'ID,Date,Type,Amount,VAT,Refunded,Currency,Status,Sender,Description\n';
+      ? 'ID,Date,Type,Direction,Amount,Tax,Refunded,Currency,Status,Description\n'
+      : 'ID,Date,Type,Amount,Tax,Refunded,Currency,Status,Sender,Description\n';
     const rows = transactions
       .map((tx) => {
         const parties = tx as typeof tx & {
           sender?: { email: string } | null;
         };
         const common = [tx.id, tx.createdAt.toISOString(), tx.type];
-        // The amount is what was paid; the VAT is the part of it that is VAT,
+        // The amount is what was paid; the tax is the part of it that is tax,
         // and refunded what the buyer got back of it.
         const money = [
           centsToEuros(tx.amount),
@@ -342,7 +387,7 @@ export class PaymentsService {
     if (activeSubs.some((s) => s.planId === plan.id)) {
       throw AppException.BadRequest(
         ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-        'You already have an active subscription to this plan. Manage it in the billing portal.',
+        'You already have an active subscription to this plan. Manage or cancel it in Settings → Subscription.',
       );
     }
 
@@ -388,20 +433,14 @@ export class PaymentsService {
       if (activeSubs.some((s) => !s.plan.addOn)) {
         throw AppException.Conflict(
           ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-          'This profile already has an active platform plan. Cancel or change it via the billing portal before starting another.',
+          // Cancelled in the app (Settings → Subscription); the provider's
+          // portal keeps only the card, billing details and invoices.
+          'This profile already has an active platform plan. Cancel it in Settings → Subscription before starting another.',
         );
       }
-      // A plan that includes the Studio's Pro features is bought once the
-      // add-on is cancelled, so the two are never charged together.
-      if (
-        plan.features.includes('studio_pro') &&
-        givingSubs.some((s) => s.plan.addOn && !s.cancelAtPeriodEnd)
-      ) {
-        throw AppException.Conflict(
-          ErrorCode.ACTIVE_SUBSCRIPTION_EXISTS,
-          'This plan includes Edits Studio Pro. Cancel Edits Studio Pro before choosing it.',
-        );
-      }
+      // A plan that includes the Studio's Pro features is bought with the
+      // add-on held: once the plan is paid, the add-on ends and the unused
+      // part of its period is refunded (endAddOnsInPlan).
     }
 
     const stripePriceId =
@@ -881,15 +920,33 @@ export class PaymentsService {
     }
 
     const owed = await this.withdrawalRefundOwed(subscription);
-    const refund = await this.settleWithdrawal(subscription, owed);
+    // Claimed before the provider is asked, in one conditional write: an
+    // add-on ended meanwhile in a plan that includes it is that end's to
+    // refund, and this request does nothing more. Once claimed, its end in
+    // a plan leaves the refund to this request while the claim holds.
+    const { count: claimed } =
+      await this.prisma.platformSubscription.updateMany({
+        where: { id: subscription.id, withdrawnAt: null, endedInPlanAt: null },
+        data: { withdrawalClaimedAt: new Date() },
+      });
+    if (claimed === 0) return this.getBillingStatus(userId, profileId);
+    const { refund, refundedCents } = await this.settleWithdrawal(
+      subscription,
+      owed,
+    );
 
     // What the card could not take is the team's to pay back.
-    const refundedCents = refund?.amount ?? 0;
     const owedByStaffCents =
       owed.owedByStaffCents + Math.max(0, owed.refundCents - refundedCents);
     const now = new Date();
     const { count } = await this.prisma.platformSubscription.updateMany({
-      where: { id: subscription.id, withdrawnAt: null },
+      // Never on an add-on whose end in a plan has recorded the refunds
+      // (a request that outlived its claim): each refund is recorded once.
+      where: {
+        id: subscription.id,
+        withdrawnAt: null,
+        endedInPlanSettledAt: null,
+      },
       data: {
         withdrawnAt: now,
         withdrawalRefundCents: refundedCents,
@@ -921,7 +978,12 @@ export class PaymentsService {
         },
       });
     }
-    await this.emailWithdrawal(subscription, refund, owedByStaffCents);
+    await this.emailWithdrawal(
+      subscription,
+      refundedCents,
+      refund?.currency ?? null,
+      owedByStaffCents,
+    );
     return this.getBillingStatus(userId, profileId);
   }
 
@@ -931,7 +993,7 @@ export class PaymentsService {
   private async settleWithdrawal(
     subscription: { id: string; stripeSubscriptionId: string },
     owed: { refundCents: number; paymentIntentId: string | null },
-  ): Promise<Stripe.Refund | null> {
+  ): Promise<SubscriptionPaymentRefund> {
     const stripeSubscriptionId = subscription.stripeSubscriptionId;
     try {
       await this.endAtProvider(stripeSubscriptionId);
@@ -940,14 +1002,14 @@ export class PaymentsService {
         return await this.stripeService.refundSubscriptionPayment({
           paymentIntentId: owed.paymentIntentId,
           amountInCents: owed.refundCents,
-          idempotencyKey: `plan-withdrawal-${stripeSubscriptionId}`,
+          idempotencyKey: withdrawalRefundKey(stripeSubscriptionId),
           metadata: {
             reason: 'withdrawal',
             platformSubscriptionId: subscription.id,
           },
         });
       }
-      return null;
+      return { refund: null, refundedCents: 0 };
     } catch (err) {
       this.logger.error(
         `Withdrawal of subscription ${subscription.id} could not be settled at the provider (${classifyStripeError(err)}); the person can try again`,
@@ -978,7 +1040,8 @@ export class PaymentsService {
       planId: string;
       profileId: string | null;
     },
-    refund: Stripe.Refund | null,
+    refundedCents: number,
+    refundCurrency: string | null,
     owedByStaffCents: number,
   ): Promise<void> {
     try {
@@ -1005,8 +1068,8 @@ export class PaymentsService {
           payer.email,
           plan.name,
           profile?.username ?? '',
-          refund?.amount ?? 0,
-          refund?.currency ?? plan.currency,
+          refundedCents,
+          refundCurrency ?? plan.currency,
           owedByStaffCents,
         );
       }
@@ -1105,8 +1168,48 @@ export class PaymentsService {
       );
     }
 
-    const invoice =
-      await this.stripeService.latestPaidInvoice(stripeSubscriptionId);
+    return {
+      ...(await this.unusedPartOwed(subscription, now)),
+      startedAt,
+    };
+  }
+
+  // What the unused part of the period last paid for a subscription comes
+  // to at `now`: refunded to the card of that payment as far as it goes, and
+  // the rest (paid from the customer's balance or a credit) owed by staff,
+  // in cents, with the invoice and payment it is refunded from. Nothing when
+  // nothing was paid. Nothing is changed here.
+  private async unusedPartOwed(
+    subscription: {
+      stripeSubscriptionId: string;
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    },
+    now: number,
+  ): Promise<{
+    refundCents: number;
+    owedByStaffCents: number;
+    invoiceId: string | null;
+    paymentIntentId: string | null;
+  }> {
+    const invoice = await this.stripeService.latestPaidInvoice(
+      subscription.stripeSubscriptionId,
+    );
+    return this.unusedPartOfInvoice(invoice, subscription, now);
+  }
+
+  // What the unused part at `now` of the period one paid invoice paid for
+  // comes to, as unusedPartOwed describes it.
+  private unusedPartOfInvoice(
+    invoice: PaidSubscriptionInvoice | null,
+    subscription: { currentPeriodStart: Date; currentPeriodEnd: Date },
+    now: number,
+  ): {
+    refundCents: number;
+    owedByStaffCents: number;
+    invoiceId: string | null;
+    paymentIntentId: string | null;
+  } {
     // Nothing paid (a free invoice, or none yet): nothing to refund.
     if (!invoice || invoice.totalCents <= 0) {
       return {
@@ -1114,12 +1217,11 @@ export class PaymentsService {
         owedByStaffCents: 0,
         invoiceId: invoice?.id ?? null,
         paymentIntentId: null,
-        startedAt,
       };
     }
     // What the card paid is refunded to it; what was paid from the
     // customer's balance or a credit is owed by staff (owner decision,
-    // 2026-11-22): the plan is withdrawn like any other either way.
+    // 2026-11-22): the plan ends like any other either way.
     const cardCents = invoice.paymentIntentId ? invoice.paidCents : 0;
     const balanceCents = Math.max(0, invoice.totalCents - cardCents);
     // The period paid for, as the invoice says; the row's when the invoice
@@ -1151,7 +1253,6 @@ export class PaymentsService {
       owedByStaffCents: balanceUnused + creditUnused - creditToCard,
       invoiceId: invoice.id,
       paymentIntentId: cardCents > 0 ? invoice.paymentIntentId : null,
-      startedAt,
     };
   }
 
@@ -1537,15 +1638,25 @@ export class PaymentsService {
     });
   }
 
-  // A row withdrawn from stays CANCELLED whatever a notice says of it.
-  private keepWithdrawnEnded(
+  // A row withdrawn from, or an add-on ended because a plan that includes it
+  // was paid, stays CANCELLED whatever a notice says of it (one read before
+  // the provider ended it).
+  private async keepWithdrawnEnded(
     tx: Pick<PrismaService, 'platformSubscription'>,
     stripeSubscriptionId: string,
   ) {
-    return tx.platformSubscription.updateMany({
+    await tx.platformSubscription.updateMany({
       where: {
         stripeSubscriptionId,
         withdrawnAt: { not: null },
+        status: { not: SubscriptionStatus.CANCELLED },
+      },
+      data: { status: SubscriptionStatus.CANCELLED },
+    });
+    await tx.platformSubscription.updateMany({
+      where: {
+        stripeSubscriptionId,
+        endedInPlanAt: { not: null },
         status: { not: SubscriptionStatus.CANCELLED },
       },
       data: { status: SubscriptionStatus.CANCELLED },
@@ -1576,8 +1687,11 @@ export class PaymentsService {
 
   // Whether the running plan (not an add-on) of a Profile gives the
   // Studio's Pro features.
-  private async planIncludesStudioPro(profileId: string): Promise<boolean> {
-    const count = await this.prisma.platformSubscription.count({
+  private async planIncludesStudioPro(
+    profileId: string,
+    db: Pick<PrismaService, 'platformSubscription'> = this.prisma,
+  ): Promise<boolean> {
+    const count = await db.platformSubscription.count({
       where: {
         profileId: profileId || '__no_profile__',
         addOn: false,
@@ -1588,39 +1702,353 @@ export class PaymentsService {
     return count > 0;
   }
 
-  // Two checkouts at once can end with the add-on and a plan that includes
-  // it both running. The add-on then stops renewing: it ends with the
-  // period already paid, so nothing is charged twice again and no paid
-  // time is lost.
-  private async stopAddOnBesidePlanWithStudioPro(profileId: string) {
-    if (!(await this.planIncludesStudioPro(profileId))) return;
-    const addOns = await this.prisma.platformSubscription.findMany({
+  // A Profile whose plan includes the Studio's Pro features (Elite Creator,
+  // Business) holds no add-on beside it (owner decision, 5 Dec 2026): when
+  // such a plan runs beside the add-on (bought while holding it, or two
+  // checkouts at once), the add-on ends at once and the unused part of the
+  // period paid for it is refunded to the card, monthly or yearly alike. An
+  // add-on cancelled at the end of its period, still in force, ends the same
+  // way; one withdrawn from was already settled.
+  //
+  // Three steps, each safe to repeat:
+  // 1. Ended here, with the plan's own row, in the plan's checkout notice
+  //    (endAddOnsInPlan): the row CANCELLED and the moment it ended kept, in
+  //    one conditional write, so no withdrawal can start on it any more and
+  //    a notice read before the provider ends it never sets it running
+  //    again. Nothing here can fail at the provider, so the plan's notice
+  //    (benefits, receipt) never waits on the add-on.
+  // 2. Settled at the provider after the plan's notice, and every hour until
+  //    done (settleAddOnsEndedInPlan): ended there first, with no proration,
+  //    and its open invoices voided, whatever the refund does next, so it is
+  //    never charged again beside the plan (an end that keeps failing is
+  //    tried every hour, and told to staff once after ADD_ON_END_TRIES).
+  //    Then the unused part from the moment it ended refunded to the card
+  //    (unusedPartOfInvoice, the share a withdrawal uses), never twice: a
+  //    refund already made for the add-on, for this reason or a withdrawal,
+  //    counts. A renewal the provider charged after it ended (its end there
+  //    kept failing past the renewal date) is refunded in full beside it.
+  //    A withdrawal that claimed the row before it ended here refunds it
+  //    instead: while its claim holds nothing is done, and once it has
+  //    marked the row withdrawn the add-on is settled with nothing more.
+  // 3. Marked settled once, conditionally: what was refunded, and what the
+  //    card could not take (paid from the balance or a credit, or a refund
+  //    the card or its bank refuses for good, or that keeps failing for
+  //    ADD_ON_IN_PLAN_TRIES tries), which staff pay back, told to them once.
+  private async endAddOnsInPlan(
+    tx: Pick<PrismaService, 'platformSubscription'>,
+    profileId: string,
+  ): Promise<number> {
+    if (!(await this.planIncludesStudioPro(profileId, tx))) return 0;
+    const { count } = await tx.platformSubscription.updateMany({
       where: {
         profileId,
         addOn: true,
-        cancelAtPeriodEnd: false,
-        // An add-on still charged or still being tried again stops too.
+        withdrawnAt: null,
+        endedInPlanAt: null,
+        // An add-on still charged or still being tried again ends too, and
+        // one cancelled at the end of its period, still in force.
         status: { in: [...ENTITLED_STATUSES] },
       },
-      select: { id: true, stripeSubscriptionId: true },
+      data: {
+        status: SubscriptionStatus.CANCELLED,
+        cancelAtPeriodEnd: false,
+        endedInPlanAt: new Date(),
+      },
     });
-    for (const addOn of addOns) {
-      try {
-        await this.stripeService.cancelSubscription(
-          addOn.stripeSubscriptionId,
-          true,
-        );
-        await this.prisma.platformSubscription.update({
-          where: { id: addOn.id },
-          data: { cancelAtPeriodEnd: true },
+    return count;
+  }
+
+  // Settles the add-ons ended in a plan and not settled yet (of one Profile,
+  // or any), the ones looked at longest ago first, so one that keeps failing
+  // never holds up the others. How many were settled. Never throws.
+  private async settleAddOnsEndedInPlanOf(
+    profileId: string | null,
+    limit = 25,
+  ): Promise<number> {
+    let settled = 0;
+    try {
+      const addOns = await this.prisma.platformSubscription.findMany({
+        where: {
+          ...(profileId && { profileId }),
+          addOn: true,
+          endedInPlanAt: { not: null },
+          endedInPlanSettledAt: null,
+        },
+        select: {
+          id: true,
+          profileId: true,
+          stripeSubscriptionId: true,
+          currentPeriodStart: true,
+          currentPeriodEnd: true,
+          endedInPlanAt: true,
+          endedInPlanAttempts: true,
+          endedInPlanEndAttempts: true,
+          withdrawnAt: true,
+          withdrawalClaimedAt: true,
+        },
+        orderBy: { updatedAt: 'asc' },
+        take: limit,
+      });
+      for (const addOn of addOns) {
+        if (await this.settleAddOnEndedInPlan(addOn)) settled++;
+      }
+    } catch (err) {
+      this.logger.error(
+        `Add-ons ended in a plan could not be looked for (${classifyStripeError(err)})`,
+      );
+    }
+    return settled;
+  }
+
+  // The add-ons ended in a plan whose settling at the provider failed (or
+  // never ran) are tried again every hour.
+  @Cron(CronExpression.EVERY_HOUR)
+  async settleAddOnsEndedInPlan(limit = 25): Promise<number> {
+    return this.settleAddOnsEndedInPlanOf(null, limit);
+  }
+
+  // Whether it was settled now. A failure is reported and counted, never
+  // thrown: the next try (the hourly job) goes on from there.
+  private async settleAddOnEndedInPlan(addOn: {
+    id: string;
+    profileId: string | null;
+    stripeSubscriptionId: string;
+    currentPeriodStart: Date;
+    currentPeriodEnd: Date;
+    endedInPlanAt: Date | null;
+    endedInPlanAttempts: number | null;
+    endedInPlanEndAttempts?: number | null;
+    withdrawnAt?: Date | null;
+    withdrawalClaimedAt?: Date | null;
+  }): Promise<boolean> {
+    const stripeSubscriptionId = addOn.stripeSubscriptionId;
+    const endedAt = addOn.endedInPlanAt ?? new Date();
+
+    // A withdrawal claimed it before it ended here (a claim can be taken
+    // only before): that withdrawal ends it at the provider, refunds it,
+    // records the refund and tells staff what they owe. Once it has marked
+    // the row withdrawn, the add-on is settled with nothing more; while its
+    // claim holds, it is left to it. A claim left by a request that stopped
+    // half-way holds no longer, and the refund below counts any refund it
+    // made.
+    if (addOn.withdrawnAt) {
+      const { count } = await this.prisma.platformSubscription.updateMany({
+        where: { id: addOn.id, endedInPlanSettledAt: null },
+        data: {
+          endedInPlanSettledAt: new Date(),
+          endedInPlanRefundCents: 0,
+          endedInPlanRefundId: null,
+          endedInPlanStaffOwesCents: 0,
+        },
+      });
+      return count > 0;
+    }
+    if (
+      addOn.withdrawalClaimedAt &&
+      Date.now() - addOn.withdrawalClaimedAt.getTime() < WITHDRAWAL_CLAIM_MS
+    ) {
+      return false;
+    }
+
+    const failed = async (
+      err: unknown,
+      step: string,
+      tries:
+        | { endedInPlanAttempts: number }
+        | { endedInPlanEndAttempts: number },
+    ) => {
+      this.logger.error(
+        `The add-on ${stripeSubscriptionId} ended in a plan could not be ${step} (${classifyStripeError(err)}); it is tried again`,
+      );
+      Sentry.captureException(err, {
+        tags: { area: 'add-on-in-plan' },
+        fingerprint: ['add-on-in-plan-unsettled', addOn.id],
+        extra: {
+          platformSubscriptionId: addOn.id,
+          stripeSubscriptionId,
+          profileId: addOn.profileId,
+          step,
+          ...tries,
+        },
+      });
+      await this.prisma.platformSubscription
+        .updateMany({
+          where: { id: addOn.id, endedInPlanSettledAt: null },
+          data: tries,
+        })
+        .catch(() => undefined);
+      return false;
+    };
+
+    // 1. Never charged again, whatever the refund does. Its tries are
+    // counted apart: an outage of the provider never spends the refund's.
+    const endAttempt = (addOn.endedInPlanEndAttempts ?? 0) + 1;
+    try {
+      await this.endAtProvider(stripeSubscriptionId);
+      await this.stripeService.voidOpenInvoices(stripeSubscriptionId);
+    } catch (err) {
+      if (endAttempt === ADD_ON_END_TRIES) {
+        const message = `Add-on ${stripeSubscriptionId} of profile ${addOn.profileId} ended beside a plan that includes it could not be ended at the provider after ${endAttempt} tries; staff must end it there (it is still tried every hour)`;
+        this.logger.error(message);
+        Sentry.captureMessage(message, {
+          level: 'warning',
+          tags: { area: 'add-on-in-plan' },
+          fingerprint: ['add-on-in-plan-not-ended', addOn.id],
+          extra: {
+            platformSubscriptionId: addOn.id,
+            stripeSubscriptionId,
+            profileId: addOn.profileId,
+          },
         });
-      } catch (err) {
-        this.logger.error(
-          `Failed to stop the add-on ${addOn.stripeSubscriptionId} beside a plan that includes it`,
-          err,
-        );
+      }
+      return failed(err, 'ended at the provider', {
+        endedInPlanEndAttempts: endAttempt,
+      });
+    }
+
+    // 2. The unused part from the moment it ended, and any renewal charged
+    // after it, refunded once, each from its own payment.
+    const attempt = (addOn.endedInPlanAttempts ?? 0) + 1;
+    let parts: ReturnType<PaymentsService['unusedPartOfInvoice']>[] | null =
+      null;
+    let refusal: unknown = null;
+    try {
+      parts = await this.addOnOwedSince(addOn, endedAt.getTime());
+    } catch (err) {
+      if (attempt < ADD_ON_IN_PLAN_TRIES) {
+        return failed(err, 'refunded', { endedInPlanAttempts: attempt });
+      }
+      refusal = err;
+    }
+    let refundedCents = 0;
+    const refundIds: string[] = [];
+    // What the card could not take is the team's to pay back, as for a
+    // withdrawal; null when what is owed could not be worked out.
+    let owedByStaffCents: number | null = null;
+    if (parts) {
+      owedByStaffCents = 0;
+      for (const part of parts) {
+        let partRefunded: SubscriptionPaymentRefund = {
+          refund: null,
+          refundedCents: 0,
+        };
+        if (part.refundCents > 0 && part.paymentIntentId) {
+          try {
+            partRefunded = await this.stripeService.refundSubscriptionPayment({
+              paymentIntentId: part.paymentIntentId,
+              amountInCents: part.refundCents,
+              idempotencyKey: addOnInPlanRefundKey(
+                stripeSubscriptionId,
+                part.invoiceId,
+              ),
+              metadata: {
+                reason: 'add_on_in_plan',
+                platformSubscriptionId: addOn.id,
+              },
+            });
+          } catch (err) {
+            if (!refundRefusedForGood(err) && attempt < ADD_ON_IN_PLAN_TRIES) {
+              return failed(err, 'refunded', { endedInPlanAttempts: attempt });
+            }
+            refusal = err;
+          }
+        }
+        refundedCents += partRefunded.refundedCents;
+        if (partRefunded.refund) refundIds.push(partRefunded.refund.id);
+        owedByStaffCents +=
+          part.owedByStaffCents +
+          Math.max(0, part.refundCents - partRefunded.refundedCents);
       }
     }
+
+    // 3. Settled once, and never on a row a withdrawal has marked (one that
+    // outlived its claim): each refund is recorded once.
+    const { count } = await this.prisma.platformSubscription.updateMany({
+      where: { id: addOn.id, endedInPlanSettledAt: null, withdrawnAt: null },
+      data: {
+        endedInPlanSettledAt: new Date(),
+        endedInPlanRefundCents: refundedCents,
+        endedInPlanRefundId: refundIds.length ? refundIds.join(',') : null,
+        endedInPlanStaffOwesCents: owedByStaffCents,
+        ...(refusal !== null && { endedInPlanAttempts: attempt }),
+      },
+    });
+    // Settled by another try at the same time: that one tells the team.
+    if (count === 0) return false;
+
+    const message =
+      owedByStaffCents === null
+        ? `Add-on ${stripeSubscriptionId} of profile ${addOn.profileId} ended beside a plan that includes it; the unused part could not be worked out and staff must refund it`
+        : `Add-on ${stripeSubscriptionId} of profile ${addOn.profileId} ended beside a plan that includes it: ${refundedCents} cents refunded${
+            owedByStaffCents > 0
+              ? `; ${owedByStaffCents} cents are owed by staff`
+              : ''
+          }`;
+    this.logger.log(message);
+    if (owedByStaffCents === null || owedByStaffCents > 0) {
+      Sentry.captureMessage(message, {
+        level: 'warning',
+        tags: { area: 'add-on-in-plan' },
+        fingerprint: ['add-on-in-plan-owed', addOn.id],
+        extra: {
+          platformSubscriptionId: addOn.id,
+          stripeSubscriptionId,
+          paymentIntentIds: (parts ?? [])
+            .map((part) => part.paymentIntentId)
+            .filter(Boolean),
+          refundIds,
+          owedByStaffCents,
+          // Why the refund was left to staff: the provider's error, never its
+          // message.
+          refusal:
+            refusal === null
+              ? null
+              : [
+                  (refusal as { type?: string })?.type ?? 'unknown',
+                  (refusal as { code?: string })?.code,
+                ]
+                  .filter(Boolean)
+                  .join(': '),
+        },
+      });
+    }
+    return true;
+  }
+
+  // What an add-on ended in a plan at `endedAt` owes back, one part for
+  // each payment it is refunded from: the unused part of the period that
+  // held its end, and in full each renewal the provider charged after it
+  // (its end there kept failing past its renewal date, while the row was
+  // already CANCELLED). Nothing is changed here.
+  private async addOnOwedSince(
+    addOn: {
+      stripeSubscriptionId: string;
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    },
+    endedAt: number,
+  ): Promise<ReturnType<PaymentsService['unusedPartOfInvoice']>[]> {
+    const latest = await this.stripeService.latestPaidInvoice(
+      addOn.stripeSubscriptionId,
+    );
+    // Not charged since it ended: the period last paid held its end.
+    if (!latest || latest.periodStart.getTime() < endedAt) {
+      return [this.unusedPartOfInvoice(latest, addOn, endedAt)];
+    }
+    const parts: ReturnType<PaymentsService['unusedPartOfInvoice']>[] = [];
+    for (const invoice of await this.stripeService.paidInvoices(
+      addOn.stripeSubscriptionId,
+    )) {
+      const start = invoice.periodStart.getTime();
+      if (start >= endedAt) {
+        // A period wholly after its end: unused from its first moment.
+        parts.push(this.unusedPartOfInvoice(invoice, addOn, start));
+        continue;
+      }
+      parts.push(this.unusedPartOfInvoice(invoice, addOn, endedAt));
+      break;
+    }
+    return parts;
   }
 
   private async plansOfOtherProfiles(userId: string, profileId: string) {
@@ -2009,8 +2437,10 @@ export class PaymentsService {
               },
             });
             await this.keepWithdrawnEnded(tx, stripeSubscriptionId);
+            // An add-on beside a plan that includes it ends with the plan's
+            // row; it is settled at the provider below, after the plan.
+            await this.endAddOnsInPlan(tx, profileId);
           });
-          await this.stopAddOnBesidePlanWithStudioPro(profileId);
 
           // Phase 3: Elevate account type and verification level based on plan
           if (plan) {
@@ -2041,10 +2471,16 @@ export class PaymentsService {
             eventType: 'Platform Subscription Checkout',
             amount: session.amount_total || 0,
             currency: session.currency || 'eur',
-            description: `User ${userId} subscribed to plan ${planId}`,
+            // The alert goes to Slack: the plan, never who bought it.
+            description: `Subscribed to plan ${planId}`,
             userId: userId,
           };
           this.eventEmitter.emit('payment.alert', alertEvent);
+
+          // The add-on ended with the plan, settled at the provider once the
+          // plan's own work is done. A failure never fails this notice: the
+          // hourly job tries again.
+          await this.settleAddOnsEndedInPlanOf(profileId);
         }
 
         break;
