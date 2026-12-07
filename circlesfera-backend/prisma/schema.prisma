@@ -1964,6 +1964,16 @@ model Promotion {
   stripePaymentIntentId String?   @unique
   chargedAt             DateTime?
   refundedAt            DateTime?
+  // When a refund of what it did not spend was claimed (cancel, staff
+  // reject or the end-date job): one at a time, so it is refunded once; a
+  // claim older than ten minutes is taken over.
+  refundClaimedAt       DateTime?
+  // The end-date job's tries to refund what it did not spend that failed,
+  // and when and why it stopped trying (a refusal that trying again will
+  // not change, or too many failures): staff are told once and refund it.
+  refundAttempts        Int?
+  refundSkippedAt       DateTime?
+  refundSkippedReason   String?
   // Why staff rejected it, told to the advertiser; it may be appealed once.
   rejectionReason       String?
   // When staff approved or rejected it: the six months to appeal a
