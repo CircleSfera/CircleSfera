@@ -2471,7 +2471,8 @@ export class PaymentsService {
             eventType: 'Platform Subscription Checkout',
             amount: session.amount_total || 0,
             currency: session.currency || 'eur',
-            description: `User ${userId} subscribed to plan ${planId}`,
+            // The alert goes to Slack: the plan, never who bought it.
+            description: `Subscribed to plan ${planId}`,
             userId: userId,
           };
           this.eventEmitter.emit('payment.alert', alertEvent);
