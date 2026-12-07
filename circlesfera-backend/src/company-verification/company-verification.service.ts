@@ -24,6 +24,7 @@ import {
   companyIdentifiers,
   isRecentRegistryDocument,
 } from './company-identifiers.js';
+import { openNumbers, sealNumbers } from './company-numbers.js';
 import {
   DOCUMENT_TYPES,
   DOMAIN_META_NAME,
@@ -123,7 +124,8 @@ export class CompanyVerificationService {
       metaTag: application
         ? `<meta name="${DOMAIN_META_NAME}" content="${application.domainToken}">`
         : null,
-      application,
+      // The owner sees the numbers in full: they are theirs.
+      application: application && openNumbers(this.crypto, application),
     };
   }
 
@@ -169,8 +171,10 @@ export class CompanyVerificationService {
     const askAgain =
       !current ||
       current.country !== country ||
-      current.taxId !== taxId ||
+      openNumbers(this.crypto, current).taxId !== taxId ||
       !current.viesCheckedAt;
+    // Stored encrypted.
+    const sealed = sealNumbers(this.crypto, identifiers);
     const vies =
       askAgain && taxId && isEuCountry(country)
         ? await askVies(country, taxId)
@@ -203,7 +207,7 @@ export class CompanyVerificationService {
         {
           kind: details.kind,
           legalName,
-          ...identifiers,
+          ...sealed,
           domain,
           ...viesFields,
           ...domainFields,
@@ -217,7 +221,7 @@ export class CompanyVerificationService {
             profileId,
             kind: details.kind,
             legalName,
-            ...identifiers,
+            ...sealed,
             domain,
             domainToken: randomBytes(16).toString('hex'),
             ...viesFields,

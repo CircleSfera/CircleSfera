@@ -58,6 +58,24 @@ export function viesPrefix(country: EuCountryCode): string {
 }
 
 /**
+ * The member states where the VAT number of a sole trader is, or contains,
+ * the person's identity number: Bulgaria (EGN), Czechia (rodné číslo),
+ * Croatia (OIB), Latvia (personas kods) and Sweden (personnummer followed by
+ * 01). It is still their legal tax number, so it is accepted and asked of
+ * VIES as in any member state, not refused (owner decision, 8 December
+ * 2026); it is protected instead: stored encrypted like every company
+ * number, shown to staff with only its last 4 characters until one of them
+ * asks to see it (the reading is recorded), and never shown publicly.
+ */
+export const EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID: readonly EuCountryCode[] = [
+  'BG',
+  'CZ',
+  'HR',
+  'LV',
+  'SE',
+];
+
+/**
  * The shape of the VAT number of each member state, without its prefix, upper
  * case and without spaces, dots or dashes. Only the shape: VIES says whether
  * it is registered. Spain is checked with its control character instead (a

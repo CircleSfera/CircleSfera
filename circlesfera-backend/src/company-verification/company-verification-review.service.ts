@@ -15,6 +15,7 @@ import { EmailService } from '../email/email.service.js';
 import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
+import { numbersForStaff, openNumbers } from './company-numbers.js';
 import type { DecideCompanyDto } from './dto/decide-company.dto.js';
 
 const QUEUE_PAGE = 50;
@@ -143,7 +144,10 @@ export class CompanyVerificationReviewService {
       }),
       this.prisma.companyVerification.count({ where }),
     ]);
-    return { items, total };
+    return {
+      items: items.map((item) => numbersForStaff(this.crypto, item)),
+      total,
+    };
   }
 
   async detail(id: string) {
@@ -152,7 +156,28 @@ export class CompanyVerificationReviewService {
       select: STAFF_SELECT,
     });
     if (!application) throw this.notFound();
-    return application;
+    return numbersForStaff(this.crypto, application);
+  }
+
+  // The VAT number in full, when staff ask for one shown with its last 4
+  // characters only because it holds a person's identity number. Only
+  // while the application waits for a decision; each reading is recorded.
+  async taxId(adminId: string, id: string) {
+    const application = await this.prisma.companyVerification.findFirst({
+      where: { id, status: CompanyVerificationStatus.PENDING },
+      select: { taxId: true },
+    });
+    if (!application) throw this.notFound();
+    await this.prisma.adminAuditLog.create({
+      data: {
+        adminId,
+        action: AdminAction.COMPANY_IDENTITY_VIEWED,
+        targetType: 'company_verification',
+        targetId: id,
+        details: 'VAT number read',
+      },
+    });
+    return { taxId: openNumbers(this.crypto, application).taxId ?? null };
   }
 
   // A document, decrypted for the member of staff who opens it; the

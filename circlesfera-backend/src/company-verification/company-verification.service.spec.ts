@@ -50,7 +50,10 @@ const hash = (code: string) =>
 
 describe('CompanyVerificationService', () => {
   let prisma: any;
-  let crypto: { encrypt: ReturnType<typeof vi.fn> };
+  let crypto: {
+    encrypt: ReturnType<typeof vi.fn>;
+    decrypt: ReturnType<typeof vi.fn>;
+  };
   let email: { sendCompanyDomainCode: ReturnType<typeof vi.fn> };
   let service: CompanyVerificationService;
   // The application being filled in, as the "open" lookup finds it.
@@ -89,7 +92,11 @@ describe('CompanyVerificationService', () => {
       },
       $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     };
-    crypto = { encrypt: vi.fn((text: string) => `enc(${text})`) };
+    // As CryptoService: what it did not seal comes back as it is.
+    crypto = {
+      encrypt: vi.fn((text: string) => `enc(${text})`),
+      decrypt: vi.fn((text: string) => text.replace(/^enc\((.*)\)$/, '$1')),
+    };
     email = { sendCompanyDomainCode: vi.fn().mockResolvedValue(undefined) };
     service = new CompanyVerificationService(
       prisma,
@@ -174,7 +181,8 @@ describe('CompanyVerificationService', () => {
         legalName: 'Acme SL',
         // An application that names no country is Spanish, as before.
         country: 'ES',
-        taxId: 'B12345674',
+        // Stored encrypted; VIES was asked with the number as given.
+        taxId: 'enc(B12345674)',
         registrationNumber: null,
         domain: 'acme.es',
         viesValid: true,
@@ -238,11 +246,48 @@ describe('CompanyVerificationService', () => {
         kind: 'COMPANY',
         legalName: 'Acme Spain SL',
         country: 'ES',
-        taxId: 'B12345674',
+        taxId: 'enc(B12345674)',
         registrationNumber: null,
         registryDocumentIssuedOn: null,
         domain: 'acme.es',
       });
+
+      // Stored encrypted, it is compared as given: still the same number.
+      open = application({ taxId: 'enc(B12345674)' });
+      await service.saveDetails('u-1', 'prof-1', {
+        ...details,
+        domain: 'acme.es',
+      });
+      expect(checks.askVies).not.toHaveBeenCalled();
+    });
+
+    it('the owner sees the numbers in full, stored encrypted or from before', async () => {
+      open = application({ taxId: 'enc(B12345674)' });
+      await expect(service.status('u-1', 'prof-1')).resolves.toMatchObject({
+        application: { taxId: 'B12345674', registrationNumber: null },
+      });
+      open = application({
+        country: 'US',
+        taxId: null,
+        registrationNumber: '123456789',
+      });
+      await expect(service.status('u-1', 'prof-1')).resolves.toMatchObject({
+        application: { taxId: null, registrationNumber: '123456789' },
+      });
+    });
+
+    it('in Sweden a sole trader gives their VAT number, which holds their personnummer: asked of VIES, stored encrypted', async () => {
+      await service.saveDetails('u-1', 'prof-1', {
+        kind: 'SOLE_TRADER',
+        legalName: 'Anna Svensson',
+        country: 'SE',
+        taxId: 'SE750102001801',
+        domain: null,
+      });
+      expect(checks.askVies).toHaveBeenCalledWith('SE', '750102001801');
+      expect(
+        prisma.companyVerification.create.mock.calls[0][0].data,
+      ).toMatchObject({ country: 'SE', taxId: 'enc(750102001801)' });
     });
 
     it('in another member state asks VIES under that state, and again when the country changes', async () => {
@@ -255,7 +300,11 @@ describe('CompanyVerificationService', () => {
       expect(checks.askVies).toHaveBeenCalledWith('DE', '123456789');
       expect(
         prisma.companyVerification.create.mock.calls[0][0].data,
-      ).toMatchObject({ country: 'DE', taxId: '123456789', viesValid: true });
+      ).toMatchObject({
+        country: 'DE',
+        taxId: 'enc(123456789)',
+        viesValid: true,
+      });
 
       // The same number in another member state is another company.
       open = application({ country: 'DE', taxId: '123456789' });
@@ -286,7 +335,7 @@ describe('CompanyVerificationService', () => {
       ).toMatchObject({
         country: 'US',
         taxId: null,
-        registrationNumber: '123456789',
+        registrationNumber: 'enc(123456789)',
         registryDocumentIssuedOn: expect.any(Date),
         // What VIES said of the Spanish number no longer applies.
         viesValid: null,

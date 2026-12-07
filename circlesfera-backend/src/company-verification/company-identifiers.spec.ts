@@ -34,8 +34,11 @@ describe('the number that identifies a company in its country', () => {
     ['AT', 'ATU12345678', 'COMPANY', 'U12345678'],
     ['NL', 'NL123456789B01', 'COMPANY', '123456789B01'],
     ['IE', 'IE1234567T', 'COMPANY', '1234567T'],
+    // Greece: EL in VIES, GR as people often type it; both are taken off.
     ['GR', 'EL094259216', 'COMPANY', '094259216'],
-    ['GR', 'GR094259216', 'COMPANY', null],
+    ['GR', 'GR094259216', 'COMPANY', '094259216'],
+    ['GR', 'GR 094 259 216', 'COMPANY', '094259216'],
+    ['GR', 'XX094259216', 'COMPANY', null],
     ['IT', 'IT0123456789', 'COMPANY', null],
   ] as const)('%s %s as %s is %s', (country, raw, kind, expected) => {
     expect(euVatNumber(country, raw, kind)).toBe(expected);
@@ -192,6 +195,62 @@ describe('companyIdentifiers', () => {
       errorCode: 'COMPANY_PERSONAL_ID_NOT_ACCEPTED',
       details: { field: 'registrationNumber' },
     });
+  });
+
+  it.each([
+    // The VAT number of a sole trader there holds their EGN, rodné číslo,
+    // OIB, personas kods or personnummer: still their tax number, accepted
+    // (and protected where it is kept and shown, see company-numbers).
+    ['BG', '7501020018', 'COMPANY', '7501020018'],
+    ['BG', '7501020018', 'SOLE_TRADER', '7501020018'],
+    ['CZ', 'CZ7501020018', 'SOLE_TRADER', '7501020018'],
+    ['HR', 'HR12345678901', 'SOLE_TRADER', '12345678901'],
+    ['LV', '12345678901', 'SOLE_TRADER', '12345678901'],
+    ['SE', 'SE750102001801', 'SOLE_TRADER', '750102001801'],
+    ['SE', 'SE556036079301', 'COMPANY', '556036079301'],
+  ] as const)(
+    'in %s the VAT number %s of a %s is kept as %s',
+    (country, taxId, kind, kept) => {
+      expect(companyIdentifiers({ kind, country, taxId }, NOW).taxId).toBe(
+        kept,
+      );
+    },
+  );
+
+  it('a company number is never judged as a personal identity number', () => {
+    // Shaped like a DNI with its matching letter, outside the EU.
+    expect(
+      companyIdentifiers(
+        {
+          kind: 'COMPANY',
+          country: 'MX',
+          registrationNumber: '12345678Z',
+          registryDocumentIssuedOn: '2026-06-01',
+        },
+        NOW,
+      ).registrationNumber,
+    ).toBe('12345678Z');
+    // Shaped like a UK National Insurance number, in the UK.
+    expect(
+      companyIdentifiers(
+        {
+          kind: 'COMPANY',
+          country: 'GB',
+          registrationNumber: 'AB123456C',
+          registryDocumentIssuedOn: '2026-06-01',
+        },
+        NOW,
+      ).registrationNumber,
+    ).toBe('AB123456C');
+    // The same number from a sole trader is refused.
+    expect(
+      refused({
+        kind: 'SOLE_TRADER',
+        country: 'MX',
+        registrationNumber: '12345678Z',
+        registryDocumentIssuedOn: '2026-06-01',
+      }),
+    ).toMatchObject({ errorCode: 'COMPANY_PERSONAL_ID_NOT_ACCEPTED' });
   });
 
   it('outside the EU a company gives its tax or registration number and a registry document of the last 12 months', () => {

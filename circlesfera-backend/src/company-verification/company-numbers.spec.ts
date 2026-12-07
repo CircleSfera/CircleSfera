@@ -1,0 +1,165 @@
+import { EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID } from '@circlesfera/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  holdsPersonalId,
+  isSealed,
+  maskNumber,
+  numbersForStaff,
+  openNumbers,
+  sealNumbers,
+  sealStoredNumbers,
+} from './company-numbers.js';
+
+const crypto = new CryptoService({
+  get: (key: string) => (key === 'ENCRYPTION_KEY' ? 'k'.repeat(40) : undefined),
+} as never);
+
+describe('company numbers at rest', () => {
+  it('the five member states are those whose sole traders’ VAT numbers hold an identity number', () => {
+    expect([...EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID].sort()).toEqual([
+      'BG',
+      'CZ',
+      'HR',
+      'LV',
+      'SE',
+    ]);
+  });
+
+  it('are stored encrypted, each time differently, and read back as given', () => {
+    const sealed = sealNumbers(crypto, {
+      country: 'SE',
+      taxId: '750102001801',
+      registrationNumber: null,
+    });
+    expect(sealed.country).toBe('SE');
+    expect(sealed.registrationNumber).toBeNull();
+    expect(sealed.taxId).not.toContain('750102001801');
+    expect(isSealed(sealed.taxId as string)).toBe(true);
+    expect(sealNumbers(crypto, { taxId: '750102001801' }).taxId).not.toBe(
+      sealed.taxId,
+    );
+    expect(openNumbers(crypto, sealed)).toEqual({
+      country: 'SE',
+      taxId: '750102001801',
+      registrationNumber: null,
+    });
+
+    const abroad = sealNumbers(crypto, {
+      taxId: null,
+      registrationNumber: '2015/123456/07',
+    });
+    expect(abroad.registrationNumber).not.toContain('123456');
+    expect(openNumbers(crypto, abroad).registrationNumber).toBe(
+      '2015/123456/07',
+    );
+  });
+
+  it('a number stored before they were encrypted is read as it is', () => {
+    expect(
+      openNumbers(crypto, {
+        taxId: 'B12345674',
+        registrationNumber: 'SC123456',
+      }),
+    ).toEqual({ taxId: 'B12345674', registrationNumber: 'SC123456' });
+    expect(isSealed('B12345674')).toBe(false);
+    expect(isSealed('2015/123456/07')).toBe(false);
+  });
+
+  it('a sole trader’s VAT number in those states is shown to staff with its last 4 characters only', () => {
+    const staff = (kind: string, country: string | null, taxId: string) =>
+      numbersForStaff(crypto, {
+        kind,
+        country,
+        ...sealNumbers(crypto, { taxId, registrationNumber: null }),
+      });
+    for (const country of EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID) {
+      expect(staff('SOLE_TRADER', country, '12345678901')).toMatchObject({
+        taxId: '••••8901',
+        taxIdMasked: true,
+      });
+      // A company's is not a person's.
+      expect(staff('COMPANY', country, '12345678901')).toMatchObject({
+        taxId: '12345678901',
+        taxIdMasked: false,
+      });
+    }
+    expect(staff('SOLE_TRADER', 'IT', '12345678901')).toMatchObject({
+      taxId: '12345678901',
+      taxIdMasked: false,
+    });
+    // Before the country was asked, Spanish.
+    expect(staff('SOLE_TRADER', null, '12345678Z')).toMatchObject({
+      taxId: '12345678Z',
+      taxIdMasked: false,
+    });
+    expect(holdsPersonalId({ kind: 'SOLE_TRADER', country: 'LV' })).toBe(true);
+    expect(maskNumber('750102001801')).toBe('••••1801');
+  });
+});
+
+describe('sealStoredNumbers', () => {
+  const store = (
+    rows: {
+      id: string;
+      taxId: string | null;
+      registrationNumber: string | null;
+    }[],
+  ) => {
+    const prisma = {
+      companyVerification: {
+        findMany: vi.fn(
+          ({ cursor, take }: { cursor?: { id: string }; take: number }) => {
+            const from = cursor
+              ? rows.findIndex((row) => row.id === cursor.id) + 1
+              : 0;
+            return Promise.resolve(rows.slice(from, from + take));
+          },
+        ),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    return prisma;
+  };
+  const already = sealNumbers(crypto, { taxId: 'B12345674' }).taxId as string;
+  const rows = [
+    { id: 'a', taxId: 'B12345674', registrationNumber: null },
+    { id: 'b', taxId: already, registrationNumber: null },
+    { id: 'c', taxId: null, registrationNumber: 'SC123456' },
+  ];
+
+  it('encrypts only what is not, in batches, as it was given', async () => {
+    const prisma = store(rows);
+    await expect(
+      sealStoredNumbers(prisma as never, crypto, { batch: 2 }),
+    ).resolves.toEqual({ scanned: 3, sealed: 2 });
+    expect(prisma.companyVerification.findMany).toHaveBeenCalledTimes(3);
+    const updates = prisma.companyVerification.updateMany.mock.calls.map(
+      ([args]) => args,
+    );
+    expect(updates.map((u) => u.where)).toEqual([rows[0], rows[2]]);
+    const [first, second] = updates.map((u) => u.data);
+    expect(isSealed(first.taxId)).toBe(true);
+    expect(openNumbers(crypto, first)).toEqual({
+      taxId: 'B12345674',
+      registrationNumber: null,
+    });
+    expect(second.taxId).toBeNull();
+    expect(openNumbers(crypto, second).registrationNumber).toBe('SC123456');
+  });
+
+  it('writes nothing on a dry run, and leaves a row changed meanwhile for the next run', async () => {
+    const dry = store(rows);
+    await expect(
+      sealStoredNumbers(dry as never, crypto, { dryRun: true }),
+    ).resolves.toEqual({ scanned: 3, sealed: 2 });
+    expect(dry.companyVerification.updateMany).not.toHaveBeenCalled();
+
+    const busy = store(rows);
+    busy.companyVerification.updateMany.mockResolvedValue({ count: 0 });
+    await expect(sealStoredNumbers(busy as never, crypto)).resolves.toEqual({
+      scanned: 3,
+      sealed: 0,
+    });
+  });
+});

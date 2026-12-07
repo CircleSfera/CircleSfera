@@ -28,6 +28,7 @@ import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import { openNumbers } from '../company-verification/company-numbers.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -652,7 +653,10 @@ export class UsersService {
       activity: { interactions, postViews, storyViews },
       supportRequests,
       platformPlans: plans,
-      companyVerifications,
+      // The person's own numbers, in full: stored encrypted, theirs to have.
+      companyVerifications: companyVerifications.map((application) =>
+        openNumbers(this.crypto, application),
+      ),
       experiments,
       staffNotes,
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },

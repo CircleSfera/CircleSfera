@@ -23,9 +23,10 @@ const UK_NATIONAL_INSURANCE =
 const US_SOCIAL_SECURITY = /^\d{3}[\s-]\d{2}[\s-]\d{4}$/;
 
 // The VAT number of a member state, without its prefix, or null when it does
-// not have the state's shape. It may be given with the prefix or without.
-// In Spain a company gives its CIF and a sole trader their NIF or NIE, each
-// checked with its control character.
+// not have the state's shape. It may be given with the prefix or without; for
+// Greece with EL, its prefix in VIES, or GR, its ISO code, which people type
+// too. In Spain a company gives its CIF and a sole trader their NIF or NIE,
+// each checked with its control character.
 export function euVatNumber(
   country: EuCountryCode,
   raw: string,
@@ -37,9 +38,11 @@ export function euVatNumber(
       ? isValidTaxId(number, kind)
       : EU_VAT_NUMBER_PATTERNS[country].test(number);
   if (valid(id)) return id;
-  const prefix = viesPrefix(country);
-  if (id.startsWith(prefix) && valid(id.slice(prefix.length))) {
-    return id.slice(prefix.length);
+  const prefixes = new Set([viesPrefix(country), country]);
+  for (const prefix of prefixes) {
+    if (id.startsWith(prefix) && valid(id.slice(prefix.length))) {
+      return id.slice(prefix.length);
+    }
   }
   return null;
 }
@@ -109,9 +112,12 @@ export type CompanyIdentifiers = {
 //   when given, never later than today.
 // - Elsewhere, the tax or registration number and the day the registry
 //   document was issued, at most 12 months ago.
-// - A sole trader outside Spain may leave the number out.
-// - Outside Spain, a personal identity number is refused where its format is
-//   known (see isPersonalIdNumber).
+// - A sole trader outside Spain may leave the number out, and never gives a
+//   personal identity number instead of a tax number: refused where its
+//   format is known (see isPersonalIdNumber). A company's number is never
+//   judged as a personal one. Where a sole trader's VAT number holds their
+//   identity number (EU_SOLE_TRADER_VAT_HOLDS_PERSONAL_ID) it is their tax
+//   number all the same: accepted, and protected (company-numbers.ts).
 // The number that does not apply to the country is not kept.
 export function companyIdentifiers(
   details: CompanyIdentifiersInput,
@@ -123,7 +129,7 @@ export function companyIdentifiers(
   const raw = (eu ? details.taxId : details.registrationNumber)?.trim() ?? '';
   const optional = details.kind === 'SOLE_TRADER' && country !== 'ES';
 
-  if (raw && country !== 'ES' && isPersonalIdNumber(country, raw)) {
+  if (raw && optional && isPersonalIdNumber(country, raw)) {
     throw AppException.BadRequest(
       ErrorCode.COMPANY_PERSONAL_ID_NOT_ACCEPTED,
       'A personal identity number is not accepted',

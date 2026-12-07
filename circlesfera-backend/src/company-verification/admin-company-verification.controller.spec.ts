@@ -31,6 +31,7 @@ describe('AdminCompanyVerificationController', () => {
     document: vi.fn(),
     decide: vi.fn(),
     identityName: vi.fn(),
+    taxId: vi.fn(),
   };
   const DOC = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
@@ -127,6 +128,26 @@ describe('AdminCompanyVerificationController', () => {
       TEST_ADMIN.adminId,
       TEST_UUID,
     );
+  });
+
+  it('gives a masked VAT number in full to the member of staff who asks, never cached', async () => {
+    review.taxId.mockResolvedValue({ taxId: '750102001801' });
+    const server = app.getHttpServer();
+    const res = await request(server)
+      .get(`/api/v1/admin/company-verifications/${TEST_UUID}/tax-id`)
+      .set(ADMIN_BEARER)
+      .expect(200);
+    expect(res.body).toEqual({ taxId: '750102001801' });
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(review.taxId).toHaveBeenCalledWith(TEST_ADMIN.adminId, TEST_UUID);
+    await request(server)
+      .get(`/api/v1/admin/company-verifications/${TEST_UUID}/tax-id`)
+      .expect(401);
+    await request(server)
+      .get('/api/v1/admin/company-verifications/nope/tax-id')
+      .set(ADMIN_BEARER)
+      .expect(400);
+    expect(review.taxId).toHaveBeenCalledTimes(1);
   });
 
   it('takes a decision, and refuses a rejection without a known reason', async () => {

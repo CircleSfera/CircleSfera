@@ -1,6 +1,8 @@
 import { CompanyVerificationStatus } from '@prisma/client';
+import type { CryptoService } from '../common/services/crypto.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { hasTeamPlan } from '../team/team-plan.js';
+import { openNumbers } from './company-numbers.js';
 
 type Details = {
   legalName: string;
@@ -25,8 +27,11 @@ const sameCompany = (a: Details, b: Details) =>
 // registration number, or domain waits for staff, the mark is hidden too;
 // it comes back if that application is rejected or withdrawn, and only its
 // approval replaces the earlier one.
+// The numbers are stored encrypted, each time differently: they are compared
+// as given. Only whether the mark shows leaves here, never a number.
 export async function isVerifiedCompany(
   prisma: Pick<PrismaService, 'companyVerification'>,
+  crypto: Pick<CryptoService, 'decrypt'>,
   profile: { id: string; accountType: string; verificationLevel: string },
 ): Promise<boolean> {
   if (!hasTeamPlan(profile)) return false;
@@ -55,5 +60,6 @@ export async function isVerifiedCompany(
     }),
   ]);
   if (!approved) return false;
-  return !pending || sameCompany(approved, pending);
+  const open = (row: Details) => openNumbers(crypto, row);
+  return !pending || sameCompany(open(approved), open(pending));
 }
