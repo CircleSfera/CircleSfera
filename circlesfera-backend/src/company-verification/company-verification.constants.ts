@@ -1,10 +1,11 @@
 // The values of company verification, in one place.
 
-// The VIES REST service of the European Commission: GET
-// <base>/<prefix>/vat/<number> answers whether a VAT number of a member state
-// is registered for trade in the EU.
+// The VIES REST service of the European Commission: a POST with
+// { countryCode, vatNumber } answers whether a VAT number of a member state
+// is registered for trade in the EU. The number travels in the body only:
+// tracing records the address of every outgoing request, never its body.
 export const VIES_URL =
-  'https://ec.europa.eu/taxation_customs/vies/rest-api/ms';
+  'https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number';
 export const VIES_TIMEOUT_MS = 10_000;
 
 // What the company puts in a DNS TXT record of its domain, or in a meta tag
