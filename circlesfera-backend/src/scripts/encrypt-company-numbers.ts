@@ -5,15 +5,17 @@
 // Usage (local, from circlesfera-backend/):
 // ENCRYPTION_KEY='…' DATABASE_URL='postgresql://...' \
 // Npx tsx src/scripts/encrypt-company-numbers.ts [--dry-run]
-// Usage (production container, after the build):
-// Docker compose -f docker-compose.prod.yml exec backend \
-// Node dist/scripts/encrypt-company-numbers.js [--dry-run]
-// Take a DB backup before running without --dry-run.
+// In production it is run by the "Ops — encrypt company numbers" workflow,
+// compiled, from dist/scripts/ in the backend container; that workflow dumps
+// the company_verifications table before a real run. Its log is public: the
+// script prints the counts and, on failure, only the kind of the error
+// (script-failure.ts), never an id or a number.
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import pkg from 'pg';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { sealStoredNumbers } from '../company-verification/company-numbers.js';
+import { describeFailure, ScriptError } from './script-failure.js';
 
 const { Pool } = pkg;
 
@@ -21,9 +23,9 @@ async function main() {
   const secret = process.env.ENCRYPTION_KEY;
   const databaseUrl = process.env.DATABASE_URL;
   if (!secret || secret.length < 32) {
-    throw new Error('ENCRYPTION_KEY must be set and at least 32 chars');
+    throw new ScriptError('ENCRYPTION_KEY must be set and at least 32 chars');
   }
-  if (!databaseUrl) throw new Error('DATABASE_URL must be set');
+  if (!databaseUrl) throw new ScriptError('DATABASE_URL must be set');
   const dryRun = process.argv.includes('--dry-run');
   const key = CryptoService.deriveKey(secret);
   const pool = new Pool({ connectionString: databaseUrl });
@@ -43,7 +45,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((err: unknown) => {
+  console.error(`Failed: ${describeFailure(err)}`);
   process.exit(1);
 });

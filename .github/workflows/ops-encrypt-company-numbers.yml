@@ -1,0 +1,138 @@
+name: Ops — encrypt company numbers
+
+# Encrypts the VAT, tax and registration numbers of company verifications
+# stored in plain text before they were encrypted at rest (owner decision
+# ED-017). It runs circlesfera-backend/src/scripts/encrypt-company-numbers.ts,
+# compiled into the backend image as dist/scripts/encrypt-company-numbers.js,
+# inside the running backend container. Safe to run again: a sealed number is
+# never touched.
+#
+# - dry-run (default): prints how many rows hold a number (scanned) and how
+#   many would be encrypted (sealed). Changes nothing.
+# - run: the same dry run, then a dump of the company_verifications table
+#   (pg_dump --table, custom format) to
+#   /srv/circlesfera/backups/postgres/pre_company_verifications_<UTC date and
+#   time>_before-encrypt-company-numbers.dump, checked to be non-empty and to
+#   hold the table's data; only then the real run, and a last dry run that
+#   must find nothing left in plain text. Like the other dumps taken by ops
+#   workflows (pre_*.dump), the next deploy deletes it once it is 7 days old
+#   (deploy.yml); the nightly full dumps keep the table for 30 days.
+#
+# This log is public: it prints only counts, the dump's path and its size,
+# never an id or a number.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run changes nothing; run takes the backup, then encrypts'
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - run
+
+# Shares the deploy-production queue so it never runs during a deploy. GitHub
+# keeps only one *pending* run per queue: if a deploy is triggered (merge to
+# main) while this run waits, the newer deploy replaces it and this run is
+# cancelled. Re-run it if it was cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  encrypt-company-numbers:
+    name: Encrypt company numbers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-ops
+    steps:
+      - name: Require the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS.
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Back up and encrypt on the VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          command_timeout: 12m
+          envs: MODE
+          script: |
+            set -euo pipefail
+            case "$MODE" in
+              dry-run|run) ;;
+              *) echo "Invalid mode"; exit 1 ;;
+            esac
+            cd /srv/circlesfera
+            DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
+            SCRIPT=dist/scripts/encrypt-company-numbers.js
+
+            # The script and the code that reads sealed numbers ship in the
+            # same image: without the one, the app cannot read what the other
+            # writes.
+            if ! $DC exec -T backend test -f "$SCRIPT"; then
+              echo "The running backend has no $SCRIPT: deploy the release that adds it first. Nothing was changed."
+              exit 1
+            fi
+
+            echo "=== Dry run ==="
+            $DC exec -T backend node "$SCRIPT" --dry-run
+            if [ "$MODE" != "run" ]; then
+              echo "mode=dry-run: nothing was changed."
+              exit 0
+            fi
+
+            echo "=== Backup of company_verifications ==="
+            umask 077
+            BACKUP_ROOT=/srv/circlesfera/backups/postgres
+            mkdir -p "$BACKUP_ROOT"
+            DUMP="$BACKUP_ROOT/pre_company_verifications_$(date -u +%Y%m%d_%H%M%S)_before-encrypt-company-numbers.dump"
+            if ! $DC exec -T postgres sh -c \
+              'pg_dump -U "$POSTGRES_USER" -Fc --table=public.company_verifications "$POSTGRES_DB"' \
+              > "$DUMP"; then
+              rm -f "$DUMP"
+              echo "The backup failed. Nothing was changed."
+              exit 1
+            fi
+            chmod 600 "$DUMP"
+            if [ ! -s "$DUMP" ]; then
+              rm -f "$DUMP"
+              echo "The backup is empty. Nothing was changed."
+              exit 1
+            fi
+            # The archive's table of contents (object names, no rows) must
+            # list the table's data.
+            ENTRIES=$($DC exec -T postgres pg_restore --list < "$DUMP" \
+              | grep -cE 'TABLE DATA public company_verifications( |$)' || true)
+            if [ "$ENTRIES" != "1" ]; then
+              rm -f "$DUMP"
+              echo "The backup does not hold the company_verifications data. Nothing was changed."
+              exit 1
+            fi
+            echo "Backup written and checked: $DUMP ($(du -h "$DUMP" | cut -f1))"
+
+            echo "=== Run ==="
+            $DC exec -T backend node "$SCRIPT"
+
+            echo "=== After the run (sealed: still in plain text) ==="
+            AFTER=$($DC exec -T backend node "$SCRIPT" --dry-run)
+            echo "$AFTER"
+            if ! printf '%s\n' "$AFTER" | grep -q ' sealed=0$'; then
+              echo "Some numbers are still in plain text (a row changed during the run): run it again."
+              exit 1
+            fi
