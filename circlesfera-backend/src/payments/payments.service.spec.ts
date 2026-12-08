@@ -4303,7 +4303,7 @@ describe('PaymentsService', () => {
         stripeService.latestPaidInvoice.mockRejectedValue(transient());
 
         // A try whose count cannot be written is simply tried again.
-        prisma.platformSubscription.updateMany.mockRejectedValueOnce(
+        vi.mocked(prisma.platformSubscription.updateMany).mockRejectedValueOnce(
           new Error('db down'),
         );
         await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);
