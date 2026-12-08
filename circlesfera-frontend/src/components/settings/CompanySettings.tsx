@@ -422,9 +422,14 @@ function DraftSteps({
                 {application.legalName}
               </p>
               <p className="text-xs text-white/50">
-                {t(`settings.company.kinds.${application.kind}`)} ·{' '}
-                {application.taxId}
-                {application.domain ? ` · ${application.domain}` : ''}
+                {/* A sole trader outside Spain may give no number. */}
+                {[
+                  t(`settings.company.kinds.${application.kind}`),
+                  application.taxId ?? application.registrationNumber,
+                  application.domain,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
               {application.viesValid ? (
                 <p className="mt-1 text-xs text-emerald-400">

@@ -23,7 +23,10 @@ const application = (over: Record<string, unknown> = {}) => ({
   status: 'DRAFT',
   kind: 'COMPANY',
   legalName: 'Acme SL',
+  country: 'ES',
   taxId: 'B12345674',
+  registrationNumber: null,
+  registryDocumentIssuedOn: null,
   domain: 'acme.es',
   viesValid: true,
   viesName: 'ACME SL',
@@ -47,7 +50,10 @@ const hash = (code: string) =>
 
 describe('CompanyVerificationService', () => {
   let prisma: any;
-  let crypto: { encrypt: ReturnType<typeof vi.fn> };
+  let crypto: {
+    encrypt: ReturnType<typeof vi.fn>;
+    decrypt: ReturnType<typeof vi.fn>;
+  };
   let email: { sendCompanyDomainCode: ReturnType<typeof vi.fn> };
   let service: CompanyVerificationService;
   // The application being filled in, as the "open" lookup finds it.
@@ -86,7 +92,11 @@ describe('CompanyVerificationService', () => {
       },
       $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     };
-    crypto = { encrypt: vi.fn((text: string) => `enc(${text})`) };
+    // As CryptoService: what it did not seal comes back as it is.
+    crypto = {
+      encrypt: vi.fn((text: string) => `enc(${text})`),
+      decrypt: vi.fn((text: string) => text.replace(/^enc\((.*)\)$/, '$1')),
+    };
     email = { sendCompanyDomainCode: vi.fn().mockResolvedValue(undefined) };
     service = new CompanyVerificationService(
       prisma,
@@ -163,13 +173,17 @@ describe('CompanyVerificationService', () => {
     it('starts the application with the details cleaned, a code for the domain and what VIES says', async () => {
       await service.saveDetails('u-1', 'prof-1', details);
 
-      expect(checks.askVies).toHaveBeenCalledWith('B12345674');
+      expect(checks.askVies).toHaveBeenCalledWith('ES', 'B12345674');
       const data = prisma.companyVerification.create.mock.calls[0][0].data;
       expect(data).toMatchObject({
         profileId: 'prof-1',
         kind: 'COMPANY',
         legalName: 'Acme SL',
-        taxId: 'B12345674',
+        // An application that names no country is Spanish, as before.
+        country: 'ES',
+        // Stored encrypted; VIES was asked with the number as given.
+        taxId: 'enc(B12345674)',
+        registrationNumber: null,
         domain: 'acme.es',
         viesValid: true,
         viesName: 'ACME SL',
@@ -231,9 +245,119 @@ describe('CompanyVerificationService', () => {
       expect(data).toEqual({
         kind: 'COMPANY',
         legalName: 'Acme Spain SL',
-        taxId: 'B12345674',
+        country: 'ES',
+        taxId: 'enc(B12345674)',
+        registrationNumber: null,
+        registryDocumentIssuedOn: null,
         domain: 'acme.es',
       });
+
+      // Stored encrypted, it is compared as given: still the same number.
+      open = application({ taxId: 'enc(B12345674)' });
+      await service.saveDetails('u-1', 'prof-1', {
+        ...details,
+        domain: 'acme.es',
+      });
+      expect(checks.askVies).not.toHaveBeenCalled();
+    });
+
+    it('the owner sees the numbers in full, stored encrypted or from before', async () => {
+      open = application({ taxId: 'enc(B12345674)' });
+      await expect(service.status('u-1', 'prof-1')).resolves.toMatchObject({
+        application: { taxId: 'B12345674', registrationNumber: null },
+      });
+      open = application({
+        country: 'US',
+        taxId: null,
+        registrationNumber: '123456789',
+      });
+      await expect(service.status('u-1', 'prof-1')).resolves.toMatchObject({
+        application: { taxId: null, registrationNumber: '123456789' },
+      });
+    });
+
+    it('in Sweden a sole trader gives their VAT number, which holds their personnummer: asked of VIES, stored encrypted', async () => {
+      await service.saveDetails('u-1', 'prof-1', {
+        kind: 'SOLE_TRADER',
+        legalName: 'Anna Svensson',
+        country: 'SE',
+        taxId: 'SE750102001801',
+        domain: null,
+      });
+      expect(checks.askVies).toHaveBeenCalledWith('SE', '750102001801');
+      expect(
+        prisma.companyVerification.create.mock.calls[0][0].data,
+      ).toMatchObject({ country: 'SE', taxId: 'enc(750102001801)' });
+    });
+
+    it('in another member state asks VIES under that state, and again when the country changes', async () => {
+      await service.saveDetails('u-1', 'prof-1', {
+        ...details,
+        country: 'DE',
+        taxId: 'DE 123456789',
+        domain: 'acme.de',
+      });
+      expect(checks.askVies).toHaveBeenCalledWith('DE', '123456789');
+      expect(
+        prisma.companyVerification.create.mock.calls[0][0].data,
+      ).toMatchObject({
+        country: 'DE',
+        taxId: 'enc(123456789)',
+        viesValid: true,
+      });
+
+      // The same number in another member state is another company.
+      open = application({ country: 'DE', taxId: '123456789' });
+      await service.saveDetails('u-1', 'prof-1', {
+        ...details,
+        country: 'EE',
+        taxId: '123456789',
+        domain: 'acme.es',
+      });
+      expect(checks.askVies).toHaveBeenLastCalledWith('EE', '123456789');
+    });
+
+    it('outside the EU keeps the registration number and the registry day, and asks VIES nothing', async () => {
+      open = application();
+      await service.saveDetails('u-1', 'prof-1', {
+        ...details,
+        country: 'US',
+        taxId: null,
+        registrationNumber: '12-3456789',
+        registryDocumentIssuedOn: new Date(Date.now() - 30 * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        domain: 'acme.es',
+      });
+      expect(checks.askVies).not.toHaveBeenCalled();
+      expect(
+        prisma.companyVerification.updateMany.mock.calls[0][0].data,
+      ).toMatchObject({
+        country: 'US',
+        taxId: null,
+        registrationNumber: 'enc(123456789)',
+        registryDocumentIssuedOn: expect.any(Date),
+        // What VIES said of the Spanish number no longer applies.
+        viesValid: null,
+        viesName: null,
+        viesCheckedAt: null,
+      });
+    });
+
+    it('outside Spain refuses a personal identity number before anything is written', async () => {
+      await expect(
+        service.saveDetails('u-1', 'prof-1', {
+          kind: 'SOLE_TRADER',
+          legalName: 'Ana Ruiz',
+          country: 'FR',
+          taxId: '12345678Z',
+          domain: null,
+        }),
+      ).rejects.toMatchObject({
+        errorCode: 'COMPANY_PERSONAL_ID_NOT_ACCEPTED',
+      });
+      expect(checks.askVies).not.toHaveBeenCalled();
+      expect(prisma.companyVerification.create).not.toHaveBeenCalled();
     });
 
     it('asks VIES again when it could not answer before', async () => {
@@ -699,6 +823,42 @@ describe('CompanyVerificationService', () => {
     it('a sole trader without a domain needs only the documents', async () => {
       open = application({ kind: 'SOLE_TRADER', domain: null });
       prisma.companyVerificationDocument.count.mockResolvedValue(1);
+      await expect(service.submit('u-1', 'prof-1')).resolves.toBeDefined();
+    });
+
+    it('outside the EU the registry document is still at most 12 months old when sent', async () => {
+      const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 86_400_000);
+      const abroad = (issuedOn: Date | null) =>
+        application({
+          kind: 'SOLE_TRADER',
+          domain: null,
+          country: 'US',
+          taxId: null,
+          registryDocumentIssuedOn: issuedOn,
+        });
+      prisma.companyVerificationDocument.count.mockResolvedValue(1);
+
+      open = abroad(daysAgo(400));
+      await expect(service.submit('u-1', 'prof-1')).rejects.toMatchObject({
+        errorCode: 'COMPANY_REGISTRY_DATE_INVALID',
+        details: { maxAgeMonths: 12 },
+      });
+      open = abroad(null);
+      await expect(service.submit('u-1', 'prof-1')).rejects.toMatchObject({
+        errorCode: 'COMPANY_REGISTRY_DATE_INVALID',
+      });
+      expect(prisma.companyVerification.update).not.toHaveBeenCalled();
+
+      open = abroad(daysAgo(30));
+      await expect(service.submit('u-1', 'prof-1')).resolves.toBeDefined();
+      // An application made before the country was asked is Spanish: no day
+      // is needed.
+      open = application({
+        kind: 'SOLE_TRADER',
+        domain: null,
+        country: null,
+      });
       await expect(service.submit('u-1', 'prof-1')).resolves.toBeDefined();
     });
 

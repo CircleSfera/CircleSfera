@@ -3636,20 +3636,38 @@ enum CompanyRejectionReason {
 
 // A Business Profile's application to show "Verified company": its company,
 // the VIES answer, the proof that it controls its domain and, until staff
-// decide, its documents. Spain only. At most one DRAFT or PENDING
-// application per Profile (a partial unique index in its migration).
+// decide, its documents. In every country: in the EU the VAT number, which
+// VIES is asked about; elsewhere a tax or registration number and a recent
+// registry document (owner decision, 5 December 2026). At most one DRAFT or
+// PENDING application per Profile (a partial unique index in its migration).
 model CompanyVerification {
   id                  String                    @id @default(uuid())
   profileId           String
   status              CompanyVerificationStatus @default(DRAFT)
   kind                CompanyKind
   legalName           String
-  // The Spanish tax ID (NIF, NIE or CIF), upper case, without spaces.
-  taxId               String
+  // Where the company is registered, ISO 3166-1 alpha-2. Applications made
+  // before it was asked were all Spanish, and say so.
+  country             String?
+  // In a member state of the EU, the VAT number without its prefix, upper
+  // case, without spaces: in Spain the NIF, NIE or CIF. Null outside the EU,
+  // and for a sole trader outside Spain who gives none. Encrypted with
+  // CryptoService, like the documents (company-numbers.ts); a value written
+  // before it was encrypted is read as it is.
+  taxId               String?
+  // Outside the EU, the tax or registration number, upper case, without
+  // spaces, dots or dashes; null for a sole trader who gives none. Encrypted
+  // as taxId is.
+  registrationNumber  String?
+  // The day the registry document was issued, as the applicant says: outside
+  // the EU it is required and at most 12 months before the application is
+  // saved and sent. Staff check it against the document.
+  registryDocumentIssuedOn DateTime? @db.Date
   // The company's website domain, lower case; a sole trader may have none.
   domain              String?
-  // What VIES said of ES + taxId: valid or not, and the name it gives.
-  // Null when VIES could not be asked; it helps and never blocks.
+  // What VIES said of the country's prefix + taxId: valid or not, and the
+  // name it gives. Null outside the EU, without a taxId, or when VIES could
+  // not be asked; it helps and never blocks.
   viesValid           Boolean?
   viesName            String?
   viesCheckedAt       DateTime?

@@ -576,7 +576,12 @@ describe('UsersService', () => {
         { experimentKey: 'feed', variant: 'b' },
       ]);
       heldModels.companyVerification.findMany.mockResolvedValue([
-        { status: 'PENDING', legalName: 'Acme SL' },
+        {
+          status: 'PENDING',
+          legalName: 'Acme SL',
+          taxId: 'cipher_750102001801',
+          registrationNumber: null,
+        },
       ]);
       heldModels.staffNote.findMany.mockResolvedValue([
         { body: 'Asked twice about a refund', createdAt: new Date() },
@@ -599,6 +604,21 @@ describe('UsersService', () => {
       expect(res.supportRequests[0].reference).toBe(7);
       expect(res.platformPlans[0].plan.name).toBe('Pro');
       expect(res.companyVerifications[0].legalName).toBe('Acme SL');
+      // The numbers are stored encrypted; the person gets theirs in full.
+      expect(res.companyVerifications[0]).toMatchObject({
+        taxId: '750102001801',
+        registrationNumber: null,
+      });
+      // Where the company is registered and the numbers it gave there are
+      // the person's data too.
+      expect(
+        heldModels.companyVerification.findMany.mock.calls[0][0].select,
+      ).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+      });
       // Never the documents of an application.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select

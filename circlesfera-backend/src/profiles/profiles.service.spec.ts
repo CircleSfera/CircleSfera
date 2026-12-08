@@ -3,10 +3,17 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
+import { CryptoService } from '../common/services/crypto.service.js';
+import { sealNumbers } from '../company-verification/company-numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
 import { UsersService } from '../users/users.service.js';
 import { ProfilesService } from './profiles.service.js';
+
+// The service that keeps company numbers encrypted, with a test key.
+const crypto = new CryptoService({
+  get: (key: string) => (key === 'ENCRYPTION_KEY' ? 'k'.repeat(40) : undefined),
+} as never);
 
 // Every file in these tests is the sending Profile's own unless a test says so.
 const mockStoredFiles = {
@@ -74,6 +81,7 @@ describe('ProfilesService', () => {
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
         { provide: getQueueToken('ai-processing'), useValue: mockAiQueue },
         { provide: UsersService, useValue: mockUsersService },
+        { provide: CryptoService, useValue: crypto },
       ],
     }).compile();
 
@@ -994,6 +1002,21 @@ describe('ProfilesService', () => {
 
       holds(acme, null);
       expect(await mark()).toBe(true);
+      // Both applications are read with every detail that tells one company
+      // from another; one left out would never differ.
+      const { findFirst } = mockPrismaService.companyVerification;
+      expect(findFirst).toHaveBeenCalledTimes(2);
+      for (const [query] of findFirst.mock.calls) {
+        expect(query.select).toEqual(
+          expect.objectContaining({
+            legalName: true,
+            country: true,
+            taxId: true,
+            registrationNumber: true,
+            domain: true,
+          }),
+        );
+      }
       // The same details again under review: it stays.
       holds(acme, { ...acme });
       expect(await mark()).toBe(true);
@@ -1003,6 +1026,42 @@ describe('ProfilesService', () => {
       expect(await mark()).toBe(false);
       holds(acme, { ...acme, legalName: 'Acme Spain SL' });
       expect(await mark()).toBe(false);
+      // So does another country, or another registration number outside
+      // the EU; an approval from before the country was asked is Spanish.
+      holds(
+        { ...acme, country: 'US', taxId: null, registrationNumber: '1' },
+        { ...acme, country: 'US', taxId: null, registrationNumber: '2' },
+      );
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: 'ES' }, { ...acme, country: 'PT' });
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: null }, { ...acme, country: 'ES' });
+      expect(await mark()).toBe(true);
+      // Stored encrypted, each time differently: the same number is the
+      // same company, another one is not, and one stored before numbers
+      // were encrypted is compared as it is.
+      const sole = {
+        legalName: 'Anna Svensson',
+        country: 'SE',
+        taxId: '750102001801',
+        registrationNumber: null,
+        domain: null,
+      };
+      holds(sealNumbers(crypto, sole), sealNumbers(crypto, sole));
+      expect(await mark()).toBe(true);
+      holds(sole, sealNumbers(crypto, sole));
+      expect(await mark()).toBe(true);
+      holds(
+        sealNumbers(crypto, sole),
+        sealNumbers(crypto, { ...sole, taxId: '750102001901' }),
+      );
+      expect(await mark()).toBe(false);
+      // Only whether the mark shows leaves: never a number, in the clear or
+      // sealed.
+      holds(sealNumbers(crypto, sole), null);
+      const shown = JSON.stringify(await service.getProfile('companyuser'));
+      expect(shown).toContain('"verifiedCompany":true');
+      expect(shown).not.toMatch(/750102001801|taxId|registrationNumber/);
       holds(null, null);
       expect(await mark()).toBe(false);
 

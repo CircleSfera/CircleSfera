@@ -4,13 +4,13 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'node:crypto';
-import { ErrorCode } from '@circlesfera/shared';
-import { Inject, Injectable } from '@nestjs/common';
 import {
-  type CompanyKind,
-  CompanyVerificationStatus,
-  type Prisma,
-} from '@prisma/client';
+  COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+  ErrorCode,
+  isEuCountry,
+} from '@circlesfera/shared';
+import { Inject, Injectable } from '@nestjs/common';
+import { CompanyVerificationStatus, type Prisma } from '@prisma/client';
 import { fileTypeFromBuffer } from 'file-type';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
@@ -19,6 +19,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { hasTeamPlan } from '../team/team-plan.js';
 import { askVies, hasDnsProof, hasMetaProof } from './company-checks.js';
 import { isValidLocalPart, normalizeDomain } from './company-domain.js';
+import {
+  type CompanyIdentifiersInput,
+  companyIdentifiers,
+  isRecentRegistryDocument,
+} from './company-identifiers.js';
+import { openNumbers, sealNumbers } from './company-numbers.js';
 import {
   DOCUMENT_TYPES,
   DOMAIN_META_NAME,
@@ -32,7 +38,6 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENTS,
 } from './company-verification.constants.js';
-import { isValidTaxId, normalizeTaxId } from './spanish-tax-id.js';
 
 const OPEN: CompanyVerificationStatus[] = [
   CompanyVerificationStatus.DRAFT,
@@ -46,7 +51,10 @@ const PUBLIC_SELECT = {
   status: true,
   kind: true,
   legalName: true,
+  country: true,
   taxId: true,
+  registrationNumber: true,
+  registryDocumentIssuedOn: true,
   domain: true,
   viesValid: true,
   viesName: true,
@@ -72,10 +80,8 @@ const PUBLIC_SELECT = {
   },
 } satisfies Prisma.CompanyVerificationSelect;
 
-export type CompanyDetails = {
-  kind: CompanyKind;
+export type CompanyDetails = CompanyIdentifiersInput & {
   legalName: string;
-  taxId: string;
   domain?: string | null;
 };
 
@@ -118,26 +124,22 @@ export class CompanyVerificationService {
       metaTag: application
         ? `<meta name="${DOMAIN_META_NAME}" content="${application.domainToken}">`
         : null,
-      application,
+      // The owner sees the numbers in full: they are theirs.
+      application: application && openNumbers(this.crypto, application),
     };
   }
 
   // Starts the application, or changes the details of the one being filled
-  // in. Changing the domain starts its proof again. VIES is asked each
-  // time the tax ID changes.
+  // in. Changing the domain starts its proof again. In the EU, VIES is asked
+  // each time the country or the VAT number changes.
   async saveDetails(
     userId: string,
     profileId: string,
     details: CompanyDetails,
   ) {
     await this.assertEligible(userId, profileId);
-    const taxId = normalizeTaxId(details.taxId);
-    if (!isValidTaxId(taxId, details.kind)) {
-      throw AppException.BadRequest(
-        ErrorCode.COMPANY_TAX_ID_INVALID,
-        'The tax ID is not valid',
-      );
-    }
+    const identifiers = companyIdentifiers(details);
+    const { country, taxId } = identifiers;
     const domain = details.domain?.trim()
       ? normalizeDomain(details.domain)
       : null;
@@ -164,10 +166,19 @@ export class CompanyVerificationService {
       );
     }
 
-    // VIES is asked for a new tax ID, or again when it could not answer.
+    // VIES is asked for a new VAT number, or again when it could not
+    // answer; never outside the EU, nor without a number.
     const askAgain =
-      !current || current.taxId !== taxId || !current.viesCheckedAt;
-    const vies = askAgain ? await askVies(taxId) : null;
+      !current ||
+      current.country !== country ||
+      openNumbers(this.crypto, current).taxId !== taxId ||
+      !current.viesCheckedAt;
+    // Stored encrypted.
+    const sealed = sealNumbers(this.crypto, identifiers);
+    const vies =
+      askAgain && taxId && isEuCountry(country)
+        ? await askVies(country, taxId)
+        : null;
     const viesFields = askAgain
       ? {
           viesValid: vies?.valid ?? null,
@@ -196,7 +207,7 @@ export class CompanyVerificationService {
         {
           kind: details.kind,
           legalName,
-          taxId,
+          ...sealed,
           domain,
           ...viesFields,
           ...domainFields,
@@ -210,7 +221,7 @@ export class CompanyVerificationService {
             profileId,
             kind: details.kind,
             legalName,
-            taxId,
+            ...sealed,
             domain,
             domainToken: randomBytes(16).toString('hex'),
             ...viesFields,
@@ -486,6 +497,24 @@ export class CompanyVerificationService {
           ErrorCode.COMPANY_VERIFICATION_INCOMPLETE,
           'The application is not complete',
           { missing },
+        );
+      }
+      // Outside the EU the registry document is still at most 12 months old
+      // when it is sent, not only when its day was given. Applications made
+      // before the country was asked are Spanish.
+      const country = application.country ?? 'ES';
+      if (
+        !isEuCountry(country) &&
+        (!application.registryDocumentIssuedOn ||
+          !isRecentRegistryDocument(
+            application.registryDocumentIssuedOn,
+            new Date(),
+          ))
+      ) {
+        throw AppException.BadRequest(
+          ErrorCode.COMPANY_REGISTRY_DATE_INVALID,
+          'The registry document is too old',
+          { maxAgeMonths: COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS },
         );
       }
       await tx.companyVerification.update({

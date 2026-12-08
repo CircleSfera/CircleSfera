@@ -220,8 +220,16 @@ export enum ErrorCode {
   COMPANY_VERIFICATION_LOCKED = 'COMPANY_VERIFICATION_LOCKED',
   // The application lacks a step; details name the steps missing.
   COMPANY_VERIFICATION_INCOMPLETE = 'COMPANY_VERIFICATION_INCOMPLETE',
-  // The tax ID is not a valid CIF (company) or NIF/NIE (sole trader).
+  // The tax ID is not a valid CIF (company) or NIF/NIE (sole trader) in
+  // Spain, nor a VAT number of the member state elsewhere in the EU; or the
+  // tax or registration number outside the EU is missing or not valid.
+  // Details name the field.
   COMPANY_TAX_ID_INVALID = 'COMPANY_TAX_ID_INVALID',
+  // Outside Spain, the number given is a personal identity number.
+  COMPANY_PERSONAL_ID_NOT_ACCEPTED = 'COMPANY_PERSONAL_ID_NOT_ACCEPTED',
+  // Outside the EU, the day the registry document was issued is missing, in
+  // the future, or more than 12 months ago; details carry the limit.
+  COMPANY_REGISTRY_DATE_INVALID = 'COMPANY_REGISTRY_DATE_INVALID',
   // The domain is not a public host name, or a company gave none.
   COMPANY_DOMAIN_INVALID = 'COMPANY_DOMAIN_INVALID',
   // Neither the DNS record nor the meta tag with the code was found.
