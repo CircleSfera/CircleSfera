@@ -79,6 +79,16 @@ jobs:
               *) echo "Invalid mode"; exit 1 ;;
             esac
             cd /srv/circlesfera
+
+            # One at a time with the weekly restore drill, which takes the same
+            # lock (scripts/install-backup-cron.sh), as the deploy does. Five
+            # minutes at most, so the run still fits the 12 of the session.
+            exec 9> /srv/circlesfera/.ops.lock
+            if ! flock -w 300 9; then
+              echo "The restore drill still holds the ops lock. Nothing was changed: run it again later."
+              exit 1
+            fi
+
             DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
             SCRIPT=dist/scripts/encrypt-company-numbers.js
 
