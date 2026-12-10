@@ -6,7 +6,7 @@
 # repository's own copy of these same digests instead
 # (scripts/use-own-base-images.sh): the public mirror also stops serving once
 # its allowance is used up.
-FROM public.ecr.aws/docker/library/node:26-alpine@sha256:469b7af34ee71964fd8bcf403bde015ef30415eda968e1f64ae6038c39a66c28 AS build
+FROM public.ecr.aws/docker/library/node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 
 WORKDIR /app
 
@@ -49,7 +49,7 @@ ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 RUN npm run build
 
 # Production Stage
-FROM public.ecr.aws/docker/library/nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS production
+FROM public.ecr.aws/docker/library/nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb AS production
 
 # Copy the built application from the build stage to Nginx html directory
 COPY --from=build /app/circlesfera-frontend/dist /usr/share/nginx/html
