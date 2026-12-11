@@ -10,10 +10,12 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, Prisma, Role } from '@prisma/client';
 import type { Cache } from 'cache-manager';
-import { linkedAccountsWhere } from '../common/abuse/linked-accounts.js';
-import { computeTrustScore } from '../common/abuse/trust-score.js';
-import { TurnstileService } from '../common/abuse/turnstile.service.js';
+import { linkedAccountsWhere } from '../abuse/linked-accounts.js';
+import { computeTrustScore } from '../abuse/trust-score.js';
+import { TurnstileService } from '../abuse/turnstile.service.js';
+import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import { FIRST_SIGN_IN_ORDER } from '../common/auth/sign-in-lookup.js';
+import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import {
   decodeKeysetCursor,
   encodeKeysetCursor,
@@ -22,6 +24,7 @@ import {
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UsersService } from '../users/users.service.js';
@@ -62,13 +65,14 @@ export interface UserWithVerification {
 // Who a broadcast is sent to: active accounts whose newsletter preference is
 // on (an account with no settings row has the default, on).
 // The count and the send build it here, so the send goes to exactly who the
-// count counted. "With a plan" is a subscription that is active or in trial.
+// count counted. "With a plan" is a subscription that still gives what it
+// includes: active, in trial, or a renewal being tried again.
 export function broadcastAudienceWhere(
   audience?: BroadcastAudienceDto,
 ): Prisma.UserWhereInput {
   const withPlan: Prisma.UserWhereInput = {
     platformSubscriptions: {
-      some: { status: { in: ['ACTIVE', 'TRIALING'] } },
+      some: { status: { in: [...ENTITLED_STATUSES] } },
     },
   };
   return {
@@ -171,19 +175,28 @@ export class AdminUsersService {
   }
 
   // Helper to invalidate a profile cache by userId.
+  // An account that does not exist is "not found", not a server error from
+  // the first write that misses it.
+  private async assertUserExists(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+  }
+
   private async invalidateProfileCache(userId: string) {
     try {
       const profiles = await this.prisma.profile.findMany({
         where: { userId },
         select: { username: true },
       });
-      for (const profile of profiles) {
-        if (profile.username) {
-          await this.cacheManager.del(`profile:${profile.username}`);
-        }
-      }
+      await forgetCachedProfiles(
+        this.cacheManager,
+        profiles.map((profile) => profile.username),
+      );
     } catch (error) {
-      console.error('Failed to invalidate cache:', error);
+      this.logger.warn(`Could not drop cached profiles: ${String(error)}`);
     }
   }
 
@@ -346,22 +359,24 @@ export class AdminUsersService {
     }
 
     // The six months to appeal the ban count from now, on every Profile.
-    await this.prisma.profile.updateMany({
-      where: { userId },
-      data: { sanctionedAt: new Date() },
-    });
-    const result = await this.prisma.user.update({
-      where: { id: userId },
-      data: { isActive: false, isRootBanned: true },
-      include: {
-        profiles: {
-          select: { id: true, username: true, fullName: true, avatar: true },
+    // Both writes or neither: a ban without its appeal clock, or a clock
+    // without the ban, is a state no one decided.
+    const [, result] = await this.prisma.$transaction([
+      this.prisma.profile.updateMany({
+        where: { userId },
+        data: { sanctionedAt: new Date() },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { isActive: false, isRootBanned: true },
+        include: {
+          profiles: {
+            select: { id: true, username: true, fullName: true, avatar: true },
+          },
         },
-      },
-    });
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId },
-    });
+      }),
+    ]);
+    await deleteRefreshTokens(this.prisma, { userId });
     const banEvent: UserSessionTerminateEvent['payload'] = {
       userId,
       profileId: result.profiles[0]?.id,
@@ -382,23 +397,28 @@ export class AdminUsersService {
   }
 
   async unbanUser(adminId: string, userId: string) {
-    await this.prisma.profile.updateMany({
-      where: { userId },
-      data: {
-        suspendedUntil: null,
-        isAccountBanned: false,
-        banStrikeId: null,
-        suspensionStrikeId: null,
-        suspensionCause: null,
-      },
-    });
-    const result = await this.prisma.user.update({
-      where: { id: userId },
-      data: { isActive: true, isRootBanned: false },
-      include: {
-        profiles: true,
-      },
-    });
+    await this.assertUserExists(userId);
+    // Both writes or neither: Profiles cleared on an account still banned
+    // would show as free while no one can use them.
+    const [, result] = await this.prisma.$transaction([
+      this.prisma.profile.updateMany({
+        where: { userId },
+        data: {
+          suspendedUntil: null,
+          isAccountBanned: false,
+          banStrikeId: null,
+          suspensionStrikeId: null,
+          suspensionCause: null,
+        },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { isActive: true, isRootBanned: false },
+        include: {
+          profiles: true,
+        },
+      }),
+    ]);
     await this.logAction(adminId, AdminAction.UNBAN_USER, 'user', userId);
     await this.invalidateProfileCache(userId);
     return result;
@@ -547,24 +567,29 @@ export class AdminUsersService {
     days: number,
     reason?: string,
   ) {
+    await this.assertUserExists(userId);
     const until = new Date();
     until.setDate(until.getDate() + Math.max(1, days));
-    await this.prisma.profile.updateMany({
-      where: { userId },
-      // A staff suspension has no strike behind it.
-      data: {
-        suspendedUntil: until,
-        suspensionStrikeId: null,
-        suspensionCause: null,
-        sanctionedAt: new Date(),
-      },
-    });
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        isActive: false,
-      },
-    });
+    // Both writes or neither, as for a ban.
+    await this.prisma.$transaction([
+      this.prisma.profile.updateMany({
+        where: { userId },
+        // A staff suspension has no strike behind it.
+        data: {
+          suspendedUntil: until,
+          suspensionStrikeId: null,
+          suspensionCause: null,
+          sanctionedAt: new Date(),
+        },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+        },
+      }),
+    ]);
+    await this.invalidateProfileCache(userId);
     await this.logAction(
       adminId,
       AdminAction.ACCOUNT_SUSPENDED,
@@ -572,9 +597,7 @@ export class AdminUsersService {
       userId,
       `Suspended until ${until.toISOString()}: ${reason || ''}`,
     );
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId },
-    });
+    await deleteRefreshTokens(this.prisma, { userId });
     const recipientProfileId = await this.resolvePrimaryProfileId(userId);
     const suspendEvent: UserSessionTerminateEvent['payload'] = {
       userId,
@@ -595,20 +618,25 @@ export class AdminUsersService {
   }
 
   async restoreUser(adminId: string, userId: string) {
-    await this.prisma.profile.updateMany({
-      where: { userId },
-      data: {
-        suspendedUntil: null,
-        suspensionStrikeId: null,
-        suspensionCause: null,
-      },
-    });
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        isActive: true,
-      },
-    });
+    await this.assertUserExists(userId);
+    // Both writes or neither, as for a ban.
+    await this.prisma.$transaction([
+      this.prisma.profile.updateMany({
+        where: { userId },
+        data: {
+          suspendedUntil: null,
+          suspensionStrikeId: null,
+          suspensionCause: null,
+        },
+      }),
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: true,
+        },
+      }),
+    ]);
+    await this.invalidateProfileCache(userId);
     await this.logAction(adminId, AdminAction.ACCOUNT_RESTORED, 'user', userId);
     return { success: true };
   }
@@ -725,7 +753,7 @@ export class AdminUsersService {
     // What is said to be closed is what the record showed as open; rows of
     // sessions already ended are deleted with them and are not counted.
     const { open: count } = await this.countOpenSessions(userId);
-    await this.prisma.refreshToken.deleteMany({ where: { userId } });
+    await deleteRefreshTokens(this.prisma, { userId });
     for (const profile of user.profiles) {
       const event: UserSessionTerminateEvent['payload'] = {
         userId,

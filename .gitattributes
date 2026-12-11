@@ -1,11 +1,16 @@
-# LF everywhere, whatever core.autocrlf says: Biome (lineEnding: lf) and the
-# shell scripts expect LF, also in a Windows checkout.
+# One line ending for every text file: LF, the same on macOS, on Windows and
+# in CI (Linux), as Biome's formatter requires (biome.json "lineEnding": "lf").
+# Without this, Git for Windows (core.autocrlf=true) checks files out with
+# CRLF: Biome then reports every file, and code that reads a text file of the
+# repository line by line sees a "\r" at the end of each line.
 * text=auto eol=lf
 
-# Windows batch files keep CRLF.
+# Windows scripts keep CRLF, as Windows needs.
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# Never text, whatever their bytes look like: no line ending is ever changed
+# in them.
 *.png binary
 *.jpg binary
 *.jpeg binary

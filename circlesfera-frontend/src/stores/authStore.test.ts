@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authApi } from '../services/auth.service';
 import type { Profile } from '../types';
 import { useAuthStore } from './authStore';
@@ -9,6 +9,9 @@ vi.mock('../services/auth.service', () => ({
   },
 }));
 
+const assign = vi.fn();
+const originalLocation = window.location;
+
 describe('authStore', () => {
   beforeEach(() => {
     useAuthStore.setState({
@@ -16,6 +19,17 @@ describe('authStore', () => {
       isAuthenticated: false,
     });
     vi.clearAllMocks();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, assign },
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it('should have initial state', () => {
@@ -36,6 +50,26 @@ describe('authStore', () => {
     expect(useAuthStore.getState().profile).toEqual(mockProfile);
   });
 
+  // The creator mode the Profile page toggles survives a reload, and signing
+  // out turns it off so the next person does not start in it.
+  it('keeps the creator mode across reloads until signing out', async () => {
+    useAuthStore.getState().setCreatorMode(true);
+    expect(useAuthStore.getState().isCreatorModeActive).toBe(true);
+    expect(
+      JSON.parse(localStorage.getItem('auth-storage') ?? '{}').state,
+    ).toMatchObject({ isCreatorModeActive: true });
+
+    useAuthStore.getState().setCreatorMode(false);
+    expect(useAuthStore.getState().isCreatorModeActive).toBe(false);
+
+    useAuthStore.getState().setCreatorMode(true);
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().isCreatorModeActive).toBe(false);
+    expect(
+      JSON.parse(localStorage.getItem('auth-storage') ?? '{}').state,
+    ).toMatchObject({ isCreatorModeActive: false });
+  });
+
   it('should clear state on logout', async () => {
     useAuthStore.getState().setAuthenticated();
     const mockProfile = { id: '1', username: 'testuser' } as unknown as Profile;
@@ -47,5 +81,42 @@ describe('authStore', () => {
     expect(state.profile).toBeNull();
     expect(state.isAuthenticated).toBe(false);
     expect(authApi.logout).toHaveBeenCalledTimes(1);
+  });
+
+  // The query cache and the in-memory stores hold what the person who left
+  // was shown: the app loads again so none of it reaches the next person.
+  it('loads the app again at sign-in once the session is revoked', async () => {
+    useAuthStore.getState().setAuthenticated();
+
+    await useAuthStore.getState().logout();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith('/accounts/login');
+    expect(vi.mocked(authApi.logout).mock.invocationCallOrder[0]).toBeLessThan(
+      assign.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('leaves a known notice for the sign-in page, and nothing else', async () => {
+    await useAuthStore.getState().logout('deletion_scheduled');
+    expect(assign).toHaveBeenLastCalledWith(
+      '/accounts/login?notice=deletion_scheduled',
+    );
+
+    // A click handler given straight to an onClick passes its event.
+    await useAuthStore.getState().logout(new MouseEvent('click') as never);
+    expect(assign).toHaveBeenLastCalledWith('/accounts/login');
+  });
+
+  it('loads the app again even when the server cannot be told', async () => {
+    vi.mocked(authApi.logout).mockRejectedValueOnce(new Error('offline'));
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    await useAuthStore.getState().logout();
+
+    expect(assign).toHaveBeenCalledWith('/accounts/login');
+    consoleError.mockRestore();
   });
 });

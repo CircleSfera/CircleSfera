@@ -5,10 +5,12 @@ import {
   useLocation,
   useNavigationType,
 } from 'react-router-dom';
+import AdsConsentGate from '../components/ads/AdsConsentGate';
 import { AppLockScreen } from '../components/auth/AppLockScreen';
 import CookieConsent from '../components/CookieConsent';
 import ScrollToTop from '../components/common/ScrollToTop';
 import ErrorBoundary from '../components/ErrorBoundary';
+import LegalTextsNotice from '../components/legal/LegalTextsNotice';
 import CreateBottomSheet from '../components/modals/CreateBottomSheet';
 import { GlobalCallContainer } from '../components/navigation/GlobalCallContainer';
 import { useUIStore } from '../stores/uiStore';
@@ -63,6 +65,8 @@ export default function AppShell() {
       <ScrollToTop />
       <GlobalCallContainer />
       <CookieConsent />
+      <LegalTextsNotice />
+      <AdsConsentGate />
       <AppLockScreen />
       <CreateBottomSheet />
       <GlobalCreateHighlightModal />

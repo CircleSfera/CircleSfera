@@ -4,10 +4,27 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
-import pkg from 'pg';
+import pkg, { type PoolConfig } from 'pg';
 import { SerialTransactionPrismaPg } from './serial-transaction-adapter.js';
 
 const { Pool } = pkg;
+
+/**
+ * How long a query may wait for a connection: a new one to the database, or a
+ * free one when the pool is full. Without it, pg waits for ever on a database
+ * that drops packets or a pool that never frees up, and so does every request
+ * behind it. Ten seconds is the pool timeout Prisma applied before the driver
+ * adapter, so a query that waited then still waits now.
+ */
+export const DATABASE_CONNECT_TIMEOUT_MS = 10_000;
+
+/** The pool settings of CircleSfera's database. */
+export function databasePoolConfig(
+  dbUrl: string,
+  connectTimeoutMs: number = DATABASE_CONNECT_TIMEOUT_MS,
+): PoolConfig {
+  return { connectionString: dbUrl, connectionTimeoutMillis: connectTimeoutMs };
+}
 
 // Columns of the account that no query returns by default. A read that
 // really needs one opts in with `omit: { <field>: false }`; everything else,
@@ -36,10 +53,18 @@ export const PARTICIPANT_PRIVATE_OMIT = {
   pinnedAt: true,
 } as const;
 
-const clientOmit = {
+// What a post is about (PD-084): for contextual ads, never shown to people
+// and in no public response. Every read of a post leaves it out; the code that
+// needs it selects it by name.
+export const POST_INTERNAL_OMIT = {
+  topic: true,
+} as const;
+
+export const CLIENT_OMIT = {
   user: USER_SECRET_OMIT,
   signIn: SIGN_IN_SECRET_OMIT,
   participant: PARTICIPANT_PRIVATE_OMIT,
+  post: POST_INTERNAL_OMIT,
 } as const;
 
 @Injectable()
@@ -48,10 +73,10 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor(dbUrl: string) {
-    const pool = new Pool({ connectionString: dbUrl });
+    const pool = new Pool(databasePoolConfig(dbUrl));
     // Each transaction runs its queries one after another on its connection.
     const adapter = new SerialTransactionPrismaPg(pool);
-    super({ adapter, omit: clientOmit });
+    super({ adapter, omit: CLIENT_OMIT });
   }
 
   async onModuleInit() {

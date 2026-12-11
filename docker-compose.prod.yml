@@ -10,7 +10,7 @@ services:
 
   nginx-proxy:
     <<: *default-logging
-    image: nginx:alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd5a8c6e91ca6c3a11
+    image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
     container_name: CircleSfera-Proxy
     ports:
       # Loopback only: the host nginx is the single way in. Published on all
@@ -31,12 +31,19 @@ services:
       frontend:
         condition: service_started
     restart: unless-stopped
+    # Memory caps: other projects share this VPS, so a runaway service is
+    # stopped at its own cap instead of starving the host. Each is several
+    # times what the service uses at rest (Dec 2026). memswap_limit equal to
+    # mem_limit makes the cap hard: without it a container may also use as
+    # much swap as its cap once the host has swap.
+    mem_limit: 256m
+    memswap_limit: 256m
     networks:
       - circlesfera-network
 
   postgres:
     <<: *default-logging
-    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     container_name: CircleSfera-Postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -50,17 +57,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # Postgres runs on its defaults (shared_buffers 128MB, max_connections
+    # 100): well inside the cap; the rest is page cache, which the kernel
+    # reclaims within it.
+    mem_limit: 2g
+    memswap_limit: 2g
     networks:
       - circlesfera-network
 
   redis:
     <<: *default-logging
-    image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: CircleSfera-Redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
+    # maxmemory under the container cap: at 768mb Redis refuses writes with
+    # an error instead of being killed by the cap. noeviction because the
+    # BullMQ queues live here and an evicted job key is a lost job.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
     volumes:
       - redis_data:/data
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
@@ -74,6 +91,7 @@ services:
   backend:
     <<: *default-logging
     image: ${REGISTRY:-ghcr.io/circlesfera/circlesfera}/backend:latest
+    init: true
     container_name: CircleSfera-Backend
     env_file:
       - path: ./.env.production
@@ -100,8 +118,16 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # The init process passes a stop's SIGTERM to this shell at once. While
+    # the migrations run, the shell holds it (a trapped signal waits for the
+    # command it is running) and then exits instead of starting the API: a
+    # migration cut halfway is recorded as failed and the next start refuses
+    # to go on. After them, Node receives the signals itself (exec). A failed
+    # migration exits with its own code, as before.
     command: >
-      sh -c "./scripts/prisma-migrate-deploy.sh && node dist/main"
+      sh -c "trap 'exit 143' TERM INT; ./scripts/prisma-migrate-deploy.sh || exit; trap - TERM INT; exec node dist/main"
+    # Time for a running migration to finish before Docker kills it.
+    stop_grace_period: 60s
     # node:alpine images do not include wget/curl by default
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/v1/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
@@ -110,6 +136,14 @@ services:
       retries: 8
       start_period: 90s
     restart: unless-stopped
+    # Node sizes its heap from this cap (1728 MiB at 3g, measured on
+    # node:24-alpine; 1120 MiB at 2g, too close to the 1 GiB heap alert of
+    # health/resource-budgets.ts for the alert to fire before a crash), so no
+    # NODE_OPTIONS. The rest is for the ffmpeg transcodes
+    # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default), which run in this
+    # container and count against it.
+    mem_limit: 3g
+    memswap_limit: 3g
     networks:
       - circlesfera-network
 
@@ -124,6 +158,8 @@ services:
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
     networks:
       - circlesfera-network
 
@@ -135,7 +171,7 @@ services:
   #
   livekit:
     <<: *default-logging
-    image: livekit/livekit-server:v1.13.10@sha256:89ca9ce0791e18d6e03bf6e2c49ceb27e1c754eae8bd50c989386c1a5963791a
+    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
     container_name: CircleSfera-LiveKit
     ports:
       - "127.0.0.1:7880:7880"
@@ -164,6 +200,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 1g
+    memswap_limit: 1g
     cpus: 2.0
     networks:
       - circlesfera-network
@@ -202,6 +239,7 @@ services:
         condition: service_started
     restart: unless-stopped
     mem_limit: 4g
+    memswap_limit: 4g
     cpus: 4.0
     networks:
       - circlesfera-network
@@ -212,7 +250,7 @@ services:
   # of what Postgres holds, rebuilt from it: no backup.
   clickhouse:
     <<: *default-logging
-    image: clickhouse/clickhouse-server:26.8.36.3@sha256:d426d2f612e1e189c90f9a3f8dcd85a03c6851273833817a296bb327e63aa7a7
+    image: clickhouse/clickhouse-server:26.8.55.16@sha256:b183a9a48a572846da889d789c63645de57a3ee78b3bc2df72c723a42e2d3227
     container_name: CircleSfera-ClickHouse
     environment:
       - CLICKHOUSE_DB=circlesfera_analytics
@@ -229,6 +267,7 @@ services:
         soft: 262144
         hard: 262144
     mem_limit: 2g
+    memswap_limit: 2g
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
       interval: 15s

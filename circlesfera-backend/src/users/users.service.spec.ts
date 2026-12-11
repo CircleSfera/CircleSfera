@@ -1,3 +1,4 @@
+import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -19,10 +20,10 @@ import {
   vi,
 } from 'vitest';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { StripeService } from '../common/stripe/stripe.service.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StripeService } from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
   ContentPreferenceDto,
@@ -60,6 +61,7 @@ describe('UsersService', () => {
     staffNote: { findMany: vi.fn() },
     pushSubscription: { findMany: vi.fn() },
     nativePushToken: { findMany: vi.fn() },
+    adConsent: { findMany: vi.fn() },
   };
   const mockCrypto = {
     decrypt: vi.fn((text: string) => text.replace(/^cipher_/, '')),
@@ -101,8 +103,10 @@ describe('UsersService', () => {
       upsert: vi.fn(),
     },
     refreshToken: {
+      findMany: vi.fn().mockResolvedValue([]),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    $queryRaw: vi.fn().mockResolvedValue([]),
     follow: {
       findMany: vi.fn(),
     },
@@ -249,51 +253,6 @@ describe('UsersService', () => {
     });
   });
 
-  describe('banUser and unbanUser', () => {
-    it('should ban a user', async () => {
-      mockPrismaService.user.update.mockResolvedValue({
-        id: '1',
-        isActive: false,
-        isRootBanned: true,
-      });
-      const result = await service.banUser('1');
-      expect(result.isActive).toBe(false);
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: '1' },
-        data: { isActive: false, isRootBanned: true },
-      });
-      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
-        where: { userId: '1' },
-      });
-      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
-        'user.session.terminate',
-        {
-          userId: '1',
-          reason: 'Account banned by administration',
-        },
-      );
-    });
-
-    it('should unban a user', async () => {
-      mockPrismaService.profile.updateMany.mockResolvedValue({ count: 1 });
-      mockPrismaService.user.update.mockResolvedValue({
-        id: '1',
-        isActive: true,
-        isRootBanned: false,
-      });
-      const result = await service.unbanUser('1');
-      expect(mockPrismaService.profile.updateMany).toHaveBeenCalledWith({
-        where: { userId: '1' },
-        data: { suspendedUntil: null, isAccountBanned: false },
-      });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: '1' },
-        data: { isActive: true, isRootBanned: false },
-      });
-      expect(result.isActive).toBe(true);
-    });
-  });
-
   describe('exportUserData', () => {
     it('throws error when user account or relations are not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
@@ -334,6 +293,89 @@ describe('UsersService', () => {
       expect(data.payments).toEqual({
         promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
         disputes: [{ amountCents: 300, reason: 'fraudulent', status: 'won' }],
+      });
+    });
+
+    it('carries the version of the legal texts the person was last told about', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-05',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(
+        mockPrismaService.user.findUnique.mock.calls[0][0].select
+          .legalNoticeSeenVersion,
+      ).toBe(true);
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
+    });
+
+    it('carries the topic inferred for each post, which every other read leaves out', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({ id: 'u1', deviceSignals: [], signIns: [] })
+        .mockResolvedValueOnce({
+          profiles: [
+            {
+              id: 'pr1',
+              posts: [{ id: 'post_1', topic: 'travel', media: [] }],
+              messages: [],
+            },
+          ],
+        });
+
+      const data = (await service.exportUserData('u1')) as {
+        profiles: { posts: { id: string; topic: string }[] }[];
+      };
+
+      const posts =
+        mockPrismaService.user.findUnique.mock.calls[1][0].select.profiles
+          .include.posts;
+      expect(posts.omit).toEqual({ topic: false });
+      expect(data.profiles[0].posts[0]).toMatchObject({
+        id: 'post_1',
+        topic: 'travel',
+      });
+    });
+
+    it('carries the interests the person chose for their ads, and an empty set when none (PD-084)', async () => {
+      const chosen = {
+        topics: ['music', 'travel'],
+        createdAt: new Date('2026-12-01T10:00:00Z'),
+        updatedAt: new Date('2026-12-05T10:00:00Z'),
+      };
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          adInterests: chosen,
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(
+        mockPrismaService.user.findUnique.mock.calls[0][0].select.adInterests,
+      ).toEqual({
+        select: { topics: true, createdAt: true, updatedAt: true },
+      });
+      expect(data.adInterests).toEqual(chosen);
+
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({ id: 'u2', deviceSignals: [], signIns: [] })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const none = await service.exportUserData('u2');
+
+      expect(none.adInterests).toEqual({
+        topics: [],
+        createdAt: null,
+        updatedAt: null,
       });
     });
 
@@ -554,7 +596,12 @@ describe('UsersService', () => {
         { experimentKey: 'feed', variant: 'b' },
       ]);
       heldModels.companyVerification.findMany.mockResolvedValue([
-        { status: 'PENDING', legalName: 'Acme SL' },
+        {
+          status: 'PENDING',
+          legalName: 'Acme SL',
+          taxId: 'cipher_750102001801',
+          registrationNumber: null,
+        },
       ]);
       heldModels.staffNote.findMany.mockResolvedValue([
         { body: 'Asked twice about a refund', createdAt: new Date() },
@@ -577,11 +624,34 @@ describe('UsersService', () => {
       expect(res.supportRequests[0].reference).toBe(7);
       expect(res.platformPlans[0].plan.name).toBe('Pro');
       expect(res.companyVerifications[0].legalName).toBe('Acme SL');
+      // The numbers are stored encrypted; the person gets theirs in full.
+      expect(res.companyVerifications[0]).toMatchObject({
+        taxId: '750102001801',
+        registrationNumber: null,
+      });
+      // Where the company is registered and the numbers it gave there are
+      // the person's data too.
+      expect(
+        heldModels.companyVerification.findMany.mock.calls[0][0].select,
+      ).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+        // When it was withdrawn, which starts its 12 months.
+        withdrawnAt: true,
+      });
       // Never the documents of an application.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select
           .documents,
       ).toBeUndefined();
+      // Founding creators are retired (BD-034, 2026-12-04): the export reads
+      // no application and no free-year mark on a plan.
+      expect(res).not.toHaveProperty('foundingCreatorApplications');
+      expect(
+        heldModels.platformSubscription.findMany.mock.calls[0][0].select,
+      ).not.toHaveProperty('foundingCreatorYear');
       expect(res.experiments[0].variant).toBe('b');
       expect(res.staffNotes[0].body).toBe('Asked twice about a refund');
       expect(res.pushDevices.browsers).toHaveLength(1);
@@ -617,6 +687,50 @@ describe('UsersService', () => {
         expect(select).not.toHaveProperty('reviewedById');
         expect(select).not.toHaveProperty('authorId');
       }
+    });
+
+    it('holds every answer about how ads are chosen, as the proof of consent (PD-084)', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({ id: 'u_ads', deviceSignals: [], signIns: [] })
+        .mockResolvedValueOnce({
+          profiles: [],
+          settings: null,
+          appeals: [],
+          sentTransactions: [],
+        });
+      const answers = [
+        {
+          choice: 'PERSONALISED',
+          textVersion: '2026-11-22',
+          locale: 'es',
+          source: 'PROMPT',
+          createdAt: new Date('2026-12-01T10:00:00Z'),
+        },
+        {
+          choice: 'GENERAL',
+          textVersion: '2026-11-22',
+          locale: 'es',
+          source: 'SETTINGS',
+          createdAt: new Date('2026-12-05T10:00:00Z'),
+        },
+      ];
+      heldModels.adConsent.findMany.mockResolvedValue(answers);
+
+      const res = (await service.exportUserData('u_ads')) as any;
+
+      expect(res.adConsents).toEqual(answers);
+      // The person's own answers, in the order written, with the text shown.
+      expect(heldModels.adConsent.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u_ads' },
+        orderBy: { seq: 'asc' },
+        select: {
+          choice: true,
+          textVersion: true,
+          locale: true,
+          source: true,
+          createdAt: true,
+        },
+      });
     });
   });
 
@@ -786,6 +900,11 @@ describe('UsersService', () => {
       );
       expect(mockOutboxService.enqueue).toHaveBeenCalled();
       expect(mockOutboxService.triggerImmediatePublish).toHaveBeenCalled();
+      // Its Profiles no longer show an active account.
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user-abc' },
+        select: { username: true },
+      });
     });
 
     it('eraseNow queues the hard delete at once, with its own job id, through the same transaction', async () => {
@@ -823,6 +942,10 @@ describe('UsersService', () => {
         'user.session.terminate',
         { userId: 'user-now', reason: 'Account deleted by staff' },
       );
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user-now' },
+        select: { username: true },
+      });
     });
 
     it('cancelScheduledDeletion throws error when user not found', async () => {
@@ -863,6 +986,11 @@ describe('UsersService', () => {
       mockUsersQueue.getJob.mockResolvedValue(mockJob);
 
       const res = await service.cancelScheduledDeletion('u_restore');
+      // Its Profiles show the account active again.
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u_restore' },
+        select: { username: true },
+      });
 
       expect(res).toEqual({
         success: true,
@@ -906,6 +1034,23 @@ describe('UsersService', () => {
         where: { id: 'u_loc' },
         data: { locale: 'en' },
         select: { locale: true },
+      });
+    });
+  });
+
+  describe('markLegalNoticeSeen', () => {
+    it('stores the version of the legal texts in force and returns only it', async () => {
+      mockPrismaService.user.update.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u_legal' },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        select: { legalNoticeSeenVersion: true },
       });
     });
   });
@@ -1038,6 +1183,11 @@ describe('UsersService', () => {
       expect(tx.follow.updateMany).toHaveBeenCalledWith({
         where: { followingId: 'p-1', status: 'PENDING' },
         data: { status: 'ACCEPTED' },
+      });
+      // Its public view said private.
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u-1' },
+        select: { username: true },
       });
     });
 
@@ -1261,11 +1411,16 @@ describe('UsersService', () => {
         expect.objectContaining({
           where: { id: 'u_full' },
           data: expect.objectContaining({
-            dateOfBirth: new Date(1990, 4, 1),
+            dateOfBirth: new Date(Date.UTC(1990, 4, 1)),
             dateOfBirthVerified: true,
           }),
         }),
       );
+      // Its Profiles now show the identity verified.
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u_full' },
+        select: { username: true },
+      });
     });
 
     it('keeps a date of birth it could not read from the document as not verified', async () => {
@@ -1554,7 +1709,7 @@ describe('UsersService', () => {
   });
 
   describe('syncUserTier', () => {
-    it('clears the cached public profile when the level changes, and only then', async () => {
+    it('clears the cached public profile on every plan change, the badge kept or not (the colour follows the plan, PD-088)', async () => {
       const profile = (verificationLevel: VerificationLevel) => ({
         id: 'p_down',
         username: 'ana',
@@ -1571,13 +1726,15 @@ describe('UsersService', () => {
       await service.syncUserTier('u_down');
       expect(mockCacheManager.del).toHaveBeenCalledWith('profile:ana');
 
+      // Premium ending while the level stays: the colour it gave must go
+      // from the cached view too.
       mockCacheManager.del.mockClear();
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: 'u_down',
         profiles: [profile(VerificationLevel.BASIC)],
       });
       await service.syncUserTier('u_down');
-      expect(mockCacheManager.del).not.toHaveBeenCalled();
+      expect(mockCacheManager.del).toHaveBeenCalledWith('profile:ana');
     });
 
     it('pauses the team of each Profile that leaves the Business plan', async () => {
@@ -1608,127 +1765,105 @@ describe('UsersService', () => {
       });
     });
 
+    it('reads the plans that still give what they include, a renewal being tried again included', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+
+      await service.syncUserTier('u_grace');
+
+      expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'u_grace' },
+        include: {
+          profiles: {
+            include: {
+              platformSubscriptions: {
+                where: {
+                  status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+                },
+                include: { plan: true },
+              },
+            },
+          },
+        },
+      });
+    });
+
     it('returns early when user is not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       await service.syncUserTier('u_none');
       expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
     });
 
-    it('sets BUSINESS verification for business plans without touching Account Type', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        id: 'u_biz',
-        profiles: [
-          {
-            id: 'p_biz',
-            accountType: AccountType.PERSONAL,
-            verificationLevel: VerificationLevel.BASIC,
-            platformSubscriptions: [
-              {
-                status: SubscriptionStatus.ACTIVE,
-                plan: { name: 'Business Pro' },
-              },
-            ],
-          },
-        ],
-      });
-
-      await service.syncUserTier('u_biz');
-
-      expect(mockPrismaService.profile.update).toHaveBeenCalledWith({
-        where: { id: 'p_biz' },
-        data: { verificationLevel: VerificationLevel.BUSINESS },
-      });
-    });
-
-    it('sets ELITE verification for elite plans without touching Account Type', async () => {
+    // A Profile holding plans with these badges, as the catalog sets them.
+    const holding = (
+      badges: VerificationLevel[],
+      verificationLevel: VerificationLevel = VerificationLevel.BASIC,
+    ) =>
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: 'u1',
         profiles: [
           {
             id: 'p1',
             accountType: AccountType.PERSONAL,
-            verificationLevel: VerificationLevel.BASIC,
-            platformSubscriptions: [
-              { status: SubscriptionStatus.ACTIVE, plan: { name: 'Elite' } },
-            ],
+            verificationLevel,
+            platformSubscriptions: badges.map((badge) => ({
+              status: SubscriptionStatus.ACTIVE,
+              // The name tells nothing: the badge is what the plan gives.
+              plan: { name: 'Any plan', badge },
+            })),
           },
         ],
       });
+
+    it.each([
+      VerificationLevel.VERIFIED,
+      VerificationLevel.ELITE,
+      VerificationLevel.BUSINESS,
+    ])(
+      'sets the %s level its plan gives, without touching the Account Type',
+      async (badge) => {
+        holding([badge]);
+
+        await service.syncUserTier('u1');
+
+        expect(mockPrismaService.profile.update).toHaveBeenCalledWith({
+          where: { id: 'p1' },
+          data: { verificationLevel: badge },
+        });
+      },
+    );
+
+    it('ranks Business above Elite, whatever order the plans come in', async () => {
+      holding([VerificationLevel.BUSINESS, VerificationLevel.ELITE]);
 
       await service.syncUserTier('u1');
 
       expect(mockPrismaService.profile.update).toHaveBeenCalledWith({
         where: { id: 'p1' },
-        data: { verificationLevel: VerificationLevel.ELITE },
+        data: { verificationLevel: VerificationLevel.BUSINESS },
       });
     });
 
-    it('sets VERIFIED for the legacy Premium plan name', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        id: 'u_prem',
-        profiles: [
-          {
-            id: 'p_prem',
-            accountType: AccountType.PERSONAL,
-            verificationLevel: VerificationLevel.BASIC,
-            platformSubscriptions: [
-              {
-                status: SubscriptionStatus.ACTIVE,
-                plan: { name: 'Premium Plan' },
-              },
-            ],
-          },
-        ],
-      });
+    it('sets the highest level among its plans and add-ons', async () => {
+      // An add-on gives no badge; Business is above Verified.
+      holding([
+        VerificationLevel.BASIC,
+        VerificationLevel.BUSINESS,
+        VerificationLevel.VERIFIED,
+      ]);
 
-      await service.syncUserTier('u_prem');
+      await service.syncUserTier('u1');
 
       expect(mockPrismaService.profile.update).toHaveBeenCalledWith({
-        where: { id: 'p_prem' },
-        data: { verificationLevel: VerificationLevel.VERIFIED },
+        where: { id: 'p1' },
+        data: { verificationLevel: VerificationLevel.BUSINESS },
       });
     });
 
     it('does not update profile if verificationLevel already matches', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        id: 'u_match',
-        profiles: [
-          {
-            id: 'p_match',
-            accountType: AccountType.BUSINESS,
-            verificationLevel: VerificationLevel.BUSINESS,
-            platformSubscriptions: [
-              { status: SubscriptionStatus.ACTIVE, plan: { name: 'Business' } },
-            ],
-          },
-        ],
-      });
+      holding([VerificationLevel.BUSINESS], VerificationLevel.BUSINESS);
 
-      await service.syncUserTier('u_match');
+      await service.syncUserTier('u1');
       expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
-    });
-
-    it('sets VERIFIED for the current Verified plan name (regression)', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        id: 'u_ver',
-        profiles: [
-          {
-            id: 'p_ver',
-            accountType: AccountType.PERSONAL,
-            verificationLevel: VerificationLevel.BASIC,
-            platformSubscriptions: [
-              { status: SubscriptionStatus.ACTIVE, plan: { name: 'Verified' } },
-            ],
-          },
-        ],
-      });
-
-      await service.syncUserTier('u_ver');
-
-      expect(mockPrismaService.profile.update).toHaveBeenCalledWith({
-        where: { id: 'p_ver' },
-        data: { verificationLevel: VerificationLevel.VERIFIED },
-      });
     });
 
     it('downgrades verification to BASIC without plans and keeps a user-chosen Creator type', async () => {

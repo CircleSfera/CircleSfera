@@ -2,13 +2,12 @@
   "name": "circlesfera",
   "version": "1.0.0",
   "description": "CircleSfera - Your World, Connected.",
-  "main": "index.js",
   "scripts": {
-    "test:e2e": "env -u NO_COLOR FORCE_COLOR=0 npx playwright test",
-    "e2e:db:up": "docker compose -p circlesfera-e2e -f docker-compose.e2e.yml up -d",
+    "test:e2e": "node scripts/playwright.mjs",
+    "e2e:db:up": "docker compose -p circlesfera-e2e -f docker-compose.e2e.yml up -d --wait",
     "e2e:db:down": "docker compose -p circlesfera-e2e -f docker-compose.e2e.yml down",
-    "e2e:db:migrate": "cd circlesfera-backend && DATABASE_URL=\"${E2E_DATABASE_URL:-postgresql://prisma:prisma@localhost:5433/circlesfera_e2e?schema=public}\" npx prisma migrate deploy",
-    "e2e:cleanup": "cd circlesfera-backend && npx tsx scripts/cleanup-e2e-users.ts",
+    "e2e:db:migrate": "node scripts/e2e-db-migrate.mjs",
+    "e2e:cleanup": "cd circlesfera-backend && node scripts/cleanup-e2e-users.ts",
     "smoke:profile-drift": "node scripts/validate-profile-drift-smoke.mjs",
     "db:backup": "./scripts/backup-postgres.sh",
     "db:restore": "./scripts/restore-postgres.sh",
@@ -38,15 +37,16 @@
   "license": "ISC",
   "type": "module",
   "overrides": {
-    "fast-uri": "4.2.3"
+    "fast-uri": "4.2.4",
+    "ws": "8.23.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@biomejs/biome": "2.6.7",
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.9",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@playwright/test": "1.65.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.9",
     "husky": "9.1.7",
     "lighthouse": "13.6.0",
     "otplib": "13.6.0",

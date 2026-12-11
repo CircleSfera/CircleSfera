@@ -182,6 +182,22 @@ describe('EditStep', () => {
     expect(handleRemoveFile).toHaveBeenLastCalledWith(1);
   });
 
+  it('shows the media on its plain panel, with no glow of the brand behind it', () => {
+    const { container } = renderWithProviders(
+      <EditStep
+        mediaFiles={mediaFiles}
+        mode="POST"
+        setMode={vi.fn()}
+        setCurrentEditIndex={vi.fn()}
+        handleRemoveFile={vi.fn()}
+        fileInputRef={{ current: null }}
+      />,
+      { lng: 'es' },
+    );
+
+    expect(container.querySelector('[class*="gradient("]')).toBeNull();
+  });
+
   it('names each thumbnail by its position, with one set of tools', () => {
     renderWithProviders(
       <EditStep

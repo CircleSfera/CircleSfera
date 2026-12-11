@@ -144,4 +144,28 @@ export interface PlatformPlanDto {
   interval: string;
   features: string[];
   stripePriceId: string;
+  // What the plan gives and to whom, as the plan catalog sets it: the badge
+  // level, the type of Profile it is for (null: any), and whether it is an
+  // add-on held beside a plan. Never read from the plan's name.
+  badge: 'BASIC' | 'VERIFIED' | 'ELITE' | 'BUSINESS';
+  forAccountType: 'PERSONAL' | 'CREATOR' | 'BUSINESS' | null;
+  addOn: boolean;
+}
+
+/**
+ * The details of a company verification application of a Business Profile.
+ * In a member state of the European Union the VAT number goes in `taxId`
+ * (with or without its prefix); elsewhere the tax or registration number goes
+ * in `registrationNumber`, with the day the registry document was issued.
+ */
+export interface CompanyDetailsDto {
+  kind: 'COMPANY' | 'SOLE_TRADER';
+  legalName: string;
+  /** ISO 3166-1 alpha-2; Spain when left out. */
+  country?: string;
+  taxId?: string | null;
+  registrationNumber?: string | null;
+  /** YYYY-MM-DD. Required outside the European Union. */
+  registryDocumentIssuedOn?: string | null;
+  domain?: string | null;
 }

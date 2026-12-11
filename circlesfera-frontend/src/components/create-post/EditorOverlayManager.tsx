@@ -8,7 +8,6 @@ import {
 import { useCloseFriendsList } from '../../hooks/useCloseFriendsList';
 import { defaultFrameWindow } from '../../utils/frameClip';
 import { parseFilter } from '../../utils/styleUtils';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import type { PhotoEditorTab } from '../photo-editor/photoEditor.types';
 import { hasPaint, type StoryCanvasSize } from '../story/storyComposer.export';
 import type { StoryAudience } from '../story/storyShare.types';
@@ -143,7 +142,6 @@ export default function EditorOverlayManager({
           <div
             className={`${CREATE_FULL_SCREEN} flex items-center justify-center text-white font-medium`}
           >
-            <BrandAmbientBackground placement="story" />
             {t('createPost.edit.loading_story_editor')}
           </div>
         }
@@ -241,13 +239,11 @@ export default function EditorOverlayManager({
           <div
             className={`${CREATE_FULL_SCREEN} flex items-center justify-center text-white font-medium`}
           >
-            <BrandAmbientBackground placement="editor" />
             {t('createPost.edit.loading_media_editor')}
           </div>
         }
       >
         <div className={CREATE_FULL_SCREEN}>
-          <BrandAmbientBackground placement="editor" />
           {isProcessingEdit && (
             <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
               <div className="text-white font-bold animate-pulse">

@@ -100,6 +100,9 @@ export interface ProfileWithUser extends IProfile {
     isTwoFactorEnabled?: boolean;
     // Own profile only: language of the account's emails and notices.
     locale?: 'en' | 'es';
+    // Own profile only: the version of the legal texts (LEGAL_TEXTS_VERSION)
+    // the person was last told about; null, never told.
+    legalNoticeSeenVersion?: string | null;
     settings?: {
       isOnboarded: boolean;
     } | null;
@@ -113,6 +116,8 @@ export interface ProfileWithUser extends IProfile {
   verificationLevel?: 'BASIC' | 'VERIFIED' | 'BUSINESS' | 'ELITE';
   // Colour chosen for the profile page; empty means the colour of the app.
   accentColor?: string | null;
+  // On one's own Profile: whether its plan includes choosing that colour.
+  canChooseColour?: boolean;
   // Set when the session acts as this Profile as a team member: the role.
   memberRole?: 'ADMINISTRATOR' | 'EDITOR';
   isVerified?: boolean;

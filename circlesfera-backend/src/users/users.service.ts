@@ -1,4 +1,5 @@
 import {
+  LEGAL_TEXTS_VERSION,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -11,26 +12,32 @@ import {
   ContentRating,
   type Locale,
   type Prisma,
-  SubscriptionStatus,
   VerificationLevel,
   Visibility,
 } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import type { Cache } from 'cache-manager';
 import type Stripe from 'stripe';
+import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
 import {
   type AdminNotice,
   announceAdminNotices,
   ensureGroupAdmin,
 } from '../chat/services/group-admin-succession.service.js';
+import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { StripeService } from '../common/stripe/stripe.service.js';
+import { openNumbers } from '../company-verification/company-numbers.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  forgetCachedProfiles,
+  forgetCachedProfilesOf,
+} from '../profiles/profile-cache.js';
+import { StripeService } from '../stripe/stripe.service.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
@@ -52,6 +59,14 @@ const PROFILE_PUSH_SELECT = Object.fromEntries(
 // Service for user management: follow suggestions, banning, and unbanning.
 // Files of an erased account deleted by one job.
 const ERASE_FILES_PER_JOB = 500;
+
+// The badge levels, lowest first: a Profile shows the highest its plans give.
+const BADGE_RANK: readonly VerificationLevel[] = [
+  VerificationLevel.BASIC,
+  VerificationLevel.VERIFIED,
+  VerificationLevel.ELITE,
+  VerificationLevel.BUSINESS,
+];
 
 @Injectable()
 export class UsersService {
@@ -143,38 +158,6 @@ export class UsersService {
     }));
   }
 
-  // Ban (deactivate) a user account. Admin only.
-  // Param id: The user ID to ban
-  async banUser(id: string) {
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: { isActive: false, isRootBanned: true },
-    });
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId: id },
-    });
-    const banEvent: UserSessionTerminateEvent['payload'] = {
-      userId: id,
-      reason: 'Account banned by administration',
-    };
-    this.eventEmitter.emit('user.session.terminate', banEvent);
-    return updated;
-  }
-
-  // Unban (reactivate) a user account. Admin only.
-  // Param id: The user ID to unban
-  async unbanUser(id: string) {
-    await this.prisma.profile.updateMany({
-      where: { userId: id },
-      data: { suspendedUntil: null, isAccountBanned: false },
-    });
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: { isActive: true, isRootBanned: false },
-    });
-    return updated;
-  }
-
   // GDPR: Gathers all user-related data for export.
   // Param userId: The user ID to export
   async exportUserData(userId: string) {
@@ -190,6 +173,7 @@ export class UsersService {
           role: true,
           dateOfBirth: true,
           identityVerifiedAt: true,
+          legalNoticeSeenVersion: true,
           signupCountry: true,
           signupIp: true,
           lastIp: true,
@@ -223,6 +207,10 @@ export class UsersService {
               profile: { select: { username: true } },
             },
           },
+          // The topics the person chose for their ads (PD-084).
+          adInterests: {
+            select: { topics: true, createdAt: true, updatedAt: true },
+          },
         },
       }),
       this.prisma.user.findUnique({
@@ -231,6 +219,10 @@ export class UsersService {
           profiles: {
             include: {
               posts: {
+                // What each post is about, inferred for ads (PD-084), is
+                // data about the person too: it is left out of every other
+                // read, never out of their copy.
+                omit: { topic: false },
                 include: {
                   media: true,
                   _count: { select: { likes: true, comments: true } },
@@ -384,6 +376,9 @@ export class UsersService {
       role: account.role,
       dateOfBirth: account.dateOfBirth,
       identityVerifiedAt: account.identityVerifiedAt,
+      // The version of the Privacy Policy and the Terms the person was last
+      // told about in the app.
+      legalNoticeSeenVersion: account.legalNoticeSeenVersion,
       // As the account's: that of its first sign-in.
       emailVerified: account.signIns?.[0]?.emailVerified ?? null,
       signIns: (account.signIns ?? []).map((signIn) => ({
@@ -399,6 +394,12 @@ export class UsersService {
         targetId: activity.targetId,
         at: activity.createdAt,
       })),
+      // None chosen is an empty list, never a missing key.
+      adInterests: account.adInterests ?? {
+        topics: [],
+        createdAt: null,
+        updatedAt: null,
+      },
       signupCountry: account.signupCountry,
       signupIp: account.signupIp,
       lastIp: account.lastIp,
@@ -482,8 +483,8 @@ export class UsersService {
   // The rest of what is kept about the person, for the export: warnings and
   // strikes, spam review cases, searches, what they viewed and did, support
   // requests, plans, company verifications (never their documents),
-  // experiments and the notes staff wrote about them. Who on the staff
-  // wrote or decided is not included.
+  // experiments, the notes staff wrote about them and their answers about
+  // ads. Who on the staff wrote or decided is not included.
   private async heldAboutTheAccount(userId: string) {
     const byProfile = { profile: { userId } };
     const [
@@ -500,6 +501,7 @@ export class UsersService {
       staffNotes,
       webPushDevices,
       appPushDevices,
+      adConsents,
     ] = await Promise.all([
       this.prisma.profileStrike.findMany({
         where: byProfile,
@@ -600,7 +602,10 @@ export class UsersService {
           status: true,
           kind: true,
           legalName: true,
+          country: true,
           taxId: true,
+          registrationNumber: true,
+          registryDocumentIssuedOn: true,
           domain: true,
           viesValid: true,
           viesName: true,
@@ -610,6 +615,7 @@ export class UsersService {
           decidedAt: true,
           rejectionReason: true,
           rejectionNote: true,
+          withdrawnAt: true,
           createdAt: true,
         },
       }),
@@ -632,6 +638,19 @@ export class UsersService {
         where: { userId },
         select: { platform: true, createdAt: true, lastSeenAt: true },
       }),
+      // Every answer to how ads are chosen (PD-084): the choice, when, and
+      // which texts were shown in which language.
+      this.prisma.adConsent.findMany({
+        where: { userId },
+        orderBy: { seq: 'asc' },
+        select: {
+          choice: true,
+          textVersion: true,
+          locale: true,
+          source: true,
+          createdAt: true,
+        },
+      }),
     ]);
     return {
       warningsAndStrikes: strikes,
@@ -640,10 +659,14 @@ export class UsersService {
       activity: { interactions, postViews, storyViews },
       supportRequests,
       platformPlans: plans,
-      companyVerifications,
+      // The person's own numbers, in full: stored encrypted, theirs to have.
+      companyVerifications: companyVerifications.map((application) =>
+        openNumbers(this.crypto, application),
+      ),
       experiments,
       staffNotes,
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },
+      adConsents,
     };
   }
 
@@ -756,9 +779,7 @@ export class UsersService {
         } satisfies Prisma.UserUpdateInput,
       });
 
-      await tx.refreshToken.deleteMany({
-        where: { userId },
-      });
+      await deleteRefreshTokens(this.prisma, { userId }, tx);
 
       // Enqueue hard-delete job atomically with the DB state change.
       // The OutboxService sweeper guarantees delivery even after a crash.
@@ -780,6 +801,8 @@ export class UsersService {
       reason: job.reason,
     };
     this.eventEmitter.emit('user.session.terminate', deleteEvent);
+    // Its Profiles no longer show an active account.
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
 
     // Trigger immediate outbox publish for sub-second delivery after commit.
     this.outboxService.triggerImmediatePublish();
@@ -805,6 +828,8 @@ export class UsersService {
         scheduledDeletionAt: null,
       } satisfies Prisma.UserUpdateInput,
     });
+    // Its Profiles show the account active again.
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
 
     try {
       const job = await this.usersQueue.getJob(`delete-${userId}`);
@@ -956,6 +981,10 @@ export class UsersService {
         await setProfilePrivacy(tx, profileId, dto.privacyLevel as Visibility);
       }
     });
+    if (dto.privacyLevel !== undefined) {
+      // The public view says whether the Profile is private.
+      await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
+    }
     return this.getSettings(userId, profileId);
   }
 
@@ -966,6 +995,18 @@ export class UsersService {
       select: { locale: true },
     });
     return { locale: user.locale };
+  }
+
+  // The person has seen the notice that the Privacy Policy and the Terms
+  // changed: it is not shown again until the texts change. Saying so twice
+  // changes nothing.
+  async markLegalNoticeSeen(userId: string) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      select: { legalNoticeSeenVersion: true },
+    });
+    return { legalNoticeSeenVersion: user.legalNoticeSeenVersion };
   }
 
   // Identity Verification
@@ -1021,12 +1062,14 @@ export class UsersService {
     let underMinimumAge = false;
 
     if (dob?.year && dob?.month && dob?.day) {
-      dateOfBirth = new Date(dob.year, dob.month - 1, dob.day);
+      // A calendar date, at midnight UTC as the date given at sign-up, so it
+      // never moves a day with the server's time zone.
+      dateOfBirth = new Date(Date.UTC(dob.year, dob.month - 1, dob.day));
 
       const today = new Date();
-      let age = today.getFullYear() - dateOfBirth.getFullYear();
-      const m = today.getMonth() - dateOfBirth.getMonth();
-      if (m < 0 || (m === 0 && today.getDate() < dateOfBirth.getDate())) {
+      let age = today.getUTCFullYear() - dateOfBirth.getUTCFullYear();
+      const m = today.getUTCMonth() - dateOfBirth.getUTCMonth();
+      if (m < 0 || (m === 0 && today.getUTCDate() < dateOfBirth.getUTCDate())) {
         age--;
       }
       underMinimumAge = age < 16;
@@ -1048,6 +1091,8 @@ export class UsersService {
     if (underMinimumAge) {
       await this.deactivateUnderMinimumAge(userId);
     }
+    // Its Profiles show the identity verified, or the account closed.
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
   }
 
   // Closes an account whose identity check showed an age under 16. The
@@ -1088,7 +1133,7 @@ export class UsersService {
             'Deactivated automatically: the identity check showed an age under 16',
         },
       });
-      await tx.refreshToken.deleteMany({ where: { userId } });
+      await deleteRefreshTokens(this.prisma, { userId }, tx);
       if (mail) {
         await this.outboxService.enqueue(tx, {
           queueName: QUEUE_NAMES.EMAIL_PROCESSING,
@@ -1192,12 +1237,10 @@ export class UsersService {
       include: {
         profiles: {
           include: {
+            // The plans that still give what they include: a renewal being
+            // tried again included (ENTITLED_STATUSES).
             platformSubscriptions: {
-              where: {
-                status: {
-                  in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING],
-                },
-              },
+              where: { status: { in: [...ENTITLED_STATUSES] } },
               include: { plan: true },
             },
           },
@@ -1208,34 +1251,31 @@ export class UsersService {
     if (!user) return;
 
     for (const profile of user.profiles ?? []) {
-      const planNames = profile.platformSubscriptions.map((sub) =>
-        sub.plan.name.toLowerCase(),
-      );
-      const has = (keyword: string) =>
-        planNames.some((name) => name.includes(keyword));
-
-      // Highest tier wins. The Verified and Premium plans both give the
-      // VERIFIED level, which is the badge; what else a plan includes is read
-      // from its features, never from this level.
-      const targetVerificationLevel: VerificationLevel = has('business')
-        ? VerificationLevel.BUSINESS
-        : has('elite')
-          ? VerificationLevel.ELITE
-          : has('verified') || has('premium')
-            ? VerificationLevel.VERIFIED
-            : VerificationLevel.BASIC;
+      // The highest badge the Profile's plans give, as the plan catalog sets
+      // it on each plan, never read from a plan's name. What else a plan
+      // includes is read from its features, never from this level.
+      const targetVerificationLevel =
+        profile.platformSubscriptions.reduce<VerificationLevel>(
+          (highest, sub) =>
+            BADGE_RANK.indexOf(sub.plan.badge) > BADGE_RANK.indexOf(highest)
+              ? sub.plan.badge
+              : highest,
+          VerificationLevel.BASIC,
+        );
 
       if (profile.verificationLevel !== targetVerificationLevel) {
         await this.prisma.profile.update({
           where: { id: profile.id },
           data: { verificationLevel: targetVerificationLevel },
         });
-        // The public profile is cached with what the old level allowed.
-        await this.cacheManager.del(`profile:${profile.username}`);
         this.logger.log(
           `Profile ${profile.id} verification synced: ${targetVerificationLevel}`,
         );
       }
+      // The public profile is cached with what the plans gave before: the
+      // badge, and the colour, which can change while the badge stays
+      // (Premium ending on a Profile that keeps a verified badge, PD-088).
+      await forgetCachedProfiles(this.cacheManager, [profile.username]);
       // The team pauses when the Business plan ends and returns with it.
       await followTeamPlan(this.prisma, profile.id);
     }

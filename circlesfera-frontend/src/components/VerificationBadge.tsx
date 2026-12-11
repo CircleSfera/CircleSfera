@@ -27,7 +27,9 @@ export default function VerificationBadge({
     VERIFIED: {
       icon: BadgeCheck,
       color: 'fill-blue-400',
-      tooltipKey: 'profile.badges.premium',
+      // The Verified and Premium plans both give this level
+      // (scripts/plan-catalog.ts), so it is named after the badge, not a plan.
+      tooltipKey: 'profile.badges.verified',
     },
     BUSINESS: {
       icon: ShieldCheck,

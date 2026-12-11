@@ -24,6 +24,7 @@ import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { IdentityVerifiedGuard } from '../auth/guards/identity-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CheckoutDto } from './dto/checkout.dto.js';
+import { SwitchToYearlyDto } from './dto/switch-to-yearly.dto.js';
 import { PaymentsService } from './payments.service.js';
 
 interface RequestWithUser extends Request {
@@ -46,7 +47,8 @@ export class PaymentsController {
   }
 
   @Post('checkout')
-  @UseGuards(JwtAuthGuard, IdentityVerifiedGuard)
+  // The identity is asked by what is bought: a plan with the badge.
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 201, type: Object })
   async createCheckout(
     @Req() req: RequestWithUser,
@@ -89,6 +91,23 @@ export class PaymentsController {
     return this.paymentsService.resumePlan(req.user.userId, req.user.profileId);
   }
 
+  // Moves the monthly plan of the Profile in use to its yearly price: the
+  // rest of the month is credited and the year starts today.
+  @Post('plan/yearly')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IdentityVerifiedGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async switchPlanToYearly(
+    @Req() req: RequestWithUser,
+    // Validated only: the consent is required to reach here.
+    @Body() _body: SwitchToYearlyDto,
+  ) {
+    return this.paymentsService.switchPlanToYearly(
+      req.user.userId,
+      req.user.profileId,
+    );
+  }
+
   // The same for the Profile's Edits Studio Pro add-on, which is kept
   // apart from its plan.
   @Post('plan/studio-pro/cancel')
@@ -109,6 +128,31 @@ export class PaymentsController {
   @ApiResponse({ status: HttpStatus.OK })
   async resumeStudioPro(@Req() req: RequestWithUser) {
     return this.paymentsService.resumePlan(
+      req.user.userId,
+      req.user.profileId,
+      true,
+    );
+  }
+
+  // Withdraws from the plan of the Profile in use within 14 days of buying
+  // it: it ends now and the unused part is refunded.
+  @Post('plan/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async withdrawPlan(@Req() req: RequestWithUser) {
+    return this.paymentsService.withdrawPlan(
+      req.user.userId,
+      req.user.profileId,
+    );
+  }
+
+  @Post('plan/studio-pro/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: HttpStatus.OK })
+  async withdrawStudioPro(@Req() req: RequestWithUser) {
+    return this.paymentsService.withdrawPlan(
       req.user.userId,
       req.user.profileId,
       true,

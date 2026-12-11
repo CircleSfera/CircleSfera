@@ -198,24 +198,14 @@ describe('AccountSettings', () => {
     expect(users.syncIdentitySession).not.toHaveBeenCalled();
   });
 
-  it('offers to verify again when the date of birth was not read from the document', async () => {
-    const place = { origin: 'https://app.test', href: 'https://app.test/x' };
-    vi.stubGlobal('location', place);
+  it('shows a verified identity as verified even when the document gave no date of birth', async () => {
     await show(mine({ dateOfBirthVerified: false }));
 
-    expect(screen.queryByText('Verified')).not.toBeInTheDocument();
+    expect(screen.getByText('Verified')).toBeInTheDocument();
     expect(
-      screen.getByText(/your date of birth was not read from your document/),
-    ).toBeInTheDocument();
-    // A session finished elsewhere is picked up for this person too.
-    await waitFor(() => expect(users.syncIdentitySession).toHaveBeenCalled());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Verify again' }));
-    await waitFor(() =>
-      expect(users.createIdentitySession).toHaveBeenCalledWith(
-        'https://app.test/accounts/account',
-      ),
-    );
+      screen.queryByRole('button', { name: 'Verify identity' }),
+    ).not.toBeInTheDocument();
+    expect(users.syncIdentitySession).not.toHaveBeenCalled();
   });
 
   it('starts the identity check and goes to the provider', async () => {
@@ -443,10 +433,9 @@ describe('AccountSettings', () => {
       within(again).getByRole('button', { name: 'Delete account' }),
     );
     await waitFor(() => expect(users.scheduleDeletion).toHaveBeenCalled());
+    // Signing out loads the app again: the sign-in page gives the notice.
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        'Account scheduled for deletion. Log in within 30 days to restore it.',
-      ),
+      expect(session.logout).toHaveBeenCalledWith('deletion_scheduled'),
     );
     expect(session.logout).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('where')).toHaveTextContent('/accounts/login');
