@@ -6,6 +6,8 @@ import * as Sentry from '@sentry/nestjs';
 import type { Cache } from 'cache-manager';
 import {
   CASE_RECORD_RETENTION_DAYS,
+  COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
+  COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS,
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
@@ -549,12 +551,26 @@ export class MaintenanceService {
 
   // Retention of records with no product use after a while: read
   // notifications (90 days), closed support tickets, resolved appeals and
-  // the staff audit log (2 years), failed export requests (7 days).
+  // the staff audit log (2 years), failed export requests (7 days), company
+  // verification drafts (30 days after they last changed) and rejected or
+  // withdrawn applications (12 months after the decision or withdrawal).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
     const daysAgo = (days: number) =>
       new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const caseCutoff = daysAgo(CASE_RECORD_RETENTION_DAYS);
+    // Calendar months, not days. A day of the month the target month lacks
+    // (29 February, 31 April) rolls over into the next month, a day early:
+    // it is pulled back to the target month's last day.
+    const closedCompanyCutoff = new Date(Date.now());
+    const dayOfMonth = closedCompanyCutoff.getUTCDate();
+    closedCompanyCutoff.setUTCMonth(
+      closedCompanyCutoff.getUTCMonth() -
+        COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
+    );
+    if (closedCompanyCutoff.getUTCDate() !== dayOfMonth) {
+      closedCompanyCutoff.setUTCDate(0);
+    }
     const jobs: Array<[string, () => Promise<{ count: number }>]> = [
       [
         'read notifications',
@@ -597,6 +613,49 @@ export class MaintenanceService {
             where: {
               status: 'FAILED',
               createdAt: { lt: daysAgo(FAILED_EXPORT_RETENTION_DAYS) },
+            },
+          }),
+      ],
+      // Its documents go with it (a cascade of their foreign key). The
+      // status is checked as the row is deleted, so one sent meanwhile is
+      // kept.
+      [
+        'company verification drafts',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'DRAFT',
+              updatedAt: {
+                lt: daysAgo(COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS),
+              },
+            },
+          }),
+      ],
+      // Approved and replaced applications are never picked here: they are
+      // the proof of a verification (ED-018).
+      [
+        'rejected company verifications',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'REJECTED',
+              decidedAt: { lt: closedCompanyCutoff },
+            },
+          }),
+      ],
+      // One withdrawn with no withdrawnAt (written by code older than the
+      // column, after the migration's backfill or a rollback) goes by
+      // updatedAt, which is never earlier than the withdrawal.
+      [
+        'withdrawn company verifications',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'WITHDRAWN',
+              OR: [
+                { withdrawnAt: { lt: closedCompanyCutoff } },
+                { withdrawnAt: null, updatedAt: { lt: closedCompanyCutoff } },
+              ],
             },
           }),
       ],

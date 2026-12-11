@@ -9,3 +9,9 @@ export const READ_NOTIFICATION_RETENTION_DAYS = 90;
 export const CASE_RECORD_RETENTION_DAYS = 730;
 // Failed data export requests (completed ones expire with their file).
 export const FAILED_EXPORT_RETENTION_DAYS = 7;
+// Company verification (owner decision, 8 December 2026; Privacy Policy
+// 2026-12-05): a draft, with its documents, 30 days after it last changed;
+// a rejected or withdrawn application 12 months after its decision or
+// withdrawal (its documents went then). Approved and replaced ones are kept.
+export const COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS = 30;
+export const COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS = 12;
