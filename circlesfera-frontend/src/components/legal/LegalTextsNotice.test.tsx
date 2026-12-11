@@ -112,6 +112,30 @@ describe('LegalTextsNotice', () => {
     ).toBeInTheDocument();
   });
 
+  // A person never told of the texts of 5 December 2026 (null, or an older
+  // version): "Got it" records the current version, so the announcement must
+  // carry that change too, or it would never be told.
+  it('before the day, tells a person not told of the texts in force of both changes', async () => {
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: null });
+    const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026), and the Terms change on December 27, 2026',
+      }),
+    ).toBeInTheDocument();
+    unmount();
+
+    ownProfile({ legalNoticeSeenVersion: '2026-01-01' });
+    renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026), y los Términos cambian el 27 de diciembre de 2026',
+      }),
+    ).toBeInTheDocument();
+  });
+
   it('shows nothing to a person who has seen the texts in force', async () => {
     ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION });
     renderWithProviders(<LegalTextsNotice />);

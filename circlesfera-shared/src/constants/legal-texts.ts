@@ -20,3 +20,10 @@ export const LEGAL_TEXTS_VERSION = '2026-12-27';
  * on that day, and the Terms page shows the new text marked as announced.
  */
 export const LEGAL_TEXTS_IN_FORCE_FROM: string = LEGAL_TEXTS_VERSION;
+
+/**
+ * The version in force before LEGAL_TEXTS_VERSION. While the current version
+ * is only announced, a person who has not been told of this one is told of
+ * both: what changed on this day, and what changes on the day above.
+ */
+export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';

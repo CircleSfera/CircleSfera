@@ -17,6 +17,7 @@
   "legalNotice": {
     "title": "We have updated the Privacy Policy and the Terms ({{date}})",
     "title_upcoming": "The Terms change on {{date}}",
+    "title_updated_and_upcoming": "We have updated the Privacy Policy and the Terms ({{updated}}), and the Terms change on {{date}}",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "ok": "Got it"

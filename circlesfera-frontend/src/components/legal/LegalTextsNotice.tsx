@@ -1,5 +1,6 @@
 import {
   LEGAL_TEXTS_IN_FORCE_FROM,
+  LEGAL_TEXTS_PREVIOUS_VERSION,
   LEGAL_TEXTS_VERSION,
 } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,9 @@ import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
  * The Privacy Policy and the Terms promise to tell people in the app when
  * they change. Shown once to each signed-in person whose last seen version
  * differs from the current version, with the way to both texts and their
- * date; before that version is in force, it says the day the Terms change.
+ * date; before that version is in force, it says the day the Terms change,
+ * and to a person not yet told of the version in force, that one as well,
+ * so recording the current version as seen never skips a change.
  * It blocks nothing: a card above the bottom bar, gone at "Got it" or
  * at either link, both of which record the version as seen. It waits for the
  * cookie banner, which sits in the same place, and is not drawn over the
@@ -96,9 +99,23 @@ export default function LegalTextsNotice() {
               ? t('legalNotice.title', {
                   date: legalTextsDay(LEGAL_TEXTS_VERSION, i18n.language),
                 })
-              : t('legalNotice.title_upcoming', {
-                  date: legalTextsDay(LEGAL_TEXTS_IN_FORCE_FROM, i18n.language),
-                })}
+              : account.legalNoticeSeenVersion === LEGAL_TEXTS_PREVIOUS_VERSION
+                ? t('legalNotice.title_upcoming', {
+                    date: legalTextsDay(
+                      LEGAL_TEXTS_IN_FORCE_FROM,
+                      i18n.language,
+                    ),
+                  })
+                : t('legalNotice.title_updated_and_upcoming', {
+                    updated: legalTextsDay(
+                      LEGAL_TEXTS_PREVIOUS_VERSION,
+                      i18n.language,
+                    ),
+                    date: legalTextsDay(
+                      LEGAL_TEXTS_IN_FORCE_FROM,
+                      i18n.language,
+                    ),
+                  })}
           </h2>
         </div>
         <div className="mt-2 flex flex-wrap gap-1 pl-5">

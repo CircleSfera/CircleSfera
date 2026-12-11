@@ -17,6 +17,7 @@
   "legalNotice": {
     "title": "Hemos actualizado la Política de Privacidad y los Términos ({{date}})",
     "title_upcoming": "Los Términos cambian el {{date}}",
+    "title_updated_and_upcoming": "Hemos actualizado la Política de Privacidad y los Términos ({{updated}}), y los Términos cambian el {{date}}",
     "privacy": "Política de Privacidad",
     "terms": "Términos de Servicio",
     "ok": "Entendido"
