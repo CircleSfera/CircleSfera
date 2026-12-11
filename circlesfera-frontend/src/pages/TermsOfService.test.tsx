@@ -1,7 +1,61 @@
 import { ADS_MIN_AGE, PAYER_MIN_AGE } from '@circlesfera/shared';
-import { describe, expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../locales/en.json';
 import es from '../locales/es.json';
+import { renderWithProviders } from '../test/test-utils';
+import TermsOfService from './TermsOfService';
+
+// Owner decision of 12 December 2026 (option A), approved word for word: the
+// end of section 2, in force from 27 December 2026.
+const ES_TEAMS =
+  'Equipos en un perfil Business. El propietario de un perfil Business con el plan Business puede invitar hasta 5 personas a trabajar en él. Cada persona usa su propia cuenta, necesita tener activada la verificación en dos pasos para unirse y tiene un rol: un Administrador puede publicar, responder comentarios, ver las estadísticas y editar el perfil; un Editor puede publicar, responder comentarios y ver las estadísticas. Lo que publica un miembro aparece como publicado por el perfil Business, y el propietario puede ver qué persona hizo cada cosa. Solo el propietario lee los mensajes directos, crea promociones, gestiona el plan y el equipo, y puede eliminar el perfil. El propietario es responsable del perfil y de lo que el equipo hace en él. El acceso de un miembro queda en pausa mientras el perfil no tenga el plan Business, y el propietario puede retirar a un miembro en cualquier momento.';
+const EN_TEAMS =
+  "Teams on a Business profile. The owner of a Business profile on the Business plan can invite up to 5 people to work on it. Each person uses their own account, must have two-step verification on to join, and has a role: an Administrator can publish, answer comments, see the statistics and edit the profile; an Editor can publish, answer comments and see the statistics. What a member publishes is shown as published by the Business profile, and the owner can see which person did what. Only the owner reads direct messages, creates promotions, manages the plan and the team, and can delete the profile. The owner is responsible for the profile and for what the team does on it. A member's access is paused while the profile is not on the Business plan, and the owner can remove a member at any time.";
+
+describe('TermsOfService teams on a Business profile', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is the text the owner approved, in Spanish and English', () => {
+    expect(es.legal.terms.sections.s2_teams).toBe(ES_TEAMS);
+    expect(en.legal.terms.sections.s2_teams).toBe(EN_TEAMS);
+  });
+
+  it('before 27 December 2026 is announced at the end of section 2, under the day it applies from', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
+    renderWithProviders(<TermsOfService />, { lng: 'es' });
+
+    const section = (await screen.findByText(ES_TEAMS)).closest('section');
+    expect(section).toHaveAttribute('id', 'eligibility');
+    expect(
+      within(section as HTMLElement).getByText(
+        'Desde el 27 de diciembre de 2026:',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says the day in English too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    renderWithProviders(<TermsOfService />);
+
+    expect(await screen.findByText(EN_TEAMS)).toBeInTheDocument();
+    expect(screen.getByText('From December 27, 2026:')).toBeInTheDocument();
+  });
+
+  it('from 27 December 2026 is part of section 2, without the announcement', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
+    renderWithProviders(<TermsOfService />, { lng: 'es' });
+
+    const section = (await screen.findByText(ES_TEAMS)).closest('section');
+    expect(section).toHaveAttribute('id', 'eligibility');
+    expect(screen.queryByText(/^Desde el /)).not.toBeInTheDocument();
+  });
+});
 
 // Owner-approved texts of 2026-12-05. The ages come from the rules the
 // backend applies: PAYER_MIN_AGE before every checkout, ADS_MIN_AGE for who

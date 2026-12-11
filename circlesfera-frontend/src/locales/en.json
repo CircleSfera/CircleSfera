@@ -16,6 +16,7 @@
   },
   "legalNotice": {
     "title": "We have updated the Privacy Policy and the Terms ({{date}})",
+    "title_upcoming": "The Terms change on {{date}}",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "ok": "Got it"
@@ -1195,11 +1196,13 @@
     "terms": {
       "title": "Terms of Service - CircleSfera",
       "header_title": "Terms of Service",
+      "announced_from": "From {{date}}:",
       "sections": {
         "s1_title": "1. Who we are and acceptance",
         "s1_content": "CircleSfera is a social network. By creating an account you accept these terms, the Privacy Policy and the Community Guidelines. Contact: legal@circlesfera.com.",
         "s2_title": "2. Who can use CircleSfera",
         "s2_content": "You must be at least 16 years old. You are responsible for the security of your account and for what is done with it. An account can have several profiles; each profile must follow these terms.",
+        "s2_teams": "Teams on a Business profile. The owner of a Business profile on the Business plan can invite up to 5 people to work on it. Each person uses their own account, must have two-step verification on to join, and has a role: an Administrator can publish, answer comments, see the statistics and edit the profile; an Editor can publish, answer comments and see the statistics. What a member publishes is shown as published by the Business profile, and the owner can see which person did what. Only the owner reads direct messages, creates promotions, manages the plan and the team, and can delete the profile. The owner is responsible for the profile and for what the team does on it. A member's access is paused while the profile is not on the Business plan, and the owner can remove a member at any time.",
         "s3_title": "3. Your content",
         "s3_content": "The content you post is yours. You grant us a non-exclusive, royalty-free, worldwide licence to host, display, adapt to different formats and distribute it within the service for as long as you keep it published. You confirm that you have the right to post it.",
         "s4_title": "4. Rules of use",
