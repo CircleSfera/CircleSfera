@@ -30,8 +30,11 @@ name: Ops — VPS maintenance
 #             the holds it adds are listed in HOLD_MARK below until released,
 #             and every run first releases those a cancelled run left.
 #   reboot    only if the server says a reboot is required, or force is
-#             true. Takes CircleSfera's ops lock (so no backup or restore
-#             drill is cut), records how many containers run, schedules the
+#             true. Refused while apt/dpkg runs or left packages half
+#             configured, and while CircleSfera's nightly backup runs (or
+#             01:55-02:05 UTC, around its start). Takes CircleSfera's ops lock
+#             (so no deploy or restore drill is cut), records how many
+#             containers run, schedules the
 #             reboot one minute ahead; a second job waits for the server and
 #             checks CircleSfera production (containers, the API inside and
 #             the site from outside, as production-check.yml).
@@ -518,11 +521,37 @@ jobs:
                 echo "  Refused: the server does not say a reboot is required. Re-run with force: true to reboot anyway."
                 exit 1
               fi
+              # A package manager still running (an upgrade run that was
+              # cancelled or timed out leaves apt-get running on the server) or
+              # packages left half configured: a reboot then could cut a kernel
+              # or initramfs step and leave the server unable to boot.
+              if S fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock > /dev/null 2>&1 \
+                  || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' > /dev/null 2>&1; then
+                echo "  Refused: apt or dpkg is running (it holds the dpkg lock). Wait for it to end, then run this again."
+                exit 1
+              fi
+              if [ -n "$(S dpkg --audit 2>/dev/null)" ]; then
+                echo "  Refused: dpkg reports packages left half installed or configured. Run mode upgrade to finish them (or dpkg --configure -a as root), then reboot."
+                exit 1
+              fi
+              # CircleSfera's nightly backup (cron, 02:00 UTC) does not take the
+              # ops lock: refuse while it runs, and in the minutes around its
+              # start, so the reboot scheduled one minute ahead cannot cut it.
+              if S pgrep -f '/scripts/\.run-daily-backups\.sh' > /dev/null 2>&1; then
+                echo "  Refused: CircleSfera's nightly backup is running. Run this again when it has finished."
+                exit 1
+              fi
+              now_min=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+              if [ "$now_min" -ge 115 ] && [ "$now_min" -le 125 ]; then
+                echo "  Refused: CircleSfera's nightly backup starts at 02:00 UTC. Run this again after 02:05 UTC, once it is running or done (it is then refused until it ends)."
+                exit 1
+              fi
               echo "  EVERY PROJECT ON THIS VPS RESTARTS: CircleSfera production, staging and dev, and every other project hosted here."
               echo "  Containers come back only if their restart policy brings them back."
               # CircleSfera's ops lock (the deploy, the restore drill and the
               # ops workflows take it), held until the machine goes down, so
-              # no backup or restore drill is cut halfway. Taken as the owner
+              # no deploy, restore drill or ops run is cut halfway (the nightly
+              # backup does not take it: it is checked above). Taken as the owner
               # of the lock file (the deploy user): a root-owned lock file
               # would lock the deploy user out of it. The holder runs in its
               # own session, apart from this SSH session, and says "locked"
