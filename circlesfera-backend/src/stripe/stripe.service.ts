@@ -16,11 +16,29 @@ import { usableWebhookSecret } from './stripe-webhook-secrets.js';
 
 // A Stripe Payment Method Configuration id (pmc_...).
 const PAYMENT_METHOD_CONFIGURATION = /^pmc_[A-Za-z0-9]+$/;
+// A restricted key of the payment provider, and the mode of any key.
+const RESTRICTED_KEY = /^rk_(?:live|test)_/;
+const keyMode = (key: string) => /^(?:sk|rk)_(live|test)_/.exec(key)?.[1];
 
 // The API version every request names: the one the installed library is
 // typed for, so moving the library to a new version fails the type check
 // until this moves with it.
 const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-11-18.endive';
+
+// A payment already holds a refund made some other way (by hand in the
+// provider's dashboard, for instance) than the one asked for: nothing is
+// refunded, as what is left to give back is not known.
+export class RefundedOutsideError extends Error {
+  constructor(
+    readonly paymentIntentId: string,
+    readonly refundId: string,
+  ) {
+    super(
+      `Payment ${paymentIntentId} already holds refund ${refundId}, made outside this flow`,
+    );
+    this.name = 'RefundedOutsideError';
+  }
+}
 
 // The newest paid invoice of a subscription. Amounts are integer cents:
 // `totalCents` is what the invoice came to (0 for a free one),
@@ -42,9 +60,26 @@ export interface PaidSubscriptionInvoice {
   paymentIntentId: string | null;
 }
 
+// What a refund of part of a subscription's payment gave back: the refund
+// made or found (null when none was), and how much of what was asked stands
+// refunded on the payment for that subscription, whatever the reason of the
+// refunds that make it up, in cents.
+export interface SubscriptionPaymentRefund {
+  refund: Stripe.Refund | null;
+  refundedCents: number;
+}
+
 @Injectable()
 export class StripeService implements OnModuleInit {
   public readonly stripe: Stripe;
+  // Reads identity verifications with the date of birth read from the
+  // document. The provider gives that date only to a restricted key with
+  // the "Identity Verification Results" and "Recent Detailed Verification
+  // Results" read permissions, and only when it is asked for by name: never
+  // to the secret key. It is STRIPE_IDENTITY_KEY, or the main key when that
+  // is itself restricted; null when there is none, and then no date of
+  // birth is read and nobody can be shown to be an adult payer.
+  private readonly identityReader: Stripe | null;
   private readonly logger = new Logger(StripeService.name);
 
   constructor(
@@ -55,11 +90,34 @@ export class StripeService implements OnModuleInit {
     private readonly systemSettings?: SystemSettingsService,
   ) {
     const secretKey = this.configService.get<string>('STRIPE_SECRET_KEY') || '';
-    this.stripe = new Stripe(secretKey, {
+    const options: Stripe.StripeConfig = {
       apiVersion: STRIPE_API_VERSION,
       timeout: 20_000,
       maxNetworkRetries: 2,
-    });
+    };
+    this.stripe = new Stripe(secretKey, options);
+    const identityKey = this.identityKey();
+    this.identityReader = identityKey
+      ? identityKey === secretKey
+        ? this.stripe
+        : new Stripe(identityKey, options)
+      : null;
+  }
+
+  // The restricted key that reads dates of birth: STRIPE_IDENTITY_KEY when
+  // it is one, of the same mode (test or live) as the main key; otherwise
+  // the main key when it is restricted.
+  private identityKey(): string | undefined {
+    const secretKey = this.configService.get<string>('STRIPE_SECRET_KEY') || '';
+    const identityKey =
+      this.configService.get<string>('STRIPE_IDENTITY_KEY')?.trim() || '';
+    if (
+      RESTRICTED_KEY.test(identityKey) &&
+      keyMode(identityKey) === keyMode(secretKey)
+    ) {
+      return identityKey;
+    }
+    return RESTRICTED_KEY.test(secretKey) ? secretKey : undefined;
   }
 
   // Validate that required Stripe keys are present on startup.
@@ -100,6 +158,11 @@ export class StripeService implements OnModuleInit {
     if (!secretKey || secretKey.includes('dummy')) {
       this.logger.warn(
         'Stripe is running in SIMULATOR mode — no real charges will be processed.',
+      );
+    } else if (!this.identityKey()) {
+      // Said, not refused: everything else works without it.
+      this.logger.warn(
+        'STRIPE_IDENTITY_KEY is not a restricted key of the same mode as STRIPE_SECRET_KEY: dates of birth are not read from identity documents (an adult pays by the date given at sign-up).',
       );
     }
   }
@@ -168,14 +231,36 @@ export class StripeService implements OnModuleInit {
     return this.stripe.checkout.sessions.expire(sessionId);
   }
 
+  // The Checkout Sessions of a customer still open to pay.
+  async listOpenCheckoutSessions(
+    customerId: string,
+  ): Promise<Stripe.Checkout.Session[]> {
+    const sessions: Stripe.Checkout.Session[] = [];
+    for await (const session of this.stripe.checkout.sessions.list({
+      customer: customerId,
+      status: 'open',
+      limit: 100,
+    })) {
+      sessions.push(session);
+    }
+    return sessions;
+  }
+
   // Create a partial/full refund against the PaymentIntent of a Checkout Session.
-  // Returns null when the session has no charge to refund.
+  // Returns null when the session has no charge to refund. With `oncePer`, a
+  // metadata key: a refund that stands on the payment (succeeded, or pending
+  // on the bank) with the same value of that key is returned instead of a
+  // second one, also after the provider has forgotten the idempotency key or
+  // when it was asked with another amount; when none does but another refund
+  // stands on the payment, nothing is refunded and RefundedOutsideError is
+  // thrown, for staff to decide.
   async createRefundFromCheckoutSession(params: {
     checkoutSessionId: string;
     amountInCents: number;
     reason?: Stripe.RefundCreateParams.Reason;
     idempotencyKey: string;
     metadata?: Stripe.MetadataParam;
+    oncePer?: string;
   }): Promise<Stripe.Refund | null> {
     if (params.amountInCents <= 0) {
       return null;
@@ -206,6 +291,30 @@ export class StripeService implements OnModuleInit {
 
     if (amount <= 0) {
       return null;
+    }
+
+    const onceKey = params.oncePer;
+    const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
+    if (onceKey && onceValue !== undefined) {
+      let outside: string | undefined;
+      for await (const earlier of this.stripe.refunds.list({
+        payment_intent: paymentIntent,
+        limit: 100,
+      })) {
+        if (earlier.status === 'failed' || earlier.status === 'canceled') {
+          continue;
+        }
+        if (earlier.metadata?.[onceKey] === String(onceValue)) {
+          return earlier;
+        }
+        outside ??= earlier.id;
+      }
+      // A refund standing on the payment without the key (one made by hand
+      // in the dashboard, for instance) gave back an amount nobody here
+      // knows the reason of: refunding again could give back twice.
+      if (outside) {
+        throw new RefundedOutsideError(paymentIntent, outside);
+      }
     }
 
     return this.stripe.refunds.create(
@@ -312,6 +421,17 @@ export class StripeService implements OnModuleInit {
     });
   }
 
+  // Ends a second plan a Profile paid for by mistake, marked first, so a
+  // later try knows it was a duplicate and refunds it even after it ended.
+  async endDuplicateSubscription(
+    subscriptionId: string,
+  ): Promise<Stripe.Subscription> {
+    await this.stripe.subscriptions.update(subscriptionId, {
+      metadata: { duplicate_plan: 'true' },
+    });
+    return this.endSubscriptionNow(subscriptionId);
+  }
+
   // The newest paid invoice of a subscription: what was paid, in cents, the
   // service period it paid for, and the payment it was paid with. Null when
   // the subscription has no paid invoice.
@@ -325,7 +445,30 @@ export class StripeService implements OnModuleInit {
     });
     const invoice = invoices.data[0];
     if (!invoice) return null;
+    return this.paidInvoiceOf(invoice);
+  }
 
+  // The paid invoices of a subscription, newest first, as latestPaidInvoice
+  // describes each, up to `limit`.
+  async paidInvoices(
+    subscriptionId: string,
+    limit = 24,
+  ): Promise<PaidSubscriptionInvoice[]> {
+    const paid: PaidSubscriptionInvoice[] = [];
+    for await (const invoice of this.stripe.invoices.list({
+      subscription: subscriptionId,
+      status: 'paid',
+      limit: Math.min(limit, 100),
+    })) {
+      paid.push(await this.paidInvoiceOf(invoice));
+      if (paid.length >= limit) break;
+    }
+    return paid;
+  }
+
+  private async paidInvoiceOf(
+    invoice: Stripe.Invoice,
+  ): Promise<PaidSubscriptionInvoice> {
     // The period the invoice paid for is that of its charged lines; the
     // invoice's own period_start/period_end describe the period before it.
     const lines = invoice.lines.data.filter(
@@ -377,21 +520,25 @@ export class StripeService implements OnModuleInit {
     };
   }
 
-  // Refunds part of a subscription's payment to the card it came from. Never
-  // more than what is left of that payment after the refunds that stand on
-  // it. A refund already made for the same reason and subscription (by its
-  // metadata) that still stands (succeeded, or pending on the bank) is
-  // returned instead of refunding twice, so a retry refunds nothing more. A
-  // failed or cancelled one gave nothing back: it is not counted, and the key
-  // names how many failed, so the next try is a new refund rather than the
-  // answer of the failed one. Null when there is nothing to refund.
+  // Refunds part of a subscription's payment to the card it came from, so
+  // that what stands refunded on it for that subscription comes to the
+  // amount asked. Every refund made for the subscription (by its metadata)
+  // counts, whatever its reason: the unused part of a period is paid back
+  // once, whether a withdrawal or the end of an add-on in a plan asked first.
+  // Never more than what is left of the payment after the refunds that stand
+  // on it. A refund already made for the same reason and subscription that
+  // still stands (succeeded, or pending on the bank) is returned instead of
+  // refunding twice, so a retry refunds nothing more. A failed or cancelled
+  // one gave nothing back: it is not counted, and the key names how many
+  // failed, so the next try is a new refund rather than the answer of the
+  // failed one.
   async refundSubscriptionPayment(params: {
     paymentIntentId: string;
     amountInCents: number;
     idempotencyKey: string;
     metadata: { reason: string; platformSubscriptionId: string };
-  }): Promise<Stripe.Refund | null> {
-    if (params.amountInCents <= 0) return null;
+  }): Promise<SubscriptionPaymentRefund> {
+    if (params.amountInCents <= 0) return { refund: null, refundedCents: 0 };
 
     const refunds: Stripe.Refund[] = [];
     for await (const refund of this.stripe.refunds.list({
@@ -402,13 +549,18 @@ export class StripeService implements OnModuleInit {
     }
     const gaveNothing = (refund: Stripe.Refund) =>
       refund.status === 'failed' || refund.status === 'canceled';
-    const ours = (refund: Stripe.Refund) =>
-      refund.metadata?.reason === params.metadata.reason &&
+    const forSubscription = (refund: Stripe.Refund) =>
       refund.metadata?.platformSubscriptionId ===
-        params.metadata.platformSubscriptionId;
+      params.metadata.platformSubscriptionId;
+    const ours = (refund: Stripe.Refund) =>
+      forSubscription(refund) &&
+      refund.metadata?.reason === params.metadata.reason;
     const standing = refunds.filter((refund) => !gaveNothing(refund));
+    const refundedBefore = standing
+      .filter(forSubscription)
+      .reduce((sum, refund) => sum + refund.amount, 0);
     const earlier = standing.find(ours);
-    if (earlier) return earlier;
+    if (earlier) return { refund: earlier, refundedCents: refundedBefore };
     const failedTries = refunds.filter(
       (refund) => gaveNothing(refund) && ours(refund),
     ).length;
@@ -421,12 +573,12 @@ export class StripeService implements OnModuleInit {
       0,
     );
     const amount = Math.min(
-      params.amountInCents,
+      params.amountInCents - refundedBefore,
       payment.amount_received - alreadyRefunded,
     );
-    if (amount <= 0) return null;
+    if (amount <= 0) return { refund: null, refundedCents: refundedBefore };
 
-    return this.stripe.refunds.create(
+    const refund = await this.stripe.refunds.create(
       {
         payment_intent: params.paymentIntentId,
         amount,
@@ -435,6 +587,7 @@ export class StripeService implements OnModuleInit {
       },
       { idempotencyKey: `${params.idempotencyKey}-${failedTries}` },
     );
+    return { refund, refundedCents: refundedBefore + refund.amount };
   }
 
   // Voids the open invoices of a subscription, so none is collected after
@@ -543,6 +696,14 @@ export class StripeService implements OnModuleInit {
   async getIdentityVerificationSession(
     sessionId: string,
   ): Promise<Stripe.Identity.VerificationSession> {
+    // The date of birth only with a restricted key: the secret key is
+    // refused when it asks for it.
+    if (this.identityReader) {
+      return this.identityReader.identity.verificationSessions.retrieve(
+        sessionId,
+        { expand: ['verified_outputs', 'verified_outputs.dob'] },
+      );
+    }
     return this.stripe.identity.verificationSessions.retrieve(sessionId, {
       expand: ['verified_outputs'],
     });
@@ -571,9 +732,8 @@ export type StripeFailureClass = 'transient' | 'permanent';
 // one (network blip, Stripe-side outage, rate limit -- worth retrying).
 // Exported so callers can log/branch on it without duplicating the
 // Stripe.errors class list. Note this classifies the SDK call itself;
-// Stripe's own webhook redelivery + the reconciliation cron
-// (reconcileStuckWebhookEvents) already provide retry for the webhook path
-// independent of this.
+// Stripe's own webhook redelivery (a notice answered 5xx is sent again for
+// up to three days) provides retry for the webhook path independent of this.
 export function classifyStripeError(error: unknown): StripeFailureClass {
   if (!(error instanceof Stripe.errors.StripeError)) {
     return 'transient'; // Network/timeout/unknown -- assume worth retrying.

@@ -37,17 +37,23 @@ describe('LiveKitTokenService', () => {
   });
 
   it('gives every token a short life for joining, not the 6 hours of the library', async () => {
-    const before = Math.floor(Date.now() / 1000);
-    for (const isHost of [true, false]) {
-      const token = await service.createToken('room-1', 'user-1', isHost);
-      const payload = JSON.parse(
-        Buffer.from(token.split('.')[1], 'base64url').toString(),
-      ) as { exp: number; nbf: number };
-      expect(JOIN_TOKEN_TTL_SECONDS).toBe(300);
-      expect(payload.exp - payload.nbf).toBe(JOIN_TOKEN_TTL_SECONDS);
-      expect(payload.exp).toBeLessThanOrEqual(
-        before + JOIN_TOKEN_TTL_SECONDS + 5,
-      );
+    // The library reads the clock once for nbf and again for exp: on a real
+    // clock a second can turn between them (299). The clock stands still here,
+    // a few milliseconds before a second turns.
+    const now = Date.UTC(2026, 11, 4, 9, 0, 0, 999);
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    try {
+      for (const isHost of [true, false]) {
+        const token = await service.createToken('room-1', 'user-1', isHost);
+        const payload = JSON.parse(
+          Buffer.from(token.split('.')[1], 'base64url').toString(),
+        ) as { exp: number; nbf: number };
+        expect(JOIN_TOKEN_TTL_SECONDS).toBe(300);
+        expect(payload.nbf).toBe(Math.floor(now / 1000));
+        expect(payload.exp).toBe(Math.floor(now / 1000) + 300);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 

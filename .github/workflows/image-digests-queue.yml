@@ -1,0 +1,98 @@
+name: Image digests — queue
+
+# Puts the pull request of the daily Image digests workflow in the merge
+# queue once its checks pass, so that pinned images move without anyone's
+# click. Only that pull request, and only as the CircleSfera GitHub App left
+# it: its branch in this repository, one commit on top of main, and the
+# checks green on the commit the app pushed last. A commit anyone else pushes
+# keeps it out of the queue, for a person to look at.
+on:
+  workflow_run:
+    workflows: [Pull Request CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: image-digests-queue
+  cancel-in-progress: false
+
+jobs:
+  enqueue:
+    name: Put the image digests pull request in the merge queue
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'chore/image-digests' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login == 'circlesfera[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Token of the CircleSfera app
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          # The pull request changes workflow files: an app may put it in
+          # the merge queue only with write on contents and workflows.
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+          permission-merge-queues: write
+
+      - name: Enqueue it if it is still as the app left it
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          APP_LOGIN: ${{ steps.app.outputs.app-slug }}[bot]
+        run: |
+          set -euo pipefail
+          pr=$(gh pr list -R "$REPO" --head chore/image-digests --state open \
+            --json number,id,headRefOid,isCrossRepository,author,commits \
+            --jq '.[0] // empty')
+          if [ -z "$pr" ]; then
+            echo "No open pull request from chore/image-digests."
+            exit 0
+          fi
+          number=$(jq -r .number <<<"$pr")
+          # Checks passed on an older commit: the run of the newest decides.
+          if [ "$(jq -r .headRefOid <<<"$pr")" != "$HEAD_SHA" ]; then
+            echo "#$number is at another commit now; its own checks decide."
+            exit 0
+          fi
+          if [ "$(jq -r .isCrossRepository <<<"$pr")" != "false" ] \
+            || [ "$(jq -r .author.login <<<"$pr")" != "app/${APP_LOGIN%\[bot\]}" ] \
+            || [ "$(jq '.commits | length' <<<"$pr")" != "1" ] \
+            || [ "$(jq -r '[.commits[].authors[].login] | unique | join(",")' <<<"$pr")" != "$APP_LOGIN" ]; then
+            echo "#$number is not only the app's commit; a person decides."
+            exit 0
+          fi
+          # Every required check, not only those of the run that called this.
+          # 8: some are still running (their own run calls this again); any
+          # other failure is reported.
+          status=0
+          gh pr checks "$number" -R "$REPO" --required > /dev/null || status=$?
+          if [ "$status" = 8 ]; then
+            echo "#$number has required checks still running."
+            exit 0
+          elif [ "$status" != 0 ]; then
+            echo "#$number has required checks that failed, or they could not be read ($status)."
+            exit 1
+          fi
+          queued=$(gh api graphql -f id="$(jq -r .id <<<"$pr")" -f query='
+            query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { position } } } }' \
+            --jq '.data.node.mergeQueueEntry.position // empty')
+          if [ -n "$queued" ]; then
+            echo "#$number is already in the merge queue, at $queued."
+            exit 0
+          fi
+          # Only the commit checked above: a push since then is refused.
+          position=$(gh api graphql -f id="$(jq -r .id <<<"$pr")" -f head="$HEAD_SHA" -f query='
+            mutation($id: ID!, $head: GitObjectID!) {
+              enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { position } }
+            }' \
+            --jq '.data.enqueuePullRequest.mergeQueueEntry.position')
+          echo "#$number is in the merge queue, at $position."

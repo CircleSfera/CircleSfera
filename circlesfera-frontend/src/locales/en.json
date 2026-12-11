@@ -1,6 +1,7 @@
 {
   "vat": {
-    "included": "VAT included"
+    "included": "Taxes included",
+    "final_price": "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice."
   },
   "notFound": {
     "title": "Page not found",
@@ -12,6 +13,67 @@
     "essential_only": "Essential only",
     "accept": "Accept all",
     "dismiss": "Dismiss"
+  },
+  "legalNotice": {
+    "title": "We have updated the Privacy Policy and the Terms ({{date}})",
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service",
+    "ok": "Got it"
+  },
+  "adsConsent": {
+    "title": "How should your ads be chosen?",
+    "text": "CircleSfera is free and is paid for by ads. You choose how they are picked. You can change this at any time in Settings.",
+    "personalised": {
+      "label": "Personalise with my activity on other websites and apps",
+      "hint": "Advertisers can show you ads based on what you did on their websites and apps, and include you in their audiences."
+    },
+    "general": {
+      "label": "Only general ads",
+      "hint": "Ads chosen by what you are watching, your city, your language and the interests you pick."
+    },
+    "what_this_means": "What this means",
+    "privacy_policy": "Privacy policy",
+    "options_label": "How your ads are chosen",
+    "saving": "Saving your choice…",
+    "save_error": "Your choice could not be saved. Try again.",
+    "explain": {
+      "title": "What this means",
+      "intro": "CircleSfera shows ads so that it can stay free. Whichever you choose, the app works exactly the same and you see ads in the same places. What changes is the information used to pick them.",
+      "general_title": "Only general ads",
+      "general_text": "Ads are chosen with this, and nothing else:",
+      "general_items": {
+        "topic": "The topic of what you are watching",
+        "city": "Your city",
+        "language": "Your language",
+        "time": "The time of day",
+        "interests": "The interests you pick in Settings"
+      },
+      "personalised_title": "Personalise with my activity on other websites and apps",
+      "personalised_text": "On top of the above, and only if you choose it:",
+      "personalised_items": {
+        "activity": "What you did on advertisers' websites and apps (for example, a page you visited or something you bought), which they send to CircleSfera through the CircleSfera Pixel and the Conversions API",
+        "audiences": "Advertisers can include you in their audiences, such as people who visited their website or who are already their customers"
+      },
+      "never_title": "Never",
+      "never_items": {
+        "sensitive": "Sensitive data (such as health, religion, political opinions or sexual orientation) is never used to choose ads.",
+        "minors": "We show no ads at all to anyone under 18, or to accounts without a date of birth."
+      },
+      "change": "You can change your choice at any time in Settings → Ads. If you stop personalisation, it stops from that moment.",
+      "close": "Close"
+    },
+    "settings": {
+      "title": "How your ads are chosen",
+      "current": "Your choice: {{choice}}",
+      "since": "Since {{date}}",
+      "none": "You have not chosen yet. Until you do, you only get general ads.",
+      "change_hint": "Tap the other option to change it. It applies at once.",
+      "minor": "We show you no ads: we show no ads to anyone under 18.",
+      "no_birth_date": "We show you no ads because your account has no date of birth: we show no ads at all to anyone under 18, or to accounts without a date of birth. Verifying your identity adds it from your document.",
+      "add_birth_date": "Verify your identity in Settings → Account",
+      "saved": "Your choice is saved",
+      "load_error": "Your choice could not be loaded."
+    }
   },
   "nav": {
     "home": "Home",
@@ -109,6 +171,10 @@
         "label": "Feed Preferences",
         "desc": "Customize your content"
       },
+      "ads": {
+        "label": "Ads",
+        "desc": "How your ads are chosen"
+      },
       "profiles": {
         "label": "Profiles",
         "desc": "Switch & create"
@@ -161,7 +227,7 @@
       "colour": {
         "title": "Profile colour",
         "hint": "It shows at the top of your profile, on the main button and on your link. Everyone who visits your profile sees it.",
-        "plan_hint": "The profile colour comes with the Elite Creator and Business plans.",
+        "plan_hint": "The profile colour comes with the Premium, Elite Creator and Business plans.",
         "options": {
           "default": "CircleSfera purple",
           "blue": "Blue",
@@ -310,9 +376,7 @@
         "unverified_desc": "Verify your identity to get the verified badge. You will need a valid ID or Passport.",
         "btn": "Verify identity",
         "verified": "Verified",
-        "error": "Failed to initialize verification session",
-        "reverify_desc": "Your identity is verified, but your date of birth was not read from your document then. Verify again to pay on CircleSfera.",
-        "reverify_btn": "Verify again"
+        "error": "Failed to initialize verification session"
       },
       "ledger": {
         "button": "Download Ledger",
@@ -334,7 +398,7 @@
       "active_desc": "Active subscription with full benefits",
       "loading": "Loading...",
       "view_plans": "View plans",
-      "manage": "Manage billing",
+      "manage": "Card and billing",
       "portal_error": "Could not access billing portal.",
       "no_subscription": "No active subscription",
       "cancels_on": "Cancels on",
@@ -342,12 +406,13 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Included in Verified",
-      "pro_insights": "Pro insights",
-      "pro_desc": "Elite creator upgrade",
+      "verified_desc": "Comes with Verified, Premium, Elite Creator and Business.",
+      "advanced_analytics": "Advanced analytics",
+      "advanced_analytics_desc": "Come with Elite Creator and Business.",
       "status_active": "Active",
       "status_trialing": "Free trial",
-      "status_past_due": "Payment overdue",
+      "status_past_due": "Payment overdue: we keep trying and you keep your plan. Check your card in the billing portal.",
+      "status_unpaid": "Unpaid: your plan is paused until you pay the open invoice in the billing portal.",
       "status_incomplete": "Payment pending",
       "status_cancelled": "Cancelled",
       "status_expired": "Expired",
@@ -1110,15 +1175,15 @@
         "s1_title": "1. Who is responsible",
         "s1_content": "CircleSfera is the controller of your data. For any privacy matter, or to exercise your rights, write to legal@circlesfera.com.",
         "s2_title": "2. What data we process",
-        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
+        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them.\n• Identity verification: if you verify your identity (plans with a badge ask for it), Stripe checks your document and a selfie. We keep that you are verified, the date of birth on the document and the identifier of the verification at Stripe.\n• Company verification: if you ask for it for a Business profile, the legal name, the country, the tax or registration number (stored encrypted), the domain, the date of the registry document and the documents you upload.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
         "s3_title": "3. Why we use it",
-        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To meet the tax and accounting obligations of payments: legal obligation.",
+        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To send you the CircleSfera newsletter, which is only about CircleSfera: legitimate interest, because you already have an account. You can say no when you create your account and unsubscribe at any time, in Settings or with the link in every newsletter.\n• To verify that a Business profile belongs to a real company and to be able to prove it if there is a claim: legitimate interest.\n• To meet the tax and accounting obligations of payments: legal obligation.",
         "s4_title": "4. Spam detection and automated decisions",
         "s4_content": "To protect the community, an automated system assesses each profile's activity (for example, many actions in a short time, the same message sent many times or several accounts from the same device) and calculates a risk score. We do not keep the text of your messages for this: only a keyed fingerprint for 24 hours.\n• If the score is high, a person on our team reviews the case and decides. Sanctions (warnings, strikes, suspensions, bans and the bot label) are always decided by a person.\n• If the score is very high, the system may temporarily limit how many accounts you can follow and how many people you can message for the first time (20 and 5 a day) for at most 72 hours while it is reviewed. Nothing is hidden or removed. We tell you it was automated, and you can appeal.\n• You can object to this processing and appeal any decision from Settings → Appeals.",
         "s5_title": "5. Who we share your data with",
-        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps) and OVH (hosting in the European Union). Some process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review, with that read-only access, the payments in totals and the summary of moderation, to meet its obligations as a payment provider. It does not see your email, your messages or your IP address. We do not sell your data.",
+        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps), Apple (notifications in the iOS app: the notice, never the text of your messages), Slack (internal alerts to our team and support lookups of an account: username, status and dates) and OVH (hosting in the European Union). If you send or receive GIFs in messages, we ask GIPHY for the ones you search for, without any data about you, and your device loads each GIF directly from GIPHY, which receives your IP address. If you ask for company verification, we check the VAT number of companies in the European Union in the European Commission's VIES system. Some providers process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review the payments in totals and the summary of moderation with read-only access that ends on a set date, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
         "s6_title": "6. How long we keep it",
-        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Activity, views and searches: 90 days.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports: 2 years.\n• Payment data: as long as tax and accounting law requires.",
+        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Posts and stories you delete: 30 days in Recently deleted, in case you want them back. After that they are erased permanently.\n• Content removed by moderation: 6 months, shown to nobody, for its review and a possible appeal. If an appeal is open, until it is decided.\n• Recordings of lives you do not publish, guests' part included: 30 days after the live ends. If our team ended the live, 6 months, for its review and a possible appeal.\n• Stories: after 24 hours they stay in your archive until you delete them. Who saw each story is kept while the story exists.\n• Activity, post views and searches: 90 days.\n• Notifications you have read: 90 days after they arrive.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports and appeals, and closed support requests: 2 years. Record of our team's actions: 2 years.\n• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account, so that we can prove it if there is a claim.\n• Payment data: as long as tax and accounting law requires.",
         "s7_title": "7. Your rights",
         "s7_content": "You can access, correct and delete your data, restrict or object to its processing and ask for its portability. In Settings you can download your data and delete your account. For anything else, write to legal@circlesfera.com. If you are not satisfied with our answer, you can complain to the Spanish Data Protection Agency (www.aepd.es).",
         "s8_title": "8. Cookies",
@@ -1142,11 +1207,11 @@
         "s5_title": "5. Moderation, sanctions and appeals",
         "s5_content": "• You can report content or profiles. A person on our team reviews reports.\n• A first minor violation gets a warning with no consequences; later ones get strikes. With 2 active strikes the profile is suspended for 7 days, and with 3 it is banned. Each warning and strike expires after 90 days. Severe violations can lead to an immediate ban.\n• Sanctions apply to the profile that broke the rules, not to your other profiles, except in severe cases (illegal content, evading an earlier ban or an order from an authority).\n• An automated system detects spam activity and can temporarily limit, for up to 72 hours, how many accounts you can follow and how many people you can message while a person reviews it.\n• We always explain the reason for each decision, and you can appeal it from Settings → Appeals.",
         "s6_title": "6. Paid plans",
-        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
+        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. Only people aged 18 or over can pay, by the date of birth on their account; if you have verified your identity, the one on your document counts. To buy a plan with a badge, you must first verify your identity with your document and a selfie, through Stripe. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Premium, Elite Creator or Business, the profile sees no promoted content and no ads. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
         "s7_title": "7. Payments between users",
         "s7_content": "• CircleSfera does not process payments between users: nobody can buy content from or pay another user through CircleSfera, and CircleSfera takes no fee on anyone's sales.\n• The only payments on CircleSfera are for its own plans and promotions.\n• Stripe, our payment provider, may review how we enforce these rules, to meet its own legal and monitoring obligations. For that we give it read-only access that ends on a set date and records every page it opens.",
         "s8_title": "8. Promotions",
-        "s8_content": "You can promote content with a budget. The promotion must follow these rules; if we reject it, we refund the amount.",
+        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.",
         "s9_title": "9. Suspension and closing your account",
         "s9_content": "You can deactivate or delete your account at any time from Settings; we erase it permanently after 30 days. We can suspend or close profiles or accounts that break these terms, as described in section 5.",
         "s10_title": "10. Liability",
@@ -1333,7 +1398,7 @@
       },
       "feed": {
         "seo_title": "Feed and Stories — CircleSfera",
-        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights with explicit control.",
+        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights. You always know why you see it.",
         "title": "Feed and Stories",
         "lead": "Home is where CircleSfera starts after signup — dense posts, ephemeral stories, and lasting highlights, with preferences you can change.",
         "points": {
@@ -1346,8 +1411,8 @@
             "body": "Stories disappear. Highlights keep the moments you want to save on your profile."
           },
           "p3": {
-            "title": "You are in control",
-            "body": "Mute, hide and feed preferences are in Settings. You decide what stays in your feed."
+            "title": "You always know why you see it",
+            "body": "The menu of each post tells you why you see it. Mute, hide and feed preferences are in Settings."
           }
         },
         "closing": "Create an account to open Home with the same surfaces described here."
@@ -1549,7 +1614,11 @@
         "popular": "This post is getting a lot of engagement on the platform right now.",
         "network": "People in your network or that you follow are engaging with this post.",
         "close_friend": "The author of this post is on your Close Friends list.",
-        "generic": "We recommend this because of: {{signal}}"
+        "interest_match": "It is similar to what you have been interested in so far.",
+        "following": "You follow the person who posted it.",
+        "favorite": "This profile is in your Favorites.",
+        "new": "It is a post that is new to you.",
+        "generic": "For You recommends it to you."
       },
       "favorite": "Favorites"
     },
@@ -1749,7 +1818,6 @@
       "settings": "Settings",
       "message": "Message",
       "opening": "Opening...",
-      "subscribe": "Subscribe",
       "report_profile": "Report Profile",
       "block_user": "Block User",
       "close_friends": "Close friends",
@@ -1800,14 +1868,12 @@
       "no_users_found": "No users found."
     },
     "messages": {
-      "subscribed_success": "Successfully subscribed!",
-      "subscribe_error": "Error subscribing",
       "chat_error": "Could not open chat"
     },
     "badges": {
-      "premium": "Premium subscriber",
+      "verified": "Verified",
       "elite": "Elite creator",
-      "business": "Official business",
+      "business": "Business profile",
       "identity": "Identity verified",
       "bot": "Possibly automated",
       "company": "Verified company"
@@ -2662,7 +2728,6 @@
   },
   "creator": {
     "title": "Creator Studio",
-    "subtitle": "Manage your content, finances and audience",
     "new_content": "New content",
     "nav_label": "Creator Studio",
     "back_to_app": "Back to CircleSfera",
@@ -2756,6 +2821,7 @@
       "error_edit": "Could not update campaign",
       "finished": "Campaign cancelled",
       "finished_refund": "Campaign cancelled. {{amount}} will be refunded.",
+      "finished_refund_under_way": "Campaign cancelled. The budget not used is being refunded.",
       "error_cancel": "Error cancelling",
       "clicks": "Clicks",
       "ctr": "Click rate",
@@ -2857,6 +2923,15 @@
       "countries_remove": "Remove {{name}}",
       "countries_everywhere": "Everywhere",
       "countries_hint": "Seen by people in these countries, by the country they chose in settings or the one they signed up from. With none, it is seen everywhere.",
+      "audience": "People who can see it",
+      "people_one": "{{formatted}} person",
+      "people_other": "{{formatted}} people",
+      "audience_few": "Too few people in these countries yet to give the figure",
+      "audience_unknown": "Could not be worked out",
+      "max_shows": "Shown at most",
+      "times_one": "{{formatted}} time",
+      "times_other": "{{formatted}} times",
+      "audience_hint": "People active in the last 30 days in those countries. Each person counts once a day. What is not shown is refunded to you.",
       "total": "Total",
       "total_hint_one": "You pay it now, once. The promotion ends when the budget is spent or after {{count}} day, whichever comes first.",
       "total_hint_other": "You pay it now, once. The promotion ends when the budget is spent or after {{count}} days, whichever comes first.",
@@ -2868,7 +2943,6 @@
     },
     "plans": {
       "error_checkout": "Error starting checkout",
-      "error_portal": "Error accessing portal",
       "loading_plans": "Loading…",
       "subscription_status": "Your plan",
       "current_plan": "{{plan}}",
@@ -3432,7 +3506,7 @@
     },
     "plans": {
       "title": "Plans",
-      "subtitle": "What each plan includes and whether it is on sale. Changes apply to every subscriber of the plan.",
+      "subtitle": "What each plan includes, set in the code, and whether it is on sale, changed here. Whoever has it keeps it.",
       "price_month": "{{price}} a month",
       "price_year": "{{price}} a year",
       "price_note": "Stripe charges the price; it cannot be changed here.",
@@ -3495,6 +3569,7 @@
         "ACTIVE": "Active",
         "TRIALING": "Trialing",
         "PAST_DUE": "Payment pending",
+        "UNPAID": "Unpaid",
         "INCOMPLETE": "Incomplete",
         "CANCELLED": "Cancelled",
         "EXPIRED": "Expired"
@@ -4385,6 +4460,135 @@
       "toast_removed": "Assignment removed",
       "toast_remove_error": "The assignment could not be removed"
     },
+    "operations": {
+      "title": "Operations",
+      "subtitle": "The server's resources and the reports that were manual workflows. Read only.",
+      "subtitle_at": "Server read at {{time}}. Read only.",
+      "refresh": "Refresh",
+      "load_error": "This report could not be read. Try again in a moment.",
+      "unknown": "Not available",
+      "unreachable": "Not answering",
+      "none": "none",
+      "set": "Set",
+      "unset": "Not set",
+      "lives_title": "Lives",
+      "lives_subtitle": "Lives on air and recordings running, against the limits in Settings.",
+      "lives_on_air": "Lives on air",
+      "lives_recorded": "Being recorded",
+      "lives_of_limit": "{{value}} of {{limit}}",
+      "lives_without_room_one": "{{count}} more marked on air with no room: its host left without ending it. Not counted.",
+      "lives_without_room_other": "{{count}} more marked on air with no room: their hosts left without ending them. Not counted.",
+      "lives_rooms_unread": "The live server did not answer: the lives marked on air in the last 6 hours are counted.",
+      "lives_recording_off": "Recording is off in this environment.",
+      "lives_limits_hint": "At the limit, a new live is refused and its host told to try again in a few minutes; past the recordings' limit, lives go on unrecorded and their hosts are told. Change the limits in Settings.",
+      "resources_title": "Server resources",
+      "resources_subtitle": "As the backend container sees them. Alerts reach Slack once a day per threshold of ADR-0024.",
+      "disk_root": "Server disk",
+      "disk_uploads": "Uploaded files disk",
+      "disk_hint": "{{free}} free of {{total}}",
+      "disk_alert_hint": "{{free}} free of {{total}} · alert at {{alert}}",
+      "host_memory": "Server memory in use",
+      "of_total": "of {{total}}",
+      "container_memory": "Backend container memory",
+      "no_limit": "No limit of its own",
+      "of_limit": "Limit {{limit}}",
+      "backend_rss": "Backend memory (RSS)",
+      "backend_heap": "Backend heap",
+      "alert_at": "Alert at {{limit}}",
+      "cpu_load": "CPU load (1 / 5 / 15 min)",
+      "cpu_hint_one": "{{count}} core",
+      "cpu_hint_other": "{{count}} cores",
+      "database_size": "Database size",
+      "no_threshold": "No threshold agreed yet",
+      "redis_memory": "Redis memory",
+      "redis_hint": "Limit: {{limit}} · evicted keys: {{evicted}}",
+      "queues_title": "Queues",
+      "queue_waiting": "waiting {{value}}",
+      "queue_active": "active {{value}}",
+      "queue_delayed": "delayed {{value}}",
+      "queue_failed": "failed {{value}}",
+      "not_visible_title": "Not visible from inside the backend container",
+      "not_visible": {
+        "per_container_usage": "Memory and CPU of each container (database, Redis, warehouse, live service, recorder)",
+        "docker_disk_usage": "Docker's own disk use: images, build cache, volumes",
+        "other_volumes": "The disk of the database and warehouse volumes, when they are on another disk"
+      },
+      "not_visible_where": "The \"Ops — server resources report\" workflow shows them from the host.",
+      "warehouse_title": "Analytics warehouse",
+      "warehouse_subtitle": "Each table with its rows, size and newest row, and the nightly load as the backend sees it.",
+      "warehouse_address": "Warehouse address",
+      "warehouse_unreachable": "The warehouse did not answer the backend.",
+      "export_folder": "Export folder",
+      "folder": {
+        "missing": "Missing",
+        "writable": "Writable",
+        "not_writable": "Not writable"
+      },
+      "job_completed": "Nightly exports done",
+      "job_failed": "Nightly exports failed",
+      "failure": {
+        "export_folder_not_writable": "Last: cannot write the export folder",
+        "path_missing": "Last: a path is missing",
+        "load_failed": "Last: the load into the warehouse failed",
+        "database_read_failed": "Last: reading the database failed",
+        "other": "Last: another error"
+      },
+      "rows": "{{value}} rows",
+      "newest": "newest {{date}}",
+      "no_newest": "no rows",
+      "newest_unknown": "newest row unknown",
+      "recent_exports": "Last nightly exports (rows by table)",
+      "no_exports": "No export in the folder.",
+      "csp_title": "CSP reports",
+      "csp_subtitle": "Content-Security-Policy violations counted in the last 35 days, by directive and blocked origin.",
+      "csp_none": "No CSP violation reports in the last 35 days.",
+      "csp_total": "Reports",
+      "csp_days_one": "Day with reports",
+      "csp_days_other": "Days with reports",
+      "csp_range": "{{from}} to {{to}}",
+      "orphans_title": "Orphan files",
+      "orphans_subtitle": "What the nightly sweep would delete, counted with its own rules. Nothing is deleted from here.",
+      "orphans_no_local": "The server keeps no files on its own disk.",
+      "orphans_compute": "Compute",
+      "orphans_recompute": "Compute again",
+      "orphans_not_computed": "It reads every stored file and every row that names one: computed only on request.",
+      "orphans_computed_at": "Computed at {{time}}. The server keeps it for 10 minutes.",
+      "orphans_held_title": "The sweep would stop itself and delete nothing",
+      "orphans_held_no_references": "No row names any file: the references were probably misread.",
+      "orphans_held_share": "{{unused}} of the {{files}} files of the last {{days}} days are unused, more than {{share}}: the references were probably misread.",
+      "orphans_next_run": "The next run would delete",
+      "orphans_unused": "Unused for over {{hours}} h",
+      "orphans_unused_hint": "{{size}} · {{nights}} nights at {{perNight}} a night",
+      "orphans_foreign": "Not the storage's own (never weighed)",
+      "orphans_files": "Files on the disk",
+      "orphans_used": "Used by a row",
+      "orphans_kept_deleted": "Of content deleted under {{days}} days (kept)",
+      "orphans_recent": "Unused, under {{hours}} h (kept)",
+      "orphans_unrecorded": "Not in the record of owners",
+      "orphans_record": "Record of owners: {{rows}} rows, {{withOwner}} with an owner, {{withoutOwner}} without, {{missing}} of a file no longer on the disk.",
+      "breakdown": {
+        "age": "By age",
+        "size": "By size",
+        "extension": "By kind",
+        "owner": "By owner",
+        "shape": "By name"
+      },
+      "breakdown_key": {
+        "lt_7d": "under 7 days",
+        "lt_30d": "under 30 days",
+        "lt_90d": "under 90 days",
+        "ge_90d": "90 days or more",
+        "lt_10kb": "under 10 KB",
+        "lt_100kb": "under 100 KB",
+        "lt_1mb": "under 1 MB",
+        "ge_1mb": "1 MB or more",
+        "with_owner": "with an owner",
+        "no_owner": "with no owner",
+        "storage_named": "named by the storage",
+        "other_name": "another name",
+        "none": "no extension"
+      }
+    },
     "health": {
       "title": "System status",
       "subtitle": "Infrastructure monitoring",
@@ -4549,6 +4753,7 @@
       "saving": "Saving...",
       "saved_success": "Settings saved successfully",
       "saved_error": "Failed to save settings",
+      "saved_error_range": "{{label}}: use a whole number from {{min}} to {{max}}. Nothing was saved.",
       "keys": {
         "maintenance_mode": "Maintenance mode",
         "registration_open": "Registration open",
@@ -4557,7 +4762,9 @@
         "turnstile_required": "Bot check required",
         "email_verification_required": "Verified email required",
         "payments_enabled": "Payments enabled",
-        "promotions_on_sale": "Promotions on sale"
+        "promotions_on_sale": "Promotions on sale",
+        "max_concurrent_lives": "Lives at once",
+        "max_concurrent_recordings": "Recordings at once"
       },
       "descriptions": {
         "maintenance_mode": "When on, the consumer API returns 503 except health, CSRF, webhooks and Admin Panel.",
@@ -4567,7 +4774,9 @@
         "turnstile_required": "Asks for the bot check when signing up and signing in.",
         "email_verification_required": "Requires a verified email to post, follow, message, like, upload and edit the profile.",
         "payments_enabled": "Allow new payments: plans and promotions. While off nothing new is charged.",
-        "promotions_on_sale": "Sell new promotions. While off nobody can buy one; promotions already bought keep running."
+        "promotions_on_sale": "Sell new promotions. While off nobody can buy one; promotions already bought keep running.",
+        "max_concurrent_lives": "Most lives on air at once, from 1 to 500. A host past it is told lives are full and does not go live.",
+        "max_concurrent_recordings": "Most lives recorded at once, from 1 to 50. A live past it goes on unrecorded; its host is told before going live."
       }
     },
     "roles": {
@@ -4584,7 +4793,7 @@
       "load_error": "Could not load operators",
       "email_label": "Email",
       "display_name": "Display name",
-      "create_hint": "No CircleSfera account is needed. We send a link to this email so the person chooses their own staff password and, unless they are an external reviewer, sets up their authenticator.",
+      "create_hint": "No CircleSfera account is needed. We send a link to this email so the person chooses their own staff password and sets up their authenticator.",
       "save": "Create",
       "roles": "Roles",
       "actions": "Actions",
@@ -4623,7 +4832,7 @@
         "EXTERNAL_REVIEWER": "External reviewer"
       },
       "enrolment_title": "Access set-up",
-      "enrolment_hint": "This person has not finished setting up their access. They do it with the link sent to their email or with a code you give them in person: they choose their password and, if they are staff, their authenticator.",
+      "enrolment_hint": "This person has not finished setting up their access. They do it with the link sent to their email or with a code you give them in person: they choose their password and their authenticator.",
       "send_link": "Send the link again",
       "link_sent": "Link sent to their email",
       "issue_code": "Create a code",
@@ -4640,11 +4849,11 @@
       "access_clear": "Remove end date",
       "access_updated": "Access end saved",
       "access_error": "The access end could not be saved",
-      "reviewer_hint": "An external reviewer, such as the payment provider, needs no CircleSfera account: they choose their password from the link we send and sign in without an authenticator. They only read the Review section of the Admin Panel and the Backoffice, and every page they open is recorded.",
-      "reviewer_no_mfa": "External reviewer: signs in without an authenticator, read only",
+      "reviewer_hint": "An external reviewer, such as the payment provider, needs no CircleSfera account: they choose their password and set up their authenticator from the link we send, and sign in with a code of it or a passkey, like all staff. They only read the Review section of the Admin Panel and the Backoffice, and every page they open is recorded.",
+      "reviewer_read_only": "External reviewer: read only, until the end of their access",
       "no_own_password": "No password of their own: they sign in with their CircleSfera account's, or have not used their link yet",
       "mfa_reset_code": "Access reset. Create a code and give it in person: someone who had access does not recover it with a link to their email.",
-      "enrolment_hint_code": "This person had access before, so no link goes to their email: create a code and give it in person. With it they choose their password and, if they are staff, their authenticator."
+      "enrolment_hint_code": "This person had access before, so no link goes to their email: create a code and give it in person. With it they choose their password and their authenticator."
     },
     "split": {
       "list_region": "List",
@@ -4899,9 +5108,19 @@
         "COMPANY": "Company",
         "SOLE_TRADER": "Sole trader"
       },
-      "tax_id": "Tax ID",
+      "country": "Country",
+      "tax_id": "VAT number",
+      "tax_id_masked": "personal data",
+      "show_tax_id": "Show full VAT number",
+      "tax_id_failed": "The VAT number could not be read",
+      "registration_number": "Tax or registration number",
+      "show_registration_number": "Show full tax or registration number",
+      "registration_number_failed": "The tax or registration number could not be read",
+      "number_none": "None given (sole trader)",
+      "registry_issued_on": "Registry document issued",
       "vies": "In VIES",
       "vies_unknown": "VIES could not answer",
+      "vies_not_asked": "Not asked (outside the EU, or no number)",
       "domain": "Domain",
       "proof_DNS": "proved by DNS record",
       "proof_META": "proved by meta tag",
@@ -5045,20 +5264,9 @@
     "default_button": "Choose {{plan}}",
     "features": {
       "verified_badge": "Verification badge",
-      "basic_analytics": "Basic analytics",
       "priority_support": "Priority support",
-      "pro_growth_tools": "Pro growth tools",
-      "audience_insights": "Audience insights",
-      "profile_spotlight": "Profile spotlight",
-      "business_verification": "Business verification",
-      "multi_account": "Multiple accounts",
-      "dedicated_support": "Dedicated support",
-      "api_access_beta": "API access (beta)",
-      "verified_filter": "You appear in the verified filter",
       "no_promoted_content": "No promoted content",
-      "personalization": "Profile personalization",
-      "elite_badge": "Elite badge",
-      "business_badge": "Business badge",
+      "profile_colour": "Profile colour",
       "advanced_analytics": "Advanced analytics",
       "team_access": "Team access: up to 5 people",
       "studio_pro": "Edits Studio Pro"
@@ -5066,14 +5274,14 @@
     "desc_verified": "The verified badge on your profile.",
     "desc_premium": "The verified badge and priority support.",
     "desc_elite": "For creator profiles.",
-    "desc_business": "For business profiles.",
+    "desc_business": "For Business profiles.",
     "button_verified": "Choose Verified",
     "button_premium": "Choose Premium",
     "button_elite": "Choose Elite Creator",
     "button_business": "Choose Business",
     "identity_verified": "Your identity has been verified!",
     "verification_required_title": "Verification Required",
-    "verification_required_desc": "You must verify your identity before making purchases.",
+    "verification_required_desc": "Plans with the verified badge need your identity verified first.",
     "verify_button": "Verify Identity with Stripe",
     "verify_error": "Could not start identity verification.",
     "checkout_error": "Failed to start checkout. Please try again.",
@@ -5093,11 +5301,11 @@
       "manage_title": "You are in charge",
       "manage_desc": "Change or manage your subscription from Settings.",
       "support_title": "Support for everyone",
-      "support_desc": "Any account can write to Support. With a plan, we answer you first."
+      "support_desc": "Any account can write to Support. With Premium, Elite Creator or Business, we answer you first."
     },
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
-      "BUSINESS": "For business profiles. Change the type of this profile in Settings to choose it."
+      "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
     },
     "all_questions": "See all questions",
     "not_in_app": "Not available in the app.",
@@ -5106,6 +5314,8 @@
       "subtitle": "Edits Studio Pro goes beside Verified or Premium, or on its own. Elite Creator and Business include it.",
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
+      "monthly_only": "Monthly only for now",
+      "ends_with_plan": "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.",
       "points": {
         "export_4k": "Export in up to 4K on a computer",
         "export_60fps": "Export at 60 frames per second on a computer",
@@ -5249,7 +5459,7 @@
       "preset_badge": "Neon badge",
       "preset_story": "Story-style box",
       "preset_title_content": "BOLD TITLE",
-      "preset_subtitle_content": "Subscriptions & Pro Tiers",
+      "preset_subtitle_content": "New video every week",
       "preset_badge_content": "★ CIRCLE STUDIO",
       "preset_story_content": "@creator_handle"
     },
@@ -5531,6 +5741,11 @@
     "end_confirm_keep": "Keep broadcasting",
     "end_failed": "Could not end the live. It is still on air: try again.",
     "start_failed": "Could not start the live. Try again.",
+    "capacity": {
+      "full": "Lives are full right now. Try again in a few minutes.",
+      "not_recorded": "This live won’t be recorded this time: too many lives are being recorded right now.",
+      "not_recorded_started": "This live isn’t being recorded this time: too many lives are being recorded right now."
+    },
     "connection_lost": "The connection to the live was lost.",
     "send_comment": "Send comment",
     "cohost_invite_button": "Invite a co-host",
@@ -5907,7 +6122,7 @@
   "landing": {
     "seo": {
       "title": "CircleSfera — Your World, Connected.",
-      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You choose what you see and who can reach you."
+      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You always know why you see it."
     },
     "nav": {
       "log_in": "Log in",
@@ -5919,8 +6134,8 @@
     "hero": {
       "title_part1": "Your World,",
       "title_part2": "Connected.",
-      "lead": "A social network built to give you more control.",
-      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide what you see, who you connect with and how you live it.",
+      "lead": "You always know why you see it.",
+      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
@@ -5972,12 +6187,12 @@
     },
     "principles": {
       "badge": "Principles",
-      "title": "Your experience, your rules.",
+      "title": "You know why you see it. You set your limits.",
       "subtitle": "Five principles guide how CircleSfera is designed.",
       "items": {
         "control": {
           "title": "User Control",
-          "desc": "You decide what you see, who can interact with you and which recommendations you get. Automation helps; it does not override your choices."
+          "desc": "You decide who can interact with you, and you can mute, hide and change your feed preferences. You always know why you see it. Automation helps; it does not override your choices."
         },
         "transparency": {
           "title": "Algorithmic Transparency",
@@ -6016,7 +6231,7 @@
       }
     },
     "footer": {
-      "desc": "A social network built to give you more control.",
+      "desc": "You always know why you see it.",
       "platform": "Platform",
       "product": "Product",
       "features": "Features",
@@ -6035,7 +6250,9 @@
     "title": "Backoffice",
     "nav": {
       "business": "Business",
-      "overview": "Overview"
+      "overview": "Overview",
+      "platform": "Platform",
+      "operations": "Operations"
     },
     "overview": {
       "title": "Overview",
@@ -6274,6 +6491,8 @@
       "other": "You've reached an activity limit. Try again later."
     },
     "codes": {
+      "AD_INTERESTS_UNDER_AGE": "Interests are never used for the ads of anyone under {{minAge}}.",
+      "AD_INTERESTS_INVALID": "Choose up to {{max}} different topics from the list.",
       "PASSWORD_LEAKED": "That password appears in lists of leaked passwords. Choose another one.",
       "PLAN_NOT_FOR_PROFILE_TYPE": "This plan is for another type of profile.",
       "INTERNAL_SERVER_ERROR": "Something went wrong on our side. Please try again.",
@@ -6294,7 +6513,7 @@
       "INSUFFICIENT_FUNDS": "There aren't enough funds for this payment.",
       "PLAN_NOT_FOUND": "That plan isn't available.",
       "PRICE_NOT_FOUND": "That price isn't available.",
-      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage it from billing.",
+      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage or cancel it in Settings → Subscription.",
       "STRIPE_CUSTOMER_MISSING": "We couldn't find your billing details. Contact support.",
       "PROMOTION_ID_MISSING": "That promotion is missing. Try again.",
       "POST_NOT_FOUND": "This post is no longer available.",
@@ -6312,6 +6531,7 @@
       "EDIT_PROJECT_NOT_FOUND": "We couldn't find that project.",
       "EDIT_CLIP_NOT_FOUND": "We couldn't find that clip.",
       "AI_SERVICE_UNAVAILABLE": "This feature is temporarily unavailable. Try again later.",
+      "PAYMENT_PROVIDER_UNAVAILABLE": "The payment provider could not complete this right now. Nothing was changed: try again in a moment.",
       "FEATURE_DISABLED": "This feature is turned off right now.",
       "INTERACTIVE_NOT_FOUND": "This poll or question is no longer available.",
       "MISSING_POST_OR_STORY_ID": "Choose a post or story first.",
@@ -6331,6 +6551,7 @@
       "ALREADY_ON_AIR": "You're on air in this live.",
       "CANNOT_RECONNECT_GUEST": "You can't rejoin as a guest.",
       "LIVE_STREAMS_DISABLED": "Live streams are turned off right now.",
+      "LIVES_FULL": "Lives are full right now. Try again in a few minutes.",
       "RECORDING_NOT_READY": "This recording isn't ready.",
       "LIVE_SCHEDULE_TIME_INVALID": "Pick a time a little later, and not too far ahead.",
       "LIVE_SCHEDULE_AUDIENCE_INVALID": "A scheduled live is for everyone or for your close friends.",
@@ -6342,7 +6563,7 @@
       "CONTENT_POSTING_DISABLED": "Posting is turned off right now.",
       "EMAIL_NOT_VERIFIED": "Verify your email to do this.",
       "IDENTITY_VERIFICATION_REQUIRED": "Verify your identity to continue.",
-      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for Creator and Business profiles.",
+      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for creator and Business profiles.",
       "BUSINESS_ACCOUNT_REQUIRED": "Business statistics are for Business profiles.",
       "PLAN_REQUIRED": "This comes with the Elite Creator and Business plans.",
       "CAPTCHA_FAILED": "We couldn't verify you're a person. Try again.",
@@ -6377,7 +6598,9 @@
       "GIF_NOT_FOUND": "That GIF isn't available. Pick another one.",
       "PAYMENTS_PAUSED": "Payments are paused for now. Please try again later.",
       "PROMOTIONS_NOT_ON_SALE": "Promotions are not on sale yet.",
-      "PAYER_UNDER_AGE": "You can pay from age {{minAge}}, with your identity and date of birth verified. If you verified before, verify again in Settings → Account.",
+      "PAYER_UNDER_AGE": "You can pay from age {{minAge}}, by the date of birth on your account.",
+      "AD_PERSONALISATION_UNDER_AGE": "Ads are never personalised for anyone under {{minAge}}.",
+      "AD_CONSENT_TEXT_OUTDATED": "These texts have changed. Reload the app to see the current ones.",
       "MESSAGE_REQUESTS_OFF": "This account doesn't take message requests.",
       "CONTENT_UNDER_REVIEW": "This content is still being checked. It can be promoted once that is done: try again in a few minutes.",
       "COLLAB_NOT_ALLOWED": "Only a public post can have a collaborator, and never its author.",
@@ -6504,5 +6727,55 @@
     "error": "Could not change your Favorites. Try again.",
     "following": "People you follow",
     "load_more": "Show more"
+  },
+  "adInterests": {
+    "title": "Your interests",
+    "description": "Choose the topics you would like to see ads about. Only the ones you choose count: we don't work them out from what you do. They apply to the ads of every profile on your account.",
+    "options_label": "Topics you're interested in",
+    "count": "{{count}} of {{max}} chosen",
+    "full": "You've chosen {{max}}, the most you can. Remove one to choose another.",
+    "save": "Save interests",
+    "clear_all": "Clear all",
+    "saved": "Your interests were saved",
+    "cleared": "Your interests were cleared",
+    "save_error": "Your interests could not be saved. Try again.",
+    "load_error": "Your interests could not be loaded.",
+    "minor": "Interests are never used for the ads of anyone under 18, so you can't choose any.",
+    "no_birth_date": "Your account has no date of birth, and interests are never used for the ads of anyone under 18, so you can't choose any yet. Verifying your identity adds the one on your document.",
+    "add_birth_date": "Verify your identity in Settings → Account",
+    "stored_unused": "The interests you had saved are not used. You can clear them.",
+    "topics": {
+      "art_design": "Art & design",
+      "photography": "Photography",
+      "film_video": "Film & video",
+      "music": "Music",
+      "dance": "Dance",
+      "comedy": "Comedy",
+      "entertainment": "Celebrities & entertainment",
+      "fashion": "Fashion",
+      "beauty": "Beauty",
+      "home_decor": "Home & decor",
+      "food_recipes": "Recipes & cooking",
+      "restaurants_bars": "Restaurants & bars",
+      "travel": "Travel",
+      "nature_outdoors": "Nature & outdoors",
+      "pets_animals": "Pets & animals",
+      "sports": "Sports",
+      "fitness": "Fitness & training",
+      "motoring": "Motoring",
+      "technology": "Technology",
+      "gaming": "Gaming",
+      "science": "Science",
+      "learning": "Learning",
+      "books": "Books & reading",
+      "business": "Business & entrepreneurship",
+      "personal_finance": "Personal finance",
+      "crafts_diy": "Crafts & DIY",
+      "gardening": "Gardening",
+      "parenting": "Family & parenting",
+      "weddings_events": "Weddings & events",
+      "shopping_deals": "Shopping & deals",
+      "local_culture": "Local culture & plans"
+    }
   }
 }

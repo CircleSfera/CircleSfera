@@ -79,3 +79,67 @@ Closing these is future work, not silently rolled into this documentation-gate t
 - Add a Redis memory-usage-percentage or eviction-rate threshold beyond bare ping.
 - Record the actual current VPS tier (vCPU/RAM/disk) somewhere in `circlesfera-documentation/` as an
   operational fact, so future percentage-based thresholds have an absolute baseline to reason about.
+
+## Update (2026-11-25, ED-016)
+
+**Correction to the queue and media rows above.** Until this update the automatic tier did not
+work: `ObservabilityModule` registered none of the queues `OperationalMetricsService` injects
+(`@Optional() @InjectQueue`), so the service watched no queue and the queue and media thresholds
+never fired. The module now registers them (`OBSERVED_QUEUES`, with a test that resolves them),
+so that tier works from this update on, still only when a Slack webhook is configured. It still
+evaluates every minute, but each queue, metric and threshold tier is sent to Slack at most once per
+UTC day (`DailyAlertGate`, `observability/daily-alert-gate.ts`). An alert counts as sent only when
+`SlackService` reports that it reached Slack (`onDelivered` on the `system.incident` payload); one
+that did not (Slack down, no webhook) is tried again on a later check the same day. The day's mark
+is kept in this instance's memory, read first, and in Redis for restarts and other instances; a
+claim is recorded in memory before anything is awaited, so overlapping checks never both send. A
+lasting backlog is told once a day; a higher tier, or another metric, crossed later the same day is
+told once too. The page and
+the snapshot still show every threshold crossed on every evaluation.
+
+The first known gap is closed for disk, RAM, database and Redis: `ResourceAlertsService`
+(`operations/resource-alerts.service.ts`) reads them every 10 minutes and sends `system.incident`
+to Slack when an ALERT threshold of the table above is crossed (disk 90% of `/`, heap or RSS 1 GB,
+database or Redis not answering or not answering within 5 seconds), at most once per threshold per
+UTC day, through the same `DailyAlertGate`. The thresholds are the health check's own (`health/resource-budgets.ts`). It is also
+conditional on the Slack webhook being set. The database size and Redis memory have no threshold
+in this ADR, so they are shown, not alerted; their thresholds remain a known gap. The values are
+shown to staff on the Backoffice's Operations page, together with what the backend container cannot
+see (each container's usage, Docker's disk use).
+
+## Update (2026-11-25, PD-092): lives and recordings
+
+Lives and their recordings run on CircleSfera's own LiveKit server and recorder (egress), on the
+same VPS, so they get a budget of their own: a count of what runs at once, not a percentage.
+
+| Resource | Limit (setting) | Start value | At the limit |
+| --- | --- | --- | --- |
+| Lives on air | `max_concurrent_lives` (1 to 500) | 10 | A new live is refused with `LIVES_FULL` (409); the host is told lives are full and to try again in a few minutes |
+| Lives being recorded | `max_concurrent_recordings` (1 to 50) | 2 | The live goes on unrecorded (`SKIPPED_LIMIT`); the host is told before going live, and again on air if the recorder filled in between |
+
+- **Where they are set:** Backoffice → global settings (`system_settings`), by staff with the
+  `system` permission, without a deploy. A value outside the range is refused when saved. The
+  defaults are written by `SystemSettingsService.ensureDefaults` and never overwrite a value staff
+  set. `LIVE_RECORDINGS_AT_ONCE` (environment) is no longer read.
+- **What counts:** a live marked on air whose room is open at the live service, or started within
+  the host's join token lifetime plus a minute (6 minutes: the host may still join with it). A live
+  whose room is gone (its host's app was closed without ending it) holds no place. When the live
+  service cannot be asked within 3 seconds, the lives marked on air in the last 6 hours count
+  (longer than the 4-hour longest recording, so long lives are counted; short enough that lives
+  never ended cannot pile up and keep everyone off the air), and it is logged. A recording counts
+  while its live is on air and its recording runs; the recorder's minute check settles recordings
+  whose host left.
+- **Reading the rooms:** a start reads them fresh. The go-live screen (`GET /live/capacity`,
+  verified email, 20 a minute) and the Operations page share one reading for 5 seconds, so a slow
+  live service is asked once, not once per caller. The screen does not count the host's own live
+  on air, which the start ends.
+- **Race safety:** each count and the write that takes a place happen under a Postgres advisory
+  lock held to the end of the transaction (lives 7340002, recordings 7340001), so two starts at
+  the same moment on any server never both take the last place.
+- **Why these values:** each recording transcodes up to four people's camera and microphone to
+  H.264 (720 x 1280, 30 fps) on the VPS CPU, which the video transcoding queue shares; a live
+  without a recording only forwards media. The values are a start, not a measurement: they are
+  moved from the CPU load and the recorder's behaviour seen under real lives.
+- **Signal:** the Operations page shows lives on air and recordings running against their
+  limits, and the lives marked on air without a room. There is no alert on these: reaching the
+  limit is the designed behaviour, not an incident.

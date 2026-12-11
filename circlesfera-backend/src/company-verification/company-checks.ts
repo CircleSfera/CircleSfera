@@ -1,12 +1,13 @@
 import { promises as dns } from 'node:dns';
+import { type EuCountryCode, viesPrefix } from '@circlesfera/shared';
 import { safeFetchMedia } from '../common/utils/safe-media-fetcher.js';
 import {
   DOMAIN_META_NAME,
   DOMAIN_TXT_PREFIX,
   HOME_PAGE_MAX_BYTES,
   HOME_PAGE_TIMEOUT_MS,
-  VIES_ES_URL,
   VIES_TIMEOUT_MS,
+  VIES_URL,
 } from './company-verification.constants.js';
 
 // Whether a TXT record of the domain carries the application's code. A
@@ -99,42 +100,50 @@ function skippedRanges(lower: string, end: number): [number, number][] {
 
 export type ViesAnswer = { valid: boolean; name: string | null };
 
-// What VIES says of a Spanish tax ID, or null when it could not be asked.
-// VIES helps and never blocks: a null or a "not valid" answer only means
-// staff check the documents without it.
+// What VIES says of the VAT number of a member state (without its prefix),
+// or null when it could not be asked. VIES helps and never blocks: a null or
+// a "not valid" answer only means staff check the documents without it.
+// The number is sent in the body of a POST, never in the address, which
+// tracing records (VIES_URL).
 export async function askVies(
+  country: EuCountryCode,
   taxId: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ViesAnswer | null> {
   try {
-    const response = await fetchImpl(
-      `${VIES_ES_URL}/${encodeURIComponent(taxId)}`,
-      {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(VIES_TIMEOUT_MS),
+    const response = await fetchImpl(VIES_URL, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
       },
-    );
+      body: JSON.stringify({
+        countryCode: viesPrefix(country),
+        vatNumber: taxId,
+      }),
+      signal: AbortSignal.timeout(VIES_TIMEOUT_MS),
+    });
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      isValid?: unknown;
+      valid?: unknown;
       name?: unknown;
-      userError?: unknown;
+      actionSucceed?: unknown;
+      errorWrappers?: unknown;
     };
-    if (typeof body.isValid !== 'boolean') return null;
-    // A national service that is down is reported as "not valid" with an
-    // error: that is no answer at all.
+    // A national service that is down, or too many requests, is reported
+    // with its errors: that is no answer at all.
     if (
-      typeof body.userError === 'string' &&
-      body.userError !== 'VALID' &&
-      body.userError !== 'INVALID'
+      body.actionSucceed === false ||
+      (Array.isArray(body.errorWrappers) && body.errorWrappers.length > 0)
     ) {
       return null;
     }
+    if (typeof body.valid !== 'boolean') return null;
     const name =
       typeof body.name === 'string' && body.name.trim() && body.name !== '---'
         ? body.name.trim()
         : null;
-    return { valid: body.isValid, name };
+    return { valid: body.valid, name };
   } catch {
     return null;
   }

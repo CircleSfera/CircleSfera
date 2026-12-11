@@ -1,4 +1,4 @@
-import { ErrorCode } from '@circlesfera/shared';
+import { ADS_MIN_AGE, ErrorCode } from '@circlesfera/shared';
 import {
   ForbiddenException,
   Inject,
@@ -12,6 +12,7 @@ import {
   promotionReaches,
   viewerCountryOf,
 } from '../common/promotions/promotion-country.js';
+import { adAgeFrom } from '../common/utils/ad-age.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // How far back the viewer's own activity counts as a reason.
@@ -238,21 +239,24 @@ export class PostWhyService {
       select: { countries: true },
     });
     if (!promotion) return null;
-    let viewerCountry: string | null = null;
-    if (viewer) {
-      const profile = await this.prisma.profile.findUnique({
-        where: { id: viewer },
-        select: {
-          user: {
-            select: {
-              signupCountry: true,
-              settings: { select: { country: true } },
-            },
+    // A promotion never reaches anyone under ADS_MIN_AGE, an account without
+    // a date of birth, or a signed-out viewer (PD-094): for them the post is
+    // not shown as promoted, so the reason is not "promoted" either.
+    if (!viewer) return null;
+    const profile = await this.prisma.profile.findUnique({
+      where: { id: viewer },
+      select: {
+        user: {
+          select: {
+            dateOfBirth: true,
+            signupCountry: true,
+            settings: { select: { country: true } },
           },
         },
-      });
-      viewerCountry = viewerCountryOf(profile?.user);
-    }
+      },
+    });
+    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).adult) return null;
+    const viewerCountry = viewerCountryOf(profile?.user);
     if (!promotionReaches(promotion.countries, viewerCountry)) return null;
     return {
       code: 'promoted',

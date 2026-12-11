@@ -52,6 +52,145 @@ export interface SystemHealthResponse {
   };
 }
 
+// The Operations page of the Backoffice (GET /admin/operations/*): counts,
+// sizes, ratios and dates only.
+export interface OperationsDiskUsage {
+  totalBytes: number;
+  freeBytes: number;
+  usedRatio: number;
+}
+
+export interface OperationsResources {
+  generatedAt: string;
+  host: {
+    memoryTotalBytes: number | null;
+    memoryAvailableBytes: number | null;
+    loadAverage: [number, number, number];
+    cpus: number;
+  };
+  container: { memoryBytes: number | null; memoryLimitBytes: number | null };
+  process: {
+    heapUsedBytes: number;
+    rssBytes: number;
+    heapAlertBytes: number;
+    rssAlertBytes: number;
+  };
+  disks: {
+    alertRatio: number;
+    root: OperationsDiskUsage | null;
+    uploads: OperationsDiskUsage | null;
+  };
+  database: { reachable: boolean; sizeBytes: number | null };
+  redis: {
+    reachable: boolean;
+    usedMemoryBytes: number | null;
+    peakMemoryBytes: number | null;
+    maxMemoryBytes: number | null;
+    evictedKeys: number | null;
+  };
+  queues: {
+    name: string;
+    // false when the queue did not answer in time: no counts then.
+    reachable: boolean;
+    waiting: number | null;
+    active: number | null;
+    delayed: number | null;
+    failed: number | null;
+  }[];
+  notVisible: string[];
+}
+
+export interface OperationsWarehouse {
+  generatedAt: string;
+  configured: boolean;
+  tables:
+    | {
+        name: string;
+        rows: number;
+        bytes: number;
+        newestRowAt: string | null;
+        newestRowUnknown: boolean;
+      }[]
+    | null;
+  readError: 'unreachable' | null;
+  exportFolder: 'missing' | 'writable' | 'not_writable';
+  recentExports: { name: string; rows: Record<string, number> }[];
+  job: {
+    completed: number;
+    failed: number;
+    scheduled: number;
+    lastFailure: string | null;
+  } | null;
+}
+
+export interface OperationsCspSummary {
+  days: number;
+  firstDay: string | null;
+  lastDay: string | null;
+  total: number;
+  rows: {
+    count: number;
+    disposition: string;
+    directive: string;
+    blocked: string;
+  }[];
+}
+
+/** Lives and recordings running against the limits staff set (PD-092). */
+export interface OperationsLives {
+  generatedAt: string;
+  lives: {
+    onAir: number;
+    limit: number;
+    // Marked on air with no room at the live service: they hold no place.
+    // 0 when the rooms could not be read.
+    withoutRoom: number;
+    // False when the live service could not be asked: the lives marked on
+    // air in the last 6 hours were counted.
+    roomsRead: boolean;
+  };
+  recordings: { running: number; limit: number; enabled: boolean };
+}
+
+export interface OperationsOrphanFiles {
+  generatedAt: string;
+  status: 'ok' | 'no_local_storage';
+  policy: {
+    graceHours: number;
+    deletionsPerNight: number;
+    deletedContentKeptDays: number;
+    maxShare: number;
+    shareWindowDays: number;
+  };
+  files: { count: number; bytes: number };
+  // Files of another shape or in a subfolder: the sweep never weighs them.
+  foreign: number;
+  used: number;
+  keptDeleted: number;
+  unusedRecent: number;
+  // Unused for longer than the grace period.
+  orphans: { count: number; bytes: number; nights: number };
+  // What the next run would delete: none when it holds back.
+  nextRun: { count: number; bytes: number };
+  // The sweep's safety stop: when set, it deletes nothing.
+  heldBack: {
+    reason: 'no_references' | 'share_exceeded';
+    recentOrphans: number;
+    recentFiles: number;
+  } | null;
+  breakdown: Record<
+    'shape' | 'extension' | 'owner' | 'age' | 'size',
+    Record<string, number>
+  >;
+  record: {
+    rows: number;
+    withOwner: number;
+    withoutOwner: number;
+    missingOnDisk: number;
+  };
+  unrecordedOnDisk: number;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -445,6 +584,7 @@ export interface AdminSubscription {
     | 'ACTIVE'
     | 'TRIALING'
     | 'PAST_DUE'
+    | 'UNPAID'
     | 'INCOMPLETE'
     | 'CANCELLED'
     | 'EXPIRED';
@@ -482,11 +622,9 @@ export interface AdminPlanCatalogue {
   featureKeys: string[];
 }
 
-// What the Backoffice changes in a plan. Its words are the app's: the pricing
-// page writes them from its catalog.
-export type AdminPlanChanges = Partial<
-  Pick<AdminPlan, 'features' | 'isActive'>
->;
+// What the Backoffice changes in a plan: whether it is on sale. What it
+// includes and its price are the plan catalog's, in the code.
+export type AdminPlanChanges = Pick<AdminPlan, 'isActive'>;
 
 export interface AdminSupportAccount {
   userId: string;
@@ -900,6 +1038,41 @@ export const adminApi = {
 
   getSystemHealth: async (): Promise<SystemHealthResponse> => {
     const { data } = await apiClient.get<SystemHealthResponse>('/admin/health');
+    return data;
+  },
+
+  getOperationsResources: async (): Promise<OperationsResources> => {
+    const { data } = await apiClient.get<OperationsResources>(
+      '/admin/operations/resources',
+    );
+    return data;
+  },
+
+  getOperationsWarehouse: async (): Promise<OperationsWarehouse> => {
+    const { data } = await apiClient.get<OperationsWarehouse>(
+      '/admin/operations/warehouse',
+    );
+    return data;
+  },
+
+  getOperationsCsp: async (): Promise<OperationsCspSummary> => {
+    const { data } = await apiClient.get<OperationsCspSummary>(
+      '/admin/operations/csp',
+    );
+    return data;
+  },
+
+  getOperationsOrphanFiles: async (): Promise<OperationsOrphanFiles> => {
+    const { data } = await apiClient.get<OperationsOrphanFiles>(
+      '/admin/operations/orphan-files',
+    );
+    return data;
+  },
+
+  getOperationsLives: async (): Promise<OperationsLives> => {
+    const { data } = await apiClient.get<OperationsLives>(
+      '/admin/operations/lives',
+    );
     return data;
   },
 

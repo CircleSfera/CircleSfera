@@ -20,7 +20,8 @@ Collection of automation, database, diagnostic, deployment, verification, and do
 | `./scripts/backup-uploads.sh` | VPS / Local | Compressed archive (`.tar.gz`) of the uploaded media volume (`uploads/`) with retention and S3 sync. | **Low** (Read-only) |
 | `npm run db:restore`<br>`./scripts/restore-postgres.sh` | VPS / Local | Restores a custom-format dump produced by `backup-postgres.sh`. Requires explicit `CONFIRM=YES`. | **High** (Destructive on target DB) |
 | `npm run db:verify-restore`<br>`./scripts/verify-backup-restore.sh` | CI / Local / Ops | Automated DR drill: creates/receives dump, asserts TOC, restores to ephemeral DB, and verifies tables/migrations. | **Low** (Isolated in temp DB) |
-| `./scripts/install-backup-cron.sh` | VPS (OVH) | Installs daily 02:00 UTC cron schedule on the production server using Docker Compose. | **Medium** (Updates `crontab`) |
+| `./scripts/install-backup-cron.sh` | VPS (OVH) | Installs the daily 02:00 UTC backup and the weekly restore drill (Sundays 04:00 UTC) in the production server's crontab. The production deploy runs it on every deploy (ED-016). | **Medium** (Updates `crontab`) |
+| `./scripts/backup-restore-drill.sh` | VPS (OVH) | Restores the newest dump into a temporary database and the newest media archive into a temporary folder, compares counts with the live data, then removes both. Run weekly by the cron above; alerts on failure. | **Low** (Isolated in temp DB and folder) |
 | `npm run db:check-migrations`<br>`./scripts/check-prisma-schema-migrations.sh` | CI / Local | Detects drift between `schema.prisma` and physical Prisma migrations. | **Low** (Read-only against temp DB) |
 | `npm run db:lint-migrations`<br>`node scripts/lint-migration-safety.mjs` | CI / Pre-commit | Audits destructive SQL statements (`DROP COLUMN`, `RENAME`, `SET NOT NULL`), enforcing Expand/Contract. | **Low** (Static analysis) |
 | `npm run db:test-rollback`<br>`./scripts/test-migration-rollback.sh` | CI / Local / Ops | Simulates schema rollback in ephemeral DB by applying `down.sql` and verifying forward re-entrancy. | **Low** (Isolated in temp DB) |
@@ -98,7 +99,7 @@ npm run audit:deps:all
 ```
 
 #### `verify-lockfile-integrity.mjs`
-Performs 7-point lockfile integrity and provenance verification across all 4 workspaces (root, backend, frontend, shared):
+Performs 7-point lockfile integrity and provenance verification across all 5 workspaces (root, backend, frontend, shared, helpdesk):
 - **Check 1** — Enforces `lockfileVersion: 3` (npm 7+ / Node 18+) in every workspace.
 - **Check 2** — Registry allowlist: all resolved URLs must point to `https://registry.npmjs.org/`. Non-allowlisted registries (mirrors, Verdaccio, private) fail the gate.
 - **Check 3** — SHA-512 integrity presence: every non-bundled, non-local-symlink package must carry an `integrity` field.

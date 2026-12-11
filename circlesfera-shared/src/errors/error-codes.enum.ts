@@ -115,7 +115,16 @@ export enum ErrorCode {
   EDIT_PROJECT_NOT_FOUND = 'EDIT_PROJECT_NOT_FOUND',
   EDIT_CLIP_NOT_FOUND = 'EDIT_CLIP_NOT_FOUND',
   AI_SERVICE_UNAVAILABLE = 'AI_SERVICE_UNAVAILABLE',
+  PAYMENT_PROVIDER_UNAVAILABLE = 'PAYMENT_PROVIDER_UNAVAILABLE',
   FEATURE_DISABLED = 'FEATURE_DISABLED',
+
+  // Ads consent (PD-084)
+  // Personalised advertising is never used for anyone under 18; details
+  // carry the minimum age.
+  AD_PERSONALISATION_UNDER_AGE = 'AD_PERSONALISATION_UNDER_AGE',
+  // The answer was given to texts that are no longer the current ones: the
+  // app shows the current texts and asks again.
+  AD_CONSENT_TEXT_OUTDATED = 'AD_CONSENT_TEXT_OUTDATED',
 
   // Interactive (Polls, QnA)
   INTERACTIVE_NOT_FOUND = 'INTERACTIVE_NOT_FOUND',
@@ -142,6 +151,9 @@ export enum ErrorCode {
   ALREADY_ON_AIR = 'ALREADY_ON_AIR',
   CANNOT_RECONNECT_GUEST = 'CANNOT_RECONNECT_GUEST',
   LIVE_STREAMS_DISABLED = 'LIVE_STREAMS_DISABLED',
+  // As many lives are on air as the live server takes at once (PD-092):
+  // details carry nothing; the host tries again in a few minutes.
+  LIVES_FULL = 'LIVES_FULL',
   // The broadcast is still on, or its recording is not ready (or gone).
   RECORDING_NOT_READY = 'RECORDING_NOT_READY',
   // A scheduled live starts too soon or too far ahead; details carry the
@@ -208,8 +220,16 @@ export enum ErrorCode {
   COMPANY_VERIFICATION_LOCKED = 'COMPANY_VERIFICATION_LOCKED',
   // The application lacks a step; details name the steps missing.
   COMPANY_VERIFICATION_INCOMPLETE = 'COMPANY_VERIFICATION_INCOMPLETE',
-  // The tax ID is not a valid CIF (company) or NIF/NIE (sole trader).
+  // The tax ID is not a valid CIF (company) or NIF/NIE (sole trader) in
+  // Spain, nor a VAT number of the member state elsewhere in the EU; or the
+  // tax or registration number outside the EU is missing or not valid.
+  // Details name the field.
   COMPANY_TAX_ID_INVALID = 'COMPANY_TAX_ID_INVALID',
+  // Outside Spain, the number given is a personal identity number.
+  COMPANY_PERSONAL_ID_NOT_ACCEPTED = 'COMPANY_PERSONAL_ID_NOT_ACCEPTED',
+  // Outside the EU, the day the registry document was issued is missing, in
+  // the future, or more than 12 months ago; details carry the limit.
+  COMPANY_REGISTRY_DATE_INVALID = 'COMPANY_REGISTRY_DATE_INVALID',
   // The domain is not a public host name, or a company gave none.
   COMPANY_DOMAIN_INVALID = 'COMPANY_DOMAIN_INVALID',
   // Neither the DNS record nor the meta tag with the code was found.
@@ -225,4 +245,12 @@ export enum ErrorCode {
   COMPANY_DOCUMENTS_FULL = 'COMPANY_DOCUMENTS_FULL',
   CAPTCHA_FAILED = 'CAPTCHA_FAILED',
   CAPTCHA_REQUIRED = 'CAPTCHA_REQUIRED',
+
+  // Interests for ads (PD-084)
+  // Interests are never chosen nor used for anyone under 18 or without a
+  // date of birth; details carry the minimum age and whether it is missing.
+  AD_INTERESTS_UNDER_AGE = 'AD_INTERESTS_UNDER_AGE',
+  // Not a set of topics from the list: an unknown key, `other`, a repeated
+  // one or more than the most allowed; details carry the most.
+  AD_INTERESTS_INVALID = 'AD_INTERESTS_INVALID',
 }
