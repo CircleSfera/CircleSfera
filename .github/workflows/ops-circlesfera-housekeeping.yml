@@ -13,8 +13,12 @@ name: Ops — CircleSfera housekeeping
 #       circlesfera-backend:latest and circlesfera/landing*.
 #
 # mode=inspect (the default) changes nothing. mode=apply, after the same
-# report: closes the stale files to the deploy user (chmod 600; never deleted
-# or moved), removes the landing folder only if nothing refers to it, and
+# report: closes to the deploy user (chmod 600; never deleted or moved) each
+# stale file that (a) found nothing reading, and keeps the others ("kept:
+# still read", not a failure); removes the landing folder only if nothing
+# refers to it (files of the checkout, the host nginx with its links
+# followed, cron, systemd units including the deploy user's own, the deploy
+# user's pm2 processes, containers) and every place could be read; and
 # removes only the images of (e) that no container uses. The images
 # circlesfera-previous/* (the deploy's rollback of Postgres and Redis) and the
 # ghcr backend and frontend tags are never listed or touched, and nothing of
@@ -107,6 +111,37 @@ jobs:
             SELF=ops-circlesfera-housekeeping.yml
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
+            # References (grep -E pattern $1) in what runs as the deploy user
+            # outside the checkout: its systemd user units, and its pm2
+            # processes (the saved list pm2 resurrects at boot, and those
+            # running, asked only of a running daemon: pm2 jlist would start
+            # one). Prints a count, never a match: pm2's list holds the
+            # processes' environment. Returns 2 when one of them could not
+            # be read, so a reference cannot be ruled out.
+            user_refs() {
+              local n=0 rc=0 s units="$HOME/.config/systemd/user" pm2h="${PM2_HOME:-$HOME/.pm2}" pid
+              if [ -e "$units" ]; then
+                grep -RIlE -- "$1" "$units" > "$tmp/user-units" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/user-units")))
+              fi
+              if [ -e "$pm2h/dump.pm2" ]; then
+                grep -oE -- "$1" "$pm2h/dump.pm2" > "$tmp/pm2-dump" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/pm2-dump")))
+              fi
+              pid=$(cat "$pm2h/pm2.pid" 2>/dev/null || true)
+              if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                if command -v pm2 > /dev/null 2>&1 && pm2 jlist > "$tmp/pm2-list" 2>/dev/null; then
+                  n=$((n + $(grep -oE -- "$1" "$tmp/pm2-list" | wc -l)))
+                else
+                  rc=2
+                fi
+                rm -f "$tmp/pm2-list"
+              fi
+              echo "$n"
+              return "$rc"
+            }
 
             # ---------------------------------------------------------------
             echo
@@ -120,32 +155,50 @@ jobs:
               if grep -qi cloudinary "$f" 2>/dev/null; then echo "    still names Cloudinary"; fi
             done
 
-            echo "  What still refers to them:"
-            readers=0
-            # CircleSfera's own files on the server (the checkout of main),
-            # but this workflow, which names them to look for them.
-            grep -rIlF --exclude-dir=node_modules --exclude-dir=.git --exclude="$SELF" 'circlesfera-backend/.env' \
-              docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts > "$tmp/hits" 2>/dev/null || true
-            while IFS= read -r hit; do
-              echo "    file: $(show_path "$hit")"; readers=$((readers + 1))
-            done < "$tmp/hits"
-            # A compose file inside the backend folder would read .env next to it.
-            for c in circlesfera-backend/docker-compose*.yml circlesfera-backend/compose*.yml; do
-              [ -f "$c" ] || continue
-              echo "    compose file in the backend folder: $c"; readers=$((readers + 1))
-            done
-            n=$(crontab -l 2>/dev/null | grep -cF 'circlesfera-backend/.env' || true)
-            [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; readers=$((readers + n)); }
-            n=$(grep -rlF "$ROOT/circlesfera-backend/.env" /etc/systemd/system /etc/cron.d /etc/cron.daily /etc/cron.hourly 2>/dev/null | wc -l)
-            [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; readers=$((readers + n)); }
-            # CircleSfera's containers: mounts and the env file compose used.
-            for c in $(docker ps -a --format '{{.Names}}' | grep -E '^CircleSfera-' || true); do
-              if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' "$c" 2>/dev/null \
-                  | grep -qF 'circlesfera-backend/.env'; then
-                echo "    container: $c"; readers=$((readers + 1))
+            # What still refers to each file, counted per file: apply closes
+            # a file only when nothing was found reading it and every place
+            # could be looked at.
+            declare -A readers=() readers_unknown=()
+            docker ps -a --format '{{.Names}}' > "$tmp/names" 2>/dev/null || echo unlisted > "$tmp/names-failed"
+            for f in $STALE; do
+              # This file, not the other one nor .env.example.
+              re="circlesfera-backend/$(printf '%s' "${f#circlesfera-backend/}" | sed 's/\./\\./g')([^A-Za-z0-9_.-]|\$)"
+              r=0
+              unknown=0
+              echo "  What still refers to $f:"
+              # CircleSfera's own files on the server (the checkout of main),
+              # but this workflow, which names them to look for them.
+              grep -RIlE --exclude-dir=node_modules --exclude-dir=.git --exclude="$SELF" -- "$re" \
+                docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts > "$tmp/hits" 2>/dev/null || true
+              while IFS= read -r hit; do
+                echo "    file: $(show_path "$hit")"; r=$((r + 1))
+              done < "$tmp/hits"
+              # A compose file inside the backend folder reads .env next to
+              # it, and may name either file by a relative path.
+              for c in circlesfera-backend/docker-compose*.yml circlesfera-backend/compose*.yml; do
+                [ -f "$c" ] || continue
+                echo "    compose file in the backend folder: $c"; r=$((r + 1))
+              done
+              n=$(crontab -l 2>/dev/null | grep -cE -- "$re" || true)
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; r=$((r + n)); }
+              n=$(grep -RlE -- "$re" /etc/systemd/system /etc/cron.d /etc/cron.daily /etc/cron.hourly 2>/dev/null | wc -l)
+              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; r=$((r + n)); }
+              n=$(user_refs "$re") || { echo "    the deploy user's pm2 or systemd user units could not all be read"; unknown=1; }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's pm2 processes or systemd user units: $n"; r=$((r + n)); }
+              # CircleSfera's containers: mounts and the env file compose used.
+              if [ -e "$tmp/names-failed" ]; then
+                echo "    containers could not be listed, so a reader cannot be ruled out"; unknown=1
               fi
+              for c in $(grep -E '^CircleSfera-' "$tmp/names" || true); do
+                if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' "$c" 2>/dev/null \
+                    | grep -qE -- "$re"; then
+                  echo "    container: $c"; r=$((r + 1))
+                fi
+              done
+              echo "    $r found"
+              readers[$f]=$r
+              readers_unknown[$f]=$unknown
             done
-            echo "    $readers found"
 
             # ---------------------------------------------------------------
             echo
@@ -184,16 +237,20 @@ jobs:
             # ---------------------------------------------------------------
             echo
             echo "== (c) Uncommitted changes of the server's checkout"
-            if git -C "$ROOT" status --porcelain=v1 > "$tmp/status" 2>/dev/null; then
+            # --no-optional-locks: git status would otherwise refresh the
+            # index and take its lock, which another git command in the
+            # checkout at the same moment would trip on. Read-only here.
+            g() { git -C "$ROOT" --no-optional-locks "$@"; }
+            if g status --porcelain=v1 > "$tmp/status" 2>/dev/null; then
               echo "  $(wc -l < "$tmp/status") entries (ignored files are not listed)"
               head -n 200 "$tmp/status" | while IFS= read -r line; do
                 echo "    ${line:0:2} $(show_path "${line:3}")"
               done
               echo "  Tracked files, lines added and removed:"
-              git -C "$ROOT" diff --numstat HEAD 2>/dev/null | head -n 200 | while IFS=$'\t' read -r add del path; do
+              g diff --numstat HEAD 2>/dev/null | head -n 200 | while IFS=$'\t' read -r add del path; do
                 echo "    +$add -$del $(show_path "$path")"
               done
-              echo "  $(git -C "$ROOT" diff --shortstat HEAD 2>/dev/null || true)"
+              echo "  $(g diff --shortstat HEAD 2>/dev/null || true)"
             else
               echo "  git status failed in the checkout."
             fi
@@ -211,18 +268,21 @@ jobs:
               echo "  circlesfera-landing: absent"
             else
               echo "  circlesfera-landing: $(du -sh --one-file-system "$LANDING" 2>/dev/null | cut -f1), owner $(owner_of "$(stat -c %U "$LANDING")")"
-              if [ -n "$(git -C "$ROOT" ls-files -- circlesfera-landing 2>/dev/null | head -n 1)" ]; then
+              if [ -n "$(g ls-files -- circlesfera-landing 2>/dev/null | head -n 1)" ]; then
                 echo "  tracked by git: never removed here"
                 landing_unknown=1
               fi
               echo "  What still refers to it:"
-              grep -rIlF --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=circlesfera-landing --exclude="$SELF" 'circlesfera-landing' \
+              grep -RIlF --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=circlesfera-landing --exclude="$SELF" 'circlesfera-landing' \
                 docker-compose*.yml nginx infra scripts .github/workflows > "$tmp/hits" 2>/dev/null || true
               while IFS= read -r hit; do
                 echo "    file: $(show_path "$hit")"; landing_refs=$((landing_refs + 1))
               done < "$tmp/hits"
               # The host nginx: every file must be readable to rule it out.
-              grep -rIlF 'circlesfera-landing' /etc/nginx > "$tmp/nginx-hits" 2> "$tmp/nginx-err" || true
+              # -R follows symbolic links (sites-enabled is links into
+              # sites-available, and grep -r skips links found inside a
+              # folder).
+              grep -RIlF 'circlesfera-landing' /etc/nginx > "$tmp/nginx-hits" 2> "$tmp/nginx-err" || true
               while IFS= read -r hit; do
                 [ -n "$hit" ] || continue
                 case "$(basename "$hit")" in
@@ -239,8 +299,13 @@ jobs:
               [ "$n" -gt 0 ] && { echo "    links to it under /var/www: $n"; landing_refs=$((landing_refs + n)); }
               n=$(crontab -l 2>/dev/null | grep -cF 'circlesfera-landing' || true)
               [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; landing_refs=$((landing_refs + n)); }
-              n=$(grep -rlF 'circlesfera-landing' /etc/systemd/system /etc/cron.d 2>/dev/null | wc -l)
+              n=$(grep -RlF 'circlesfera-landing' /etc/systemd/system /etc/cron.d 2>/dev/null | wc -l)
               [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; landing_refs=$((landing_refs + n)); }
+              n=$(user_refs 'circlesfera-landing') || {
+                echo "    the deploy user's pm2 or systemd user units could not all be read, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's pm2 processes or systemd user units: $n"; landing_refs=$((landing_refs + n)); }
               # Any container mounting it (read-only look; only a count is
               # printed, and only CircleSfera containers by name).
               if docker ps -aq > "$tmp/all-containers" 2>/dev/null; then
@@ -296,6 +361,11 @@ jobs:
               was=$(stat -c %a "$f")
               if [ "$was" = "600" ]; then
                 echo "  $f: already 600"
+              elif [ "${readers[$f]:-1}" -ne 0 ]; then
+                # Whatever reads it may run as another user: not closed.
+                echo "  $f: kept: still read (references found above: ${readers[$f]:-?})"
+              elif [ "${readers_unknown[$f]:-1}" -ne 0 ]; then
+                echo "  $f: kept: a reader could not be ruled out (above)"
               elif [ "$(stat -c %U "$f")" != "$me" ]; then
                 echo "  $f: owned by $(owner_of "$(stat -c %U "$f")"), the deploy user cannot change it (needs root)"
                 failed=1
