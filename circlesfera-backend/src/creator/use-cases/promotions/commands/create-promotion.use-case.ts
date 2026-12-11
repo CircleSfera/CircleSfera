@@ -1,5 +1,5 @@
 import { ErrorCode } from '@circlesfera/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
@@ -8,12 +8,14 @@ import { AppException } from '../../../../common/errors/app.exception.js';
 import { assertAdultPayer } from '../../../../common/policies/adult-payer.policy.js';
 import {
   AWAITING_MODERATION,
-  SELLABLE_POST,
-  SELLABLE_STORY,
+  MODERATION_PASSED_POST,
+  MODERATION_PASSED_STORY,
 } from '../../../../common/policies/removed-content.policy.js';
 import { assertRealMoneyAllowed } from '../../../../common/policies/test-account.policy.js';
-import { StripeService } from '../../../../common/stripe/stripe.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { StripeService } from '../../../../stripe/stripe.service.js';
+import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
+import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 
 @Injectable()
 export class CreatePromotionUseCase {
@@ -21,6 +23,8 @@ export class CreatePromotionUseCase {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(StripeService) private readonly stripeService: StripeService,
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Inject(SystemSettingsService)
+    private readonly systemSettings: SystemSettingsService,
   ) {}
 
   // One's own content still waiting for automatic moderation: promoted once
@@ -51,6 +55,18 @@ export class CreatePromotionUseCase {
     currency = 'EUR',
     countries?: string[],
   ) {
+    // Nobody buys a promotion while they are not on sale.
+    if (
+      !(await this.systemSettings.isEnabled(
+        SYSTEM_SETTING_KEYS.PROMOTIONS_ON_SALE,
+      ))
+    ) {
+      throw new AppException(
+        ErrorCode.PROMOTIONS_NOT_ON_SALE,
+        HttpStatus.FORBIDDEN,
+        'Promotions are not on sale.',
+      );
+    }
     await assertRealMoneyAllowed(this.prisma, userId);
     await assertAdultPayer(this.prisma, userId);
     // Only Profiles in good standing promote: one banned, or suspended
@@ -72,7 +88,11 @@ export class CreatePromotionUseCase {
     const owned = { id: targetId, profileId: { in: profileIds } };
     if (targetType === 'post' || targetType === 'frame') {
       const post = await this.prisma.post.findFirst({
-        where: { ...owned, ...SELLABLE_POST, scheduledStatus: 'PUBLISHED' },
+        where: {
+          ...owned,
+          ...MODERATION_PASSED_POST,
+          scheduledStatus: 'PUBLISHED',
+        },
         select: { id: true },
       });
       if (!post) {
@@ -81,7 +101,11 @@ export class CreatePromotionUseCase {
       }
     } else if (targetType === 'story') {
       const story = await this.prisma.story.findFirst({
-        where: { ...owned, ...SELLABLE_STORY, scheduledStatus: 'PUBLISHED' },
+        where: {
+          ...owned,
+          ...MODERATION_PASSED_STORY,
+          scheduledStatus: 'PUBLISHED',
+        },
         select: { id: true },
       });
       if (!story) {
@@ -154,10 +178,18 @@ export class CreatePromotionUseCase {
               description: `Promotion for ${durationDays} days`,
             },
             unit_amount: budgetCents,
+            // The budget includes VAT, as the plans' prices do: the provider
+            // works out the VAT inside it for where the buyer is.
+            tax_behavior: 'inclusive',
           },
           quantity: 1,
         },
       ],
+      automatic_tax: { enabled: true },
+      billing_address_collection: 'required',
+      ...(user.stripeCustomerId && {
+        customer_update: { address: 'auto' as const, name: 'auto' as const },
+      }),
       mode: 'payment',
       success_url: `${frontendUrl}/creator/ads?promotion=success&id=${promotion.id}`,
       cancel_url: `${frontendUrl}/creator/ads?promotion=cancelled`,

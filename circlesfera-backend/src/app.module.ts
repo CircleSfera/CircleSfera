@@ -19,8 +19,11 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { LoggerModule } from 'nestjs-pino';
+import { AbuseModule } from './abuse/abuse.module.js';
+import { AdInterestsModule } from './ad-interests/ad-interests.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { AdminAuthModule } from './admin-auth/admin-auth.module.js';
+import { AdsConsentModule } from './ads-consent/ads-consent.module.js';
 import { AIModule } from './ai/ai.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { AppController } from './app.controller.js';
@@ -31,26 +34,28 @@ import { AudioModule } from './audio/audio.module.js';
 import { AccountStateModule } from './auth/account-state.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
+import { BusinessStatsModule } from './business-stats/business-stats.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { CloseFriendsModule } from './close-friends/close-friends.module.js';
 import { CollectionsModule } from './collections/collections.module.js';
 import { CommentsModule } from './comments/comments.module.js';
-import { AbuseModule } from './common/abuse/abuse.module.js';
 import { RedisCacheModule } from './common/cache/cache.module.js';
-import { AppConfigModule } from './common/config/app-config.module.js';
 import { validateEnv } from './common/config/env.validation.js';
 import { GLOBAL_DEFAULT_JOB_OPTIONS } from './common/constants/queue-policy.constants.js';
 import { CorrelationMiddleware } from './common/correlation/correlation.middleware.js';
 import { CsrfController } from './common/csrf/csrf.controller.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { ObservabilityInterceptor } from './common/interceptors/observability.interceptor.js';
-import { ObservabilityModule } from './common/observability/observability.module.js';
+import { PlaceLanguageInterceptor } from './common/places/place-language.interceptor.js';
+import {
+  RedisModule,
+  redisConnectionOptions,
+} from './common/redis/redis.module.js';
+import { CryptoModule } from './common/services/crypto.module.js';
 import {
   createPinoRedactPaths,
   REDACTED_CENSOR,
-} from './common/observability/redaction.util.js';
-import { PlaceLanguageInterceptor } from './common/places/place-language.interceptor.js';
-import { CryptoModule } from './common/services/crypto.module.js';
+} from './common/utils/redaction.util.js';
 import { CompanyVerificationModule } from './company-verification/company-verification.module.js';
 import { CreatorModule } from './creator/creator.module.js';
 import { EditsModule } from './edits/edits.module.js';
@@ -73,6 +78,8 @@ import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { MediaModule } from './media/media.module.js';
 import { NewsletterModule } from './newsletter/newsletter.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { ObservabilityModule } from './observability/observability.module.js';
+import { OperationsModule } from './operations/operations.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PlacesModule } from './places/places.module.js';
@@ -126,6 +133,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
 
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
+    RedisModule,
     RedisCacheModule,
     CryptoModule,
     SystemSettingsModule,
@@ -134,11 +142,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        connection: {
-          host: configService.get<string>('REDIS_HOST') || 'localhost',
-          port: configService.get<number>('REDIS_PORT') || 6379,
-          password: configService.get<string>('REDIS_PASSWORD') || undefined,
-        },
+        connection: redisConnectionOptions(configService),
         defaultJobOptions: GLOBAL_DEFAULT_JOB_OPTIONS,
       }),
     }),
@@ -146,7 +150,6 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
       isGlobal: true,
       validate: validateEnv,
     }),
-    AppConfigModule,
     ObservabilityModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
@@ -205,6 +208,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     FavoritesModule,
     ReportsModule,
     UsersModule,
+    AdInterestsModule,
     AppealsModule,
     ProfileStrikesModule,
     SocketModule,
@@ -228,17 +232,20 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     SlackModule,
     helpdeskFor(CircleSferaHelpdeskHostModule),
     ExperimentsModule,
+    AdsConsentModule,
     MaintenanceModule,
     LiveModule,
     WarehouseModule,
     OutboxModule,
     SecurityReportsModule,
+    OperationsModule,
     NewsletterModule,
     IllegalNoticesModule,
     ReviewModule,
     WellKnownModule,
     TeamModule,
     CompanyVerificationModule,
+    BusinessStatsModule,
   ],
   controllers: [AppController, CsrfController],
   providers: [

@@ -194,10 +194,12 @@ describe('PostWhyService', () => {
     expect(prisma.follow.findUnique).not.toHaveBeenCalled();
   });
 
+  const ADULT = new Date('1990-05-01T00:00:00.000Z');
+
   it('explains a promotion that reaches the viewer, with who paid and where', async () => {
     prisma.promotion.findFirst.mockResolvedValue({ countries: 'ES,PT' });
     prisma.profile.findUnique.mockResolvedValue({
-      user: { signupCountry: 'ES', settings: null },
+      user: { dateOfBirth: ADULT, signupCountry: 'ES', settings: null },
     });
 
     const { reasons } = await service.why('post-1', 'viewer');
@@ -209,19 +211,34 @@ describe('PostWhyService', () => {
     });
   });
 
-  it('leaves out a promotion aimed elsewhere, and says it to anyone when aimed everywhere', async () => {
+  it('leaves out a promotion aimed elsewhere, and says it to any adult when aimed everywhere', async () => {
     prisma.promotion.findFirst.mockResolvedValue({ countries: 'FR' });
     prisma.profile.findUnique.mockResolvedValue({
-      user: { signupCountry: 'ES', settings: null },
+      user: { dateOfBirth: ADULT, signupCountry: 'ES', settings: null },
     });
     expect(await codes('viewer')).not.toContain('promoted');
 
     prisma.promotion.findFirst.mockResolvedValue({ countries: null });
-    const { reasons } = await service.why('post-1', null);
+    const { reasons } = await service.why('post-1', 'viewer');
     expect(reasons).toContainEqual({
       code: 'promoted',
       username: 'ana',
       countries: [],
     });
   });
+
+  it.each([
+    ['under 18', new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000)],
+    ['without a date of birth', null],
+  ])(
+    'never says "promoted" to a viewer %s, nor to a visitor (PD-094)',
+    async (_label, dateOfBirth) => {
+      prisma.promotion.findFirst.mockResolvedValue({ countries: null });
+      prisma.profile.findUnique.mockResolvedValue({
+        user: { dateOfBirth, signupCountry: 'ES', settings: null },
+      });
+      expect(await codes('viewer')).not.toContain('promoted');
+      expect(await codes(null)).not.toContain('promoted');
+    },
+  );
 });

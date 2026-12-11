@@ -42,6 +42,12 @@ model User {
   // language the participant chooses.
   locale Locale @default(es)
 
+  // The version (LEGAL_TEXTS_VERSION) of the Privacy Policy and the Terms the
+  // person was last told about in the app. The notice of a change shows while
+  // it differs; a new account starts at the current version. Null: an account
+  // from before the notice existed, never told.
+  legalNoticeSeenVersion String?
+
   // Test Account: isolated from real participants. Set only by the
   // staff script; no API flow may write it.
   isTestAccount Boolean @default(false)
@@ -70,7 +76,8 @@ model User {
   botLabeledAt   DateTime?
   botLabelReason String?
 
-  // Stripe Connect / platform billing
+  // The person as a customer of the payment provider, who pays for plans and
+  // promotions.
   stripeCustomerId String? @unique
 
   // Relations (account-scoped; social content lives on Profile)
@@ -86,6 +93,8 @@ model User {
   passkeyChallenges     PasskeyChallenge[]
   deviceSignals         DeviceSignal[]
   settings              UserSettings?
+  // The topics the person chose for their ads (PD-084).
+  adInterests           AdInterests?
   nativePushTokens      NativePushToken[]
   promotionViews        PromotionView[]
   linkedAdminIdentities AdminIdentity[] // Correlation only, never auth
@@ -100,6 +109,8 @@ model User {
   supportTickets        SupportTicket[]
   appeals               Appeal[]
   userExperiments       UserExperiment[]
+  // Every answer to how ads are chosen, as proof of consent (PD-084).
+  adConsents            AdConsent[]
 
   uploadedFiles StoredFile[]
 
@@ -116,7 +127,7 @@ model User {
 
 // The credentials one or more Profiles of a person sign in with: email,
 // password, two-factor and the tokens for verifying the email and resetting the
-// password. The person (KYC, payouts, the payer, data rights) stays on User.
+// password. The person (KYC, the payer, data rights) stays on User.
 //
 // While sign-in still reads User, the database keeps this row equal to the
 // credential columns of its User: see the migration that creates the table.
@@ -257,6 +268,49 @@ model UserSettings {
   updatedAt DateTime @updatedAt
 
   @@map("user_settings")
+}
+
+// How the person chose their ads to be picked (PD-084). Mirrors AD_CHOICES
+// of circlesfera-shared.
+enum AdChoice {
+  // With their activity on advertisers' websites and apps, and advertisers'
+  // audiences.
+  PERSONALISED
+  // Only by context and the interests they choose.
+  GENERAL
+}
+
+// Where the answer was given. Mirrors AD_CONSENT_SOURCES.
+enum AdConsentSource {
+  // The screen after sign-up, or on the next open for existing accounts.
+  PROMPT
+  // Settings → Ads.
+  SETTINGS
+}
+
+// One answer to "How should your ads be chosen?", kept as the proof of
+// consent: what was chosen, when, and which version of the texts was shown in
+// which language. Never changed: a new answer is a new row, and the latest
+// one is in force. Belongs to the person (User), is in their data export and
+// is erased with the account.
+model AdConsent {
+  id          String          @id @default(uuid())
+  // The order the answers were written in, from a database sequence: the
+  // latest answer is the highest, even when two share a millisecond.
+  seq         BigInt          @default(autoincrement())
+  userId      String
+  choice      AdChoice
+  // AD_CONSENT_TEXT_VERSION of the texts shown.
+  textVersion String
+  // The language the texts were shown in.
+  locale      Locale
+  source      AdConsentSource
+  createdAt   DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, seq])
+  @@map("ad_consents")
 }
 
 model DataExportRequest {
@@ -464,12 +518,15 @@ model Profile {
   // recorded in profile_strikes; nothing reads or writes this column any more.
   strikeCount     Int              @default(0)
 
-  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                        User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
   // The people who work on this Profile besides its owner (Business only).
-  members              ProfileMember[]
-  companyVerifications CompanyVerification[]
+  members                     ProfileMember[]
+  companyVerifications        CompanyVerification[]
+  // Retired with founding creators (BD-034, 2026-12-04): not in the client;
+  // dropped with the table by the next migration.
+  foundingCreatorApplications FoundingCreatorApplication[] @ignore
   // What was done on this Profile, and by which person (Business).
-  activities           ProfileActivity[]
+  activities                  ProfileActivity[]
 
   // The sign-in this Profile is entered with. Several Profiles of one person
   // may share one. Filled for every Profile by the database; optional in the
@@ -535,6 +592,7 @@ model Profile {
   metrics                ProfileMetric[]
   embedding              ProfileEmbedding?
   platformSubscriptions  PlatformSubscription[]
+  businessStatDays       BusinessStatDay[]
 
   storedFiles StoredFile[]
 
@@ -581,6 +639,10 @@ model Post {
   type             PostType        @default(POST)
   /// The shape every item shows in (a post, not a Frame); none before shapes.
   shape            PostShape?
+  /// What it is about, from the closed list (PD-084): given in the background
+  /// from its embedding; none until then. For contextual ads only: never
+  /// shown, and left out of every read by default (PrismaService).
+  topic            PostTopic?
   contentRating    ContentRating   @default(GENERAL)
   views            Int             @default(0)
   loops            Int             @default(0) // For Frames (vertical video)
@@ -602,29 +664,23 @@ model Post {
   /// The template others may use, offered from this Frame.
   studioTemplate   StudioTemplate? @relation("TemplateOfPost")
 
-  moderationStatus        ModerationStatus @default(VISIBLE)
-  moderationNote          String?          @db.Text
+  moderationStatus   ModerationStatus @default(VISIBLE)
+  moderationNote     String?          @db.Text
   // When it was last hidden or removed by moderation: the six months to
   // appeal it count from then.
-  moderatedAt             DateTime?
-  // When automatic moderation checked it and found nothing: only then is it
-  // sold or tipped. Null until checked, or while the check cannot run.
-  moderationPassedAt      DateTime?
-  // Whether that pass was given by a person on staff. The first priced items
-  // of a Profile are passed by a person before automatic passes count.
-  moderationPassedByStaff Boolean          @default(false)
-  // When its author last changed its caption or cover: a person passing it
-  // passes it only as it was when they looked at it.
-  contentEditedAt         DateTime?
+  moderatedAt        DateTime?
+  // When automatic moderation checked it and found nothing: only then may it
+  // be promoted. Null until checked, or while the check cannot run.
+  moderationPassedAt DateTime?
   // When its author deleted it: it waits in their Recently deleted, shown to
   // nobody else, for 30 days, then it is erased.
-  deletedAt               DateTime?
+  deletedAt          DateTime?
   // When its author archived it: shown in their archive only, with its likes
   // and comments, until they show it on their profile again.
-  archivedAt              DateTime?
+  archivedAt         DateTime?
   // When its author pinned it to the top of their profile; null when not
   // pinned. A Profile pins at most PROFILE_PINS_MAX.
-  pinnedToProfileAt       DateTime?
+  pinnedToProfileAt  DateTime?
 
   // Scheduling & Interactive Features
   scheduledAt     DateTime?
@@ -648,6 +704,7 @@ model Post {
   @@index([deletedAt])
   @@index([profileId, archivedAt])
   @@index([templateId])
+  @@index([topic])
   @@map("posts")
 }
 
@@ -698,7 +755,7 @@ model PostTag {
 }
 
 // The one collaborator of a post or Frame: invited by its author, a co-author
-// once it accepts. Only a public, unpaid post carries one; the author keeps
+// once it accepts. Only a public post carries one; the author keeps
 // every control over the post.
 model PostCollaborator {
   postId      String              @id
@@ -837,20 +894,17 @@ model Story {
   placeId  String?
   place    Place?  @relation(fields: [placeId], references: [id], onDelete: SetNull)
 
-  moderationStatus        ModerationStatus @default(VISIBLE)
-  moderationNote          String?
+  moderationStatus   ModerationStatus @default(VISIBLE)
+  moderationNote     String?
   // When it was last hidden or removed by moderation. Removed content is
   // kept for the six months its author has to appeal, then erased.
-  moderatedAt             DateTime?
-  // When automatic moderation checked it and found nothing: only then is it
-  // sold or tipped. Null until checked, or while the check cannot run.
-  moderationPassedAt      DateTime?
-  // Whether that pass was given by a person on staff. The first priced items
-  // of a Profile are passed by a person before automatic passes count.
-  moderationPassedByStaff Boolean          @default(false)
+  moderatedAt        DateTime?
+  // When automatic moderation checked it and found nothing: only then may it
+  // be promoted. Null until checked, or while the check cannot run.
+  moderationPassedAt DateTime?
   // When its author deleted it: it waits in their Recently deleted, shown to
   // nobody else, for 30 days, then it is erased.
-  deletedAt               DateTime?
+  deletedAt          DateTime?
 
   // Relation to highlights
 
@@ -1731,24 +1785,31 @@ model Notification {
 }
 
 // =============================================================================
-// === Monetization / Stripe
+// === Platform Plans, promotions and their payments (Stripe)
 // =============================================================================
 
 model PlatformPlan {
-  id                  String   @id @default(uuid())
-  name                String // e.g. "Pro Creator", "Verified"
+  id                  String            @id @default(uuid())
+  name                String // e.g. "Verified", "Premium"
   description         String?
-  priceCents          Int      @default(0) // Source of truth (e.g. 999 = €9.99)
+  priceCents          Int               @default(0) // Source of truth (e.g. 999 = €9.99)
   yearlyPriceCents    Int? // Yearly price in cents
-  currency            String   @default("EUR") // Default to EUR
-  interval            String   @default("month") // "month", "year"
-  stripeProductId     String   @unique
-  stripePriceId       String   @unique
-  yearlyStripePriceId String?  @unique // Support for yearly pricing
+  currency            String            @default("EUR") // Default to EUR
+  interval            String            @default("month") // "month", "year"
+  stripeProductId     String            @unique
+  stripePriceId       String            @unique
+  yearlyStripePriceId String?           @unique // Support for yearly pricing
   features            String[] // Array of included features
-  isActive            Boolean  @default(true)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  // What the plan gives and to whom, set by the plan catalog
+  // (scripts/plan-catalog.ts), never read from its name: the level of the
+  // badge it gives, the type of Profile it is for (none: any), and whether
+  // it is an add-on held beside a plan.
+  badge               VerificationLevel @default(BASIC)
+  forAccountType      AccountType?
+  addOn               Boolean           @default(false)
+  isActive            Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   subscriptions PlatformSubscription[]
 
@@ -1756,31 +1817,101 @@ model PlatformPlan {
 }
 
 model PlatformSubscription {
-  id                   String             @id @default(uuid())
+  id                         String             @id @default(uuid())
   // Nullable for financial retention: userId is set to NULL on user hard-deletion
   // (onDelete: SetNull). The row survives for fiscal audit compliance (7-year retention).
-  userId               String?
-  planId               String
-  profileId            String?
-  status               SubscriptionStatus @default(ACTIVE) // Mapping Stripe statuses
-  stripeSubscriptionId String             @unique
-  currentPeriodStart   DateTime
-  currentPeriodEnd     DateTime
-  cancelAtPeriodEnd    Boolean            @default(false)
+  userId                     String?
+  planId                     String
+  profileId                  String?
+  status                     SubscriptionStatus @default(ACTIVE) // Mapping Stripe statuses
+  stripeSubscriptionId       String             @unique
+  currentPeriodStart         DateTime
+  currentPeriodEnd           DateTime
+  cancelAtPeriodEnd          Boolean            @default(false)
+  // How often it is charged, as the provider's price says: "month" or
+  // "year" (BD-016).
+  billingInterval            String             @default("month")
+  // What each period costs, as the provider's price says, in cents: what
+  // the payer is shown and the recurring income counts, whatever the
+  // catalog says later. Null until a notice gives it.
+  periodPriceCents           Int?
+  // When a monthly plan moved to the yearly price: paying a year is a new
+  // contract, and its 14 days to withdraw count from then.
+  yearlyStartedAt            DateTime?
+  // When a request to move it to the yearly price claimed the move: one
+  // request at a time, for two minutes.
+  yearlyMoveClaimedAt        DateTime?
   // An add-on (Edits Studio Pro) is held beside the Profile's plan: a
   // Profile has at most one active plan and one active add-on.
-  addOn                Boolean            @default(false)
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  addOn                      Boolean            @default(false)
+  // A withdrawal within 14 days of the purchase (PD-023), made in one
+  // request once the provider has settled it: when the payer withdrew (the
+  // row is CANCELLED from then on), what was refunded to the card, in cents,
+  // the provider's refund, and when it was settled.
+  withdrawnAt                DateTime?
+  withdrawalRefundCents      Int?
+  // What the card could not take (paid from the customer's balance or a
+  // credit, or more than was left of the payment), which staff return by
+  // hand (owner decision, 2026-11-22), in cents.
+  withdrawalOwedByStaffCents Int?
+  withdrawalRefundId         String?
+  withdrawalFinishedAt       DateTime?
+  // When a withdrawal last started settling at the provider: taken only
+  // while the row is not ended in a plan, so an add-on is refunded by its
+  // withdrawal or by its end in a plan, never both at once.
+  withdrawalClaimedAt        DateTime?
+  // An add-on ended because a plan that includes it was paid (owner
+  // decision, 5 Dec 2026): when it ended (the row is CANCELLED from then
+  // on, and the unused part is counted from then), how many tries to refund
+  // it failed and, apart, how many tries to end it at the provider failed,
+  // and, once settled (ended there and the unused part refunded, or
+  // reported to staff when the card cannot take it), what was refunded to
+  // the card, the provider's refunds (their ids, comma-separated, when a
+  // renewal charged after it ended was refunded too) and what staff owe, in
+  // cents.
+  endedInPlanAt              DateTime?
+  endedInPlanAttempts        Int?
+  endedInPlanEndAttempts     Int?
+  endedInPlanSettledAt       DateTime?
+  endedInPlanRefundCents     Int?
+  endedInPlanRefundId        String?
+  endedInPlanStaffOwesCents  Int?
+  // When the subscription started at the provider (the purchase): the 14
+  // days to withdraw count from it.
+  providerStartedAt          DateTime?
+  // Retired with founding creators (BD-034, 2026-12-04): no free year was
+  // ever started. Not in the client, so nothing reads it; dropped by the
+  // next migration.
+  foundingCreatorYear        Boolean            @default(false) @ignore
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
 
-  user    User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  profile Profile?     @relation(fields: [profileId], references: [id])
-  plan    PlatformPlan @relation(fields: [planId], references: [id])
+  user                       User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  profile                    Profile?                    @relation(fields: [profileId], references: [id])
+  plan                       PlatformPlan                @relation(fields: [planId], references: [id])
+  // Retired with founding creators (BD-034): not in the client.
+  foundingCreatorApplication FoundingCreatorApplication? @ignore
 
   @@index([userId])
   @@index([profileId])
   @@index([status])
   @@map("platform_subscriptions")
+}
+
+// The bookkeeping of the withdrawals made before withdrawals were made in
+// one request, which a reconcile job used to finish them: kept when its
+// columns left platform_subscriptions (owner decision, 2026-11-24). Never
+// written again.
+model PlatformSubscriptionWithdrawalArchive {
+  platformSubscriptionId    String    @id
+  withdrawalInvoiceId       String?
+  withdrawalPaymentIntentId String?
+  withdrawalRefundKey       String?
+  withdrawalAttempts        Int
+  withdrawalNextAttemptAt   DateTime?
+  archivedAt                DateTime  @default(now())
+
+  @@map("platform_subscription_withdrawal_archive")
 }
 
 // The recurring monthly income as it stood on one day, kept so that it can be
@@ -1839,6 +1970,9 @@ model Promotion {
   startDate   DateTime            @default(now())
   endDate     DateTime
   reach       Int                 @default(0)
+  // The different people it reached (PD-089): a person counts on their
+  // first view. Kept here because views by person are purged after 7 days.
+  peopleReached Int               @default(0)
   clicks      Int                 @default(0)
 
   // Aimed by country only: ISO codes joined by commas, or none for
@@ -1849,13 +1983,24 @@ model Promotion {
   spendDay         DateTime? @db.Date
   spentTodayCents  Int       @default(0)
 
-  // Monetization: Checkout Session ID is stored in stripePaymentIntentId (legacy field name).
+  // The promotion's Checkout Session ID is stored in stripePaymentIntentId
+  // (legacy field name).
 
   // chargedAt is set on checkout.session.completed. A cancelled or rejected
   // promotion is always refunded what it did not spend.
   stripePaymentIntentId String?   @unique
   chargedAt             DateTime?
   refundedAt            DateTime?
+  // When a refund of what it did not spend was claimed (cancel, staff
+  // reject or the end-date job): one at a time, so it is refunded once; a
+  // claim older than ten minutes is taken over.
+  refundClaimedAt       DateTime?
+  // The end-date job's tries to refund what it did not spend that failed,
+  // and when and why it stopped trying (a refusal that trying again will
+  // not change, or too many failures): staff are told once and refund it.
+  refundAttempts        Int?
+  refundSkippedAt       DateTime?
+  refundSkippedReason   String?
   // Why staff rejected it, told to the advertiser; it may be appealed once.
   rejectionReason       String?
   // When staff approved or rejected it: the six months to appeal a
@@ -1898,7 +2043,7 @@ model Transaction {
   type          TransactionType
   amount        Int // Integer cents (legacy name; not amountCents — public money API contract)
   // The VAT inside amount, in cents: CircleSfera's to pay the tax agency,
-  // never part of the creator's earnings or income.
+  // never part of CircleSfera's income.
   vatCents      Int               @default(0)
   // What the buyer got back of amount by refunds, in cents. A payment
   // refunded in full is REFUNDED; one refunded in part keeps the rest.
@@ -2745,6 +2890,26 @@ model PostView {
   @@map("post_views")
 }
 
+// The business statistics of a Business Profile: totals for one day and one
+// visitor country, never who visited or tapped. Kept 13 months.
+model BusinessStatDay {
+  profileId   String
+  day         DateTime @db.Date
+  // ISO code of the visitor's country; empty when it is not known.
+  country     String   @default("") @db.VarChar(2)
+  visits      Int      @default(0)
+  emailTaps   Int      @default(0)
+  callTaps    Int      @default(0)
+  addressTaps Int      @default(0)
+  websiteTaps Int      @default(0)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, day, country])
+  @@index([day])
+  @@map("business_stat_days")
+}
+
 model ProfileMetric {
   id        String   @id @default(uuid())
   profileId String
@@ -2859,7 +3024,6 @@ enum AdminAction {
   CONTENT_REMOVED
   CONTENT_RESTRICTED
   CONTENT_RESTORED
-  PAID_CONTENT_APPROVED
   CONTENT_LABELED
 
   // Report Management
@@ -2918,6 +3082,11 @@ enum AdminAction {
   COMPANY_VERIFICATION_REJECTED
   COMPANY_DOCUMENT_VIEWED
   COMPANY_IDENTITY_VIEWED
+
+  // Founding creators (BD-034): a decision on an application. Retired on
+  // 2026-12-04; kept so the audit log keeps any row that names them.
+  FOUNDING_CREATOR_APPROVED
+  FOUNDING_CREATOR_DECLINED
 }
 
 enum AdminIdentityStatus {
@@ -3101,6 +3270,62 @@ enum PostType {
   FRAME
 }
 
+/// The closed list of what a post is about: POST_TOPICS in
+/// circlesfera-shared, value for value. No subject an ad may not be aimed at
+/// (DSA Art. 26, GDPR Art. 9) is on it.
+enum PostTopic {
+  art_design
+  photography
+  film_video
+  music
+  dance
+  comedy
+  entertainment
+  fashion
+  beauty
+  home_decor
+  food_recipes
+  restaurants_bars
+  travel
+  nature_outdoors
+  pets_animals
+  sports
+  fitness
+  motoring
+  technology
+  gaming
+  science
+  learning
+  books
+  business
+  personal_finance
+  crafts_diy
+  gardening
+  parenting
+  weddings_events
+  shopping_deals
+  local_culture
+  other
+}
+
+// The topics the person chose as their interests for ads (PD-084): of the
+// person (User), for every Profile of theirs. Only what they chose, never
+// worked out from what they do. A set of AD_INTEREST_TOPICS of
+// circlesfera-shared (never `other`), at most AD_INTERESTS_MAX, in the order
+// of the list; the service keeps it so. No row when they chose none, and
+// none ever for someone under 18 or without a date of birth. In their data
+// export; erased with the account.
+model AdInterests {
+  userId    String      @id
+  topics    PostTopic[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ad_interests")
+}
+
 enum PromotionStatus {
   PENDING
   ACTIVE
@@ -3184,10 +3409,14 @@ enum ScheduledPostStatus {
   CANCELLED
 }
 
+/// PAST_DUE: a renewal failed and the payment provider is still trying the
+/// card; the plan keeps what it gives meanwhile. UNPAID: the provider has
+/// stopped trying; nothing is given until the open invoice is paid.
 enum SubscriptionStatus {
   ACTIVE
   TRIALING
   PAST_DUE
+  UNPAID
   INCOMPLETE
   CANCELLED
   EXPIRED
@@ -3439,20 +3668,38 @@ enum CompanyRejectionReason {
 
 // A Business Profile's application to show "Verified company": its company,
 // the VIES answer, the proof that it controls its domain and, until staff
-// decide, its documents. Spain only. At most one DRAFT or PENDING
-// application per Profile (a partial unique index in its migration).
+// decide, its documents. In every country: in the EU the VAT number, which
+// VIES is asked about; elsewhere a tax or registration number and a recent
+// registry document (owner decision, 5 December 2026). At most one DRAFT or
+// PENDING application per Profile (a partial unique index in its migration).
 model CompanyVerification {
   id                  String                    @id @default(uuid())
   profileId           String
   status              CompanyVerificationStatus @default(DRAFT)
   kind                CompanyKind
   legalName           String
-  // The Spanish tax ID (NIF, NIE or CIF), upper case, without spaces.
-  taxId               String
+  // Where the company is registered, ISO 3166-1 alpha-2. Applications made
+  // before it was asked were all Spanish, and say so.
+  country             String?
+  // In a member state of the EU, the VAT number without its prefix, upper
+  // case, without spaces: in Spain the NIF, NIE or CIF. Null outside the EU,
+  // and for a sole trader outside Spain who gives none. Encrypted with
+  // CryptoService, like the documents (company-numbers.ts); a value written
+  // before it was encrypted is read as it is.
+  taxId               String?
+  // Outside the EU, the tax or registration number, upper case, without
+  // spaces, dots or dashes; null for a sole trader who gives none. Encrypted
+  // as taxId is.
+  registrationNumber  String?
+  // The day the registry document was issued, as the applicant says: outside
+  // the EU it is required and at most 12 months before the application is
+  // saved and sent. Staff check it against the document.
+  registryDocumentIssuedOn DateTime? @db.Date
   // The company's website domain, lower case; a sole trader may have none.
   domain              String?
-  // What VIES said of ES + taxId: valid or not, and the name it gives.
-  // Null when VIES could not be asked; it helps and never blocks.
+  // What VIES said of the country's prefix + taxId: valid or not, and the
+  // name it gives. Null outside the EU, without a taxId, or when VIES could
+  // not be asked; it helps and never blocks.
   viesValid           Boolean?
   viesName            String?
   viesCheckedAt       DateTime?
@@ -3480,6 +3727,11 @@ model CompanyVerification {
   decidedById         String?
   rejectionReason     CompanyRejectionReason?
   rejectionNote       String?
+  // When the owner withdrew it. A rejected or withdrawn application is
+  // deleted 12 months after its decision (decidedAt) or withdrawal, a draft
+  // 30 days after it last changed (owner decision, 8 December 2026;
+  // MaintenanceService.purgeExpiredRecords).
+  withdrawnAt         DateTime?
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
 
@@ -3507,4 +3759,75 @@ model CompanyVerificationDocument {
 
   @@index([verificationId])
   @@map("company_verification_documents")
+}
+
+enum FoundingCreatorStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+// Why staff declined an application to be a founding creator; the person
+// reads it.
+enum FoundingCreatorDeclineReason {
+  LINKS_UNREACHABLE
+  NOT_VIDEO_WORK
+  OUTSIDE_LAUNCH_AREA
+  PROGRAM_FULL
+  OTHER
+}
+
+// Retired (BD-034, owner decision 2026-12-04: CircleSfera never recruits
+// creators). No code reads or writes it: ignored, so it is not in the
+// client, and dropped with its enums by the next migration, once this
+// release is in production.
+//
+// A Creator Profile's application to be a founding creator: links to its
+// work, its city and a short note. At most one PENDING or APPROVED
+// application per Profile (a partial unique index in its migration). Erased
+// with the Profile.
+model FoundingCreatorApplication {
+  id                     String                        @id @default(uuid())
+  profileId              String
+  status                 FoundingCreatorStatus         @default(PENDING)
+  // 1 to 3 http(s) addresses of the Profile's work.
+  links                  String[]
+  city                   String
+  note                   String?
+  decidedAt              DateTime?
+  // The member of staff who decided, and why a decline was made, with a
+  // note the person reads.
+  decidedById            String?
+  declineReason          FoundingCreatorDeclineReason?
+  declineNote            String?
+  // When the person accepted the terms of the free year, and which wording
+  // (FREE_YEAR_CONSENT_VERSION): its twelve months count from then, so
+  // every try to start it asks the provider for the same year.
+  freeYearAcceptedAt     DateTime?
+  freeYearConsentVersion String?
+  // Whether the provider can work out the VAT of the person's address: when
+  // it cannot, the year ends at its end and never turns into a charge.
+  // Null until the year starts.
+  freeYearTaxable        Boolean?
+  // Until when one request is starting the free year: one at a time, so no
+  // two ask the provider with different keys or undo each other's work.
+  freeYearStartingUntil  DateTime?
+  // When the reminder that the year ends in a few days was given, each way
+  // on its own: the email (queued with the outbox in the same transaction)
+  // and the notice in the app. Each once, also when the provider's notice
+  // comes twice.
+  freeYearReminderSentAt DateTime?
+  freeYearNoticeSentAt   DateTime?
+  // The free year, once started.
+  platformSubscriptionId String?                       @unique
+  createdAt              DateTime                      @default(now())
+  updatedAt              DateTime                      @updatedAt
+
+  profile              Profile               @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  platformSubscription PlatformSubscription? @relation(fields: [platformSubscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([profileId])
+  @@index([status, createdAt])
+  @@map("founding_creator_applications")
+  @@ignore
 }

@@ -37,6 +37,8 @@ describe('PaymentsController', () => {
     getBillingStatus: vi.fn(),
     cancelPlan: vi.fn(),
     resumePlan: vi.fn(),
+    withdrawPlan: vi.fn(),
+    switchPlanToYearly: vi.fn(),
     getLedgerCsv: vi.fn(),
     constructEvent: vi.fn(),
     processWebhookEvent: vi.fn(),
@@ -213,6 +215,44 @@ describe('PaymentsController', () => {
     );
   });
 
+  it('withdraws from the plan, and apart from it the add-on, of the session Profile, for the person who pays it', async () => {
+    mockService.withdrawPlan.mockResolvedValue({
+      hasActiveSubscription: false,
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/withdraw')
+      .set(BEARER)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/studio-pro/withdraw')
+      .set(BEARER)
+      .expect(200);
+
+    expect(res.body).toEqual({ hasActiveSubscription: false });
+    expect(mockService.withdrawPlan).toHaveBeenNthCalledWith(
+      1,
+      TEST_USER.userId,
+      TEST_USER.profileId,
+    );
+    expect(mockService.withdrawPlan).toHaveBeenNthCalledWith(
+      2,
+      TEST_USER.userId,
+      TEST_USER.profileId,
+      true,
+    );
+  });
+
+  it('refuses to withdraw from a plan or the add-on without a session', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/withdraw')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/studio-pro/withdraw')
+      .expect(401);
+    expect(mockService.withdrawPlan).not.toHaveBeenCalled();
+  });
+
   it('refuses to cancel the add-on without a session', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/payments/plan/studio-pro/cancel')
@@ -339,6 +379,36 @@ describe('PaymentsController', () => {
         rawBody: Buffer.from('{}'),
       } as any),
     ).rejects.toThrow('Unknown error');
+  });
+
+  it('moves the plan of the session Profile to yearly, for the person who pays it, only with the consent', async () => {
+    mockService.switchPlanToYearly.mockResolvedValue({ paymentUrl: null });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/yearly')
+      .set(BEARER)
+      .send({ withdrawalConsent: true })
+      .expect(200);
+
+    expect(res.body).toEqual({ paymentUrl: null });
+    expect(mockService.switchPlanToYearly).toHaveBeenCalledWith(
+      TEST_USER.userId,
+      TEST_USER.profileId,
+    );
+
+    mockService.switchPlanToYearly.mockClear();
+    for (const body of [{}, { withdrawalConsent: false }]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/payments/plan/yearly')
+        .set(BEARER)
+        .send(body)
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/plan/yearly')
+      .send({ withdrawalConsent: true })
+      .expect(401);
+    expect(mockService.switchPlanToYearly).not.toHaveBeenCalled();
   });
 
   it('refuses a plan checkout without the withdrawal consent', async () => {

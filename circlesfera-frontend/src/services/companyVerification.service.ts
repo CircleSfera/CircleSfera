@@ -28,7 +28,19 @@ export interface CompanyApplication {
   status: CompanyVerificationStatus;
   kind: CompanyKind;
   legalName: string;
-  taxId: string;
+  // Where the company is registered, ISO 3166-1 alpha-2; null on
+  // applications made before it was asked, which are all Spanish.
+  country: string | null;
+  // In a member state of the EU, the VAT number without its prefix (in
+  // Spain the CIF, NIF or NIE). Null outside the EU, and for a sole trader
+  // outside Spain who gives none.
+  taxId: string | null;
+  // Outside the EU, the tax or registration number; null for a sole trader
+  // who gives none.
+  registrationNumber: string | null;
+  // The day the registry document was issued, as an ISO date-time at
+  // midnight UTC; required outside the EU.
+  registryDocumentIssuedOn: string | null;
   domain: string | null;
   viesValid: boolean | null;
   domainProvedAt: string | null;
@@ -111,6 +123,11 @@ export const companyVerificationApi = {
 
 // What staff see of an application in the Backoffice.
 export interface StaffCompanyApplication extends CompanyApplication {
+  // A sole trader's number, in any country, comes with its last 4
+  // characters only: the VAT number in the EU, the tax or registration
+  // number elsewhere. Staff ask for it in full (recorded).
+  taxIdMasked: boolean;
+  registrationNumberMasked: boolean;
   viesName: string | null;
   domainProof: 'DNS' | 'META' | null;
   profile: {
@@ -149,6 +166,14 @@ export const companyVerificationStaffApi = {
     id: string,
   ): Promise<{ name: { firstName: string; lastName: string } | null }> {
     const { data } = await apiClient.get(`${STAFF}/${id}/identity-name`);
+    return data;
+  },
+  // A masked number, VAT or registration, in full, read when asked; never
+  // stored by the app.
+  async number(
+    id: string,
+  ): Promise<{ taxId: string | null; registrationNumber: string | null }> {
+    const { data } = await apiClient.get(`${STAFF}/${id}/number`);
     return data;
   },
   async decide(id: string, decision: CompanyDecision) {

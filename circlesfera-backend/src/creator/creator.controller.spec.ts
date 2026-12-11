@@ -10,16 +10,16 @@ import {
   vi,
 } from 'vitest';
 import { AnalyticsService } from '../analytics/analytics.service.js';
-import { REQUIRES_PLAN_KEY } from '../auth/decorators/requires-plan.decorator.js';
 import { CreatorAccountGuard } from '../auth/guards/creator-account.guard.js';
 import { ElitePlanGuard } from '../auth/guards/elite-plan.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { SubscriptionGuard } from '../auth/guards/subscription.guard.js';
 import {
   BEARER,
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
+import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
+import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { CreatorController } from './creator.controller.js';
 import { ExportAnalyticsCsvUseCase } from './use-cases/analytics/commands/export-analytics-csv.use-case.js';
 import { GetAudienceRetentionQuery } from './use-cases/analytics/queries/get-audience-retention.query.js';
@@ -30,10 +30,13 @@ import { GetCreatorStoriesQuery } from './use-cases/content/queries/get-creator-
 import { CreatePromotionUseCase } from './use-cases/promotions/commands/create-promotion.use-case.js';
 import { ManagePromotionUseCase } from './use-cases/promotions/commands/manage-promotion.use-case.js';
 import { RecordPromotionInteractionUseCase } from './use-cases/promotions/commands/record-promotion-interaction.use-case.js';
+import { EstimatePromotionReachQuery } from './use-cases/promotions/queries/estimate-promotion-reach.query.js';
 import { GetPromotionsQuery } from './use-cases/promotions/queries/get-promotions.query.js';
 
 // The key under which @UseGuards stores a handler's guards.
 const NEST_GUARDS_METADATA = '__guards__';
+
+const settings = { isEnabled: vi.fn() };
 
 describe('CreatorController', () => {
   let app: INestApplication;
@@ -48,6 +51,7 @@ describe('CreatorController', () => {
   const mockGetCreatorPostsQ = { execute: vi.fn() };
   const mockGetCreatorStoriesQ = { execute: vi.fn() };
   const mockGetPromotionsQ = { execute: vi.fn() };
+  const mockEstimatePromotionReachQ = { execute: vi.fn() };
   const mockCreatePromotionUC = { execute: vi.fn() };
   const mockManagePromotionUC = {
     cancelPromotion: vi.fn(),
@@ -78,8 +82,16 @@ describe('CreatorController', () => {
         { provide: GetCreatorPostsQuery, useValue: mockGetCreatorPostsQ },
         { provide: GetCreatorStoriesQuery, useValue: mockGetCreatorStoriesQ },
         { provide: GetPromotionsQuery, useValue: mockGetPromotionsQ },
+        {
+          provide: EstimatePromotionReachQuery,
+          useValue: mockEstimatePromotionReachQ,
+        },
         { provide: CreatePromotionUseCase, useValue: mockCreatePromotionUC },
         { provide: ManagePromotionUseCase, useValue: mockManagePromotionUC },
+        {
+          provide: SystemSettingsService,
+          useValue: settings,
+        },
         {
           provide: RecordPromotionInteractionUseCase,
           useValue: mockRecordPromotionInteractionUC,
@@ -382,8 +394,42 @@ describe('CreatorController', () => {
 
   // Creator and Business Profiles promote without a platform plan: the Account
   // Type decides, so no promotion route may carry a plan check.
+  it('gives the exact people and the most shows of a promotion from its budget, length and countries (PD-089)', async () => {
+    mockEstimatePromotionReachQ.execute.mockResolvedValue({
+      people: 4990,
+      maxShows: 3500,
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/creator/promotions/audience')
+      .query({ dailyBudget: '5', durationDays: '7', countries: 'es,MX' })
+      .set(BEARER)
+      .expect(200);
+
+    expect(res.body).toEqual({ people: 4990, maxShows: 3500 });
+    expect(mockEstimatePromotionReachQ.execute).toHaveBeenCalledWith(5, 7, [
+      'ES',
+      'MX',
+    ]);
+  });
+
+  it.each([
+    { dailyBudget: '6', durationDays: '7' },
+    { dailyBudget: '5', durationDays: '8' },
+    { dailyBudget: '5', durationDays: '7', countries: 'ZZ' },
+  ])('refuses an estimate with a choice not on sale: %o', async (query) => {
+    mockEstimatePromotionReachQ.execute.mockClear();
+    await request(app.getHttpServer())
+      .get('/api/v1/creator/promotions/audience')
+      .query(query)
+      .set(BEARER)
+      .expect(400);
+    expect(mockEstimatePromotionReachQ.execute).not.toHaveBeenCalled();
+  });
+
   it.each([
     'getPromotions',
+    'estimatePromotionReach',
     'createPromotion',
     'updatePromotion',
     'cancelPromotion',
@@ -394,9 +440,7 @@ describe('CreatorController', () => {
     const guards: unknown[] =
       Reflect.getMetadata(NEST_GUARDS_METADATA, method) ?? [];
 
-    expect(Reflect.getMetadata(REQUIRES_PLAN_KEY, method)).toBeUndefined();
     expect(guards).not.toContain(ElitePlanGuard);
-    expect(guards).not.toContain(SubscriptionGuard);
     expect(guards).toContain(CreatorAccountGuard);
   });
 
@@ -413,5 +457,23 @@ describe('CreatorController', () => {
       .expect(400);
 
     expect(mockCreatePromotionUC.execute).not.toHaveBeenCalled();
+  });
+
+  it('says whether promotions are on sale', async () => {
+    settings.isEnabled.mockResolvedValueOnce(false);
+    await expect(
+      app.get(CreatorController).promotionsOnSale(),
+    ).resolves.toEqual({
+      onSale: false,
+    });
+    settings.isEnabled.mockResolvedValueOnce(true);
+    await expect(
+      app.get(CreatorController).promotionsOnSale(),
+    ).resolves.toEqual({
+      onSale: true,
+    });
+    expect(settings.isEnabled).toHaveBeenCalledWith(
+      SYSTEM_SETTING_KEYS.PROMOTIONS_ON_SALE,
+    );
   });
 });

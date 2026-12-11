@@ -167,4 +167,42 @@ describe('PostCard', () => {
     expect(why).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByText('Nuevo para ti')).not.toBeInTheDocument();
   });
+
+  it('explains each signal of the feed in words, never by its technical name', () => {
+    const { i18n } = renderWithProviders(
+      <PostCard
+        post={{
+          ...mockPost,
+          recommendationReason: 'following',
+          recommendationSignals: [
+            'following',
+            'interest_match',
+            'high_engagement',
+          ],
+        }}
+      />,
+      { lng: 'es' },
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: new RegExp(i18n!.t('post.recommendation.why')),
+      }),
+    );
+
+    expect(
+      screen.getByText('Sigues a quien la ha publicado.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Se parece a lo que te ha interesado hasta ahora.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Esta publicación está recibiendo mucha interacción en la plataforma en este momento.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/interest[ _]match|high[ _]engagement|: following/),
+    ).not.toBeInTheDocument();
+  });
 });

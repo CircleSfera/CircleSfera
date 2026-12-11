@@ -2,8 +2,10 @@ import { ErrorCode } from '@circlesfera/shared';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { StripeService } from '../../../../common/stripe/stripe.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { StripeService } from '../../../../stripe/stripe.service.js';
+import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
+import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 import { CreatePromotionUseCase } from './create-promotion.use-case.js';
 
 // Whoever pays here is an adult, unless a test says otherwise; the rule is
@@ -47,7 +49,11 @@ describe('CreatePromotionUseCase', () => {
     get: vi.fn().mockReturnValue('https://app.circlesfera.com'),
   };
 
+  // Promotions are on sale unless a test says otherwise.
+  const settings = { isEnabled: vi.fn() };
+
   beforeEach(async () => {
+    settings.isEnabled.mockReset().mockResolvedValue(true);
     vi.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -56,10 +62,39 @@ describe('CreatePromotionUseCase', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: StripeService, useValue: mockStripeService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: SystemSettingsService, useValue: settings },
       ],
     }).compile();
 
     useCase = module.get<CreatePromotionUseCase>(CreatePromotionUseCase);
+  });
+
+  it('asks a buyer who is not a customer yet for the address the VAT needs, saving nothing on a customer', async () => {
+    mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    mockPrismaService.post.findFirst.mockResolvedValue({
+      id: 'post-100',
+      profileId: 'p-1',
+    });
+    mockPrismaService.user.findUnique.mockResolvedValue({
+      id: 'u-1',
+      email: 'creator@example.com',
+      stripeCustomerId: null,
+    });
+    mockPrismaService.promotion.create.mockResolvedValue({ id: 'promo-1' });
+    mockStripeService.createCheckoutSession.mockResolvedValue({
+      id: 'cs_1',
+      url: 'https://checkout.stripe.com/pay/cs_1',
+    });
+
+    await useCase.execute('u-1', 'post', 'post-100', 7, 50, 'EUR');
+
+    const params = mockStripeService.createCheckoutSession.mock.calls[0][0];
+    expect(params).toMatchObject({
+      customer_email: 'creator@example.com',
+      automatic_tax: { enabled: true },
+      billing_address_collection: 'required',
+    });
+    expect(params).not.toHaveProperty('customer_update');
   });
 
   it('creates promotion and checkout session when target post is owned by user', async () => {
@@ -115,9 +150,15 @@ describe('CreatePromotionUseCase', () => {
                 name: 'Promotion: POST',
                 description: 'Promotion for 7 days',
               }),
+              // VAT inside the budget, worked out by the provider.
+              tax_behavior: 'inclusive',
             }),
           }),
         ],
+        automatic_tax: { enabled: true },
+        billing_address_collection: 'required',
+        // The address is saved on the customer the buyer already is.
+        customer_update: { address: 'auto', name: 'auto' },
       }),
     );
     expect(result.url).toBe('https://checkout.stripe.com/pay/cs_123');
@@ -259,6 +300,22 @@ describe('CreatePromotionUseCase', () => {
       useCase.execute('u-1', 'profile', 'p-other', 3, 20),
     ).rejects.toMatchObject({ errorCode: ErrorCode.PROFILE_NOT_FOUND });
 
+    expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('sells no promotion while promotions are not on sale, before anything else', async () => {
+    settings.isEnabled.mockResolvedValue(false);
+    const refused = await useCase
+      .execute('user-1', 'post', 'post-1', 7, 10)
+      .catch((e: unknown) => e);
+    expect(refused).toMatchObject({
+      errorCode: ErrorCode.PROMOTIONS_NOT_ON_SALE,
+    });
+    expect((refused as { getStatus: () => number }).getStatus()).toBe(403);
+    expect(settings.isEnabled).toHaveBeenCalledWith(
+      SYSTEM_SETTING_KEYS.PROMOTIONS_ON_SALE,
+    );
+    expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
     expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
   });
 });

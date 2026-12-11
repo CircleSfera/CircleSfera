@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FrameClipWindow } from '../../utils/frameClip';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import type { VideoData } from '../PhotoEditor';
 import { CREATE_FULL_SCREEN } from './createStyles';
 import EditorHeader, { EditorHeaderAction } from './EditorHeader';
@@ -78,7 +77,6 @@ export default function FrameTrimOverlay({
 
   return (
     <div className={`${CREATE_FULL_SCREEN} text-white flex flex-col`}>
-      <BrandAmbientBackground placement="editor" />
       <EditorHeader
         surface="overlay"
         leading="close"

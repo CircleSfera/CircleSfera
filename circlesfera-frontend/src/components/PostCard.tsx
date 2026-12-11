@@ -7,6 +7,7 @@ import { useDwellTime } from '../hooks/useDwellTime';
 import { usePostInteractions } from '../hooks/usePostInteractions';
 import type { Post } from '../types';
 import { postAspectClass } from '../utils/postShape';
+import { recommendationSignalTexts } from '../utils/recommendationSignals';
 import { PollWidget } from './interactive/PollWidget';
 import PostActions from './post/PostActions';
 import PostContent from './post/PostContent';
@@ -134,47 +135,17 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
                   </button>
                   {showWhy && (
                     <div className="mt-1.5 pl-2 space-y-1.5 border-l-2 border-white/10 ml-1">
-                      {post.recommendationSignals.map((signal) => {
-                        let explanation = '';
-                        switch (signal) {
-                          case 'ranked_for_you':
-                            explanation = t(
-                              'post.recommendation.signals_desc.ranked_for_you',
-                            );
-                            break;
-                          case 'popular':
-                            explanation = t(
-                              'post.recommendation.signals_desc.popular',
-                            );
-                            break;
-                          case 'network':
-                          case 'popular_in_network':
-                            explanation = t(
-                              'post.recommendation.signals_desc.network',
-                            );
-                            break;
-                          case 'close_friend':
-                            explanation = t(
-                              'post.recommendation.signals_desc.close_friend',
-                            );
-                            break;
-                          default:
-                            explanation = t(
-                              'post.recommendation.signals_desc.generic',
-                              { signal: signal.replace(/_/g, ' ') },
-                            );
-                            break;
-                        }
-
-                        return (
-                          <p
-                            key={signal}
-                            className="text-xs text-gray-400 leading-relaxed"
-                          >
-                            {explanation}
-                          </p>
-                        );
-                      })}
+                      {recommendationSignalTexts(
+                        post.recommendationSignals,
+                        t,
+                      ).map((explanation) => (
+                        <p
+                          key={explanation}
+                          className="text-xs text-gray-400 leading-relaxed"
+                        >
+                          {explanation}
+                        </p>
+                      ))}
                     </div>
                   )}
                 </div>

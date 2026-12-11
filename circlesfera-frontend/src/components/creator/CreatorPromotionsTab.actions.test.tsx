@@ -4,11 +4,13 @@ import {
   type CreatorPromotion,
   creatorApi,
 } from '../../services/creator.service';
+import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
 import CreatorPromotionsTab from './CreatorPromotionsTab';
 
 vi.mock('../../services/creator.service', () => ({
   creatorApi: {
+    getPromotionsOnSale: vi.fn(async () => ({ data: { onSale: true } })),
     getPromotions: vi.fn(),
     cancelPromotion: vi.fn(),
     pausePromotion: vi.fn(),
@@ -101,6 +103,10 @@ async function open(caption: string) {
 
 describe('CreatorPromotionsTab with campaigns', () => {
   beforeEach(() => {
+    // Promotions are offered to a Creator or Business Profile.
+    useAuthStore.setState({
+      profile: { id: 'p1', accountType: 'CREATOR' } as never,
+    });
     vi.clearAllMocks();
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   });
@@ -392,6 +398,28 @@ describe('CreatorPromotionsTab with campaigns', () => {
 
       await waitFor(() =>
         expect(toastSpy).toHaveBeenCalledWith('Campaign cancelled', 'success'),
+      );
+    });
+
+    it('says the refund is under way when another try is making it', async () => {
+      vi.mocked(creatorApi.cancelPromotion).mockResolvedValue({
+        data: {
+          refund: { status: 'in_progress', amount: 0, currency: 'EUR' },
+        },
+      } as never);
+      await show([promo('a')]);
+      await open('Caption a');
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Cancel the campaign' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+      await waitFor(() =>
+        expect(toastSpy).toHaveBeenCalledWith(
+          'Campaign cancelled. The budget not used is being refunded.',
+          'success',
+        ),
       );
     });
 

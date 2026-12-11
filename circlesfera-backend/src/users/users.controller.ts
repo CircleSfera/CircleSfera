@@ -4,10 +4,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Inject,
   Optional,
   Param,
-  Patch,
   Post,
   Put,
   Query,
@@ -22,14 +22,10 @@ import {
   CurrentUser,
   type CurrentUserData,
 } from '../auth/decorators/current-user.decorator.js';
-import {
-  AdminGuard,
-  RequireStaffPermissions,
-} from '../auth/guards/admin.guard.js';
-import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
+import { parseAllowedOrigins } from '../common/config/origin.config.js';
 import { DataExportService } from './data-export.service.js';
 import { UpdateLocaleDto } from './dto/update-locale.dto.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
@@ -63,23 +59,11 @@ export class UsersController {
       : SUGGESTIONS_SHORT;
     return this.usersService.getSuggestions(user.userId, count);
   }
-  // Ban a user (admin only).
-  @Patch(':id/ban')
-  @UseGuards(AdminJwtAuthGuard, AdminGuard)
-  @RequireStaffPermissions('users.ban')
-  @ApiResponse({ status: 200 })
-  async banUser(@Param('id') id: string) {
-    return this.usersService.banUser(id);
-  }
 
-  // Unban a user (admin only).
-  @Patch(':id/unban')
-  @UseGuards(AdminJwtAuthGuard, AdminGuard)
-  @RequireStaffPermissions('users.ban')
-  @ApiResponse({ status: 200 })
-  async unbanUser(@Param('id') id: string) {
-    return this.usersService.unbanUser(id);
-  }
+  // Staff ban and unban a user only through the Admin Panel's
+  // PATCH admin/users/:id/ban and :id/unban (AdminUsersService), which also
+  // open the appeal window, write the audit log, drop the cached profile and
+  // tell the person by email.
 
   // GDPR: Request Data Export (.zip).
   @Get('gdpr/export')
@@ -175,6 +159,17 @@ export class UsersController {
     return this.usersService.updateLocale(user.userId, dto.locale);
   }
 
+  // The person dismissed the in-app notice that the Privacy Policy and the
+  // Terms changed (LEGAL_TEXTS_VERSION). Not behind the verified-email gate:
+  // the texts bind every account. Calling it again changes nothing.
+  @Post('me/legal-notice-seen')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: 200 })
+  async markLegalNoticeSeen(@CurrentUser() user: CurrentUserData) {
+    return this.usersService.markLegalNoticeSeen(user.userId);
+  }
+
   // Identity Verification
 
   @Post('identity-session')
@@ -189,8 +184,38 @@ export class UsersController {
       'http://localhost:5173';
     return this.usersService.createIdentitySession(
       user.userId,
-      body.returnUrl || `${frontendUrl}/accounts/account`,
+      this.ownReturnUrl(body?.returnUrl) ?? `${frontendUrl}/accounts/account`,
     );
+  }
+
+  // The provider sends the person back only to one of the web app's own
+  // origins (FRONTEND_URL, or an origin listed in CORS_ORIGIN); any other
+  // address is replaced by the account page. The native apps' addresses
+  // have no web origin, so they get the account page too (the provider's
+  // page opens in the system browser there anyway).
+  private ownReturnUrl(returnUrl: unknown): string | undefined {
+    if (typeof returnUrl !== 'string' || returnUrl.length > 2048) {
+      return undefined;
+    }
+    let origin: string;
+    try {
+      origin = new URL(returnUrl).origin;
+    } catch {
+      return undefined;
+    }
+    // A scheme with no web origin (capacitor:, javascript:, data:) is "null".
+    if (origin === 'null') return undefined;
+    const frontendUrl = this.configService?.get<string>('FRONTEND_URL');
+    const own = new Set(
+      parseAllowedOrigins(
+        this.configService?.get<string>('CORS_ORIGIN'),
+        false,
+      ),
+    );
+    if (URL.canParse(frontendUrl ?? '')) {
+      own.add(new URL(frontendUrl as string).origin);
+    }
+    return own.has(origin) ? returnUrl : undefined;
   }
 
   @Post('identity-session/sync')

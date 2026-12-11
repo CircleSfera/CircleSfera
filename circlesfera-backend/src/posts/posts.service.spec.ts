@@ -107,6 +107,7 @@ describe('PostsService', () => {
   const mockPostDistributionService = {
     dispatchPostPublished: vi.fn().mockResolvedValue(undefined),
     moderateEditedCaption: vi.fn().mockResolvedValue(undefined),
+    reembedEditedCaption: vi.fn().mockResolvedValue(undefined),
   };
 
   const mockFrameCover = {
@@ -2049,12 +2050,8 @@ describe('PostsService', () => {
       );
       expect(mockPrismaService.post.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          // Off sale until checked again, and no longer a pass by a person.
-          data: expect.objectContaining({
-            moderationPassedAt: null,
-            moderationPassedByStaff: false,
-            contentEditedAt: expect.any(Date),
-          }),
+          // Not promotable until checked again.
+          data: expect.objectContaining({ moderationPassedAt: null }),
         }),
       );
       expect(
@@ -2111,10 +2108,8 @@ describe('PostsService', () => {
         data: {
           caption: 'new caption',
           visibility: Visibility.PUBLIC,
-          // Off sale until the new caption is checked.
+          // Not promotable until the new caption is checked.
           moderationPassedAt: null,
-          moderationPassedByStaff: false,
-          contentEditedAt: expect.any(Date),
         },
         include: expect.any(Object),
       });
@@ -2122,6 +2117,38 @@ describe('PostsService', () => {
       expect(
         mockPostDistributionService.moderateEditedCaption,
       ).toHaveBeenCalledWith('post-1', 'new caption');
+      // And embedded again, so its topic follows the new words.
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).toHaveBeenCalledWith('post-1', 'new caption');
+    });
+
+    it('embeds an emptied caption again as no words', async () => {
+      mockPrismaService.post.update.mockResolvedValue({
+        id: 'post-1',
+        caption: null,
+        media: [],
+      });
+
+      await service.update('post-1', { caption: '' });
+
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).toHaveBeenCalledWith('post-1', '');
+    });
+
+    it('does not embed the post again when only its cover changes', async () => {
+      mockPrismaService.post.update.mockResolvedValue({
+        id: 'post-1',
+        caption: 'kept',
+        media: [],
+      });
+
+      await service.update('post-1', { coverTimeMs: 1200 });
+
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).not.toHaveBeenCalled();
     });
 
     it('turns comments and the like count off or on after posting', async () => {

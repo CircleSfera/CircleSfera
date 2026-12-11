@@ -393,57 +393,11 @@
 
 /* Base */
 
-/* The page is one colour, the near-black base, and Safari on iPhone gives
-   its bars, at the top and the bottom of the screen, that same colour.
-   The brand wash is a layer the size of the screen, fixed behind
-   everything, so every page shows it the same whatever its length (Safari
-   on iPhone does not keep a page's own background still: it would stretch
-   the wash over the whole page). The wash fades to the base at the top and
-   the bottom of the screen, so where it touches the bars it is their
-   colour and no strip shows. */
+/* The page is one flat colour, the near-black base: the brand is the logo
+   on flat black. Safari on iPhone gives its bars, at the top and the
+   bottom of the screen, that same colour, so no strip shows. */
 html {
   background-color: var(--surface-base);
-}
-
-body::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  /* As tall as the screen with Safari's bars hidden, so scrolling never
-     uncovers its bottom edge. */
-  height: 100lvh;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(
-      to bottom,
-      var(--surface-base) 0,
-      transparent 120px,
-      transparent calc(100% - 120px),
-      var(--surface-base) 100%
-    ),
-    radial-gradient(
-      ellipse 100% 100% at 50% 50%,
-      transparent 40%,
-      rgba(5, 4, 10, 0.45) 100%
-    ),
-    radial-gradient(
-      circle at 12% 12%,
-      rgba(255, 87, 87, 0.1) 0%,
-      transparent 50%
-    ),
-    radial-gradient(
-      circle at 88% 88%,
-      rgba(140, 82, 255, 0.16) 0%,
-      transparent 55%
-    ),
-    linear-gradient(
-      135deg,
-      rgba(255, 87, 87, 0.06) 0%,
-      rgba(140, 82, 255, 0.12) 100%
-    );
 }
 
 body {
