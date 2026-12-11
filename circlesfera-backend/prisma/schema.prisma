@@ -3695,6 +3695,11 @@ model CompanyVerification {
   decidedById         String?
   rejectionReason     CompanyRejectionReason?
   rejectionNote       String?
+  // When the owner withdrew it. A rejected or withdrawn application is
+  // deleted 12 months after its decision (decidedAt) or withdrawal, a draft
+  // 30 days after it last changed (owner decision, 8 December 2026;
+  // MaintenanceService.purgeExpiredRecords).
+  withdrawnAt         DateTime?
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
 

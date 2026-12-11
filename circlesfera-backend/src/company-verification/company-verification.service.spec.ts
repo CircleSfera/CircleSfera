@@ -886,6 +886,16 @@ describe('CompanyVerificationService', () => {
       );
     });
 
+    it('withdrawing records when, which starts its 12 months of retention', async () => {
+      open = application({ status: 'DRAFT' });
+      const before = Date.now();
+      await service.withdraw('u-1', 'prof-1');
+      const { data } = prisma.companyVerification.updateMany.mock.calls[0][0];
+      expect(data.withdrawnAt).toBeInstanceOf(Date);
+      expect(data.withdrawnAt.getTime()).toBeGreaterThanOrEqual(before);
+      expect(data.withdrawnAt.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
     it('a decision made meanwhile stands: the withdrawal changes nothing', async () => {
       open = application({ status: 'PENDING' });
       prisma.companyVerification.updateMany.mockResolvedValueOnce({ count: 0 });

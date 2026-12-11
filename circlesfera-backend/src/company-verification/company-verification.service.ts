@@ -529,7 +529,7 @@ export class CompanyVerificationService {
   }
 
   // Withdraws the application being filled in or waiting for staff; its
-  // documents are deleted with it.
+  // documents are deleted with it, and the moment it was withdrawn is kept.
   async withdraw(userId: string, profileId: string) {
     await this.assertOwner(userId, profileId);
     const application = await this.open(profileId);
@@ -547,6 +547,8 @@ export class CompanyVerificationService {
         where: { id: application.id, status: { in: OPEN } },
         data: {
           status: CompanyVerificationStatus.WITHDRAWN,
+          // It is deleted 12 months after this (purgeExpiredRecords).
+          withdrawnAt: new Date(),
           emailCodeHash: null,
           emailCodeExpiresAt: null,
         },

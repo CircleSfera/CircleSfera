@@ -618,6 +618,8 @@ describe('UsersService', () => {
         taxId: true,
         registrationNumber: true,
         registryDocumentIssuedOn: true,
+        // When it was withdrawn, which starts its 12 months.
+        withdrawnAt: true,
       });
       // Never the documents of an application.
       expect(

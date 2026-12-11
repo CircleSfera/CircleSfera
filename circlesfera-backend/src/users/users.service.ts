@@ -610,6 +610,7 @@ export class UsersService {
           decidedAt: true,
           rejectionReason: true,
           rejectionNote: true,
+          withdrawnAt: true,
           createdAt: true,
         },
       }),
