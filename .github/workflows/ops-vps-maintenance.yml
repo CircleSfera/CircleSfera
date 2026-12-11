@@ -579,14 +579,14 @@ jobs:
                 echo "  FAILED: no CircleSfera folder or lock file owned by the deploy user; not rebooted."
                 exit 1
               fi
-              echo "  Waiting up to 5 minutes for CircleSfera's ops lock (a backup or restore drill may hold it)..."
+              echo "  Waiting up to 5 minutes for CircleSfera's ops lock (a deploy, restore drill or ops run may hold it)..."
               # shellcheck disable=SC2016
               got=$(timeout 310 head -n 1 < <(S -u "$lock_owner" setsid -f flock -w 300 "$LOCK" \
                 sh -c 'echo "locked $$"; exec sleep 900 > /dev/null 2>&1' 2>/dev/null))
               holder=${got#locked }
               case "$got:$holder" in
                 locked\ *:[1-9]*) ;;
-                *) echo "  FAILED: CircleSfera's ops lock is still held after 5 minutes (a backup or restore drill is running); not rebooted. Run it again later."
+                *) echo "  FAILED: CircleSfera's ops lock is still held after 5 minutes (a deploy, restore drill or ops run is still going); not rebooted. Run it again later."
                    exit 1 ;;
               esac
               echo "  CircleSfera's ops lock taken; it is released when the machine goes down."
