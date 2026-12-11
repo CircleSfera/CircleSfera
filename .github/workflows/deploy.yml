@@ -890,7 +890,147 @@ jobs:
                 data_moved=4
               fi
             fi
+
+            # The memory caps of Postgres and Redis, and Redis's maxmemory and
+            # its policy, as docker-compose.prod.yml declares them. Compose
+            # applies them only when it creates the container, which the move
+            # above does only when a pin moves: here they are applied to the
+            # running containers, without a restart (docker update, and
+            # Redis's CONFIG SET). The values are read from the compose file
+            # itself; only these lines are printed, never its settings (they
+            # hold the passwords). A failure stops or restarts nothing; it
+            # fails the deploy at the end, once this version is recorded.
+            data_caps_py='
+            import json, re, shlex, sys
+            UNITS = {"": 1, "b": 1, "k": 1000, "kb": 1024, "m": 1000**2, "mb": 1024**2, "g": 1000**3, "gb": 1024**3}
+            def num(value):
+                if value is None:
+                    return "-"
+                if not re.fullmatch(r"[0-9]+", str(value)):
+                    raise ValueError
+                return str(value)
+            def flag(cmd, name):
+                if name not in cmd:
+                    return None
+                value = cmd[cmd.index(name) + 1]
+                if not re.fullmatch(r"[A-Za-z0-9-]+", value):
+                    raise ValueError
+                return value
+            try:
+                services = json.load(sys.stdin)["services"]
+                for name in ("postgres", "redis"):
+                    s = services[name]
+                    line = [name, num(s.get("mem_limit")), num(s.get("memswap_limit"))]
+                    if name == "redis":
+                        cmd = s.get("command") or []
+                        if isinstance(cmd, str):
+                            cmd = shlex.split(cmd)
+                        maxmemory = flag(cmd, "--maxmemory")
+                        policy = flag(cmd, "--maxmemory-policy")
+                        if maxmemory is None:
+                            line += ["-", "-"]
+                        else:
+                            m = re.fullmatch(r"([0-9]+)([a-z]*)", maxmemory.lower())
+                            line += [str(int(m.group(1)) * UNITS[m.group(2)]), maxmemory]
+                        line.append(policy or "-")
+                    print(" ".join(line))
+            except Exception:
+                sys.exit(1)
+            '
+            data_caps_ok=1
+            caps_fail() { echo "❌ $1"; data_caps_ok=0; }
+            human_bytes() {
+              if [ $(( $1 % 1073741824 )) -eq 0 ]; then echo "$(( $1 / 1073741824 ))g"
+              elif [ $(( $1 % 1048576 )) -eq 0 ]; then echo "$(( $1 / 1048576 ))m"
+              else echo "$1"; fi
+            }
+            # redis-cli inside the container, authenticated with the password
+            # of its own environment through REDISCLI_AUTH: the password is on
+            # no command line, on the host or in the container.
+            redis_cli() {
+              local container="$1"; shift
+              # shellcheck disable=SC2016 # expanded by the container's shell
+              docker exec "$container" sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw "$@"' redis-cli "$@"
+            }
+            redis_setting() {
+              local container="$1" key="$2" want="$3" shown="$4" out
+              out=$(redis_cli "$container" CONFIG GET "$key" 2>/dev/null) || true
+              if [ "$(printf '%s\n' "$out" | sed -n 1p)" != "$key" ]; then
+                caps_fail "redis ${key}: could not read it"
+              elif [ "$(printf '%s\n' "$out" | sed -n 2p)" = "$want" ]; then
+                echo "redis ${key}: ${shown} (unchanged)"
+              elif [ "$(redis_cli "$container" CONFIG SET "$key" "$shown" 2>/dev/null)" = "OK" ] \
+                && [ "$(redis_cli "$container" CONFIG GET "$key" 2>/dev/null | sed -n 2p)" = "$want" ]; then
+                echo "redis ${key}: ${shown} (applied)"
+              else
+                caps_fail "redis ${key}: could not set it to ${shown}"
+              fi
+            }
+            data_caps=""
+            if ! command -v python3 > /dev/null 2>&1; then
+              caps_fail "No python3 on the server to read the memory caps from docker-compose.prod.yml."
+            elif ! data_config=$(data_compose config --format json 2>/dev/null); then
+              caps_fail "Could not read the settings of docker-compose.prod.yml for the memory caps."
+            elif ! data_caps=$(printf '%s' "$data_config" | python3 -c "$data_caps_py") || [ -z "$data_caps" ]; then
+              data_caps=""
+              caps_fail "Could not find the memory caps of Postgres and Redis in docker-compose.prod.yml."
+            fi
+            unset data_config
+            for service in postgres redis; do
+              line=$(printf '%s\n' "$data_caps" | grep "^${service} " || true)
+              [ -n "$line" ] || continue
+              read -r _ mem swap maxmem maxmem_raw policy <<< "$line"
+              label="-"
+              [ "$mem" = "-" ] || label=$(human_bytes "$mem")
+              if [ "$swap" != "-" ] && [ "$swap" != "$mem" ]; then
+                label="$label, swap included $(human_bytes "$swap")"
+              fi
+              # Created in this run from the compose file: its caps are in.
+              if [[ " $data_move " == *" $service "* ]] && [[ "$data_moved" =~ ^[123]$ ]]; then
+                echo "$service memory: $label (recreated in this run)"
+                continue
+              fi
+              cid=$(data_compose ps -q "$service" 2>/dev/null || true)
+              if [ -z "$cid" ]; then
+                caps_fail "$service memory: its container was not found"
+                continue
+              fi
+              if [ "$mem" = "-" ]; then
+                echo "$service memory: not declared in docker-compose.prod.yml (left as is)"
+              else
+                current=$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$cid" 2>/dev/null || true)
+                update=(--memory "$mem")
+                if [ "$swap" != "-" ]; then
+                  update+=(--memory-swap "$swap")
+                fi
+                if [ -z "$current" ]; then
+                  caps_fail "$service memory: could not read the limits of its container"
+                elif [ "${current% *}" = "$mem" ] && { [ "$swap" = "-" ] || [ "${current#* }" = "$swap" ]; }; then
+                  echo "$service memory: $label (unchanged)"
+                elif docker update "${update[@]}" "$cid" > /dev/null; then
+                  echo "$service memory: $label (applied)"
+                else
+                  caps_fail "$service memory: could not apply $label to its container"
+                fi
+              fi
+              if [ "$service" = "redis" ]; then
+                if [ "$maxmem" = "-" ]; then
+                  echo "redis maxmemory: not declared in docker-compose.prod.yml (left as is)"
+                else
+                  redis_setting "$cid" maxmemory "$maxmem" "$maxmem_raw"
+                fi
+                if [ "$policy" = "-" ]; then
+                  echo "redis maxmemory-policy: not declared in docker-compose.prod.yml (left as is)"
+                else
+                  redis_setting "$cid" maxmemory-policy "$policy" "$policy"
+                fi
+              fi
+            done
+
             if [ -n "$DEPLOY_WEBHOOK" ]; then
+              if [ "$data_caps_ok" != "1" ]; then
+                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment FAILED*: the memory caps of Postgres or Redis could not be applied to the running containers. Nothing was stopped or restarted. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
+              fi
               if [ "$data_moved" = "1" ]; then
                 curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"ℹ️ Moved to their pinned images:${data_move}.\"}" "$DEPLOY_WEBHOOK" || true
               elif [ "$data_moved" = "2" ]; then
@@ -951,6 +1091,10 @@ jobs:
             fi
             if [ "$data_moved" = "3" ]; then
               echo "❌ Deployed, but Postgres, Redis or the API is not healthy after their move and its undoing."
+              exit 1
+            fi
+            if [ "$data_caps_ok" != "1" ]; then
+              echo "❌ Deployed, but the memory caps of Postgres or Redis could not be applied to the running containers (see above). Nothing was stopped or restarted."
               exit 1
             fi
             echo "✅ Deployment completed successfully!"
