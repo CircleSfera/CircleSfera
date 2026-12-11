@@ -101,8 +101,16 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # The init process passes a stop's SIGTERM to this shell at once. While
+    # the migrations run, the shell holds it (a trapped signal waits for the
+    # command it is running) and then exits instead of starting the API: a
+    # migration cut halfway is recorded as failed and the next start refuses
+    # to go on. After them, Node receives the signals itself (exec). A failed
+    # migration exits with its own code, as before.
     command: >
-      sh -c "./scripts/prisma-migrate-deploy.sh && node dist/main"
+      sh -c "trap 'exit 143' TERM INT; ./scripts/prisma-migrate-deploy.sh || exit; trap - TERM INT; exec node dist/main"
+    # Time for a running migration to finish before Docker kills it.
+    stop_grace_period: 60s
     # node:alpine images do not include wget/curl by default
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/v1/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
