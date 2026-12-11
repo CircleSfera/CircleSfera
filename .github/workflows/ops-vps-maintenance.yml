@@ -32,7 +32,8 @@ name: Ops — VPS maintenance
 #   reboot    only if the server says a reboot is required, or force is
 #             true. Refused while apt/dpkg runs or left packages half
 #             configured, and while CircleSfera's nightly backup runs (or
-#             01:55-02:05 UTC, around its start). Takes CircleSfera's ops lock
+#             01:50-02:05 UTC, around its start; checked again once the lock
+#             is held). Takes CircleSfera's ops lock
 #             (so no deploy or restore drill is cut), records how many
 #             containers run, schedules the
 #             reboot one minute ahead; a second job waits for the server and
@@ -525,9 +526,20 @@ jobs:
               # cancelled or timed out leaves apt-get running on the server) or
               # packages left half configured: a reboot then could cut a kernel
               # or initramfs step and leave the server unable to boot.
+              # Without fuser (psmisc) the lock check below could not tell.
+              if ! S sh -c 'command -v fuser' > /dev/null 2>&1; then
+                echo "  Refused: fuser (package psmisc) is not installed, so a running apt or dpkg cannot be ruled out. Install psmisc, then run this again."
+                exit 1
+              fi
+              # The process names are matched whole (pgrep -x), never
+              # unattended-upgr: the idle unattended-upgrade-shutdown process,
+              # always running, has that same 15-character name. The real
+              # unattended-upgrade is matched by its command line, and holds the
+              # dpkg lock while it installs.
               if S fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock > /dev/null 2>&1 \
-                  || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' > /dev/null 2>&1; then
-                echo "  Refused: apt or dpkg is running (it holds the dpkg lock). Wait for it to end, then run this again."
+                  || S pgrep -x 'apt|apt-get|dpkg' > /dev/null 2>&1 \
+                  || S pgrep -f '^/usr/bin/python3 /usr/bin/unattended-upgrade( |$)' > /dev/null 2>&1; then
+                echo "  Refused: apt, dpkg or unattended-upgrade is running. Wait for it to end, then run this again."
                 exit 1
               fi
               if [ -n "$(S dpkg --audit 2>/dev/null)" ]; then
@@ -535,17 +547,22 @@ jobs:
                 exit 1
               fi
               # CircleSfera's nightly backup (cron, 02:00 UTC) does not take the
-              # ops lock: refuse while it runs, and in the minutes around its
-              # start, so the reboot scheduled one minute ahead cannot cut it.
-              if S pgrep -f '/scripts/\.run-daily-backups\.sh' > /dev/null 2>&1; then
-                echo "  Refused: CircleSfera's nightly backup is running. Run this again when it has finished."
-                exit 1
-              fi
-              now_min=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
-              if [ "$now_min" -ge 115 ] && [ "$now_min" -le 125 ]; then
-                echo "  Refused: CircleSfera's nightly backup starts at 02:00 UTC. Run this again after 02:05 UTC, once it is running or done (it is then refused until it ends)."
-                exit 1
-              fi
+              # ops lock: refused while it runs, and from 01:50 to 02:05 UTC so
+              # the reboot (one minute after the check) cannot land on its
+              # start. Checked here and again after the ops lock is taken,
+              # since waiting for the lock can take 5 minutes.
+              backup_guard() {
+                if S pgrep -f '/scripts/\.run-daily-backups\.sh' > /dev/null 2>&1; then
+                  echo "  Refused: CircleSfera's nightly backup is running. Run this again when it has finished."
+                  return 1
+                fi
+                now_min=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M)))
+                if [ "$now_min" -ge 110 ] && [ "$now_min" -le 125 ]; then
+                  echo "  Refused: CircleSfera's nightly backup starts at 02:00 UTC. Run this again after 02:05 UTC, once it is running or done (it is then refused until it ends)."
+                  return 1
+                fi
+              }
+              backup_guard || exit 1
               echo "  EVERY PROJECT ON THIS VPS RESTARTS: CircleSfera production, staging and dev, and every other project hosted here."
               echo "  Containers come back only if their restart policy brings them back."
               # CircleSfera's ops lock (the deploy, the restore drill and the
@@ -573,6 +590,11 @@ jobs:
                    exit 1 ;;
               esac
               echo "  CircleSfera's ops lock taken; it is released when the machine goes down."
+              if ! backup_guard; then
+                echo "  The ops lock is released; not rebooted."
+                S -u "$lock_owner" kill "$holder" 2>/dev/null || true
+                exit 1
+              fi
               # How many containers run now, every project's: the job after the
               # reboot compares. A count and the time, nothing else.
               running=$(S docker ps -q 2>/dev/null | wc -l)
