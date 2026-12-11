@@ -946,11 +946,14 @@ jobs:
             }
             # redis-cli inside the container, authenticated with the password
             # of its own environment through REDISCLI_AUTH: the password is on
-            # no command line, on the host or in the container.
+            # no command line, on the host or in the container. Bounded: a Redis
+            # that takes the connection and never answers ends the call after
+            # 20 seconds with nothing printed, which redis_setting reports as
+            # a cap that could not be read or set.
             redis_cli() {
               local container="$1"; shift
               # shellcheck disable=SC2016 # expanded by the container's shell
-              docker exec "$container" sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw "$@"' redis-cli "$@"
+              timeout 20 docker exec "$container" sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw "$@"' redis-cli "$@"
             }
             redis_setting() {
               local container="$1" key="$2" want="$3" shown="$4" out
@@ -1029,7 +1032,7 @@ jobs:
 
             if [ -n "$DEPLOY_WEBHOOK" ]; then
               if [ "$data_caps_ok" != "1" ]; then
-                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment FAILED*: the memory caps of Postgres or Redis could not be applied to the running containers. Nothing was stopped or restarted. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
+                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment FAILED*: the memory caps of Postgres or Redis could not be applied to the running containers. The memory-cap step did not stop or restart containers. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
               fi
               if [ "$data_moved" = "1" ]; then
                 curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"ℹ️ Moved to their pinned images:${data_move}.\"}" "$DEPLOY_WEBHOOK" || true
@@ -1094,7 +1097,7 @@ jobs:
               exit 1
             fi
             if [ "$data_caps_ok" != "1" ]; then
-              echo "❌ Deployed, but the memory caps of Postgres or Redis could not be applied to the running containers (see above). Nothing was stopped or restarted."
+              echo "❌ Deployed, but the memory caps of Postgres or Redis could not be applied to the running containers (see above). The memory-cap step did not stop or restart containers."
               exit 1
             fi
             echo "✅ Deployment completed successfully!"
