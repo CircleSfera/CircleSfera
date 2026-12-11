@@ -1,7 +1,7 @@
 import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { profileApi } from '../../services';
 import { legalNoticeApi } from '../../services/legalNotice.service';
 import { useAuthStore } from '../../stores/authStore';
@@ -30,7 +30,15 @@ function ownProfile(account: { legalNoticeSeenVersion: string | null } | null) {
 const title = /We have updated the Privacy Policy and the Terms/;
 
 describe('LegalTextsNotice', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
+    // The texts of this version are in force; the announcement before that
+    // day is tested on its own below.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
     vi.clearAllMocks();
     localStorage.clear();
     persistCookieConsent(false);
@@ -46,7 +54,7 @@ describe('LegalTextsNotice', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026)',
+        name: 'We have updated the Privacy Policy and the Terms (December 27, 2026)',
       }),
     ).toBeInTheDocument();
     expect(
@@ -63,11 +71,68 @@ describe('LegalTextsNotice', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026)',
+        name: 'Hemos actualizado la Política de Privacidad y los Términos (27 de diciembre de 2026)',
       }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Entendido' }),
+    ).toBeInTheDocument();
+  });
+
+  // Owner decision of 12 December 2026: the change to the Terms is announced
+  // in the app 15 days before it is in force, to everyone told of the
+  // texts of 5 December 2026 or earlier.
+  it('before the day the texts are in force, says the day the Terms change, with the way to both', async () => {
+    vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
+    ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
+    renderWithProviders(<LegalTextsNotice />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'The Terms change on December 27, 2026',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Privacy Policy' }),
+    ).toHaveAttribute('href', '/privacy');
+    expect(
+      screen.getByRole('link', { name: 'Terms of Service' }),
+    ).toHaveAttribute('href', '/terms');
+  });
+
+  it('announces it in Spanish with the date in Spanish', async () => {
+    vi.setSystemTime(new Date('2026-12-12T09:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
+    renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Los Términos cambian el 27 de diciembre de 2026',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  // A person never told of the texts of 5 December 2026 (null, or an older
+  // version): "Got it" records the current version, so the announcement must
+  // carry that change too, or it would never be told.
+  it('before the day, tells a person not told of the texts in force of both changes', async () => {
+    vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: null });
+    const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026), and the Terms change on December 27, 2026',
+      }),
+    ).toBeInTheDocument();
+    unmount();
+
+    ownProfile({ legalNoticeSeenVersion: '2026-01-01' });
+    renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026), y los Términos cambian el 27 de diciembre de 2026',
+      }),
     ).toBeInTheDocument();
   });
 

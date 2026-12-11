@@ -16,6 +16,8 @@
   },
   "legalNotice": {
     "title": "Hemos actualizado la Política de Privacidad y los Términos ({{date}})",
+    "title_upcoming": "Los Términos cambian el {{date}}",
+    "title_updated_and_upcoming": "Hemos actualizado la Política de Privacidad y los Términos ({{updated}}), y los Términos cambian el {{date}}",
     "privacy": "Política de Privacidad",
     "terms": "Términos de Servicio",
     "ok": "Entendido"
@@ -1195,11 +1197,13 @@
     "terms": {
       "title": "Términos de Servicio - CircleSfera",
       "header_title": "Términos de Servicio",
+      "announced_from": "Desde el {{date}}:",
       "sections": {
         "s1_title": "1. Quiénes somos y aceptación",
         "s1_content": "CircleSfera es una red social. Al crear una cuenta aceptas estos términos, la Política de Privacidad y las Normas de la Comunidad. Contacto: legal@circlesfera.com.",
         "s2_title": "2. Quién puede usar CircleSfera",
         "s2_content": "Debes tener al menos 16 años. Eres responsable de la seguridad de tu cuenta y de lo que se haga con ella. Una cuenta puede tener varios perfiles; cada perfil debe cumplir estos términos.",
+        "s2_teams": "Equipos en un perfil Business. El propietario de un perfil Business con el plan Business puede invitar hasta 5 personas a trabajar en él. Cada persona usa su propia cuenta, necesita tener activada la verificación en dos pasos para unirse y tiene un rol: un Administrador puede publicar, responder comentarios, ver las estadísticas y editar el perfil; un Editor puede publicar, responder comentarios y ver las estadísticas. Lo que publica un miembro aparece como publicado por el perfil Business, y el propietario puede ver qué persona hizo cada cosa. Solo el propietario lee los mensajes directos, crea promociones, gestiona el plan y el equipo, y puede eliminar el perfil. El propietario es responsable del perfil y de lo que el equipo hace en él. El acceso de un miembro queda en pausa mientras el perfil no tenga el plan Business, y el propietario puede retirar a un miembro en cualquier momento.",
         "s3_title": "3. Tu contenido",
         "s3_content": "El contenido que publicas es tuyo. Nos concedes una licencia no exclusiva, gratuita y mundial para alojarlo, mostrarlo, adaptarlo a distintos formatos y distribuirlo dentro del servicio mientras lo mantengas publicado. Confirmas que tienes derecho a publicarlo.",
         "s4_title": "4. Normas de uso",
