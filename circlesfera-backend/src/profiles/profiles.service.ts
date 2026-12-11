@@ -18,6 +18,7 @@ import {
 } from '../common/policies/block.policy.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { CryptoService } from '../common/services/crypto.service.js';
 import {
   containsIgnoringCase,
   usernameEquals,
@@ -140,6 +141,7 @@ export class ProfilesService {
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(StoredFilesService)
     private readonly storedFiles: StoredFilesService,
+    @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
   private buildProfileEmbeddingText(profile: {
@@ -295,7 +297,7 @@ export class ProfilesService {
     accountType?: string;
     verificationLevel?: string;
   }) {
-    return isVerifiedCompany(this.prisma, {
+    return isVerifiedCompany(this.prisma, this.crypto, {
       id: profile.id,
       accountType: profile.accountType ?? '',
       verificationLevel: profile.verificationLevel ?? '',
@@ -560,6 +562,8 @@ export class ProfilesService {
             signupCountry: true,
             botLabeledAt: true,
             locale: true,
+            // Whether the app shows the notice that the legal texts changed.
+            legalNoticeSeenVersion: true,
             settings: {
               select: { isOnboarded: true },
             },
@@ -629,7 +633,11 @@ export class ProfilesService {
       }),
       isPrivate: profile.privacyLevel === 'PRIVATE',
       isVerified: planVerified,
-      verifiedCompany: await isVerifiedCompany(this.prisma, profile),
+      verifiedCompany: await isVerifiedCompany(
+        this.prisma,
+        this.crypto,
+        profile,
+      ),
       // The email shown is the one the person is signed in with.
       user: profile.user && {
         ...profile.user,

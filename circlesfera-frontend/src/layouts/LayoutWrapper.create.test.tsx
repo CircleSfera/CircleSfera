@@ -54,10 +54,6 @@ vi.mock('../components/navigation/Sidebar', () => ({
   default: () => <aside>Sidebar</aside>,
 }));
 
-vi.mock('../components/common/BrandAmbientBackground', () => ({
-  default: () => null,
-}));
-
 vi.mock('../components/common/OfflineIndicator', () => ({
   OfflineIndicator: () => null,
 }));

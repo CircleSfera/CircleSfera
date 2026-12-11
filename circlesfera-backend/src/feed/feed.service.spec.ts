@@ -1,6 +1,14 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -10,8 +18,31 @@ import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
 
+// A viewer who turned 18 today (UTC), and one a day short of it. On 29
+// February of a leap year, someone born on 28 February 18 years ago.
+// "Today" is fixed and the clock is held on it (only Date is faked), so a run
+// that crosses midnight cannot turn the minor into an adult.
+const TODAY = new Date('2026-06-15T12:00:00.000Z');
+const ADULT = (() => {
+  const [y, m, d] = [
+    TODAY.getUTCFullYear() - 18,
+    TODAY.getUTCMonth(),
+    TODAY.getUTCDate(),
+  ];
+  const born = new Date(Date.UTC(y, m, d));
+  return born.getUTCMonth() === m ? born : new Date(Date.UTC(y, m + 1, 0));
+})();
+const MINOR = new Date(ADULT.getTime() + 24 * 60 * 60 * 1000);
+
 describe('FeedService', () => {
   let service: FeedService;
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
 
   const mockPrismaService = {
     // The plans of the viewing Profile: none unless a test gives one.
@@ -196,7 +227,9 @@ describe('FeedService', () => {
 
         expect(result.asOf).toBe(fixedNow.toISOString());
       } finally {
+        // Back to the file's held clock, not the real one.
         vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
       }
     });
 
@@ -488,6 +521,53 @@ describe('FeedService', () => {
         profileId: { notIn: ['muted'] },
       });
     });
+
+    // PD-094 in the Following feed: promoted posts for adults only.
+    it.each([
+      ['an adult', ADULT, true],
+      ['someone under 18', MINOR, false],
+      ['an account without a date of birth', null, false],
+    ])(
+      'the following feed of %s: promoted posts for adults only',
+      async (_who, dateOfBirth, shown) => {
+        const followed = Array.from({ length: 5 }, (_, i) => ({
+          id: `post-${i + 1}`,
+          likes: [],
+          media: [],
+        }));
+        mockPrismaService.follow.findMany.mockResolvedValue([
+          { followingId: 'user-2' },
+        ]);
+        mockPrismaService.post.findMany.mockResolvedValue(followed);
+        mockPrismaService.post.count.mockResolvedValue(5);
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          userId: 'viewer-user',
+          user: { dateOfBirth, signupCountry: null, settings: null },
+        });
+        mockPrismaService.promotion.findMany.mockResolvedValue([
+          { id: 'promo-f', targetId: 'post-3', countries: null },
+        ]);
+        try {
+          const result = await service.getFollowingFeed('user-1', {
+            page: 1,
+            limit: 10,
+          });
+
+          const promoted = result.data.filter((p: any) => p.isPromoted);
+          expect(promoted.map((p: any) => p.promotionId)).toEqual(
+            shown ? ['promo-f'] : [],
+          );
+          if (!shown) {
+            expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+          }
+        } finally {
+          mockPrismaService.profile.findUnique.mockResolvedValue({
+            userId: 'account-1',
+          });
+          mockPrismaService.promotion.findMany.mockResolvedValue([]);
+        }
+      },
+    );
 
     it('should return chronological feed of following', async () => {
       mockPrismaService.follow.findMany.mockResolvedValue([
@@ -874,11 +954,15 @@ describe('FeedService', () => {
       promoted: boolean,
       promotedPost: Record<string, unknown> = {},
       planFeatures: string[] = [],
+      dateOfBirth: Date | null = ADULT,
     ) {
       mockCache.get.mockResolvedValue(null);
-      mockPrismaService.platformSubscription.findMany.mockResolvedValueOnce(
-        planFeatures.length > 0 ? [{ plan: { features: planFeatures } }] : [],
-      );
+      // The plans are read only for someone who may be shown ads at all.
+      if (dateOfBirth === ADULT) {
+        mockPrismaService.platformSubscription.findMany.mockResolvedValueOnce(
+          planFeatures.length > 0 ? [{ plan: { features: planFeatures } }] : [],
+        );
+      }
       mockPrismaService.like.findMany.mockResolvedValueOnce([]);
       mockPrismaService.$queryRaw.mockResolvedValueOnce(
         Array.from({ length: 5 }, (_, i) => ({ id: `post-${i + 1}` })),
@@ -895,7 +979,11 @@ describe('FeedService', () => {
       mockPrismaService.post.count.mockResolvedValueOnce(5);
       mockPrismaService.profile.findUnique
         .mockResolvedValueOnce({ userId: 'viewer-user' })
-        .mockResolvedValueOnce({ userId: 'viewer-user', verificationLevel });
+        .mockResolvedValueOnce({
+          userId: 'viewer-user',
+          verificationLevel,
+          user: { dateOfBirth, signupCountry: null, settings: null },
+        });
       mockPrismaService.promotion.findMany.mockClear();
       if (promoted) {
         mockPrismaService.post.findMany.mockResolvedValueOnce([
@@ -958,6 +1046,62 @@ describe('FeedService', () => {
       },
     );
 
+    // PD-094: no promoted post, nor any other ad, for anyone under 18 or
+    // whose account has no date of birth, whatever their plan.
+    it.each([
+      ['under 18', MINOR],
+      ['without a date of birth', null],
+    ])(
+      'shows no promoted post to an account %s, and looks for none',
+      async (_who, dateOfBirth) => {
+        const res = await feedSeenBy('BASIC', false, {}, [], dateOfBirth);
+
+        expect(res.data).toHaveLength(5);
+        expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+        expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+        expect(mockPrismaService.promotionView.findMany).not.toHaveBeenCalled();
+        // The date of birth is the person's (User), read with the Profile.
+        expect(mockPrismaService.profile.findUnique).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: { id: 'viewer-prof' },
+            include: {
+              user: {
+                select: expect.objectContaining({ dateOfBirth: true }),
+              },
+            },
+          }),
+        );
+      },
+    );
+
+    it('shows promoted posts to someone who turned 18 today', async () => {
+      const res = await feedSeenBy('BASIC', true, {}, [], ADULT);
+
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
+    });
+
+    it('shows no promoted post signed out, and looks for none', async () => {
+      mockCache.get.mockResolvedValue(null);
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        Array.from({ length: 5 }, (_, i) => ({
+          id: `post-${i + 1}`,
+          type: 'POST',
+          likes: [],
+          media: [],
+          contentRating: 'GENERAL',
+        })),
+      );
+      mockPrismaService.post.count.mockResolvedValueOnce(5);
+
+      const res = (await service.getHybridFeed(null, {
+        page: 1,
+        limit: 10,
+      })) as any;
+
+      expect(res.data).toHaveLength(5);
+      expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+    });
+
     it('leaves out a promotion seen enough today or whose day is spent', async () => {
       mockCache.get.mockResolvedValue(null);
       mockPrismaService.like.findMany.mockResolvedValueOnce([]);
@@ -989,7 +1133,11 @@ describe('FeedService', () => {
           // Free text no longer aims anything: the country comes from the
           // network at sign-up when settings name none.
           location: 'Berlin, Germany',
-          user: { signupCountry: 'ES', settings: { country: null } },
+          user: {
+            dateOfBirth: ADULT,
+            signupCountry: 'ES',
+            settings: { country: null },
+          },
         }); // injectPromotions
 
       const today = new Date().toISOString().slice(0, 10);
@@ -1057,7 +1205,11 @@ describe('FeedService', () => {
           // Free text no longer aims anything: the country comes from the
           // network at sign-up when settings name none.
           location: 'Berlin, Germany',
-          user: { signupCountry: 'ES', settings: { country: null } },
+          user: {
+            dateOfBirth: ADULT,
+            signupCountry: 'ES',
+            settings: { country: null },
+          },
         }); // injectPromotions
 
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([

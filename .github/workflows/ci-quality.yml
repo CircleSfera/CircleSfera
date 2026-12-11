@@ -22,8 +22,8 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        # Our own copy of the pinned image (see "Ops — copy pinned images").
-        image: ghcr.io/circlesfera/circlesfera/mirror/pgvector:pg16@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
+        # Our own copy of the pinned image (see scripts/mirror-images.txt).
+        image: ghcr.io/circlesfera/circlesfera/mirror/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
         credentials:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
@@ -39,9 +39,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        # Our own copy of the pinned image (see "Ops — copy pinned images"):
+        # Our own copy of the pinned image (see scripts/mirror-images.txt):
         # the public mirror stops serving it once its daily allowance is used.
-        image: ghcr.io/circlesfera/circlesfera/mirror/redis:7-alpine@sha256:57e4255cc971b1c8d6f8a6ca283ac01bc3ecdd914273ef6bfaede87aaecd6541
+        image: ghcr.io/circlesfera/circlesfera/mirror/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         credentials:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
@@ -156,6 +156,15 @@ jobs:
         env:
           HELPDESK_DATABASE_URL: postgresql://prisma:prisma@localhost:5432/schema_check?schema=helpdesk
         run: ./scripts/check-prisma-schema-migrations.sh circlesfera-helpdesk HELPDESK_DATABASE_URL
+
+      # The tests that need a real database (the lockout under requests sent
+      # side by side), on the helpdesk schema the step above has migrated.
+      - name: "Help Desk: Database Tests"
+        env:
+          HELPDESK_DATABASE_URL: postgresql://prisma:prisma@localhost:5432/schema_check?schema=helpdesk
+        run: |
+          cd circlesfera-helpdesk
+          npm run test:db
 
       - name: "Frontend: Install, Lint, Test and Build"
         run: |

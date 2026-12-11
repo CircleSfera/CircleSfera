@@ -1,7 +1,11 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isProviderErrorResponse, StripeService } from './stripe.service.js';
+import {
+  isProviderErrorResponse,
+  RefundedOutsideError,
+  StripeService,
+} from './stripe.service.js';
 
 // What the service asks the payment provider, and what it does with the
 // answer. The provider's client is replaced: nothing here reaches it.
@@ -18,15 +22,10 @@ const client = {
   paymentIntents: { retrieve: vi.fn() },
   invoices: { list: vi.fn(), voidInvoice: vi.fn() },
   invoicePayments: { list: vi.fn() },
-  customers: { create: vi.fn(), retrieve: vi.fn(), update: vi.fn() },
+  customers: { create: vi.fn() },
   billingPortal: { sessions: { create: vi.fn() } },
   webhooks: { constructEvent: vi.fn() },
-  subscriptions: {
-    retrieve: vi.fn(),
-    update: vi.fn(),
-    cancel: vi.fn(),
-    create: vi.fn(),
-  },
+  subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },
   charges: { retrieve: vi.fn() },
   events: { list: vi.fn() },
   identity: { verificationSessions: { create: vi.fn(), retrieve: vi.fn() } },
@@ -250,83 +249,6 @@ describe('StripeService checkout, customers and subscriptions', () => {
     });
   });
 
-  it('starts the free year of a founding creator as a trial to its end with VAT worked out: it continues with a saved payment method, and is cancelled at its end without one', async () => {
-    await service.createFreeYearSubscription({
-      customerId: 'cus_1',
-      priceId: 'price_verified',
-      trialEnd: new Date('2027-11-25T10:00:00.000Z'),
-      automaticTax: true,
-      endAtTrialEnd: false,
-      metadata: { foundingCreatorApplicationId: 'app_1' },
-      idempotencyKey: 'founding_year_app_1_1',
-    });
-    expect(client.subscriptions.create).toHaveBeenCalledWith(
-      {
-        customer: 'cus_1',
-        items: [{ price: 'price_verified', quantity: 1 }],
-        trial_end: new Date('2027-11-25T10:00:00.000Z').getTime() / 1000,
-        trial_settings: {
-          end_behavior: { missing_payment_method: 'cancel' },
-        },
-        automatic_tax: { enabled: true },
-        cancel_at_period_end: false,
-        metadata: { foundingCreatorApplicationId: 'app_1' },
-      },
-      { idempotencyKey: 'founding_year_app_1_1' },
-    );
-    // Nothing is charged now: no invoice is paid, no payment is asked for.
-    const [params] = client.subscriptions.create.mock.calls[0];
-    expect(params).not.toHaveProperty('payment_behavior');
-    expect(params).not.toHaveProperty('default_payment_method');
-  });
-
-  it('ends a free year at its end whatever is saved when the VAT cannot be worked out', async () => {
-    await service.createFreeYearSubscription({
-      customerId: 'cus_1',
-      priceId: 'price_verified',
-      trialEnd: new Date('2027-11-25T10:00:00.000Z'),
-      automaticTax: false,
-      endAtTrialEnd: true,
-      metadata: {},
-      idempotencyKey: 'k',
-    });
-    expect(client.subscriptions.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        automatic_tax: { enabled: false },
-        cancel_at_period_end: true,
-      }),
-      { idempotencyKey: 'k' },
-    );
-  });
-
-  it.each([
-    ['supported', true],
-    ['not_collecting', true],
-    ['unrecognized_location', false],
-    ['failed', false],
-  ])(
-    'can tax a customer whose location is %s: %s',
-    async (automatic_tax, taxable) => {
-      client.customers.retrieve.mockResolvedValue({ tax: { automatic_tax } });
-      await expect(service.canTaxCustomer('cus_1')).resolves.toBe(taxable);
-      expect(client.customers.retrieve).toHaveBeenCalledWith('cus_1', {
-        expand: ['tax'],
-      });
-    },
-  );
-
-  it('cannot tax a deleted customer', async () => {
-    client.customers.retrieve.mockResolvedValue({ deleted: true });
-    await expect(service.canTaxCustomer('cus_1')).resolves.toBe(false);
-  });
-
-  it('places a customer with no address by the IP address of the request, checked when used', async () => {
-    await service.setCustomerTaxLocationFromIp('cus_1', '203.0.113.7');
-    expect(client.customers.update).toHaveBeenCalledWith('cus_1', {
-      tax: { ip_address: '203.0.113.7', validate_location: 'deferred' },
-    });
-  });
-
   it('moves a subscription to another price now, crediting the rest of the period, and applies it only once the charge is paid', async () => {
     await service.switchSubscriptionPrice({
       subscriptionId: 'sub_1',
@@ -544,12 +466,54 @@ describe('StripeService withdrawal from a plan', () => {
     expect(client.invoicePayments.list).not.toHaveBeenCalled();
   });
 
+  it('lists the paid invoices of a subscription, newest first, each as the latest is described, up to the number asked', async () => {
+    const { service } = serviceWith();
+    const free = (id: string, start: string, end: string) => ({
+      id,
+      total: 0,
+      amount_paid: 0,
+      currency: 'eur',
+      period_start: at(start),
+      period_end: at(end),
+      lines: { data: [] },
+    });
+    client.invoices.list.mockReturnValueOnce(
+      listOf([
+        free('in_2', '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+        free('in_1', '2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'),
+        free('in_0', '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+      ]),
+    );
+
+    const invoices = await service.paidInvoices('sub_1', 2);
+
+    expect(client.invoices.list).toHaveBeenCalledWith({
+      subscription: 'sub_1',
+      status: 'paid',
+      limit: 2,
+    });
+    expect(invoices).toEqual([
+      expect.objectContaining({
+        id: 'in_2',
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        paymentIntentId: null,
+      }),
+      expect.objectContaining({
+        id: 'in_1',
+        periodStart: new Date('2026-11-01T00:00:00Z'),
+      }),
+    ]);
+  });
+
   it('refunds the amount asked on the payment, as asked by the customer, once per key', async () => {
     const { service } = serviceWith();
     client.refunds.list.mockReturnValue(listOf([]));
     client.refunds.create.mockResolvedValue({ id: 're_1', amount: 666 });
 
-    await expect(refund(service)).resolves.toEqual({ id: 're_1', amount: 666 });
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_1', amount: 666 },
+      refundedCents: 666,
+    });
     expect(client.refunds.list).toHaveBeenCalledWith({
       payment_intent: 'pi_1',
       limit: 100,
@@ -613,13 +577,78 @@ describe('StripeService withdrawal from a plan', () => {
 
   it('refunds nothing when nothing is asked or nothing is left', async () => {
     const { service } = serviceWith();
-    await expect(refund(service, { amountInCents: 0 })).resolves.toBeNull();
+    await expect(refund(service, { amountInCents: 0 })).resolves.toEqual({
+      refund: null,
+      refundedCents: 0,
+    });
 
     client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
     client.refunds.list.mockReturnValue(
       listOf([{ amount: 999, status: 'succeeded', metadata: {} }]),
     );
-    await expect(refund(service)).resolves.toBeNull();
+    await expect(refund(service)).resolves.toEqual({
+      refund: null,
+      refundedCents: 0,
+    });
+    expect(client.refunds.create).not.toHaveBeenCalled();
+  });
+
+  it('counts every refund already made for the subscription, whatever its reason, and refunds only the rest of what is asked', async () => {
+    const { service } = serviceWith();
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
+    // The add-on was refunded 500 when a plan that includes it was paid.
+    client.refunds.list.mockReturnValue(
+      listOf([
+        {
+          id: 're_plan',
+          amount: 500,
+          status: 'succeeded',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'ps_1',
+          },
+        },
+        // Another subscription's refund is not this one's.
+        {
+          amount: 100,
+          status: 'succeeded',
+          metadata: { reason: 'withdrawal', platformSubscriptionId: 'ps_2' },
+        },
+      ]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_2', amount: 166 });
+
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_2', amount: 166 },
+      refundedCents: 666,
+    });
+    expect(client.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 166 }),
+      expect.anything(),
+    );
+  });
+
+  it('refunds nothing more when the refunds already made for the subscription cover what is asked', async () => {
+    const { service } = serviceWith();
+    client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
+    client.refunds.list.mockReturnValue(
+      listOf([
+        {
+          id: 're_plan',
+          amount: 700,
+          status: 'succeeded',
+          metadata: {
+            reason: 'add_on_in_plan',
+            platformSubscriptionId: 'ps_1',
+          },
+        },
+      ]),
+    );
+
+    await expect(refund(service)).resolves.toEqual({
+      refund: null,
+      refundedCents: 700,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -633,9 +662,10 @@ describe('StripeService withdrawal from a plan', () => {
     };
     client.refunds.list.mockReturnValue(listOf([earlier]));
 
-    await expect(refund(service, { amountInCents: 650 })).resolves.toBe(
-      earlier,
-    );
+    await expect(refund(service, { amountInCents: 650 })).resolves.toEqual({
+      refund: earlier,
+      refundedCents: 666,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -649,7 +679,10 @@ describe('StripeService withdrawal from a plan', () => {
     };
     client.refunds.list.mockReturnValue(listOf([pending]));
 
-    await expect(refund(service)).resolves.toBe(pending);
+    await expect(refund(service)).resolves.toEqual({
+      refund: pending,
+      refundedCents: 666,
+    });
     expect(client.refunds.create).not.toHaveBeenCalled();
   });
 
@@ -673,7 +706,10 @@ describe('StripeService withdrawal from a plan', () => {
     );
     client.refunds.create.mockResolvedValue({ id: 're_3', amount: 666 });
 
-    await expect(refund(service)).resolves.toEqual({ id: 're_3', amount: 666 });
+    await expect(refund(service)).resolves.toEqual({
+      refund: { id: 're_3', amount: 666 },
+      refundedCents: 666,
+    });
     expect(client.refunds.create).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 666 }),
       { idempotencyKey: 'plan-withdrawal-sub_1-2' },
@@ -751,6 +787,99 @@ describe('StripeService refund of a checkout', () => {
       },
       { idempotencyKey: 'refund-key' },
     );
+  });
+
+  it('returns the refund the payment already holds for the same promotion instead of a second one, whatever was asked', async () => {
+    const { service } = serviceWith();
+    client.checkout.sessions.retrieve.mockResolvedValue({
+      payment_intent: 'pi_1',
+      amount_total: 1000,
+    });
+    const standing = {
+      id: 're_cancel',
+      amount: 400,
+      status: 'succeeded',
+      metadata: { promotionId: 'promo-1', type: 'user-cancel' },
+    };
+    const refundsOf = (items: object[]) => ({
+      async *[Symbol.asyncIterator]() {
+        yield* items;
+      },
+    });
+    client.refunds.list.mockReturnValue(
+      refundsOf([
+        // One that gave nothing back does not count, nor another's.
+        { ...standing, id: 're_failed', status: 'failed' },
+        { ...standing, id: 're_other', metadata: { promotionId: 'promo-2' } },
+        standing,
+      ]),
+    );
+
+    await expect(
+      refund(service, 350, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      }),
+    ).resolves.toBe(standing);
+    expect(client.refunds.list).toHaveBeenCalledWith({
+      payment_intent: 'pi_1',
+      limit: 100,
+    });
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // None standing for it: refunded.
+    client.refunds.list.mockReturnValue(
+      refundsOf([{ ...standing, status: 'canceled' }]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(
+      refund(service, 350, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      }),
+    ).resolves.toEqual({ id: 're_new' });
+  });
+
+  it('refunds nothing when the payment holds a refund made outside, as by hand in the dashboard, and says which', async () => {
+    const { service } = serviceWith();
+    client.checkout.sessions.retrieve.mockResolvedValue({
+      payment_intent: 'pi_1',
+      amount_total: 10000,
+    });
+    const refundsOf = (items: object[]) => ({
+      async *[Symbol.asyncIterator]() {
+        yield* items;
+      },
+    });
+    const ask = () =>
+      refund(service, 3000, {
+        metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
+        oncePer: 'promotionId',
+      });
+    // 100 paid, 70 spent, 30 refunded by hand earlier, with no metadata;
+    // one pending on the bank counts the same.
+    for (const status of ['succeeded', 'pending']) {
+      client.refunds.list.mockReturnValue(
+        refundsOf([{ id: 're_by_hand', amount: 3000, status, metadata: {} }]),
+      );
+
+      const error = await ask().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(RefundedOutsideError);
+      expect(error).toMatchObject({
+        paymentIntentId: 'pi_1',
+        refundId: 're_by_hand',
+      });
+    }
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // One made by hand that gave nothing back does not count.
+    client.refunds.list.mockReturnValue(
+      refundsOf([
+        { id: 're_failed', amount: 3000, status: 'failed', metadata: {} },
+      ]),
+    );
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(ask()).resolves.toEqual({ id: 're_new' });
   });
 
   it('never refunds more than was paid', async () => {

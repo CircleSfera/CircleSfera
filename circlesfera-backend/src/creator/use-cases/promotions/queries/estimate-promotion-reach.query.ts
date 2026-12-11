@@ -1,3 +1,4 @@
+import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -9,11 +10,14 @@ import {
   PROMOTION_AUDIENCE_MINIMUM,
   promotionMaxShows,
 } from '../../../../common/promotions/promotion-reach.js';
+import { adultBornBefore } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 // The people there are to reach, by country, counted at most every ten
-// minutes for every buyer instead of on each choice.
-const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country';
+// minutes for every buyer instead of on each choice. Adults only since
+// PD-094, and since then each person counted by the Profiles the feed shows
+// promotions on: a count kept from before either is never read.
+const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country:adults-by-profile';
 const AUDIENCE_CACHE_MS = 10 * 60 * 1000;
 
 // People whose country is not known: reached only by a promotion aimed
@@ -58,18 +62,31 @@ export class EstimatePromotionReachQuery {
   /**
    * The people a promoted post can be shown to, by country: active in the
    * last days, not a Test Account (a real promotion is never shown to one),
-   * and with no plan that leaves promoted posts out of their feed. A
-   * person's country is the one in their settings, or else the one of their
-   * network at sign-up (viewerCountryOf), as the feed reads it.
+   * ADS_MIN_AGE or older by the date of birth on the account (no ad for a
+   * minor nor for an account without one, PD-094; adultBornBefore picks the
+   * people the feed's adAgeFrom calls adult), and holding at least one
+   * Profile the feed shows promotions on.
+   *
+   * The feed decides per Profile (injectPromotions): a Profile whose plan
+   * leaves promoted posts out sees none, the person's other Profiles still
+   * do. A banned or suspended Profile, and an account under a root ban, open
+   * no feed (AccountStateService). The unit is the person, not the Profile:
+   * views are counted and charged once per person a day (promotion_views by
+   * userId), and peopleReached counts people; someone with two Profiles that
+   * see promotions is one person. A person's country is the one in their
+   * settings, or else the one of their network at sign-up (viewerCountryOf),
+   * as the feed reads it.
    */
   private async audienceByCountry(): Promise<Record<string, number>> {
     const cached =
       await this.cacheManager.get<Record<string, number>>(AUDIENCE_CACHE_KEY);
     if (cached) return cached;
 
+    const now = new Date();
     const since = new Date(
-      Date.now() - PROMOTION_AUDIENCE_ACTIVE_DAYS * 24 * 60 * 60 * 1000,
+      now.getTime() - PROMOTION_AUDIENCE_ACTIVE_DAYS * 24 * 60 * 60 * 1000,
     );
+    const bornBefore = adultBornBefore(ADS_MIN_AGE, now);
     const rows = await this.prisma.$queryRaw<
       Array<{ country: string | null; people: number | bigint }>
     >`
@@ -78,16 +95,25 @@ export class EstimatePromotionReachQuery {
       FROM "users" u
       LEFT JOIN "user_settings" s ON s."userId" = u."id"
       WHERE u."isActive" = true
+        AND u."isRootBanned" = false
         AND u."isTestAccount" = false
+        AND u."dateOfBirth" IS NOT NULL
+        AND u."dateOfBirth" < ${bornBefore}
         AND (u."lastSeenAt" >= ${since} OR u."createdAt" >= ${since})
-        AND NOT EXISTS (
+        AND EXISTS (
           SELECT 1
-          FROM "platform_subscriptions" ps
-          JOIN "profiles" p ON p."id" = ps."profileId"
-          JOIN "platform_plans" pl ON pl."id" = ps."planId"
+          FROM "profiles" p
           WHERE p."userId" = u."id"
-            AND ps."status"::text IN (${Prisma.join([...ENTITLED_STATUSES])})
-            AND 'no_promoted_content' = ANY (pl."features")
+            AND p."isAccountBanned" = false
+            AND (p."suspendedUntil" IS NULL OR p."suspendedUntil" <= ${now})
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "platform_subscriptions" ps
+              JOIN "platform_plans" pl ON pl."id" = ps."planId"
+              WHERE ps."profileId" = p."id"
+                AND ps."status"::text IN (${Prisma.join([...ENTITLED_STATUSES])})
+                AND 'no_promoted_content' = ANY (pl."features")
+            )
         )
       GROUP BY 1
     `;

@@ -1,3 +1,4 @@
+import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -57,7 +58,6 @@ describe('UsersService', () => {
     platformSubscription: { findMany: vi.fn() },
     userExperiment: { findMany: vi.fn() },
     companyVerification: { findMany: vi.fn().mockResolvedValue([]) },
-    foundingCreatorApplication: { findMany: vi.fn().mockResolvedValue([]) },
     staffNote: { findMany: vi.fn() },
     pushSubscription: { findMany: vi.fn() },
     nativePushToken: { findMany: vi.fn() },
@@ -294,6 +294,25 @@ describe('UsersService', () => {
         promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
         disputes: [{ amountCents: 300, reason: 'fraudulent', status: 'won' }],
       });
+    });
+
+    it('carries the version of the legal texts the person was last told about', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-05',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(
+        mockPrismaService.user.findUnique.mock.calls[0][0].select
+          .legalNoticeSeenVersion,
+      ).toBe(true);
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
     });
 
     it('carries the topic inferred for each post, which every other read leaves out', async () => {
@@ -571,21 +590,18 @@ describe('UsersService', () => {
         { reference: 7, messages: [{ visibility: 'INTERNAL', body: 'n' }] },
       ]);
       heldModels.platformSubscription.findMany.mockResolvedValue([
-        { status: 'ACTIVE', foundingCreatorYear: false, plan: { name: 'Pro' } },
-      ]);
-      heldModels.foundingCreatorApplication.findMany.mockResolvedValue([
-        {
-          status: 'DECLINED',
-          links: ['https://vimeo.com/ana'],
-          city: 'Valencia',
-          declineReason: 'NOT_VIDEO_WORK',
-        },
+        { status: 'ACTIVE', plan: { name: 'Pro' } },
       ]);
       heldModels.userExperiment.findMany.mockResolvedValue([
         { experimentKey: 'feed', variant: 'b' },
       ]);
       heldModels.companyVerification.findMany.mockResolvedValue([
-        { status: 'PENDING', legalName: 'Acme SL' },
+        {
+          status: 'PENDING',
+          legalName: 'Acme SL',
+          taxId: 'cipher_750102001801',
+          registrationNumber: null,
+        },
       ]);
       heldModels.staffNote.findMany.mockResolvedValue([
         { body: 'Asked twice about a refund', createdAt: new Date() },
@@ -608,43 +624,34 @@ describe('UsersService', () => {
       expect(res.supportRequests[0].reference).toBe(7);
       expect(res.platformPlans[0].plan.name).toBe('Pro');
       expect(res.companyVerifications[0].legalName).toBe('Acme SL');
+      // The numbers are stored encrypted; the person gets theirs in full.
+      expect(res.companyVerifications[0]).toMatchObject({
+        taxId: '750102001801',
+        registrationNumber: null,
+      });
+      // Where the company is registered and the numbers it gave there are
+      // the person's data too.
+      expect(
+        heldModels.companyVerification.findMany.mock.calls[0][0].select,
+      ).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+        // When it was withdrawn, which starts its 12 months.
+        withdrawnAt: true,
+      });
       // Never the documents of an application.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select
           .documents,
       ).toBeUndefined();
-      // The founding creator applications of its Profiles (BD-034): what was
-      // sent and the decision with its reason, never who on the staff
-      // decided.
-      expect(res.foundingCreatorApplications[0]).toEqual({
-        status: 'DECLINED',
-        links: ['https://vimeo.com/ana'],
-        city: 'Valencia',
-        declineReason: 'NOT_VIDEO_WORK',
-      });
+      // Founding creators are retired (BD-034, 2026-12-04): the export reads
+      // no application and no free-year mark on a plan.
+      expect(res).not.toHaveProperty('foundingCreatorApplications');
       expect(
-        heldModels.foundingCreatorApplication.findMany,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { profile: { userId: 'u_exp' } },
-          select: expect.objectContaining({
-            links: true,
-            city: true,
-            note: true,
-            declineReason: true,
-            declineNote: true,
-          }),
-        }),
-      );
-      expect(
-        heldModels.foundingCreatorApplication.findMany.mock.calls[0][0].select
-          .decidedById,
-      ).toBeUndefined();
-      // Whether a plan was a free year is said with the plans.
-      expect(
-        heldModels.platformSubscription.findMany.mock.calls[0][0].select
-          .foundingCreatorYear,
-      ).toBe(true);
+        heldModels.platformSubscription.findMany.mock.calls[0][0].select,
+      ).not.toHaveProperty('foundingCreatorYear');
       expect(res.experiments[0].variant).toBe('b');
       expect(res.staffNotes[0].body).toBe('Asked twice about a refund');
       expect(res.pushDevices.browsers).toHaveLength(1);
@@ -1027,6 +1034,23 @@ describe('UsersService', () => {
         where: { id: 'u_loc' },
         data: { locale: 'en' },
         select: { locale: true },
+      });
+    });
+  });
+
+  describe('markLegalNoticeSeen', () => {
+    it('stores the version of the legal texts in force and returns only it', async () => {
+      mockPrismaService.user.update.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u_legal' },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        select: { legalNoticeSeenVersion: true },
       });
     });
   });

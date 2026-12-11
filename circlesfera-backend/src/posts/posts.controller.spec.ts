@@ -143,6 +143,27 @@ describe('PostsController', () => {
     expect(mockWhy.why).toHaveBeenLastCalledWith('post-1', undefined);
   });
 
+  it('never gives a team member the "promoted" reason (PD-094)', async () => {
+    mockWhy.why.mockResolvedValue({
+      reasons: [
+        { code: 'promoted', username: 'ana', countries: [] },
+        { code: 'new' },
+      ],
+    });
+    const controller = app.get(PostsController);
+
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    expect(await controller.why(member, 'post-1')).toEqual({
+      reasons: [{ code: 'new' }],
+    });
+    // The owner of the Business Profile still reads it.
+    expect((await controller.why(TEST_USER, 'post-1')).reasons).toContainEqual({
+      code: 'promoted',
+      username: 'ana',
+      countries: [],
+    });
+  });
+
   it('lists posts without a profile when anonymous', async () => {
     mockService.findAll.mockResolvedValue({ data: [] });
 

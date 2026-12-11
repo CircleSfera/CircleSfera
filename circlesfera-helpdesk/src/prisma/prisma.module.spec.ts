@@ -4,6 +4,7 @@ import { helpdeskDatabaseUrl, PrismaModule } from './prisma.module.js';
 import {
   DATABASE_CONNECT_TIMEOUT_MS,
   databasePoolConfig,
+  databaseSchema,
   PrismaService,
 } from './prisma.service.js';
 
@@ -15,6 +16,15 @@ describe('the Help Desk database', () => {
     });
     // pg reads 0 as "wait for ever".
     expect(DATABASE_CONNECT_TIMEOUT_MS).toBeGreaterThan(0);
+  });
+
+  it('uses the schema the address names, as the migrations do', () => {
+    expect(
+      databaseSchema('postgresql://helpdesk@localhost/hd?schema=helpdesk'),
+    ).toBe('helpdesk');
+    expect(
+      databaseSchema('postgresql://helpdesk@localhost/hd'),
+    ).toBeUndefined();
   });
 
   it('is read from HELPDESK_DATABASE_URL only', () => {

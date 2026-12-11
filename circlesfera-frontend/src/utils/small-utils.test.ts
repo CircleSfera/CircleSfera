@@ -171,6 +171,17 @@ describe('getVisitorId', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the library with its monitoring off, so it never calls its maker', async () => {
+    mocks.load.mockResolvedValue({
+      get: vi.fn().mockResolvedValue({ visitorId: 'visitor-0' }),
+    });
+    const getVisitorId = await fresh();
+
+    await getVisitorId();
+
+    expect(mocks.load).toHaveBeenCalledWith({ monitoring: false });
+  });
+
   it('shares one calculation between calls made at the same time', async () => {
     mocks.load.mockResolvedValue({
       get: vi.fn().mockResolvedValue({ visitorId: 'visitor-2' }),

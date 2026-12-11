@@ -257,7 +257,7 @@ describe('priceProblems', () => {
 });
 
 describe('planYearlyPrice', () => {
-  it('sells every plan by the year too (BD-016), and the add-on monthly only', () => {
+  it('sells every plan and the add-on by the year too (BD-016; Edits Studio Pro at €79.90, owner decision 5 Dec 2026)', () => {
     expect(
       PLAN_CATALOG.map((p) => [p.name, p.yearlyPriceCents ?? null]),
     ).toEqual([
@@ -265,7 +265,7 @@ describe('planYearlyPrice', () => {
       ['Premium', 9990],
       ['Elite Creator', 19990],
       ['Business', 49990],
-      [STUDIO_PRO_PLAN_NAME, null],
+      [STUDIO_PRO_PLAN_NAME, 7990],
     ]);
   });
 
@@ -301,10 +301,25 @@ describe('planYearlyPrice', () => {
     ).toBe('Premium: 2 yearly prices match (a, b); sold monthly only');
   });
 
-  it('is nothing for what is not sold by the year, as the add-on', () => {
-    expect(planYearlyPrice([yearly(7990)], plan(STUDIO_PRO_PLAN_NAME))).toEqual(
-      {},
+  it("is the add-on's yearly price of 7990 cents once the provider has it", () => {
+    const price = yearly(7990);
+    expect(
+      planYearlyPrice([monthly(799), price], plan(STUDIO_PRO_PLAN_NAME)),
+    ).toEqual({ price });
+    expect(
+      planYearlyPrice([monthly(799)], plan(STUDIO_PRO_PLAN_NAME)).notice,
+    ).toBe(
+      'Edits Studio Pro: no active yearly price of 7990 cents in euros, VAT included; sold monthly only',
     );
+  });
+
+  it('is nothing for a plan not sold by the year', () => {
+    expect(
+      planYearlyPrice([yearly(7990)], {
+        ...plan(STUDIO_PRO_PLAN_NAME),
+        yearlyPriceCents: undefined,
+      }),
+    ).toEqual({});
   });
 });
 

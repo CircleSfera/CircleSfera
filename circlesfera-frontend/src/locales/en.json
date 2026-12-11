@@ -1,6 +1,7 @@
 {
   "vat": {
-    "included": "VAT included"
+    "included": "Taxes included",
+    "final_price": "Final price in euros. If your country has taxes, they are already in the price; you'll see the breakdown when you pay and on the invoice."
   },
   "notFound": {
     "title": "Page not found",
@@ -12,6 +13,12 @@
     "essential_only": "Essential only",
     "accept": "Accept all",
     "dismiss": "Dismiss"
+  },
+  "legalNotice": {
+    "title": "We have updated the Privacy Policy and the Terms ({{date}})",
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service",
+    "ok": "Got it"
   },
   "adsConsent": {
     "title": "How should your ads be chosen?",
@@ -50,7 +57,7 @@
       "never_title": "Never",
       "never_items": {
         "sensitive": "Sensitive data (such as health, religion, political opinions or sexual orientation) is never used to choose ads.",
-        "minors": "Nobody under 18 gets personalised ads: they always get general ads."
+        "minors": "We show no ads at all to anyone under 18, or to accounts without a date of birth."
       },
       "change": "You can change your choice at any time in Settings → Ads. If you stop personalisation, it stops from that moment.",
       "close": "Close"
@@ -61,8 +68,8 @@
       "since": "Since {{date}}",
       "none": "You have not chosen yet. Until you do, you only get general ads.",
       "change_hint": "Tap the other option to change it. It applies at once.",
-      "minor": "You only get general ads: ads are never personalised for anyone under 18.",
-      "no_birth_date": "You only get general ads because your account has no date of birth, and ads are never personalised for anyone under 18. Verifying your identity adds it from your document.",
+      "minor": "We show you no ads: we show no ads to anyone under 18.",
+      "no_birth_date": "We show you no ads because your account has no date of birth: we show no ads at all to anyone under 18, or to accounts without a date of birth. Verifying your identity adds it from your document.",
       "add_birth_date": "Verify your identity in Settings → Account",
       "saved": "Your choice is saved",
       "load_error": "Your choice could not be loaded."
@@ -391,7 +398,7 @@
       "active_desc": "Active subscription with full benefits",
       "loading": "Loading...",
       "view_plans": "View plans",
-      "manage": "Manage billing",
+      "manage": "Card and billing",
       "portal_error": "Could not access billing portal.",
       "no_subscription": "No active subscription",
       "cancels_on": "Cancels on",
@@ -399,16 +406,11 @@
       "price_monthly": "{{price}} a month",
       "price_yearly": "{{price}} a year",
       "verified_badge": "Verified badge",
-      "verified_desc": "Included in Verified",
-      "pro_insights": "Pro insights",
-      "pro_desc": "Elite creator upgrade",
+      "verified_desc": "Comes with Verified, Premium, Elite Creator and Business.",
+      "advanced_analytics": "Advanced analytics",
+      "advanced_analytics_desc": "Come with Elite Creator and Business.",
       "status_active": "Active",
       "status_trialing": "Free trial",
-      "free_year_until": "Free as a founding creator until {{date}}. We charge you nothing during the year. When it ends, if you have a card saved, the plan continues with a charge of {{price}} a month, VAT included, until you cancel it; otherwise it ends by itself.",
-      "free_year_ends": "Free as a founding creator until {{date}}. It ends that day and nothing is charged. To keep Verified after that, choose it in Plans.",
-      "free_year_ends_no_address": "Free as a founding creator until {{date}}. It ends that day and nothing is charged: we don't have a billing address to work out the VAT of a charge. To keep Verified after that, choose it in Plans, where you're asked for the address.",
-      "other_profile_link": "This notice is about the plan of @{{username}}, another of your profiles. Here you see the plan of the profile you're using now.",
-      "switch_to_profile": "See the plan of @{{username}}",
       "status_past_due": "Payment overdue: we keep trying and you keep your plan. Check your card in the billing portal.",
       "status_unpaid": "Unpaid: your plan is paused until you pay the open invoice in the billing portal.",
       "status_incomplete": "Payment pending",
@@ -1173,15 +1175,15 @@
         "s1_title": "1. Who is responsible",
         "s1_content": "CircleSfera is the controller of your data. For any privacy matter, or to exercise your rights, write to legal@circlesfera.com.",
         "s2_title": "2. What data we process",
-        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them. If you are a founding creator and Stripe does not have your address, when you start your free year we send it the IP address of your connection, only to know which country to work out the VAT for.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
+        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them.\n• Identity verification: if you verify your identity (plans with a badge ask for it), Stripe checks your document and a selfie. We keep that you are verified, the date of birth on the document and the identifier of the verification at Stripe.\n• Company verification: if you ask for it for a Business profile, the legal name, the country, the tax or registration number (stored encrypted), the domain, the date of the registry document and the documents you upload.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
         "s3_title": "3. Why we use it",
-        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To meet the tax and accounting obligations of payments: legal obligation.",
+        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To send you the CircleSfera newsletter, which is only about CircleSfera: legitimate interest, because you already have an account. You can say no when you create your account and unsubscribe at any time, in Settings or with the link in every newsletter.\n• To verify that a Business profile belongs to a real company and to be able to prove it if there is a claim: legitimate interest.\n• To meet the tax and accounting obligations of payments: legal obligation.",
         "s4_title": "4. Spam detection and automated decisions",
         "s4_content": "To protect the community, an automated system assesses each profile's activity (for example, many actions in a short time, the same message sent many times or several accounts from the same device) and calculates a risk score. We do not keep the text of your messages for this: only a keyed fingerprint for 24 hours.\n• If the score is high, a person on our team reviews the case and decides. Sanctions (warnings, strikes, suspensions, bans and the bot label) are always decided by a person.\n• If the score is very high, the system may temporarily limit how many accounts you can follow and how many people you can message for the first time (20 and 5 a day) for at most 72 hours while it is reviewed. Nothing is hidden or removed. We tell you it was automated, and you can appeal.\n• You can object to this processing and appeal any decision from Settings → Appeals.",
         "s5_title": "5. Who we share your data with",
-        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps) and OVH (hosting in the European Union). Some process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review, with that read-only access, the payments in totals and the summary of moderation, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
+        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps), Apple (notifications in the iOS app: the notice, never the text of your messages), Slack (internal alerts to our team and support lookups of an account: username, status and dates) and OVH (hosting in the European Union). If you send or receive GIFs in messages, we ask GIPHY for the ones you search for, without any data about you, and your device loads each GIF directly from GIPHY, which receives your IP address. If you ask for company verification, we check the VAT number of companies in the European Union in the European Commission's VIES system. Some providers process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review the payments in totals and the summary of moderation with read-only access that ends on a set date, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
         "s6_title": "6. How long we keep it",
-        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Activity, views and searches: 90 days.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports: 2 years.\n• Payment data: as long as tax and accounting law requires.",
+        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Posts and stories you delete: 30 days in Recently deleted, in case you want them back. After that they are erased permanently.\n• Content removed by moderation: 6 months, shown to nobody, for its review and a possible appeal. If an appeal is open, until it is decided.\n• Recordings of lives you do not publish, guests' part included: 30 days after the live ends. If our team ended the live, 6 months, for its review and a possible appeal.\n• Stories: after 24 hours they stay in your archive until you delete them. Who saw each story is kept while the story exists.\n• Activity, post views and searches: 90 days.\n• Notifications you have read: 90 days after they arrive.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports and appeals, and closed support requests: 2 years. Record of our team's actions: 2 years.\n• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account, so that we can prove it if there is a claim.\n• Payment data: as long as tax and accounting law requires.",
         "s7_title": "7. Your rights",
         "s7_content": "You can access, correct and delete your data, restrict or object to its processing and ask for its portability. In Settings you can download your data and delete your account. For anything else, write to legal@circlesfera.com. If you are not satisfied with our answer, you can complain to the Spanish Data Protection Agency (www.aepd.es).",
         "s8_title": "8. Cookies",
@@ -1205,11 +1207,11 @@
         "s5_title": "5. Moderation, sanctions and appeals",
         "s5_content": "• You can report content or profiles. A person on our team reviews reports.\n• A first minor violation gets a warning with no consequences; later ones get strikes. With 2 active strikes the profile is suspended for 7 days, and with 3 it is banned. Each warning and strike expires after 90 days. Severe violations can lead to an immediate ban.\n• Sanctions apply to the profile that broke the rules, not to your other profiles, except in severe cases (illegal content, evading an earlier ban or an order from an authority).\n• An automated system detects spam activity and can temporarily limit, for up to 72 hours, how many accounts you can follow and how many people you can message while a person reviews it.\n• We always explain the reason for each decision, and you can appeal it from Settings → Appeals.",
         "s6_title": "6. Paid plans",
-        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
+        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. Only people aged 18 or over can pay, by the date of birth on their account; if you have verified your identity, the one on your document counts. To buy a plan with a badge, you must first verify your identity with your document and a selfie, through Stripe. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Premium, Elite Creator or Business, the profile sees no promoted content and no ads. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
         "s7_title": "7. Payments between users",
         "s7_content": "• CircleSfera does not process payments between users: nobody can buy content from or pay another user through CircleSfera, and CircleSfera takes no fee on anyone's sales.\n• The only payments on CircleSfera are for its own plans and promotions.\n• Stripe, our payment provider, may review how we enforce these rules, to meet its own legal and monitoring obligations. For that we give it read-only access that ends on a set date and records every page it opens.",
         "s8_title": "8. Promotions",
-        "s8_content": "You can promote content with a budget. The promotion must follow these rules; if we reject it, we refund the amount.",
+        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.",
         "s9_title": "9. Suspension and closing your account",
         "s9_content": "You can deactivate or delete your account at any time from Settings; we erase it permanently after 30 days. We can suspend or close profiles or accounts that break these terms, as described in section 5.",
         "s10_title": "10. Liability",
@@ -1396,7 +1398,7 @@
       },
       "feed": {
         "seo_title": "Feed and Stories — CircleSfera",
-        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights with explicit control.",
+        "seo_desc": "How Home works on CircleSfera: For You, Following, stories, and highlights. You always know why you see it.",
         "title": "Feed and Stories",
         "lead": "Home is where CircleSfera starts after signup — dense posts, ephemeral stories, and lasting highlights, with preferences you can change.",
         "points": {
@@ -1409,8 +1411,8 @@
             "body": "Stories disappear. Highlights keep the moments you want to save on your profile."
           },
           "p3": {
-            "title": "You are in control",
-            "body": "Mute, hide and feed preferences are in Settings. You decide what stays in your feed."
+            "title": "You always know why you see it",
+            "body": "The menu of each post tells you why you see it. Mute, hide and feed preferences are in Settings."
           }
         },
         "closing": "Create an account to open Home with the same surfaces described here."
@@ -1612,7 +1614,11 @@
         "popular": "This post is getting a lot of engagement on the platform right now.",
         "network": "People in your network or that you follow are engaging with this post.",
         "close_friend": "The author of this post is on your Close Friends list.",
-        "generic": "We recommend this because of: {{signal}}"
+        "interest_match": "It is similar to what you have been interested in so far.",
+        "following": "You follow the person who posted it.",
+        "favorite": "This profile is in your Favorites.",
+        "new": "It is a post that is new to you.",
+        "generic": "For You recommends it to you."
       },
       "favorite": "Favorites"
     },
@@ -1812,7 +1818,6 @@
       "settings": "Settings",
       "message": "Message",
       "opening": "Opening...",
-      "subscribe": "Subscribe",
       "report_profile": "Report Profile",
       "block_user": "Block User",
       "close_friends": "Close friends",
@@ -1863,14 +1868,12 @@
       "no_users_found": "No users found."
     },
     "messages": {
-      "subscribed_success": "Successfully subscribed!",
-      "subscribe_error": "Error subscribing",
       "chat_error": "Could not open chat"
     },
     "badges": {
-      "premium": "Premium subscriber",
+      "verified": "Verified",
       "elite": "Elite creator",
-      "business": "Official business",
+      "business": "Business profile",
       "identity": "Identity verified",
       "bot": "Possibly automated",
       "company": "Verified company"
@@ -2725,7 +2728,6 @@
   },
   "creator": {
     "title": "Creator Studio",
-    "subtitle": "Manage your content, finances and audience",
     "new_content": "New content",
     "nav_label": "Creator Studio",
     "back_to_app": "Back to CircleSfera",
@@ -2743,68 +2745,7 @@
       "content": "Posts",
       "stories": "Stories",
       "plans": "Plans",
-      "business": "Business",
-      "founders": "Founding creators"
-    },
-    "founders": {
-      "eyebrow": "Before the open launch",
-      "intro": "We're looking for the first short-video creators and video editors in Valencia. Tell us about your work: if you're chosen, your profile gets the Verified plan free for twelve months.",
-      "benefits_title": "What a founding creator gets",
-      "benefits": {
-        "badge": "The Verified plan free for twelve months, with its badge once your identity is verified.",
-        "no_card": "We don't ask for a card: the year is given by CircleSfera.",
-        "end": "When the year ends, if you have a card saved, the plan continues at €4.99 a month, VAT included, until you cancel it; otherwise it ends by itself. We'll let you know a few days before."
-      },
-      "form_title": "Apply",
-      "form_hint": "One application per profile. You'll see the answer here.",
-      "links": "Links to your work",
-      "link_label": "Link {{number}}",
-      "link_invalid": "Write a full web address, starting with https://",
-      "links_required": "Add at least one link to your work.",
-      "add_link": "Add another link",
-      "remove_link": "Remove link {{number}}",
-      "city": "City",
-      "city_placeholder": "Valencia",
-      "city_invalid": "Write the city where you work.",
-      "note": "A short note (optional)",
-      "note_placeholder": "What you make, and for whom",
-      "send": "Send application",
-      "sent_done": "Application sent",
-      "send_failed": "The application could not be sent. Try again.",
-      "state_title": "Your application",
-      "pending_title": "Under review",
-      "pending": "The team is looking at your work. The answer will show here.",
-      "sent": "Sent",
-      "approved_title": "You're a founding creator",
-      "free_until": "Your Verified plan is free until {{date}}.",
-      "free_over": "Your free year has ended. Your plan shows in Billing.",
-      "after_year": "We charge you nothing during the year. When it ends, if you have a card saved on CircleSfera, the plan continues with a charge of €4.99 a month, VAT included, until you cancel it. If you have no card, the plan ends by itself. We'll let you know a few days before, and you can cancel it at any time in Settings → Subscription.",
-      "ends_cancelled": "You cancelled it: the plan ends on {{date}} and nothing is charged.",
-      "ends_no_address": "Your year ends on {{date}} and won't continue by itself: we don't have a billing address to work out the VAT of a charge. If you want to keep Verified after that, choose it in Plans, where you're asked for the address.",
-      "see_billing": "See it in Billing",
-      "needs_identity": "Verify your identity to start your free year: the Verified badge needs it. The twelve months start when you start them, so none of the year is lost.",
-      "verify": "Verify my identity",
-      "verify_failed": "The identity check could not open. Try again.",
-      "has_plan": "Your profile already has a plan, so no second one is added. If that plan ends, you can start your free year here.",
-      "terms_title": "Your free year of Verified",
-      "terms_year": "It starts today and ends on {{date}}. We charge you nothing during the year.",
-      "terms_after": "When it ends, if you have a card saved on CircleSfera, the plan continues with a charge of €4.99 a month, VAT included, until you cancel it. If you have no card, the plan ends by itself. We'll let you know a few days before, and you can cancel it at any time in Settings → Subscription.",
-      "start": "Start my free year",
-      "started": "Your free year has started",
-      "start_failed": "Your free year could not start. Try again.",
-      "declined_title": "Not this time",
-      "apply_again": "You can apply again below.",
-      "reasons": {
-        "LINKS_UNREACHABLE": "We couldn't open the links you sent.",
-        "NOT_VIDEO_WORK": "The links don't show short video or video editing work.",
-        "OUTSIDE_LAUNCH_AREA": "For now we're starting with creators in Valencia.",
-        "PROGRAM_FULL": "The places for now are taken.",
-        "OTHER": "It didn't fit what we're looking for right now."
-      },
-      "creators_only_title": "For Creator profiles",
-      "creators_only": "Founding creators is for Creator profiles, applied for by the profile's owner.",
-      "error": "This page could not be loaded",
-      "retry": "Try again"
+      "business": "Business"
     },
     "posts": {
       "empty_title": "No posts yet",
@@ -2880,6 +2821,7 @@
       "error_edit": "Could not update campaign",
       "finished": "Campaign cancelled",
       "finished_refund": "Campaign cancelled. {{amount}} will be refunded.",
+      "finished_refund_under_way": "Campaign cancelled. The budget not used is being refunded.",
       "error_cancel": "Error cancelling",
       "clicks": "Clicks",
       "ctr": "Click rate",
@@ -3001,7 +2943,6 @@
     },
     "plans": {
       "error_checkout": "Error starting checkout",
-      "error_portal": "Error accessing portal",
       "loading_plans": "Loading…",
       "subscription_status": "Your plan",
       "current_plan": "{{plan}}",
@@ -3097,8 +3038,7 @@
       "review": "Review",
       "review_compliance": "Rules enforcement",
       "review_business": "Payments",
-      "company_verifications": "Company verification",
-      "founding_creators": "Founding creators"
+      "company_verifications": "Company verification"
     },
     "table": {
       "empty_title": "No data available",
@@ -5155,37 +5095,6 @@
       "payments_count_other": "{{count}} payments",
       "refunded": "{{amount}} refunded"
     },
-    "founding_creators": {
-      "title": "Founding creators",
-      "subtitle_one": "{{count}} application waiting, oldest first",
-      "subtitle_other": "{{count}} applications waiting, oldest first",
-      "load_failed": "The applications could not be loaded",
-      "retry": "Try again",
-      "empty_title": "Nothing waiting",
-      "empty_description": "Applications sent by Creator profiles show here.",
-      "links": "Their work",
-      "city": "City",
-      "note": "Note",
-      "identity": "Identity verified",
-      "identity_missing": "Not yet: the free year starts once it is",
-      "yes": "Yes",
-      "approve": "Approve: Verified free for a year",
-      "decline": "Decline",
-      "reason": "Reason the person reads",
-      "decline_note": "Note for the person (optional)",
-      "confirm_decline": "Decline",
-      "cancel": "Cancel",
-      "declined": "Application declined",
-      "approved": "Approved: the person can start their free year from the app, accepting its terms",
-      "decide_failed": "The decision could not be saved",
-      "reasons": {
-        "LINKS_UNREACHABLE": "We couldn't open the links",
-        "NOT_VIDEO_WORK": "The links don't show short video or video editing work",
-        "OUTSIDE_LAUNCH_AREA": "Outside the area we're starting in",
-        "PROGRAM_FULL": "The places for now are taken",
-        "OTHER": "Another reason"
-      }
-    },
     "company_verifications": {
       "title": "Company verification",
       "subtitle_one": "{{count}} application waiting, oldest first",
@@ -5199,9 +5108,19 @@
         "COMPANY": "Company",
         "SOLE_TRADER": "Sole trader"
       },
-      "tax_id": "Tax ID",
+      "country": "Country",
+      "tax_id": "VAT number",
+      "tax_id_masked": "personal data",
+      "show_tax_id": "Show full VAT number",
+      "tax_id_failed": "The VAT number could not be read",
+      "registration_number": "Tax or registration number",
+      "show_registration_number": "Show full tax or registration number",
+      "registration_number_failed": "The tax or registration number could not be read",
+      "number_none": "None given (sole trader)",
+      "registry_issued_on": "Registry document issued",
       "vies": "In VIES",
       "vies_unknown": "VIES could not answer",
+      "vies_not_asked": "Not asked (outside the EU, or no number)",
       "domain": "Domain",
       "proof_DNS": "proved by DNS record",
       "proof_META": "proved by meta tag",
@@ -5345,21 +5264,9 @@
     "default_button": "Choose {{plan}}",
     "features": {
       "verified_badge": "Verification badge",
-      "basic_analytics": "Basic analytics",
       "priority_support": "Priority support",
-      "pro_growth_tools": "Pro growth tools",
-      "audience_insights": "Audience insights",
-      "profile_spotlight": "Profile spotlight",
-      "business_verification": "Business verification",
-      "multi_account": "Multiple accounts",
-      "dedicated_support": "Dedicated support",
-      "api_access_beta": "API access (beta)",
-      "verified_filter": "You appear in the verified filter",
       "no_promoted_content": "No promoted content",
       "profile_colour": "Profile colour",
-      "personalization": "Profile personalization",
-      "elite_badge": "Elite badge",
-      "business_badge": "Business badge",
       "advanced_analytics": "Advanced analytics",
       "team_access": "Team access: up to 5 people",
       "studio_pro": "Edits Studio Pro"
@@ -5367,7 +5274,7 @@
     "desc_verified": "The verified badge on your profile.",
     "desc_premium": "The verified badge and priority support.",
     "desc_elite": "For creator profiles.",
-    "desc_business": "For business profiles.",
+    "desc_business": "For Business profiles.",
     "button_verified": "Choose Verified",
     "button_premium": "Choose Premium",
     "button_elite": "Choose Elite Creator",
@@ -5394,11 +5301,11 @@
       "manage_title": "You are in charge",
       "manage_desc": "Change or manage your subscription from Settings.",
       "support_title": "Support for everyone",
-      "support_desc": "Any account can write to Support. With a plan, we answer you first."
+      "support_desc": "Any account can write to Support. With Premium, Elite Creator or Business, we answer you first."
     },
     "for_profile": {
       "CREATOR": "For creator profiles. Change the type of this profile in Settings to choose it.",
-      "BUSINESS": "For business profiles. Change the type of this profile in Settings to choose it."
+      "BUSINESS": "For Business profiles. Change the type of this profile in Settings to choose it."
     },
     "all_questions": "See all questions",
     "not_in_app": "Not available in the app.",
@@ -5407,6 +5314,8 @@
       "subtitle": "Edits Studio Pro goes beside Verified or Premium, or on its own. Elite Creator and Business include it.",
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
+      "monthly_only": "Monthly only for now",
+      "ends_with_plan": "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.",
       "points": {
         "export_4k": "Export in up to 4K on a computer",
         "export_60fps": "Export at 60 frames per second on a computer",
@@ -5550,7 +5459,7 @@
       "preset_badge": "Neon badge",
       "preset_story": "Story-style box",
       "preset_title_content": "BOLD TITLE",
-      "preset_subtitle_content": "Subscriptions & Pro Tiers",
+      "preset_subtitle_content": "New video every week",
       "preset_badge_content": "★ CIRCLE STUDIO",
       "preset_story_content": "@creator_handle"
     },
@@ -6213,7 +6122,7 @@
   "landing": {
     "seo": {
       "title": "CircleSfera — Your World, Connected.",
-      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You choose what you see and who can reach you."
+      "description": "CircleSfera is a social network for posts, stories, Frames, Direct, and Live. You always know why you see it."
     },
     "nav": {
       "log_in": "Log in",
@@ -6225,8 +6134,8 @@
     "hero": {
       "title_part1": "Your World,",
       "title_part2": "Connected.",
-      "lead": "A social network built to give you more control.",
-      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it, and you always know why you see what you see.",
+      "lead": "You always know why you see it.",
+      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
@@ -6278,12 +6187,12 @@
     },
     "principles": {
       "badge": "Principles",
-      "title": "Your experience, your rules.",
+      "title": "You know why you see it. You set your limits.",
       "subtitle": "Five principles guide how CircleSfera is designed.",
       "items": {
         "control": {
           "title": "User Control",
-          "desc": "You decide who can interact with you, what stays in your feed and which recommendations you get, and you always know why you see each thing. Automation helps; it does not override your choices."
+          "desc": "You decide who can interact with you, and you can mute, hide and change your feed preferences. You always know why you see it. Automation helps; it does not override your choices."
         },
         "transparency": {
           "title": "Algorithmic Transparency",
@@ -6322,7 +6231,7 @@
       }
     },
     "footer": {
-      "desc": "A social network built to give you more control.",
+      "desc": "You always know why you see it.",
       "platform": "Platform",
       "product": "Product",
       "features": "Features",
@@ -6604,7 +6513,7 @@
       "INSUFFICIENT_FUNDS": "There aren't enough funds for this payment.",
       "PLAN_NOT_FOUND": "That plan isn't available.",
       "PRICE_NOT_FOUND": "That price isn't available.",
-      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage it from billing.",
+      "ACTIVE_SUBSCRIPTION_EXISTS": "This profile already has an active plan. Manage or cancel it in Settings → Subscription.",
       "STRIPE_CUSTOMER_MISSING": "We couldn't find your billing details. Contact support.",
       "PROMOTION_ID_MISSING": "That promotion is missing. Try again.",
       "POST_NOT_FOUND": "This post is no longer available.",
@@ -6654,7 +6563,7 @@
       "CONTENT_POSTING_DISABLED": "Posting is turned off right now.",
       "EMAIL_NOT_VERIFIED": "Verify your email to do this.",
       "IDENTITY_VERIFICATION_REQUIRED": "Verify your identity to continue.",
-      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for Creator and Business profiles.",
+      "CREATOR_ACCOUNT_REQUIRED": "The creator tools are for creator and Business profiles.",
       "BUSINESS_ACCOUNT_REQUIRED": "Business statistics are for Business profiles.",
       "PLAN_REQUIRED": "This comes with the Elite Creator and Business plans.",
       "CAPTCHA_FAILED": "We couldn't verify you're a person. Try again.",
@@ -6713,13 +6622,7 @@
       "COMPANY_DOCUMENT_INVALID": "Upload a PDF, JPG or PNG of up to 5 MB.",
       "COMPANY_DOCUMENTS_FULL": "You can upload up to 3 documents.",
       "COMPANY_EMAIL_CODE_WAIT": "Wait a moment before asking for a new code. A day allows 5 codes.",
-      "WITHDRAWAL_PERIOD_ENDED": "The 14 days to withdraw from this plan ended on {{deadline, datetime(dateStyle: long)}}. You can still cancel it at the end of its period.",
-      "FOUNDING_CREATOR_PROFILE_TYPE": "Founding creators is for Creator profiles.",
-      "FOUNDING_CREATOR_ALREADY_APPLIED": "This profile already has an application under review or approved.",
-      "FOUNDING_CREATOR_NOT_FOUND": "There's no approved application to act on.",
-      "FREE_YEAR_NOT_WITHDRAWABLE": "Nothing was paid for this free year, so there's nothing to withdraw from. You can cancel it instead.",
-      "FREE_YEAR_NOT_RENEWABLE": "This free year ends on its date. To keep Verified after that, choose it in Plans.",
-      "FREE_YEAR_STARTING": "Your free year is being started. Check again in a moment."
+      "WITHDRAWAL_PERIOD_ENDED": "The 14 days to withdraw from this plan ended on {{deadline, datetime(dateStyle: long)}}. You can still cancel it at the end of its period."
     },
     "generic": {
       "network": "You're offline or the connection failed. Check it and try again.",

@@ -8,20 +8,19 @@ export class WebrtcService {
 
   constructor(private configService: ConfigService) {}
 
-  async getIceServers() {
+  // The relay servers of CircleSfera's provider (Metered), or none. A
+  // public server of a third party is never given: it would learn who calls
+  // whom from where. With none the app tries a direct connection, and a call
+  // that cannot connect ends.
+  async getIceServers(): Promise<unknown[]> {
     const domain = this.configService.get<string>('METERED_DOMAIN');
     const secretKey = this.configService.get<string>('METERED_SECRET_KEY');
 
-    const fallbackIceServers = [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-    ];
-
     if (!domain || !secretKey) {
       this.logger.warn(
-        'Metered.ca credentials not found, using fallback STUN servers',
+        'Metered.ca credentials not found: no relay servers given',
       );
-      return fallbackIceServers;
+      return [];
     }
 
     try {
@@ -31,13 +30,17 @@ export class WebrtcService {
         { timeout: 5_000 },
       );
 
-      return response.data;
+      return Array.isArray(response.data) ? response.data : [];
     } catch (error) {
+      // The message only: the request's address carries the key.
       this.logger.error(
-        'Failed to fetch TURN credentials from Metered.ca, using fallback',
-        error,
+        `Failed to fetch TURN credentials from Metered.ca: no relay servers given (${
+          axios.isAxiosError(error)
+            ? (error.response?.status ?? error.code ?? 'no response')
+            : 'unexpected error'
+        })`,
       );
-      return fallbackIceServers;
+      return [];
     }
   }
 }

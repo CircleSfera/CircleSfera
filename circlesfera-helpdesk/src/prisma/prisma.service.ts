@@ -24,6 +24,15 @@ export function databasePoolConfig(
   return { connectionString: dbUrl, connectionTimeoutMillis: connectTimeoutMs };
 }
 
+/**
+ * The schema the address names (`?schema=`), as the Prisma CLI reads it.
+ * pg ignores the parameter: without passing it on, the server would use
+ * `public` while the migrations went to the named schema.
+ */
+export function databaseSchema(dbUrl: string): string | undefined {
+  return new URL(dbUrl).searchParams.get('schema') ?? undefined;
+}
+
 /** The client of the Help Desk's own database, never CircleSfera's. */
 @Injectable()
 export class PrismaService
@@ -32,7 +41,9 @@ export class PrismaService
 {
   constructor(dbUrl: string, connectTimeoutMs?: number) {
     const pool = new Pool(databasePoolConfig(dbUrl, connectTimeoutMs));
-    super({ adapter: new PrismaPg(pool) });
+    super({
+      adapter: new PrismaPg(pool, { schema: databaseSchema(dbUrl) }),
+    });
   }
 
   async onModuleInit() {

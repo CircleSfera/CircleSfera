@@ -29,8 +29,8 @@ export default function AdsSettings() {
 /**
  * The answer in force, and the same two answers as the first screen to
  * change it at any time. Withdrawing is one tap, as giving was. Someone under
- * 18 gets general ads only and is not offered the other answer; an account
- * with no date of birth is told that is why, and where to add one.
+ * 18 is shown no ad at all and is not offered either answer (PD-094); an
+ * account with no date of birth is told that is why, and where to add one.
  */
 function AdsConsentSettings() {
   const { t, i18n } = useTranslation();

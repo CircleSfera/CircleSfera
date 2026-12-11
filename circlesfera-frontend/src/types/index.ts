@@ -100,6 +100,9 @@ export interface ProfileWithUser extends IProfile {
     isTwoFactorEnabled?: boolean;
     // Own profile only: language of the account's emails and notices.
     locale?: 'en' | 'es';
+    // Own profile only: the version of the legal texts (LEGAL_TEXTS_VERSION)
+    // the person was last told about; null, never told.
+    legalNoticeSeenVersion?: string | null;
     settings?: {
       isOnboarded: boolean;
     } | null;
