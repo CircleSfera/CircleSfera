@@ -42,7 +42,7 @@ beforeEach(() => {
 describe('TextPanel', () => {
   it.each([
     ['Bold title', 'BOLD TITLE', 52, '#ffffff'],
-    ['Highlighted subtitle', 'Subscriptions & Pro Tiers', 36, '#ec4899'],
+    ['Highlighted subtitle', 'New video every week', 36, '#ec4899'],
     ['Neon badge', '★ CIRCLE STUDIO', 28, '#884cff'],
     ['Story-style box', '@creator_handle', 32, '#ffffff'],
   ])(

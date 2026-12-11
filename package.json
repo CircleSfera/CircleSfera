@@ -37,17 +37,18 @@
   "license": "ISC",
   "type": "module",
   "overrides": {
-    "fast-uri": "4.2.4"
+    "fast-uri": "4.2.4",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@biomejs/biome": "2.6.9",
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
-    "@playwright/test": "1.65.1",
-    "@types/node": "26.6.9",
+    "@biomejs/biome": "2.6.10",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
     "husky": "9.1.7",
-    "lighthouse": "13.6.0",
+    "lighthouse": "13.7.0",
     "otplib": "13.6.0",
     "typescript": "7.0.2"
   },

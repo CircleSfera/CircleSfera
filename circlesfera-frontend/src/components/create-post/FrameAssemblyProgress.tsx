@@ -1,6 +1,5 @@
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import { CREATE_FULL_SCREEN, CREATE_SECONDARY } from './createStyles';
 import type { FrameAssemblyStep } from './frameAssembly';
 
@@ -21,7 +20,6 @@ export default function FrameAssemblyProgress({
       className={`${CREATE_FULL_SCREEN} flex flex-col items-center justify-center gap-4 px-6 text-center text-white`}
       data-testid="frame-assembly-progress"
     >
-      <BrandAmbientBackground placement="story" />
       <Loader2 size={32} className="relative animate-spin" aria-hidden />
       <p className="relative text-base font-semibold" role="status">
         {step.kind === 'uploading'

@@ -29,12 +29,13 @@ describe('EstimatePromotionReachQuery', () => {
       maxShows: 3500,
     });
     expect(cache.set).toHaveBeenCalledWith(
-      'promotions:audience-by-country:adults',
+      'promotions:audience-by-country:adults-by-profile',
       { ES: 3487, MX: 1503, '': 700 },
       600_000,
     );
-    // The count leaves out Test Accounts and people whose plan has no
-    // promoted posts, as the feed does.
+    // The count leaves out Test Accounts and people none of whose Profiles
+    // is shown promoted posts, as the feed does; which people that is, is
+    // proven against the database in test/promotion-audience.e2e-spec.ts.
     const sql = prisma.$queryRaw.mock.calls[0][0].join('');
     expect(sql).toContain('"isTestAccount" = false');
     expect(sql).toContain("'no_promoted_content' = ANY");

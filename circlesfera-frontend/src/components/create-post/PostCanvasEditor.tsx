@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import type { MediaFile, PostCanvasEdit } from '../../hooks/useCreatePostState';
 import type { StoryElement } from '../../types';
 import { exportEditedImage } from '../../utils/imageExport';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import StoryComposer from '../story/StoryComposer';
 import type { StoryPhotoEdit } from '../story/storyPhoto';
 import { CREATE_FULL_SCREEN } from './createStyles';
@@ -73,7 +72,6 @@ export default function PostCanvasEditor({
       <div
         className={`${CREATE_FULL_SCREEN} flex items-center justify-center text-white font-medium`}
       >
-        <BrandAmbientBackground placement="editor" />
         {t('createPost.edit.loading_media_editor')}
       </div>
     );

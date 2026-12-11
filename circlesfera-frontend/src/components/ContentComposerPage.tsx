@@ -8,7 +8,6 @@ import { useCloseFriendsList } from '../hooks/useCloseFriendsList';
 import { useCreatePost } from '../hooks/useCreatePost';
 import { useWideScreen } from '../hooks/useWideScreen';
 import { hasDeviceGallery } from '../utils/photoLibrary';
-import BrandAmbientBackground from './common/BrandAmbientBackground';
 import SEO from './common/SEO';
 import CaptionStep from './create-post/CaptionStep';
 import ComposerChrome from './create-post/ComposerChrome';
@@ -380,7 +379,6 @@ export default function ContentComposerPage() {
         className={`${CREATE_FULL_SCREEN} flex items-center justify-center text-white font-medium`}
       >
         <SEO title={documentTitle} noIndex />
-        <BrandAmbientBackground placement="editor" />
         {t('createPost.edit.loading_story_editor')}
       </div>
     );

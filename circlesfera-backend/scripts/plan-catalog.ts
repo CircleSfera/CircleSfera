@@ -1,5 +1,5 @@
 // The platform plans CircleSfera sells, what each includes, its monthly
-// price and, for the plans, its yearly price (BD-016), VAT included. A benefit is listed
+// price and its yearly price (BD-016), taxes included. A benefit is listed
 // here once it is built, never before; `verified_badge` is also the key the
 // profile reads to show the badge.
 export type CatalogPlan = {
@@ -85,12 +85,14 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     ],
   },
   {
-    // An add-on, held beside Verified or Premium.
+    // An add-on, held beside Verified or Premium. Sold by the year too
+    // (owner decision, 5 Dec 2026).
     name: 'Edits Studio Pro',
     formerNames: [],
     badge: 'BASIC',
     addOn: true,
     priceCents: 799,
+    yearlyPriceCents: 7990,
     description:
       'Edits Studio Pro: export in up to 4K and at 60 fps on a computer, keyframe curves, the duotone, kaleidoscope, light leak and VHS effects, and the whip pan, glitch, spin and zoom blur transitions.',
     features: ['studio_pro'],

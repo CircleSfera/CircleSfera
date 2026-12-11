@@ -17,6 +17,18 @@ describe('Dialog', () => {
     expect(i18n!.t('common.close_dialog')).toBe('Close dialog');
   });
 
+  it('stands on the flat base colour, with no wash or glow of the brand behind it', () => {
+    renderWithProviders(
+      <Dialog isOpen title="Account" onClose={vi.fn()}>
+        Body
+      </Dialog>,
+    );
+
+    const overlay = screen.getByRole('dialog').parentElement as HTMLElement;
+    expect(overlay.style.background).toBe('var(--surface-base)');
+    expect(overlay.style.background).not.toMatch(/gradient/);
+  });
+
   it('uses the Spanish close label', () => {
     const { i18n } = renderWithProviders(
       <Dialog isOpen title="Cuenta" onClose={vi.fn()}>

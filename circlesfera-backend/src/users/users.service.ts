@@ -1,4 +1,5 @@
 import {
+  LEGAL_TEXTS_VERSION,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -28,6 +29,7 @@ import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import { openNumbers } from '../company-verification/company-numbers.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -171,6 +173,7 @@ export class UsersService {
           role: true,
           dateOfBirth: true,
           identityVerifiedAt: true,
+          legalNoticeSeenVersion: true,
           signupCountry: true,
           signupIp: true,
           lastIp: true,
@@ -373,6 +376,9 @@ export class UsersService {
       role: account.role,
       dateOfBirth: account.dateOfBirth,
       identityVerifiedAt: account.identityVerifiedAt,
+      // The version of the Privacy Policy and the Terms the person was last
+      // told about in the app.
+      legalNoticeSeenVersion: account.legalNoticeSeenVersion,
       // As the account's: that of its first sign-in.
       emailVerified: account.signIns?.[0]?.emailVerified ?? null,
       signIns: (account.signIns ?? []).map((signIn) => ({
@@ -477,9 +483,8 @@ export class UsersService {
   // The rest of what is kept about the person, for the export: warnings and
   // strikes, spam review cases, searches, what they viewed and did, support
   // requests, plans, company verifications (never their documents),
-  // founding creator applications, experiments, the notes staff wrote about
-  // them and their answers about ads. Who on the staff
-  // wrote or decided is not included.
+  // experiments, the notes staff wrote about them and their answers about
+  // ads. Who on the staff wrote or decided is not included.
   private async heldAboutTheAccount(userId: string) {
     const byProfile = { profile: { userId } };
     const [
@@ -492,7 +497,6 @@ export class UsersService {
       supportRequests,
       plans,
       companyVerifications,
-      foundingCreatorApplications,
       experiments,
       staffNotes,
       webPushDevices,
@@ -586,7 +590,6 @@ export class UsersService {
           currentPeriodStart: true,
           currentPeriodEnd: true,
           cancelAtPeriodEnd: true,
-          foundingCreatorYear: true,
           createdAt: true,
           plan: { select: { name: true } },
         },
@@ -599,7 +602,10 @@ export class UsersService {
           status: true,
           kind: true,
           legalName: true,
+          country: true,
           taxId: true,
+          registrationNumber: true,
+          registryDocumentIssuedOn: true,
           domain: true,
           viesValid: true,
           viesName: true,
@@ -609,24 +615,8 @@ export class UsersService {
           decidedAt: true,
           rejectionReason: true,
           rejectionNote: true,
+          withdrawnAt: true,
           createdAt: true,
-        },
-      }),
-      // Applications to be a founding creator (BD-034), with the decision
-      // and its reason.
-      this.prisma.foundingCreatorApplication.findMany({
-        where: byProfile,
-        orderBy: { createdAt: 'asc' },
-        select: {
-          profileId: true,
-          status: true,
-          links: true,
-          city: true,
-          note: true,
-          createdAt: true,
-          decidedAt: true,
-          declineReason: true,
-          declineNote: true,
         },
       }),
       this.prisma.userExperiment.findMany({
@@ -669,8 +659,10 @@ export class UsersService {
       activity: { interactions, postViews, storyViews },
       supportRequests,
       platformPlans: plans,
-      companyVerifications,
-      foundingCreatorApplications,
+      // The person's own numbers, in full: stored encrypted, theirs to have.
+      companyVerifications: companyVerifications.map((application) =>
+        openNumbers(this.crypto, application),
+      ),
       experiments,
       staffNotes,
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },
@@ -1003,6 +995,18 @@ export class UsersService {
       select: { locale: true },
     });
     return { locale: user.locale };
+  }
+
+  // The person has seen the notice that the Privacy Policy and the Terms
+  // changed: it is not shown again until the texts change. Saying so twice
+  // changes nothing.
+  async markLegalNoticeSeen(userId: string) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      select: { legalNoticeSeenVersion: true },
+    });
+    return { legalNoticeSeenVersion: user.legalNoticeSeenVersion };
   }
 
   // Identity Verification

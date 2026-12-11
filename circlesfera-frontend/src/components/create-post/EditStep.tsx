@@ -256,11 +256,6 @@ export default function EditStep({
   return (
     <div className="flex-1 bg-surface-elevated flex flex-col h-full w-full overflow-hidden min-h-0">
       <div className="flex-1 relative flex items-center justify-center overflow-hidden min-h-0 w-full px-4 pt-3 pb-2 md:px-8 md:py-4">
-        {/* A soft glow of the brand behind the content. */}
-        <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_50%_45%,rgba(var(--brand-primary-rgb),0.24),transparent_72%)]"
-          aria-hidden
-        />
         <div
           ref={hostRef}
           className="relative h-full w-full max-w-full flex items-center justify-center min-h-0"

@@ -48,6 +48,7 @@
     "brace-expansion@5": "5.1.0",
     "multer": "2.5.0",
     "readdir-glob": "4.0.0",
+    "ws": "8.23.1",
     "socket.io": "$socket.io",
     "@nestjs/swagger": {
       "typescript": "$typescript"
@@ -88,7 +89,7 @@
     "axios": "1.21.1",
     "bcrypt": "6.0.0",
     "buffer-to-stream": "1.0.0",
-    "bullmq": "6.7.10",
+    "bullmq": "6.7.12",
     "cache-manager": "7.2.9",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
