@@ -31,6 +31,10 @@ services:
       frontend:
         condition: service_started
     restart: unless-stopped
+    # Memory caps: other projects share this VPS (no swap), so a runaway
+    # service is stopped at its own cap instead of starving the host. Each
+    # is several times what the service uses at rest (Dec 2026).
+    mem_limit: 256m
     networks:
       - circlesfera-network
 
@@ -50,6 +54,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # Postgres runs on its defaults (shared_buffers 128MB, max_connections
+    # 100): well inside the cap; the rest is page cache, which the kernel
+    # reclaims within it.
+    mem_limit: 2g
     networks:
       - circlesfera-network
 
@@ -57,10 +65,14 @@ services:
     <<: *default-logging
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: CircleSfera-Redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
+    # maxmemory under the container cap: at 768mb Redis refuses writes with
+    # an error instead of being killed by the cap. noeviction because the
+    # BullMQ queues live here and an evicted job key is a lost job.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
     volumes:
       - redis_data:/data
     restart: unless-stopped
+    mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
@@ -110,6 +122,11 @@ services:
       retries: 8
       start_period: 90s
     restart: unless-stopped
+    # Node sizes its heap from this cap (about 1.1 GiB at 2g; 4.2 GiB with no
+    # cap on this host), so no NODE_OPTIONS. The rest is for the ffmpeg
+    # transcodes (VIDEO_TRANSCODING_CONCURRENCY, 2 by default), which run in
+    # this container and count against it.
+    mem_limit: 2g
     networks:
       - circlesfera-network
 
@@ -124,6 +141,7 @@ services:
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    mem_limit: 256m
     networks:
       - circlesfera-network
 
