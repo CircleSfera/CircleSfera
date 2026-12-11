@@ -360,9 +360,7 @@ describe('ProfilesService', () => {
         async (accountType, shown) => {
           mockCacheManager.get.mockResolvedValue(null);
           mockPrismaService.block.findFirst.mockResolvedValue(null);
-          mockPrismaService.platformSubscription.findFirst.mockResolvedValue(
-            null,
-          );
+          mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
           mockPrismaService.profile.findFirst.mockResolvedValue(
             row(accountType),
           );
