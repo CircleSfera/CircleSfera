@@ -31,6 +31,13 @@ services:
       frontend:
         condition: service_started
     restart: unless-stopped
+    # Memory caps: other projects share this VPS, so a runaway service is
+    # stopped at its own cap instead of starving the host. Each is several
+    # times what the service uses at rest (Dec 2026). memswap_limit equal to
+    # mem_limit makes the cap hard: without it a container may also use as
+    # much swap as its cap once the host has swap.
+    mem_limit: 256m
+    memswap_limit: 256m
     networks:
       - circlesfera-network
 
@@ -50,6 +57,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # Postgres runs on its defaults (shared_buffers 128MB, max_connections
+    # 100): well inside the cap; the rest is page cache, which the kernel
+    # reclaims within it.
+    mem_limit: 2g
+    memswap_limit: 2g
     networks:
       - circlesfera-network
 
@@ -57,10 +69,15 @@ services:
     <<: *default-logging
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: CircleSfera-Redis
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
+    # maxmemory under the container cap: at 768mb Redis refuses writes with
+    # an error instead of being killed by the cap. noeviction because the
+    # BullMQ queues live here and an evicted job key is a lost job.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env.production}"]
     volumes:
       - redis_data:/data
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 10s
@@ -119,6 +136,14 @@ services:
       retries: 8
       start_period: 90s
     restart: unless-stopped
+    # Node sizes its heap from this cap (1728 MiB at 3g, measured on
+    # node:24-alpine; 1120 MiB at 2g, too close to the 1 GiB heap alert of
+    # health/resource-budgets.ts for the alert to fire before a crash), so no
+    # NODE_OPTIONS. The rest is for the ffmpeg transcodes
+    # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default), which run in this
+    # container and count against it.
+    mem_limit: 3g
+    memswap_limit: 3g
     networks:
       - circlesfera-network
 
@@ -133,6 +158,8 @@ services:
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
     networks:
       - circlesfera-network
 
@@ -173,6 +200,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     mem_limit: 1g
+    memswap_limit: 1g
     cpus: 2.0
     networks:
       - circlesfera-network
@@ -211,6 +239,7 @@ services:
         condition: service_started
     restart: unless-stopped
     mem_limit: 4g
+    memswap_limit: 4g
     cpus: 4.0
     networks:
       - circlesfera-network
@@ -238,6 +267,7 @@ services:
         soft: 262144
         hard: 262144
     mem_limit: 2g
+    memswap_limit: 2g
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
       interval: 15s
