@@ -24,6 +24,12 @@ name: Ops — CircleSfera housekeeping
 # of (e) that no container uses. Fail-safe throughout: a check that cannot
 # run or fails leaves the file, the folder or the image as it is, reported
 # as unknown (grep's exit 1, no match, is the normal answer; 2 is an error).
+# mode=delete-stale-env (owner's decision of 12 Dec 2026), after the same
+# report: deletes the two stale files of (a), and nothing else, each only if
+# (a) found nothing reading it and nothing unknown, git does not track it, it
+# is a regular file owned by the deploy user and not a link, and it is not
+# the live file. The landing folder and the images are left alone in this
+# mode.
 # The images
 # circlesfera-previous/* (the deploy's rollback of Postgres and Redis) and the
 # ghcr backend and frontend tags are never listed or touched, and nothing of
@@ -36,13 +42,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'inspect (changes nothing) or apply'
+        description: 'inspect (changes nothing), apply, or delete-stale-env (deletes only the two stale backend settings files, if nothing reads them)'
         required: true
         default: inspect
         type: choice
         options:
           - inspect
           - apply
+          - delete-stale-env
 
 # Shares the deploy-production queue so it never runs during a deploy. GitHub
 # keeps only one *pending* run per queue: if a deploy is triggered (merge to
@@ -67,8 +74,8 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           case "$MODE" in
-            inspect|apply) ;;
-            *) echo "The mode is inspect or apply."; exit 1 ;;
+            inspect|apply|delete-stale-env) ;;
+            *) echo "The mode is inspect, apply or delete-stale-env."; exit 1 ;;
           esac
       - name: Require the pinned VPS host key
         # Fail closed: without the fingerprint, the SSH step would not verify
@@ -95,7 +102,7 @@ jobs:
           script: |
             set -uo pipefail
             case "$MODE" in
-              inspect|apply) ;;
+              inspect|apply|delete-stale-env) ;;
               *) echo "Invalid mode"; exit 1 ;;
             esac
             ROOT=/srv/circlesfera
@@ -461,6 +468,51 @@ jobs:
               if image_users "$id"; then used=$(wc -l < "$tmp/users"); else used=unknown; fi
               echo "  $repo:$tag  $size  created $created  containers using it: $used"
             done < "$tmp/legacy"
+
+            if [ "$MODE" = "delete-stale-env" ]; then
+              echo
+              echo "== Delete the stale settings files"
+              exec 9> "$ROOT/.ops.lock"
+              if ! flock -w 300 9; then echo "The ops lock is held by a deploy or the restore drill; nothing was changed."; exit 1; fi
+              failed=0
+              for f in $STALE; do
+                case "$f" in
+                  circlesfera-backend/.env|circlesfera-backend/.env.production) ;;
+                  *) echo "  $f: not one of the two stale files: kept"; failed=1; continue ;;
+                esac
+                if [ "$ROOT/$f" -ef "$LIVE" ]; then
+                  echo "  $f: is the live file: kept"; failed=1; continue
+                fi
+                if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+                  echo "  $f: already gone"; continue
+                fi
+                if [ -L "$f" ] || [ ! -f "$f" ]; then
+                  echo "  $f: not a regular file: kept"; failed=1; continue
+                fi
+                if [ "${readers[$f]:-1}" -ne 0 ]; then
+                  echo "  $f: kept: still read (references found above: ${readers[$f]:-?})"; failed=1; continue
+                fi
+                if [ "${readers_unknown[$f]:-1}" -ne 0 ]; then
+                  echo "  $f: kept: a reader could not be ruled out (above)"; failed=1; continue
+                fi
+                if [ "$(stat -c %U "$f")" != "$me" ]; then
+                  echo "  $f: owned by $(owner_of "$(stat -c %U "$f")"): kept (needs root)"; failed=1; continue
+                fi
+                # Only a listing that succeeds and is empty means untracked.
+                if ! g ls-files -z -- "$f" > "$tmp/stale-tracked" 2>/dev/null; then
+                  echo "  $f: git could not tell whether it is tracked: kept"; failed=1; continue
+                fi
+                if [ -s "$tmp/stale-tracked" ]; then
+                  echo "  $f: tracked by git: kept"; failed=1; continue
+                fi
+                if rm -f -- "$f" && [ ! -e "$f" ]; then
+                  echo "  $f: deleted"
+                else
+                  echo "  $f: could not be deleted"; failed=1
+                fi
+              done
+              exit "$failed"
+            fi
 
             if [ "$MODE" != "apply" ]; then
               echo
