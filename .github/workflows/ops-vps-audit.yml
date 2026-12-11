@@ -1,0 +1,185 @@
+name: Ops — VPS audit (read-only, encrypted)
+
+# Full read-only audit of the VPS (system, updates, SSH, firewall, ports,
+# services, cron, Docker, Nginx, certificates, /srv, backups). It changes
+# nothing on the server.
+# Actions logs are public, so the report never leaves the VPS in plain text:
+# it is gzipped and encrypted on the server (AES-256 with a random key, the
+# key sealed with the RSA public key below, whose private half only the
+# auditor holds). The log and the committed file show only ciphertext.
+on:
+  push:
+    branches: [ops/vps-audit]
+    paths: ['.github/workflows/ops-vps-audit.yml']
+  workflow_dispatch: {}
+
+# Shares the deploy-production queue so it never runs during a deploy.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  audit:
+    name: Audit the VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-ops
+    steps:
+      - name: Require the pinned VPS host key
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Run the audit and encrypt it on the VPS
+        id: audit
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          command_timeout: 10m
+          capture_stdout: true
+          script: |
+            set -u
+            umask 077
+            W=$(mktemp -d)
+            trap 'rm -rf "$W"' EXIT
+            cat > "$W/audit.sh" <<'AUDIT_EOF'
+            #!/usr/bin/env bash
+            # Auditoría de VPS — SOLO LECTURA. No modifica nada ni imprime secretos.
+            # Ejecutar como root (sudo). Salida por stdout.
+            export LC_ALL=C
+            s(){ echo; echo "################ $* ################"; }
+            r(){ echo "\$ $*"; bash -c "$*" 2>&1 | head -n ${LINES_MAX:-200}; }
+
+            s SISTEMA
+            r "hostnamectl"; r "uptime"; r "cat /etc/os-release | head -5"; r "uname -r"
+            r "nproc; free -h; swapon --show"
+            r "df -hT -x tmpfs -x devtmpfs -x squashfs -x overlay"
+            r "df -i / | tail -1"
+            r "ls /var/run/reboot-required* 2>/dev/null || echo 'no reboot required'"
+
+            s ACTUALIZACIONES
+            r "apt-get -s upgrade | grep -c '^Inst' ; apt-get -s upgrade | grep '^Inst' | grep -i security | head -50"
+            r "dpkg -l 'unattended-upgrades' | tail -1; cat /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null"
+            r "apt-get -s autoremove | grep '^Remv' | head -50"
+            r "dpkg -l 'linux-image-*' | grep ^ii | awk '{print \$2,\$3}'"
+            r "snap list 2>/dev/null"
+
+            s USUARIOS_Y_ACCESO
+            r "awk -F: '\$7 !~ /(nologin|false)/ {print \$1,\$3,\$6,\$7}' /etc/passwd"
+            r "getent group sudo docker adm"
+            r "grep -rhv '^#\|^$' /etc/sudoers /etc/sudoers.d/ 2>/dev/null"
+            r "for d in /root /home/*; do f=\$d/.ssh/authorized_keys; [ -f \$f ] && { echo \"\$f:\"; ssh-keygen -lf \$f; }; done"
+            r "sshd -T 2>/dev/null | grep -Ei '^(port|permitrootlogin|passwordauthentication|pubkeyauthentication|kbdinteractiveauthentication|permitemptypasswords|maxauthtries|x11forwarding|allowusers|allowgroups|clientaliveinterval)'"
+            r "last -n 15 -a | head -20"; r "lastb -n 10 -a 2>/dev/null | head -12"
+            r "journalctl -u ssh --since '-7 days' --no-pager 2>/dev/null | grep -c 'Failed password\|Invalid user'"
+
+            s RED_Y_FIREWALL
+            r "ss -tulpnH"
+            r "ufw status verbose 2>/dev/null || echo 'ufw no instalado'"
+            r "iptables -S 2>/dev/null | head -80"
+            r "nft list ruleset 2>/dev/null | head -80"
+            r "systemctl is-active fail2ban 2>/dev/null; fail2ban-client status 2>/dev/null"
+
+            s SERVICIOS
+            r "systemctl list-units --type=service --state=running --no-pager --no-legend"
+            r "systemctl --failed --no-pager --no-legend"
+            r "systemctl list-unit-files --state=enabled --type=service --no-pager --no-legend"
+            r "systemctl list-timers --all --no-pager | head -30"
+            r "for u in \$(cut -d: -f1 /etc/passwd); do c=\$(crontab -l -u \$u 2>/dev/null | grep -v '^#' | grep -v '^$'); [ -n \"\$c\" ] && echo \"[\$u]\" && echo \"\$c\"; done"
+            r "ls -la /etc/cron.d /etc/cron.daily /etc/cron.weekly 2>/dev/null"
+
+            s RECURSOS
+            r "ps -eo pid,user,%cpu,%mem,rss,etime,comm --sort=-rss | head -20"
+            r "journalctl --disk-usage"
+            r "du -xsh /var/log /var/lib/docker /srv /home /root /tmp /opt 2>/dev/null"
+            r "du -xh --max-depth=1 /var/log 2>/dev/null | sort -rh | head -10"
+            r "find / -xdev -type f -size +500M -printf '%s\t%p\n' 2>/dev/null | sort -rn | head -20 | awk '{printf \"%.1fG\t%s\n\", \$1/1073741824, \$2}'"
+
+            s DOCKER
+            r "docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}'"
+            r "docker compose version"
+            r "docker compose ls -a"
+            r "docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}\t{{.RunningFor}}'"
+            r "docker inspect -f '{{.Name}} restart={{.HostConfig.RestartPolicy.Name}} user={{.Config.User}} privileged={{.HostConfig.Privileged}} net={{.HostConfig.NetworkMode}} mem={{.HostConfig.Memory}} log={{.HostConfig.LogConfig.Type}}' \$(docker ps -aq) 2>/dev/null"
+            r "docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'"
+            r "docker images --format 'table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.CreatedSince}}'"
+            r "docker images -f dangling=true -q | wc -l"
+            r "docker volume ls -f dangling=true"
+            r "docker network ls"
+            r "docker system df -v | head -60"
+            r "cat /etc/docker/daemon.json 2>/dev/null || echo 'sin daemon.json'"
+
+            s NGINX
+            r "nginx -v; systemctl is-active nginx"
+            r "ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d"
+            LINES_MAX=600 r "nginx -T 2>/dev/null | grep -Ev '^\s*#|^\s*$' | grep -Eiv 'password|secret|token|auth_basic_user_file'"
+            r "certbot certificates 2>/dev/null | grep -E 'Certificate Name|Domains|Expiry'"
+            r "systemctl list-timers | grep -i certbot"
+
+            s PROYECTOS_SRV
+            r "ls -la /srv"
+            r "find /srv -maxdepth 3 \\( -name node_modules -o -name .git \\) -prune -o -print 2>/dev/null | head -150"
+            r "du -sh /srv/* 2>/dev/null"
+            r "find /srv -maxdepth 4 -name '.env*' -printf '%m %u %p\n' 2>/dev/null"
+            r "for f in \$(find /srv -maxdepth 4 -name '.env*' -type f 2>/dev/null); do echo \"[\$f] claves:\"; grep -oE '^[A-Za-z_][A-Za-z0-9_]*' \$f | tr '\n' ' '; echo; done"
+            r "for d in /srv/*/; do [ -d \$d/.git ] && (cd \$d && echo \"\$d -> \$(git log -1 --format='%h %cr' 2>/dev/null) \$(git status -s 2>/dev/null | wc -l) cambios\"); done"
+
+            s COPIAS_DE_SEGURIDAD
+            r "which restic borg rclone duplicity 2>/dev/null; ls /etc/systemd/system | grep -i backup"
+
+            echo; echo "FIN $(date -Is)"
+            AUDIT_EOF
+            cat > "$W/pub.pem" <<'PUB_EOF'
+            -----BEGIN PUBLIC KEY-----
+            MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEArQmAArtBJ/Dm8ZfLGCMB
+            gqt0la+4e3kiFduABFQSrgbzuiy4ry9im888tiFnDsUVkfSWXHYxMGY69JchftEj
+            tC6RFwxBWjRDVEDkbt8h1UA4PkXljkNjUF6sgQt2kKo0HawX0mX32a2vYIhlYbO0
+            3nMUVITf6SGX7KyAUgLSAHhMq/9yQV+Aurp9AtkyDZfTlrx5pshvaRa5wy/Cyu5O
+            ZWHumFh7bMz+sYpyvrs/KMvQF/8dhMWTPAovuTYT3se3PvaofwU+eu36oljykFCT
+            uiaTCxhkwAJ2emSYdJ2ZZ6S7/c+dinGmxP2nKSKDPaMXGCoMu1hkzIKuv8NHTtjG
+            PSiOPicfeXLgbJiu9bXPGT5Ejod/SVP+OaTKB34PRjyJyTRROSsX+HpvJzwj6qeL
+            lkCnBhE+8Fd11BsnUKA8e3YCOih+CAYYq/nJNF7Ulf/i6XEVZBS4CkVZ1OdzsCBY
+            cKZLPFj92HqgbyboB3/Ne6O3Zernf3t0YnmuMWkDZFR9uLv8O1ib9xvkZYEyDtzv
+            II7fOmspdzkk9yfUi7BKCIU278SF3qZGyQB1NujEh/rjaMcHoF5NxZEaSW63wsKM
+            rnyvKRPUKHeKFm5VTVufmA5i+1llL/7fpAsFwCD7jsGALlLdMqLC8VvuphI1SfNi
+            s8IgUQOVXq5ZNkQ2g88e+wsCAwEAAQ==
+            -----END PUBLIC KEY-----
+            PUB_EOF
+            if sudo -n true 2>/dev/null; then
+              RUN_AS=root
+              sudo -n bash "$W/audit.sh" > "$W/out.txt" 2>&1 || true
+            else
+              RUN_AS=user-no-sudo
+              bash "$W/audit.sh" > "$W/out.txt" 2>&1 || true
+            fi
+            K=$(openssl rand -hex 32)
+            export K
+            gzip -9c "$W/out.txt" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:K -out "$W/out.enc"
+            echo "RUN_AS:$RUN_AS"
+            echo "LINES:$(wc -l < "$W/out.txt" | tr -d ' ')"
+            echo "KEY:$(printf %s "$K" | openssl pkeyutl -encrypt -pubin -inkey "$W/pub.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | base64 -w0)"
+            echo "DATA:$(base64 -w0 "$W/out.enc")"
+
+      - name: Store the encrypted report on this branch
+        env:
+          OUT: ${{ steps.audit.outputs.stdout }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$OUT" | grep -oE '(RUN_AS|LINES|KEY|DATA):[^[:space:]]*' > report.enc.txt || true
+          grep -q '^DATA:..' report.enc.txt || { echo "No encrypted report came back."; exit 1; }
+          grep -E '^(RUN_AS|LINES):' report.enc.txt
+          P=ops/vps-audit/report.enc.txt
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/$P?ref=$GITHUB_REF_NAME" --jq .sha 2>/dev/null || true)
+          ARGS=(-X PUT "repos/$GITHUB_REPOSITORY/contents/$P" -f message="chore(ops): encrypted VPS audit report [skip ci]" -f branch="$GITHUB_REF_NAME" -f content="$(base64 -w0 report.enc.txt)")
+          [ -n "$SHA" ] && ARGS+=(-f sha="$SHA")
+          gh api "${ARGS[@]}" --jq .commit.sha
