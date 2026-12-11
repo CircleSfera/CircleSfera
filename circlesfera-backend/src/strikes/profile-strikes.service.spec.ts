@@ -1,5 +1,6 @@
 import { NotificationType } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import {
   activeStrikeRecordWhere,
   STRIKE_EXPIRY_DAYS,
@@ -520,7 +521,9 @@ describe('ProfileStrikesService', () => {
       });
       expect(cache.del).toHaveBeenCalledWith('profile:offender');
       expect(cache.del).toHaveBeenCalledWith('profile:second');
-      expect(cache.del).toHaveBeenCalledTimes(2);
+      // And the site map's parts, which may list them.
+      expect(cache.del).toHaveBeenCalledWith(SITEMAP_GENERATION_KEY);
+      expect(cache.del).toHaveBeenCalledTimes(3);
     });
   });
 });
