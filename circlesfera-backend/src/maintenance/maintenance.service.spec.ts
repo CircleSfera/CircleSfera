@@ -1155,6 +1155,11 @@ describe('MaintenanceService', () => {
 
       const matches = (row: Row, where: Where): boolean =>
         Object.entries(where).every(([field, condition]) => {
+          if (field === 'OR') {
+            return (condition as Where[]).some((branch) =>
+              matches(row, branch),
+            );
+          }
           const value = row[field as keyof Row];
           if (condition && typeof condition === 'object') {
             const { lt, in: among } = condition as { lt?: Date; in?: string[] };
@@ -1239,6 +1244,43 @@ describe('MaintenanceService', () => {
         await service.purgeExpiredRecords();
 
         expect(kept()).toEqual(['recent-withdrawn']);
+      });
+
+      // A withdrawal written with no withdrawnAt (by code older than the
+      // column, after the migration's one-time backfill or a rollback) is
+      // judged by updatedAt, never earlier than the withdrawal.
+      it('judges a withdrawn one with no withdrawal date by when it last changed', async () => {
+        table = [
+          row('old-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, 1),
+          }),
+          row('recent-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, -1),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-undated-withdrawn']);
+      });
+
+      // 12 calendar months, not 365 days: on 29 February 2028 the cutoff is
+      // 28 February 2027 (there is no 29th), and 365 days before it would be
+      // 1 March 2027, a day early.
+      it('counts 12 calendar months on a leap day, ending on the last day of February', async () => {
+        vi.setSystemTime(new Date('2028-02-29T03:00:00.000Z'));
+        const beforeCutoff = new Date('2027-02-28T02:00:00.000Z');
+        const afterCutoff = new Date('2027-03-01T01:00:00.000Z');
+        table = [
+          row('rejected-before', 'REJECTED', { decidedAt: beforeCutoff }),
+          row('rejected-after', 'REJECTED', { decidedAt: afterCutoff }),
+          row('withdrawn-before', 'WITHDRAWN', { withdrawnAt: beforeCutoff }),
+          row('withdrawn-after', 'WITHDRAWN', { withdrawnAt: afterCutoff }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['rejected-after', 'withdrawn-after']);
       });
 
       it('never deletes an approved, replaced or pending one, however old', async () => {
