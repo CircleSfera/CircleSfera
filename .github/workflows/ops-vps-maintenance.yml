@@ -11,7 +11,10 @@ name: Ops — VPS maintenance
 #
 # Modes (input mode):
 #   plan      (default) read-only: what each step below would change.
-#   settings  idempotent; each step says CHANGED or unchanged:
+#   settings  idempotent; each step says CHANGED or unchanged. HOST-WIDE:
+#             the journald cap and vacuum delete older journal history of the
+#             whole server (every project's and the system's), and the Docker
+#             log defaults apply to the new containers of every project:
 #               journald capped at 500M (a drop-in), then vacuumed;
 #               a 4 GiB /swapfile, only if the server has no swap, and
 #               vm.swappiness=10 (a drop-in);
@@ -22,11 +25,16 @@ name: Ops — VPS maintenance
 #               beside it). Docker is NOT restarted: it takes effect at the
 #               next reboot or Docker restart, for containers created then.
 #   upgrade   apt-get update and full-upgrade (keeps changed config files);
-#             says whether a reboot is required. No reboot.
+#             says whether a reboot is required. No reboot. The Docker engine
+#             is held (apt-mark hold, checked with showhold) unless force;
+#             the holds it adds are listed in HOLD_MARK below until released,
+#             and every run first releases those a cancelled run left.
 #   reboot    only if the server says a reboot is required, or force is
-#             true. Scheduled one minute ahead, then a second job waits for
-#             the server and checks CircleSfera production (containers, the
-#             API inside and the site from outside, as production-check.yml).
+#             true. Takes CircleSfera's ops lock (so no backup or restore
+#             drill is cut), records how many containers run, schedules the
+#             reboot one minute ahead; a second job waits for the server and
+#             checks CircleSfera production (containers, the API inside and
+#             the site from outside, as production-check.yml).
 #
 # Secrets of the production-ops environment: VPS_HOST and VPS_SSH_FINGERPRINT
 # as the other ops workflows, VPS_ADMIN_USER and VPS_ADMIN_SSH_KEY for the
@@ -42,7 +50,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'plan (read-only), settings, upgrade or reboot (EVERY project on the VPS restarts)'
+        description: 'plan (read-only); settings (HOST-WIDE: journald capped at 500M deletes older journal history of the whole server, and Docker log defaults apply to new containers of every project); upgrade; reboot (EVERY project on the VPS restarts)'
         required: true
         default: plan
         type: choice
@@ -158,6 +166,50 @@ jobs:
             echo "Disk of /: $(df -h --output=used,size,pcent / | tail -n 1 | tr -s ' ')"
             echo "Memory: $(free -h | awk '/^Mem:/ {print $3" used of "$2", "$7" available"}')"
 
+            # Appends a line to a root-owned file, first ending the file with
+            # a newline if its last line lacks one (or the two would merge).
+            append_line() {
+              if [ -s "$1" ] && [ -n "$(S tail -c 1 "$1")" ]; then
+                echo | S tee -a "$1" > /dev/null || return 1
+              fi
+              printf '%s\n' "$2" | S tee -a "$1" > /dev/null
+            }
+
+            # The Docker engine packages, and the holds this workflow adds to
+            # them: listed in HOLD_MARK before apt-mark hold and removed once
+            # released, so a run cancelled in between (its EXIT trap may never
+            # run) leaves a list the next run releases: those, and only those.
+            ENGINE_PKGS="docker-ce docker-ce-cli containerd.io docker.io containerd runc"
+            STATE_DIR=/var/lib/circlesfera-ops
+            HOLD_MARK="$STATE_DIR/held-by-workflow"
+            holds_now() { apt-mark showhold 2>/dev/null | tr '\n' ' '; }
+            marked_holds() { S cat "$HOLD_MARK" 2>/dev/null | grep -E '^[a-z0-9][a-z0-9.+-]*$' | tr '\n' ' '; }
+            release_marked() {
+              local pk
+              pk=$(marked_holds)
+              if [ -n "${pk// /}" ]; then
+                # shellcheck disable=SC2086
+                S apt-mark unhold $pk > /dev/null || return 1
+              fi
+              S rm -f "$HOLD_MARK"
+            }
+
+            echo
+            echo "== Package holds"
+            h=$(holds_now)
+            echo "  held now: ${h:-(none)}"
+            if S test -e "$HOLD_MARK"; then
+              left=$(marked_holds)
+              if [ "$MODE" = plan ]; then
+                would "release the holds a cancelled run of this workflow left: ${left:-(none listed)}"
+              elif release_marked; then
+                changed "released the holds a cancelled run of this workflow left: ${left:-(none listed)}; held now: $(holds_now)"
+              else
+                echo "  FAILED to release the holds a cancelled run left (${left}); $HOLD_MARK kept for the next run"
+                failed=1
+              fi
+            fi
+
             # The merge of daemon.json: the keys it has, with the default log
             # driver json-file at 10m x 3. Exit 10: nothing to change; 3: it
             # names another log driver (left to a person); 4: not a JSON object.
@@ -224,7 +276,7 @@ jobs:
             # ---------------------------------------------------------------
             if [ "$MODE" = plan ] || [ "$MODE" = settings ]; then
               echo
-              echo "== journald: SystemMaxUse=500M"
+              echo "== journald: SystemMaxUse=500M (host-wide: the vacuum deletes the oldest journal history of the whole server, every project's and the system's)"
               JD=/etc/systemd/journald.conf.d/90-vps-maintenance.conf
               printf '[Journal]\nSystemMaxUse=500M\n' > "$tmp/journald.conf"
               usage=$(S journalctl --disk-usage 2>/dev/null | sed -nE 's/.*take up ([^ ]+) .*/\1/p')
@@ -260,11 +312,13 @@ jobs:
               else
                 if { S fallocate -l 4G /swapfile || S dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none; } \
                     && S chmod 600 /swapfile && S mkswap /swapfile > /dev/null && S swapon /swapfile; then
-                  if ! grep -qE '^[[:space:]]*/swapfile[[:space:]]' /etc/fstab; then
-                    S cp -a /etc/fstab "/etc/fstab.bak-$ts"
-                    echo '/swapfile none swap sw 0 0' | S tee -a /etc/fstab > /dev/null
+                  if grep -qE '^[[:space:]]*/swapfile[[:space:]]' /etc/fstab; then
+                    changed "/swapfile of 4 GiB on (already in /etc/fstab)"
+                  elif S cp -a /etc/fstab "/etc/fstab.bak-$ts" && append_line /etc/fstab '/swapfile none swap sw 0 0'; then
+                    changed "/swapfile of 4 GiB on, in /etc/fstab (old fstab kept as /etc/fstab.bak-$ts)"
+                  else
+                    echo "  FAILED to add /swapfile to /etc/fstab (the swapfile is on until the next reboot)"; failed=1
                   fi
-                  changed "/swapfile of 4 GiB on, in /etc/fstab (old fstab kept as /etc/fstab.bak-$ts)"
                 else
                   S swapoff /swapfile 2>/dev/null || true
                   S rm -f /swapfile
@@ -333,7 +387,7 @@ jobs:
               done
 
               echo
-              echo "== Docker's default log settings (/etc/docker/daemon.json)"
+              echo "== Docker's default log settings (/etc/docker/daemon.json; host-wide: new containers of every project)"
               DJ=/etc/docker/daemon.json
               echo "  in effect now: $(S docker info --format '{{.LoggingDriver}}' 2>/dev/null || echo '?')"
               if [ ! -d /etc/docker ]; then
@@ -388,28 +442,55 @@ jobs:
               # every container on the server: held back unless force.
               hold=""
               if [ "$FORCE" != true ]; then
-                held_before=" $(apt-mark showhold 2>/dev/null | tr '\n' ' ') "
-                for p in docker-ce docker-ce-cli containerd.io docker.io containerd runc; do
-                  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || continue
+                present=""
+                for p in $ENGINE_PKGS; do
+                  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' && present="$present $p"
+                done
+                held_before=" $(holds_now) "
+                for p in $present; do
                   case "$held_before" in *" $p "*) continue ;; esac
                   hold="$hold $p"
                 done
                 if [ -n "$hold" ]; then
+                  # Listed before holding: a cancel in between leaves the list.
                   # shellcheck disable=SC2086
-                  S apt-mark hold $hold > /dev/null
+                if ! { S install -d -m 755 -o root -g root "$STATE_DIR" \
+                      && printf '%s\n' $hold | S tee "$HOLD_MARK" > /dev/null; }; then
+                    echo "  FAILED to record the holds in $HOLD_MARK: nothing was upgraded."
+                    exit 1
+                  fi
+                  trap 'release_marked > /dev/null 2>&1; rm -rf "$tmp"' EXIT
                   # shellcheck disable=SC2086
-                  trap 'S apt-mark unhold $hold > /dev/null 2>&1; rm -rf "$tmp"' EXIT
-                  echo "  held back for this upgrade (Docker engine; force: true upgrades it and restarts every container):$hold"
+                  if ! S apt-mark hold $hold > /dev/null; then
+                    echo "  FAILED: apt-mark hold did not succeed: nothing was upgraded."
+                    exit 1
+                  fi
                 fi
+                # Every engine package present must be held now, whoever
+                # held it: otherwise the upgrade would restart every container.
+                held_now=" $(holds_now) "
+                not_held=""
+                for p in $present; do
+                  case "$held_now" in *" $p "*) ;; *) not_held="$not_held $p" ;; esac
+                done
+                if [ -n "$not_held" ]; then
+                  echo "  FAILED: apt-mark showhold does not list$not_held as held: nothing was upgraded."
+                  exit 1
+                fi
+                [ -n "$present" ] && echo "  held back for this upgrade (Docker engine; force: true upgrades it and restarts every container):$present"
               fi
               A -s full-upgrade 2>/dev/null > "$tmp/sim" || true
               echo "  $(grep -c '^Inst ' "$tmp/sim" || true) packages to upgrade or install, $(grep -c '^Remv ' "$tmp/sim" || true) to remove"
               A -y -q -o Dpkg::Options::=--force-confold full-upgrade > "$tmp/upgrade.log" 2>&1
               rc=$?
               if [ -n "$hold" ]; then
-                # shellcheck disable=SC2086
-                S apt-mark unhold $hold > /dev/null
-                trap 'rm -rf "$tmp"' EXIT
+                if release_marked; then
+                  trap 'rm -rf "$tmp"' EXIT
+                  echo "  released the holds of this run:$hold"
+                else
+                  echo "  FAILED to release the holds of this run ($hold); $HOLD_MARK kept, the next run releases them"
+                  failed=1
+                fi
               fi
               grep -E '^[0-9]+ upgraded, ' "$tmp/upgrade.log" | sed 's/^/  /'
               if [ "$rc" != 0 ]; then
@@ -439,10 +520,45 @@ jobs:
               fi
               echo "  EVERY PROJECT ON THIS VPS RESTARTS: CircleSfera production, staging and dev, and every other project hosted here."
               echo "  Containers come back only if their restart policy brings them back."
+              # CircleSfera's ops lock (the deploy, the restore drill and the
+              # ops workflows take it), held until the machine goes down, so
+              # no backup or restore drill is cut halfway. Taken as the owner
+              # of the lock file (the deploy user): a root-owned lock file
+              # would lock the deploy user out of it. The holder runs in its
+              # own session, apart from this SSH session, and says "locked"
+              # with its process id once it has the lock.
+              LOCK=/srv/circlesfera/.ops.lock
+              if S test -e "$LOCK"; then lock_owner=$(S stat -c %U "$LOCK"); else lock_owner=$(S stat -c %U /srv/circlesfera 2>/dev/null); fi
+              if [ -z "$lock_owner" ] || [ "$lock_owner" = root ]; then
+                echo "  FAILED: no CircleSfera folder or lock file owned by the deploy user; not rebooted."
+                exit 1
+              fi
+              echo "  Waiting up to 5 minutes for CircleSfera's ops lock (a backup or restore drill may hold it)..."
+              # shellcheck disable=SC2016
+              got=$(timeout 310 head -n 1 < <(S -u "$lock_owner" setsid -f flock -w 300 "$LOCK" \
+                sh -c 'echo "locked $$"; exec sleep 900 > /dev/null 2>&1' 2>/dev/null))
+              holder=${got#locked }
+              case "$got:$holder" in
+                locked\ *:[1-9]*) ;;
+                *) echo "  FAILED: CircleSfera's ops lock is still held after 5 minutes (a backup or restore drill is running); not rebooted. Run it again later."
+                   exit 1 ;;
+              esac
+              echo "  CircleSfera's ops lock taken; it is released when the machine goes down."
+              # How many containers run now, every project's: the job after the
+              # reboot compares. A count and the time, nothing else.
+              running=$(S docker ps -q 2>/dev/null | wc -l)
+              if ! { S install -d -m 755 -o root -g root "$STATE_DIR" \
+                  && printf '%s %s\n' "$running" "$(date +%s)" | S tee "$STATE_DIR/running-before-reboot" > /dev/null; }; then
+                echo "  FAILED to record the containers running; not rebooted."
+                S -u "$lock_owner" kill "$holder" 2>/dev/null || true
+                exit 1
+              fi
+              echo "  Containers running now (every project): $running"
               if S shutdown -r +1 "Maintenance reboot (Ops - VPS maintenance)" 2>/dev/null; then
                 echo "  Reboot scheduled in one minute. The next job waits for the server and checks CircleSfera production."
               else
-                echo "  FAILED to schedule the reboot."
+                echo "  FAILED to schedule the reboot; the ops lock is released."
+                S -u "$lock_owner" kill "$holder" 2>/dev/null || true
                 exit 1
               fi
             fi
@@ -461,7 +577,13 @@ jobs:
     needs: maintenance
     if: ${{ inputs.mode == 'reboot' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Worst case of the steps below, all waits exhausted: the wait for the
+    # server 870 s (down: 240 s + one last 5 s probe and 5 s pause; up: 600 s
+    # + one last 5 s probe, then 15 s), the check on the server 780 s (60 s to
+    # connect + command_timeout 12m), the check from outside 480 s (4 URLs x
+    # 6 tries x (10 s curl + 10 s pause)): 2130 s, 35.5 minutes, plus about
+    # 2 minutes for the runner and the action. 45 minutes leaves 7 to spare.
+    timeout-minutes: 45
     environment: production-ops
     steps:
       - name: Require the pinned VPS host key
@@ -520,22 +642,43 @@ jobs:
               echo "The server has not rebooted: it booted before the reboot was scheduled."
               exit 1
             fi
+            # CircleSfera's 8 production containers: each running, and healthy
+            # when it has a health check. Up to 10 minutes after this starts.
             want="CircleSfera-Proxy CircleSfera-Frontend CircleSfera-Backend CircleSfera-Postgres CircleSfera-Redis CircleSfera-ClickHouse CircleSfera-LiveKit CircleSfera-Recorder"
+            state_of() { docker inspect --format '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$1" 2>/dev/null || echo missing; }
             ok=0
-            for _ in $(seq 1 60); do
+            deadline=$(( $(date +%s) + 600 ))
+            while :; do
               bad=""
               for c in $want; do
-                [ "$(docker inspect --format '{{.State.Status}}' "$c" 2>/dev/null)" = running ] || bad="$bad $c"
+                case "$(state_of "$c")" in
+                  running|"running healthy") ;;
+                  *) bad="$bad $c" ;;
+                esac
               done
-              health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' CircleSfera-Backend 2>/dev/null || echo missing)
-              if [ -z "$bad" ] && [ "$health" = healthy ]; then ok=1; break; fi
+              if [ -z "$bad" ]; then ok=1; break; fi
+              [ "$(date +%s)" -lt "$deadline" ] || break
               sleep 10
             done
             for c in $want; do
-              echo "  $c: $(docker inspect --format '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$c" 2>/dev/null || echo missing)"
+              echo "  $c: $(state_of "$c")"
             done
             echo "  CircleSfera staging and dev containers running: $(docker ps --format '{{.Names}}' | grep -cE '^CircleSfera-(staging|dev)-' || true)"
-            [ "$ok" = 1 ] || { echo "CircleSfera production is not all running and healthy 10 minutes after boot."; exit 1; }
+            # Every project's running containers, against the count taken just
+            # before the reboot (by this run: written after it was scheduled).
+            after=$(docker ps -q 2>/dev/null | wc -l)
+            read -r before written 2>/dev/null < /var/lib/circlesfera-ops/running-before-reboot || before=""
+            case "${before:-x}:${written:-x}" in
+              *[!0-9:]*) echo "  Containers running (every project): $after now; the count before the reboot was not found" ;;
+              *)
+                if [ "$written" -lt "$SCHEDULED_AT" ]; then
+                  echo "  Containers running (every project): $after now; the count before the reboot is from an earlier run, not compared"
+                else
+                  echo "  Containers running (every project): $before before the reboot, $after now (difference $(( after - before )))"
+                  [ "$after" -lt "$before" ] && echo "  Some containers that ran before the reboot are not running now: those with no restart policy, or still starting."
+                fi ;;
+            esac
+            [ "$ok" = 1 ] || { echo "CircleSfera production is not all running (and healthy where it has a health check) 10 minutes after boot:$bad"; exit 1; }
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8082/api/v1/health 2>/dev/null) || code=000
             echo "  API through the proxy: $code"
             [ "$code" = 200 ] || exit 1
@@ -550,8 +693,8 @@ jobs:
           expect() {
             code=000
             good=0
-            for _ in $(seq 1 12); do
-              code=$(curl -sS -o body -w '%{http_code}' --max-time 15 "$2") || code=000
+            for _ in $(seq 1 6); do
+              code=$(curl -sS -o body -w '%{http_code}' --max-time 10 "$2") || code=000
               if [ "$code" = "$1" ] && { [ -z "${3:-}" ] || grep -q "$3" body; }; then
                 good=1
                 break
