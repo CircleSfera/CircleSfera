@@ -17,6 +17,10 @@
  *    - GDPR downloads (/api/v1/users/gdpr/exports/:id/download): proxy_buffering off.
  * 4. The web app's page policy is not added to API answers.
  * 5. Stored files (/uploads/) are checked per viewer and cached privately.
+ * 6. The site map parts that exist reach /api/v1/sitemap/<kind>/<page>.
+ * 7. The web app's nginx (circlesfera-frontend/nginx.conf) lists only the
+ *    feature pages of FEATURE_SLUGS, and sends crawlers to the preview page
+ *    for every address but a file the app ships.
  *
  * Usage:
  *   node scripts/test-nginx-config.mjs
@@ -26,6 +30,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const CONFIG_PATH = resolve(process.cwd(), 'nginx/master.conf.template');
+const WEB_APP_CONFIG_PATH = resolve(
+  process.cwd(),
+  'circlesfera-frontend/nginx.conf',
+);
 
 function checkBraceBalance(content) {
   let depth = 0;
@@ -301,22 +309,84 @@ function verifyTrafficPolicies(content) {
   // Any other part, the posts parts of before among them, answers 404:
   // otherwise it would reach the app and answer its page with 200. nginx
   // tries regular expressions in order, so the parts come first.
-  const partsAt = content.search(
-    /location ~ \^\/sitemap-\(pages\|profiles\)-\(\[0-9\]\+\)\\\.xml\$ \{/,
-  );
+  // The parts reach the backend's own route for them, with the kind and the
+  // page number the address names.
+  const partsMatch =
+    /location ~ \^\/sitemap-\(pages\|profiles\)-\(\[0-9\]\+\)\\\.xml\$ \{([^}]*)\}/.exec(
+      content,
+    );
+  const partsAt = partsMatch ? partsMatch.index : -1;
+  const partsForwarded =
+    !!partsMatch &&
+    /^\s*proxy_pass \$backend_upstream\/api\/v1\/sitemap\/\$1\/\$2;\s*$/m.test(
+      partsMatch[1],
+    );
   const restAt = content.search(
     /location ~ \^\/sitemap-\[\^\/\]\*\\\.xml\$ \{\s*return 404;\s*\}/,
   );
-  const sitemapParts = partsAt !== -1 && restAt > partsAt;
+  const sitemapParts = partsAt !== -1 && restAt > partsAt && partsForwarded;
   findings.push({
     rule: 'Site Map Parts That Exist Only',
     passed: sitemapParts,
     details: sitemapParts
-      ? 'Pages and Profiles parts reach the backend; any other part is 404'
-      : 'A site map part that does not exist would answer the app page',
+      ? 'Pages and Profiles parts reach /api/v1/sitemap/<kind>/<page>; any other part is 404'
+      : partsMatch && !partsForwarded
+        ? 'The site map parts do not reach /api/v1/sitemap/$1/$2'
+        : 'A site map part that does not exist would answer the app page',
   });
 
   return findings;
+}
+
+// The web app's own nginx (circlesfera-frontend/nginx.conf): which of its
+// pages search engines may list, and which addresses a crawler is sent to
+// the backend's preview page for (PD-095).
+function verifyWebAppPolicies(content, featureSlugs) {
+  const findings = [];
+
+  // The features with a page of their own are those of circlesfera-shared.
+  const listed = /\/features\/\(([a-z|]+)\)/.exec(content)?.[1]?.split('|');
+  const featuresAgree =
+    !!listed &&
+    listed.length === featureSlugs.length &&
+    featureSlugs.every((slug) => listed.includes(slug));
+  findings.push({
+    rule: 'Listed Feature Pages Match FEATURE_SLUGS',
+    passed: featuresAgree,
+    details: featuresAgree
+      ? `Only /features/(${featureSlugs.join('|')}) may be listed`
+      : `nginx lists /features/(${listed?.join('|') ?? '?'}), circlesfera-shared has ${featureSlugs.join('|')}`,
+  });
+
+  // A crawler is kept from the preview page only for a file the app ships:
+  // by the file being there, never by how the address ends (a username may
+  // end in .png).
+  const byFile =
+    /if \(-f \$request_filename\) \{\s*set \$prerender 0;\s*\}/.test(content);
+  const byExtension = /if \(\$uri ~\*[^)]*\\\.\(/.test(content);
+  findings.push({
+    rule: 'Preview Page Skipped Only For Real Files',
+    passed: byFile && !byExtension,
+    details:
+      byFile && !byExtension
+        ? 'Only a file that exists is served without the preview page'
+        : 'An address is kept from the preview page by its extension',
+  });
+
+  return findings;
+}
+
+// FEATURE_SLUGS as circlesfera-shared writes them.
+function sharedFeatureSlugs() {
+  const source = readFileSync(
+    resolve(
+      process.cwd(),
+      'circlesfera-shared/src/constants/marketing-features.ts',
+    ),
+    'utf8',
+  );
+  const list = /FEATURE_SLUGS = \[([^\]]*)\]/.exec(source)?.[1] ?? '';
+  return [...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
 }
 
 function main() {
@@ -330,7 +400,18 @@ function main() {
     process.exit(1);
   }
 
-  const findings = verifyTrafficPolicies(content);
+  let webApp;
+  try {
+    webApp = readFileSync(WEB_APP_CONFIG_PATH, 'utf8');
+  } catch (err) {
+    console.error(`Failed to read the web app's nginx: ${err.message}`);
+    process.exit(1);
+  }
+
+  const findings = [
+    ...verifyTrafficPolicies(content),
+    ...verifyWebAppPolicies(webApp, sharedFeatureSlugs()),
+  ];
   const allPassed = findings.every((f) => f.passed);
 
   console.log(`${'Policy Rule'.padEnd(45)}${'Status'.padEnd(10)}Details`);

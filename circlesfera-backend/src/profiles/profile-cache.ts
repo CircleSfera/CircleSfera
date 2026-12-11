@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 
 // The public profile (ProfilesService.getProfile) is cached for 10 minutes
 // under a key built from the username. A username is found whatever its case
@@ -25,16 +26,20 @@ export async function forgetCachedProfiles(
   cache: Pick<Cache, 'del'>,
   usernames: (string | null | undefined)[],
 ): Promise<void> {
+  const keys = usernames
+    .filter((username): username is string => !!username)
+    .map(profileCacheKey);
+  // The same writes may change whether a Profile is in the site map (made
+  // private, banned, deleted): its cached parts are retired with it.
+  if (keys.length > 0) keys.push(SITEMAP_GENERATION_KEY);
   await Promise.all(
-    usernames
-      .filter((username): username is string => !!username)
-      .map(async (username) => {
-        try {
-          await cache.del(profileCacheKey(username));
-        } catch (error) {
-          logger.warn(`Could not drop a cached profile: ${String(error)}`);
-        }
-      }),
+    keys.map(async (key) => {
+      try {
+        await cache.del(key);
+      } catch (error) {
+        logger.warn(`Could not drop a cached profile: ${String(error)}`);
+      }
+    }),
   );
 }
 

@@ -1,9 +1,14 @@
-import { isReservedUsername } from '@circlesfera/shared';
+import { isFeatureSlug, isReservedUsername } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  SITEMAP_CACHE_PREFIX,
+  SITEMAP_GENERATION_KEY,
+} from './sitemap-cache.js';
 
 // The youngest a person may be for a link to their Profile or post to show
 // their content in its preview card (PD-095): a minor's content shows the
@@ -25,6 +30,12 @@ export function latestBirthDateOfAge(minAge: number, day: Date): Date {
     : new Date(Date.UTC(year, month + 1, 0));
 }
 
+// Midnight UTC of the day after `date`.
+const dayAfter = (date: Date) =>
+  new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1),
+  );
+
 // A shared link shows the content of a Profile only when anyone with an
 // account could open it and it is fit for a card outside CircleSfera
 // (PD-095): a public Profile of an adult, on an account that is active, not
@@ -43,7 +54,12 @@ function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
       deactivatedAt: null,
       isRootBanned: false,
       isTestAccount: false,
-      dateOfBirth: { lte: latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now) },
+      // Before midnight after the latest date of birth, so the whole of
+      // that day counts: dates of birth written before they were kept as
+      // a day carry a time.
+      dateOfBirth: {
+        lt: dayAfter(latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now)),
+      },
     },
   };
 }
@@ -71,9 +87,12 @@ export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 // that one request to this public route reads a bounded number of rows.
 export const SITEMAP_PART_SIZE = 10_000;
 
-// The index and each part of Profiles are kept in the cache for an hour.
-export const SITEMAP_CACHE_PREFIX = 'seo:sitemap:';
+// The index and each part of Profiles are kept in the cache for an hour,
+// under a generation that a change of who may be listed retires
+// (sitemap-cache.ts). The generation itself outlives them.
+export { SITEMAP_CACHE_PREFIX, SITEMAP_GENERATION_KEY };
 export const SITEMAP_CACHE_TTL_MS = 60 * 60 * 1000;
+const SITEMAP_GENERATION_TTL_MS = 24 * SITEMAP_CACHE_TTL_MS;
 
 const SITE = 'https://circlesfera.com';
 
@@ -93,21 +112,34 @@ const STATIC_PAGES = [
   { path: '/accounts/signup', changefreq: 'monthly', priority: '0.5' },
 ];
 
-// Whether search engines may list one of CircleSfera's own pages (those
-// above, a feature and an article of the help centre). A Profile's page is
-// listed when the Profile may be (read from the database); any other
-// address, a post among them, is marked not to be listed.
-export function isIndexablePath(requestedPath: string): boolean {
+// The address without its query, its fragment or trailing slashes. The
+// slashes are cut by hand: a regular expression on an address anyone can
+// send would be slow on a long run of them.
+function barePath(requestedPath: string): string {
   const bare = sanitizeSitePath(requestedPath).split(/[?#]/)[0];
-  // Trailing slashes are cut by hand: a regular expression on an address
-  // anyone can send would be slow on a long run of them.
   let end = bare.length;
   while (end > 1 && bare[end - 1] === '/') end--;
-  const path = bare.slice(0, end);
-  return (
-    STATIC_PAGES.some((p) => p.path === path) ||
-    /^\/(features|help)\/[^/]+$/.test(path)
-  );
+  return bare.slice(0, end);
+}
+
+// Whether search engines may list one of CircleSfera's own pages: those
+// above and the page of a feature that has one. An article of the help
+// centre is listed when it is published (read from the database, see
+// helpArticleSlug), and a Profile's page when the Profile may be; any other
+// address, a post among them, is marked not to be listed.
+export function isIndexablePath(requestedPath: string): boolean {
+  const path = barePath(requestedPath);
+  if (STATIC_PAGES.some((p) => p.path === path)) return true;
+  const feature = /^\/features\/([^/]+)$/.exec(path)?.[1];
+  return feature !== undefined && isFeatureSlug(feature);
+}
+
+// The slug of a help centre article an address names, shaped as the help
+// desk writes them, or null.
+const HELP_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export function helpArticleSlug(requestedPath: string): string | null {
+  const slug = /^\/help\/([^/]+)$/.exec(barePath(requestedPath))?.[1];
+  return slug && slug.length <= 120 && HELP_SLUG.test(slug) ? slug : null;
 }
 
 // The start of a caption or a bio, for a preview card.
@@ -205,13 +237,38 @@ export class SeoService {
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
+  // The generation the site map's entries are kept under (sitemap-cache.ts):
+  // the one in the cache, or a new one when it was dropped; null when the
+  // cache cannot be reached.
+  private async generation(): Promise<string | null> {
+    try {
+      const current = await this.cache.get<string>(SITEMAP_GENERATION_KEY);
+      if (typeof current === 'string' && current) return current;
+      const next = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      await this.cache.set(
+        SITEMAP_GENERATION_KEY,
+        next,
+        SITEMAP_GENERATION_TTL_MS,
+      );
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
   // What the site map reads from the database is kept for an hour: search
-  // engines fetch it often, and a part read at a large offset is costly.
+  // engines fetch it often, and a part read at a large offset is costly. An
+  // empty answer is not kept: the part it stands for may have Profiles at
+  // the next request.
   private async cached(
     key: string,
     build: () => Promise<string>,
   ): Promise<string> {
-    const fullKey = `${SITEMAP_CACHE_PREFIX}${key}`;
+    const generation = await this.generation();
+    // Without the cache the site map is read from the database, and nothing
+    // is kept that no drop of the generation could retire.
+    if (generation === null) return build();
+    const fullKey = `${SITEMAP_CACHE_PREFIX}${generation}:${key}`;
     try {
       const hit = await this.cache.get<string>(fullKey);
       if (typeof hit === 'string') return hit;
@@ -219,6 +276,7 @@ export class SeoService {
       // Without the cache the site map is read from the database.
     }
     const value = await build();
+    if (!value) return value;
     try {
       await this.cache.set(fullKey, value, SITEMAP_CACHE_TTL_MS);
     } catch {
@@ -293,6 +351,7 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
         take: SITEMAP_PART_SIZE,
       });
       if (rows.length === 0) return '';
+      // Not kept when empty (see cached): this part may fill again.
       return urlset(
         rows
           .filter((r) => !isReservedUsername(r.username))
@@ -320,19 +379,34 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
       : null;
   }
 
+  // Whether CircleSfera's help centre publishes an article at this slug, in
+  // some language (as the help centre itself answers it: published only).
+  private async isPublishedHelpArticle(slug: string): Promise<boolean> {
+    const found = await this.prisma.helpdeskArticle.count({
+      where: {
+        organizationId: CIRCLESFERA_HELPDESK_ORGANIZATION_ID,
+        slug,
+        status: 'PUBLISHED',
+        texts: { some: {} },
+      },
+    });
+    return found > 0;
+  }
+
   // Crawlers may still fetch every address: a post or any page not to be
   // listed answers with a "noindex" (meta and X-Robots-Tag) rather than being
   // closed here, so that link previews, which read robots.txt too, still
   // find their card.
+  // The closed pages are closed with what is under them, never by prefix
+  // alone: /settings would also close the Profile /settingsfan.
   generateRobotsTxt(): string {
     const baseUrl = 'https://circlesfera.com';
+    const closed = ['settings', 'wallet', 'admin', 'messages']
+      .map((page) => `Disallow: /${page}$\nDisallow: /${page}/\n`)
+      .join('');
     return `User-agent: *
 Allow: /
-Disallow: /settings
-Disallow: /wallet
-Disallow: /admin
-Disallow: /messages
-Disallow: /api/
+${closed}Disallow: /api/
 Allow: /api/v1/og-image/
 
 Sitemap: ${baseUrl}/sitemap.xml
@@ -361,8 +435,14 @@ Sitemap: ${baseUrl}/sitemap.xml
     let imageUrl = fallbackImage;
 
     try {
+      const helpSlug = helpArticleSlug(path);
+      // An article of the help centre: listed when it is published. A
+      // draft, or an address that names nothing, is not.
+      if (helpSlug) {
+        indexable = await this.isPublishedHelpArticle(helpSlug);
+      }
       // 1. Post Route Match: /p/:id
-      if (path.startsWith('/p/')) {
+      else if (path.startsWith('/p/')) {
         const postId = path.split('/p/')[1]?.split('?')[0];
         if (postId) {
           const post = await this.prisma.post.findFirst({

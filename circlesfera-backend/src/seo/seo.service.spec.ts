@@ -1,15 +1,19 @@
-import { ageOn } from '@circlesfera/shared';
+import { ageOn, FEATURE_SLUGS } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import {
+  helpArticleSlug,
   isIndexablePath,
   latestBirthDateOfAge,
   PLAIN_CARD_SVG,
   profileSegment,
   SeoService,
   SITEMAP_CACHE_TTL_MS,
+  SITEMAP_GENERATION_KEY,
   SITEMAP_KINDS,
   SITEMAP_PART_SIZE,
   type SitemapKind,
@@ -30,6 +34,7 @@ describe('SeoService', () => {
       findFirst: vi.fn(),
       count: vi.fn(),
     },
+    helpdeskArticle: { count: vi.fn() },
   };
 
   const page = (path: string) => service.generateOpenGraphPage(path);
@@ -47,8 +52,9 @@ describe('SeoService', () => {
       deactivatedAt: null,
       isRootBanned: false,
       isTestAccount: false,
-      // Born on 29 November 2008 or before: 18 or older that day.
-      dateOfBirth: { lte: new Date('2008-11-29T00:00:00.000Z') },
+      // Born on 29 November 2008 or before, at any time of that day: 18 or
+      // older that day.
+      dateOfBirth: { lt: new Date('2008-11-30T00:00:00.000Z') },
     },
   };
   const previewPost = {
@@ -67,6 +73,9 @@ describe('SeoService', () => {
     get: vi.fn(async (key: string) => store.get(key)),
     set: vi.fn(async (key: string, value: unknown) => {
       store.set(key, value);
+    }),
+    del: vi.fn(async (key: string) => {
+      store.delete(key);
     }),
   };
 
@@ -215,17 +224,61 @@ describe('SeoService', () => {
 
       expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(1);
+      const generation = store.get(SITEMAP_GENERATION_KEY);
+      expect(typeof generation).toBe('string');
       expect(mockCache.set).toHaveBeenCalledWith(
-        'seo:sitemap:count',
+        `seo:sitemap:${generation}:count`,
         '1',
         SITEMAP_CACHE_TTL_MS,
       );
       expect(mockCache.set).toHaveBeenCalledWith(
-        'seo:sitemap:index:1',
+        `seo:sitemap:${generation}:index:1`,
         index,
         SITEMAP_CACHE_TTL_MS,
       );
       expect(SITEMAP_CACHE_TTL_MS).toBe(3_600_000);
+    });
+
+    // A Profile made private, banned or deleted drops the generation
+    // (forgetCachedProfiles): the next request reads the database again.
+    it('reads the database again once the generation is dropped', async () => {
+      mockPrismaService.profile.count.mockResolvedValue(1);
+      mockPrismaService.profile.findMany
+        .mockResolvedValueOnce([
+          { username: 'ana', updatedAt: new Date('2026-01-01') },
+        ])
+        .mockResolvedValueOnce([
+          { username: 'bea', updatedAt: new Date('2026-01-01') },
+        ]);
+
+      expect(locs(await service.generateSitemapPart('profiles', 1))).toEqual([
+        'https://circlesfera.com/ana',
+      ]);
+      await forgetCachedProfiles(mockCache, ['ana']);
+      expect(locs(await service.generateSitemapPart('profiles', 1))).toEqual([
+        'https://circlesfera.com/bea',
+      ]);
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(2);
+      mockPrismaService.profile.count.mockReset();
+    });
+
+    // A part with no Profile left is not kept: one made public again is
+    // listed at the next request.
+    it('does not keep an empty part', async () => {
+      mockPrismaService.profile.count.mockResolvedValue(1);
+      mockPrismaService.profile.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          { username: 'ana', updatedAt: new Date('2026-01-01') },
+        ]);
+
+      await expect(
+        service.generateSitemapPart('profiles', 1),
+      ).resolves.toBeNull();
+      expect(locs(await service.generateSitemapPart('profiles', 1))).toEqual([
+        'https://circlesfera.com/ana',
+      ]);
+      mockPrismaService.profile.count.mockReset();
     });
 
     // Any page number can be asked for: past the end nothing is read and
@@ -241,7 +294,10 @@ describe('SeoService', () => {
 
       expect(mockPrismaService.profile.findMany).not.toHaveBeenCalled();
       const keys = mockCache.set.mock.calls.map((call) => call[0]);
-      expect(keys).toEqual(['seo:sitemap:count']);
+      expect(keys).toEqual([
+        SITEMAP_GENERATION_KEY,
+        `seo:sitemap:${store.get(SITEMAP_GENERATION_KEY)}:count`,
+      ]);
     });
 
     it('still answers from the database when the cache fails', async () => {
@@ -299,6 +355,52 @@ describe('SeoService', () => {
       expect(robots).not.toContain('Allow: /explore');
       expect(robots).toContain('Allow: /api/v1/og-image/');
     });
+
+    // As crawlers read it (RFC 9309, with Google's `$`): the longest rule
+    // that matches wins, and Allow wins a tie.
+    const allowedBy = (robots: string, path: string) => {
+      let best = { length: -1, allow: true };
+      for (const line of robots.split('\n')) {
+        const rule = /^(Allow|Disallow): (\S+)$/.exec(line);
+        if (!rule) continue;
+        const exact = rule[2].endsWith('$');
+        const pattern = exact ? rule[2].slice(0, -1) : rule[2];
+        const matches = exact ? path === pattern : path.startsWith(pattern);
+        const allow = rule[1] === 'Allow';
+        if (
+          matches &&
+          (pattern.length > best.length ||
+            (pattern.length === best.length && allow))
+        ) {
+          best = { length: pattern.length, allow };
+        }
+      }
+      return best.allow;
+    };
+
+    it('closes only the closed pages and what is under them, never a Profile that starts like one', () => {
+      const robots = service.generateRobotsTxt();
+      for (const path of [
+        '/settings',
+        '/settings/privacy',
+        '/wallet',
+        '/admin/users',
+        '/messages',
+        '/api/v1/posts',
+      ]) {
+        expect(allowedBy(robots, path), path).toBe(false);
+      }
+      for (const path of [
+        '/settingsfan',
+        '/walletwatcher',
+        '/administrator.ana',
+        '/messagesfrommars',
+        '/ana',
+        '/api/v1/og-image/profile/ana',
+      ]) {
+        expect(allowedBy(robots, path), path).toBe(true);
+      }
+    });
   });
 
   describe('which of CircleSfera’s own pages search engines may list', () => {
@@ -306,10 +408,10 @@ describe('SeoService', () => {
       '/',
       '/pricing',
       '/features',
-      '/features/stories',
+      '/features/frames',
+      '/features/creator/',
       '/principles',
       '/help',
-      '/help/reset-password',
       '/terms',
       '/privacy',
       '/guidelines',
@@ -333,16 +435,44 @@ describe('SeoService', () => {
       '/stories/highlights/1',
       '/live/1',
       '/features/a/b',
+      // Not a feature with a page: the app sends it back to /features.
+      '/features/stories',
+      '/features/FEED',
+      // An article is listed only when it is published (below).
+      '/help/reset-password',
     ])('does not list %s by its address alone', (path) => {
       expect(isIndexablePath(path)).toBe(false);
     });
 
+    it('lists the page of every feature that has one, and only those', () => {
+      for (const slug of FEATURE_SLUGS) {
+        expect(isIndexablePath(`/features/${slug}`), slug).toBe(true);
+      }
+    });
+
+    it('names a help article only by a slug the help desk could write', () => {
+      expect(helpArticleSlug('/help/reset-password')).toBe('reset-password');
+      expect(helpArticleSlug('/help/reset-password/?x=1')).toBe(
+        'reset-password',
+      );
+      for (const path of [
+        '/help',
+        '/help/a/b',
+        '/help/Reset',
+        '/help/-x',
+        `/help/${'a'.repeat(121)}`,
+      ]) {
+        expect(helpArticleSlug(path), path).toBeNull();
+      }
+    });
+
     it('cuts any run of trailing slashes at once, however long', () => {
       expect(isIndexablePath(`/pricing${'/'.repeat(5)}`)).toBe(true);
-      const started = Date.now();
+      // The suite fakes Date; performance.now() keeps the real clock.
+      const started = performance.now();
       expect(isIndexablePath(`/a${'/'.repeat(100_000)}b`)).toBe(false);
       expect(isIndexablePath('/'.repeat(100_000))).toBe(true);
-      expect(Date.now() - started).toBeLessThan(500);
+      expect(performance.now() - started).toBeLessThan(500);
     });
   });
 
@@ -372,6 +502,30 @@ describe('SeoService', () => {
         );
       }
     });
+
+    // Dates of birth written before they were kept as a day carry a time:
+    // the filter the previews and the site map use admits the whole of the
+    // eighteenth birthday, and agrees with ageOn on such dates.
+    it('the Profiles filter admits a date of birth with a time on the eighteenth birthday', async () => {
+      mockPrismaService.profile.count.mockResolvedValueOnce(0);
+      await service.generateSitemapIndex();
+      const bound = mockPrismaService.profile.count.mock.calls[0][0].where.user
+        .dateOfBirth as { lt?: Date; lte?: Date };
+      const admitted = (born: Date) =>
+        bound.lt ? born < bound.lt : born <= (bound.lte as Date);
+
+      for (const stored of [
+        '2008-11-29T00:00:00.000Z',
+        '2008-11-29T12:00:00.000Z',
+        '2008-11-29T23:59:59.999Z',
+        '2008-11-30T00:00:00.000Z',
+        '2008-11-30T08:00:00.000Z',
+        '2008-11-28T18:00:00.000Z',
+      ]) {
+        const born = new Date(stored);
+        expect(admitted(born), stored).toBe(ageOn(born, now) >= 18);
+      }
+    });
   });
 
   describe('generateOpenGraphPage', () => {
@@ -385,6 +539,41 @@ describe('SeoService', () => {
       expect(home.html).toContain('og:image');
       expect(home.indexable).toBe(true);
       expect(home.html).not.toContain(noindex);
+    });
+
+    it('lists a help article only when the help centre publishes it', async () => {
+      mockPrismaService.helpdeskArticle.count.mockResolvedValueOnce(1);
+      const published = await page('/help/reset-password');
+      expect(published.indexable).toBe(true);
+      expect(published.html).not.toContain(noindex);
+      expect(mockPrismaService.helpdeskArticle.count).toHaveBeenCalledWith({
+        where: {
+          organizationId: CIRCLESFERA_HELPDESK_ORGANIZATION_ID,
+          slug: 'reset-password',
+          status: 'PUBLISHED',
+          texts: { some: {} },
+        },
+      });
+
+      // A draft or a slug that names nothing.
+      mockPrismaService.helpdeskArticle.count.mockResolvedValueOnce(0);
+      const missing = await page('/help/not-there');
+      expect(missing.indexable).toBe(false);
+      expect(missing.html).toContain(noindex);
+
+      // Not asked of the database: not a slug the help desk writes.
+      mockPrismaService.helpdeskArticle.count.mockClear();
+      expect((await page('/help/Not_A_Slug')).indexable).toBe(false);
+      expect(mockPrismaService.helpdeskArticle.count).not.toHaveBeenCalled();
+    });
+
+    it('does not list a help article when the database cannot say', async () => {
+      mockPrismaService.helpdeskArticle.count.mockRejectedValueOnce(
+        new Error('db down'),
+      );
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect((await page('/help/reset-password')).indexable).toBe(false);
+      errorSpy.mockRestore();
     });
 
     it('should generate meta tags for post route, not to be listed', async () => {

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { SITEMAP_GENERATION_KEY } from '../src/seo/sitemap-cache.js';
 import { createPost, createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -67,13 +68,9 @@ describe('Link previews and search engines (e2e)', () => {
 
   // The site map is kept in the cache for an hour: what other specs read
   // before is forgotten, so these Profiles are read from the database.
-  const forgetSitemap = async (parts = 20) => {
-    const cache = app.get<Cache>(CACHE_MANAGER);
-    // The count decides the index (its key carries it) and which parts exist.
-    await cache.del('seo:sitemap:count');
-    for (let part = 1; part <= parts; part++) {
-      await cache.del(`seo:sitemap:profiles:${part}`);
-    }
+  // Dropping the generation retires every entry (sitemap-cache.ts).
+  const forgetSitemap = async () => {
+    await app.get<Cache>(CACHE_MANAGER).del(SITEMAP_GENERATION_KEY);
   };
 
   beforeAll(async () => {
@@ -165,10 +162,15 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (prisma && userIds.length) {
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    // The app is closed even when the fixtures cannot be deleted: the
+    // failure still fails the suite, without leaving its connections open.
+    try {
+      if (prisma && userIds.length) {
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      }
+    } finally {
+      if (app) await app.close();
     }
-    if (app) await app.close();
   });
 
   it('shows the card of a public post of an adult, with author and caption, marked not to be listed', async () => {
