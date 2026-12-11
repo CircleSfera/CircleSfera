@@ -74,6 +74,7 @@ services:
   backend:
     <<: *default-logging
     image: ${REGISTRY:-ghcr.io/circlesfera/circlesfera}/backend:latest
+    init: true
     container_name: CircleSfera-Backend
     env_file:
       - path: ./.env.production
