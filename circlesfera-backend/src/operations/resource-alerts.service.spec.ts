@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DISK_ALERT_RATIO,
   HEAP_ALERT_BYTES,
+  REDIS_MEMORY_ALERT_RATIO,
   RSS_ALERT_BYTES,
 } from '../health/resource-budgets.js';
 import { ALERT_PENDING_MS } from '../observability/daily-alert-gate.js';
@@ -150,6 +151,62 @@ describe('the thresholds of ADR-0024', () => {
     expect(alerts[1].message).toBe(
       'Backend heap at 1.00 GB (ADR-0024 alert at 1.00 GB)',
     );
+  });
+
+  it('crosses redis_memory at 80% of maxmemory, with the numbers only', () => {
+    const MIB = 1024 * 1024;
+    const redis = (usedMemoryBytes: number, maxMemoryBytes: number) =>
+      reading({
+        redis: {
+          reachable: true,
+          usedMemoryBytes,
+          peakMemoryBytes: usedMemoryBytes,
+          maxMemoryBytes,
+          evictedKeys: 0,
+        },
+      });
+
+    const alerts = crossedThresholds(redis(0.8 * 768 * MIB, 768 * MIB));
+    expect(alerts).toEqual([
+      {
+        key: 'redis_memory',
+        message:
+          'Redis memory at 80% of its maxmemory (0.60 GB of 0.75 GB; alert at 80%): at 100% it refuses writes',
+      },
+    ]);
+    expect(REDIS_MEMORY_ALERT_RATIO).toBe(0.8);
+    expect(crossedThresholds(redis(768 * MIB, 768 * MIB))[0]?.key).toBe(
+      'redis_memory',
+    );
+    expect(crossedThresholds(redis(0.79 * 768 * MIB, 768 * MIB))).toEqual([]);
+  });
+
+  it('does not alert on Redis memory with no maxmemory or no reading', () => {
+    const redis = (over: Partial<ServerResources['redis']>) =>
+      reading({
+        redis: {
+          reachable: true,
+          usedMemoryBytes: 10 * GIB,
+          peakMemoryBytes: 10 * GIB,
+          maxMemoryBytes: 0,
+          evictedKeys: 0,
+          ...over,
+        },
+      });
+
+    // maxmemory 0: Redis has no limit of its own.
+    expect(crossedThresholds(redis({}))).toEqual([]);
+    expect(
+      crossedThresholds(redis({ maxMemoryBytes: null, usedMemoryBytes: 1 })),
+    ).toEqual([]);
+    expect(
+      crossedThresholds(redis({ maxMemoryBytes: GIB, usedMemoryBytes: null })),
+    ).toEqual([]);
+    expect(
+      crossedThresholds(
+        redis({ reachable: false, maxMemoryBytes: GIB, usedMemoryBytes: GIB }),
+      ).map((alert) => alert.key),
+    ).toEqual(['redis_unreachable']);
   });
 
   it('does not alert on a disk it could not read', () => {
@@ -313,6 +370,40 @@ describe('ResourceAlertsService', () => {
     expect(redis.keys.has('ops:resource-alert:disk:2026-11-25')).toBe(true);
     // A new day is a new alert.
     await expect(service.checkThresholds(NEXT_DAY)).resolves.toEqual(['disk']);
+  });
+
+  it('alerts a Redis near its maxmemory once a day, even when Redis refuses the mark', async () => {
+    const full = fakeRedis();
+    // A full Redis with noeviction refuses writes, the gate's mark included.
+    full.set.mockRejectedValue(new Error('OOM command not allowed'));
+    const { service, events } = setup(
+      async () =>
+        reading({
+          redis: {
+            reachable: true,
+            usedMemoryBytes: 900,
+            peakMemoryBytes: 900,
+            maxMemoryBytes: 1000,
+            evictedKeys: 0,
+          },
+        }),
+      full,
+    );
+
+    await expect(service.checkThresholds(MORNING)).resolves.toEqual([
+      'redis_memory',
+    ]);
+    await expect(service.checkThresholds(EVENING)).resolves.toEqual([]);
+    expect(events.emit).toHaveBeenCalledTimes(1);
+    expect(events.emit).toHaveBeenCalledWith(
+      'system.incident',
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /^\[Resource alert\] Redis memory at 90% of its maxmemory/,
+        ),
+        path: 'operational://resources',
+      }),
+    );
   });
 
   it('sends nothing when the resources cannot be read', async () => {
