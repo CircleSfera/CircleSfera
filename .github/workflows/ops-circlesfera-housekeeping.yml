@@ -1,0 +1,342 @@
+name: Ops — CircleSfera housekeeping
+
+# Leftovers of CircleSfera on the VPS, found by the read-only audit of
+# 11 Dec 2026, under /srv/circlesfera only, as the deploy user (no sudo):
+#
+#   (a) circlesfera-backend/.env and circlesfera-backend/.env.production,
+#       copies from before the settings moved to /srv/circlesfera/.env.production,
+#       readable by every user of the VPS (mode 644);
+#   (b) which of their settings still match the live file;
+#   (c) the uncommitted changes of the server's checkout;
+#   (d) the folder of the landing page, removed from the repository (Jul 2026);
+#   (e) CircleSfera images no container uses: the old local build
+#       circlesfera-backend:latest and circlesfera/landing*.
+#
+# mode=inspect (the default) changes nothing. mode=apply, after the same
+# report: closes the stale files to the deploy user (chmod 600; never deleted
+# or moved), removes the landing folder only if nothing refers to it, and
+# removes only the images of (e) that no container uses. The images
+# circlesfera-previous/* (the deploy's rollback of Postgres and Redis) and the
+# ghcr backend and frontend tags are never listed or touched, and nothing of
+# the other projects on the VPS is.
+#
+# Actions logs are public: it prints counts, sizes, modes and the names of
+# CircleSfera files, containers and settings, never a value, an address or a
+# user name. Settings are compared on the server by a hash of each value.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'inspect (changes nothing) or apply'
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - apply
+
+# Shares the deploy-production queue so it never runs during a deploy. GitHub
+# keeps only one *pending* run per queue: if a deploy is triggered (merge to
+# main) while this run waits, the newer deploy replaces it and this run is
+# cancelled. Re-run it if it was cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  housekeeping:
+    name: CircleSfera housekeeping (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-ops
+    steps:
+      - name: Check the mode
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            inspect|apply) ;;
+            *) echo "The mode is inspect or apply."; exit 1 ;;
+          esac
+      - name: Require the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS.
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Inspect, and apply if asked
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          envs: MODE
+          command_timeout: 10m
+          script: |
+            set -uo pipefail
+            case "$MODE" in
+              inspect|apply) ;;
+              *) echo "Invalid mode"; exit 1 ;;
+            esac
+            ROOT=/srv/circlesfera
+            cd "$ROOT" || { echo "No CircleSfera checkout at the expected place."; exit 1; }
+            echo "Mode: $MODE"
+
+            me=$(id -un)
+            my_group=$(id -gn)
+            # Who owns a file, without naming any user of the VPS.
+            owner_of() { case "$1" in root) echo root ;; "$me") echo "the deploy user" ;; *) echo "another user" ;; esac; }
+            group_of() { case "$1" in root) echo root ;; "$my_group") echo "the deploy user's group" ;; *) echo "another group" ;; esac; }
+            # Paths that may hold a secret are never printed.
+            secretish() {
+              printf '%s' "$1" | grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$'
+            }
+            show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1"; fi; }
+            # This workflow names what it looks for: not a reference.
+            SELF=ops-circlesfera-housekeeping.yml
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (a) The stale settings files of the backend folder"
+            STALE="circlesfera-backend/.env circlesfera-backend/.env.production"
+            for f in $STALE; do
+              if [ -L "$f" ]; then echo "  $f: a symbolic link (not followed, not changed)"; continue; fi
+              if [ ! -e "$f" ]; then echo "  $f: absent"; continue; fi
+              if [ ! -f "$f" ]; then echo "  $f: not a regular file"; continue; fi
+              echo "  $f: owner $(owner_of "$(stat -c %U "$f")"), group $(group_of "$(stat -c %G "$f")"), mode $(stat -c %a "$f"), $(wc -l < "$f" 2>/dev/null || echo '?') lines"
+              if grep -qi cloudinary "$f" 2>/dev/null; then echo "    still names Cloudinary"; fi
+            done
+
+            echo "  What still refers to them:"
+            readers=0
+            # CircleSfera's own files on the server (the checkout of main),
+            # but this workflow, which names them to look for them.
+            grep -rIlF --exclude-dir=node_modules --exclude-dir=.git --exclude="$SELF" 'circlesfera-backend/.env' \
+              docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts > "$tmp/hits" 2>/dev/null || true
+            while IFS= read -r hit; do
+              echo "    file: $(show_path "$hit")"; readers=$((readers + 1))
+            done < "$tmp/hits"
+            # A compose file inside the backend folder would read .env next to it.
+            for c in circlesfera-backend/docker-compose*.yml circlesfera-backend/compose*.yml; do
+              [ -f "$c" ] || continue
+              echo "    compose file in the backend folder: $c"; readers=$((readers + 1))
+            done
+            n=$(crontab -l 2>/dev/null | grep -cF 'circlesfera-backend/.env' || true)
+            [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; readers=$((readers + n)); }
+            n=$(grep -rlF "$ROOT/circlesfera-backend/.env" /etc/systemd/system /etc/cron.d /etc/cron.daily /etc/cron.hourly 2>/dev/null | wc -l)
+            [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; readers=$((readers + n)); }
+            # CircleSfera's containers: mounts and the env file compose used.
+            for c in $(docker ps -a --format '{{.Names}}' | grep -E '^CircleSfera-' || true); do
+              if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' "$c" 2>/dev/null \
+                  | grep -qF 'circlesfera-backend/.env'; then
+                echo "    container: $c"; readers=$((readers + 1))
+              fi
+            done
+            echo "    $readers found"
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (b) Settings named in both a stale file and the live file: same or different"
+            echo "   (values compared on the server by their hash, after removing surrounding quotes"
+            echo "    and a trailing carriage return; the last line of a name counts)"
+            LIVE="$ROOT/.env.production"
+            names_of() { sed -n -E 's/^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$1" | sort -u; }
+            value_hash() {
+              sed -n -E "s/^(export[[:space:]]+)?$2=//p" "$1" | tail -n 1 \
+                | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+                      -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" \
+                | sha256sum | cut -c1-64
+            }
+            if [ ! -r "$LIVE" ]; then
+              echo "  The live settings file cannot be read: not compared."
+            else
+              names_of "$LIVE" > "$tmp/live"
+              for f in $STALE; do
+                if [ -L "$f" ] || [ ! -f "$f" ]; then continue; fi
+                if [ ! -r "$f" ]; then echo "  $f: cannot be read"; continue; fi
+                names_of "$f" > "$tmp/stale"
+                common=$(comm -12 "$tmp/stale" "$tmp/live" | wc -l)
+                only=$(comm -23 "$tmp/stale" "$tmp/live" | wc -l)
+                echo "  $f: $common names also in the live file, $only names only in this file"
+                comm -12 "$tmp/stale" "$tmp/live" | while IFS= read -r name; do
+                  if [ "$(value_hash "$f" "$name")" = "$(value_hash "$LIVE" "$name")" ]; then
+                    echo "    $name same"
+                  else
+                    echo "    $name different"
+                  fi
+                done
+              done
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (c) Uncommitted changes of the server's checkout"
+            if git -C "$ROOT" status --porcelain=v1 > "$tmp/status" 2>/dev/null; then
+              echo "  $(wc -l < "$tmp/status") entries (ignored files are not listed)"
+              head -n 200 "$tmp/status" | while IFS= read -r line; do
+                echo "    ${line:0:2} $(show_path "${line:3}")"
+              done
+              echo "  Tracked files, lines added and removed:"
+              git -C "$ROOT" diff --numstat HEAD 2>/dev/null | head -n 200 | while IFS=$'\t' read -r add del path; do
+                echo "    +$add -$del $(show_path "$path")"
+              done
+              echo "  $(git -C "$ROOT" diff --shortstat HEAD 2>/dev/null || true)"
+            else
+              echo "  git status failed in the checkout."
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (d) The landing page folder"
+            LANDING="$ROOT/circlesfera-landing"
+            landing_refs=0
+            landing_unknown=0
+            if [ -L "$LANDING" ]; then
+              echo "  circlesfera-landing is a symbolic link: not measured, never removed"
+              landing_unknown=1
+            elif [ ! -d "$LANDING" ]; then
+              echo "  circlesfera-landing: absent"
+            else
+              echo "  circlesfera-landing: $(du -sh --one-file-system "$LANDING" 2>/dev/null | cut -f1), owner $(owner_of "$(stat -c %U "$LANDING")")"
+              if [ -n "$(git -C "$ROOT" ls-files -- circlesfera-landing 2>/dev/null | head -n 1)" ]; then
+                echo "  tracked by git: never removed here"
+                landing_unknown=1
+              fi
+              echo "  What still refers to it:"
+              grep -rIlF --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=circlesfera-landing --exclude="$SELF" 'circlesfera-landing' \
+                docker-compose*.yml nginx infra scripts .github/workflows > "$tmp/hits" 2>/dev/null || true
+              while IFS= read -r hit; do
+                echo "    file: $(show_path "$hit")"; landing_refs=$((landing_refs + 1))
+              done < "$tmp/hits"
+              # The host nginx: every file must be readable to rule it out.
+              grep -rIlF 'circlesfera-landing' /etc/nginx > "$tmp/nginx-hits" 2> "$tmp/nginx-err" || true
+              while IFS= read -r hit; do
+                [ -n "$hit" ] || continue
+                case "$(basename "$hit")" in
+                  *circlesfera*) echo "    host nginx: $(basename "$hit")" ;;
+                  *) echo "    host nginx: a file of another site" ;;
+                esac
+                landing_refs=$((landing_refs + 1))
+              done < "$tmp/nginx-hits"
+              if [ -s "$tmp/nginx-err" ]; then
+                echo "    host nginx: some files cannot be read by the deploy user, so a reference cannot be ruled out"
+                landing_unknown=1
+              fi
+              n=$(find /var/www -maxdepth 3 -lname '*circlesfera-landing*' 2>/dev/null | wc -l)
+              [ "$n" -gt 0 ] && { echo "    links to it under /var/www: $n"; landing_refs=$((landing_refs + n)); }
+              n=$(crontab -l 2>/dev/null | grep -cF 'circlesfera-landing' || true)
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; landing_refs=$((landing_refs + n)); }
+              n=$(grep -rlF 'circlesfera-landing' /etc/systemd/system /etc/cron.d 2>/dev/null | wc -l)
+              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; landing_refs=$((landing_refs + n)); }
+              # Any container mounting it (read-only look; only a count is
+              # printed, and only CircleSfera containers by name).
+              if docker ps -aq > "$tmp/all-containers" 2>/dev/null; then
+                if [ -s "$tmp/all-containers" ]; then
+                  xargs docker inspect --format '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' < "$tmp/all-containers" \
+                    > "$tmp/mounts" 2>/dev/null || landing_unknown=1
+                  grep -F "$LANDING" "$tmp/mounts" | while IFS=' ' read -r name _; do
+                    case "$name" in
+                      /CircleSfera-*) echo "    mounted by container ${name#/}" ;;
+                      *) echo "    mounted by a container of another project" ;;
+                    esac
+                  done
+                  n=$(grep -cF "$LANDING" "$tmp/mounts" || true)
+                  landing_refs=$((landing_refs + ${n:-0}))
+                fi
+              else
+                echo "    containers could not be listed, so a mount cannot be ruled out"
+                landing_unknown=1
+              fi
+              echo "    $landing_refs found"
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (e) Legacy CircleSfera images (circlesfera-backend:latest, circlesfera/landing*)"
+            docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}' 2>/dev/null \
+              | awk -F'\t' '($1 == "circlesfera-backend" && $2 == "latest") || $1 ~ /^circlesfera\/landing/' > "$tmp/legacy"
+            if [ ! -s "$tmp/legacy" ]; then
+              echo "  none"
+            fi
+            while IFS=$'\t' read -r repo tag id size created; do
+              used=$(docker ps -aq --filter "ancestor=$id" 2>/dev/null | wc -l)
+              echo "  $repo:$tag  $size  created $created  containers using it: $used"
+            done < "$tmp/legacy"
+
+            if [ "$MODE" != "apply" ]; then
+              echo
+              echo "Inspect only: nothing was changed."
+              exit 0
+            fi
+
+            # ===============================================================
+            echo
+            echo "== Apply"
+            # One at a time with the deploy and the restore drill.
+            exec 9> "$ROOT/.ops.lock"
+            if ! flock -w 300 9; then echo "The ops lock is held by a deploy or the restore drill; nothing was changed."; exit 1; fi
+            echo "Disk of the root filesystem before: $(df -h --output=avail / | tail -n 1 | tr -d ' ') free"
+            failed=0
+
+            for f in $STALE; do
+              if [ -L "$f" ] || [ ! -f "$f" ]; then continue; fi
+              was=$(stat -c %a "$f")
+              if [ "$was" = "600" ]; then
+                echo "  $f: already 600"
+              elif [ "$(stat -c %U "$f")" != "$me" ]; then
+                echo "  $f: owned by $(owner_of "$(stat -c %U "$f")"), the deploy user cannot change it (needs root)"
+                failed=1
+              elif chmod 600 "$f"; then
+                echo "  $f: mode $was -> 600"
+              else
+                echo "  $f: chmod failed"
+                failed=1
+              fi
+            done
+
+            if [ -d "$LANDING" ] && [ ! -L "$LANDING" ]; then
+              if [ "$landing_refs" -ne 0 ] || [ "$landing_unknown" -ne 0 ]; then
+                echo "  circlesfera-landing: kept ($landing_refs references found, or one could not be ruled out)"
+              elif [ "$LANDING" = "/srv/circlesfera/circlesfera-landing" ] && rm -rf --one-file-system -- "$LANDING" 2>/dev/null; then
+                echo "  circlesfera-landing: removed"
+              else
+                left=$(du -sh "$LANDING" 2>/dev/null | cut -f1)
+                echo "  circlesfera-landing: not all removed (files the deploy user cannot delete); ${left:-0} left"
+                failed=1
+              fi
+            fi
+
+            while IFS=$'\t' read -r repo tag id size created; do
+              used=$(docker ps -aq --filter "ancestor=$id" 2>/dev/null | wc -l)
+              if [ "$used" -ne 0 ]; then
+                echo "  $repo:$tag: kept, $used containers use it"
+                continue
+              fi
+              if [ "$tag" = "<none>" ]; then ref="$id"; else ref="$repo:$tag"; fi
+              if docker rmi "$ref" > /dev/null 2>&1; then
+                echo "  $repo:$tag: removed ($size)"
+              else
+                echo "  $repo:$tag: docker rmi refused it (kept)"
+                failed=1
+              fi
+            done < "$tmp/legacy"
+
+            echo "Disk of the root filesystem after: $(df -h --output=avail / | tail -n 1 | tr -d ' ') free"
+            if [ "$failed" -ne 0 ]; then
+              echo "Done, but some steps could not be applied (above)."
+              exit 1
+            fi
+            echo "Done."
