@@ -14,6 +14,10 @@ import {
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { LiveService } from '../live/live.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -54,6 +58,14 @@ export class FollowsService {
     @Inject(LiveService) private readonly live: LiveService,
   ) {}
 
+  // The Profile with this username, whatever its case.
+  private async profileNamed(username: string) {
+    return withUsername(
+      await this.prisma.profile.findFirst({ where: usernameEquals(username) }),
+      username,
+    );
+  }
+
   // Toggle follow/unfollow for a user. Handles private accounts by creating pending requests.
   // Param followingUsername: Username of the user to follow/unfollow
   // Param followerId: The requesting user's ID
@@ -65,9 +77,7 @@ export class FollowsService {
     followerId: string,
     userId: string,
   ): Promise<FollowStatusResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: followingUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(followingUsername);
 
     if (!profile) {
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
@@ -155,9 +165,7 @@ export class FollowsService {
     followingUsername: string,
     followerId: string,
   ): Promise<FollowStatusResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: followingUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(followingUsername);
 
     if (!profile) {
       return { following: false, status: 'NONE' };
@@ -208,9 +216,7 @@ export class FollowsService {
     viewerProfileId?: string,
   ): Promise<KeysetPage<ProfileWithUser>> {
     const cappedLimit = Math.min(limit, 100);
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(username);
 
     if (
       !profile ||
@@ -251,9 +257,7 @@ export class FollowsService {
     viewerProfileId?: string,
   ): Promise<KeysetPage<ProfileWithUser>> {
     const cappedLimit = Math.min(limit, 100);
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(username);
 
     if (
       !profile ||
@@ -291,9 +295,7 @@ export class FollowsService {
     blockerId: string,
     blockedUsername: string,
   ): Promise<SuccessResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: blockedUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(blockedUsername);
     if (!profile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
@@ -361,9 +363,7 @@ export class FollowsService {
     blockerId: string,
     blockedUsername: string,
   ): Promise<SuccessResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: blockedUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(blockedUsername);
     if (!profile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
@@ -397,9 +397,7 @@ export class FollowsService {
     mutedUsername: string,
     duration?: MuteDuration,
   ): Promise<SuccessResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: mutedUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(mutedUsername);
     if (!profile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
@@ -437,9 +435,7 @@ export class FollowsService {
     muterId: string,
     mutedUsername: string,
   ): Promise<SuccessResponse> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: mutedUsername, mode: 'insensitive' } },
-    });
+    const profile = await this.profileNamed(mutedUsername);
     if (!profile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
@@ -507,9 +503,7 @@ export class FollowsService {
     profileId: string,
     requesterUsername: string,
   ): Promise<SuccessResponse> {
-    const requesterProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: requesterUsername, mode: 'insensitive' } },
-    });
+    const requesterProfile = await this.profileNamed(requesterUsername);
     if (!requesterProfile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 
@@ -553,9 +547,7 @@ export class FollowsService {
     profileId: string,
     requesterUsername: string,
   ): Promise<SuccessResponse> {
-    const requesterProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: requesterUsername, mode: 'insensitive' } },
-    });
+    const requesterProfile = await this.profileNamed(requesterUsername);
     if (!requesterProfile)
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
 

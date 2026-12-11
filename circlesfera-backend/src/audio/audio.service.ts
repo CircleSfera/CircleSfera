@@ -9,6 +9,7 @@ import {
   withLikeCountAsSeenBy,
 } from '../common/policies/public-post-list.policy.js';
 import { SHOWN_COMMENTS_COUNT } from '../common/policies/removed-content.policy.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateAudioDto } from './dto/create-audio.dto.js';
 
@@ -49,8 +50,8 @@ export class AudioService {
     return await this.prisma.audio.findMany({
       where: {
         OR: [
-          { title: { contains: query, mode: 'insensitive' } },
-          { artist: { contains: query, mode: 'insensitive' } },
+          { title: containsIgnoringCase(query) },
+          { artist: containsIgnoringCase(query) },
         ],
       },
     });
@@ -70,8 +71,8 @@ export class AudioService {
     const where = search
       ? {
           OR: [
-            { title: { contains: search, mode: 'insensitive' as const } },
-            { artist: { contains: search, mode: 'insensitive' as const } },
+            { title: containsIgnoringCase(search) },
+            { artist: containsIgnoringCase(search) },
           ],
         }
       : {};

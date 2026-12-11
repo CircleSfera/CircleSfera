@@ -15,6 +15,7 @@ import {
   reviewerAccessEnd,
   reviewerAccessLatestEnd,
 } from '../admin-auth/external-reviewer.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   hasOwnStaffPassword,
@@ -250,18 +251,8 @@ export class AdminOperatorsService {
       ...(search?.trim()
         ? {
             OR: [
-              {
-                email: {
-                  contains: search.trim(),
-                  mode: 'insensitive' as const,
-                },
-              },
-              {
-                displayName: {
-                  contains: search.trim(),
-                  mode: 'insensitive' as const,
-                },
-              },
+              { email: containsIgnoringCase(search.trim()) },
+              { displayName: containsIgnoringCase(search.trim()) },
             ],
           }
         : {}),

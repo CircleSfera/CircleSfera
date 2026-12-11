@@ -111,6 +111,7 @@ describe('FollowsService', () => {
     it('should follow a public user successfully', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: followingId,
+        username: followingUsername,
         userId: 'user-2-account',
         privacyLevel: 'PUBLIC',
       });
@@ -136,6 +137,7 @@ describe('FollowsService', () => {
     it('should create a pending request for private users', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: followingId,
+        username: followingUsername,
         userId: 'user-2-account',
         privacyLevel: 'PRIVATE',
       });
@@ -160,6 +162,7 @@ describe('FollowsService', () => {
     it('should unfollow an already followed user', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: followingId,
+        username: followingUsername,
         userId: 'user-2-account',
       });
       mockPrismaService.block.findUnique.mockResolvedValue(null);
@@ -183,6 +186,7 @@ describe('FollowsService', () => {
     it('should throw BadRequestException for self-follow', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: followerId,
+        username: followingUsername,
         userId: 'user-1-account',
       });
 
@@ -194,6 +198,7 @@ describe('FollowsService', () => {
     it('should throw NotFoundException if user is blocked', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: followingId,
+        username: followingUsername,
         userId: 'user-2-account',
       });
       mockPrismaService.block.findFirst.mockResolvedValueOnce({
@@ -208,7 +213,10 @@ describe('FollowsService', () => {
 
   describe('checkFollow', () => {
     it('should return following: true if accepted', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.block.findUnique.mockResolvedValue(null);
       mockPrismaService.follow.findUnique.mockResolvedValue({
         status: 'ACCEPTED',
@@ -220,7 +228,10 @@ describe('FollowsService', () => {
     });
 
     it('should return following: false if pending', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.block.findUnique.mockResolvedValue(null);
       mockPrismaService.follow.findUnique.mockResolvedValue({
         status: 'PENDING',
@@ -232,7 +243,10 @@ describe('FollowsService', () => {
     });
 
     it('reports BLOCKED to the blocker so the UI can offer Unblock', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.block.findMany.mockResolvedValueOnce([
         { blockerId: '1' },
       ]);
@@ -242,7 +256,10 @@ describe('FollowsService', () => {
     });
 
     it('never reveals a block to the blocked viewer', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.block.findMany.mockResolvedValueOnce([
         { blockerId: '2' },
       ]);
@@ -255,7 +272,10 @@ describe('FollowsService', () => {
 
   describe('getLists', () => {
     it('should return followers page with no nextCursor when under the limit', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.follow.findMany.mockResolvedValue([
         {
           id: 'f1',
@@ -271,7 +291,10 @@ describe('FollowsService', () => {
     });
 
     it('should return following page with no nextCursor when under the limit', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '1' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '1',
+        username: 'user1',
+      });
       mockPrismaService.follow.findMany.mockResolvedValue([
         {
           id: 'f2',
@@ -287,7 +310,10 @@ describe('FollowsService', () => {
     });
 
     it('should return nextCursor when a full extra page-plus-one row is fetched', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       const rows = Array.from({ length: 21 }, (_, i) => ({
         id: `f${i}`,
         createdAt: new Date(2026, 0, 21 - i),
@@ -306,7 +332,10 @@ describe('FollowsService', () => {
     });
 
     it('should decode an opaque cursor into a keyset WHERE clause without any DB lookup', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.follow.findMany.mockResolvedValue([]);
       const cursor = encodeKeysetCursor({
         createdAt: new Date('2026-01-05'),
@@ -329,7 +358,10 @@ describe('FollowsService', () => {
     });
 
     it('should degrade to the first page for a malformed or stale cursor', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.follow.findMany.mockResolvedValue([]);
 
       await service.getFollowers('user2', 'not-a-valid-cursor');
@@ -351,6 +383,7 @@ describe('FollowsService', () => {
     it('should block user and remove existing follows', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'blocked-id',
+        username: 'blocked',
         userId: 'blocked-account',
       });
 
@@ -418,6 +451,7 @@ describe('FollowsService', () => {
     it('does not wait on hiding the lives of the block', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'blocked-id',
+        username: 'blocked',
       });
       mockLive.hideOnBlock.mockReturnValueOnce(new Promise(() => undefined));
 
@@ -429,6 +463,7 @@ describe('FollowsService', () => {
     it('treats a repeated block as a no-op instead of an error', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'blocked-id',
+        username: 'blocked',
       });
       mockPrismaService.block.upsert.mockResolvedValue({ id: 'b1' });
 
@@ -446,14 +481,20 @@ describe('FollowsService', () => {
     });
 
     it('should throw AppException when blocking self', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '1' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '1',
+        username: 'self',
+      });
       await expect(service.blockUser('1', 'self')).rejects.toThrow(
         AppException,
       );
     });
 
     it('should unblock user successfully', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.block.deleteMany.mockResolvedValue({ count: 1 });
 
       const result = await service.unblockUser('1', 'user2');
@@ -489,6 +530,7 @@ describe('FollowsService', () => {
       const requesterUsername = 'requester';
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'user-req',
+        username: requesterUsername,
         userId: 'user-req-account',
       });
       mockPrismaService.follow.findUnique.mockResolvedValue({
@@ -512,7 +554,10 @@ describe('FollowsService', () => {
     });
 
     it('should reject follow request', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.follow.findUnique.mockResolvedValue({
         id: 'f1',
         status: 'PENDING',
@@ -524,7 +569,10 @@ describe('FollowsService', () => {
     });
 
     it('should throw if no pending request to accept', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: '2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: '2',
+        username: 'user2',
+      });
       mockPrismaService.follow.findUnique.mockResolvedValue(null);
 
       await expect(service.acceptFollowRequest('1', 'user2')).rejects.toThrow(
@@ -595,7 +643,10 @@ describe('FollowsService', () => {
       );
 
       // Self mute
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'muter-1' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'muter-1',
+        username: 'self',
+      });
       await expect(service.muteUser('muter-1', 'self')).rejects.toThrow(
         AppException,
       );
@@ -604,7 +655,10 @@ describe('FollowsService', () => {
 
   describe('unmuteUser & getMutedUsers', () => {
     it('unmutes user successfully and handles delete errors gracefully', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'muted-2' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'muted-2',
+        username: 'muted2',
+      });
       mockPrismaService.mute.delete.mockResolvedValue({});
 
       const res = await service.unmuteUser('muter-1', 'muted2');
@@ -683,7 +737,10 @@ describe('FollowsService', () => {
         service.rejectFollowRequest('u1', 'unknown'),
       ).rejects.toThrow(AppException);
 
-      mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'u-req' });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'u-req',
+        username: 'u-req',
+      });
       mockPrismaService.follow.findUnique.mockResolvedValue({
         id: 'f-acc',
         status: 'ACCEPTED',

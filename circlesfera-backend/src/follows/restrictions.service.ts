@@ -2,6 +2,10 @@ import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AppException } from '../common/errors/app.exception.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppGateway } from '../socket/app.gateway.js';
 import type { ProfileWithUser } from './follows.service.js';
@@ -70,10 +74,7 @@ export class RestrictionsService {
   // Whether the active Profile restricts this one; it is the active
   // Profile's own choice, so only it is told.
   async status(restricterId: string, username: string) {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-      select: { id: true },
-    });
+    const profile = await this.profileNamed(username);
     if (!profile) return { restricted: false };
     const row = await this.prisma.restriction.findUnique({
       where: {
@@ -94,11 +95,19 @@ export class RestrictionsService {
     return rows.map((r) => r.restricted);
   }
 
+  // The Profile with this username, whatever its case.
+  private async profileNamed(username: string) {
+    return withUsername(
+      await this.prisma.profile.findFirst({
+        where: usernameEquals(username),
+        select: { id: true, username: true },
+      }),
+      username,
+    );
+  }
+
   private async profileIdOf(username: string): Promise<string> {
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-      select: { id: true },
-    });
+    const profile = await this.profileNamed(username);
     if (!profile) {
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
     }

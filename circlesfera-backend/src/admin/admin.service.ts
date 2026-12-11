@@ -10,6 +10,7 @@ import {
 import { AdminAction } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { AppException } from '../common/errors/app.exception.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   isValidSettingValue,
@@ -181,7 +182,7 @@ export class AdminService {
     const skip = (page - 1) * limit;
     const where: any = {};
     if (search) {
-      where.keyword = { contains: search, mode: 'insensitive' };
+      where.keyword = containsIgnoringCase(search);
     }
     const [data, total] = await Promise.all([
       this.prisma.moderationRule.findMany({
