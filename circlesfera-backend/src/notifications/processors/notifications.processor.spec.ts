@@ -170,6 +170,23 @@ describe('NotificationsProcessor', () => {
       );
     });
 
+    it('keeps a read notification for the 90 days the Privacy Policy states', async () => {
+      const now = new Date('2026-12-08T00:00:00Z').getTime();
+      vi.spyOn(Date, 'now').mockReturnValue(now);
+      mockPrismaService.notification.deleteMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 0 });
+
+      await processor.cleanupOldNotifications();
+
+      const [read] = mockPrismaService.notification.deleteMany.mock.calls[0];
+      expect(read.where).toEqual({
+        read: true,
+        createdAt: { lt: new Date(now - 90 * 24 * 60 * 60 * 1000) },
+      });
+      vi.mocked(Date.now).mockRestore();
+    });
+
     it('rethrows when database deletion fails', async () => {
       mockPrismaService.notification.deleteMany.mockRejectedValueOnce(
         new Error('DB connection lost'),

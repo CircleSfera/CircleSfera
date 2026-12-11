@@ -46,6 +46,9 @@ export class UserEntity implements User {
   role!: Role;
   @ApiProperty({ required: true, enum: ['en', 'es'] })
   locale!: Locale;
+  // The version of the legal texts the person was last told about in the app.
+  @ApiProperty({ required: true, type: () => String, nullable: true })
+  legalNoticeSeenVersion!: string | null;
   @ApiProperty({ required: true, type: () => Date, nullable: true })
   identityVerifiedAt!: Date | null;
   @ApiProperty({ required: true, type: () => Date, nullable: true })

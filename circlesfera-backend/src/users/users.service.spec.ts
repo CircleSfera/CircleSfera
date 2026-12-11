@@ -1,3 +1,4 @@
+import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -293,6 +294,25 @@ describe('UsersService', () => {
         promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
         disputes: [{ amountCents: 300, reason: 'fraudulent', status: 'won' }],
       });
+    });
+
+    it('carries the version of the legal texts the person was last told about', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-05',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(
+        mockPrismaService.user.findUnique.mock.calls[0][0].select
+          .legalNoticeSeenVersion,
+      ).toBe(true);
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
     });
 
     it('carries the topic inferred for each post, which every other read leaves out', async () => {
@@ -1014,6 +1034,23 @@ describe('UsersService', () => {
         where: { id: 'u_loc' },
         data: { locale: 'en' },
         select: { locale: true },
+      });
+    });
+  });
+
+  describe('markLegalNoticeSeen', () => {
+    it('stores the version of the legal texts in force and returns only it', async () => {
+      mockPrismaService.user.update.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u_legal' },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        select: { legalNoticeSeenVersion: true },
       });
     });
   });
