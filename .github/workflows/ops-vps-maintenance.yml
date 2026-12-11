@@ -1,0 +1,574 @@
+name: Ops — VPS maintenance
+
+# Maintenance of the VPS itself, as root (through sudo) on an admin account
+# of the server, apart from the deploy user, which has no sudo.
+#
+#   !! THE REBOOT AFFECTS EVERY PROJECT ON THIS VPS: CircleSfera production,
+#   !! staging and dev, and every other project hosted on the server. All of
+#   !! them stop; their containers come back only if their restart policy
+#   !! brings them back. The upgrade holds the Docker engine back unless
+#   !! force is true, because upgrading it restarts every container as well.
+#
+# Modes (input mode):
+#   plan      (default) read-only: what each step below would change.
+#   settings  idempotent; each step says CHANGED or unchanged:
+#               journald capped at 500M (a drop-in), then vacuumed;
+#               a 4 GiB /swapfile, only if the server has no swap, and
+#               vm.swappiness=10 (a drop-in);
+#               unused services disabled and stopped, each only if present
+#               and only if nothing uses it;
+#               /etc/docker/daemon.json: default log driver json-file,
+#               10m x 3, merged with the keys it has (the old file is kept
+#               beside it). Docker is NOT restarted: it takes effect at the
+#               next reboot or Docker restart, for containers created then.
+#   upgrade   apt-get update and full-upgrade (keeps changed config files);
+#             says whether a reboot is required. No reboot.
+#   reboot    only if the server says a reboot is required, or force is
+#             true. Scheduled one minute ahead, then a second job waits for
+#             the server and checks CircleSfera production (containers, the
+#             API inside and the site from outside, as production-check.yml).
+#
+# Secrets of the production-ops environment: VPS_HOST and VPS_SSH_FINGERPRINT
+# as the other ops workflows, VPS_ADMIN_USER and VPS_ADMIN_SSH_KEY for the
+# admin account (it fails closed without them), and VPS_USER and VPS_SSH_KEY
+# (the deploy user) for the check after a reboot. The admin account must run
+# sudo without a password (sudo -n); the one-time setup is in the pull request
+# that added this workflow.
+#
+# Actions logs are public: it prints counts, sizes, states and the names of
+# system units and packages, never an address, a user name or a setting's
+# value (of daemon.json only its key names and its log settings).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'plan (read-only), settings, upgrade or reboot (EVERY project on the VPS restarts)'
+        required: true
+        default: plan
+        type: choice
+        options:
+          - plan
+          - settings
+          - upgrade
+          - reboot
+      force:
+        description: 'reboot: reboot even if none is required. upgrade: upgrade the Docker engine too (restarts every container)'
+        required: false
+        default: false
+        type: boolean
+
+# Shares the deploy-production queue so it never runs during a deploy, and no
+# deploy runs while the server reboots. GitHub keeps only one *pending* run
+# per queue: if a deploy is triggered while this run waits, the newer deploy
+# replaces it and this run is cancelled. Re-run it if it was cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  maintenance:
+    name: VPS maintenance (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production-ops
+    steps:
+      - name: Check the inputs
+        env:
+          MODE: ${{ inputs.mode }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          case "$MODE" in
+            plan|settings|upgrade|reboot) ;;
+            *) echo "The mode is plan, settings, upgrade or reboot."; exit 1 ;;
+          esac
+          case "$FORCE" in
+            true|false) ;;
+            *) echo "force is true or false."; exit 1 ;;
+          esac
+      - name: Require the admin account and the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS; without the admin secrets there
+        # is no account to run as.
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          VPS_ADMIN_USER: ${{ secrets.VPS_ADMIN_USER }}
+          VPS_ADMIN_SSH_KEY: ${{ secrets.VPS_ADMIN_SSH_KEY }}
+        run: |
+          missing=0
+          for name in VPS_HOST VPS_SSH_FINGERPRINT VPS_ADMIN_USER VPS_ADMIN_SSH_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "The $name secret is not set in the production-ops environment; refusing to connect."
+              missing=1
+            fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          if ! printf '%s' "$VPS_ADMIN_USER" | grep -Eq '^[a-z_][a-z0-9_-]{0,31}$' || [ "$VPS_ADMIN_USER" = root ]; then
+            echo "VPS_ADMIN_USER must be a Linux account name, and not root."
+            exit 1
+          fi
+      - name: Note the time
+        id: when
+        run: echo "at=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+      - name: Maintenance on the VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          MODE: ${{ inputs.mode }}
+          FORCE: ${{ inputs.force }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_ADMIN_USER }}
+          key: ${{ secrets.VPS_ADMIN_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          envs: MODE,FORCE
+          # An upgrade can take a while; under the job's 45 minutes.
+          command_timeout: 40m
+          script: |
+            set -uo pipefail
+            case "$MODE" in
+              plan|settings|upgrade|reboot) ;;
+              *) echo "Invalid mode"; exit 1 ;;
+            esac
+            case "$FORCE" in
+              true|false) ;;
+              *) echo "Invalid force"; exit 1 ;;
+            esac
+            if ! sudo -n true 2>/dev/null; then
+              echo "The admin account cannot run sudo without a password (sudo -n failed)."
+              echo "It needs a sudoers drop-in with NOPASSWD: see the one-time setup in the pull request that added this workflow."
+              exit 1
+            fi
+            S() { sudo -n "$@"; }
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            ts=$(date -u +%Y%m%d-%H%M%S)
+            failed=0
+            changed() { echo "  CHANGED   $*"; }
+            same() { echo "  unchanged $*"; }
+            would() { echo "  would     $*"; }
+            skipped() { echo "  skipped   $*"; }
+            human() { numfmt --to=iec-i --suffix=B "$1" 2>/dev/null || echo "$1 bytes"; }
+            echo "Mode: $MODE  force: $FORCE"
+            # shellcheck disable=SC1091
+            echo "Host: $(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME"), kernel $(uname -r), $(uptime -p 2>/dev/null)"
+            echo "Disk of /: $(df -h --output=used,size,pcent / | tail -n 1 | tr -s ' ')"
+            echo "Memory: $(free -h | awk '/^Mem:/ {print $3" used of "$2", "$7" available"}')"
+
+            # The merge of daemon.json: the keys it has, with the default log
+            # driver json-file at 10m x 3. Exit 10: nothing to change; 3: it
+            # names another log driver (left to a person); 4: not a JSON object.
+            MERGE_PY=$(cat <<'PY'
+            import json, sys
+            src, dst = sys.argv[1], sys.argv[2]
+            try:
+                raw = open(src).read().strip()
+            except FileNotFoundError:
+                raw = ''
+            cur = json.loads(raw) if raw else {}
+            if not isinstance(cur, dict):
+                sys.exit(4)
+            print('    keys now: ' + (', '.join(sorted(cur)) if cur else '(none)'))
+            print('    log-driver now: ' + str(cur.get('log-driver', '(default)')))
+            opts = cur.get('log-opts') or {}
+            print('    log-opts now: max-size=%s max-file=%s' % (opts.get('max-size', '-'), opts.get('max-file', '-')))
+            if cur.get('log-driver') not in (None, 'json-file'):
+                sys.exit(3)
+            new = dict(cur)
+            new['log-driver'] = 'json-file'
+            new_opts = dict(opts)
+            new_opts['max-size'] = '10m'
+            new_opts['max-file'] = '3'
+            new['log-opts'] = new_opts
+            if new == cur:
+                sys.exit(10)
+            with open(dst, 'w') as f:
+                json.dump(new, f, indent=2)
+                f.write('\n')
+            PY
+            )
+
+            # ---------------------------------------------------------------
+            if [ "$MODE" = plan ] || [ "$MODE" = upgrade ] || [ "$MODE" = reboot ]; then
+              echo
+              echo "== Reboot required"
+              if [ -f /var/run/reboot-required ]; then
+                echo "  yes, for: $(tr '\n' ' ' < /var/run/reboot-required.pkgs 2>/dev/null)"
+              else
+                echo "  no"
+              fi
+            fi
+
+            if [ "$MODE" = plan ]; then
+              echo
+              echo "== Pending upgrades (package lists as of their last update)"
+              lists=$(find /var/lib/apt/lists -maxdepth 1 -name '*Release' -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1 | cut -d. -f1)
+              [ -n "$lists" ] && echo "  lists updated $(( ($(date +%s) - lists) / 3600 )) hours ago"
+              S apt-get -s -o Debug::NoLocking=1 full-upgrade 2>/dev/null > "$tmp/sim" || true
+              echo "  $(grep -c '^Inst ' "$tmp/sim" || true) packages to upgrade or install, $(grep -c '^Inst .*-security' "$tmp/sim" || true) from security, $(grep -c '^Remv ' "$tmp/sim" || true) to remove"
+              docker_up=$(grep -E '^Inst (docker-ce|docker-ce-cli|containerd\.io|docker\.io|containerd|runc) ' "$tmp/sim" | awk '{print $2}' | tr '\n' ' ')
+              [ -n "$docker_up" ] && echo "  Docker engine among them: $docker_up(held back by upgrade unless force is true)"
+              echo
+              echo "== Containers (every project)"
+              ids=$(S docker ps -q 2>/dev/null | tr '\n' ' ')
+              echo "  running: $(echo "$ids" | wc -w)"
+              if [ -n "$ids" ]; then
+                # shellcheck disable=SC2086
+                echo "  running with no restart policy (would stay down after a reboot): $(S docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' $ids 2>/dev/null | grep -cE '^(no|)$' || true)"
+              fi
+            fi
+
+            # ---------------------------------------------------------------
+            if [ "$MODE" = plan ] || [ "$MODE" = settings ]; then
+              echo
+              echo "== journald: SystemMaxUse=500M"
+              JD=/etc/systemd/journald.conf.d/90-vps-maintenance.conf
+              printf '[Journal]\nSystemMaxUse=500M\n' > "$tmp/journald.conf"
+              usage=$(S journalctl --disk-usage 2>/dev/null | sed -nE 's/.*take up ([^ ]+) .*/\1/p')
+              echo "  journals take ${usage:-?} now"
+              echo "  in effect now: $(systemd-analyze cat-config systemd/journald.conf 2>/dev/null | grep -E '^[[:space:]]*SystemMaxUse=' | tr '\n' ' ')"
+              if [ -f "$JD" ] && cmp -s "$tmp/journald.conf" "$JD"; then
+                same "$JD"
+              elif [ "$MODE" = plan ]; then
+                would "write $JD, restart systemd-journald and vacuum the journals to 500M"
+              elif S mkdir -p /etc/systemd/journald.conf.d && S install -m 644 -o root -g root "$tmp/journald.conf" "$JD" \
+                  && S systemctl restart systemd-journald; then
+                S journalctl --vacuum-size=500M > /dev/null 2>&1 || true
+                changed "$JD written, journald restarted; journals take $(S journalctl --disk-usage 2>/dev/null | sed -nE 's/.*take up ([^ ]+) .*/\1/p') now"
+              else
+                echo "  FAILED to apply the journald drop-in"; failed=1
+              fi
+
+              echo
+              echo "== Swap: a 4 GiB /swapfile if there is none"
+              swap_now=$(swapon --show --noheadings --bytes --output=SIZE 2>/dev/null | awk '{s += $1} END {print s + 0}')
+              fs=$(stat -f -c %T / 2>/dev/null)
+              avail=$(df --output=avail -B1 / | tail -n 1 | tr -d ' ')
+              if [ "$swap_now" -gt 0 ]; then
+                same "swap of $(human "$swap_now") present"
+              elif [ -e /swapfile ]; then
+                skipped "a /swapfile exists but is not in use: left for a person to check"
+              elif [ "$fs" = btrfs ] || [ "$fs" = zfs ]; then
+                skipped "the root filesystem is $fs: a plain swapfile is not made there"
+              elif [ "$avail" -lt $((8 * 1024 * 1024 * 1024)) ]; then
+                skipped "less than 8 GiB free on /: no swapfile"
+              elif [ "$MODE" = plan ]; then
+                would "create /swapfile (4 GiB, mode 600), turn it on and add it to /etc/fstab"
+              else
+                if { S fallocate -l 4G /swapfile || S dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none; } \
+                    && S chmod 600 /swapfile && S mkswap /swapfile > /dev/null && S swapon /swapfile; then
+                  if ! grep -qE '^[[:space:]]*/swapfile[[:space:]]' /etc/fstab; then
+                    S cp -a /etc/fstab "/etc/fstab.bak-$ts"
+                    echo '/swapfile none swap sw 0 0' | S tee -a /etc/fstab > /dev/null
+                  fi
+                  changed "/swapfile of 4 GiB on, in /etc/fstab (old fstab kept as /etc/fstab.bak-$ts)"
+                else
+                  S swapoff /swapfile 2>/dev/null || true
+                  S rm -f /swapfile
+                  echo "  FAILED to make the swapfile (removed)"; failed=1
+                fi
+              fi
+
+              echo
+              echo "== vm.swappiness=10"
+              SC=/etc/sysctl.d/90-vps-maintenance-swappiness.conf
+              printf 'vm.swappiness=10\n' > "$tmp/swappiness.conf"
+              now=$(sysctl -n vm.swappiness 2>/dev/null)
+              if [ -f "$SC" ] && cmp -s "$tmp/swappiness.conf" "$SC" && [ "$now" = 10 ]; then
+                same "$SC (vm.swappiness is 10)"
+              elif [ "$MODE" = plan ]; then
+                would "write $SC and set vm.swappiness from $now to 10"
+              elif S install -m 644 -o root -g root "$tmp/swappiness.conf" "$SC" && S sysctl -q -p "$SC"; then
+                changed "$SC written; vm.swappiness $now -> $(sysctl -n vm.swappiness)"
+              else
+                echo "  FAILED to set vm.swappiness"; failed=1
+              fi
+
+              echo
+              echo "== Unused services: disabled and stopped, each only if present"
+              virt=$(systemd-detect-virt 2>/dev/null || echo none)
+              echo "  virtualization: $virt"
+              # -1: snap could not be asked, so snapd is kept.
+              snaps=-1
+              if command -v snap > /dev/null 2>&1 && snap list > "$tmp/snaps" 2>/dev/null; then
+                snaps=$(tail -n +2 "$tmp/snaps" | grep -c . || true)
+              fi
+              # Sockets before their services, so that stopping a service
+              # does not start it again through its socket.
+              for unit in ModemManager.service udisks2.service upower.service thermald.service \
+                  iscsid.socket iscsid.service open-iscsi.service multipathd.socket multipathd.service \
+                  open-vm-tools.service fwupd-refresh.timer fwupd.service snapd.socket snapd.service; do
+                if ! systemctl list-unit-files --no-legend --no-pager "$unit" 2>/dev/null | grep -q "^$unit"; then
+                  continue
+                fi
+                why=""
+                case "$unit" in
+                  iscsid.*|open-iscsi.*)
+                    S iscsiadm -m session > /dev/null 2>&1 && why="iSCSI sessions are open" ;;
+                  multipathd.*)
+                    S dmsetup ls --target multipath 2>/dev/null | grep -qv 'No devices found' && why="multipath devices exist" ;;
+                  open-vm-tools.*)
+                    [ "$virt" = vmware ] && why="the server runs on VMware" ;;
+                  thermald.*)
+                    [ "$virt" = none ] && why="the server is not a virtual machine" ;;
+                  snapd.*)
+                    if [ "$snaps" -ne 0 ]; then why="snap list shows $snaps snaps (or snap could not be asked)"; fi ;;
+                esac
+                enabled=$(systemctl is-enabled "$unit" 2>/dev/null || true)
+                active=$(systemctl is-active "$unit" 2>/dev/null || true)
+                if [ -n "$why" ]; then
+                  skipped "$unit ($enabled, $active): kept, $why"
+                elif [ "$enabled" != enabled ] && [ "$active" != active ]; then
+                  same "$unit ($enabled, $active)"
+                elif [ "$MODE" = plan ]; then
+                  would "disable and stop $unit ($enabled, $active)"
+                else
+                  [ "$enabled" = enabled ] && { S systemctl disable "$unit" > /dev/null 2>&1 || failed=1; }
+                  [ "$active" = active ] && { S systemctl stop "$unit" || failed=1; }
+                  changed "$unit: $enabled, $active -> $(systemctl is-enabled "$unit" 2>/dev/null || true), $(systemctl is-active "$unit" 2>/dev/null || true)"
+                fi
+              done
+
+              echo
+              echo "== Docker's default log settings (/etc/docker/daemon.json)"
+              DJ=/etc/docker/daemon.json
+              echo "  in effect now: $(S docker info --format '{{.LoggingDriver}}' 2>/dev/null || echo '?')"
+              if [ ! -d /etc/docker ]; then
+                skipped "no /etc/docker"
+              elif ! command -v python3 > /dev/null 2>&1; then
+                skipped "no python3 to merge the file"
+              elif systemctl cat docker.service 2>/dev/null | grep -qE -- '--log-(driver|opt)'; then
+                skipped "dockerd gets log flags on its command line; the same setting in daemon.json would stop Docker from starting"
+              else
+                if [ -f "$DJ" ]; then S cat "$DJ" > "$tmp/daemon.now"; else : > "$tmp/daemon.now"; fi
+                python3 -c "$MERGE_PY" "$tmp/daemon.now" "$tmp/daemon.new"
+                rc=$?
+                if [ "$rc" = 10 ]; then
+                  same "$DJ"
+                elif [ "$rc" = 3 ]; then
+                  skipped "$DJ names another log driver: left for a person to decide"
+                elif [ "$rc" != 0 ]; then
+                  echo "  FAILED: $DJ is not a JSON object; not changed"; failed=1
+                elif [ "$MODE" = plan ]; then
+                  would "set log-driver json-file, log-opts max-size 10m and max-file 3 in $DJ, keeping its other keys"
+                else
+                  valid=1
+                  if dockerd --help 2>/dev/null | grep -q -- '--validate'; then
+                    S dockerd --validate --config-file "$tmp/daemon.new" > /dev/null 2>&1 || valid=0
+                  fi
+                  if [ "$valid" != 1 ]; then
+                    echo "  FAILED: dockerd does not accept the merged file; $DJ not changed"; failed=1
+                  else
+                    [ -f "$DJ" ] && S cp -a "$DJ" "$DJ.bak-$ts"
+                    if S install -m 644 -o root -g root "$tmp/daemon.new" "$DJ"; then
+                      changed "$DJ written$([ -f "$DJ.bak-$ts" ] && echo " (old file kept as $DJ.bak-$ts)")"
+                      echo "    Docker was NOT restarted: this takes effect at the next reboot or Docker restart, for the containers created then."
+                    else
+                      echo "  FAILED to write $DJ"; failed=1
+                    fi
+                  fi
+                fi
+              fi
+            fi
+
+            # ---------------------------------------------------------------
+            if [ "$MODE" = upgrade ]; then
+              echo
+              echo "== Upgrade"
+              A() { S env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+              if ! A -qq update > "$tmp/update.log" 2>&1; then
+                echo "  apt-get update failed:"
+                grep -E '^(E|W):' "$tmp/update.log" | sed -E 's#[a-z]+://[^ ]+#[url]#g' | head -n 20
+                exit 1
+              fi
+              # Upgrading the Docker engine restarts dockerd, and with it
+              # every container on the server: held back unless force.
+              hold=""
+              if [ "$FORCE" != true ]; then
+                held_before=" $(apt-mark showhold 2>/dev/null | tr '\n' ' ') "
+                for p in docker-ce docker-ce-cli containerd.io docker.io containerd runc; do
+                  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || continue
+                  case "$held_before" in *" $p "*) continue ;; esac
+                  hold="$hold $p"
+                done
+                if [ -n "$hold" ]; then
+                  # shellcheck disable=SC2086
+                  S apt-mark hold $hold > /dev/null
+                  # shellcheck disable=SC2086
+                  trap 'S apt-mark unhold $hold > /dev/null 2>&1; rm -rf "$tmp"' EXIT
+                  echo "  held back for this upgrade (Docker engine; force: true upgrades it and restarts every container):$hold"
+                fi
+              fi
+              A -s full-upgrade 2>/dev/null > "$tmp/sim" || true
+              echo "  $(grep -c '^Inst ' "$tmp/sim" || true) packages to upgrade or install, $(grep -c '^Remv ' "$tmp/sim" || true) to remove"
+              A -y -q -o Dpkg::Options::=--force-confold full-upgrade > "$tmp/upgrade.log" 2>&1
+              rc=$?
+              if [ -n "$hold" ]; then
+                # shellcheck disable=SC2086
+                S apt-mark unhold $hold > /dev/null
+                trap 'rm -rf "$tmp"' EXIT
+              fi
+              grep -E '^[0-9]+ upgraded, ' "$tmp/upgrade.log" | sed 's/^/  /'
+              if [ "$rc" != 0 ]; then
+                echo "  FAILED (apt-get exit $rc):"
+                grep -E '^(E|W):' "$tmp/upgrade.log" | sed -E 's#[a-z]+://[^ ]+#[url]#g' | head -n 20
+                failed=1
+              fi
+              if [ -f /var/run/reboot-required ]; then
+                echo "  A reboot is required now, for: $(tr '\n' ' ' < /var/run/reboot-required.pkgs 2>/dev/null)"
+                echo "  Run this workflow with mode reboot (every project on the VPS restarts)."
+              else
+                echo "  No reboot required."
+              fi
+            fi
+
+            # ---------------------------------------------------------------
+            if [ "$MODE" = reboot ]; then
+              echo
+              echo "== Reboot"
+              if [ -f /var/run/reboot-required ]; then
+                echo "  The server says a reboot is required."
+              elif [ "$FORCE" = true ]; then
+                echo "  No reboot is required; rebooting because force is true."
+              else
+                echo "  Refused: the server does not say a reboot is required. Re-run with force: true to reboot anyway."
+                exit 1
+              fi
+              echo "  EVERY PROJECT ON THIS VPS RESTARTS: CircleSfera production, staging and dev, and every other project hosted here."
+              echo "  Containers come back only if their restart policy brings them back."
+              if S shutdown -r +1 "Maintenance reboot (Ops - VPS maintenance)" 2>/dev/null; then
+                echo "  Reboot scheduled in one minute. The next job waits for the server and checks CircleSfera production."
+              else
+                echo "  FAILED to schedule the reboot."
+                exit 1
+              fi
+            fi
+
+            echo
+            if [ "$failed" != 0 ]; then
+              echo "Done, but some steps failed (above)."
+              exit 1
+            fi
+            echo "Done."
+    outputs:
+      scheduled_at: ${{ steps.when.outputs.at }}
+
+  after-reboot:
+    name: Wait for the server and check CircleSfera production
+    needs: maintenance
+    if: ${{ inputs.mode == 'reboot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-ops
+    steps:
+      - name: Require the pinned VPS host key
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Wait for the server to go down and come back
+        # Only times are printed, never the address.
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          # The inner shell reads VPS_HOST from the environment.
+          # shellcheck disable=SC2016
+          ssh_open() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$VPS_HOST/22"' 2>/dev/null; }
+          start=$(date +%s)
+          down=0
+          # The reboot is scheduled one minute after the previous job.
+          while [ $(( $(date +%s) - start )) -lt 240 ]; do
+            if ! ssh_open; then down=1; echo "Down after $(( $(date +%s) - start ))s."; break; fi
+            sleep 5
+          done
+          [ "$down" = 1 ] || echo "Not seen down within 4 minutes (a fast reboot can be missed); the check below tells from the boot time."
+          start=$(date +%s)
+          while [ $(( $(date +%s) - start )) -lt 600 ]; do
+            if ssh_open; then echo "SSH answers after $(( $(date +%s) - start ))s."; sleep 15; exit 0; fi
+            sleep 10
+          done
+          echo "SSH does not answer 10 minutes after the reboot."
+          exit 1
+      - name: Check CircleSfera production on the server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          SCHEDULED_AT: ${{ needs.maintenance.outputs.scheduled_at }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          envs: SCHEDULED_AT
+          timeout: 60s
+          command_timeout: 12m
+          script: |
+            set -uo pipefail
+            case "$SCHEDULED_AT" in
+              ''|*[!0-9]*) echo "Invalid time"; exit 1 ;;
+            esac
+            booted=$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) ))
+            if [ "$booted" -ge "$SCHEDULED_AT" ]; then
+              echo "The server booted $(( booted - SCHEDULED_AT ))s after the reboot was scheduled."
+            else
+              echo "The server has not rebooted: it booted before the reboot was scheduled."
+              exit 1
+            fi
+            want="CircleSfera-Proxy CircleSfera-Frontend CircleSfera-Backend CircleSfera-Postgres CircleSfera-Redis CircleSfera-ClickHouse CircleSfera-LiveKit CircleSfera-Recorder"
+            ok=0
+            for _ in $(seq 1 60); do
+              bad=""
+              for c in $want; do
+                [ "$(docker inspect --format '{{.State.Status}}' "$c" 2>/dev/null)" = running ] || bad="$bad $c"
+              done
+              health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' CircleSfera-Backend 2>/dev/null || echo missing)
+              if [ -z "$bad" ] && [ "$health" = healthy ]; then ok=1; break; fi
+              sleep 10
+            done
+            for c in $want; do
+              echo "  $c: $(docker inspect --format '{{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' "$c" 2>/dev/null || echo missing)"
+            done
+            echo "  CircleSfera staging and dev containers running: $(docker ps --format '{{.Names}}' | grep -cE '^CircleSfera-(staging|dev)-' || true)"
+            [ "$ok" = 1 ] || { echo "CircleSfera production is not all running and healthy 10 minutes after boot."; exit 1; }
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8082/api/v1/health 2>/dev/null) || code=000
+            echo "  API through the proxy: $code"
+            [ "$code" = 200 ] || exit 1
+            echo "CircleSfera production is running on the server."
+      - name: Check what a visitor and the apps reach
+        # The checks of production-check.yml, with more patience after a boot.
+        run: |
+          set -uo pipefail
+          ok=1
+          site=https://circlesfera.com
+          # expect <status> <url> [text the body must contain]
+          expect() {
+            code=000
+            good=0
+            for _ in $(seq 1 12); do
+              code=$(curl -sS -o body -w '%{http_code}' --max-time 15 "$2") || code=000
+              if [ "$code" = "$1" ] && { [ -z "${3:-}" ] || grep -q "$3" body; }; then
+                good=1
+                break
+              fi
+              sleep 10
+            done
+            if [ "$good" = 1 ]; then
+              echo "OK   $code  $2"
+            elif [ "$code" != "$1" ]; then
+              echo "FAIL $code (expected $1)  $2"; ok=0
+            else
+              echo "FAIL $code but the answer lacks \"$3\"  $2"; ok=0
+            fi
+          }
+          expect 200 "$site/" '<div id="root">'
+          expect 200 "$site/api/v1/health" '"status":"ok"'
+          expect 200 "https://www.circlesfera.com/.well-known/assetlinks.json" 'package_name'
+          expect 401 "$site/rtc/validate"
+          [ "$ok" = 1 ] || { echo "Production check FAILED after the reboot."; exit 1; }
+          echo "Production check passed after the reboot."
