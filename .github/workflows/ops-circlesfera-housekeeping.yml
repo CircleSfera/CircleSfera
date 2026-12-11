@@ -17,9 +17,14 @@ name: Ops — CircleSfera housekeeping
 # stale file that (a) found nothing reading, and keeps the others ("kept:
 # still read", not a failure); removes the landing folder only if nothing
 # refers to it (files of the checkout, the host nginx with its links
-# followed, cron, systemd units including the deploy user's own, the deploy
-# user's pm2 processes, containers) and every place could be read; and
-# removes only the images of (e) that no container uses. The images
+# followed, the deploy user's crontab and the system cron: /etc/crontab,
+# /etc/cron.d and the hourly, daily, weekly and monthly folders, systemd
+# units including the deploy user's own, the deploy user's pm2 processes,
+# containers) and every place could be read; and removes only the images
+# of (e) that no container uses. Fail-safe throughout: a check that cannot
+# run or fails leaves the file, the folder or the image as it is, reported
+# as unknown (grep's exit 1, no match, is the normal answer; 2 is an error).
+# The images
 # circlesfera-previous/* (the deploy's rollback of Postgres and Redis) and the
 # ghcr backend and frontend tags are never listed or touched, and nothing of
 # the other projects on the VPS is.
@@ -103,41 +108,84 @@ jobs:
             owner_of() { case "$1" in root) echo root ;; "$me") echo "the deploy user" ;; *) echo "another user" ;; esac; }
             group_of() { case "$1" in root) echo root ;; "$my_group") echo "the deploy user's group" ;; *) echo "another group" ;; esac; }
             # Paths that may hold a secret are never printed.
+            # Byte-wise (LC_ALL=C), on the path git or find gave, never on a
+            # quoted form of it.
             secretish() {
-              printf '%s' "$1" | grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$'
+              printf '%s' "$1" | LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$'
             }
-            show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1"; fi; }
+            # Control characters (a newline in a name) are printed as "?".
+            show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1" | LC_ALL=C tr '[:cntrl:]' '?'; fi; }
             # This workflow names what it looks for: not a reference.
             SELF=ops-circlesfera-housekeeping.yml
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
-            # References (grep -E pattern $1) in what runs as the deploy user
-            # outside the checkout: its systemd user units, and its pm2
-            # processes (the saved list pm2 resurrects at boot, and those
-            # running, asked only of a running daemon: pm2 jlist would start
-            # one). Prints a count, never a match: pm2's list holds the
-            # processes' environment. Returns 2 when one of them could not
-            # be read, so a reference cannot be ruled out.
+            # The system cron: the crontab, cron.d and the periodic folders.
+            SYSTEM_PLACES="/etc/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+            # Files under the places $4... whose text matches the grep pattern
+            # $3 (grep flag $2: -E or -F), one path per line in the file $1.
+            # Links are followed; a dangling link is skipped (nothing can read
+            # it); node_modules, .git and this workflow are not looked in; a
+            # place that does not exist holds nothing. Returns 2 when a place
+            # could not all be listed or a file could not be read, so a
+            # reference cannot be ruled out.
+            find_refs() {
+              local out=$1 flag=$2 pat=$3 rc=0 p f s
+              shift 3
+              : > "$out"
+              for p in "$@"; do
+                [ -e "$p" ] || continue
+                find -L "$p" -type d \( -name node_modules -o -name .git \) -prune -o -type f ! -name "$SELF" -print0 \
+                  > "$tmp/find-files" 2>/dev/null || rc=2
+                while IFS= read -r -d '' f; do
+                  grep -qI "$flag" -- "$pat" "$f" 2>/dev/null; s=$?
+                  if [ "$s" -eq 0 ]; then printf '%s\n' "$f" >> "$out"; elif [ "$s" -gt 1 ]; then rc=2; fi
+                done < "$tmp/find-files"
+              done
+              return "$rc"
+            }
+            # The deploy user's crontab, read once into $tmp/crontab ("no
+            # crontab" is an empty one). crontab_rc=2 when it could not be read.
+            crontab_rc=0
+            if ! command -v crontab > /dev/null 2>&1; then
+              crontab_rc=2
+            elif ! LC_ALL=C crontab -l > "$tmp/crontab" 2> "$tmp/crontab-err"; then
+              : > "$tmp/crontab"
+              grep -q '^no crontab for ' "$tmp/crontab-err" || crontab_rc=2
+            fi
+            # References (pattern $2, grep flag $1) in what runs as the deploy
+            # user outside the checkout: its crontab, its systemd user units,
+            # and its pm2 processes (the saved list pm2 resurrects at boot, and
+            # those running, asked only of a running daemon: pm2 jlist would
+            # start one). Prints a count, never a match: pm2's list holds the
+            # processes' environment. Returns 2 when one of them could not be
+            # read, so a reference cannot be ruled out.
             user_refs() {
-              local n=0 rc=0 s units="$HOME/.config/systemd/user" pm2h="${PM2_HOME:-$HOME/.pm2}" pid
-              if [ -e "$units" ]; then
-                grep -RIlE -- "$1" "$units" > "$tmp/user-units" 2>/dev/null; s=$?
+              local n=0 rc=0 s pm2h="${PM2_HOME:-$HOME/.pm2}" pid
+              if [ "$crontab_rc" -ne 0 ]; then
+                rc=2
+              else
+                grep "$1" -- "$2" "$tmp/crontab" > "$tmp/user-cron" 2>/dev/null; s=$?
                 [ "$s" -gt 1 ] && rc=2
-                n=$((n + $(wc -l < "$tmp/user-units")))
+                n=$((n + $(wc -l < "$tmp/user-cron")))
               fi
+              find_refs "$tmp/user-units" "$1" "$2" "$HOME/.config/systemd/user" || rc=2
+              n=$((n + $(wc -l < "$tmp/user-units")))
               if [ -e "$pm2h/dump.pm2" ]; then
-                grep -oE -- "$1" "$pm2h/dump.pm2" > "$tmp/pm2-dump" 2>/dev/null; s=$?
+                grep -o "$1" -- "$2" "$pm2h/dump.pm2" > "$tmp/pm2-dump" 2>/dev/null; s=$?
                 [ "$s" -gt 1 ] && rc=2
                 n=$((n + $(wc -l < "$tmp/pm2-dump")))
               fi
-              pid=$(cat "$pm2h/pm2.pid" 2>/dev/null || true)
+              pid=
+              if [ -e "$pm2h/pm2.pid" ]; then pid=$(cat "$pm2h/pm2.pid" 2>/dev/null) || rc=2; fi
               if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
                 if command -v pm2 > /dev/null 2>&1 && pm2 jlist > "$tmp/pm2-list" 2>/dev/null; then
-                  n=$((n + $(grep -oE -- "$1" "$tmp/pm2-list" | wc -l)))
+                  grep -o "$1" -- "$2" "$tmp/pm2-list" > "$tmp/pm2-hits" 2>/dev/null; s=$?
+                  [ "$s" -gt 1 ] && rc=2
+                  n=$((n + $(wc -l < "$tmp/pm2-hits")))
                 else
                   rc=2
                 fi
-                rm -f "$tmp/pm2-list"
+                rm -f "$tmp/pm2-list" "$tmp/pm2-hits"
               fi
               echo "$n"
               return "$rc"
@@ -168,8 +216,9 @@ jobs:
               echo "  What still refers to $f:"
               # CircleSfera's own files on the server (the checkout of main),
               # but this workflow, which names them to look for them.
-              grep -RIlE --exclude-dir=node_modules --exclude-dir=.git --exclude="$SELF" -- "$re" \
-                docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts > "$tmp/hits" 2>/dev/null || true
+              # A compose glob that matches nothing stays literal and is skipped.
+              find_refs "$tmp/hits" -E "$re" docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts \
+                || { echo "    CircleSfera's files on the server could not all be read, so a reader cannot be ruled out"; unknown=1; }
               while IFS= read -r hit; do
                 echo "    file: $(show_path "$hit")"; r=$((r + 1))
               done < "$tmp/hits"
@@ -179,20 +228,28 @@ jobs:
                 [ -f "$c" ] || continue
                 echo "    compose file in the backend folder: $c"; r=$((r + 1))
               done
-              n=$(crontab -l 2>/dev/null | grep -cE -- "$re" || true)
-              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; r=$((r + n)); }
-              n=$(grep -RlE -- "$re" /etc/systemd/system /etc/cron.d /etc/cron.daily /etc/cron.hourly 2>/dev/null | wc -l)
+              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
+              find_refs "$tmp/sys-hits" -E "$re" $SYSTEM_PLACES \
+                || { echo "    system units or cron files could not all be read, so a reader cannot be ruled out"; unknown=1; }
+              n=$(wc -l < "$tmp/sys-hits")
               [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; r=$((r + n)); }
-              n=$(user_refs "$re") || { echo "    the deploy user's pm2 or systemd user units could not all be read"; unknown=1; }
-              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's pm2 processes or systemd user units: $n"; r=$((r + n)); }
+              n=$(user_refs -E "$re") || { echo "    the deploy user's crontab, pm2 or systemd user units could not all be read, so a reader cannot be ruled out"; unknown=1; }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab, pm2 processes or systemd user units: $n"; r=$((r + n)); }
               # CircleSfera's containers: mounts and the env file compose used.
               if [ -e "$tmp/names-failed" ]; then
                 echo "    containers could not be listed, so a reader cannot be ruled out"; unknown=1
               fi
               for c in $(grep -E '^CircleSfera-' "$tmp/names" || true); do
-                if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' "$c" 2>/dev/null \
-                    | grep -qE -- "$re"; then
-                  echo "    container: $c"; r=$((r + 1))
+                if docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' "$c" \
+                    > "$tmp/inspect" 2>/dev/null; then
+                  grep -qE -- "$re" "$tmp/inspect"; s=$?
+                  if [ "$s" -eq 0 ]; then
+                    echo "    container: $c"; r=$((r + 1))
+                  elif [ "$s" -gt 1 ]; then
+                    echo "    container $c could not be checked, so a reader cannot be ruled out"; unknown=1
+                  fi
+                else
+                  echo "    container $c could not be inspected, so a reader cannot be ruled out"; unknown=1
                 fi
               done
               echo "    $r found"
@@ -241,16 +298,48 @@ jobs:
             # index and take its lock, which another git command in the
             # checkout at the same moment would trip on. Read-only here.
             g() { git -C "$ROOT" --no-optional-locks "$@"; }
-            if g status --porcelain=v1 > "$tmp/status" 2>/dev/null; then
-              echo "  $(wc -l < "$tmp/status") entries (ignored files are not listed)"
-              head -n 200 "$tmp/status" | while IFS= read -r line; do
-                echo "    ${line:0:2} $(show_path "${line:3}")"
-              done
+            # -z: NUL-delimited, each path exactly as stored (git quotes a
+            # name with a space or a non-ASCII letter otherwise, and the
+            # quotes would hide it from the redaction). Every path, both of
+            # a rename, goes through show_path.
+            if g status --porcelain=v1 -z > "$tmp/status" 2>/dev/null; then
+              # Records: "XY path", and for a rename or a copy "XY path" then
+              # the original path as the next record.
+              : > "$tmp/status-shown"
+              while IFS= read -r -d '' rec; do
+                xy=${rec:0:2}
+                shown=$(show_path "${rec:3}")
+                case "$xy" in
+                  [RC]?|?[RC]) IFS= read -r -d '' orig; shown="$(show_path "$orig") -> $shown" ;;
+                esac
+                printf '    %s %s\n' "$xy" "$shown" >> "$tmp/status-shown"
+              done < "$tmp/status"
+              echo "  $(wc -l < "$tmp/status-shown") entries (ignored files are not listed)"
+              head -n 200 "$tmp/status-shown"
               echo "  Tracked files, lines added and removed:"
-              g diff --numstat HEAD 2>/dev/null | head -n 200 | while IFS=$'\t' read -r add del path; do
-                echo "    +$add -$del $(show_path "$path")"
-              done
-              echo "  $(g diff --shortstat HEAD 2>/dev/null || true)"
+              if g diff --numstat -z HEAD > "$tmp/numstat" 2>/dev/null; then
+                # Records: "added<TAB>removed<TAB>path", and for a rename
+                # "added<TAB>removed<TAB>" then the old and the new path.
+                : > "$tmp/numstat-shown"
+                while IFS= read -r -d '' rec; do
+                  add=${rec%%$'\t'*}
+                  rest=${rec#*$'\t'}
+                  del=${rest%%$'\t'*}
+                  path=${rest#*$'\t'}
+                  if [ -z "$path" ]; then
+                    IFS= read -r -d '' old
+                    IFS= read -r -d '' path
+                    shown="$(show_path "$old") -> $(show_path "$path")"
+                  else
+                    shown=$(show_path "$path")
+                  fi
+                  printf '    +%s -%s %s\n' "$add" "$del" "$shown" >> "$tmp/numstat-shown"
+                done < "$tmp/numstat"
+                head -n 200 "$tmp/numstat-shown"
+                echo "  $(g diff --shortstat HEAD 2>/dev/null || true)"
+              else
+                echo "    git diff failed in the checkout."
+              fi
             else
               echo "  git status failed in the checkout."
             fi
@@ -268,21 +357,31 @@ jobs:
               echo "  circlesfera-landing: absent"
             else
               echo "  circlesfera-landing: $(du -sh --one-file-system "$LANDING" 2>/dev/null | cut -f1), owner $(owner_of "$(stat -c %U "$LANDING")")"
-              if [ -n "$(g ls-files -- circlesfera-landing 2>/dev/null | head -n 1)" ]; then
-                echo "  tracked by git: never removed here"
+              # Only a listing that succeeds and is empty means untracked: a
+              # failing git (a corrupt index, exit 128) leaves it unknown.
+              if g ls-files -z -- circlesfera-landing > "$tmp/landing-tracked" 2>/dev/null; then
+                if [ -s "$tmp/landing-tracked" ]; then
+                  echo "  tracked by git: never removed here"
+                  landing_unknown=1
+                fi
+              else
+                echo "  git could not list the tracked files: never removed here"
                 landing_unknown=1
               fi
               echo "  What still refers to it:"
-              grep -RIlF --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=circlesfera-landing --exclude="$SELF" 'circlesfera-landing' \
-                docker-compose*.yml nginx infra scripts .github/workflows > "$tmp/hits" 2>/dev/null || true
+              # A compose glob that matches nothing stays literal and is skipped.
+              find_refs "$tmp/hits" -F 'circlesfera-landing' docker-compose*.yml nginx infra scripts .github/workflows \
+                || { echo "    CircleSfera's files on the server could not all be read, so a reference cannot be ruled out"; landing_unknown=1; }
               while IFS= read -r hit; do
                 echo "    file: $(show_path "$hit")"; landing_refs=$((landing_refs + 1))
               done < "$tmp/hits"
               # The host nginx: every file must be readable to rule it out.
-              # -R follows symbolic links (sites-enabled is links into
-              # sites-available, and grep -r skips links found inside a
-              # folder).
-              grep -RIlF 'circlesfera-landing' /etc/nginx > "$tmp/nginx-hits" 2> "$tmp/nginx-err" || true
+              # Links are followed (sites-enabled is links into
+              # sites-available).
+              find_refs "$tmp/nginx-hits" -F 'circlesfera-landing' /etc/nginx || {
+                echo "    host nginx: some files cannot be read by the deploy user, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
               while IFS= read -r hit; do
                 [ -n "$hit" ] || continue
                 case "$(basename "$hit")" in
@@ -291,34 +390,44 @@ jobs:
                 esac
                 landing_refs=$((landing_refs + 1))
               done < "$tmp/nginx-hits"
-              if [ -s "$tmp/nginx-err" ]; then
-                echo "    host nginx: some files cannot be read by the deploy user, so a reference cannot be ruled out"
-                landing_unknown=1
+              if [ -e /var/www ]; then
+                if find /var/www -maxdepth 3 -lname '*circlesfera-landing*' > "$tmp/www-links" 2>/dev/null; then
+                  n=$(wc -l < "$tmp/www-links")
+                  [ "$n" -gt 0 ] && { echo "    links to it under /var/www: $n"; landing_refs=$((landing_refs + n)); }
+                else
+                  echo "    /var/www could not all be read, so a link to it cannot be ruled out"
+                  landing_unknown=1
+                fi
               fi
-              n=$(find /var/www -maxdepth 3 -lname '*circlesfera-landing*' 2>/dev/null | wc -l)
-              [ "$n" -gt 0 ] && { echo "    links to it under /var/www: $n"; landing_refs=$((landing_refs + n)); }
-              n=$(crontab -l 2>/dev/null | grep -cF 'circlesfera-landing' || true)
-              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab: $n lines"; landing_refs=$((landing_refs + n)); }
-              n=$(grep -RlF 'circlesfera-landing' /etc/systemd/system /etc/cron.d 2>/dev/null | wc -l)
-              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; landing_refs=$((landing_refs + n)); }
-              n=$(user_refs 'circlesfera-landing') || {
-                echo "    the deploy user's pm2 or systemd user units could not all be read, so a reference cannot be ruled out"
+              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
+              find_refs "$tmp/sys-hits" -F 'circlesfera-landing' $SYSTEM_PLACES || {
+                echo "    system units or cron files could not all be read, so a reference cannot be ruled out"
                 landing_unknown=1
               }
-              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's pm2 processes or systemd user units: $n"; landing_refs=$((landing_refs + n)); }
+              n=$(wc -l < "$tmp/sys-hits")
+              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; landing_refs=$((landing_refs + n)); }
+              n=$(user_refs -F 'circlesfera-landing') || {
+                echo "    the deploy user's crontab, pm2 or systemd user units could not all be read, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab, pm2 processes or systemd user units: $n"; landing_refs=$((landing_refs + n)); }
               # Any container mounting it (read-only look; only a count is
               # printed, and only CircleSfera containers by name).
               if docker ps -aq > "$tmp/all-containers" 2>/dev/null; then
                 if [ -s "$tmp/all-containers" ]; then
                   xargs docker inspect --format '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' < "$tmp/all-containers" \
-                    > "$tmp/mounts" 2>/dev/null || landing_unknown=1
+                    > "$tmp/mounts" 2>/dev/null || {
+                    echo "    containers could not all be inspected, so a mount cannot be ruled out"
+                    landing_unknown=1
+                  }
                   grep -F "$LANDING" "$tmp/mounts" | while IFS=' ' read -r name _; do
                     case "$name" in
                       /CircleSfera-*) echo "    mounted by container ${name#/}" ;;
                       *) echo "    mounted by a container of another project" ;;
                     esac
                   done
-                  n=$(grep -cF "$LANDING" "$tmp/mounts" || true)
+                  n=$(grep -cF "$LANDING" "$tmp/mounts"); s=$?
+                  [ "$s" -gt 1 ] && landing_unknown=1
                   landing_refs=$((landing_refs + ${n:-0}))
                 fi
               else
@@ -331,13 +440,23 @@ jobs:
             # ---------------------------------------------------------------
             echo
             echo "== (e) Legacy CircleSfera images (circlesfera-backend:latest, circlesfera/landing*)"
-            docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}' 2>/dev/null \
-              | awk -F'\t' '($1 == "circlesfera-backend" && $2 == "latest") || $1 ~ /^circlesfera\/landing/' > "$tmp/legacy"
-            if [ ! -s "$tmp/legacy" ]; then
-              echo "  none"
+            # A query that fails is reported as unknown, never as "none" or
+            # "0 containers"; apply then keeps the image and fails the step.
+            images_unknown=0
+            : > "$tmp/legacy"
+            if docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}' > "$tmp/images" 2>/dev/null; then
+              awk -F'\t' '($1 == "circlesfera-backend" && $2 == "latest") || $1 ~ /^circlesfera\/landing/' "$tmp/images" > "$tmp/legacy"
+              if [ ! -s "$tmp/legacy" ]; then
+                echo "  none"
+              fi
+            else
+              echo "  unknown: the images could not be listed"
+              images_unknown=1
             fi
+            # Containers (running or stopped) using image $1, in $tmp/users.
+            image_users() { docker ps -aq --filter "ancestor=$1" > "$tmp/users" 2>/dev/null; }
             while IFS=$'\t' read -r repo tag id size created; do
-              used=$(docker ps -aq --filter "ancestor=$id" 2>/dev/null | wc -l)
+              if image_users "$id"; then used=$(wc -l < "$tmp/users"); else used=unknown; fi
               echo "  $repo:$tag  $size  created $created  containers using it: $used"
             done < "$tmp/legacy"
 
@@ -389,8 +508,18 @@ jobs:
               fi
             fi
 
+            if [ "$images_unknown" -ne 0 ]; then
+              echo "  legacy images: kept, the images could not be listed"
+              failed=1
+            fi
             while IFS=$'\t' read -r repo tag id size created; do
-              used=$(docker ps -aq --filter "ancestor=$id" 2>/dev/null | wc -l)
+              # Asked again just before removing, and kept if it cannot be.
+              if ! image_users "$id"; then
+                echo "  $repo:$tag: kept, the containers using it could not be listed"
+                failed=1
+                continue
+              fi
+              used=$(wc -l < "$tmp/users")
               if [ "$used" -ne 0 ]; then
                 echo "  $repo:$tag: kept, $used containers use it"
                 continue
