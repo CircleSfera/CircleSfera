@@ -136,7 +136,7 @@ jobs:
             # The system units, wherever systemd loads them from (local,
             # runtime, transient, generated and packaged), and the system
             # cron: the crontab, cron.d and the periodic folders.
-            SYSTEM_PLACES="/etc/systemd/system /etc/systemd/system.control /run/systemd/system /run/systemd/system.control /run/systemd/transient /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+            SYSTEM_PLACES="/etc/systemd/system /etc/systemd/system.control /etc/systemd/system.attached /run/systemd/system /run/systemd/system.control /run/systemd/system.attached /run/systemd/transient /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
             # The deploy user's unit folders, as its systemd manager would
             # load them, and the usual ones in any case.
             export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$my_uid}"
@@ -156,6 +156,35 @@ jobs:
             # units' environment. user_loaded_rc=2 when it could not be read.
             : > "$tmp/user-loaded"
             user_loaded_rc=0
+            # What the system manager has loaded, read once the same way: a
+            # loaded unit keeps opening its EnvironmentFile after its file was
+            # edited or removed without a reload. sys_loaded_rc=2 when it
+            # could not be read.
+            sys_loaded_rc=0
+            if ! command -v systemctl > /dev/null 2>&1 \
+              || ! systemctl show --all '*' > "$tmp/sys-loaded" 2>/dev/null \
+              || [ ! -s "$tmp/sys-loaded" ]; then
+              : > "$tmp/sys-loaded"
+              sys_loaded_rc=2
+            fi
+            # References (grep flag $2, pattern $3) in the system units and
+            # cron files on disk and in the loaded system units, one line per
+            # reference in the file $1 (a loaded unit's line is never copied:
+            # it may hold the unit's environment). Returns 2 when one of them
+            # could not be read.
+            sys_refs() {
+              local rc=0 c
+              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
+              find_refs "$1" "$2" "$3" $SYSTEM_PLACES || rc=2
+              if [ "$sys_loaded_rc" -ne 0 ]; then
+                rc=2
+              else
+                c=$(grep -c "$2" -- "$3" "$tmp/sys-loaded" 2>/dev/null)
+                [ "$?" -gt 1 ] && rc=2
+                while [ "${c:-0}" -gt 0 ]; do echo "a loaded system unit" >> "$1"; c=$((c - 1)); done
+              fi
+              return "$rc"
+            }
             # Files under the places $4... whose text matches the grep pattern
             # $3 (grep flag $2: -E or -F), one path per line in the file $1.
             # Links are followed; a dangling link is skipped (nothing can read
@@ -385,7 +414,8 @@ jobs:
             # because what it loads is read here: when it runs (or its socket
             # is there), what it has loaded must be read, or a reader cannot
             # be ruled out.
-            if [ "$own_user_manager" -gt 0 ] || [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+            if [ "$own_user_manager" -gt 0 ] || [ -S "$XDG_RUNTIME_DIR/systemd/private" ] \
+              || [ -S "/run/user/$my_uid/systemd/private" ]; then
               if ! command -v systemctl > /dev/null 2>&1 \
                 || ! systemctl --user show --all '*' > "$tmp/user-loaded" 2>/dev/null \
                 || [ ! -s "$tmp/user-loaded" ]; then
@@ -401,8 +431,7 @@ jobs:
             re_dir="$(printf '%s' "$BACKEND" | sed 's/[.[\*^$+?(){}|]/\\&/g')(/|[^A-Za-z0-9_.-]|\$)"
             dir_unknown=0
             dir_refs=$(user_refs -E "$re_dir") || dir_unknown=1
-            # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
-            find_refs "$tmp/sys-dir-hits" -E "$re_dir" $SYSTEM_PLACES || dir_unknown=1
+            sys_refs "$tmp/sys-dir-hits" -E "$re_dir" || dir_unknown=1
             dir_refs=$(( ${dir_refs:-0} + $(wc -l < "$tmp/sys-dir-hits") ))
             for f in $STALE; do
               # This file, not the other one nor .env.example.
@@ -424,8 +453,7 @@ jobs:
                 [ -f "$c" ] || continue
                 echo "    compose file in the backend folder: $c"; r=$((r + 1))
               done
-              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
-              find_refs "$tmp/sys-hits" -E "$re" $SYSTEM_PLACES \
+              sys_refs "$tmp/sys-hits" -E "$re" \
                 || { echo "    system units or cron files could not all be read, so a reader cannot be ruled out"; unknown=1; }
               n=$(wc -l < "$tmp/sys-hits")
               [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; r=$((r + n)); }
@@ -615,8 +643,7 @@ jobs:
                   landing_unknown=1
                 fi
               fi
-              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
-              find_refs "$tmp/sys-hits" -F 'circlesfera-landing' $SYSTEM_PLACES || {
+              sys_refs "$tmp/sys-hits" -F 'circlesfera-landing' || {
                 echo "    system units or cron files could not all be read, so a reference cannot be ruled out"
                 landing_unknown=1
               }
