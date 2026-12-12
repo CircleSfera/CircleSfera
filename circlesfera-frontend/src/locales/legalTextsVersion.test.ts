@@ -12,6 +12,9 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // Retention, recipients, newsletter, identity, company verification,
   // paying and promotions.
   '2026-12-05': '93bcfa34',
+  // Teams on a Business profile (Terms section 2), in force from this day
+  // and announced in the app before it.
+  '2026-12-27': 'd65d103a',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { $Enums } from '@prisma/client';
+import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import { toAdminUser } from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
@@ -55,12 +56,8 @@ export class GetModerationQueueQuery {
       const where: Record<string, unknown> = { ...statusWhere };
       if (search) {
         where.OR = [
-          { caption: { contains: search, mode: 'insensitive' } },
-          {
-            profile: {
-              username: { contains: search, mode: 'insensitive' },
-            },
-          },
+          { caption: containsIgnoringCase(search) },
+          { profile: { username: containsIgnoringCase(search) } },
         ];
       }
       const posts = await this.prisma.post.findMany({
@@ -88,13 +85,7 @@ export class GetModerationQueueQuery {
     if (fetchStories) {
       const where: Record<string, unknown> = { ...statusWhere };
       if (search) {
-        where.OR = [
-          {
-            profile: {
-              username: { contains: search, mode: 'insensitive' },
-            },
-          },
-        ];
+        where.OR = [{ profile: { username: containsIgnoringCase(search) } }];
       }
       const stories = await this.prisma.story.findMany({
         where,
@@ -131,12 +122,8 @@ export class GetModerationQueueQuery {
       const where: Record<string, unknown> = { ...statusWhere };
       if (search) {
         where.OR = [
-          { content: { contains: search, mode: 'insensitive' } },
-          {
-            profile: {
-              username: { contains: search, mode: 'insensitive' },
-            },
-          },
+          { content: containsIgnoringCase(search) },
+          { profile: { username: containsIgnoringCase(search) } },
         ];
       }
       const comments = await this.prisma.comment.findMany({

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, PromotionStatus } from '@prisma/client';
+import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import { withPrimaryProfile } from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
@@ -20,12 +21,8 @@ export class GetPromotionsQuery {
     if (search) {
       where.user = {
         OR: [
-          { email: { contains: search, mode: 'insensitive' } },
-          {
-            profiles: {
-              some: { username: { contains: search, mode: 'insensitive' } },
-            },
-          },
+          { email: containsIgnoringCase(search) },
+          { profiles: { some: { username: containsIgnoringCase(search) } } },
         ],
       };
     }

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma, SubscriptionStatus } from '@prisma/client';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // Platform plan subscriptions for staff. Read only: the payment provider is
@@ -23,8 +24,8 @@ export class AdminSubscriptionsService {
       ...(filters.planId && { planId: filters.planId }),
       ...(search && {
         OR: [
-          { user: { email: { contains: search, mode: 'insensitive' } } },
-          { profile: { username: { contains: search, mode: 'insensitive' } } },
+          { user: { email: containsIgnoringCase(search) } },
+          { profile: { username: containsIgnoringCase(search) } },
         ],
       }),
     };

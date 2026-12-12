@@ -74,9 +74,7 @@ describe('SeoService', () => {
     set: vi.fn(async (key: string, value: unknown) => {
       store.set(key, value);
     }),
-    del: vi.fn(async (key: string) => {
-      store.delete(key);
-    }),
+    del: vi.fn(async (key: string) => store.delete(key)),
   };
 
   beforeEach(async () => {

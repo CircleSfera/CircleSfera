@@ -21,6 +21,7 @@ import {
   encodeKeysetCursor,
   keysetBeforeDesc,
 } from '../common/pagination/keyset.util.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -225,25 +226,15 @@ export class AdminUsersService {
       ...(search
         ? {
             OR: [
-              { email: { contains: search, mode: 'insensitive' as const } },
+              { email: containsIgnoringCase(search) },
               {
                 profiles: {
-                  some: {
-                    username: {
-                      contains: search,
-                      mode: 'insensitive' as const,
-                    },
-                  },
+                  some: { username: containsIgnoringCase(search) },
                 },
               },
               {
                 profiles: {
-                  some: {
-                    fullName: {
-                      contains: search,
-                      mode: 'insensitive' as const,
-                    },
-                  },
+                  some: { fullName: containsIgnoringCase(search) },
                 },
               },
             ],
@@ -1098,8 +1089,8 @@ export class AdminUsersService {
 
     if (search) {
       where.OR = [
-        { email: { contains: search, mode: 'insensitive' } },
-        { name: { contains: search, mode: 'insensitive' } },
+        { email: containsIgnoringCase(search) },
+        { name: containsIgnoringCase(search) },
       ];
     }
 

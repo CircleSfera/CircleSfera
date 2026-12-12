@@ -3,6 +3,10 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -214,11 +218,6 @@ export function profileSegment(path: string): string | null {
   return isReservedUsername(segment) ? null : segment;
 }
 
-// A case-insensitive `equals` is a LIKE in the database, where `_` and `%`
-// match any character: they are escaped so that `john_doe` never finds
-// `john.doe`.
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
-
 // Only same-origin absolute paths are echoed into the page. Anything else
 // (scheme-relative, userinfo tricks, control characters) falls back to the home
 // page instead of being reflected.
@@ -366,17 +365,13 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
   // The Profile named `username`, whatever its case, when the preview may
   // show it. Compared again by value: no pattern ever finds another name.
   private async findPreviewProfile(username: string, now: Date) {
-    const profile = await this.prisma.profile.findFirst({
-      where: {
-        username: { equals: escapeLike(username), mode: 'insensitive' },
-        ...previewProfileWhere(now),
-      },
-    });
-    return profile &&
-      profile.username.toLowerCase() === username.toLowerCase() &&
-      !isReservedUsername(profile.username)
-      ? profile
-      : null;
+    const profile = withUsername(
+      await this.prisma.profile.findFirst({
+        where: { ...usernameEquals(username), ...previewProfileWhere(now) },
+      }),
+      username,
+    );
+    return profile && !isReservedUsername(profile.username) ? profile : null;
   }
 
   // Whether CircleSfera's help centre publishes an article at this slug, in
