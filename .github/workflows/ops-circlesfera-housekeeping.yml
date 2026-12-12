@@ -133,8 +133,29 @@ jobs:
             SELF=ops-circlesfera-housekeeping.yml
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
-            # The system cron: the crontab, cron.d and the periodic folders.
-            SYSTEM_PLACES="/etc/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+            # The system units, wherever systemd loads them from (local,
+            # runtime, transient, generated and packaged), and the system
+            # cron: the crontab, cron.d and the periodic folders.
+            SYSTEM_PLACES="/etc/systemd/system /etc/systemd/system.control /run/systemd/system /run/systemd/system.control /run/systemd/transient /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+            # The deploy user's unit folders, as its systemd manager would
+            # load them, and the usual ones in any case.
+            export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$my_uid}"
+            USER_UNIT_PLACES=("$HOME/.config/systemd/user" "$HOME/.config/systemd/user.control" "$HOME/.local/share/systemd/user"
+              "$XDG_RUNTIME_DIR/systemd/user" "$XDG_RUNTIME_DIR/systemd/user.control" "$XDG_RUNTIME_DIR/systemd/transient"
+              "$XDG_RUNTIME_DIR/systemd/generator" "$XDG_RUNTIME_DIR/systemd/generator.early" "$XDG_RUNTIME_DIR/systemd/generator.late"
+              /etc/systemd/user /etc/xdg/systemd/user /run/systemd/user
+              /usr/local/share/systemd/user /usr/share/systemd/user /usr/local/lib/systemd/user /usr/lib/systemd/user)
+            if command -v systemd-analyze > /dev/null 2>&1 && systemd-analyze --user unit-paths > "$tmp/unit-paths" 2>/dev/null; then
+              while IFS= read -r p; do [ -n "$p" ] && USER_UNIT_PLACES+=("$p"); done < "$tmp/unit-paths"
+            fi
+            # What the deploy user's systemd manager has loaded (every
+            # property of every unit, EnvironmentFile and WorkingDirectory
+            # among them: the manager opens a unit's EnvironmentFile itself),
+            # read into $tmp/user-loaded once the processes are known.
+            # Counted, never printed: it holds the
+            # units' environment. user_loaded_rc=2 when it could not be read.
+            : > "$tmp/user-loaded"
+            user_loaded_rc=0
             # Files under the places $4... whose text matches the grep pattern
             # $3 (grep flag $2: -E or -F), one path per line in the file $1.
             # Links are followed; a dangling link is skipped (nothing can read
@@ -169,8 +190,9 @@ jobs:
               grep -q '^no crontab for ' "$tmp/crontab-err" || crontab_rc=2
             fi
             # References (pattern $2, grep flag $1) in what runs as the deploy
-            # user outside the checkout: its crontab, its systemd user units,
-            # and its pm2 processes (the saved list pm2 resurrects at boot, and
+            # user outside the checkout: its crontab, its systemd user units
+            # (on disk, and as its running manager has loaded them), and its
+            # pm2 processes (the saved list pm2 resurrects at boot, and
             # those running, asked only of a running daemon: pm2 jlist would
             # start one). Prints a count, never a match: pm2's list holds the
             # processes' environment. Returns 2 when one of them could not be
@@ -184,8 +206,16 @@ jobs:
                 [ "$s" -gt 1 ] && rc=2
                 n=$((n + $(wc -l < "$tmp/user-cron")))
               fi
-              find_refs "$tmp/user-units" "$1" "$2" "$HOME/.config/systemd/user" || rc=2
+              find_refs "$tmp/user-units" "$1" "$2" "${USER_UNIT_PLACES[@]}" || rc=2
               n=$((n + $(wc -l < "$tmp/user-units")))
+              if [ "$user_loaded_rc" -ne 0 ]; then
+                rc=2
+              else
+                grep "$1" -- "$2" "$tmp/user-loaded" > "$tmp/user-loaded-hits" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/user-loaded-hits")))
+                rm -f "$tmp/user-loaded-hits"
+              fi
               if [ -e "$pm2h/dump.pm2" ]; then
                 grep -ao "$1" -- "$2" "$pm2h/dump.pm2" > "$tmp/pm2-dump" 2>/dev/null; s=$?
                 [ "$s" -gt 1 ] && rc=2
@@ -264,7 +294,9 @@ jobs:
             # systemd manager and its PAM helper (started by root, then changed
             # to the deploy user, so their /proc entries stay root's) run no
             # program of their own from the backend folder: the services they
-            # start are processes of their own, checked like any other. Any
+            # start are processes of their own, checked like any other, and
+            # what the manager opens for a unit (its EnvironmentFile) is read
+            # from the manager itself below, or counts as not ruled out. Any
             # other live own process whose working folder cannot be read (a
             # protected process) may read .env there without naming it, so it
             # leaves a reader not ruled out, as do a command line that cannot
@@ -332,7 +364,10 @@ jobs:
                   elif [ -e "$d" ]; then
                     own_unreadable=$((own_unreadable + 1))
                     proc_unknown=1
-                    unit=$(sed -n '1s|^0::.*/||p' "$d/cgroup" 2>/dev/null)
+                    # The unified (v2) line, wherever it is on a hybrid host;
+                    # the deploy user's name, if a unit carries it, is not shown.
+                    unit=$(sed -n 's|^0::.*/||p' "$d/cgroup" 2>/dev/null)
+                    unit=${unit//"$me"/USER}
                     printf '%s\n' "${unit:-unknown}" >> "$tmp/unreadable-units"
                   fi
                 fi
@@ -346,6 +381,18 @@ jobs:
             while IFS= read -r u; do
               unreadable_units="$unreadable_units $(show_path "$u")"
             done < <(sort -u "$tmp/unreadable-units")
+            # The deploy user's systemd manager is passed as a process only
+            # because what it loads is read here: when it runs (or its socket
+            # is there), what it has loaded must be read, or a reader cannot
+            # be ruled out.
+            if [ "$own_user_manager" -gt 0 ] || [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+              if ! command -v systemctl > /dev/null 2>&1 \
+                || ! systemctl --user show --all '*' > "$tmp/user-loaded" 2>/dev/null \
+                || [ ! -s "$tmp/user-loaded" ]; then
+                : > "$tmp/user-loaded"
+                user_loaded_rc=2
+              fi
+            fi
             # The backend folder named as a place to work or run in by the
             # deploy user's crontab, pm2 (its saved list holds each process's
             # working folder) or systemd user units, or by the system cron and
