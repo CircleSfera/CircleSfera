@@ -244,8 +244,8 @@ jobs:
             # without naming it (dotenv, a compose run), or name it: every
             # process by its command line, and the deploy user's own also by
             # their working folder. An own process that has exited and not been
-            # collected (a zombie) has no working folder to read and no open
-            # files, so it is no reader. A live own process whose working folder
+            # collected (a zombie, with no other thread still running) has no
+            # working folder to read and no open files, so it is no reader. A live own process whose working folder
             # cannot be read (a protected process) may read .env there without
             # naming it, so it leaves a reader not ruled out, as do a command
             # line that cannot be read and a /proc that hides other users'
@@ -280,7 +280,10 @@ jobs:
                 if [ "$owner" = "$me" ]; then
                   if cwd=$(readlink -- "$d/cwd" 2>/dev/null); then
                     at_or_under "$cwd" && reads=1
-                  elif state=$(awk '/^State:/ { print $2; exit }' "$d/status" 2>/dev/null) && [ "$state" = "Z" ]; then
+                  elif state=$(awk '/^State:/ { print $2; exit }' "$d/status" 2>/dev/null) && [ "$state" = "Z" ] \
+                    && [ "$(find "$d/task" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)" -eq 1 ]; then
+                    # A zombie with one thread: a leader whose other threads
+                    # still run is not one.
                     own_zombies=$((own_zombies + 1))
                   elif [ -e "$d" ]; then
                     own_unreadable=$((own_unreadable + 1))
