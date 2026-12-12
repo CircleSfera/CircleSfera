@@ -121,9 +121,10 @@ jobs:
             group_of() { case "$1" in root) echo root ;; "$my_group") echo "the deploy user's group" ;; *) echo "another group" ;; esac; }
             # Paths that may hold a secret are never printed.
             # Byte-wise (LC_ALL=C), on the path git or find gave, never on a
-            # quoted form of it.
+            # quoted form of it. Not through a pipe: with pipefail, grep -q
+            # leaving early can fail the writer and read as "no match".
             secretish() {
-              printf '%s' "$1" | LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$'
+              LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$' <<< "$1"
             }
             # Control characters (a newline in a name) are printed as "?".
             show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1" | LC_ALL=C tr '[:cntrl:]' '?'; fi; }
@@ -221,7 +222,16 @@ jobs:
             # a file only when nothing was found reading it and every place
             # could be looked at.
             declare -A readers=() readers_unknown=()
-            docker ps -a --format '{{.Names}}' > "$tmp/names" 2>/dev/null || echo unlisted > "$tmp/names-failed"
+            # One listing of every container, for both the processes inside
+            # containers and the container check: a container made in between
+            # is never passed without its mounts being read. Each container is
+            # inspected by its id, which a rename does not change; its name is
+            # only shown.
+            if docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' > "$tmp/containers" 2>/dev/null; then
+              cut -d' ' -f1 "$tmp/containers" > "$tmp/ctr-ids"
+            else
+              : > "$tmp/containers"; echo unlisted > "$tmp/names-failed"
+            fi
             BACKEND="$ROOT/circlesfera-backend"
             if [ -L "$BACKEND" ]; then echo "  circlesfera-backend: a symbolic link (its files are never deleted)"; fi
             # The backend folder and every folder above it, as written and as
@@ -245,16 +255,23 @@ jobs:
             # process by its command line, and the deploy user's own also by
             # their working folder. An own process that has exited and not been
             # collected (a zombie, with no other thread still running) has no
-            # working folder to read and no open files, so it is no reader. A live own process whose working folder
-            # cannot be read (a protected process) may read .env there without
-            # naming it, so it leaves a reader not ruled out, as do a command
-            # line that cannot be read and a /proc that hides other users'
-            # processes (hidepid). Only counts are printed: no process, user or
-            # command.
+            # working folder to read and no open files, so it is no reader. A
+            # process in a Docker container (its cgroup names one of the
+            # containers listed here) hides its working folder from the host
+            # (Docker's AppArmor profile) and sees only what the container
+            # mounts, which the container check below reads. Any other live own
+            # process whose working folder cannot be read (a protected process)
+            # may read .env there without naming it, so it leaves a reader not
+            # ruled out, as do a command line that cannot be read and a /proc
+            # that hides other users' processes (hidepid). Only counts are
+            # printed: no process, user or command.
             proc_readers=0
             proc_unknown=0
             own_zombies=0
+            own_in_containers=0
             own_unreadable=0
+            ctr_ids_ok=0
+            [ -e "$tmp/names-failed" ] || ctr_ids_ok=1
             if [ ! -d /proc/self ]; then
               proc_unknown=1
             elif awk '$2 == "/proc" && $4 ~ /(^|,)hidepid=([124]|invisible|noaccess|ptraceable)(,|$)/ { found = 1 } END { exit !found }' /proc/mounts 2>/dev/null; then
@@ -285,6 +302,10 @@ jobs:
                     # A zombie with one thread: a leader whose other threads
                     # still run is not one.
                     own_zombies=$((own_zombies + 1))
+                  elif [ "$ctr_ids_ok" -eq 1 ] \
+                    && ctr=$(grep -m1 -oE '[0-9a-f]{64}' "$d/cgroup" 2>/dev/null) \
+                    && [ -n "$ctr" ] && grep -qxF -- "$ctr" "$tmp/ctr-ids"; then
+                    own_in_containers=$((own_in_containers + 1))
                   elif [ -e "$d" ]; then
                     own_unreadable=$((own_unreadable + 1))
                     proc_unknown=1
@@ -335,6 +356,7 @@ jobs:
               [ "$proc_readers" -gt 0 ] && { echo "    running processes working in the backend folder: $proc_readers"; r=$((r + proc_readers)); }
               [ "$proc_unknown" -ne 0 ] && { echo "    running processes could not all be checked, so a reader cannot be ruled out"; unknown=1; }
               [ "$own_zombies" -gt 0 ] && echo "    exited processes of the deploy user not yet collected (no reader): $own_zombies"
+              [ "$own_in_containers" -gt 0 ] && echo "    processes of the deploy user's id inside containers (checked by the containers' mounts below): $own_in_containers"
               [ "$own_unreadable" -gt 0 ] && echo "    live processes of the deploy user whose working folder cannot be read: $own_unreadable"
               [ "$dir_refs" -gt 0 ] && { echo "    cron jobs, pm2 processes or systemd units naming the backend folder: $dir_refs"; r=$((r + dir_refs)); }
               [ "$dir_unknown" -ne 0 ] && { echo "    cron, pm2 or systemd units could not all be read for the backend folder, so a reader cannot be ruled out"; unknown=1; }
@@ -346,10 +368,10 @@ jobs:
               if [ -e "$tmp/names-failed" ]; then
                 echo "    containers could not be listed, so a reader cannot be ruled out"; unknown=1
               fi
-              while IFS= read -r c; do
-                [ -n "$c" ] || continue
-                if printf '%s' "$c" | grep -qi '^circlesfera'; then shown="container $c"; else shown="a container not named for CircleSfera"; fi
-                if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' -- "$c" \
+              while read -r id c; do
+                [ -n "$id" ] || continue
+                if grep -qi '^circlesfera' <<< "$c"; then shown="container $c"; else shown="a container not named for CircleSfera"; fi
+                if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' -- "$id" \
                     > "$tmp/inspect" 2>/dev/null; then
                   hit=0
                   while IFS= read -r src; do
@@ -366,7 +388,7 @@ jobs:
                 else
                   echo "    $shown could not be inspected, so a reader cannot be ruled out"; unknown=1
                 fi
-              done < "$tmp/names"
+              done < "$tmp/containers"
               echo "    $r found"
               readers[$f]=$r
               readers_unknown[$f]=$unknown
