@@ -3,6 +3,7 @@ export * from './business-profile.js';
 export * from './chat-pins.js';
 export * from './comments.js';
 export * from './company-verification.js';
+export * from './creator-profile.js';
 export * from './favorites.js';
 export * from './frame-look.js';
 export * from './gifs.js';
