@@ -6,6 +6,7 @@ import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import {
   RefundedOutsideError,
@@ -944,6 +945,8 @@ describe('MaintenanceService', () => {
       expect(mockCache.del.mock.calls).toEqual([
         ['profile:ana'],
         ['profile:ana.shop'],
+        // A Profile whose suspension ends may be listed again.
+        [SITEMAP_GENERATION_KEY],
       ]);
     });
 

@@ -13,7 +13,6 @@ import { AdminGuard } from '../auth/guards/admin.guard.js';
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import {
   ADMIN_BEARER,
@@ -61,7 +60,6 @@ describe('PostsController', () => {
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },
         { guard: EmailVerifiedGuard, mode: 'allow' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
         { guard: OwnershipGuard, mode: 'allow' },
         { guard: AdminJwtAuthGuard, mode: 'admin' },
         { guard: AdminGuard, mode: 'allow' },
@@ -127,7 +125,7 @@ describe('PostsController', () => {
     );
   });
 
-  it('says why a post is shown, to the session Profile or to a visitor', async () => {
+  it('says why a post is shown, to the session Profile', async () => {
     mockWhy.why.mockResolvedValue({ reasons: [{ code: 'new' }] });
 
     const res = await request(app.getHttpServer())
@@ -136,11 +134,21 @@ describe('PostsController', () => {
       .expect(200);
     expect(res.body).toEqual({ reasons: [{ code: 'new' }] });
     expect(mockWhy.why).toHaveBeenCalledWith('post-1', TEST_USER.profileId);
+  });
 
-    await request(app.getHttpServer())
-      .get('/api/v1/posts/post-1/why')
-      .expect(200);
-    expect(mockWhy.why).toHaveBeenLastCalledWith('post-1', undefined);
+  // PD-095: nobody reads a post, a list of posts or why one is shown
+  // without an account.
+  it.each([
+    ['/api/v1/posts', mockService.findAll],
+    ['/api/v1/posts/frames', mockService.getFramesFeed],
+    ['/api/v1/posts/user/alice', mockService.findByUser],
+    ['/api/v1/posts/user/alice/tagged', mockService.getTaggedPosts],
+    ['/api/v1/posts/tags/sfera', mockService.getByTag],
+    ['/api/v1/posts/post-1/why', mockWhy.why],
+    ['/api/v1/posts/post-1', mockService.findOne],
+  ])('refuses %s without a session', async (path, handler) => {
+    await request(app.getHttpServer()).get(path).expect(401);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('never gives a team member the "promoted" reason (PD-094)', async () => {
@@ -164,21 +172,6 @@ describe('PostsController', () => {
     });
   });
 
-  it('lists posts without a profile when anonymous', async () => {
-    mockService.findAll.mockResolvedValue({ data: [] });
-
-    await request(app.getHttpServer())
-      .get('/api/v1/posts')
-      .query({ page: 1, limit: 10, sort: 'latest' })
-      .expect(200);
-
-    expect(mockService.findAll).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, limit: 10 }),
-      'latest',
-      undefined,
-    );
-  });
-
   it('loads Frames with the viewer profile when present', async () => {
     mockService.getFramesFeed.mockResolvedValue({ data: [] });
 
@@ -191,20 +184,6 @@ describe('PostsController', () => {
     expect(mockService.getFramesFeed).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1, limit: 10 }),
       TEST_USER.profileId,
-    );
-  });
-
-  it('loads Frames without a profile when anonymous', async () => {
-    mockService.getFramesFeed.mockResolvedValue({ data: [] });
-
-    await request(app.getHttpServer())
-      .get('/api/v1/posts/frames')
-      .query({ page: 1, limit: 10 })
-      .expect(200);
-
-    expect(mockService.getFramesFeed).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, limit: 10 }),
-      undefined,
     );
   });
 
@@ -225,45 +204,30 @@ describe('PostsController', () => {
     );
   });
 
-  it('lists another profile posts without a viewer when anonymous', async () => {
-    mockService.findByUser.mockResolvedValue({ data: [] });
-
-    await request(app.getHttpServer())
-      .get('/api/v1/posts/user/alice')
-      .query({ page: 1, limit: 10, type: 'POST' })
-      .expect(200);
-
-    expect(mockService.findByUser).toHaveBeenCalledWith(
-      'alice',
-      expect.objectContaining({ page: 1, limit: 10 }),
-      'POST',
-      undefined,
-    );
-  });
-
-  it('loads tagged posts and hashtag posts without a session', async () => {
+  it('loads tagged posts and hashtag posts for the session Profile', async () => {
     mockService.getTaggedPosts.mockResolvedValue({ data: [] });
     mockService.getByTag.mockResolvedValue({ data: [] });
 
     await request(app.getHttpServer())
       .get('/api/v1/posts/user/alice/tagged')
       .query({ page: 1, limit: 10 })
+      .set(BEARER)
       .expect(200);
     await request(app.getHttpServer())
       .get('/api/v1/posts/tags/sfera')
       .query({ page: 1, limit: 10 })
+      .set(BEARER)
       .expect(200);
 
-    // Anonymous viewers are forwarded as undefined.
     expect(mockService.getTaggedPosts).toHaveBeenCalledWith(
       'alice',
       expect.objectContaining({ page: 1, limit: 10 }),
-      undefined,
+      TEST_USER.profileId,
     );
     expect(mockService.getByTag).toHaveBeenCalledWith(
       'sfera',
       expect.objectContaining({ page: 1, limit: 10 }),
-      undefined,
+      TEST_USER.profileId,
     );
   });
 
@@ -279,14 +243,6 @@ describe('PostsController', () => {
       'post-1',
       TEST_USER.profileId,
     );
-  });
-
-  it('loads one post without a profile when anonymous', async () => {
-    mockService.findOne.mockResolvedValue({ id: 'post-1' });
-
-    await request(app.getHttpServer()).get('/api/v1/posts/post-1').expect(200);
-
-    expect(mockService.findOne).toHaveBeenCalledWith('post-1', undefined);
   });
 
   it('updates and deletes by post id with a session', async () => {

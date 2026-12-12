@@ -29,6 +29,11 @@ import {
   apiErrorMessage,
 } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
+import {
+  RETURN_PARAM,
+  safeReturnPath,
+  withReturnPath,
+} from '../utils/returnPath';
 import { getVisitorId } from '../utils/visitorId';
 
 // The words for each notice signing out can leave for this page.
@@ -110,17 +115,20 @@ export default function Login() {
     },
   });
 
+  // Back to what the visitor opened before signing in (PD-095), or home.
+  const returnPath = safeReturnPath(searchParams.get(RETURN_PARAM));
+
   const handleLoginSuccess = () => {
     setAuthenticated();
     profileApi
       .getMyProfile()
       .then((profileResponse) => {
         setProfile(profileResponse.data);
-        navigate('/');
+        navigate(returnPath, { replace: true });
       })
       .catch((err: unknown) => {
         logger.error('Failed to fetch profile:', err);
-        navigate('/'); // Go anyway
+        navigate(returnPath, { replace: true }); // Go anyway
       });
   };
 
@@ -484,7 +492,10 @@ export default function Login() {
           <p className="mt-10 text-center text-gray-400 text-sm font-medium">
             {t('auth.login.no_account')}{' '}
             <Link
-              to="/accounts/signup"
+              to={withReturnPath(
+                '/accounts/signup',
+                searchParams.get(RETURN_PARAM),
+              )}
               className="inline-flex min-h-11 min-w-11 items-center -my-3 text-white hover:text-brand-primary-text font-bold transition-colors ml-1"
             >
               {t('auth.login.sign_up_link')}

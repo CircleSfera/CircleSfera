@@ -1,4 +1,4 @@
-import { ErrorCode } from '@circlesfera/shared';
+import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
@@ -368,6 +368,10 @@ export class ProfilesService {
       };
     }
 
+    if (isReservedUsername(username)) {
+      return { available: false, message: 'This username is reserved' };
+    }
+
     // Check if username exists, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
       where: usernameEquals(username),
@@ -400,6 +404,19 @@ export class ProfilesService {
       throw AppException.NotFound(
         ErrorCode.PROFILE_NOT_FOUND,
         'Profile not found',
+      );
+    }
+
+    // A new name may not be an address of the site. A Profile that already
+    // has such a name keeps it: it is refused only when it changes.
+    if (
+      dto.username !== undefined &&
+      dto.username.toLowerCase() !== profile.username.toLowerCase() &&
+      isReservedUsername(dto.username)
+    ) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'This username is reserved',
       );
     }
 

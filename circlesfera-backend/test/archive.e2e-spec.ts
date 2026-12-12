@@ -130,9 +130,11 @@ describe('Archive (e2e)', () => {
     expect(archived.body).toMatchObject({ id: post.id });
 
     // Off the profile for everyone, the author included, and off its count.
-    for (const cookie of [author.cookie, viewer.cookie, undefined]) {
+    for (const cookie of [author.cookie, viewer.cookie]) {
       expect(await grid(cookie)).toEqual([newer.id, older.id]);
     }
+    // Without a session nobody reads a profile's posts at all (PD-095).
+    await get(`/posts/user/${author.profile.username}`).expect(401);
     const profile = await get(
       `/profiles/${author.profile.username}`,
       viewer.cookie,
@@ -140,7 +142,7 @@ describe('Archive (e2e)', () => {
     expect(profile.body._count.posts).toBe(2);
     // Not found by anyone else; its author opens it from the archive.
     await get(`/posts/${post.id}`, viewer.cookie).expect(404);
-    await get(`/posts/${post.id}`).expect(404);
+    await get(`/posts/${post.id}`).expect(401);
     await send('post', `/posts/${post.id}/likes/toggle`, viewer.cookie).expect(
       404,
     );

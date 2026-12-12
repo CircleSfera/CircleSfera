@@ -443,9 +443,54 @@ describe('ProfilesService', () => {
       const result = await service.checkUsernameAvailability('a');
       expect(result.available).toBe(false);
     });
+
+    // A Profile's page is circlesfera.com/<username>: a name of an address
+    // of the site is never free.
+    it.each(['explore', 'Pricing', 'api', 'robots.txt'])(
+      'says %s is reserved without reading the database',
+      async (name) => {
+        const result = await service.checkUsernameAvailability(name);
+        expect(result).toEqual({
+          available: false,
+          message: 'This username is reserved',
+        });
+        expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('updateProfile', () => {
+    it('refuses to rename a Profile to a name of an address of the site', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana',
+      });
+
+      await expect(
+        service.updateProfile('p-1', { username: 'Explore' }),
+      ).rejects.toMatchObject({ message: 'This username is reserved' });
+      expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a Profile that already has such a name keep it', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'explore',
+        avatar: null,
+      });
+      // The next check after the name: reaching it proves the name passed.
+      mockStoredFiles.assertOwnedBy.mockRejectedValueOnce(
+        new Error('NEXT_CHECK'),
+      );
+
+      await expect(
+        service.updateProfile('p-1', {
+          username: 'explore',
+          avatar: '/uploads/new.jpg',
+        }),
+      ).rejects.toThrow('NEXT_CHECK');
+    });
+
     it('checks only a new photo: the one it has is sent back as it is', async () => {
       mockPrismaService.profile.findUnique.mockResolvedValue({
         id: 'p-1',
