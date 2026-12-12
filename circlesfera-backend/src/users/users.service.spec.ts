@@ -1,3 +1,4 @@
+import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -295,6 +296,25 @@ describe('UsersService', () => {
       });
     });
 
+    it('carries the version of the legal texts the person was last told about', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-05',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(
+        mockPrismaService.user.findUnique.mock.calls[0][0].select
+          .legalNoticeSeenVersion,
+      ).toBe(true);
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
+    });
+
     it('carries the topic inferred for each post, which every other read leaves out', async () => {
       mockPrismaService.user.findUnique
         .mockResolvedValueOnce({ id: 'u1', deviceSignals: [], signIns: [] })
@@ -576,7 +596,12 @@ describe('UsersService', () => {
         { experimentKey: 'feed', variant: 'b' },
       ]);
       heldModels.companyVerification.findMany.mockResolvedValue([
-        { status: 'PENDING', legalName: 'Acme SL' },
+        {
+          status: 'PENDING',
+          legalName: 'Acme SL',
+          taxId: 'cipher_750102001801',
+          registrationNumber: null,
+        },
       ]);
       heldModels.staffNote.findMany.mockResolvedValue([
         { body: 'Asked twice about a refund', createdAt: new Date() },
@@ -599,6 +624,23 @@ describe('UsersService', () => {
       expect(res.supportRequests[0].reference).toBe(7);
       expect(res.platformPlans[0].plan.name).toBe('Pro');
       expect(res.companyVerifications[0].legalName).toBe('Acme SL');
+      // The numbers are stored encrypted; the person gets theirs in full.
+      expect(res.companyVerifications[0]).toMatchObject({
+        taxId: '750102001801',
+        registrationNumber: null,
+      });
+      // Where the company is registered and the numbers it gave there are
+      // the person's data too.
+      expect(
+        heldModels.companyVerification.findMany.mock.calls[0][0].select,
+      ).toMatchObject({
+        country: true,
+        taxId: true,
+        registrationNumber: true,
+        registryDocumentIssuedOn: true,
+        // When it was withdrawn, which starts its 12 months.
+        withdrawnAt: true,
+      });
       // Never the documents of an application.
       expect(
         heldModels.companyVerification.findMany.mock.calls[0][0].select
@@ -992,6 +1034,23 @@ describe('UsersService', () => {
         where: { id: 'u_loc' },
         data: { locale: 'en' },
         select: { locale: true },
+      });
+    });
+  });
+
+  describe('markLegalNoticeSeen', () => {
+    it('stores the version of the legal texts in force and returns only it', async () => {
+      mockPrismaService.user.update.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      });
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u_legal' },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        select: { legalNoticeSeenVersion: true },
       });
     });
   });

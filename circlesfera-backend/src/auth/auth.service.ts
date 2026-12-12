@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { ApiErrorCode } from '@circlesfera/shared';
+import { ApiErrorCode, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -28,6 +28,10 @@ import {
 } from '../common/auth/sign-in-lookup.js';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
@@ -113,10 +117,15 @@ export class AuthService {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 
-    const dateOfBirth = new Date(dto.dateOfBirth);
-    if (Number.isNaN(dateOfBirth.getTime())) {
+    const given = new Date(dto.dateOfBirth);
+    if (Number.isNaN(given.getTime())) {
       throw new BadRequestException('Invalid date of birth');
     }
+    // A date of birth is a day: kept at midnight UTC, as the sign-up form
+    // sends it, so an API client's time of day never moves an age by a day.
+    const dateOfBirth = new Date(
+      Date.UTC(given.getUTCFullYear(), given.getUTCMonth(), given.getUTCDate()),
+    );
     const minimumDob = new Date();
     minimumDob.setFullYear(minimumDob.getFullYear() - 16);
     minimumDob.setHours(0, 0, 0, 0);
@@ -141,9 +150,9 @@ export class AuthService {
       throw new ConflictException('Email already registered');
     }
 
-    // Check if username is taken
+    // Check if username is taken, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: dto.username, mode: 'insensitive' } },
+      where: usernameEquals(dto.username),
     });
 
     if (existingProfile) {
@@ -165,6 +174,9 @@ export class AuthService {
           email: dto.email,
           dateOfBirth,
           locale: toSupportedLocale(dto.locale),
+          // The texts accepted at sign-up are the ones in force: the notice
+          // of a change is not shown for them.
+          legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
           // The newsletter is on unless the person said no at sign-up.
           ...(dto.newsletter === false && {
             settings: { create: { newsletter: false } },
@@ -379,11 +391,21 @@ export class AuthService {
     let namedProfileId: string | undefined;
 
     if (!signIn) {
-      // Try finding by username in profile
-      const profile = await this.prisma.profile.findFirst({
-        where: { username: { equals: dto.identifier, mode: 'insensitive' } },
-        select: { id: true, signIn: withAccount },
-      });
+      // The Profile with exactly that username; else the one with it in
+      // other case. Never one a pattern in the identifier would match.
+      const named = { id: true, username: true, signIn: withAccount } as const;
+      const profile =
+        (await this.prisma.profile.findUnique({
+          where: { username: dto.identifier },
+          select: named,
+        })) ??
+        withUsername(
+          await this.prisma.profile.findFirst({
+            where: usernameEquals(dto.identifier),
+            select: named,
+          }),
+          dto.identifier,
+        );
       signIn = profile?.signIn ?? null;
       namedProfileId = profile?.id;
     }

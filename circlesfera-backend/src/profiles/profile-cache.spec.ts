@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import {
   forgetCachedProfiles,
   forgetCachedProfilesOf,
@@ -19,7 +20,15 @@ describe('the cached public profile', () => {
     expect(cache.del.mock.calls).toEqual([
       ['profile:ana'],
       ['profile:bob.shop'],
+      // The site map's parts, which may list them, are retired with them.
+      [SITEMAP_GENERATION_KEY],
     ]);
+  });
+
+  it('drops nothing when there is no username', async () => {
+    const cache = { del: vi.fn().mockResolvedValue(true) };
+    await forgetCachedProfiles(cache, [null, undefined]);
+    expect(cache.del).not.toHaveBeenCalled();
   });
 
   it('never fails the write when the cache cannot be reached', async () => {

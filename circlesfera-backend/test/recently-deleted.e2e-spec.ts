@@ -121,7 +121,7 @@ describe('Recently deleted (e2e)', () => {
     ).toBeInstanceOf(Date);
 
     // Nobody finds it outside Recently deleted, its author included.
-    for (const cookie of [author.cookie, viewer.cookie, undefined]) {
+    for (const cookie of [author.cookie, viewer.cookie]) {
       await get(`/posts/${post.id}`, cookie).expect(404);
       await get(`/posts/${post.id}/comments`, cookie).expect(404);
       const grid = await get(
@@ -129,6 +129,14 @@ describe('Recently deleted (e2e)', () => {
         cookie,
       ).expect(200);
       expect(ids(grid.body.data)).not.toContain(post.id);
+    }
+    // Without a session none of it is read at all (PD-095).
+    for (const path of [
+      `/posts/${post.id}`,
+      `/posts/${post.id}/comments`,
+      `/posts/user/${author.profile.username}`,
+    ]) {
+      await get(path).expect(401);
     }
     // Liking, commenting or deleting it again is refused as missing.
     await send('post', `/posts/${post.id}/likes/toggle`, viewer.cookie).expect(

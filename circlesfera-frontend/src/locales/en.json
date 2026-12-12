@@ -14,6 +14,14 @@
     "accept": "Accept all",
     "dismiss": "Dismiss"
   },
+  "legalNotice": {
+    "title": "We have updated the Privacy Policy and the Terms ({{date}})",
+    "title_upcoming": "The Terms change on {{date}}",
+    "title_updated_and_upcoming": "We have updated the Privacy Policy and the Terms ({{updated}}), and the Terms change on {{date}}",
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service",
+    "ok": "Got it"
+  },
   "adsConsent": {
     "title": "How should your ads be chosen?",
     "text": "CircleSfera is free and is paid for by ads. You choose how they are picked. You can change this at any time in Settings.",
@@ -276,6 +284,12 @@
         "address": "Address",
         "add_address": "Add address",
         "remove_address": "Remove address"
+      },
+      "creator": {
+        "title": "Creator",
+        "hint": "The kind of creator you are shows under your name. Optional.",
+        "category": "Category",
+        "no_category": "No category"
       }
     },
     "privacy": {
@@ -1169,15 +1183,15 @@
         "s1_title": "1. Who is responsible",
         "s1_content": "CircleSfera is the controller of your data. For any privacy matter, or to exercise your rights, write to legal@circlesfera.com.",
         "s2_title": "2. What data we process",
-        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
+        "s2_content": "• Account: email address, password (stored hashed), date of birth and sign-in methods (2FA, passkeys).\n• Profile and content: username, name, bio, photo, posts, stories, comments, reactions, followers and direct messages (encrypted on our servers).\n• Payments: if you buy a plan or a promotion, your Stripe identifiers and payment history. Your card details are handled by Stripe; we never see them.\n• Identity verification: if you verify your identity (plans with a badge ask for it), Stripe checks your document and a selfie. We keep that you are verified, the date of birth on the document and the identifier of the verification at Stripe.\n• Company verification: if you ask for it for a Business profile, the legal name, the country, the tax or registration number (stored encrypted), the domain, the date of the registry document and the documents you upload.\n• Security: the IP address you signed up with and your last sign-in IP, your sign-up country and a device fingerprint that we only store as an irreversible keyed hash.\n• Activity: interactions in the app, views and searches.",
         "s3_title": "3. Why we use it",
-        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To meet the tax and accounting obligations of payments: legal obligation.",
+        "s3_content": "• To provide the service (account, profile, content, messages and payments): performance of the contract.\n• To protect the platform from spam, bots, fake accounts and abuse: legitimate interest (see section 4).\n• To moderate content with the help of artificial intelligence and human review: legitimate interest and legal obligations.\n• To improve the app and measure its use: legitimate interest. Error monitoring only runs if you accept analytics cookies.\n• To send you the CircleSfera newsletter, which is only about CircleSfera: legitimate interest, because you already have an account. You can say no when you create your account and unsubscribe at any time, in Settings or with the link in every newsletter.\n• To verify that a Business profile belongs to a real company and to be able to prove it if there is a claim: legitimate interest.\n• To meet the tax and accounting obligations of payments: legal obligation.",
         "s4_title": "4. Spam detection and automated decisions",
         "s4_content": "To protect the community, an automated system assesses each profile's activity (for example, many actions in a short time, the same message sent many times or several accounts from the same device) and calculates a risk score. We do not keep the text of your messages for this: only a keyed fingerprint for 24 hours.\n• If the score is high, a person on our team reviews the case and decides. Sanctions (warnings, strikes, suspensions, bans and the bot label) are always decided by a person.\n• If the score is very high, the system may temporarily limit how many accounts you can follow and how many people you can message for the first time (20 and 5 a day) for at most 72 hours while it is reviewed. Nothing is hidden or removed. We tell you it was automated, and you can appeal.\n• You can object to this processing and appeal any decision from Settings → Appeals.",
         "s5_title": "5. Who we share your data with",
-        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps) and OVH (hosting in the European Union). Some process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review, with that read-only access, the payments in totals and the summary of moderation, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
+        "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps), Apple (notifications in the iOS app: the notice, never the text of your messages), Slack (internal alerts to our team and support lookups of an account: username, status and dates) and OVH (hosting in the European Union). If you send or receive GIFs in messages, we ask GIPHY for the ones you search for, without any data about you, and your device loads each GIF directly from GIPHY, which receives your IP address. If you ask for company verification, we check the VAT number of companies in the European Union in the European Commission's VIES system. Some providers process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review the payments in totals and the summary of moderation with read-only access that ends on a set date, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
         "s6_title": "6. How long we keep it",
-        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Activity, views and searches: 90 days.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports: 2 years.\n• Payment data: as long as tax and accounting law requires.",
+        "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Posts and stories you delete: 30 days in Recently deleted, in case you want them back. After that they are erased permanently.\n• Content removed by moderation: 6 months, shown to nobody, for its review and a possible appeal. If an appeal is open, until it is decided.\n• Recordings of lives you do not publish, guests' part included: 30 days after the live ends. If our team ended the live, 6 months, for its review and a possible appeal.\n• Stories: after 24 hours they stay in your archive until you delete them. Who saw each story is kept while the story exists.\n• Activity, post views and searches: 90 days.\n• Notifications you have read: 90 days after they arrive.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports and appeals, and closed support requests: 2 years. Record of our team's actions: 2 years.\n• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account, so that we can prove it if there is a claim.\n• Payment data: as long as tax and accounting law requires.",
         "s7_title": "7. Your rights",
         "s7_content": "You can access, correct and delete your data, restrict or object to its processing and ask for its portability. In Settings you can download your data and delete your account. For anything else, write to legal@circlesfera.com. If you are not satisfied with our answer, you can complain to the Spanish Data Protection Agency (www.aepd.es).",
         "s8_title": "8. Cookies",
@@ -1189,11 +1203,13 @@
     "terms": {
       "title": "Terms of Service - CircleSfera",
       "header_title": "Terms of Service",
+      "announced_from": "From {{date}}:",
       "sections": {
         "s1_title": "1. Who we are and acceptance",
         "s1_content": "CircleSfera is a social network. By creating an account you accept these terms, the Privacy Policy and the Community Guidelines. Contact: legal@circlesfera.com.",
         "s2_title": "2. Who can use CircleSfera",
         "s2_content": "You must be at least 16 years old. You are responsible for the security of your account and for what is done with it. An account can have several profiles; each profile must follow these terms.",
+        "s2_teams": "Teams on a Business profile. The owner of a Business profile on the Business plan can invite up to 5 people to work on it. Each person uses their own account, must have two-step verification on to join, and has a role: an Administrator can publish, answer comments, see the statistics and edit the profile; an Editor can publish, answer comments and see the statistics. What a member publishes is shown as published by the Business profile, and the owner can see which person did what. Only the owner reads direct messages, creates promotions, manages the plan and the team, and can delete the profile. The owner is responsible for the profile and for what the team does on it. A member's access is paused while the profile is not on the Business plan, and the owner can remove a member at any time.",
         "s3_title": "3. Your content",
         "s3_content": "The content you post is yours. You grant us a non-exclusive, royalty-free, worldwide licence to host, display, adapt to different formats and distribute it within the service for as long as you keep it published. You confirm that you have the right to post it.",
         "s4_title": "4. Rules of use",
@@ -1201,11 +1217,11 @@
         "s5_title": "5. Moderation, sanctions and appeals",
         "s5_content": "• You can report content or profiles. A person on our team reviews reports.\n• A first minor violation gets a warning with no consequences; later ones get strikes. With 2 active strikes the profile is suspended for 7 days, and with 3 it is banned. Each warning and strike expires after 90 days. Severe violations can lead to an immediate ban.\n• Sanctions apply to the profile that broke the rules, not to your other profiles, except in severe cases (illegal content, evading an earlier ban or an order from an authority).\n• An automated system detects spam activity and can temporarily limit, for up to 72 hours, how many accounts you can follow and how many people you can message while a person reviews it.\n• We always explain the reason for each decision, and you can appeal it from Settings → Appeals.",
         "s6_title": "6. Paid plans",
-        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
+        "s6_content": "We offer plans (Verified, Premium, Elite Creator and Business) and the Edits Studio Pro add-on, with the features and prices shown in the app. Only people aged 18 or over can pay, by the date of birth on their account; if you have verified your identity, the one on your document counts. To buy a plan with a badge, you must first verify your identity with your document and a selfie, through Stripe. They are charged in advance through Stripe and paid monthly; the plans that show a yearly price can also be paid by the year. A plan renews at the end of each period paid until you cancel it; if you cancel, it stays active until the end of the period paid. If a renewal payment fails, you keep the plan while Stripe tries again; if it does not succeed, you lose its benefits. With Premium, Elite Creator or Business, the profile sees no promoted content and no ads. A monthly plan can move to yearly while it runs, in Settings → Subscription on the web: what is left of the month paid is taken off the price of the year, which starts that day. Within 14 days of buying a plan, or of moving it to yearly, you can withdraw from the contract in Settings → Subscription: the plan ends then, and the part of what you paid for the time not used is refunded.",
         "s7_title": "7. Payments between users",
         "s7_content": "• CircleSfera does not process payments between users: nobody can buy content from or pay another user through CircleSfera, and CircleSfera takes no fee on anyone's sales.\n• The only payments on CircleSfera are for its own plans and promotions.\n• Stripe, our payment provider, may review how we enforce these rules, to meet its own legal and monitoring obligations. For that we give it read-only access that ends on a set date and records every page it opens.",
         "s8_title": "8. Promotions",
-        "s8_content": "You can promote content with a budget. The promotion must follow these rules; if we reject it, we refund the amount.",
+        "s8_content": "You can promote content by choosing a budget per day and a length. You pay the total in advance, and no day spends more than the daily budget. The promotion starts as soon as you pay. When you buy it, you ask for it to start right away and accept that you lose your 14-day right of withdrawal once it starts. Promotions are only shown to people aged 18 or over, and never to profiles with Premium, Elite Creator or Business. The promotion must follow these rules. If you cancel it or we reject it, we refund the budget not spent. If the promotion ends on its date without spending the whole budget, we refund what was not spent.",
         "s9_title": "9. Suspension and closing your account",
         "s9_content": "You can deactivate or delete your account at any time from Settings; we erase it permanently after 30 days. We can suspend or close profiles or accounts that break these terms, as described in section 5.",
         "s10_title": "10. Liability",
@@ -1930,6 +1946,30 @@
       "email": "Email",
       "call_aria": "Call {{phone}}",
       "email_aria": "Email {{email}}"
+    },
+    "creator": {
+      "categories": {
+        "DIGITAL_CREATOR": "Digital creator",
+        "ARTIST": "Artist",
+        "MUSICIAN": "Musician",
+        "PHOTOGRAPHER": "Photographer",
+        "VIDEO_CREATOR": "Video creator",
+        "WRITER": "Writer",
+        "GAMER": "Gamer",
+        "ATHLETE": "Athlete",
+        "FITNESS_COACH": "Fitness coach",
+        "CHEF": "Chef",
+        "COMEDIAN": "Comedian",
+        "DANCER": "Dancer",
+        "DESIGNER": "Designer",
+        "EDUCATOR": "Educator",
+        "FASHION": "Fashion",
+        "BEAUTY": "Beauty",
+        "TRAVEL": "Travel",
+        "PODCASTER": "Podcaster",
+        "PUBLIC_FIGURE": "Public figure",
+        "OTHER": "Other"
+      }
     }
   },
   "suggestions": {
@@ -5102,9 +5142,19 @@
         "COMPANY": "Company",
         "SOLE_TRADER": "Sole trader"
       },
-      "tax_id": "Tax ID",
+      "country": "Country",
+      "tax_id": "VAT number",
+      "tax_id_masked": "personal data",
+      "show_tax_id": "Show full VAT number",
+      "tax_id_failed": "The VAT number could not be read",
+      "registration_number": "Tax or registration number",
+      "show_registration_number": "Show full tax or registration number",
+      "registration_number_failed": "The tax or registration number could not be read",
+      "number_none": "None given (sole trader)",
+      "registry_issued_on": "Registry document issued",
       "vies": "In VIES",
       "vies_unknown": "VIES could not answer",
+      "vies_not_asked": "Not asked (outside the EU, or no number)",
       "domain": "Domain",
       "proof_DNS": "proved by DNS record",
       "proof_META": "proved by meta tag",
@@ -5298,6 +5348,7 @@
       "subtitle": "Edits Studio Pro goes beside Verified or Premium, or on its own. Elite Creator and Business include it.",
       "button": "Get Edits Studio Pro",
       "included": "Included in your plan",
+      "monthly_only": "Monthly only for now",
       "ends_with_plan": "Includes Edits Studio Pro: when you choose it, your Edits Studio Pro add-on ends and we refund the part you haven't used.",
       "points": {
         "export_4k": "Export in up to 4K on a computer",

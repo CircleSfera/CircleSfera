@@ -6,6 +6,7 @@ import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import {
   RefundedOutsideError,
@@ -82,6 +83,7 @@ describe('MaintenanceService', () => {
     appeal: { deleteMany: vi.fn() },
     adminAuditLog: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
+    companyVerification: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
     },
@@ -943,6 +945,8 @@ describe('MaintenanceService', () => {
       expect(mockCache.del.mock.calls).toEqual([
         ['profile:ana'],
         ['profile:ana.shop'],
+        // A Profile whose suspension ends may be listed again.
+        [SITEMAP_GENERATION_KEY],
       ]);
     });
 
@@ -1065,6 +1069,7 @@ describe('MaintenanceService', () => {
         'appeal',
         'adminAuditLog',
         'dataExportRequest',
+        'companyVerification',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -1130,6 +1135,205 @@ describe('MaintenanceService', () => {
 
       expect(mockPrismaService.adminAuditLog.deleteMany).toHaveBeenCalled();
       expect(mockPrismaService.dataExportRequest.deleteMany).toHaveBeenCalled();
+      expect(
+        mockPrismaService.companyVerification.deleteMany,
+      ).toHaveBeenCalledTimes(3);
+    });
+
+    // Owner decision, 8 December 2026 (Privacy Policy 2026-12-05): a draft
+    // goes 30 days after it last changed, a rejected or withdrawn application
+    // 12 months after its decision or withdrawal; approved and replaced ones
+    // stay. The applications are kept in memory and each delete applies the
+    // filter the job sends, so what is checked is which rows it picks.
+    describe('company verification applications', () => {
+      type Row = {
+        id: string;
+        status: string;
+        updatedAt: Date;
+        decidedAt: Date | null;
+        withdrawnAt: Date | null;
+      };
+      type Where = Record<string, unknown>;
+      let table: Row[];
+
+      const matches = (row: Row, where: Where): boolean =>
+        Object.entries(where).every(([field, condition]) => {
+          if (field === 'OR') {
+            return (condition as Where[]).some((branch) =>
+              matches(row, branch),
+            );
+          }
+          const value = row[field as keyof Row];
+          if (condition && typeof condition === 'object') {
+            const { lt, in: among } = condition as { lt?: Date; in?: string[] };
+            if (lt !== undefined && !(value instanceof Date && value < lt)) {
+              return false;
+            }
+            if (among !== undefined && !among.includes(value as string)) {
+              return false;
+            }
+            return lt !== undefined || among !== undefined;
+          }
+          return value === condition;
+        });
+
+      const daysBefore = (days: number) => new Date(now.getTime() - days * DAY);
+      // 12 months before now, give or take whole days.
+      const monthsBefore = (months: number, plusDays: number) => {
+        const date = new Date(now);
+        date.setUTCMonth(date.getUTCMonth() - months);
+        return new Date(date.getTime() - plusDays * DAY);
+      };
+      const row = (id: string, status: string, at: Partial<Row>): Row => ({
+        id,
+        status,
+        updatedAt: now,
+        decidedAt: null,
+        withdrawnAt: null,
+        ...at,
+      });
+      const kept = () => table.map((r) => r.id).sort();
+
+      beforeEach(() => {
+        mockPrismaService.companyVerification.deleteMany.mockImplementation(
+          async ({ where }: { where: Where }) => {
+            const before = table.length;
+            table = table.filter((r) => !matches(r, where));
+            return { count: before - table.length };
+          },
+        );
+      });
+
+      it('deletes a draft changed 31 days ago and keeps one changed 29 days ago', async () => {
+        table = [
+          row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
+          row('recent-draft', 'DRAFT', { updatedAt: daysBefore(29) }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-draft']);
+      });
+
+      it('deletes a rejected one decided 12 months and a day ago and keeps one decided 12 months less a day ago', async () => {
+        table = [
+          row('old-rejected', 'REJECTED', {
+            decidedAt: monthsBefore(12, 1),
+            updatedAt: daysBefore(1),
+          }),
+          row('recent-rejected', 'REJECTED', {
+            decidedAt: monthsBefore(12, -1),
+            updatedAt: daysBefore(400),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-rejected']);
+      });
+
+      it('deletes a withdrawn one withdrawn 12 months and a day ago and keeps one withdrawn 12 months less a day ago', async () => {
+        table = [
+          row('old-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, 1),
+            updatedAt: daysBefore(1),
+          }),
+          row('recent-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, -1),
+            updatedAt: daysBefore(400),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-withdrawn']);
+      });
+
+      // A withdrawal written with no withdrawnAt (by code older than the
+      // column, after the migration's one-time backfill or a rollback) is
+      // judged by updatedAt, never earlier than the withdrawal.
+      it('judges a withdrawn one with no withdrawal date by when it last changed', async () => {
+        table = [
+          row('old-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, 1),
+          }),
+          row('recent-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, -1),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-undated-withdrawn']);
+      });
+
+      // 12 calendar months, not 365 days: on 29 February 2028 the cutoff is
+      // 28 February 2027 (there is no 29th), and 365 days before it would be
+      // 1 March 2027, a day early.
+      it('counts 12 calendar months on a leap day, ending on the last day of February', async () => {
+        vi.setSystemTime(new Date('2028-02-29T03:00:00.000Z'));
+        const beforeCutoff = new Date('2027-02-28T02:00:00.000Z');
+        const afterCutoff = new Date('2027-03-01T01:00:00.000Z');
+        table = [
+          row('rejected-before', 'REJECTED', { decidedAt: beforeCutoff }),
+          row('rejected-after', 'REJECTED', { decidedAt: afterCutoff }),
+          row('withdrawn-before', 'WITHDRAWN', { withdrawnAt: beforeCutoff }),
+          row('withdrawn-after', 'WITHDRAWN', { withdrawnAt: afterCutoff }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['rejected-after', 'withdrawn-after']);
+      });
+
+      it('never deletes an approved, replaced or pending one, however old', async () => {
+        const longAgo = daysBefore(3650);
+        table = ['APPROVED', 'REPLACED', 'PENDING'].map((status) =>
+          row(status, status, {
+            updatedAt: longAgo,
+            decidedAt: status === 'PENDING' ? null : longAgo,
+          }),
+        );
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['APPROVED', 'PENDING', 'REPLACED']);
+      });
+
+      it('one kind that fails does not stop the other kinds', async () => {
+        table = [
+          row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
+          row('old-rejected', 'REJECTED', { decidedAt: monthsBefore(12, 1) }),
+          row('old-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, 1),
+          }),
+        ];
+        mockPrismaService.companyVerification.deleteMany.mockRejectedValueOnce(
+          new Error('db'),
+        );
+
+        await service.purgeExpiredRecords();
+
+        // The drafts' delete failed; the rejected and withdrawn ones went.
+        expect(kept()).toEqual(['old-draft']);
+      });
+
+      it('logs only how many it deleted, never an application', async () => {
+        const log = vi.spyOn(
+          (service as unknown as { logger: Logger }).logger,
+          'log',
+        );
+        table = [row('app-secret-id', 'DRAFT', { updatedAt: daysBefore(31) })];
+
+        await service.purgeExpiredRecords();
+
+        expect(log).toHaveBeenCalledWith(
+          'Purged 1 company verification drafts.',
+        );
+        for (const [message] of log.mock.calls) {
+          expect(String(message)).not.toContain('app-secret-id');
+        }
+      });
     });
   });
 

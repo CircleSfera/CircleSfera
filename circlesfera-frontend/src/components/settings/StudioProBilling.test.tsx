@@ -57,6 +57,36 @@ describe('StudioProBilling', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('says what the add-on held costs and how often: by the year or by the month', () => {
+    const yearly = renderWithProviders(
+      <StudioProBilling
+        billingStatus={held({
+          priceCents: 7990,
+          billingInterval: 'year',
+          currency: 'EUR',
+        })}
+      />,
+    );
+    expect(screen.getByTestId('studio-pro-price')).toHaveTextContent(
+      '€79.90 a year',
+    );
+    yearly.unmount();
+
+    renderWithProviders(
+      <StudioProBilling
+        billingStatus={held({
+          priceCents: 799,
+          billingInterval: 'month',
+          currency: 'EUR',
+        })}
+      />,
+      { lng: 'es' },
+    );
+    expect(screen.getByTestId('studio-pro-price')).toHaveTextContent(
+      /^7,99\s€ al mes$/,
+    );
+  });
+
   it('cancels the add-on after asking, and says so', async () => {
     vi.mocked(paymentsApi.cancelStudioPro).mockResolvedValue({});
     const { i18n } = renderWithProviders(

@@ -615,6 +615,51 @@ describe('PaymentsService', () => {
         await expect(checkout()).resolves.toEqual({ url: 'https://checkout' });
       });
 
+      it('is bought by the year at its yearly price, and by the month at its monthly one', async () => {
+        holding([sub('Premium', ['verified_badge'])]);
+        prisma.platformPlan.findFirst = vi.fn().mockResolvedValue({
+          id: 'plan_new',
+          name: 'Edits Studio Pro',
+          features: ['studio_pro'],
+          addOn: true,
+          forAccountType: null,
+          stripePriceId: 'price_studio_month',
+          yearlyStripePriceId: 'price_studio_year',
+        });
+
+        await service.createCheckout('u_1', 'plan_new', 'YEARLY', 'prof_1');
+        expect(stripeService.createCheckoutSession).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            line_items: [{ price: 'price_studio_year', quantity: 1 }],
+            metadata: expect.objectContaining({
+              addOn: 'true',
+              billingCycle: 'YEARLY',
+            }),
+          }),
+          expect.anything(),
+        );
+
+        await service.createCheckout('u_1', 'plan_new', 'MONTHLY', 'prof_1');
+        expect(stripeService.createCheckoutSession).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            line_items: [{ price: 'price_studio_month', quantity: 1 }],
+          }),
+          expect.anything(),
+        );
+      });
+
+      it('is refused by the year while its yearly price is not at the provider', async () => {
+        holding([]);
+        buying('Edits Studio Pro', ['studio_pro']);
+
+        await expect(
+          service.createCheckout('u_1', 'plan_new', 'YEARLY', 'prof_1'),
+        ).rejects.toThrow(
+          'Billing cycle YEARLY is not available for this plan',
+        );
+        expect(stripeService.createCheckoutSession).not.toHaveBeenCalled();
+      });
+
       it('is not bought on top of a plan that already includes it', async () => {
         holding([sub('Elite Creator', ['verified_badge', 'studio_pro'])]);
         buying('Edits Studio Pro', ['studio_pro']);
@@ -1540,6 +1585,49 @@ describe('PaymentsService', () => {
           ?.where,
       ).toMatchObject({ profileId: 'prof_1', addOn: true });
       expect(stripeService.endSubscriptionNow).toHaveBeenCalled();
+    });
+
+    it('withdraws from an add-on bought by the year, refunding the unused share of the year', async () => {
+      // Edits Studio Pro at €79.90 a year, bought on 1 November, 10 days of
+      // its 365 used.
+      const yearEnd = new Date(boughtAt.getTime() + 365 * DAY);
+      row = plan({
+        addOn: true,
+        billingInterval: 'year',
+        periodPriceCents: 7990,
+        currentPeriodEnd: yearEnd,
+        plan: {
+          id: 'plan_studio',
+          name: 'Edits Studio Pro',
+          priceCents: 799,
+          yearlyPriceCents: 7990,
+          currency: 'eur',
+          features: ['studio_pro'],
+        },
+      });
+      stripeService.latestPaidInvoice.mockResolvedValue(
+        invoice({
+          totalCents: 7990,
+          amountPaidCents: 7990,
+          paidCents: 7990,
+          periodEnd: yearEnd,
+        }),
+      );
+
+      await service.withdrawPlan('u_1', 'prof_1', true);
+
+      // 7990 x 355/365 = 7771.09..., rounded down.
+      expect(stripeService.refundSubscriptionPayment).toHaveBeenCalledWith({
+        paymentIntentId: 'pi_1',
+        amountInCents: 7771,
+        idempotencyKey: 'plan-withdrawal-stripe_sub_1',
+        metadata: { reason: 'withdrawal', platformSubscriptionId: 'sub_1' },
+      });
+      expect(markCall()?.[0].data).toMatchObject({
+        withdrawalRefundCents: 7771,
+        withdrawalOwedByStaffCents: 0,
+        status: SubscriptionStatus.CANCELLED,
+      });
     });
 
     it('acts on the running plan only, never on an older withdrawal not finished yet', async () => {
@@ -4215,7 +4303,7 @@ describe('PaymentsService', () => {
         stripeService.latestPaidInvoice.mockRejectedValue(transient());
 
         // A try whose count cannot be written is simply tried again.
-        prisma.platformSubscription.updateMany.mockRejectedValueOnce(
+        vi.mocked(prisma.platformSubscription.updateMany).mockRejectedValueOnce(
           new Error('db down'),
         );
         await expect(service.settleAddOnsEndedInPlan()).resolves.toBe(0);

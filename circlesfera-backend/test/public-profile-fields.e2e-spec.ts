@@ -8,13 +8,15 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ReportTargetType } from '../src/reports/dto/create-report.dto.js';
 import { ReportsService } from '../src/reports/reports.service.js';
 import { createProfile, createUserWithProfile } from './factories/index.js';
+import { signIn } from './utils/sign-in.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
-// Anyone may read a public profile, without a session. What they read never
-// tells who the person behind it is, so two Profiles of one person cannot be
-// linked, nor how the Profile was sanctioned or how it is set up. A report
-// names the Profile, and is kept against the person behind it.
+// Any signed-in account may read a public profile; nobody reads one without
+// a session (PD-095). What they read never tells who the person behind it
+// is, so two Profiles of one person cannot be linked, nor how the Profile was
+// sanctioned or how it is set up. A report names the Profile, and is kept
+// against the person behind it.
 describe('Public profile fields (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -61,11 +63,24 @@ describe('Public profile fields (e2e)', () => {
     await app.close();
   });
 
-  it('never tells, without a session, who the person behind a Profile is or how it was sanctioned', async () => {
+  it('reads no Profile without a session (PD-095)', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1/profiles/${main.username}`)
+      .expect(401);
+    expect(res.text).not.toContain(main.id);
+  });
+
+  it('never tells another account who the person behind a Profile is or how it was sanctioned', async () => {
+    const reporter = await prisma.user.findUniqueOrThrow({
+      where: { id: reporterUserId },
+      select: { email: true },
+    });
+    const viewerCookie = await signIn(app, reporter.email);
     const answers = await Promise.all(
       [main, hobby].map((p) =>
         request(app.getHttpServer())
           .get(`/api/v1/profiles/${p.username}`)
+          .set('Cookie', [viewerCookie])
           .expect(200),
       ),
     );

@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
+import { REDIS_MEMORY_ALERT_RATIO } from '../health/resource-budgets.js';
 import { DailyAlertGate, utcDay } from '../observability/daily-alert-gate.js';
 import {
   type ServerResources,
@@ -15,7 +16,8 @@ export type ResourceAlertKey =
   | 'heap'
   | 'rss'
   | 'database_unreachable'
-  | 'redis_unreachable';
+  | 'redis_unreachable'
+  | 'redis_memory';
 
 export interface ResourceAlert {
   key: ResourceAlertKey;
@@ -29,7 +31,9 @@ const gib = (bytes: number) => `${(bytes / GIB).toFixed(2)} GB`;
 /**
  * The ALERT thresholds of ADR-0024 crossed in one reading. Disk, RAM,
  * database and Redis had recurring detection (the health check) but no
- * escalation; these are those thresholds, the same numbers.
+ * escalation; these are those thresholds, the same numbers. Plus Redis
+ * near its own maxmemory (REDIS_MEMORY_ALERT_RATIO), which the health
+ * check cannot see.
  */
 export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
   const alerts: ResourceAlert[] = [];
@@ -64,6 +68,20 @@ export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
     alerts.push({
       key: 'redis_unreachable',
       message: 'Redis does not answer the backend',
+    });
+  }
+  const { usedMemoryBytes, maxMemoryBytes } = resources.redis;
+  // maxmemory 0 is Redis with no limit of its own: nothing to be near.
+  if (
+    resources.redis.reachable &&
+    usedMemoryBytes !== null &&
+    maxMemoryBytes !== null &&
+    maxMemoryBytes > 0 &&
+    usedMemoryBytes / maxMemoryBytes >= REDIS_MEMORY_ALERT_RATIO
+  ) {
+    alerts.push({
+      key: 'redis_memory',
+      message: `Redis memory at ${percent(usedMemoryBytes / maxMemoryBytes)} of its maxmemory (${gib(usedMemoryBytes)} of ${gib(maxMemoryBytes)}; alert at ${percent(REDIS_MEMORY_ALERT_RATIO)}): at 100% it refuses writes`,
     });
   }
   return alerts;

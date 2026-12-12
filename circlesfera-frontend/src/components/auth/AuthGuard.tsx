@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
+import { signInPathFor } from '../../utils/returnPath';
 
 interface AuthGuardProps {
   children: React.ReactNode;
@@ -10,6 +11,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isSessionChecked = useAuthStore((state) => state.isSessionChecked);
   const checkSession = useAuthStore((state) => state.checkSession);
+  const location = useLocation();
 
   useEffect(() => {
     // Guards against a stale persisted `isAuthenticated: true` (e.g. the
@@ -29,8 +31,10 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
+  // Content asks for an account (PD-095): sign in, then back to what was
+  // opened.
   if (!isAuthenticated) {
-    return <Navigate to="/accounts/login" replace />;
+    return <Navigate to={signInPathFor(location)} replace />;
   }
 
   const profile = useAuthStore.getState().profile;

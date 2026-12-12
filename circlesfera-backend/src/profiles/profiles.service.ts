@@ -1,4 +1,4 @@
-import { ErrorCode } from '@circlesfera/shared';
+import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
@@ -18,6 +18,12 @@ import {
 } from '../common/policies/block.policy.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  containsIgnoringCase,
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { buildMediaCreateInput } from '../common/utils/media-lifecycle.util.js';
 import { resolvePlaceAttachment } from '../common/utils/place.util.js';
 import { isVerifiedCompany } from '../company-verification/company-mark.js';
@@ -59,6 +65,7 @@ const PUBLIC_PROFILE_FIELDS = [
   'accountType',
   'accentColor',
   'businessCategory',
+  'creatorCategory',
   'contactEmail',
   'contactPhone',
   'businessPlace',
@@ -90,6 +97,7 @@ export const BUSINESS_PLACE_SELECT = {
 type BusinessPresentationSource = {
   accountType: AccountType | string;
   businessCategory?: string | null;
+  creatorCategory?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
   businessPlace?: unknown;
@@ -105,6 +113,11 @@ export function businessPresentation(profile: BusinessPresentationSource) {
     contactEmail: isBusiness ? (profile.contactEmail ?? null) : null,
     contactPhone: isBusiness ? (profile.contactPhone ?? null) : null,
     businessPlace: isBusiness ? (profile.businessPlace ?? null) : null,
+    // A creator's category, the same way: only while it is a Creator.
+    creatorCategory:
+      profile.accountType === 'CREATOR'
+        ? (profile.creatorCategory ?? null)
+        : null,
   };
 }
 
@@ -135,6 +148,7 @@ export class ProfilesService {
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(StoredFilesService)
     private readonly storedFiles: StoredFilesService,
+    @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
   private buildProfileEmbeddingText(profile: {
@@ -198,8 +212,8 @@ export class ProfilesService {
       });
     }
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+    const found = await this.prisma.profile.findFirst({
+      where: usernameEquals(username),
       include: {
         user: {
           select: {
@@ -225,6 +239,7 @@ export class ProfilesService {
         },
       },
     });
+    const profile = withUsername(found, username);
 
     if (!profile) {
       throw AppException.NotFound(
@@ -289,7 +304,7 @@ export class ProfilesService {
     accountType?: string;
     verificationLevel?: string;
   }) {
-    return isVerifiedCompany(this.prisma, {
+    return isVerifiedCompany(this.prisma, this.crypto, {
       id: profile.id,
       accountType: profile.accountType ?? '',
       verificationLevel: profile.verificationLevel ?? '',
@@ -309,8 +324,8 @@ export class ProfilesService {
     return this.prisma.profile.findMany({
       where: {
         OR: [
-          { username: { contains: query, mode: 'insensitive' } },
-          { fullName: { contains: query, mode: 'insensitive' } },
+          { username: containsIgnoringCase(query) },
+          { fullName: containsIgnoringCase(query) },
         ],
         // Banned or suspended Profiles and closed accounts are not findable,
         // as in the people search.
@@ -353,9 +368,13 @@ export class ProfilesService {
       };
     }
 
-    // Check if username exists
+    if (isReservedUsername(username)) {
+      return { available: false, message: 'This username is reserved' };
+    }
+
+    // Check if username exists, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: usernameEquals(username),
       select: { id: true },
     });
 
@@ -385,6 +404,19 @@ export class ProfilesService {
       throw AppException.NotFound(
         ErrorCode.PROFILE_NOT_FOUND,
         'Profile not found',
+      );
+    }
+
+    // A new name may not be an address of the site. A Profile that already
+    // has such a name keeps it: it is refused only when it changes.
+    if (
+      dto.username !== undefined &&
+      dto.username.toLowerCase() !== profile.username.toLowerCase() &&
+      isReservedUsername(dto.username)
+    ) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'This username is reserved',
       );
     }
 
@@ -420,6 +452,16 @@ export class ProfilesService {
       throw AppException.Forbidden(
         ErrorCode.FORBIDDEN_ACCESS,
         'Only a Business Profile shows a category, contact buttons or a business address',
+      );
+    }
+    // Only a Creator Profile shows a creator category; removing it is
+    // always allowed.
+    const becomesCreator =
+      (profileData.accountType ?? profile.accountType) === 'CREATOR';
+    if (profileData.creatorCategory && !becomesCreator) {
+      throw AppException.Forbidden(
+        ErrorCode.FORBIDDEN_ACCESS,
+        'Only a Creator Profile shows a creator category',
       );
     }
     if (profileData.contactEmail) {
@@ -554,6 +596,8 @@ export class ProfilesService {
             signupCountry: true,
             botLabeledAt: true,
             locale: true,
+            // Whether the app shows the notice that the legal texts changed.
+            legalNoticeSeenVersion: true,
             settings: {
               select: { isOnboarded: true },
             },
@@ -623,7 +667,11 @@ export class ProfilesService {
       }),
       isPrivate: profile.privacyLevel === 'PRIVATE',
       isVerified: planVerified,
-      verifiedCompany: await isVerifiedCompany(this.prisma, profile),
+      verifiedCompany: await isVerifiedCompany(
+        this.prisma,
+        this.crypto,
+        profile,
+      ),
       // The email shown is the one the person is signed in with.
       user: profile.user && {
         ...profile.user,

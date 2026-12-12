@@ -5,7 +5,6 @@ import {
   type CurrentUserData,
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
 import { FeedService } from './feed.service.js';
@@ -37,18 +36,18 @@ export class FeedController {
   // Get personalized hybrid "For You" feed
   @Get('foryou')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getForYou(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
     return withoutPromotionsForMembers(
       user,
       await this.feedService.getHybridFeed(
-        user?.profileId || null,
+        user.profileId,
         pagination,
-        user?.userId || null,
+        user.userId,
       ),
     );
   }

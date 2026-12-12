@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
@@ -12,10 +12,18 @@ import { useAuthStore } from '../stores/authStore';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { toAppLocale } from '../utils/appLocale';
 import { logger } from '../utils/logger';
+import {
+  RETURN_PARAM,
+  safeReturnPath,
+  withReturnPath,
+} from '../utils/returnPath';
 import { getVisitorId } from '../utils/visitorId';
 
 export default function Register() {
   const navigate = useNavigate();
+  // What the visitor opened before being asked for an account (PD-095).
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.get(RETURN_PARAM);
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const setProfile = useAuthStore((state) => state.setProfile);
   const { t, i18n } = useTranslation();
@@ -59,8 +67,10 @@ export default function Register() {
       }
       toast.success(t('auth.register.success'), { duration: 5000 });
       // The onboarding steps save, which waits for a verified email: until
-      // then the new account enters and looks around.
-      navigate(emailConfirmed === false ? '/' : '/onboarding');
+      // then the new account enters and looks around, from what it opened.
+      navigate(
+        emailConfirmed === false ? safeReturnPath(returnTo) : '/onboarding',
+      );
     },
     // A refused sign-up (email or username taken, closed registration,
     // failed security check) used to leave the form silent.
@@ -258,7 +268,7 @@ export default function Register() {
             <p className="text-center text-xs text-gray-400 pt-2">
               {t('auth.register.has_account')}{' '}
               <Link
-                to="/accounts/login"
+                to={withReturnPath('/accounts/login', returnTo)}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center -my-3 text-brand-primary-text font-bold hover:underline"
               >
                 {t('auth.register.sign_in_link')}

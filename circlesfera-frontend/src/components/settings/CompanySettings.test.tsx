@@ -57,7 +57,10 @@ const application = (
   status: 'DRAFT',
   kind: 'COMPANY',
   legalName: 'Acme SL',
+  country: 'ES',
   taxId: 'B12345674',
+  registrationNumber: null,
+  registryDocumentIssuedOn: null,
   domain: 'acme.es',
   viesValid: true,
   domainProvedAt: null,
@@ -477,6 +480,53 @@ describe('CompanySettings', () => {
       }),
     );
     await waitFor(() => expect(api.withdraw).toHaveBeenCalled());
+  });
+
+  it('a draft without a number reads plainly, and opens with the number empty', async () => {
+    // A sole trader outside Spain may give no number.
+    serveStatus(
+      view({
+        application: application({
+          kind: 'SOLE_TRADER',
+          country: 'IT',
+          taxId: null,
+          domain: null,
+          viesValid: null,
+        }),
+      }),
+    );
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const summary = await screen.findByText(
+      i18n!.t('settings.company.kinds.SOLE_TRADER'),
+    );
+    expect(summary.textContent).toBe(
+      i18n!.t('settings.company.kinds.SOLE_TRADER'),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n!.t('settings.company.edit') }),
+    );
+    expect(
+      screen.getByLabelText(i18n!.t('settings.company.tax_id_person')),
+    ).toHaveValue('');
+  });
+
+  it('a number outside the EU shows in the summary', async () => {
+    serveStatus(
+      view({
+        application: application({
+          country: 'US',
+          taxId: null,
+          registrationNumber: '123456789',
+          registryDocumentIssuedOn: '2026-03-01T00:00:00.000Z',
+        }),
+      }),
+    );
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    expect(
+      await screen.findByText(
+        `${i18n!.t('settings.company.kinds.COMPANY')} · 123456789 · acme.es`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says what went wrong when a step is refused', async () => {

@@ -86,6 +86,18 @@ const planOfLevel: Record<string, string> = {
   BUSINESS: 'Business',
 };
 
+// Whether a plan has a yearly price on sale.
+function sellsYearly(plan: PlatformPlanDto): boolean {
+  return (plan.yearlyPriceCents ?? 0) > 0;
+}
+
+// How much less a year costs than twelve months, in whole percent.
+function yearlySavingsPercent(monthlyCents: number, yearlyCents: number) {
+  return monthlyCents > 0 && yearlyCents > 0
+    ? Math.round((1 - yearlyCents / (monthlyCents * 12)) * 100)
+    : 0;
+}
+
 // Where a plan held is managed: Settings → Subscription.
 const MANAGE_PLAN_PATH = '/accounts/billing';
 
@@ -187,8 +199,9 @@ export default function Pricing() {
       // A new plan is a purchase and comes with the consent.
       return paymentsApi.createSubscriptionCheckout(
         plan.id,
-        // The add-on is sold by the month only.
-        isAddOnPlan(plan) ? 'MONTHLY' : billingCycle,
+        // The add-on is bought by the year when it has a yearly price, and
+        // by the month otherwise whatever the cycle shown.
+        isAddOnPlan(plan) && !sellsYearly(plan) ? 'MONTHLY' : billingCycle,
         given,
       );
     },
@@ -231,10 +244,16 @@ export default function Pricing() {
   const tierPlans = plans?.filter((plan) => !isAddOnPlan(plan));
   const addOn = plans?.find((plan) => isAddOnPlan(plan));
   const addOnState = studioProState(billingStatus);
+  // The add-on follows the cycle chosen when it has a yearly price; without
+  // one it is shown, and sold, by the month.
+  const addOnYearly =
+    billingCycle === 'YEARLY' && !!addOn && sellsYearly(addOn);
+  const addOnSavingsPercent =
+    addOnYearly && addOn
+      ? yearlySavingsPercent(addOn.priceCents ?? 0, addOn.yearlyPriceCents ?? 0)
+      : 0;
 
-  const hasYearlyPlans =
-    plans?.some((p) => p.yearlyPriceCents != null && p.yearlyPriceCents > 0) ??
-    false;
+  const hasYearlyPlans = plans?.some(sellsYearly) ?? false;
 
   return (
     <MarketingPage withFooter={!isAuthenticated}>
@@ -305,10 +324,9 @@ export default function Pricing() {
                   : !plan.interval || plan.interval === 'month'
                     ? t('pricingPage.per_month')
                     : plan.interval;
-              const yearlySavingsPercent =
-                showYearly && monthlyCents > 0
-                  ? Math.round((1 - yearlyCents / (monthlyCents * 12)) * 100)
-                  : 0;
+              const savingsPercent = showYearly
+                ? yearlySavingsPercent(monthlyCents, yearlyCents)
+                : 0;
               // The plan's own description is stored in one language; a
               // known plan uses the text of the catalog.
               const description =
@@ -372,10 +390,10 @@ export default function Pricing() {
                     <span className="text-sm text-white/60">
                       /{intervalLabel}
                     </span>
-                    {showYearly && yearlySavingsPercent > 0 && (
+                    {savingsPercent > 0 && (
                       <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-400">
                         {t('pricingPage.save_percent', {
-                          percent: yearlySavingsPercent,
+                          percent: savingsPercent,
                         })}
                       </span>
                     )}
@@ -512,19 +530,39 @@ export default function Pricing() {
                 </ul>
               </div>
               <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
-                <p className="flex items-baseline gap-1.5">
+                <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-2 md:justify-end">
                   <span className="text-4xl font-black tracking-tight text-white">
                     {formatCents(
-                      addOn.priceCents ?? 0,
+                      addOnYearly
+                        ? (addOn.yearlyPriceCents ?? 0)
+                        : (addOn.priceCents ?? 0),
                       i18n.language,
                       addOn.currency || 'EUR',
                     )}
                   </span>
                   <span className="text-sm text-white/60">
-                    /{t('pricingPage.per_month')}
+                    /
+                    {addOnYearly
+                      ? t('pricingPage.per_year')
+                      : t('pricingPage.per_month')}
                   </span>
+                  {addOnSavingsPercent > 0 && (
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-400">
+                      {t('pricingPage.save_percent', {
+                        percent: addOnSavingsPercent,
+                      })}
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-white/50">{t('vat.included')}</p>
+                {billingCycle === 'YEARLY' && !addOnYearly && (
+                  <p
+                    className="text-xs text-white/60"
+                    data-testid="pricing-add-on-monthly-only"
+                  >
+                    {t('pricingPage.add_on.monthly_only')}
+                  </p>
+                )}
                 {addOnState === 'included' ? (
                   <p
                     className="text-sm text-white/70"

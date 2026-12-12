@@ -1,4 +1,4 @@
-import { ApiErrorCode } from '@circlesfera/shared';
+import { ApiErrorCode, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -257,6 +257,24 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('accessToken');
     });
 
+    it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+
+      await service.register({ ...dto, dateOfBirth: '1990-01-15T13:45:00Z' });
+
+      const account = mockPrismaService.user.create.mock.calls.at(-1)?.[0] as {
+        data: { dateOfBirth: Date };
+      };
+      expect(account.data.dateOfBirth.toISOString()).toBe(
+        '1990-01-15T00:00:00.000Z',
+      );
+    });
+
     it('refuses a leaked password before creating anything', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
@@ -283,6 +301,22 @@ describe('AuthService', () => {
         (call) => (call[0] as { data: { locale: string } }).data.locale,
       );
       expect(locales).toEqual(['en', 'es']);
+    });
+
+    it('starts the new account at the legal texts in force, so it is never told they changed', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+
+      await service.register(dto);
+
+      const account = mockPrismaService.user.create.mock.calls[0][0] as {
+        data: { legalNoticeSeenVersion?: string };
+      };
+      expect(account.data.legalNoticeSeenVersion).toBe(LEGAL_TEXTS_VERSION);
     });
 
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {
@@ -1623,6 +1657,7 @@ describe('AuthService', () => {
       const hashedPassword = await argon2.hash('MySecretPassword!');
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue({
+        username: 'My_Cool_Handle',
         signIn: signInOf({
           id: 'u-by-username',
           email: 'user@example.com',
@@ -1638,19 +1673,74 @@ describe('AuthService', () => {
         password: 'MySecretPassword!',
       });
       expect(result).toHaveProperty('accessToken');
-      // The password checked is the one of the sign-in of that Profile.
-      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            username: { equals: 'my_cool_handle', mode: 'insensitive' },
-          },
-          select: {
-            id: true,
-            signIn: expect.objectContaining({
-              omit: { password: false, twoFactorSecret: false },
-            }),
-          },
+      const named = {
+        id: true,
+        username: true,
+        signIn: expect.objectContaining({
+          omit: { password: false, twoFactorSecret: false },
         }),
+      };
+      // The username exactly first; then in other case, the `_` escaped
+      // so that it matches only itself. The password checked is the one of
+      // the sign-in of that Profile.
+      expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith({
+        where: { username: 'my_cool_handle' },
+        select: named,
+      });
+      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
+        where: {
+          username: { equals: 'my\\_cool\\_handle', mode: 'insensitive' },
+        },
+        select: named,
+      });
+    });
+
+    it('takes the Profile with exactly that username before one in other case', async () => {
+      const hashedPassword = await argon2.hash('MySecretPassword!');
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+        id: 'prof-exact',
+        username: 'ana',
+        signIn: signInOf({
+          id: 'u-exact',
+          email: 'ana@example.com',
+          password: hashedPassword,
+          isActive: true,
+        }),
+      });
+      mockPrismaService.profile.findMany.mockResolvedValueOnce([
+        { id: 'prof-exact', isAccountBanned: false, suspendedUntil: null },
+      ]);
+      const issue = vi.spyOn(service, 'generateTokens');
+
+      await service.login({ identifier: 'ana', password: 'MySecretPassword!' });
+
+      expect(issue.mock.calls[0][0]).toBe('u-exact');
+      expect(issue.mock.calls[0][5]).toBe('prof-exact');
+      // No Profile named Ana or ANA is looked for.
+      expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
+      issue.mockRestore();
+    });
+
+    it('never signs in a Profile whose username is not the identifier, whatever the database matched', async () => {
+      const hashedPassword = await argon2.hash('MySecretPassword!');
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      // A row a pattern would match: j_hn reads as john.
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'prof-john',
+        username: 'john',
+        signIn: signInOf({
+          id: 'u-john',
+          email: 'john@example.com',
+          password: hashedPassword,
+          isActive: true,
+        }),
+      });
+
+      await expect(
+        service.login({ identifier: 'j_hn', password: 'MySecretPassword!' }),
+      ).rejects.toThrow(
+        new UnauthorizedException('Invalid email, username or password'),
       );
     });
 
@@ -1659,6 +1749,7 @@ describe('AuthService', () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'prof-named',
+        username: 'the_shop',
         signIn: signInOf({
           id: 'u-two',
           email: 'shop@example.com',
@@ -1690,7 +1781,10 @@ describe('AuthService', () => {
 
     it('answers a Profile that has no sign-in like an unknown identifier', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
-      mockPrismaService.profile.findFirst.mockResolvedValue({ signIn: null });
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        username: 'orphan',
+        signIn: null,
+      });
 
       await expect(
         service.login({ identifier: 'orphan', password: 'Password123!' }),
