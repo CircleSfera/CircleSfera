@@ -115,6 +115,7 @@ jobs:
             echo "Mode: $MODE"
 
             me=$(id -un)
+            my_uid=$(id -u)
             my_group=$(id -gn)
             # Who owns a file, without naming any user of the VPS.
             owner_of() { case "$1" in root) echo root ;; "$me") echo "the deploy user" ;; *) echo "another user" ;; esac; }
@@ -259,17 +260,37 @@ jobs:
             # process in a Docker container (its cgroup names one of the
             # containers listed here) hides its working folder from the host
             # (Docker's AppArmor profile) and sees only what the container
-            # mounts, which the container check below reads. Any other live own
-            # process whose working folder cannot be read (a protected process)
-            # may read .env there without naming it, so it leaves a reader not
-            # ruled out, as do a command line that cannot be read and a /proc
-            # that hides other users' processes (hidepid). Only counts are
-            # printed: no process, user or command.
+            # mounts, which the container check below reads. The deploy user's
+            # systemd manager and its PAM helper (started by root, then changed
+            # to the deploy user, so their /proc entries stay root's) run no
+            # program of their own from the backend folder: the services they
+            # start are processes of their own, checked like any other. Any
+            # other live own process whose working folder cannot be read (a
+            # protected process) may read .env there without naming it, so it
+            # leaves a reader not ruled out, as do a command line that cannot
+            # be read and a /proc that hides other users' processes (hidepid).
+            # Only counts are printed, and the systemd unit of a process that
+            # could not be checked: no process, user or command.
             proc_readers=0
             proc_unknown=0
             own_zombies=0
             own_in_containers=0
             own_unreadable=0
+            own_user_manager=0
+            : > "$tmp/unreadable-units"
+            # The deploy user's systemd manager: its cgroup is exactly the
+            # manager's own scope, and its command line (file $1, one
+            # argument per line; padding left by a renamed process is empty
+            # lines) is the manager's or its PAM helper's.
+            USER_MANAGER_CGROUP="0::/user.slice/user-$my_uid.slice/user@$my_uid.service/init.scope"
+            user_manager() {
+              local cg args
+              cg=$(cat -- "$1/cgroup" 2>/dev/null) || return 1
+              [ "$cg" = "$USER_MANAGER_CGROUP" ] || return 1
+              args=$(grep -v '^$' "$2" | tr '\n' ' ')
+              case "$args" in "(sd-pam) "|"/usr/lib/systemd/systemd --user "|"/lib/systemd/systemd --user ") return 0 ;; esac
+              return 1
+            }
             ctr_ids_ok=0
             [ -e "$tmp/names-failed" ] || ctr_ids_ok=1
             if [ ! -d /proc/self ]; then
@@ -306,15 +327,25 @@ jobs:
                     && ctr=$(grep -m1 -oE '[0-9a-f]{64}' "$d/cgroup" 2>/dev/null) \
                     && [ -n "$ctr" ] && grep -qxF -- "$ctr" "$tmp/ctr-ids"; then
                     own_in_containers=$((own_in_containers + 1))
+                  elif user_manager "$d" "$tmp/cmdline"; then
+                    own_user_manager=$((own_user_manager + 1))
                   elif [ -e "$d" ]; then
                     own_unreadable=$((own_unreadable + 1))
                     proc_unknown=1
+                    unit=$(sed -n '1s|^0::.*/||p' "$d/cgroup" 2>/dev/null)
+                    printf '%s\n' "${unit:-unknown}" >> "$tmp/unreadable-units"
                   fi
                 fi
                 proc_readers=$((proc_readers + reads))
               done
               rm -f "$tmp/cmdline"
             fi
+            # The systemd units of the own processes that could not be
+            # checked, each once, secret-like names hidden.
+            unreadable_units=
+            while IFS= read -r u; do
+              unreadable_units="$unreadable_units $(show_path "$u")"
+            done < <(sort -u "$tmp/unreadable-units")
             # The backend folder named as a place to work or run in by the
             # deploy user's crontab, pm2 (its saved list holds each process's
             # working folder) or systemd user units, or by the system cron and
@@ -357,7 +388,8 @@ jobs:
               [ "$proc_unknown" -ne 0 ] && { echo "    running processes could not all be checked, so a reader cannot be ruled out"; unknown=1; }
               [ "$own_zombies" -gt 0 ] && echo "    exited processes of the deploy user not yet collected (no reader): $own_zombies"
               [ "$own_in_containers" -gt 0 ] && echo "    processes of the deploy user's id inside containers (checked by the containers' mounts below): $own_in_containers"
-              [ "$own_unreadable" -gt 0 ] && echo "    live processes of the deploy user whose working folder cannot be read: $own_unreadable"
+              [ "$own_user_manager" -gt 0 ] && echo "    the deploy user's systemd manager and its PAM helper (no reader): $own_user_manager"
+              [ "$own_unreadable" -gt 0 ] && echo "    live processes of the deploy user whose working folder cannot be read: $own_unreadable (systemd units:$unreadable_units)"
               [ "$dir_refs" -gt 0 ] && { echo "    cron jobs, pm2 processes or systemd units naming the backend folder: $dir_refs"; r=$((r + dir_refs)); }
               [ "$dir_unknown" -ne 0 ] && { echo "    cron, pm2 or systemd units could not all be read for the backend folder, so a reader cannot be ruled out"; unknown=1; }
               # Every container, whatever its name (the development compose
