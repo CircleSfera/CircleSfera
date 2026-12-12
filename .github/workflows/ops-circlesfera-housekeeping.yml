@@ -121,9 +121,10 @@ jobs:
             group_of() { case "$1" in root) echo root ;; "$my_group") echo "the deploy user's group" ;; *) echo "another group" ;; esac; }
             # Paths that may hold a secret are never printed.
             # Byte-wise (LC_ALL=C), on the path git or find gave, never on a
-            # quoted form of it.
+            # quoted form of it. Not through a pipe: with pipefail, grep -q
+            # leaving early can fail the writer and read as "no match".
             secretish() {
-              printf '%s' "$1" | LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$'
+              LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$' <<< "$1"
             }
             # Control characters (a newline in a name) are printed as "?".
             show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1" | LC_ALL=C tr '[:cntrl:]' '?'; fi; }
@@ -223,12 +224,13 @@ jobs:
             declare -A readers=() readers_unknown=()
             # One listing of every container, for both the processes inside
             # containers and the container check: a container made in between
-            # is never passed without its mounts being read.
+            # is never passed without its mounts being read. Each container is
+            # inspected by its id, which a rename does not change; its name is
+            # only shown.
             if docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' > "$tmp/containers" 2>/dev/null; then
-              cut -d' ' -f2- "$tmp/containers" > "$tmp/names"
               cut -d' ' -f1 "$tmp/containers" > "$tmp/ctr-ids"
             else
-              : > "$tmp/names"; echo unlisted > "$tmp/names-failed"
+              : > "$tmp/containers"; echo unlisted > "$tmp/names-failed"
             fi
             BACKEND="$ROOT/circlesfera-backend"
             if [ -L "$BACKEND" ]; then echo "  circlesfera-backend: a symbolic link (its files are never deleted)"; fi
@@ -366,10 +368,10 @@ jobs:
               if [ -e "$tmp/names-failed" ]; then
                 echo "    containers could not be listed, so a reader cannot be ruled out"; unknown=1
               fi
-              while IFS= read -r c; do
-                [ -n "$c" ] || continue
-                if printf '%s' "$c" | grep -qi '^circlesfera'; then shown="container $c"; else shown="a container not named for CircleSfera"; fi
-                if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' -- "$c" \
+              while read -r id c; do
+                [ -n "$id" ] || continue
+                if grep -qi '^circlesfera' <<< "$c"; then shown="container $c"; else shown="a container not named for CircleSfera"; fi
+                if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' -- "$id" \
                     > "$tmp/inspect" 2>/dev/null; then
                   hit=0
                   while IFS= read -r src; do
@@ -386,7 +388,7 @@ jobs:
                 else
                   echo "    $shown could not be inspected, so a reader cannot be ruled out"; unknown=1
                 fi
-              done < "$tmp/names"
+              done < "$tmp/containers"
               echo "    $r found"
               readers[$f]=$r
               readers_unknown[$f]=$unknown
