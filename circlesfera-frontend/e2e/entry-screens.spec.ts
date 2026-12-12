@@ -34,6 +34,25 @@ async function expectInOrder(page: Page) {
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+
+  // The page's own background is the flat base colour, with no wash, glow,
+  // noise or vignette over it.
+  const background = await page.evaluate(() => {
+    const html = getComputedStyle(document.documentElement);
+    return {
+      color: html.backgroundColor,
+      images: [
+        html.backgroundImage,
+        getComputedStyle(document.body).backgroundImage,
+        getComputedStyle(document.body, '::before').backgroundImage,
+        getComputedStyle(document.body, '::after').backgroundImage,
+      ],
+    };
+  });
+  expect(background).toEqual({
+    color: 'rgb(3, 3, 3)',
+    images: ['none', 'none', 'none', 'none'],
+  });
 }
 
 for (const [label, viewport] of [

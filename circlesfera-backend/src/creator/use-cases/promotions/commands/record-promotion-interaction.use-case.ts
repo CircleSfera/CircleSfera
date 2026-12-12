@@ -1,3 +1,4 @@
+import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import {
@@ -9,6 +10,7 @@ import {
   spentOn,
   utcDay,
 } from '../../../../common/promotions/promotion-pacing.js';
+import { adAgeOf } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 @Injectable()
@@ -17,9 +19,11 @@ export class RecordPromotionInteractionUseCase {
 
   // A view of a promotion by a signed-in person. It costs one cent the first
   // time that person sees it on a day, and nothing after; never more on a day
-  // than the budget per day, nor more than what is left.
+  // than the budget per day, nor more than what is left. A person under
+  // ADS_MIN_AGE, or without a date of birth, is never shown one (PD-094): a
+  // view they report is neither counted nor charged.
   async recordView(promotionId: string, viewerId: string) {
-    if (!viewerId) {
+    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
       return { success: false };
     }
 
@@ -80,11 +84,23 @@ export class RecordPromotionInteractionUseCase {
         return { success: true };
       }
 
+      // A person seen on no earlier day is new to this promotion: views by
+      // person are kept while it runs (purgeOldPromotionViews).
+      const seenBefore = await tx.promotionView.findFirst({
+        where: {
+          promotionId,
+          userId: viewerId,
+          day: { lt: new Date(`${day}T00:00:00.000Z`) },
+        },
+        select: { day: true },
+      });
+
       const newBudgetCents = promo.budgetCents - PROMOTION_COST_PER_VIEW_CENTS;
       await tx.promotion.update({
         where: { id: promotionId },
         data: {
           reach: { increment: 1 },
+          ...(seenBefore ? {} : { peopleReached: { increment: 1 } }),
           budgetCents: newBudgetCents,
           spendDay: new Date(`${day}T00:00:00.000Z`),
           spentTodayCents: spentOn(promo, day) + PROMOTION_COST_PER_VIEW_CENTS,
@@ -98,7 +114,13 @@ export class RecordPromotionInteractionUseCase {
     });
   }
 
+  // A click on a promotion, counted as a view is: never for someone who is
+  // never shown one (PD-094).
   async recordClick(promotionId: string, viewerId?: string) {
+    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
+      return { success: false };
+    }
+
     const promo = await this.prisma.promotion.findUnique({
       where: { id: promotionId },
     });
@@ -119,7 +141,7 @@ export class RecordPromotionInteractionUseCase {
 
       await tx.interactionEvent.create({
         data: {
-          userId: viewerId || null,
+          userId: viewerId,
           eventType: 'SPONSORED_PLACEMENT_CLICK',
           targetId: promo.targetId,
           targetType: 'PROMOTION',
@@ -128,5 +150,9 @@ export class RecordPromotionInteractionUseCase {
     });
 
     return { success: true };
+  }
+
+  private async mayBeShownAds(userId: string): Promise<boolean> {
+    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).adult;
   }
 }

@@ -107,6 +107,7 @@ describe('PostsService', () => {
   const mockPostDistributionService = {
     dispatchPostPublished: vi.fn().mockResolvedValue(undefined),
     moderateEditedCaption: vi.fn().mockResolvedValue(undefined),
+    reembedEditedCaption: vi.fn().mockResolvedValue(undefined),
   };
 
   const mockFrameCover = {
@@ -1492,6 +1493,7 @@ describe('PostsService', () => {
     it('lists its own pins first, the latest pin first, then the rest newest first', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-1',
+        username: 'user',
         privacyLevel: Visibility.PUBLIC,
       });
       mockPrismaService.post.findMany
@@ -1529,6 +1531,7 @@ describe('PostsService', () => {
     it("mixes in its pins as collaborator by when they were made, and marks only this profile's pins", async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-1',
+        username: 'user',
         privacyLevel: Visibility.PUBLIC,
       });
       mockPrismaService.postCollaborator.findMany.mockResolvedValueOnce([
@@ -1593,6 +1596,7 @@ describe('PostsService', () => {
     it('starts a later page after the pins', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-1',
+        username: 'user',
         privacyLevel: Visibility.PUBLIC,
       });
       mockPrismaService.post.findMany
@@ -1612,6 +1616,7 @@ describe('PostsService', () => {
       const pins = [{ id: 'pin-a' }, { id: 'pin-b' }];
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'user-1',
+        username: 'user',
         privacyLevel: Visibility.PUBLIC,
       });
       mockPrismaService.post.count.mockResolvedValue(5);
@@ -1647,6 +1652,7 @@ describe('PostsService', () => {
     it('lists the posts it accepted to author too, with their co-author', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-1',
+        username: 'user',
         privacyLevel: Visibility.PUBLIC,
       });
       mockPrismaService.post.findMany
@@ -1687,6 +1693,7 @@ describe('PostsService', () => {
     it('throws ForbiddenException when target profile is private and viewer is not following', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'priv-user',
+        username: 'priv',
         privacyLevel: Visibility.PRIVATE,
         user: {},
       });
@@ -1696,6 +1703,7 @@ describe('PostsService', () => {
 
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'priv-user',
+        username: 'priv',
         privacyLevel: Visibility.PRIVATE,
         user: {},
       });
@@ -1710,6 +1718,7 @@ describe('PostsService', () => {
     it('allows author or accepted follower to view posts with optional type filter', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-1',
+        username: 'username',
         privacyLevel: Visibility.PUBLIC,
         user: {},
       });
@@ -1742,6 +1751,7 @@ describe('PostsService', () => {
     it('constructs follower filter when viewer is logged in and not author', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-author',
+        username: 'username',
         privacyLevel: Visibility.PUBLIC,
         user: {},
       });
@@ -1770,6 +1780,7 @@ describe('PostsService', () => {
     it('shows a guest no hidden, removed or mature posts on a Profile page', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-public',
+        username: 'username',
         privacyLevel: Visibility.PUBLIC,
         user: {},
       });
@@ -1793,6 +1804,7 @@ describe('PostsService', () => {
     it('shows mature posts on a Profile page to a viewer who allows them, blurred if asked', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-author',
+        username: 'username',
         privacyLevel: Visibility.PUBLIC,
         user: {},
       });
@@ -1832,6 +1844,7 @@ describe('PostsService', () => {
     it('constructs public filter when viewer is not logged in', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-public',
+        username: 'username',
         privacyLevel: Visibility.PUBLIC,
         user: {},
       });
@@ -1940,7 +1953,10 @@ describe('PostsService', () => {
     });
 
     it('answers NotFound for the tagged tab of a Profile in a block relation', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({ id: 'p-x' });
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        id: 'p-x',
+        username: 'alice',
+      });
       mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b1' });
 
       await expect(
@@ -1960,6 +1976,7 @@ describe('PostsService', () => {
     it('returns empty list for tagged posts when no posts match', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'prof-tagged',
+        username: 'alice',
       });
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(0);
@@ -1986,6 +2003,7 @@ describe('PostsService', () => {
     it('returns paginated tagged posts with cursor and injects isLiked', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'prof-tagged',
+        username: 'alice',
       });
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         {
@@ -2049,12 +2067,8 @@ describe('PostsService', () => {
       );
       expect(mockPrismaService.post.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          // Off sale until checked again, and no longer a pass by a person.
-          data: expect.objectContaining({
-            moderationPassedAt: null,
-            moderationPassedByStaff: false,
-            contentEditedAt: expect.any(Date),
-          }),
+          // Not promotable until checked again.
+          data: expect.objectContaining({ moderationPassedAt: null }),
         }),
       );
       expect(
@@ -2111,10 +2125,8 @@ describe('PostsService', () => {
         data: {
           caption: 'new caption',
           visibility: Visibility.PUBLIC,
-          // Off sale until the new caption is checked.
+          // Not promotable until the new caption is checked.
           moderationPassedAt: null,
-          moderationPassedByStaff: false,
-          contentEditedAt: expect.any(Date),
         },
         include: expect.any(Object),
       });
@@ -2122,6 +2134,38 @@ describe('PostsService', () => {
       expect(
         mockPostDistributionService.moderateEditedCaption,
       ).toHaveBeenCalledWith('post-1', 'new caption');
+      // And embedded again, so its topic follows the new words.
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).toHaveBeenCalledWith('post-1', 'new caption');
+    });
+
+    it('embeds an emptied caption again as no words', async () => {
+      mockPrismaService.post.update.mockResolvedValue({
+        id: 'post-1',
+        caption: null,
+        media: [],
+      });
+
+      await service.update('post-1', { caption: '' });
+
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).toHaveBeenCalledWith('post-1', '');
+    });
+
+    it('does not embed the post again when only its cover changes', async () => {
+      mockPrismaService.post.update.mockResolvedValue({
+        id: 'post-1',
+        caption: 'kept',
+        media: [],
+      });
+
+      await service.update('post-1', { coverTimeMs: 1200 });
+
+      expect(
+        mockPostDistributionService.reembedEditedCaption,
+      ).not.toHaveBeenCalled();
     });
 
     it('turns comments and the like count off or on after posting', async () => {

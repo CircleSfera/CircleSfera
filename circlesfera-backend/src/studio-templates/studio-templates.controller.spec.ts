@@ -30,10 +30,8 @@ describe('StudioTemplatesController', () => {
     expect(service.remove).toHaveBeenCalledWith('p-1', 't-1');
   });
 
-  it('shows a Frame’s template to a guest or a Profile', () => {
-    controller.forPost(null, 'post-1');
+  it('shows a Frame’s template to the session Profile', () => {
     controller.forPost(user, 'post-1');
-    expect(service.forPost).toHaveBeenNthCalledWith(1, 'post-1', undefined);
-    expect(service.forPost).toHaveBeenNthCalledWith(2, 'post-1', 'p-1');
+    expect(service.forPost).toHaveBeenCalledWith('post-1', 'p-1');
   });
 });

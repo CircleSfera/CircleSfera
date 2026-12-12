@@ -203,21 +203,39 @@ test('a text story whose background was changed asks before it is discarded', as
   );
 });
 
-test('on a phone the camera and the story editor show the brand background, not black', async ({
+/**
+ * The layers inside a screen that paint a radial glow or the noise texture:
+ * the brand's old wash, which the flat background replaced.
+ */
+function washLayers(page: Page, testId: string) {
+  return page
+    .getByTestId(testId)
+    .evaluate((screen) =>
+      [screen, ...screen.querySelectorAll('*')]
+        .map((el) => getComputedStyle(el).backgroundImage)
+        .filter((image) => /radial-gradient|feTurbulence/.test(image)),
+    );
+}
+
+test('on a phone the camera and the story editor stand on the flat base colour, with no wash', async ({
   page,
 }) => {
   await prepareComposerSession(page);
   await page.goto('/create?mode=story');
   await expect(shutter(page)).toBeVisible({ timeout: 15_000 });
-  await expect(
-    page.getByTestId('story-capture').getByTestId('brand-background'),
-  ).toBeVisible();
+  await expect(page.getByTestId('story-capture')).toHaveCSS(
+    'background-color',
+    'rgb(3, 3, 3)',
+  );
+  expect(await washLayers(page, 'story-capture')).toEqual([]);
 
   await page
     .getByRole('button', { name: 'Crear Historia de Texto' })
     .first()
     .click();
-  await expect(
-    page.getByTestId('story-composer').getByTestId('brand-background'),
-  ).toBeVisible();
+  await expect(page.getByTestId('story-composer')).toHaveCSS(
+    'background-color',
+    'rgb(3, 3, 3)',
+  );
+  expect(await washLayers(page, 'story-composer')).toEqual([]);
 });

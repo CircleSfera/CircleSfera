@@ -2,7 +2,6 @@ import { GripVertical } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import { CREATE_FULL_SCREEN, CREATE_PRIMARY } from './createStyles';
 import { dropIndex } from './frameTimeline';
 
@@ -59,7 +58,6 @@ export default function MediaOrderSheet({
       className={`${CREATE_FULL_SCREEN} flex flex-col text-white`}
       data-testid={testId}
     >
-      <BrandAmbientBackground placement="story" />
       <div className="relative flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),12px)] pb-2">
         <h2 className="text-base font-semibold">{title}</h2>
         <button

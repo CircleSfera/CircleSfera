@@ -17,7 +17,6 @@ import {
 import { RequireOwnership } from '../auth/decorators/require-ownership.decorator.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { RespondStoryStickerDto } from '../story-stickers/dto/story-sticker.dto.js';
@@ -52,22 +51,22 @@ export class StoriesController {
   // List all active stories (filtered by followed users).
   @Get()
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: [Object] })
-  findAll(@CurrentUser() user: CurrentUserData | null) {
-    return this.storiesService.findAll(user?.profileId);
+  findAll(@CurrentUser() user: CurrentUserData) {
+    return this.storiesService.findAll(user.profileId);
   }
 
   // Get active stories by a specific user.
   @Get('user/:username')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: [Object] })
   findByUser(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Param('username') username: string,
   ) {
-    return this.storiesService.findByUser(username, user?.profileId);
+    return this.storiesService.findByUser(username, user.profileId);
   }
 
   // Get all stories (archive) for the current user.

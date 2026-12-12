@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { $Enums, Prisma } from '@prisma/client';
+import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import { toAdminUser } from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
@@ -24,13 +25,9 @@ export class GetPostsQuery {
     }
     if (search?.trim()) {
       where.OR = [
-        { caption: { contains: search.trim(), mode: 'insensitive' } },
-        { location: { contains: search.trim(), mode: 'insensitive' } },
-        {
-          profile: {
-            username: { contains: search.trim(), mode: 'insensitive' },
-          },
-        },
+        { caption: containsIgnoringCase(search.trim()) },
+        { location: containsIgnoringCase(search.trim()) },
+        { profile: { username: containsIgnoringCase(search.trim()) } },
       ];
     }
 

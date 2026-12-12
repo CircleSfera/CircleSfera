@@ -1077,12 +1077,6 @@ export default function ChatWindow() {
 
   return (
     <div className="flex flex-col h-full min-h-0 flex-1 bg-surface-elevated relative overflow-hidden">
-      {/* Background Accent Mesh */}
-      <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-20%] left-[-10%] w-[70%] h-[50%] bg-brand-blue/15 blur-[120px] rounded-full mix-blend-screen" />
-        <div className="absolute bottom-[-10%] right-[-20%] w-[60%] h-[60%] bg-brand-primary/15 blur-[130px] rounded-full mix-blend-screen" />
-      </div>
-
       {/* Details Header */}
       <div className="px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top,0px))] md:pt-[calc(1.2rem+env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between bg-black/20 backdrop-blur-2xl border-b border-white/10 relative z-30 shrink-0 shadow-2xl w-full">
         <div className="flex items-center gap-3 md:gap-4 min-w-0 flex-1 mr-4">

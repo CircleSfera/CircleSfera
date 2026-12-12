@@ -1,12 +1,25 @@
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
+import {
+  RefundedOutsideError,
+  StripeService,
+} from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { MaintenanceService } from './maintenance.service.js';
+
+const mockSentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+vi.mock('@sentry/nestjs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/nestjs')>()),
+  captureMessage: mockSentry.captureMessage,
+}));
 
 describe('MaintenanceService', () => {
   let service: MaintenanceService;
@@ -17,6 +30,8 @@ describe('MaintenanceService', () => {
     dispatchScheduledPostPublished: vi.fn().mockResolvedValue(undefined),
   };
 
+  const mockCache = { del: vi.fn() };
+
   const mockPrismaService = {
     story: {
       findMany: vi.fn(),
@@ -26,6 +41,13 @@ describe('MaintenanceService', () => {
     },
     promotion: {
       updateMany: vi.fn(),
+      findMany: vi.fn(),
+      findUnique: vi.fn(),
+      update: vi.fn(),
+    },
+    transaction: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
     },
     searchHistory: {
       deleteMany: vi.fn(),
@@ -61,6 +83,7 @@ describe('MaintenanceService', () => {
     appeal: { deleteMany: vi.fn() },
     adminAuditLog: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
+    companyVerification: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
     },
@@ -83,20 +106,30 @@ describe('MaintenanceService', () => {
     recoverTranscode: vi.fn().mockResolvedValue(false),
   };
 
+  const mockStripe = {
+    createRefundFromCheckoutSession: vi.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MaintenanceService,
+        // The real refund, with the provider mocked: what is refunded and
+        // recorded is the one cancel and reject use.
+        RefundPromotionUseCase,
+        { provide: StripeService, useValue: mockStripe },
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: UploadsService, useValue: mockUploadsService },
         { provide: StoriesService, useValue: mockStories },
         { provide: PostDistributionService, useValue: mockPostDistribution },
         { provide: HelpdeskDataPort, useValue: mockHelpdeskData },
+        { provide: CACHE_MANAGER, useValue: mockCache },
       ],
     }).compile();
 
     service = module.get<MaintenanceService>(MaintenanceService);
     vi.clearAllMocks();
+    mockPrismaService.promotion.findMany.mockResolvedValue([]);
   });
 
   it('should be defined', () => {
@@ -123,6 +156,662 @@ describe('MaintenanceService', () => {
         new Error('DB error'),
       );
       await expect(service.checkExpiredPromotions()).resolves.not.toThrow();
+    });
+
+    describe('the unspent budget of a promotion ended by date (PD-021, PD-094)', () => {
+      type Row = {
+        id: string;
+        userId: string;
+        status: string;
+        endDate: Date;
+        budgetCents: number;
+        currency: string;
+        stripePaymentIntentId: string | null;
+        chargedAt: Date | null;
+        refundedAt: Date | null;
+        refundClaimedAt: Date | null;
+        refundAttempts: number | null;
+        refundSkippedAt: Date | null;
+        refundSkippedReason: string | null;
+        updatedAt: Date;
+      };
+      const hourAgo = () => new Date(Date.now() - 60 * 60 * 1000);
+      const promo = (over: Partial<Row>): Row => ({
+        id: 'promo',
+        userId: 'user-1',
+        status: 'ACTIVE',
+        endDate: hourAgo(),
+        budgetCents: 0,
+        currency: 'eur',
+        stripePaymentIntentId: 'cs_1',
+        chargedAt: new Date('2026-12-01T00:00:00Z'),
+        refundedAt: null,
+        refundClaimedAt: null,
+        refundAttempts: null,
+        refundSkippedAt: null,
+        refundSkippedReason: null,
+        updatedAt: new Date('2026-12-01T00:00:00Z'),
+        ...over,
+      });
+      let rows: Row[];
+      // Each write moves the row's updatedAt on, as the database does.
+      let writes: number;
+      const touched = () => new Date(Date.now() + ++writes);
+
+      // The promotions table, held in memory: the job's own queries decide
+      // which promotion is refunded, in which order.
+      type Where = Record<string, any>;
+      const same = (a: unknown, b: unknown) =>
+        a instanceof Date && b instanceof Date
+          ? a.getTime() === b.getTime()
+          : a === b;
+      const matches = (r: Row, w: Where): boolean =>
+        Object.entries(w).every(([key, cond]) => {
+          if (key === 'OR') {
+            return (cond as Where[]).some((c) => matches(r, c));
+          }
+          const value = (r as Record<string, any>)[key];
+          if (cond === null) return value === null;
+          if (cond instanceof Date || typeof cond !== 'object') {
+            return same(value, cond);
+          }
+          if ('in' in cond) return cond.in.includes(value);
+          if ('not' in cond) return cond.not === null && value !== null;
+          return (
+            (cond.lt === undefined || (value !== null && value < cond.lt)) &&
+            (cond.gt === undefined || (value !== null && value > cond.gt)) &&
+            (cond.gte === undefined || (value !== null && value >= cond.gte))
+          );
+        });
+
+      afterEach(() => {
+        vi.useRealTimers();
+        mockPrismaService.$transaction.mockReset();
+        mockPrismaService.$transaction.mockResolvedValue([]);
+      });
+
+      beforeEach(() => {
+        // The refund's writes, run on the same table.
+        mockPrismaService.$transaction.mockImplementation(
+          async (fn: (tx: unknown) => unknown) => fn(mockPrismaService),
+        );
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+        rows = [];
+        writes = 0;
+        mockSentry.captureMessage.mockClear();
+        mockPrismaService.promotion.updateMany.mockImplementation(
+          async ({ where, data }: { where: Where; data: Partial<Row> }) => {
+            const hit = rows.filter((r) => matches(r, where));
+            for (const r of hit) {
+              Object.assign(r, data, { updatedAt: touched() });
+            }
+            return { count: hit.length };
+          },
+        );
+        mockPrismaService.promotion.findMany.mockImplementation(
+          async ({
+            where,
+            orderBy,
+            take,
+          }: {
+            where: Where;
+            orderBy: Partial<Record<'updatedAt' | 'endDate', 'asc'>>;
+            take: number;
+          }) => {
+            // In the order the job asks for, oldest first.
+            const [key] = Object.keys(orderBy) as ('updatedAt' | 'endDate')[];
+            return rows
+              .filter((r) => matches(r, where))
+              .sort((a, b) => a[key].getTime() - b[key].getTime())
+              .slice(0, take)
+              .map((r) => ({
+                id: r.id,
+                status: r.status,
+                refundAttempts: r.refundAttempts,
+              }));
+          },
+        );
+        mockPrismaService.promotion.findUnique.mockImplementation(
+          async ({ where }: { where: { id: string } }) => {
+            const row = rows.find((r) => r.id === where.id);
+            return row ? { ...row } : null;
+          },
+        );
+        mockPrismaService.promotion.update.mockImplementation(
+          async ({
+            where,
+            data,
+          }: {
+            where: { id: string };
+            data: Partial<Row>;
+          }) =>
+            Object.assign(rows.find((r) => r.id === where.id)!, data, {
+              updatedAt: touched(),
+            }),
+        );
+        // The payment: 2000 with 347 of tax inside.
+        mockPrismaService.transaction.findFirst.mockResolvedValue({
+          amount: 2000,
+          vatCents: 347,
+        });
+        mockPrismaService.transaction.create.mockResolvedValue({});
+        mockStripe.createRefundFromCheckoutSession.mockImplementation(
+          async ({ amountInCents }: { amountInCents: number }) => ({
+            id: `re_${amountInCents}`,
+            amount: amountInCents,
+            currency: 'eur',
+          }),
+        );
+      });
+
+      it('refunds what a promotion ended by date did not spend, once, after completing it', async () => {
+        // 2000 paid, 1250 spent, 750 left.
+        rows = [promo({ id: 'partial', budgetCents: 750 })];
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].status).toBe('COMPLETED');
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          {
+            checkoutSessionId: 'cs_1',
+            amountInCents: 750,
+            idempotencyKey: 'promotion-refund-partial',
+            metadata: { promotionId: 'partial', type: 'ended-unspent' },
+            oncePer: 'promotionId',
+          },
+        );
+        // Completed before refunded: no view is charged once it is.
+        expect(
+          mockPrismaService.promotion.updateMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          mockStripe.createRefundFromCheckoutSession.mock
+            .invocationCallOrder[0],
+        );
+        expect(rows[0].refundedAt).toEqual(expect.any(Date));
+        expect(mockPrismaService.transaction.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            amount: -750,
+            // Its share of the tax paid: 750 x 347 / 2000 = 130.1.
+            vatCents: -130,
+            status: 'REFUNDED',
+            promotionId: 'partial',
+            senderId: 'user-1',
+            stripePaymentIntentId: 're_750',
+          }),
+        });
+
+        // The next runs refund nothing more.
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('refunds nothing for a promotion that spent its whole budget', async () => {
+        rows = [
+          promo({ id: 'spent', budgetCents: 0 }),
+          // Spent in full by its views before its end date.
+          promo({ id: 'spent-early', status: 'COMPLETED', budgetCents: 0 }),
+        ];
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].status).toBe('COMPLETED');
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(rows.every((r) => r.refundedAt === null)).toBe(true);
+      });
+
+      it('refunds nothing again for a promotion already refunded', async () => {
+        const refundedAt = new Date('2026-12-04T00:00:00Z');
+        rows = [promo({ id: 'refunded', budgetCents: 750, refundedAt })];
+
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(rows[0].refundedAt).toBe(refundedAt);
+      });
+
+      it('refunds one already refunded by the time its turn comes only once (the use case checks again)', async () => {
+        rows = [promo({ id: 'raced', budgetCents: 750 })];
+        // Picked while unrefunded, refunded by a cancel before its turn.
+        mockPrismaService.promotion.findUnique.mockResolvedValueOnce({
+          ...rows[0],
+          refundedAt: new Date(),
+        });
+
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('leaves alone a promotion still running and one never charged', async () => {
+        rows = [
+          promo({
+            id: 'running',
+            budgetCents: 750,
+            endDate: new Date(Date.now() + 60 * 60 * 1000),
+          }),
+          promo({
+            id: 'unpaid',
+            budgetCents: 750,
+            chargedAt: null,
+            stripePaymentIntentId: null,
+          }),
+        ];
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].status).toBe('ACTIVE');
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('refunds also a promotion that ended before 5 Dec 2026 with budget left (owner decision, 5 Dec 2026)', async () => {
+        rows = [
+          promo({
+            id: 'ended-in-november',
+            status: 'COMPLETED',
+            budgetCents: 750,
+            endDate: new Date('2026-11-15T00:00:00Z'),
+          }),
+        ];
+
+        await service.checkExpiredPromotions();
+
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            checkoutSessionId: 'cs_1',
+            amountInCents: 750,
+          }),
+        );
+        expect(rows[0].refundedAt).toEqual(expect.any(Date));
+        expect(mockPrismaService.promotion.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              OR: [
+                { status: 'COMPLETED', endDate: { lt: expect.any(Date) } },
+                { status: { in: ['CANCELLED', 'REJECTED'] } },
+              ],
+              budgetCents: { gt: 0 },
+              chargedAt: { not: null },
+              refundedAt: null,
+              refundSkippedAt: null,
+            },
+          }),
+        );
+      });
+
+      it('one refund that fails does not stop the others, is counted, and is tried again on the next run with the same key', async () => {
+        rows = [
+          promo({ id: 'fails', budgetCents: 300 }),
+          promo({ id: 'works', budgetCents: 500 }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValueOnce(
+          Object.assign(new Error('provider down'), {
+            type: 'StripeConnectionError',
+          }),
+        );
+
+        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+
+        const fails = rows.find((r) => r.id === 'fails')!;
+        expect(fails).toMatchObject({
+          refundedAt: null,
+          refundAttempts: 1,
+          refundSkippedAt: null,
+          // Let go of, so the next try can claim it.
+          refundClaimedAt: null,
+        });
+        expect(rows.find((r) => r.id === 'works')!.refundedAt).toEqual(
+          expect.any(Date),
+        );
+
+        await service.checkExpiredPromotions();
+
+        expect(fails.refundedAt).toEqual(expect.any(Date));
+        const keys = mockStripe.createRefundFromCheckoutSession.mock.calls.map(
+          (call) => (call[0] as { idempotencyKey: string }).idempotencyKey,
+        );
+        expect(keys).toEqual([
+          'promotion-refund-fails',
+          'promotion-refund-works',
+          'promotion-refund-fails',
+        ]);
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('one whose payment cannot be refunded is not picked again, and staff are told once', async () => {
+        rows = [
+          promo({ id: 'no-payment', status: 'COMPLETED', budgetCents: 300 }),
+        ];
+        // The checkout has no payment to refund.
+        mockStripe.createRefundFromCheckoutSession.mockResolvedValue(null);
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(rows[0]).toMatchObject({
+          refundedAt: null,
+          refundSkippedAt: expect.any(Date),
+          refundSkippedReason: 'skipped_unpaid',
+          refundClaimedAt: null,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          'The unspent budget of promotion no-payment (COMPLETED) could not be refunded (skipped_unpaid); staff must refund it',
+          expect.objectContaining({
+            level: 'warning',
+            fingerprint: ['promotion-unspent-refund-skipped', 'no-payment'],
+          }),
+        );
+      });
+
+      it('one whose payment holds a refund made outside (by hand) is not refunded nor picked again, and staff are told once', async () => {
+        // Cancelled before the rule under the old terms; 30 of its 100 were
+        // refunded by hand in the dashboard since.
+        rows = [
+          promo({ id: 'by-hand', status: 'CANCELLED', budgetCents: 3000 }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          new RefundedOutsideError('pi_1', 're_by_hand'),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(rows[0]).toMatchObject({
+          refundedAt: null,
+          refundSkippedAt: expect.any(Date),
+          refundSkippedReason: 'refunded_outside',
+          refundClaimedAt: null,
+          // Not a failed try.
+          refundAttempts: null,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          'The unspent budget of promotion by-hand (CANCELLED) could not be refunded (refunded_outside); staff must refund it',
+          expect.objectContaining({
+            level: 'warning',
+            fingerprint: ['promotion-unspent-refund-skipped', 'by-hand'],
+          }),
+        );
+      });
+
+      it('a refund the provider refuses for good is not tried again, and staff are told once', async () => {
+        rows = [
+          promo({ id: 'disputed', status: 'COMPLETED', budgetCents: 300 }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('Charge is disputed'), {
+            type: 'StripeInvalidRequestError',
+            code: 'charge_disputed',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(rows[0]).toMatchObject({
+          refundSkippedReason: 'StripeInvalidRequestError: charge_disputed',
+          refundAttempts: 1,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('a refund that keeps failing is given up after the last try, and staff are told once', async () => {
+        rows = [
+          promo({
+            id: 'flaky',
+            status: 'COMPLETED',
+            budgetCents: 300,
+            refundAttempts: 47,
+          }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('provider down'), {
+            type: 'StripeConnectionError',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(rows[0]).toMatchObject({
+          refundAttempts: 48,
+          refundSkippedAt: expect.any(Date),
+          refundSkippedReason: 'StripeConnectionError',
+        });
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('tells staff nothing more about one another path left to them meanwhile', async () => {
+        rows = [
+          promo({ id: 'no-payment', status: 'COMPLETED', budgetCents: 300 }),
+        ];
+        // While the provider answers, a staff reject meets its payment's
+        // refund made by hand and leaves it to staff, telling them.
+        mockStripe.createRefundFromCheckoutSession.mockImplementation(
+          async () => {
+            Object.assign(rows[0], {
+              refundSkippedAt: new Date(),
+              refundSkippedReason: 'refunded_outside',
+            });
+            return null;
+          },
+        );
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0].refundSkippedReason).toBe('refunded_outside');
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('refunds nothing, and does not fail the job, when the promotions cannot be read', async () => {
+        rows = [promo({ id: 'partial', budgetCents: 750 })];
+        mockPrismaService.promotion.findMany.mockRejectedValueOnce(
+          new Error('DB down'),
+        );
+
+        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(rows[0].refundedAt).toBeNull();
+      });
+
+      it('a failed try whose count cannot be written, or whose giving up cannot be recorded, is tried again on the next run, staff not told', async () => {
+        rows = [
+          promo({ id: 'flaky', status: 'COMPLETED', budgetCents: 300 }),
+          promo({
+            id: 'last',
+            status: 'COMPLETED',
+            budgetCents: 300,
+            refundAttempts: 47,
+          }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('provider down'), {
+            type: 'StripeConnectionError',
+          }),
+        );
+        const table =
+          mockPrismaService.promotion.updateMany.getMockImplementation()!;
+        // The writes of the count, and of giving up, fail; the rest is kept.
+        mockPrismaService.promotion.updateMany.mockImplementation(
+          async (args: { data: Partial<Row> }) => {
+            if (args.data.refundAttempts !== undefined) {
+              throw new Error('DB down');
+            }
+            return table(args);
+          },
+        );
+
+        await expect(service.checkExpiredPromotions()).resolves.toBeUndefined();
+
+        expect(rows[0]).toMatchObject({
+          refundAttempts: null,
+          refundSkippedAt: null,
+          refundClaimedAt: null,
+        });
+        expect(rows[1]).toMatchObject({
+          refundAttempts: 47,
+          refundSkippedAt: null,
+          refundClaimedAt: null,
+        });
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+
+        // Next run: both tried again.
+        await service.checkExpiredPromotions();
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(4);
+      });
+
+      it('promotions that keep failing never hold up one that ended later', async () => {
+        // A full run of promotions whose refund keeps failing, older than
+        // the one that ends now.
+        rows = Array.from({ length: 50 }, (_, i) =>
+          promo({
+            id: `stuck-${i}`,
+            status: 'COMPLETED',
+            budgetCents: 300,
+            endDate: new Date('2026-12-06T00:00:00Z'),
+            updatedAt: new Date(
+              `2026-12-06T00:00:${String(i).padStart(2, '0')}Z`,
+            ),
+          }),
+        );
+        rows.push(promo({ id: 'fresh', budgetCents: 500 }));
+        mockStripe.createRefundFromCheckoutSession.mockImplementation(
+          async ({
+            amountInCents,
+            metadata,
+          }: {
+            amountInCents: number;
+            metadata: { promotionId: string };
+          }) => {
+            if (metadata.promotionId.startsWith('stuck')) {
+              throw Object.assign(new Error('provider down'), {
+                type: 'StripeConnectionError',
+              });
+            }
+            return { id: 're_fresh', amount: amountInCents, currency: 'eur' };
+          },
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(rows.find((r) => r.id === 'fresh')!.refundedAt).toEqual(
+          expect.any(Date),
+        );
+      });
+
+      it('refunds a cancelled or rejected one left unrefunded, once its other try has let go of it', async () => {
+        // A double tap on cancel: the first tap held the refund, the second
+        // found it held and cancelled; the first one's provider call then
+        // failed and let go. A staff reject the same way.
+        rows = [
+          promo({
+            id: 'cancelled',
+            status: 'CANCELLED',
+            budgetCents: 750,
+            endDate: hourAgo(),
+          }),
+          promo({
+            id: 'rejected',
+            status: 'REJECTED',
+            budgetCents: 400,
+            // A rejection leaves the end date it had, still ahead.
+            endDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            // Still held by the reject's own try.
+            refundClaimedAt: new Date(Date.now() - 60 * 1000),
+          }),
+          // Neither one never charged nor one refunded already.
+          promo({
+            id: 'cancelled-unpaid',
+            status: 'CANCELLED',
+            budgetCents: 750,
+            chargedAt: null,
+            stripePaymentIntentId: null,
+          }),
+          promo({
+            id: 'rejected-refunded',
+            status: 'REJECTED',
+            budgetCents: 750,
+            refundedAt: new Date('2026-12-04T00:00:00Z'),
+          }),
+        ];
+
+        await service.checkExpiredPromotions();
+
+        // The held one is left to the try that holds it.
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            amountInCents: 750,
+            idempotencyKey: 'promotion-refund-cancelled',
+            metadata: { promotionId: 'cancelled', type: 'user-cancel' },
+          }),
+        );
+        expect(rows[0]).toMatchObject({
+          status: 'CANCELLED',
+          refundedAt: expect.any(Date),
+        });
+        expect(rows[1].refundedAt).toBeNull();
+
+        // That try failed and let go of it: the next run refunds it.
+        rows[1].refundClaimedAt = null;
+        await service.checkExpiredPromotions();
+
+        expect(mockStripe.createRefundFromCheckoutSession).toHaveBeenCalledWith(
+          expect.objectContaining({
+            amountInCents: 400,
+            idempotencyKey: 'promotion-refund-rejected',
+            metadata: { promotionId: 'rejected', type: 'admin-reject' },
+          }),
+        );
+        expect(rows[1]).toMatchObject({
+          status: 'REJECTED',
+          refundedAt: expect.any(Date),
+        });
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(2);
+        expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(2);
+        expect(rows[2].refundedAt).toBeNull();
+      });
     });
   });
 
@@ -238,6 +927,27 @@ describe('MaintenanceService', () => {
 
       await service.liftExpiredSuspensions();
       expect(mockPrismaService.$transaction).toHaveBeenCalled();
+    });
+
+    // The cached public view of each Profile of those accounts still said
+    // suspended until it expired.
+    it('drops the cached public profile of every Profile of each account', async () => {
+      mockPrismaService.profile.findMany
+        .mockResolvedValueOnce([{ id: 'prof-1', userId: 'user-1' }])
+        .mockResolvedValueOnce([{ username: 'Ana' }, { username: 'ana.shop' }]);
+
+      await service.liftExpiredSuspensions();
+
+      expect(mockPrismaService.profile.findMany).toHaveBeenLastCalledWith({
+        where: { userId: 'user-1' },
+        select: { username: true },
+      });
+      expect(mockCache.del.mock.calls).toEqual([
+        ['profile:ana'],
+        ['profile:ana.shop'],
+        // A Profile whose suspension ends may be listed again.
+        [SITEMAP_GENERATION_KEY],
+      ]);
     });
 
     it('should catch errors gracefully', async () => {
@@ -359,6 +1069,7 @@ describe('MaintenanceService', () => {
         'appeal',
         'adminAuditLog',
         'dataExportRequest',
+        'companyVerification',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -424,6 +1135,205 @@ describe('MaintenanceService', () => {
 
       expect(mockPrismaService.adminAuditLog.deleteMany).toHaveBeenCalled();
       expect(mockPrismaService.dataExportRequest.deleteMany).toHaveBeenCalled();
+      expect(
+        mockPrismaService.companyVerification.deleteMany,
+      ).toHaveBeenCalledTimes(3);
+    });
+
+    // Owner decision, 8 December 2026 (Privacy Policy 2026-12-05): a draft
+    // goes 30 days after it last changed, a rejected or withdrawn application
+    // 12 months after its decision or withdrawal; approved and replaced ones
+    // stay. The applications are kept in memory and each delete applies the
+    // filter the job sends, so what is checked is which rows it picks.
+    describe('company verification applications', () => {
+      type Row = {
+        id: string;
+        status: string;
+        updatedAt: Date;
+        decidedAt: Date | null;
+        withdrawnAt: Date | null;
+      };
+      type Where = Record<string, unknown>;
+      let table: Row[];
+
+      const matches = (row: Row, where: Where): boolean =>
+        Object.entries(where).every(([field, condition]) => {
+          if (field === 'OR') {
+            return (condition as Where[]).some((branch) =>
+              matches(row, branch),
+            );
+          }
+          const value = row[field as keyof Row];
+          if (condition && typeof condition === 'object') {
+            const { lt, in: among } = condition as { lt?: Date; in?: string[] };
+            if (lt !== undefined && !(value instanceof Date && value < lt)) {
+              return false;
+            }
+            if (among !== undefined && !among.includes(value as string)) {
+              return false;
+            }
+            return lt !== undefined || among !== undefined;
+          }
+          return value === condition;
+        });
+
+      const daysBefore = (days: number) => new Date(now.getTime() - days * DAY);
+      // 12 months before now, give or take whole days.
+      const monthsBefore = (months: number, plusDays: number) => {
+        const date = new Date(now);
+        date.setUTCMonth(date.getUTCMonth() - months);
+        return new Date(date.getTime() - plusDays * DAY);
+      };
+      const row = (id: string, status: string, at: Partial<Row>): Row => ({
+        id,
+        status,
+        updatedAt: now,
+        decidedAt: null,
+        withdrawnAt: null,
+        ...at,
+      });
+      const kept = () => table.map((r) => r.id).sort();
+
+      beforeEach(() => {
+        mockPrismaService.companyVerification.deleteMany.mockImplementation(
+          async ({ where }: { where: Where }) => {
+            const before = table.length;
+            table = table.filter((r) => !matches(r, where));
+            return { count: before - table.length };
+          },
+        );
+      });
+
+      it('deletes a draft changed 31 days ago and keeps one changed 29 days ago', async () => {
+        table = [
+          row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
+          row('recent-draft', 'DRAFT', { updatedAt: daysBefore(29) }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-draft']);
+      });
+
+      it('deletes a rejected one decided 12 months and a day ago and keeps one decided 12 months less a day ago', async () => {
+        table = [
+          row('old-rejected', 'REJECTED', {
+            decidedAt: monthsBefore(12, 1),
+            updatedAt: daysBefore(1),
+          }),
+          row('recent-rejected', 'REJECTED', {
+            decidedAt: monthsBefore(12, -1),
+            updatedAt: daysBefore(400),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-rejected']);
+      });
+
+      it('deletes a withdrawn one withdrawn 12 months and a day ago and keeps one withdrawn 12 months less a day ago', async () => {
+        table = [
+          row('old-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, 1),
+            updatedAt: daysBefore(1),
+          }),
+          row('recent-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, -1),
+            updatedAt: daysBefore(400),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-withdrawn']);
+      });
+
+      // A withdrawal written with no withdrawnAt (by code older than the
+      // column, after the migration's one-time backfill or a rollback) is
+      // judged by updatedAt, never earlier than the withdrawal.
+      it('judges a withdrawn one with no withdrawal date by when it last changed', async () => {
+        table = [
+          row('old-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, 1),
+          }),
+          row('recent-undated-withdrawn', 'WITHDRAWN', {
+            updatedAt: monthsBefore(12, -1),
+          }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['recent-undated-withdrawn']);
+      });
+
+      // 12 calendar months, not 365 days: on 29 February 2028 the cutoff is
+      // 28 February 2027 (there is no 29th), and 365 days before it would be
+      // 1 March 2027, a day early.
+      it('counts 12 calendar months on a leap day, ending on the last day of February', async () => {
+        vi.setSystemTime(new Date('2028-02-29T03:00:00.000Z'));
+        const beforeCutoff = new Date('2027-02-28T02:00:00.000Z');
+        const afterCutoff = new Date('2027-03-01T01:00:00.000Z');
+        table = [
+          row('rejected-before', 'REJECTED', { decidedAt: beforeCutoff }),
+          row('rejected-after', 'REJECTED', { decidedAt: afterCutoff }),
+          row('withdrawn-before', 'WITHDRAWN', { withdrawnAt: beforeCutoff }),
+          row('withdrawn-after', 'WITHDRAWN', { withdrawnAt: afterCutoff }),
+        ];
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['rejected-after', 'withdrawn-after']);
+      });
+
+      it('never deletes an approved, replaced or pending one, however old', async () => {
+        const longAgo = daysBefore(3650);
+        table = ['APPROVED', 'REPLACED', 'PENDING'].map((status) =>
+          row(status, status, {
+            updatedAt: longAgo,
+            decidedAt: status === 'PENDING' ? null : longAgo,
+          }),
+        );
+
+        await service.purgeExpiredRecords();
+
+        expect(kept()).toEqual(['APPROVED', 'PENDING', 'REPLACED']);
+      });
+
+      it('one kind that fails does not stop the other kinds', async () => {
+        table = [
+          row('old-draft', 'DRAFT', { updatedAt: daysBefore(31) }),
+          row('old-rejected', 'REJECTED', { decidedAt: monthsBefore(12, 1) }),
+          row('old-withdrawn', 'WITHDRAWN', {
+            withdrawnAt: monthsBefore(12, 1),
+          }),
+        ];
+        mockPrismaService.companyVerification.deleteMany.mockRejectedValueOnce(
+          new Error('db'),
+        );
+
+        await service.purgeExpiredRecords();
+
+        // The drafts' delete failed; the rejected and withdrawn ones went.
+        expect(kept()).toEqual(['old-draft']);
+      });
+
+      it('logs only how many it deleted, never an application', async () => {
+        const log = vi.spyOn(
+          (service as unknown as { logger: Logger }).logger,
+          'log',
+        );
+        table = [row('app-secret-id', 'DRAFT', { updatedAt: daysBefore(31) })];
+
+        await service.purgeExpiredRecords();
+
+        expect(log).toHaveBeenCalledWith(
+          'Purged 1 company verification drafts.',
+        );
+        for (const [message] of log.mock.calls) {
+          expect(String(message)).not.toContain('app-secret-id');
+        }
+      });
     });
   });
 
@@ -591,7 +1501,7 @@ describe('MaintenanceService', () => {
   });
 
   describe('purgeOldPromotionViews', () => {
-    it('purges the views by person of days more than a week old', async () => {
+    it('purges the views by person only once their promotion ended over a week ago, so a person is never counted twice while it runs', async () => {
       mockPrismaService.promotionView.deleteMany.mockResolvedValue({
         count: 3,
       });
@@ -604,6 +1514,7 @@ describe('MaintenanceService', () => {
       const cut = where.day.lt.getTime();
       expect(cut).toBeLessThanOrEqual(before - 7 * 24 * 60 * 60 * 1000 + 1000);
       expect(cut).toBeGreaterThan(before - 8 * 24 * 60 * 60 * 1000);
+      expect(where.promotion.endDate.lt.getTime()).toBe(cut);
     });
 
     it('catches errors', async () => {

@@ -1,5 +1,5 @@
 # Isolated Postgres for root Playwright journeys (e2e/).
-# Does not replace docker-compose.dev.yml — keep your day-to-day DB on :5432.
+# Does not replace docker-compose.yml — keep your day-to-day DB on :5432.
 #
 #   npm run e2e:db:up
 #   npm run e2e:db:migrate
@@ -11,8 +11,8 @@
 
 services:
   postgres-e2e:
-    image: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
-    container_name: CircleSfera-Postgres-E2E
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    container_name: circlesfera-postgres-e2e
     environment:
       POSTGRES_USER: ${E2E_POSTGRES_USER:-prisma}
       POSTGRES_PASSWORD: ${E2E_POSTGRES_PASSWORD:-prisma}

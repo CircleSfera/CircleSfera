@@ -43,6 +43,10 @@ import {
 } from '../common/policies/removed-content.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { resolveAudioStartMs } from '../common/utils/audio-clip.util.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
 import {
   buildMediaCreateInput,
@@ -644,10 +648,13 @@ export class PostsService {
   ) {
     const { page = 1, limit = 10, cursor } = pagination;
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-      select: { id: true, privacyLevel: true },
-    });
+    const profile = withUsername(
+      await this.prisma.profile.findFirst({
+        where: usernameEquals(username),
+        select: { id: true, username: true, privacyLevel: true },
+      }),
+      username,
+    );
 
     if (
       !profile ||
@@ -836,9 +843,10 @@ export class PostsService {
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
-    });
+    const profile = withUsername(
+      await this.prisma.profile.findFirst({ where: usernameEquals(username) }),
+      username,
+    );
 
     if (
       !profile ||
@@ -949,13 +957,7 @@ export class PostsService {
         visibility: dto.visibility as Visibility,
         turnOffComments: dto.turnOffComments,
         hideLikes: dto.hideLikes,
-        ...(recheck
-          ? {
-              moderationPassedAt: null,
-              moderationPassedByStaff: false,
-              contentEditedAt: new Date(),
-            }
-          : {}),
+        ...(recheck ? { moderationPassedAt: null } : {}),
       },
       include: {
         profile: { select: PUBLIC_PROFILE_SELECT },
@@ -971,6 +973,13 @@ export class PostsService {
     // A changed caption or cover is checked again, as a new post is.
     if (recheck) {
       await this.postDistributionService.moderateEditedCaption(
+        id,
+        post.caption ?? '',
+      );
+    }
+    // A new caption is embedded again, and so its topic given again.
+    if (dto.caption !== undefined) {
+      await this.postDistributionService.reembedEditedCaption(
         id,
         post.caption ?? '',
       );

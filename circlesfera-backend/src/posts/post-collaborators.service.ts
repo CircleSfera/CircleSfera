@@ -9,6 +9,10 @@ import { AppException } from '../common/errors/app.exception.js';
 import { isBlockedEitherWay } from '../common/policies/block.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { countProfilePins } from './profile-pins.js';
 
@@ -80,7 +84,7 @@ export class PostCollaboratorsService {
   // The author invites one Profile. Only a public post that is shown can
   // carry one, and only one. Ownership is checked by OwnershipGuard.
   async invite(postId: string, username: string) {
-    const [post, invitee] = await Promise.all([
+    const [post, named] = await Promise.all([
       this.prisma.post.findFirst({
         where: { id: postId, ...LISTED_POST },
         select: {
@@ -91,10 +95,11 @@ export class PostCollaboratorsService {
         },
       }),
       this.prisma.profile.findFirst({
-        where: { username: { equals: username, mode: 'insensitive' } },
-        select: { id: true },
+        where: usernameEquals(username),
+        select: { id: true, username: true },
       }),
     ]);
+    const invitee = withUsername(named, username);
     if (!post) {
       throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
     }

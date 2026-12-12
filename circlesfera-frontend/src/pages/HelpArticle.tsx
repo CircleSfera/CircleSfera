@@ -36,6 +36,8 @@ export default function HelpArticle() {
             : t('helpCentre.seo_title')
         }
         description={t('helpCentre.seo_desc')}
+        // A draft or an address that is nothing is not to be listed.
+        noIndex={missing}
       />
 
       <article className="mx-auto w-full max-w-2xl px-4 pt-8 pb-10 sm:px-5 sm:pt-12 sm:pb-12">

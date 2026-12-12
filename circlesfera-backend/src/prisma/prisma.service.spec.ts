@@ -31,9 +31,27 @@ vi.mock('pg', () => {
   };
 });
 
-import { PrismaService, USER_SECRET_OMIT } from './prisma.service.js';
+import {
+  DATABASE_CONNECT_TIMEOUT_MS,
+  POST_INTERNAL_OMIT,
+  PrismaService,
+  USER_SECRET_OMIT,
+} from './prisma.service.js';
 
 describe('PrismaService', () => {
+  it('builds its pool with a bounded wait for a connection', () => {
+    const service = new PrismaService(
+      'postgresql://test:test@localhost:5432/test',
+    ) as unknown as {
+      options: { adapter: { pool: { opts: Record<string, unknown> } } };
+    };
+
+    expect(service.options.adapter.pool.opts).toEqual({
+      connectionString: 'postgresql://test:test@localhost:5432/test',
+      connectionTimeoutMillis: DATABASE_CONNECT_TIMEOUT_MS,
+    });
+  });
+
   it('instantiates adapter and manages connect/disconnect lifecycle', async () => {
     const service = new PrismaService(
       'postgresql://test:test@localhost:5432/test',
@@ -55,6 +73,15 @@ describe('PrismaService', () => {
     expect(service.options.omit.user).toMatchObject(USER_SECRET_OMIT);
     expect(Object.keys(USER_SECRET_OMIT)).toEqual(['currentChallenge']);
     expect(Object.values(USER_SECRET_OMIT).every((v) => v === true)).toBe(true);
+  });
+
+  it("leaves a post's topic out of every read, so no response carries it", () => {
+    const service = new PrismaService(
+      'postgresql://test:test@localhost:5432/test',
+    ) as unknown as { options: { omit: { post: Record<string, boolean> } } };
+
+    expect(service.options.omit.post).toEqual(POST_INTERNAL_OMIT);
+    expect(service.options.omit.post.topic).toBe(true);
   });
 
   it('omits only the secret columns from a User read: the payout account column is gone', () => {

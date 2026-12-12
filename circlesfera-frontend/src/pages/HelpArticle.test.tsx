@@ -5,8 +5,15 @@ import { apiClient } from '../services/api';
 import { renderWithProviders } from '../test/test-utils';
 import HelpArticle from './HelpArticle';
 
+// What the page tells search engines, as the last SEO it rendered.
+const seo = vi.hoisted(() => ({ last: {} as { noIndex?: boolean } }));
 vi.mock('../services/api', () => ({ apiClient: { get: vi.fn() } }));
-vi.mock('../components/common/SEO', () => ({ default: () => null }));
+vi.mock('../components/common/SEO', () => ({
+  default: (props: { noIndex?: boolean }) => {
+    seo.last = props;
+    return null;
+  },
+}));
 
 const open = (lng: 'en' | 'es' = 'en') =>
   renderWithProviders(
@@ -52,6 +59,8 @@ describe('HelpArticle', () => {
     expect(
       screen.getAllByRole('link', { name: i18n!.t('helpCentre.back') })[0],
     ).toHaveAttribute('href', '/help');
+    // A published article may be listed.
+    expect(seo.last.noIndex).toBeFalsy();
   });
 
   it('says the article does not exist when the address is not a published one', async () => {
@@ -64,6 +73,8 @@ describe('HelpArticle', () => {
       i18n!.t('helpCentre.missing_title'),
     );
     expect(screen.getByText(i18n!.t('helpCentre.missing_desc'))).toBeVisible();
+    // Search engines are told not to list an address that is no article.
+    expect(seo.last.noIndex).toBe(true);
   });
 
   it('says it could not be loaded when the failure is something else', async () => {

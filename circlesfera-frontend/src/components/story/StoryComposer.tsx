@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../types';
-import BrandAmbientBackground from '../common/BrandAmbientBackground';
 import { CREATE_FULL_SCREEN } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
 import StoryComposerChrome from './StoryComposerChrome';
@@ -56,7 +55,6 @@ export default function StoryComposer(props: StoryComposerProps) {
       className={`${CREATE_FULL_SCREEN} font-sans flex flex-col ${getStoryRootClass(props.frame)}`}
       data-testid="story-composer"
     >
-      <BrandAmbientBackground placement="story" />
       <StoryComposerStage
         stagePadClass={s.stagePadClass}
         stageFitClass={s.stageFitClass}

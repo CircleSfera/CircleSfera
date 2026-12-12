@@ -1000,6 +1000,7 @@ describe('StoriesService', () => {
     it('should return stories for public user', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'u1',
+        username: 'user1',
         privacyLevel: 'PUBLIC',
         user: {},
       });
@@ -1014,6 +1015,7 @@ describe('StoriesService', () => {
     it('should return empty for private user if not following', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'u1',
+        username: 'user1',
         privacyLevel: 'PRIVATE',
         user: {},
       });

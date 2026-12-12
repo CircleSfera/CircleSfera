@@ -106,10 +106,13 @@ describe('Content removed by moderation (e2e)', () => {
     expect(kept.media.map((m) => m.url)).toEqual([file]);
 
     // Nobody finds it, its author included, nor its file.
-    for (const cookie of [author.cookie, viewer.cookie, undefined]) {
+    for (const cookie of [author.cookie, viewer.cookie]) {
       await get(`/posts/${post.id}`, cookie).expect(404);
       await fileCheck(file, cookie).expect(403);
     }
+    // Without a session no post is read at all (PD-095), nor this file.
+    await get(`/posts/${post.id}`).expect(401);
+    await fileCheck(file).expect(403);
     for (const cookie of [author.cookie, viewer.cookie]) {
       const grid = await get(
         `/posts/user/${author.profile.username}`,
