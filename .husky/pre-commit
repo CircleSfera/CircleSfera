@@ -44,13 +44,17 @@ echo "Security scan passed."
 STAGED_CODE=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(js|jsx|ts|tsx|json)$' || true)
 if [ -n "$STAGED_CODE" ] && command -v npx >/dev/null 2>&1; then
   echo "Running Biome on staged files..."
+  # 40 files per run: a merge from main stages hundreds, and one command
+  # line naming them all is longer than Windows accepts (npx is a .cmd
+  # there). xargs runs every batch and exits non-zero (123) when any of
+  # them fails, so one failing file still fails the hook.
   # shellcheck disable=SC2086
-  echo "$STAGED_CODE" | xargs npx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true -- || {
+  echo "$STAGED_CODE" | xargs -n 40 npx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true -- || {
     echo "ERROR: Biome check failed. Fix lint/format issues before committing."
     exit 1
   }
   # Re-stage files Biome may have reformatted
-  echo "$STAGED_CODE" | xargs git add --
+  echo "$STAGED_CODE" | xargs -n 40 git add --
 fi
 
 echo "Pre-commit checks passed."

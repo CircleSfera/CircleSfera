@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AdminAction } from '@prisma/client';
+import { escapeLike } from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   STAFF_LIST_PAGE_DEFAULT,
@@ -59,7 +60,7 @@ export class AdminLinkDomainsService {
   list(search?: string) {
     return this.prisma.blockedLinkDomain.findMany({
       where: search?.trim()
-        ? { domain: { contains: search.trim().toLowerCase() } }
+        ? { domain: { contains: escapeLike(search.trim().toLowerCase()) } }
         : undefined,
       orderBy: { domain: 'asc' },
       take: 200,
@@ -82,7 +83,7 @@ export class AdminLinkDomainsService {
     const rows = await this.prisma.blockedLinkDomain.findMany({
       where: {
         domain: {
-          ...(text && { contains: text }),
+          ...(text && { contains: escapeLike(text) }),
           ...(after !== null && { gt: after }),
         },
       },

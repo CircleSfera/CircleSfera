@@ -19,14 +19,8 @@ export interface DialogProps {
   hideCloseButton?: boolean;
 }
 
-// Same brand wash as BrandAmbientBackground + dim — keeps Dialog in sync with Home / Account Center.
-const DIALOG_OVERLAY_BACKGROUND = `
-  linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)),
-  radial-gradient(circle at 12% 12%, rgba(255, 87, 87, 0.10) 0%, transparent 50%),
-  radial-gradient(circle at 88% 88%, rgba(140, 82, 255, 0.16) 0%, transparent 55%),
-  linear-gradient(135deg, rgba(255, 87, 87, 0.06) 0%, rgba(140, 82, 255, 0.12) 100%),
-  var(--surface-base)
-`;
+// The dialog stands on the app's flat base colour, as the page does.
+const DIALOG_OVERLAY_BACKGROUND = 'var(--surface-base)';
 
 export function Dialog({
   isOpen,

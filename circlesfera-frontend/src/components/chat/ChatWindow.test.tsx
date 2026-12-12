@@ -1186,6 +1186,13 @@ describe('ChatWindow', () => {
     });
   });
 
+  it('shows the conversation on its plain panel, with no glow of the brand colours behind it', async () => {
+    await renderLoadedChat();
+
+    expect(document.querySelector('[class*="blur-["]')).toBeNull();
+    expect(document.querySelector('.mix-blend-screen')).toBeNull();
+  });
+
   it('offers no way to put a price on a message', async () => {
     await renderLoadedChat();
     expect(

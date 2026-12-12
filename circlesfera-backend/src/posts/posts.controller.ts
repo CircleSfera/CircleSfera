@@ -25,7 +25,6 @@ import {
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
@@ -63,38 +62,39 @@ export class PostsController {
     return this.postsService.create(user.profileId, dto);
   }
 
-  // List all posts with optional sort (latest/trending). Supports guest access.
+  // List all posts with optional sort (latest/trending). Every read of
+  // content asks for a session (PD-095).
   @Get()
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async findAll(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Query() query: GetPostsDto,
   ) {
     const { sort, ...pagination } = query;
-    return this.postsService.findAll(pagination, sort, user?.profileId);
+    return this.postsService.findAll(pagination, sort, user.profileId);
   }
 
   // Get video-only feed (Frames/Reels).
   @Get('frames')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getFrames(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return this.postsService.getFramesFeed(pagination, user?.profileId);
+    return this.postsService.getFramesFeed(pagination, user.profileId);
   }
 
   // Get posts by a specific user's username.
   @Get('user/:username')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async findByUser(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Param('username') username: string,
     @Query() query: FindPostsQueryDto,
   ) {
@@ -103,62 +103,64 @@ export class PostsController {
       username,
       pagination,
       type,
-      user?.profileId,
+      user.profileId,
     );
   }
 
   // Get posts where a user has been tagged/mentioned.
   @Get('user/:username/tagged')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getTaggedPosts(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Param('username') username: string,
     @Query() pagination: PaginationDto,
   ) {
     return this.postsService.getTaggedPosts(
       username,
       pagination,
-      user?.profileId,
+      user.profileId,
     );
   }
 
   // Get posts filtered by hashtag.
   @Get('tags/:tag')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getByTag(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Param('tag') tag: string,
     @Query() pagination: PaginationDto,
   ) {
-    return this.postsService.getByTag(tag, pagination, user?.profileId);
+    return this.postsService.getByTag(tag, pagination, user.profileId);
   }
 
-  // Get a single post by ID. Supports guest access.
   // Why this post is shown to the viewer: the reasons true for them.
   @Get(':id/why')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: Object })
-  async why(
-    @CurrentUser() user: CurrentUserData | null,
-    @Param('id') id: string,
-  ) {
-    return this.postWhyService.why(id, user?.profileId);
+  async why(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
+    const answer = await this.postWhyService.why(id, user.profileId);
+    // A team member browses as the Business Profile they work on, whose
+    // owner's age and country decide a promotion: the member is shown no
+    // promoted post, so the reason is never "promoted" for them (PD-094).
+    if (!user.memberRole) return answer;
+    return {
+      ...answer,
+      reasons: answer.reasons.filter((reason) => reason.code !== 'promoted'),
+    };
   }
 
+  // Get a single post by ID.
   @Get(':id')
   @MemberAllowed('browse')
-  @UseGuards(JwtOptionalGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200, type: Object })
-  async findOne(
-    @CurrentUser() user: CurrentUserData | null,
-    @Param('id') id: string,
-  ) {
-    return this.postsService.findOne(id, user?.profileId);
+  async findOne(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
+    return this.postsService.findOne(id, user.profileId);
   }
 
   // Update a post (author only).

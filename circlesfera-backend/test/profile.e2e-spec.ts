@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from './../src/app.module.js';
+import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -149,12 +149,20 @@ describe('Profiles (e2e)', () => {
       });
   });
 
-  it('/api/v1/profiles/:username (GET) - Get public profile', () => {
+  it('/api/v1/profiles/:username (GET) - Get a profile with a session', () => {
     return request(app.getHttpServer())
       .get(`/api/v1/profiles/${testUser.username}`)
+      .set('Cookie', [`access_token=${accessToken}`])
       .expect(200)
       .expect((res: request.Response) => {
         expect(res.body.username).toBe(testUser.username);
       });
+  });
+
+  // PD-095: nobody reads a Profile without an account.
+  it('/api/v1/profiles/:username (GET) - refused without a session', () => {
+    return request(app.getHttpServer())
+      .get(`/api/v1/profiles/${testUser.username}`)
+      .expect(401);
   });
 });

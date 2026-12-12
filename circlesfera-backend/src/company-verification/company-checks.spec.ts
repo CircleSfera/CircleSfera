@@ -134,45 +134,106 @@ describe('VIES', () => {
       json: async () => body,
     });
 
+  // As VIES answers POST /check-vat-number (its OpenAPI, CheckVatResponse).
+  const registered = (vatNumber: string, name: string) => ({
+    countryCode: 'ES',
+    vatNumber,
+    requestDate: '2026-12-08T10:00:00.000Z',
+    valid: true,
+    name,
+    address: 'CALLE MAYOR 1, MADRID',
+  });
+
   it('says whether the number is registered, with the name it gives', async () => {
-    const fetchImpl = answer(200, { isValid: true, name: ' ACME SL ' });
-    await expect(askVies('B12345674', fetchImpl as never)).resolves.toEqual({
+    const fetchImpl = answer(200, registered('B12345674', ' ACME SL '));
+    await expect(
+      askVies('ES', 'B12345674', fetchImpl as never),
+    ).resolves.toEqual({
       valid: true,
       name: 'ACME SL',
     });
-    expect(fetchImpl.mock.calls[0][0]).toBe(
-      'https://ec.europa.eu/taxation_customs/vies/rest-api/ms/ES/vat/B12345674',
+  });
+
+  it('sends the number in the body of a POST, never in the address, which tracing records', async () => {
+    const fetchImpl = answer(200, registered('B12345674', 'ACME SL'));
+    await askVies('ES', 'B12345674', fetchImpl as never);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe(
+      'https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number',
     );
+    expect(url).not.toContain('B12345674');
+    expect(init).toMatchObject({
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(JSON.parse(init.body)).toEqual({
+      countryCode: 'ES',
+      vatNumber: 'B12345674',
+    });
+  });
+
+  it("asks about the number of any member state under its VIES prefix: Greece's is EL", async () => {
+    const fetchImpl = answer(200, registered('123456789', 'ACME GMBH'));
+    await askVies('DE', '123456789', fetchImpl as never);
+    await askVies('GR', '094259216', fetchImpl as never);
+    expect(
+      fetchImpl.mock.calls.map(([, init]) => JSON.parse(init.body)),
+    ).toEqual([
+      { countryCode: 'DE', vatNumber: '123456789' },
+      { countryCode: 'EL', vatNumber: '094259216' },
+    ]);
   });
 
   it('keeps no name VIES hides, and tells an unknown number', async () => {
     await expect(
       askVies(
+        'ES',
         '12345678Z',
         answer(200, {
-          isValid: false,
+          countryCode: 'ES',
+          vatNumber: '12345678Z',
+          requestDate: '2026-12-08T10:00:00.000Z',
+          valid: false,
           name: '---',
-          userError: 'INVALID',
+          address: '---',
         }) as never,
       ),
     ).resolves.toEqual({ valid: false, name: null });
   });
 
   it('gives no answer when VIES or the national service is down, or replies oddly', async () => {
+    // VIES reports a national service that is down, or too many requests,
+    // as a CommonResponse with its errors, with 200 as well as 4xx or 5xx.
+    const failed = {
+      actionSucceed: false,
+      errorWrappers: [{ error: 'MS_UNAVAILABLE', message: 'unavailable' }],
+    };
+    await expect(
+      askVies('ES', 'B12345674', answer(200, failed) as never),
+    ).resolves.toBeNull();
+    await expect(
+      askVies('ES', 'B12345674', answer(500, failed) as never),
+    ).resolves.toBeNull();
     await expect(
       askVies(
+        'ES',
         'B12345674',
-        answer(200, { isValid: false, userError: 'MS_UNAVAILABLE' }) as never,
+        answer(200, { ...failed, valid: false }) as never,
       ),
     ).resolves.toBeNull();
     await expect(
-      askVies('B12345674', answer(503, {}) as never),
+      askVies('ES', 'B12345674', answer(503, {}) as never),
     ).resolves.toBeNull();
     await expect(
-      askVies('B12345674', answer(200, { something: 1 }) as never),
+      askVies('ES', 'B12345674', answer(200, { something: 1 }) as never),
     ).resolves.toBeNull();
     await expect(
       askVies(
+        'ES',
         'B12345674',
         vi.fn().mockRejectedValue(new Error('timeout')) as never,
       ),

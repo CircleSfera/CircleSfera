@@ -8,22 +8,22 @@ class WebRTCService {
   private localStream: MediaStream | null = null;
   private screenStream: MediaStream | null = null;
   private iceCandidateQueue: RTCIceCandidateInit[] = [];
-  private rtcConfig: RTCConfiguration = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-    ],
-  };
+  // Only the relay servers CircleSfera gives: no public server of a third
+  // party is ever asked, so no one else learns who calls. Without them the
+  // call tries a direct connection, and one that cannot connect ends as any
+  // failed call does (see setupListeners).
+  private rtcConfig: RTCConfiguration = { iceServers: [] };
 
   private async fetchIceServers() {
     try {
       const response = await api.get('/webrtc/ice-servers');
-      if (response.data && response.data.length > 0) {
+      if (Array.isArray(response.data) && response.data.length > 0) {
         this.rtcConfig.iceServers = response.data;
         logger.log('Loaded TURN/STUN servers from backend');
       }
     } catch (error) {
-      logger.error('Failed to fetch ICE servers, using fallback', error);
+      // The last servers given are kept; with none, a direct connection.
+      logger.error('Failed to fetch ICE servers', error);
     }
   }
 

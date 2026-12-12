@@ -11,7 +11,6 @@ import {
 } from 'vitest';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import {
   BEARER,
@@ -52,7 +51,6 @@ describe('StoriesController', () => {
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },
         { guard: EmailVerifiedGuard, mode: 'allow' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
         { guard: OwnershipGuard, mode: 'allow' },
       ],
     });
@@ -157,12 +155,13 @@ describe('StoriesController', () => {
     expect(mockService.findAll).toHaveBeenCalledWith(TEST_USER.profileId);
   });
 
-  it('lists the feed without a profile when anonymous', async () => {
-    mockService.findAll.mockResolvedValue([]);
-
-    await request(app.getHttpServer()).get('/api/v1/stories').expect(200);
-
-    expect(mockService.findAll).toHaveBeenCalledWith(undefined);
+  // PD-095: stories are read with a session only.
+  it.each([
+    ['/api/v1/stories', mockService.findAll],
+    ['/api/v1/stories/user/alice', mockService.findByUser],
+  ])('refuses %s without a session', async (path, handler) => {
+    await request(app.getHttpServer()).get(path).expect(401);
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('loads another profile stories with the viewer profileId', async () => {

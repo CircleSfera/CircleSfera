@@ -33,13 +33,28 @@ describe('apiErrorMessage', () => {
     );
   });
 
+  it('says the last day to withdraw, written for the reader language', () => {
+    const error = clientError(400, {
+      errorCode: 'WITHDRAWAL_PERIOD_ENDED',
+      details: { deadline: '2026-11-15T12:00:00.000Z' },
+    });
+    expect(apiErrorMessage(error, t)).toBe(
+      'Los 14 días para desistir de este plan terminaron el 15 de noviembre de 2026. Aún puedes cancelarlo al final de su periodo.',
+    );
+
+    const english = createTestI18n('en');
+    expect(apiErrorMessage(error, english.t.bind(english))).toBe(
+      'The 14 days to withdraw from this plan ended on November 15, 2026. You can still cancel it at the end of its period.',
+    );
+  });
+
   it('puts the values the error carries into its text', () => {
     const error = clientError(403, {
       errorCode: 'PAYER_UNDER_AGE',
       details: { minAge: 18, nested: { no: 1 } },
     });
     expect(apiErrorMessage(error, t)).toBe(
-      'Puedes pagar a partir de los 18 años, con tu identidad y tu fecha de nacimiento verificadas. Si ya te verificaste antes, vuelve a hacerlo en Ajustes → Cuenta.',
+      'Puedes pagar a partir de los 18 años, según la fecha de nacimiento de tu cuenta.',
     );
   });
 

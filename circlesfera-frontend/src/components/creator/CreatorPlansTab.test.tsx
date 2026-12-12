@@ -27,6 +27,12 @@ vi.mock('../../services/payments.service', () => ({
   },
 }));
 
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => navigate,
+}));
+
 vi.mock('react-hot-toast', () => {
   const t = Object.assign(vi.fn(), {
     success: vi.fn(),
@@ -36,6 +42,17 @@ vi.mock('react-hot-toast', () => {
   return { toast: t, default: t };
 });
 
+// What the server sends of each plan, as the plan catalog sets it.
+const KIND: Record<
+  string,
+  { badge: string; forAccountType: string | null; addOn: boolean }
+> = {
+  Verified: { badge: 'VERIFIED', forAccountType: null, addOn: false },
+  Premium: { badge: 'VERIFIED', forAccountType: null, addOn: false },
+  'Elite Creator': { badge: 'ELITE', forAccountType: 'CREATOR', addOn: false },
+  Business: { badge: 'BUSINESS', forAccountType: 'BUSINESS', addOn: false },
+  'Edits Studio Pro': { badge: 'BASIC', forAccountType: null, addOn: true },
+};
 const plan = (name: string, id: string, priceCents: number) => ({
   id,
   name,
@@ -43,6 +60,7 @@ const plan = (name: string, id: string, priceCents: number) => ({
   currency: 'EUR',
   interval: 'month',
   features: ['feature_one'],
+  ...KIND[name],
 });
 
 // The shape the API client rejects with: server text in English.
@@ -144,6 +162,38 @@ describe('CreatorPlansTab', () => {
     ).toBeInTheDocument();
   });
 
+  it('with the add-on held, says before paying that a plan including it ends it and refunds its unused part', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      { ...plan('Premium', 'plan-premium', 999), features: ['verified_badge'] },
+      {
+        ...plan('Elite Creator', 'plan-elite', 1999),
+        features: ['verified_badge', 'studio_pro'],
+      },
+      {
+        ...plan('Edits Studio Pro', 'plan-studio', 799),
+        features: ['studio_pro'],
+      },
+    ] as never);
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+      subscription: null,
+      studioPro: { includedInPlan: false, subscription: { status: 'ACTIVE' } },
+    });
+    renderWithProviders(<CreatorPlansTab onToast={onToast} />, { lng: 'es' });
+
+    expect(
+      await screen.findByTestId('plan-plan-elite-add-on-ends'),
+    ).toHaveTextContent(
+      'Incluye Edits Studio Pro: al elegirlo, tu complemento Edits Studio Pro termina y te devolvemos la parte que no hayas usado.',
+    );
+    expect(
+      screen.queryByTestId('plan-plan-premium-add-on-ends'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('plan-plan-studio-add-on-ends'),
+    ).not.toBeInTheDocument();
+  });
+
   it('writes plan prices as currency in Spanish', async () => {
     renderWithProviders(<CreatorPlansTab onToast={onToast} />, {
       lng: 'es',
@@ -193,13 +243,27 @@ describe('CreatorPlansTab', () => {
       );
     });
 
-    it('says under each price that it includes VAT', async () => {
+    it("says under each price that it includes taxes, never one country's VAT", async () => {
       const { i18n } = renderPlans();
       const buttons = await screen.findAllByRole('button', {
         name: i18n!.t('creator.plans.upgrade_now'),
       });
 
-      expect(screen.getAllByText('VAT included')).toHaveLength(buttons.length);
+      expect(screen.getAllByText('Taxes included')).toHaveLength(
+        buttons.length,
+      );
+      expect(screen.queryByText(/VAT included/)).not.toBeInTheDocument();
+    });
+
+    it('says the same in Spanish, never "IVA incluido"', async () => {
+      renderWithProviders(<CreatorPlansTab onToast={onToast} />, {
+        lng: 'es',
+      });
+
+      expect(
+        (await screen.findAllByText('Impuestos incluidos')).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByText(/IVA incluido/)).not.toBeInTheDocument();
     });
 
     it('explains a failed checkout in the app language', async () => {
@@ -267,13 +331,10 @@ describe('CreatorPlansTab', () => {
       expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     });
 
-    it('marks the subscribed plan as active and opens the billing portal', async () => {
+    it('marks the subscribed plan as active and manages it in Settings → Subscription', async () => {
       vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
         hasActiveSubscription: true,
         subscription: { planName: 'Verified' },
-      });
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({
-        url: 'https://billing.stripe.com/portal',
       });
       const { i18n } = renderPlans();
 
@@ -300,16 +361,15 @@ describe('CreatorPlansTab', () => {
         }),
       );
 
-      await waitFor(() =>
-        expect(location.href).toBe('https://billing.stripe.com/portal'),
-      );
+      // Managed, cancelled or withdrawn from in the app, never in the
+      // provider's portal.
+      expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+      expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
+      expect(location.href).toBe('/');
     });
 
-    it('explains in the app language when the billing portal cannot be opened', async () => {
+    it('sends a plan given by level to Settings → Subscription too, never to the portal', async () => {
       auth.verificationLevel = 'ELITE';
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockRejectedValue(
-        serverError('No customer'),
-      );
       const { i18n } = renderPlans();
 
       fireEvent.click(
@@ -318,12 +378,8 @@ describe('CreatorPlansTab', () => {
         }),
       );
 
-      await waitFor(() =>
-        expect(onToast).toHaveBeenCalledWith(
-          i18n!.t('creator.plans.error_portal'),
-          'error',
-        ),
-      );
+      expect(navigate).toHaveBeenCalledWith('/accounts/billing');
+      expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     });
 
     // The Verified and Premium plans both give the VERIFIED level, the badge:
@@ -365,10 +421,9 @@ describe('CreatorPlansTab', () => {
       },
     );
 
-    it('stays on the page when checkout or portal answer with no address', async () => {
+    it('stays on the page when the checkout answers with no address', async () => {
       auth.verificationLevel = 'ELITE';
       vi.mocked(paymentsApi.createSubscriptionCheckout).mockResolvedValue({});
-      vi.mocked(paymentsApi.getBillingPortalUrl).mockResolvedValue({});
       const { i18n } = renderPlans();
 
       fireEvent.click(
@@ -378,14 +433,6 @@ describe('CreatorPlansTab', () => {
       );
       await waitFor(() =>
         expect(paymentsApi.createSubscriptionCheckout).toHaveBeenCalled(),
-      );
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: i18n!.t('creator.plans.manage_subscription'),
-        }),
-      );
-      await waitFor(() =>
-        expect(paymentsApi.getBillingPortalUrl).toHaveBeenCalled(),
       );
 
       expect(location.href).toBe('/');

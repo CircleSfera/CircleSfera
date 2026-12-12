@@ -8,6 +8,10 @@ import {
 } from '@prisma/client';
 import { createPaginatedResult } from '../common/dto/pagination.dto.js';
 import { AppException } from '../common/errors/app.exception.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileAccessService } from './profile-access.service.js';
 import { hasTeamPlan } from './team-plan.js';
@@ -81,10 +85,13 @@ export class TeamService {
   ) {
     await this.access.assertCan(userId, profileId, 'team.manage');
 
-    const invitee = await this.prisma.profile.findFirst({
-      where: { username: { equals: input.username, mode: 'insensitive' } },
-      select: { userId: true },
-    });
+    const invitee = withUsername(
+      await this.prisma.profile.findFirst({
+        where: usernameEquals(input.username),
+        select: { userId: true, username: true },
+      }),
+      input.username,
+    );
     if (!invitee) {
       throw AppException.NotFound(
         ErrorCode.PROFILE_NOT_FOUND,

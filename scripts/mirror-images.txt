@@ -1,0 +1,20 @@
+# The images the workflows start from that are read from this repository's
+# registry, ghcr.io/circlesfera/circlesfera/mirror/<name>:<tag>, and the
+# public source each is copied from. The public sources either may drop a
+# pinned digest (a best-effort cache) or stop serving for hours once a day's
+# allowance of unsigned downloads is used up, which would fail every run that
+# needs them, a production deploy included.
+#
+# The digest is the one the workflows pin. Every day the Image digests
+# workflow moves it to what the source's tag serves and copies, by digest and
+# with every platform, any pinned digest the registry does not have yet.
+#
+# To add an image, or pin another digest by hand: change this list and the
+# pin in the workflows in a pull request, then run Image digests on its
+# branch (Actions, Image digests, Run workflow) before its checks. It copies
+# the digests that branch pins; off main it opens no pull request.
+#
+# name:tag|source
+pgvector:pg16|mirror.gcr.io/pgvector/pgvector
+buildkit:buildx-stable-1|mirror.gcr.io/moby/buildkit
+redis:7-alpine|mirror.gcr.io/library/redis

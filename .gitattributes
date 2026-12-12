@@ -7,3 +7,19 @@
 
 # Windows scripts keep CRLF, as Windows needs.
 *.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never text, whatever their bytes look like: no line ending is ever changed
+# in them.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.mp4 binary
+*.m4a binary
+*.jar binary

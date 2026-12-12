@@ -41,7 +41,7 @@ describe('PostCollaboratorsService', () => {
     );
     isBlockedEitherWay.mockResolvedValue(false);
     prisma.post.findFirst.mockResolvedValue(post());
-    prisma.profile.findFirst.mockResolvedValue({ id: 'ana' });
+    prisma.profile.findFirst.mockResolvedValue({ id: 'ana', username: 'ana' });
     prisma.postCollaborator.findUnique.mockResolvedValue({
       status: 'PENDING',
       profile: { id: 'ana' },
@@ -80,7 +80,10 @@ describe('PostCollaboratorsService', () => {
     );
 
     it('refuses the author itself', async () => {
-      prisma.profile.findFirst.mockResolvedValue({ id: 'author' });
+      prisma.profile.findFirst.mockResolvedValue({
+        id: 'author',
+        username: 'me',
+      });
       await expect(service.invite('post-1', 'me')).rejects.toMatchObject({
         errorCode: ErrorCode.COLLAB_NOT_ALLOWED,
       });
@@ -113,7 +116,10 @@ describe('PostCollaboratorsService', () => {
       expect(prisma.postCollaborator.create).not.toHaveBeenCalled();
       expect(events.emit).not.toHaveBeenCalled();
 
-      prisma.profile.findFirst.mockResolvedValue({ id: 'bea' });
+      prisma.profile.findFirst.mockResolvedValue({
+        id: 'bea',
+        username: 'bea',
+      });
       await expect(service.invite('post-1', 'bea')).rejects.toMatchObject({
         errorCode: ErrorCode.COLLABORATOR_EXISTS,
       });

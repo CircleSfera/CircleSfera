@@ -11,10 +11,11 @@ import {
 import { emailForProfile } from '../common/auth/sign-in-lookup.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { StripeService } from '../common/stripe/stripe.service.js';
 import { EmailService } from '../email/email.service.js';
 import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StripeService } from '../stripe/stripe.service.js';
+import { numbersForStaff, openNumbers } from './company-numbers.js';
 import type { DecideCompanyDto } from './dto/decide-company.dto.js';
 
 const QUEUE_PAGE = 50;
@@ -26,7 +27,10 @@ const STAFF_SELECT = {
   status: true,
   kind: true,
   legalName: true,
+  country: true,
   taxId: true,
+  registrationNumber: true,
+  registryDocumentIssuedOn: true,
   domain: true,
   viesValid: true,
   viesName: true,
@@ -140,7 +144,10 @@ export class CompanyVerificationReviewService {
       }),
       this.prisma.companyVerification.count({ where }),
     ]);
-    return { items, total };
+    return {
+      items: items.map((item) => numbersForStaff(this.crypto, item)),
+      total,
+    };
   }
 
   async detail(id: string) {
@@ -149,7 +156,41 @@ export class CompanyVerificationReviewService {
       select: STAFF_SELECT,
     });
     if (!application) throw this.notFound();
-    return application;
+    return numbersForStaff(this.crypto, application);
+  }
+
+  // The number stored in full (the VAT number, or the tax or registration
+  // number outside the EU), when staff ask for one shown with its last 4
+  // characters only because it is a sole trader's. Only while the
+  // application waits for a decision; each reading is recorded, never with
+  // the number.
+  async number(adminId: string, id: string) {
+    const application = await this.prisma.companyVerification.findFirst({
+      where: { id, status: CompanyVerificationStatus.PENDING },
+      select: { taxId: true, registrationNumber: true },
+    });
+    if (!application) throw this.notFound();
+    const { taxId, registrationNumber } = openNumbers(this.crypto, application);
+    await this.prisma.adminAuditLog.create({
+      data: {
+        adminId,
+        action: AdminAction.COMPANY_IDENTITY_VIEWED,
+        targetType: 'company_verification',
+        targetId: id,
+        details:
+          taxId && registrationNumber
+            ? 'VAT and registration numbers read'
+            : taxId
+              ? 'VAT number read'
+              : registrationNumber
+                ? 'Registration number read'
+                : 'No number to read',
+      },
+    });
+    return {
+      taxId: taxId ?? null,
+      registrationNumber: registrationNumber ?? null,
+    };
   }
 
   // A document, decrypted for the member of staff who opens it; the

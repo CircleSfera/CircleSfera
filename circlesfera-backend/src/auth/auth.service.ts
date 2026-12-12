@@ -1,6 +1,6 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { ApiErrorCode } from '@circlesfera/shared';
+import { ApiErrorCode, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -20,16 +20,21 @@ import type { Cache } from 'cache-manager';
 import {
   type AbuseRequestMeta,
   DeviceSignalService,
-} from '../common/abuse/device-signal.service.js';
-import { TurnstileService } from '../common/abuse/turnstile.service.js';
+} from '../abuse/device-signal.service.js';
+import { TurnstileService } from '../abuse/turnstile.service.js';
 import {
   FIRST_SIGN_IN_ORDER,
   sessionSignInWhere,
 } from '../common/auth/sign-in-lookup.js';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
@@ -42,6 +47,10 @@ import type {
   VerifyEmailDto,
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
+import {
+  deleteRefreshTokens,
+  retryOnDeadlock,
+} from './refresh-token-deletion.js';
 import { AccountStateService } from './services/account-state.service.js';
 import {
   pickSessionProfile,
@@ -108,10 +117,15 @@ export class AuthService {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 
-    const dateOfBirth = new Date(dto.dateOfBirth);
-    if (Number.isNaN(dateOfBirth.getTime())) {
+    const given = new Date(dto.dateOfBirth);
+    if (Number.isNaN(given.getTime())) {
       throw new BadRequestException('Invalid date of birth');
     }
+    // A date of birth is a day: kept at midnight UTC, as the sign-up form
+    // sends it, so an API client's time of day never moves an age by a day.
+    const dateOfBirth = new Date(
+      Date.UTC(given.getUTCFullYear(), given.getUTCMonth(), given.getUTCDate()),
+    );
     const minimumDob = new Date();
     minimumDob.setFullYear(minimumDob.getFullYear() - 16);
     minimumDob.setHours(0, 0, 0, 0);
@@ -136,9 +150,9 @@ export class AuthService {
       throw new ConflictException('Email already registered');
     }
 
-    // Check if username is taken
+    // Check if username is taken, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: dto.username, mode: 'insensitive' } },
+      where: usernameEquals(dto.username),
     });
 
     if (existingProfile) {
@@ -160,6 +174,9 @@ export class AuthService {
           email: dto.email,
           dateOfBirth,
           locale: toSupportedLocale(dto.locale),
+          // The texts accepted at sign-up are the ones in force: the notice
+          // of a change is not shown for them.
+          legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
           // The newsletter is on unless the person said no at sign-up.
           ...(dto.newsletter === false && {
             settings: { create: { newsletter: false } },
@@ -222,8 +239,6 @@ export class AuthService {
     if (!signIn) {
       throw new BadRequestException('Invalid or expired verification token');
     }
-    const user = { id: signIn.userId };
-
     await this.prisma.signIn.update({
       where: { id: signIn.id },
       data: {
@@ -232,13 +247,10 @@ export class AuthService {
       },
     });
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { userId: user.id },
-      select: { username: true },
+    // Every Profile that signs in with it now shows its email confirmed.
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
+      signInId: signIn.id,
     });
-    if (profile?.username) {
-      await this.cacheManager.del(`profile:${profile.username}`);
-    }
 
     return { message: 'Email verified successfully' };
   }
@@ -338,11 +350,9 @@ export class AuthService {
 
     // Revoke the sessions of this sign-in to prevent hijack persistence. A
     // stored token that names no sign-in is revoked too, never spared.
-    await this.prisma.refreshToken.deleteMany({
-      where: {
-        userId: user.id,
-        OR: [{ signInId: signIn.id }, { signInId: null }],
-      },
+    await deleteRefreshTokens(this.prisma, {
+      userId: user.id,
+      OR: [{ signInId: signIn.id }, { signInId: null }],
     });
 
     return { message: 'Password reset successfully' };
@@ -381,11 +391,21 @@ export class AuthService {
     let namedProfileId: string | undefined;
 
     if (!signIn) {
-      // Try finding by username in profile
-      const profile = await this.prisma.profile.findFirst({
-        where: { username: { equals: dto.identifier, mode: 'insensitive' } },
-        select: { id: true, signIn: withAccount },
-      });
+      // The Profile with exactly that username; else the one with it in
+      // other case. Never one a pattern in the identifier would match.
+      const named = { id: true, username: true, signIn: withAccount } as const;
+      const profile =
+        (await this.prisma.profile.findUnique({
+          where: { username: dto.identifier },
+          select: named,
+        })) ??
+        withUsername(
+          await this.prisma.profile.findFirst({
+            where: usernameEquals(dto.identifier),
+            select: named,
+          }),
+          dto.identifier,
+        );
       signIn = profile?.signIn ?? null;
       namedProfileId = profile?.id;
     }
@@ -460,6 +480,10 @@ export class AuthService {
             scheduledDeletionAt: null,
           },
         });
+        // Its Profiles show the account active again.
+        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
+          userId: user.id,
+        });
 
         // Cancel the scheduled hard delete job safely
         try {
@@ -488,6 +512,10 @@ export class AuthService {
         await this.prisma.user.update({
           where: { id: user.id },
           data: { isActive: true, deactivatedAt: null },
+        });
+        // Its Profiles show the account active again.
+        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
+          userId: user.id,
         });
       } else {
         const secret = this.configService.getOrThrow<string>('JWT_SECRET');
@@ -614,6 +642,10 @@ export class AuthService {
             scheduledDeletionAt: null,
           },
         });
+        // Its Profiles show the account active again.
+        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
+          userId: user.id,
+        });
 
         // Cancel the scheduled hard delete job
         const job = await this.usersQueue.getJob(`delete-${user.id}`);
@@ -636,6 +668,10 @@ export class AuthService {
         await this.prisma.user.update({
           where: { id: user.id },
           data: { isActive: true, deactivatedAt: null },
+        });
+        // Its Profiles show the account active again.
+        await forgetCachedProfilesOf(this.prisma, this.cacheManager, {
+          userId: user.id,
         });
       } else {
         const secret = this.configService.getOrThrow<string>('JWT_SECRET');
@@ -870,13 +906,14 @@ export class AuthService {
           outcome: 'renewed' | 'retried';
           tokens: { accessToken: string; refreshToken: string };
         };
-    const renewal = await this.prisma.$transaction(
-      async (tx): Promise<Renewal> => {
-        await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE id = ${storedToken.id} OR ("familyId" = ${storedToken.familyId} AND "isRevoked" = false) FOR UPDATE`;
+    // Run again if PostgreSQL ends it to break a deadlock with a sign-out.
+    const renewal = await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx): Promise<Renewal> => {
+        await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE id = ${storedToken.id} OR ("familyId" = ${storedToken.familyId} AND "isRevoked" = false) ORDER BY id FOR UPDATE`;
         // Locked again with a new snapshot: a renewal this one waited for may
         // have written a token the first lock could not see.
         if (storedToken.familyId) {
-          await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE "familyId" = ${storedToken.familyId} AND "isRevoked" = false FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE "familyId" = ${storedToken.familyId} AND "isRevoked" = false ORDER BY id FOR UPDATE`;
         }
         const current = await tx.refreshToken.findUnique({
           where: { id: storedToken.id },
@@ -923,7 +960,7 @@ export class AuthService {
           tx,
         );
         return { outcome, tokens };
-      },
+      }),
     );
 
     if (!('tokens' in renewal)) {
@@ -954,18 +991,14 @@ export class AuthService {
     });
 
     if (stored?.familyId) {
-      await this.prisma.refreshToken.deleteMany({
-        where: {
-          userId,
-          familyId: stored.familyId,
-        },
+      await deleteRefreshTokens(this.prisma, {
+        userId,
+        familyId: stored.familyId,
       });
     } else {
-      await this.prisma.refreshToken.deleteMany({
-        where: {
-          userId,
-          OR: [{ token: hashedToken }, { token: refreshToken }],
-        },
+      await deleteRefreshTokens(this.prisma, {
+        userId,
+        OR: [{ token: hashedToken }, { token: refreshToken }],
       });
     }
   }
@@ -1017,13 +1050,12 @@ export class AuthService {
       where: { id: sessionId, userId },
     });
     if (session?.familyId) {
-      await this.prisma.refreshToken.deleteMany({
-        where: { familyId: session.familyId, userId },
+      await deleteRefreshTokens(this.prisma, {
+        familyId: session.familyId,
+        userId,
       });
     } else {
-      await this.prisma.refreshToken.deleteMany({
-        where: { id: sessionId, userId },
-      });
+      await deleteRefreshTokens(this.prisma, { id: sessionId, userId });
     }
     return { success: true };
   }
@@ -1047,11 +1079,9 @@ export class AuthService {
     if (!currentSessionId || !open) {
       throw new ConflictException('The current session is not known');
     }
-    await this.prisma.refreshToken.deleteMany({
-      where: {
-        userId,
-        OR: [{ familyId: null }, { familyId: { not: currentSessionId } }],
-      },
+    await deleteRefreshTokens(this.prisma, {
+      userId,
+      OR: [{ familyId: null }, { familyId: { not: currentSessionId } }],
     });
     return { success: true };
   }

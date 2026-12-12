@@ -3,10 +3,17 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
+import { CryptoService } from '../common/services/crypto.service.js';
+import { sealNumbers } from '../company-verification/company-numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
 import { UsersService } from '../users/users.service.js';
 import { ProfilesService } from './profiles.service.js';
+
+// The service that keeps company numbers encrypted, with a test key.
+const crypto = new CryptoService({
+  get: (key: string) => (key === 'ENCRYPTION_KEY' ? 'k'.repeat(40) : undefined),
+} as never);
 
 // Every file in these tests is the sending Profile's own unless a test says so.
 const mockStoredFiles = {
@@ -39,7 +46,7 @@ describe('ProfilesService', () => {
       findUnique: vi.fn(),
     },
     platformSubscription: {
-      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     block: {
       findFirst: vi.fn(),
@@ -74,6 +81,7 @@ describe('ProfilesService', () => {
         { provide: CACHE_MANAGER, useValue: mockCacheManager },
         { provide: getQueueToken('ai-processing'), useValue: mockAiQueue },
         { provide: UsersService, useValue: mockUsersService },
+        { provide: CryptoService, useValue: crypto },
       ],
     }).compile();
 
@@ -94,6 +102,34 @@ describe('ProfilesService', () => {
       expect(mockCacheManager.get).toHaveBeenCalledWith('profile:cacheduser');
       // The company mark is read fresh, never from the cache.
       expect(result).toEqual({ ...cached, verifiedCompany: false });
+    });
+
+    // A username is found whatever its case: the view read at /ana for "Ana"
+    // is stored under the key a change to "Ana" drops.
+    it('caches a profile read in another case under the key its changes drop', async () => {
+      mockCacheManager.get.mockResolvedValue(null);
+      mockPrismaService.block.findFirst.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'p-ana',
+        userId: 'u-ana',
+        username: 'Ana',
+        verificationLevel: 'BASIC',
+        accountType: 'PERSONAL',
+        privacyLevel: 'PUBLIC',
+        suspendedUntil: null,
+        user: { id: 'u-ana', createdAt: new Date(), isActive: true },
+        signIn: null,
+        _count: { posts: 0, followers: 0, following: 0, strikes: 0 },
+      });
+
+      await service.getProfile('ANA');
+
+      expect(mockCacheManager.get).toHaveBeenCalledWith('profile:ana');
+      expect(mockCacheManager.set).toHaveBeenCalledWith(
+        'profile:ana',
+        expect.anything(),
+        600000,
+      );
     });
 
     it('should throw NotFoundException if profile is not found in cache or DB', async () => {
@@ -136,7 +172,7 @@ describe('ProfilesService', () => {
         user: null,
         _count: { posts: 0, followers: 0, following: 0 },
       });
-      mockPrismaService.platformSubscription.findFirst.mockResolvedValue(null);
+      mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
       mockPrismaService.block.findFirst.mockResolvedValue({ id: 'block-2' });
 
       await expect(service.getProfile('dbuser', 'p-viewer')).rejects.toThrow(
@@ -180,7 +216,7 @@ describe('ProfilesService', () => {
     it('tells nobody who the person behind a Profile is, how it was sanctioned or how it is set up', async () => {
       mockCacheManager.get.mockResolvedValue(null);
       mockPrismaService.block.findFirst.mockResolvedValue(null);
-      mockPrismaService.platformSubscription.findFirst.mockResolvedValue(null);
+      mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
       mockPrismaService.profile.findFirst.mockResolvedValue({
         id: 'p-target',
         userId: 'u-target',
@@ -262,6 +298,7 @@ describe('ProfilesService', () => {
         accountType,
         privacyLevel: 'PUBLIC',
         businessCategory: 'CAFE_BAKERY',
+        creatorCategory: 'MUSICIAN',
         contactEmail: 'hola@shop.es',
         contactPhone: '+34600111222',
         businessPlace: {
@@ -280,9 +317,7 @@ describe('ProfilesService', () => {
       it('shows the category, contact and address of a Business Profile', async () => {
         mockCacheManager.get.mockResolvedValue(null);
         mockPrismaService.block.findFirst.mockResolvedValue(null);
-        mockPrismaService.platformSubscription.findFirst.mockResolvedValue(
-          null,
-        );
+        mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
         mockPrismaService.profile.findFirst.mockResolvedValue(row('BUSINESS'));
 
         const result = await service.getProfile('shop');
@@ -300,9 +335,7 @@ describe('ProfilesService', () => {
         async (accountType) => {
           mockCacheManager.get.mockResolvedValue(null);
           mockPrismaService.block.findFirst.mockResolvedValue(null);
-          mockPrismaService.platformSubscription.findFirst.mockResolvedValue(
-            null,
-          );
+          mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
           mockPrismaService.profile.findFirst.mockResolvedValue(
             row(accountType),
           );
@@ -315,6 +348,26 @@ describe('ProfilesService', () => {
             contactPhone: null,
             businessPlace: null,
           });
+        },
+      );
+
+      it.each([
+        ['CREATOR', 'MUSICIAN'],
+        ['BUSINESS', null],
+        ['PERSONAL', null],
+      ])(
+        'shows the creator category only while the Profile is a Creator (%s)',
+        async (accountType, shown) => {
+          mockCacheManager.get.mockResolvedValue(null);
+          mockPrismaService.block.findFirst.mockResolvedValue(null);
+          mockPrismaService.platformSubscription.findMany.mockResolvedValue([]);
+          mockPrismaService.profile.findFirst.mockResolvedValue(
+            row(accountType),
+          );
+
+          const result = await service.getProfile('shop');
+
+          expect(result).toMatchObject({ creatorCategory: shown });
         },
       );
     });
@@ -390,9 +443,54 @@ describe('ProfilesService', () => {
       const result = await service.checkUsernameAvailability('a');
       expect(result.available).toBe(false);
     });
+
+    // A Profile's page is circlesfera.com/<username>: a name of an address
+    // of the site is never free.
+    it.each(['explore', 'Pricing', 'api', 'robots.txt'])(
+      'says %s is reserved without reading the database',
+      async (name) => {
+        const result = await service.checkUsernameAvailability(name);
+        expect(result).toEqual({
+          available: false,
+          message: 'This username is reserved',
+        });
+        expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('updateProfile', () => {
+    it('refuses to rename a Profile to a name of an address of the site', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana',
+      });
+
+      await expect(
+        service.updateProfile('p-1', { username: 'Explore' }),
+      ).rejects.toMatchObject({ message: 'This username is reserved' });
+      expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+    });
+
+    it('lets a Profile that already has such a name keep it', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'explore',
+        avatar: null,
+      });
+      // The next check after the name: reaching it proves the name passed.
+      mockStoredFiles.assertOwnedBy.mockRejectedValueOnce(
+        new Error('NEXT_CHECK'),
+      );
+
+      await expect(
+        service.updateProfile('p-1', {
+          username: 'explore',
+          avatar: '/uploads/new.jpg',
+        }),
+      ).rejects.toThrow('NEXT_CHECK');
+    });
+
     it('checks only a new photo: the one it has is sent back as it is', async () => {
       mockPrismaService.profile.findUnique.mockResolvedValue({
         id: 'p-1',
@@ -413,12 +511,30 @@ describe('ProfilesService', () => {
     });
 
     describe('profile colour', () => {
-      const stored = (verificationLevel: string) => ({
-        id: 'p-1',
-        userId: 'u-1',
-        username: 'testuser',
-        verificationLevel,
-      });
+      // The Profile, and the features its plans give now.
+      const stored = (verificationLevel: string) => {
+        const features: Record<string, string[]> = {
+          BASIC: [],
+          VERIFIED: ['verified_badge'],
+          PREMIUM: ['verified_badge', 'no_promoted_content', 'profile_colour'],
+          ELITE: ['verified_badge', 'profile_colour'],
+          BUSINESS: ['verified_badge', 'profile_colour'],
+        };
+        mockPrismaService.platformSubscription.findMany = vi
+          .fn()
+          .mockResolvedValue(
+            features[verificationLevel].length > 0
+              ? [{ plan: { features: features[verificationLevel] } }]
+              : [],
+          );
+        return {
+          id: 'p-1',
+          userId: 'u-1',
+          username: 'testuser',
+          verificationLevel:
+            verificationLevel === 'PREMIUM' ? 'VERIFIED' : verificationLevel,
+        };
+      };
       const saved = {
         id: 'p-1',
         userId: 'u-1',
@@ -429,7 +545,7 @@ describe('ProfilesService', () => {
       };
 
       it.each(['BASIC', 'VERIFIED'])(
-        'refuses a colour for a Profile on the %s level',
+        'refuses a colour for a Profile whose plan does not include it (%s)',
         async (level) => {
           mockPrismaService.profile.findUnique.mockResolvedValue(stored(level));
           mockPrismaService.profile.update.mockClear();
@@ -441,7 +557,7 @@ describe('ProfilesService', () => {
         },
       );
 
-      it.each(['ELITE', 'BUSINESS'])(
+      it.each(['PREMIUM', 'ELITE', 'BUSINESS'])(
         'saves the colour of a Profile on the %s plan',
         async (level) => {
           mockPrismaService.profile.findUnique.mockResolvedValue(stored(level));
@@ -557,6 +673,55 @@ describe('ProfilesService', () => {
               accountType: 'BUSINESS',
               businessCategory: 'SHOP',
             }),
+          }),
+        );
+      });
+
+      it('saves a creator category on a Creator, or one becoming a Creator, refuses it on another kind, and always lets it go', async () => {
+        mockPrismaService.profile.update.mockResolvedValue(saved);
+        mockPrismaService.profileMember.updateMany.mockResolvedValue({
+          count: 0,
+        });
+
+        mockPrismaService.profile.findUnique.mockResolvedValue(
+          stored('CREATOR'),
+        );
+        await service.updateProfile('p-1', { creatorCategory: 'MUSICIAN' });
+        expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ creatorCategory: 'MUSICIAN' }),
+          }),
+        );
+
+        mockPrismaService.profile.findUnique.mockResolvedValue(
+          stored('PERSONAL'),
+        );
+        await service.updateProfile('p-1', {
+          accountType: 'CREATOR',
+          creatorCategory: 'PHOTOGRAPHER',
+        });
+        expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              accountType: 'CREATOR',
+              creatorCategory: 'PHOTOGRAPHER',
+            }),
+          }),
+        );
+
+        mockPrismaService.profile.update.mockClear();
+        mockPrismaService.profile.findUnique.mockResolvedValue(
+          stored('BUSINESS'),
+        );
+        await expect(
+          service.updateProfile('p-1', { creatorCategory: 'ARTIST' }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+
+        await service.updateProfile('p-1', { creatorCategory: null });
+        expect(mockPrismaService.profile.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ creatorCategory: null }),
           }),
         );
       });
@@ -868,7 +1033,9 @@ describe('ProfilesService', () => {
         _count: { posts: 5, followers: 10, following: 2 },
       });
       mockPrismaService.platformSubscription = {
-        findFirst: vi.fn().mockResolvedValue({ id: 'sub-active' }),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ plan: { features: ['verified_badge'] } }]),
       };
 
       const res: any = await service.getProfile('dbuser');
@@ -883,13 +1050,14 @@ describe('ProfilesService', () => {
     });
 
     it.each([
-      ['ELITE', 'teal'],
-      ['BUSINESS', 'teal'],
-      ['VERIFIED', null],
-      ['BASIC', null],
+      ['Premium', 'VERIFIED', ['verified_badge', 'profile_colour'], 'teal'],
+      ['Elite Creator', 'ELITE', ['verified_badge', 'profile_colour'], 'teal'],
+      ['Business', 'BUSINESS', ['verified_badge', 'profile_colour'], 'teal'],
+      ['Verified', 'VERIFIED', ['verified_badge'], null],
+      ['no', 'BASIC', [], null],
     ])(
-      'a Profile on the %s level shows the colour %s',
-      async (level, shown) => {
+      'a Profile on the %s plan shows the colour it chose only when its plan includes it',
+      async (_plan, level, features, shown) => {
         mockCacheManager.get.mockResolvedValue(null);
         mockPrismaService.profile.findFirst.mockResolvedValue({
           id: 'p-colour',
@@ -903,7 +1071,11 @@ describe('ProfilesService', () => {
           _count: { posts: 0, followers: 0, following: 0 },
         });
         mockPrismaService.platformSubscription = {
-          findFirst: vi.fn().mockResolvedValue(null),
+          findMany: vi
+            .fn()
+            .mockResolvedValue(
+              features.length > 0 ? [{ plan: { features } }] : [],
+            ),
         };
 
         const res: any = await service.getProfile('colouruser');
@@ -929,7 +1101,7 @@ describe('ProfilesService', () => {
         domain: 'acme.es',
       };
       mockPrismaService.platformSubscription = {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       };
       // The approved verification, then the application waiting, if any.
       const holds = (approved: object | null, pending: object | null) => {
@@ -945,6 +1117,21 @@ describe('ProfilesService', () => {
 
       holds(acme, null);
       expect(await mark()).toBe(true);
+      // Both applications are read with every detail that tells one company
+      // from another; one left out would never differ.
+      const { findFirst } = mockPrismaService.companyVerification;
+      expect(findFirst).toHaveBeenCalledTimes(2);
+      for (const [query] of findFirst.mock.calls) {
+        expect(query.select).toEqual(
+          expect.objectContaining({
+            legalName: true,
+            country: true,
+            taxId: true,
+            registrationNumber: true,
+            domain: true,
+          }),
+        );
+      }
       // The same details again under review: it stays.
       holds(acme, { ...acme });
       expect(await mark()).toBe(true);
@@ -954,6 +1141,42 @@ describe('ProfilesService', () => {
       expect(await mark()).toBe(false);
       holds(acme, { ...acme, legalName: 'Acme Spain SL' });
       expect(await mark()).toBe(false);
+      // So does another country, or another registration number outside
+      // the EU; an approval from before the country was asked is Spanish.
+      holds(
+        { ...acme, country: 'US', taxId: null, registrationNumber: '1' },
+        { ...acme, country: 'US', taxId: null, registrationNumber: '2' },
+      );
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: 'ES' }, { ...acme, country: 'PT' });
+      expect(await mark()).toBe(false);
+      holds({ ...acme, country: null }, { ...acme, country: 'ES' });
+      expect(await mark()).toBe(true);
+      // Stored encrypted, each time differently: the same number is the
+      // same company, another one is not, and one stored before numbers
+      // were encrypted is compared as it is.
+      const sole = {
+        legalName: 'Anna Svensson',
+        country: 'SE',
+        taxId: '750102001801',
+        registrationNumber: null,
+        domain: null,
+      };
+      holds(sealNumbers(crypto, sole), sealNumbers(crypto, sole));
+      expect(await mark()).toBe(true);
+      holds(sole, sealNumbers(crypto, sole));
+      expect(await mark()).toBe(true);
+      holds(
+        sealNumbers(crypto, sole),
+        sealNumbers(crypto, { ...sole, taxId: '750102001901' }),
+      );
+      expect(await mark()).toBe(false);
+      // Only whether the mark shows leaves: never a number, in the clear or
+      // sealed.
+      holds(sealNumbers(crypto, sole), null);
+      const shown = JSON.stringify(await service.getProfile('companyuser'));
+      expect(shown).toContain('"verifiedCompany":true');
+      expect(shown).not.toMatch(/750102001801|taxId|registrationNumber/);
       holds(null, null);
       expect(await mark()).toBe(false);
 
@@ -991,7 +1214,7 @@ describe('ProfilesService', () => {
         _count: { posts: 0, followers: 0, following: 0 },
       });
       mockPrismaService.platformSubscription = {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       };
 
       const res: any = await service.getProfile('eliteuser');
@@ -1096,7 +1319,7 @@ describe('ProfilesService', () => {
         _count: { followers: 100, following: 50 },
       });
       mockPrismaService.platformSubscription = {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       };
       mockPrismaService.signIn = {
         findFirst: vi.fn().mockResolvedValue({
@@ -1113,10 +1336,10 @@ describe('ProfilesService', () => {
       // The badge is looked for among the plans of this Profile, not among
       // those of the person's other Profiles.
       expect(
-        mockPrismaService.platformSubscription.findFirst.mock.calls[0][0].where,
+        mockPrismaService.platformSubscription.findMany.mock.calls[0][0].where,
       ).toMatchObject({ profileId: 'p-me' });
       expect(
-        mockPrismaService.platformSubscription.findFirst.mock.calls[0][0].where,
+        mockPrismaService.platformSubscription.findMany.mock.calls[0][0].where,
       ).not.toHaveProperty('userId');
       // A session that names no sign-in reads the Profile's own sign-in.
       expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
@@ -1145,7 +1368,7 @@ describe('ProfilesService', () => {
         _count: { followers: 0, following: 0, strikes: 0 },
       });
       mockPrismaService.platformSubscription = {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       };
       mockPrismaService.signIn = {
         findFirst: vi.fn().mockResolvedValue({
@@ -1171,11 +1394,11 @@ describe('ProfilesService', () => {
   });
 
   describe('deactivateAccount & deleteAccount', () => {
-    it('deactivates account and deletes cache', async () => {
-      mockPrismaService.profile.findUnique.mockResolvedValue({
-        id: 'p-1',
-        username: 'deactivateuser',
-      });
+    it('deactivates account and drops the cached view of each of its Profiles', async () => {
+      mockPrismaService.profile.findMany.mockResolvedValue([
+        { username: 'deactivateuser' },
+        { username: 'Second.Profile' },
+      ]);
       mockPrismaService.user.update.mockResolvedValue({
         id: 'u-1',
         isActive: false,
@@ -1188,24 +1411,27 @@ describe('ProfilesService', () => {
         where: { id: 'u-1' },
         data: { isActive: false, deactivatedAt: expect.any(Date) },
       });
+      expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u-1' },
+        select: { username: true },
+      });
       expect(mockCacheManager.del).toHaveBeenCalledWith(
         'profile:deactivateuser',
       );
+      expect(mockCacheManager.del).toHaveBeenCalledWith(
+        'profile:second.profile',
+      );
     });
 
-    it('schedules account deletion and deletes cache', async () => {
+    // UsersService.scheduleDeletion drops the cached view of every Profile.
+    it('schedules account deletion through UsersService', async () => {
       const scheduledDate = new Date('2026-10-15T00:00:00.000Z');
-      mockPrismaService.profile.findUnique.mockResolvedValue({
-        id: 'p-del',
-        username: 'deleteuser',
-      });
       mockUsersService.scheduleDeletion.mockResolvedValue(scheduledDate);
 
       const res = await service.deleteAccount('u-del', 'p-del');
       expect(res.success).toBe(true);
       expect(mockUsersService.scheduleDeletion).toHaveBeenCalledWith('u-del');
       expect(res.scheduled_deletion_at).toBe(scheduledDate.toISOString());
-      expect(mockCacheManager.del).toHaveBeenCalledWith('profile:deleteuser');
     });
   });
 
@@ -1514,6 +1740,8 @@ describe('ProfilesService', () => {
           id: 'p-shop',
           username: 'shop',
           memberRole: 'EDITOR',
+          // The Profile's plan, not the member's, decides the colour.
+          canChooseColour: false,
         });
         spy.mockRestore();
       });

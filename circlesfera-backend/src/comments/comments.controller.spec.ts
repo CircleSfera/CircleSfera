@@ -11,7 +11,6 @@ import {
 } from 'vitest';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import {
   BEARER,
@@ -44,7 +43,6 @@ describe('CommentsController', () => {
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },
         { guard: EmailVerifiedGuard, mode: 'allow' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
         { guard: OwnershipGuard, mode: 'allow' },
       ],
     });
@@ -113,19 +111,13 @@ describe('CommentsController', () => {
     );
   });
 
-  it('lists comments without a profile when the viewer is anonymous', async () => {
-    mockService.findByPost.mockResolvedValue({ data: [] });
-
+  it('refuses the comments of a post without a session (PD-095)', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/posts/post-1/comments')
       .query({ page: 1, limit: 10 })
-      .expect(200);
+      .expect(401);
 
-    expect(mockService.findByPost).toHaveBeenCalledWith(
-      'post-1',
-      expect.objectContaining({ page: 1, limit: 10 }),
-      undefined,
-    );
+    expect(mockService.findByPost).not.toHaveBeenCalled();
   });
 
   it('deletes a comment as the session profile', async () => {

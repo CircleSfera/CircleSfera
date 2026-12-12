@@ -117,6 +117,20 @@ describe('SlackService', () => {
     expect(service).toBeDefined();
   });
 
+  it('sends a production error with no query string and no email address', async () => {
+    await service.sendProductionAlert({
+      message: 'No account for ana@example.com',
+      stack: 'Error: lookup of bea.lopez@mail.es failed\n    at x (a.ts:1:1)',
+      path: '/api/v1/search?q=ana&email=ana@example.com',
+    });
+
+    const sent = JSON.stringify(vi.mocked(axios.post).mock.calls[0][1]);
+    expect(sent).toContain('/api/v1/search');
+    expect(sent).toContain('No account for [email]');
+    expect(sent).toContain('lookup of [email] failed');
+    expect(sent).not.toMatch(/ana@example\.com|bea\.lopez|q=ana/);
+  });
+
   describe('sendMessage error and fallback handling', () => {
     it('skips gracefully if webhook is not configured', async () => {
       // Create service instance with no webhook URLs
@@ -130,7 +144,9 @@ describe('SlackService', () => {
         { get: () => mockReviews } as any,
       );
 
-      await emptyService.sendProductionAlert({ message: 'No webhook alert' });
+      await expect(
+        emptyService.sendProductionAlert({ message: 'No webhook alert' }),
+      ).resolves.toBe(false);
       expect(axios.post).not.toHaveBeenCalled();
     });
 
@@ -152,7 +168,7 @@ describe('SlackService', () => {
           message: 'Axios fails once',
         });
         await vi.advanceTimersByTimeAsync(300);
-        await expect(promise).resolves.toBeUndefined();
+        await expect(promise).resolves.toBe(true);
         expect(axios.post).toHaveBeenCalledTimes(2);
       });
 
@@ -168,7 +184,7 @@ describe('SlackService', () => {
         });
         await vi.advanceTimersByTimeAsync(300);
         await vi.advanceTimersByTimeAsync(600);
-        await expect(promise).resolves.toBeUndefined();
+        await expect(promise).resolves.toBe(true);
         expect(axios.post).toHaveBeenCalledTimes(3);
       });
 
@@ -181,7 +197,7 @@ describe('SlackService', () => {
         });
         await vi.advanceTimersByTimeAsync(300);
         await vi.advanceTimersByTimeAsync(600);
-        await expect(promise).resolves.toBeUndefined();
+        await expect(promise).resolves.toBe(false);
         expect(axios.post).toHaveBeenCalledTimes(3);
         expect(errorSpy).toHaveBeenCalledWith(
           expect.stringContaining('SLACK_DELIVERY_FAILED after 3 attempt(s)'),
@@ -196,7 +212,7 @@ describe('SlackService', () => {
 
         await expect(
           service.sendProductionAlert({ message: 'Bad payload' }),
-        ).resolves.toBeUndefined();
+        ).resolves.toBe(false);
         expect(axios.post).toHaveBeenCalledTimes(1);
         expect(errorSpy).toHaveBeenCalledWith(
           expect.stringContaining('SLACK_DELIVERY_FAILED after 1 attempt(s)'),
@@ -232,7 +248,7 @@ describe('SlackService', () => {
     it('delegates handleSystemIncident to sendProductionAlert', async () => {
       const spy = vi
         .spyOn(service, 'sendProductionAlert')
-        .mockResolvedValue(undefined);
+        .mockResolvedValue(true);
 
       await service.handleSystemIncident({
         message: 'System crash',
@@ -243,6 +259,22 @@ describe('SlackService', () => {
         message: 'System crash',
         path: '/api/crash',
       });
+    });
+
+    it('tells the producer whether the incident reached Slack', async () => {
+      const spy = vi.spyOn(service, 'sendProductionAlert');
+      const onDelivered = vi.fn();
+
+      spy.mockResolvedValueOnce(true);
+      await service.handleSystemIncident({ message: 'a', onDelivered });
+      spy.mockResolvedValueOnce(false);
+      await service.handleSystemIncident({ message: 'b', onDelivered });
+      spy.mockRejectedValueOnce(new Error('boom'));
+      await expect(
+        service.handleSystemIncident({ message: 'c', onDelivered }),
+      ).rejects.toThrow('boom');
+
+      expect(onDelivered.mock.calls).toEqual([[true], [false], [false]]);
     });
   });
 
@@ -334,6 +366,10 @@ describe('SlackService', () => {
         }),
         { timeout: 5_000 },
       );
+      // The channel learns what was bought, never by whom.
+      expect(
+        JSON.stringify(vi.mocked(axios.post).mock.calls[0][1]),
+      ).not.toContain('usr-1');
     });
 
     it('sends payment alert with minimal metadata', async () => {
@@ -487,14 +523,72 @@ describe('SlackService', () => {
 
       const res = await service.handleUserCommand('shading', 'U123');
 
-      // Only to whoever asked, with no email, bio or post.
+      // Only to whoever asked, and only the username, the status and the
+      // sign-up date (Privacy Policy section 5): no email, bio, post,
+      // verification level nor role.
       expect(res.response_type).toBe('ephemeral');
       expect(res.blocks[0].text.text).toContain('@shading');
       const shown = JSON.stringify(res);
       expect(shown).toContain('usr-1');
+      expect(shown).toContain('Activo');
+      expect(shown).toContain('2026-01-15');
       expect(shown).not.toContain('user@circle.com');
       expect(shown).not.toContain('Creator of worlds');
       expect(shown).not.toContain('First post');
+      expect(shown).not.toContain('VERIFIED');
+      expect(shown).not.toMatch(/Verificado|Role|USER/);
+      // Nor is anything else of the person read from the database.
+      expect(mockPrismaService.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: {
+            id: true,
+            isActive: true,
+            createdAt: true,
+            profiles: {
+              select: {
+                username: true,
+                isAccountBanned: true,
+                suspendedUntil: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        }),
+      );
+    });
+
+    it('shows the Profile asked for and its own ban or suspension, not the first Profile of the account', async () => {
+      const account = (second: object) => ({
+        id: 'usr-3',
+        isActive: true,
+        createdAt: new Date('2026-02-01T00:00:00Z'),
+        profiles: [
+          { username: 'alice', isAccountBanned: false, suspendedUntil: null },
+          { username: 'bob', ...second },
+        ],
+      });
+
+      mockPrismaService.user.findFirst.mockResolvedValue(
+        account({ isAccountBanned: true, suspendedUntil: null }),
+      );
+      let res = await service.handleUserCommand('bob', 'U123');
+      expect(res.blocks[0].text.text).toContain('@bob');
+      expect(JSON.stringify(res)).not.toContain('alice');
+      expect(JSON.stringify(res)).toContain('Perfil baneado');
+
+      mockPrismaService.user.findFirst.mockResolvedValue(
+        account({
+          isAccountBanned: false,
+          suspendedUntil: new Date(Date.now() + 86_400_000 * 3),
+        }),
+      );
+      res = await service.handleUserCommand('bob', 'U123');
+      expect(JSON.stringify(res)).toContain('Perfil suspendido hasta el');
+
+      // Asked by email: the account's first Profile, active.
+      res = await service.handleUserCommand('owner@example.com', 'U123');
+      expect(res.blocks[0].text.text).toContain('@alice');
+      expect(JSON.stringify(res)).toContain('Activo');
     });
 
     it('returns formatted user card when user has no bio and empty posts', async () => {

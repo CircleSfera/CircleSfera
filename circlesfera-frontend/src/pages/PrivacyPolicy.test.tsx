@@ -40,4 +40,142 @@ describe('PrivacyPolicy', () => {
       expect(text).toContain('legal@circlesfera.com');
     },
   );
+
+  // Founding creators are retired (owner, 2026-12-04): nothing speaks of a
+  // free year, nor of an IP address sent to Stripe for its VAT. The only IP
+  // address section 5 names is the one GIPHY receives when the device loads
+  // a GIF (owner-approved texts, 2026-12-05). What Stripe does not see in its
+  // review (owner-approved, 2026-11-25) stays until PD-091 is built.
+  it('says nothing of founding creators, and what Stripe does not see in its review', () => {
+    const { s2_content: esData, s5_content: esShared } =
+      es.legal.privacy.sections;
+    const { s2_content: enData, s5_content: enShared } =
+      en.legal.privacy.sections;
+
+    expect(esData).toContain(
+      '• Pagos: si compras un plan o una promoción, los identificadores de Stripe y el historial de pagos. Los datos de tu tarjeta los gestiona Stripe; nosotros no los vemos.\n• Verificación de identidad:',
+    );
+    expect(`${esData}\n${esShared}`).not.toMatch(/creador fundador|año gratis/);
+    expect(esShared).toContain(
+      'para cumplir sus obligaciones como proveedor de pagos. En esa revisión no ve tu correo ni tus mensajes. No vendemos tus datos.',
+    );
+    expect(esShared.match(/dirección IP/g)).toEqual(['dirección IP']);
+    expect(esShared).toContain(
+      'tu dispositivo carga cada GIF directamente de GIPHY, que recibe tu dirección IP.',
+    );
+
+    expect(enData).toContain(
+      'Your card details are handled by Stripe; we never see them.\n• Identity verification:',
+    );
+    expect(`${enData}\n${enShared}`).not.toMatch(/founding creator|free year/);
+    expect(enShared).toContain(
+      'In that review it does not see your email or your messages.',
+    );
+    expect(enShared.match(/IP address/g)).toEqual(['IP address']);
+    expect(enShared).toContain(
+      'your device loads each GIF directly from GIPHY, which receives your IP address.',
+    );
+  });
+
+  // Owner-approved texts of 2026-12-05: what the code keeps, for how long
+  // (stored-files, removed-content erasure, live recordings, maintenance).
+  it('says how long deleted and removed content, recordings, story views and read notifications are kept', () => {
+    const esKept = es.legal.privacy.sections.s6_content;
+    const enKept = en.legal.privacy.sections.s6_content;
+
+    for (const line of [
+      '• Publicaciones e historias que borras: 30 días en Eliminado recientemente',
+      '• Contenido retirado por moderación: 6 meses, sin que nadie lo vea',
+      '• Grabaciones de directos que no publicas, con la parte de los invitados: 30 días desde que acaba el directo. Si nuestro equipo cortó el directo, 6 meses',
+      'Quién vio cada historia se guarda mientras exista la historia.',
+      '• Actividad, visualizaciones de publicaciones y búsquedas: 90 días.',
+      '• Notificaciones que ya has leído: 90 días desde que llegan.',
+      'Denuncias y apelaciones resueltas, y solicitudes de soporte cerradas: 2 años. Registro de las acciones de nuestro equipo: 2 años.',
+    ]) {
+      expect(esKept).toContain(line);
+    }
+    for (const line of [
+      '• Posts and stories you delete: 30 days in Recently deleted',
+      '• Content removed by moderation: 6 months, shown to nobody',
+      "• Recordings of lives you do not publish, guests' part included: 30 days after the live ends. If our team ended the live, 6 months",
+      'Who saw each story is kept while the story exists.',
+      '• Activity, post views and searches: 90 days.',
+      '• Notifications you have read: 90 days after they arrive.',
+      "Resolved reports and appeals, and closed support requests: 2 years. Record of our team's actions: 2 years.",
+    ]) {
+      expect(enKept).toContain(line);
+    }
+    // Story views are not erased after 90 days: the old line said so.
+    expect(esKept).not.toContain('• Actividad, visualizaciones y búsquedas');
+    expect(enKept).not.toContain('• Activity, views and searches');
+  });
+
+  it('says what company verification keeps, why, and for how long', () => {
+    const {
+      s2_content: esData,
+      s3_content: esWhy,
+      s6_content: esKept,
+    } = es.legal.privacy.sections;
+    const {
+      s2_content: enData,
+      s3_content: enWhy,
+      s6_content: enKept,
+    } = en.legal.privacy.sections;
+
+    expect(esData).toContain(
+      '• Verificación de empresa: si la pides para un perfil Business, el nombre legal, el país, el número fiscal o de registro (guardado cifrado)',
+    );
+    expect(esWhy).toContain(
+      '• Verificar que un perfil Business es de una empresa real y poder demostrarlo ante una reclamación: interés legítimo.',
+    );
+    expect(esKept).toContain(
+      '• Verificación de empresa: borradores, 30 días. Solicitudes rechazadas o retiradas, 12 meses desde que se deciden; sus documentos se borran al decidir. Las aprobadas, con sus documentos, mientras la verificación siga vigente y 12 meses después de que termine o de que elimines la cuenta',
+    );
+    expect(enData).toContain(
+      '• Company verification: if you ask for it for a Business profile, the legal name, the country, the tax or registration number (stored encrypted)',
+    );
+    expect(enWhy).toContain(
+      '• To verify that a Business profile belongs to a real company and to be able to prove it if there is a claim: legitimate interest.',
+    );
+    expect(enKept).toContain(
+      '• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account',
+    );
+  });
+
+  it('names every party data goes to, and the newsletter with its basis', () => {
+    const esShared = es.legal.privacy.sections.s5_content;
+    const enShared = en.legal.privacy.sections.s5_content;
+
+    for (const party of [
+      'Apple (avisos en la app de iOS: el aviso, nunca el texto de tus mensajes)',
+      'Slack (avisos internos a nuestro equipo y consultas de soporte sobre una cuenta: nombre de usuario, estado y fechas)',
+      // Whoever receives a GIF loads it from GIPHY too.
+      'Si envías o recibes GIF en los mensajes',
+      'comprobamos el número de IVA de las empresas de la Unión Europea en el sistema VIES de la Comisión Europea',
+      'con un acceso de solo lectura que termina en una fecha fijada',
+    ]) {
+      expect(esShared).toContain(party);
+    }
+    for (const party of [
+      'Apple (notifications in the iOS app: the notice, never the text of your messages)',
+      'Slack (internal alerts to our team and support lookups of an account: username, status and dates)',
+      'If you send or receive GIFs in messages',
+      "we check the VAT number of companies in the European Union in the European Commission's VIES system",
+      'with read-only access that ends on a set date',
+    ]) {
+      expect(enShared).toContain(party);
+    }
+    expect(es.legal.privacy.sections.s3_content).toContain(
+      '• Enviarte la newsletter de CircleSfera, que solo habla de CircleSfera: interés legítimo',
+    );
+    expect(en.legal.privacy.sections.s3_content).toContain(
+      '• To send you the CircleSfera newsletter, which is only about CircleSfera: legitimate interest',
+    );
+    expect(es.legal.privacy.sections.s2_content).toContain(
+      'Stripe comprueba tu documento y un selfie. Nosotros guardamos que estás verificado, la fecha de nacimiento del documento y el identificador de la verificación en Stripe.',
+    );
+    expect(en.legal.privacy.sections.s2_content).toContain(
+      'Stripe checks your document and a selfie. We keep that you are verified, the date of birth on the document and the identifier of the verification at Stripe.',
+    );
+  });
 });

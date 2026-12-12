@@ -12,6 +12,7 @@ vi.mock('../../services/payments.service', () => ({
     getBillingPortalUrl: vi.fn(),
     cancelPlan: vi.fn(),
     resumePlan: vi.fn(),
+    withdrawPlan: vi.fn(),
   },
 }));
 vi.mock('react-hot-toast', () => ({
@@ -105,6 +106,31 @@ describe('BillingSettings', () => {
     expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
   });
 
+  it('lists as benefits only what a plan includes today, named as the plans page names it', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: false,
+    });
+    const { i18n } = renderWithProviders(<BillingSettings />);
+    const t = i18n!.t.bind(i18n);
+
+    expect(
+      await screen.findByText(t('pricingPage.features.advanced_analytics')),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Come with Elite Creator and Business.'),
+    ).toBeInTheDocument();
+    // The four plans give a verified badge; the Edits Studio Pro add-on
+    // does not.
+    expect(
+      screen.getByText(
+        'Comes with Verified, Premium, Elite Creator and Business.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Comes with any plan.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pro insights')).not.toBeInTheDocument();
+    expect(screen.queryByText('Included in Verified')).not.toBeInTheDocument();
+  });
+
   it('a subscriber sees the plan, its renewal and opens the billing portal', async () => {
     vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
       hasActiveSubscription: true,
@@ -133,6 +159,79 @@ describe('BillingSettings', () => {
     );
   });
 
+  it('cancels in the app; the portal button is for the card, billing details and invoices only', async () => {
+    vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Premium',
+        status: 'ACTIVE',
+        currentPeriodEnd: '2026-11-06T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
+      },
+    });
+    renderWithProviders(<BillingSettings />, { lng: 'es' });
+
+    expect(
+      await screen.findByRole('button', { name: 'Cancelar plan' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Tarjeta y facturación' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Gestionar facturación/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  describe('withdrawal within 14 days', () => {
+    const plan = (withdrawableUntil: string | null) => ({
+      hasActiveSubscription: true,
+      subscription: {
+        planName: 'Premium',
+        status: 'ACTIVE',
+        currentPeriodEnd: '2026-12-01T00:00:00.000Z',
+        cancelAtPeriodEnd: false,
+        withdrawableUntil,
+      },
+    });
+
+    it('offers it with the last day, and withdraws the plan after the confirmation', async () => {
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue(
+        plan('2026-11-15T12:00:00.000Z'),
+      );
+      vi.mocked(paymentsApi.withdrawPlan).mockResolvedValue(plan(null));
+      renderWithProviders(<BillingSettings />);
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Withdraw from the contract here',
+        }),
+      );
+      expect(screen.getByTestId('plan-withdrawal')).toHaveTextContent(
+        'November 15, 2026',
+      );
+      expect(screen.getByRole('dialog')).toHaveTextContent('Premium ends now');
+      expect(paymentsApi.withdrawPlan).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, withdraw' }));
+
+      await waitFor(() =>
+        expect(paymentsApi.withdrawPlan).toHaveBeenCalledTimes(1),
+      );
+    });
+
+    it('is not offered once the 14 days have passed', async () => {
+      vi.mocked(paymentsApi.getBillingStatus).mockResolvedValue(plan(null));
+      renderWithProviders(<BillingSettings />);
+
+      await screen.findByText('Premium');
+      expect(screen.queryByTestId('plan-withdrawal')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: 'Withdraw from the contract here',
+        }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('cancels in two steps, and then says when the plan ends', async () => {
     const active = {
       hasActiveSubscription: true,
@@ -154,7 +253,9 @@ describe('BillingSettings', () => {
     fireEvent.click(await screen.findByRole('button', { name: t('cancel') }));
     // The first step only asks.
     expect(paymentsApi.cancelPlan).not.toHaveBeenCalled();
-    expect(screen.getByText(/Premium/, { selector: 'p' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/every feature of Premium/, { selector: 'p' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', { name: t('cancel_confirm_button') }),

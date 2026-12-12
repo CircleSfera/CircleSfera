@@ -10,7 +10,6 @@ import {
   vi,
 } from 'vitest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
-import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import {
   BEARER,
   createControllerApp,
@@ -36,10 +35,7 @@ describe('InteractiveController', () => {
     app = await createControllerApp({
       controllers: [InteractiveController],
       providers: [{ provide: InteractiveService, useValue: mockService }],
-      guards: [
-        { guard: JwtAuthGuard, mode: 'session' },
-        { guard: JwtOptionalGuard, mode: 'optional' },
-      ],
+      guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
 
@@ -104,14 +100,12 @@ describe('InteractiveController', () => {
     );
   });
 
-  it('loads a poll without a profile when anonymous', async () => {
-    mockService.getPoll.mockResolvedValue({ id: 'poll-1' });
-
+  it('refuses a poll without a session (PD-095)', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/interactive/poll/poll-1')
-      .expect(200);
+      .expect(401);
 
-    expect(mockService.getPoll).toHaveBeenCalledWith('poll-1', undefined);
+    expect(mockService.getPoll).not.toHaveBeenCalled();
   });
 
   it('votes as the session profile and unwraps the body', async () => {
@@ -145,14 +139,12 @@ describe('InteractiveController', () => {
     });
   });
 
-  it('loads a Q&A box for someone not signed in, as nobody', async () => {
-    mockService.getQnaBox.mockResolvedValue({ id: 'qna-1' });
-
+  it('refuses a Q&A box without a session (PD-095)', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/interactive/qna/qna-1')
-      .expect(200);
+      .expect(401);
 
-    expect(mockService.getQnaBox).toHaveBeenCalledWith('qna-1', undefined);
+    expect(mockService.getQnaBox).not.toHaveBeenCalled();
   });
 
   it('loads a Q&A box as the session profile, which decides who reads the answers', async () => {

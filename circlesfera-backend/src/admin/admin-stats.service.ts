@@ -2,6 +2,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recurringIncomeCents } from './recurring-income.service.js';
@@ -259,10 +260,13 @@ export class AdminStatsService {
       id: string;
       status: string;
       planId: string;
+      billingInterval: string;
+      periodPriceCents: number | null;
       plan: {
         id: string;
         name: string;
         priceCents: number;
+        yearlyPriceCents: number | null;
         features: string[];
       };
     }
@@ -414,13 +418,11 @@ export class AdminStatsService {
     if (search?.trim()) {
       const q = search.trim();
       where.OR = [
-        { description: { contains: q, mode: 'insensitive' } },
-        { sender: { email: { contains: q, mode: 'insensitive' } } },
+        { description: containsIgnoringCase(q) },
+        { sender: { email: containsIgnoringCase(q) } },
         {
           sender: {
-            profiles: {
-              some: { username: { contains: q, mode: 'insensitive' } },
-            },
+            profiles: { some: { username: containsIgnoringCase(q) } },
           },
         },
       ];
@@ -543,13 +545,13 @@ export class AdminStatsService {
     if (filters?.search?.trim()) {
       const q = filters.search.trim();
       where.OR = [
-        { targetId: { contains: q, mode: 'insensitive' } },
-        { details: { contains: q, mode: 'insensitive' } },
+        { targetId: containsIgnoringCase(q) },
+        { details: containsIgnoringCase(q) },
         {
           admin: {
             OR: [
-              { displayName: { contains: q, mode: 'insensitive' } },
-              { email: { contains: q, mode: 'insensitive' } },
+              { displayName: containsIgnoringCase(q) },
+              { email: containsIgnoringCase(q) },
             ],
           },
         },

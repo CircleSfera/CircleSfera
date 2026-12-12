@@ -45,7 +45,6 @@ vi.mock('./PostCanvasEditor', () => ({
     return <div data-testid="post-canvas" />;
   },
 }));
-vi.mock('../common/BrandAmbientBackground', () => ({ default: () => null }));
 const paint = vi.hoisted(() => ({ painted: true }));
 vi.mock('../story/storyComposer.export', () => ({
   hasPaint: vi.fn(async () => paint.painted),

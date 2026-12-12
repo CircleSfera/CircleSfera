@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { ChevronDown } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
 import SEO from '../common/SEO';
@@ -14,6 +15,8 @@ export interface LegalSection {
   title: string;
   content: string;
   icon: LucideIcon;
+  // Drawn after the text of the section, such as a change announced in it.
+  extra?: ReactNode;
 }
 
 interface LegalDocumentLayoutProps {
@@ -175,6 +178,7 @@ function LegalBody({
             <p className="mt-5 max-w-prose whitespace-pre-line text-base leading-relaxed text-white/70">
               {section.content}
             </p>
+            {section.extra}
           </section>
         ))}
 

@@ -1,18 +1,54 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
+import type { Cache } from 'cache-manager';
 import {
   CASE_RECORD_RETENTION_DAYS,
+  COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
+  COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS,
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
 } from '../common/constants/data-retention.constants.js';
+import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
 import { StoriesService } from '../stories/stories.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+
+// How many promotions one run refunds at most; the rest wait for the next.
+const UNSPENT_REFUNDS_PER_RUN = 50;
+
+// How many runs (every 30 minutes, so a day) try to refund a promotion
+// before one that keeps failing is left to staff.
+const UNSPENT_REFUND_TRIES = 48;
+
+// What the refund says at the provider and in the ledger, by what ended the
+// promotion: as the cancel or reject that left it to the job would have.
+const UNSPENT_REFUND_REASON: Record<string, string> = {
+  COMPLETED: 'ended-unspent',
+  CANCELLED: 'user-cancel',
+  REJECTED: 'admin-reject',
+};
+
+// A refusal of a refund that will not change by trying again: the card or
+// its bank refuses it, or the payment cannot be refunded (disputed, or too
+// old, for instance).
+function refusedForGood(error: unknown): boolean {
+  const type = (error as { type?: string })?.type;
+  return type === 'StripeCardError' || type === 'StripeInvalidRequestError';
+}
+
+// The provider's error, never its message: what staff are told.
+function errorCode(error: unknown): string {
+  const { type, code } = (error ?? {}) as { type?: string; code?: string };
+  return [type ?? 'unknown', code].filter(Boolean).join(': ');
+}
 
 @Injectable()
 export class MaintenanceService {
@@ -24,19 +60,26 @@ export class MaintenanceService {
     private readonly stories: StoriesService,
     private readonly postDistribution: PostDistributionService,
     private readonly helpdeskData: HelpdeskDataPort,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(RefundPromotionUseCase)
+    private readonly refundPromotion: RefundPromotionUseCase,
   ) {}
 
   // Expired stories are not deleted: each stays in its author's archive.
 
-  // Checks for promotions that have ended and marks them COMPLETED.
-  // Runs every 30 minutes.
+  // Promotions that have ended by date are marked COMPLETED, so nothing
+  // more is spent, and what each did not spend of its budget is refunded
+  // (PD-021: the refund is always proportional; PD-094). Runs every 30
+  // minutes.
   @Cron(CronExpression.EVERY_30_MINUTES)
   async checkExpiredPromotions() {
     this.logger.log('Checking for expired promotions...');
 
+    const now = new Date();
     try {
-      const now = new Date();
-
+      // Completed first: a view is only charged to an ACTIVE promotion,
+      // under a lock of its row, so the budget left is final before it is
+      // refunded.
       const result = await this.prisma.promotion.updateMany({
         where: {
           status: { in: ['ACTIVE', 'PAUSED'] },
@@ -54,6 +97,141 @@ export class MaintenanceService {
       }
     } catch (error) {
       this.logger.error('Error in checkExpiredPromotions cron job', error);
+    }
+    // Only promotions already completed are refunded, so this runs even
+    // when marking the newly ended failed.
+    await this.refundUnspentOfEnded(now);
+  }
+
+  // Refunds what each promotion ended by date did not spend, whenever it
+  // ended (owner decision, 5 Dec 2026: those that ended before the rule are
+  // refunded too), through the refund promotions use when cancelled or
+  // rejected (RefundPromotionUseCase: claimed first and one key per
+  // promotion at the provider, so it is refunded once whoever asks;
+  // refundedAt and the refund's own transaction here). One refunded
+  // already, one that spent its whole budget (left at zero) and one never
+  // charged are not picked. A promotion spent in full by its views is
+  // completed with its budget at zero, so only the ones ended by date are
+  // here.
+  //
+  // A cancelled or rejected one with budget left and not refunded is picked
+  // too: its cancel or reject found the refund held by another try (a second
+  // tap, the job) and left it to that one, which may have failed and let go
+  // of it. Whatever ended it, what it did not spend is refunded.
+  //
+  // One whose refund fails is tried again on the next runs; the ones tried
+  // longest ago come first, so one that keeps failing never holds up the
+  // others. One that cannot be refunded (the provider refuses it for good,
+  // its payment cannot be found, or it failed UNSPENT_REFUND_TRIES times)
+  // is not tried again: staff are told once, and refund it by hand. One whose
+  // payment holds a refund made outside (by hand in the dashboard) is left
+  // to staff the same way by the refund itself, on whichever path met it.
+  private async refundUnspentOfEnded(now: Date) {
+    let unspent: {
+      id: string;
+      status: string;
+      refundAttempts: number | null;
+    }[];
+    try {
+      unspent = await this.prisma.promotion.findMany({
+        where: {
+          OR: [
+            { status: 'COMPLETED', endDate: { lt: now } },
+            { status: { in: ['CANCELLED', 'REJECTED'] } },
+          ],
+          budgetCents: { gt: 0 },
+          chargedAt: { not: null },
+          refundedAt: null,
+          refundSkippedAt: null,
+        },
+        select: { id: true, status: true, refundAttempts: true },
+        orderBy: { updatedAt: 'asc' },
+        take: UNSPENT_REFUNDS_PER_RUN,
+      });
+    } catch (error) {
+      this.logger.error('Could not look for unspent promotion budgets', error);
+      return;
+    }
+    // Each on its own: one that fails does not hold back the others.
+    for (const { id, status, refundAttempts } of unspent) {
+      const attempt = (refundAttempts ?? 0) + 1;
+      try {
+        const result = await this.refundPromotion.execute(
+          id,
+          UNSPENT_REFUND_REASON[status] ?? 'ended-unspent',
+        );
+        if (result.refunded) {
+          this.logger.log(
+            `Promotion ${id} ended with ${result.amount} ${result.currency} unspent: refunded.`,
+          );
+        } else if (result.reason === 'skipped_unpaid') {
+          // Charged, but its payment cannot be refunded at the provider.
+          await this.stopRefundingUnspent(id, status, attempt, result.reason);
+        } else if (
+          result.reason !== 'in_progress' &&
+          // Kept with why, and staff told, by the refund itself.
+          result.reason !== 'refunded_outside' &&
+          result.reason !== 'refund_failed'
+        ) {
+          this.logger.warn(
+            `Promotion ${id} ended with budget unspent, not refunded (${result.reason}).`,
+          );
+        }
+      } catch (error) {
+        if (refusedForGood(error) || attempt >= UNSPENT_REFUND_TRIES) {
+          await this.stopRefundingUnspent(
+            id,
+            status,
+            attempt,
+            errorCode(error),
+          );
+          continue;
+        }
+        this.logger.error(
+          `Could not refund the unspent budget of promotion ${id} (try ${attempt}); tried again on a later run`,
+          error,
+        );
+        // Counted, and moved behind the others.
+        await this.prisma.promotion
+          .updateMany({
+            where: { id, refundedAt: null, refundSkippedAt: null },
+            data: { refundAttempts: attempt },
+          })
+          .catch(() => undefined);
+      }
+    }
+  }
+
+  // Not tried again: kept with why, and staff told once.
+  private async stopRefundingUnspent(
+    id: string,
+    status: string,
+    attempt: number,
+    reason: string,
+  ) {
+    try {
+      const { count } = await this.prisma.promotion.updateMany({
+        where: { id, refundedAt: null, refundSkippedAt: null },
+        data: {
+          refundAttempts: attempt,
+          refundSkippedAt: new Date(),
+          refundSkippedReason: reason,
+        },
+      });
+      if (count === 0) return;
+      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); staff must refund it`;
+      this.logger.error(message);
+      Sentry.captureMessage(message, {
+        level: 'warning',
+        tags: { area: 'promotion-unspent-refund' },
+        fingerprint: ['promotion-unspent-refund-skipped', id],
+        extra: { promotionId: id, status, reason, attempts: attempt },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not record that promotion ${id} is not refunded; tried again on the next run`,
+        error,
+      );
     }
   }
 
@@ -173,6 +351,11 @@ export class MaintenanceService {
           data: { isActive: true },
         }),
       ]);
+
+      // Their Profiles show the accounts active again.
+      for (const userId of userIds) {
+        await forgetCachedProfilesOf(this.prisma, this.cache, { userId });
+      }
 
       this.logger.log(
         `Lifted ${userIds.length} expired suspensions (${profileIds.length} profiles).`,
@@ -368,12 +551,26 @@ export class MaintenanceService {
 
   // Retention of records with no product use after a while: read
   // notifications (90 days), closed support tickets, resolved appeals and
-  // the staff audit log (2 years), failed export requests (7 days).
+  // the staff audit log (2 years), failed export requests (7 days), company
+  // verification drafts (30 days after they last changed) and rejected or
+  // withdrawn applications (12 months after the decision or withdrawal).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
     const daysAgo = (days: number) =>
       new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const caseCutoff = daysAgo(CASE_RECORD_RETENTION_DAYS);
+    // Calendar months, not days. A day of the month the target month lacks
+    // (29 February, 31 April) rolls over into the next month, a day early:
+    // it is pulled back to the target month's last day.
+    const closedCompanyCutoff = new Date(Date.now());
+    const dayOfMonth = closedCompanyCutoff.getUTCDate();
+    closedCompanyCutoff.setUTCMonth(
+      closedCompanyCutoff.getUTCMonth() -
+        COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
+    );
+    if (closedCompanyCutoff.getUTCDate() !== dayOfMonth) {
+      closedCompanyCutoff.setUTCDate(0);
+    }
     const jobs: Array<[string, () => Promise<{ count: number }>]> = [
       [
         'read notifications',
@@ -416,6 +613,49 @@ export class MaintenanceService {
             where: {
               status: 'FAILED',
               createdAt: { lt: daysAgo(FAILED_EXPORT_RETENTION_DAYS) },
+            },
+          }),
+      ],
+      // Its documents go with it (a cascade of their foreign key). The
+      // status is checked as the row is deleted, so one sent meanwhile is
+      // kept.
+      [
+        'company verification drafts',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'DRAFT',
+              updatedAt: {
+                lt: daysAgo(COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS),
+              },
+            },
+          }),
+      ],
+      // Approved and replaced applications are never picked here: they are
+      // the proof of a verification (ED-018).
+      [
+        'rejected company verifications',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'REJECTED',
+              decidedAt: { lt: closedCompanyCutoff },
+            },
+          }),
+      ],
+      // One withdrawn with no withdrawnAt (written by code older than the
+      // column, after the migration's backfill or a rollback) goes by
+      // updatedAt, which is never earlier than the withdrawal.
+      [
+        'withdrawn company verifications',
+        () =>
+          this.prisma.companyVerification.deleteMany({
+            where: {
+              status: 'WITHDRAWN',
+              OR: [
+                { withdrawnAt: { lt: closedCompanyCutoff } },
+                { withdrawnAt: null, updatedAt: { lt: closedCompanyCutoff } },
+              ],
             },
           }),
       ],
@@ -483,19 +723,24 @@ export class MaintenanceService {
     }
   }
 
-  // Promotion views by person are needed for the day they belong to: they
-  // cap how often one person sees a promotion and make them count once. Kept
-  // seven days, then purged.
+  // Promotion views by person cap how often one person sees a promotion,
+  // make them count once a day, and tell a person new to the promotion from
+  // one seen before (people reached, PD-089). Kept while the promotion runs
+  // and seven days after it ends (at most 37 days, within the 90 the privacy
+  // policy states for activity), then purged.
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeOldPromotionViews() {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     try {
       const result = await this.prisma.promotionView.deleteMany({
-        where: { day: { lt: sevenDaysAgo } },
+        where: {
+          day: { lt: sevenDaysAgo },
+          promotion: { endDate: { lt: sevenDaysAgo } },
+        },
       });
       if (result.count > 0) {
         this.logger.log(
-          `Purged ${result.count} promotion view records older than 7 days.`,
+          `Purged ${result.count} promotion view records of promotions ended over 7 days ago.`,
         );
       }
     } catch (error) {

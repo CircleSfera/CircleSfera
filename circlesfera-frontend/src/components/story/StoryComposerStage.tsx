@@ -86,7 +86,7 @@ const KEY_REST_MS = 400;
  * The 9:16 story canvas, which is what is exported, inside a frame of the same
  * size that also carries the controls laid over it. On a phone it is edge to
  * edge, with square corners; on desktop it is a rounded frame over the
- * brand's background.
+ * app's flat base colour.
  */
 export default function StoryComposerStage(p: StoryComposerStageProps) {
   const { t } = useTranslation();

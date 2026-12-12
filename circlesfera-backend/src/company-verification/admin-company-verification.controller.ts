@@ -60,6 +60,18 @@ export class AdminCompanyVerificationController {
     return this.review.identityName(admin.adminId, id);
   }
 
+  // A number shown masked because it is a sole trader's (VAT or
+  // registration), in full.
+  @Get(':id/number')
+  @Header('Cache-Control', 'no-store')
+  @ApiResponse({ status: 200 })
+  number(
+    @CurrentAdmin() admin: CurrentAdminData,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.review.number(admin.adminId, id);
+  }
+
   // A document, shown in the Backoffice only: never cached, never sniffed,
   // never run as a page.
   @Get(':id/documents/:documentId')

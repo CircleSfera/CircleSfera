@@ -100,7 +100,9 @@ describe('TeamService', () => {
     beforeEach(() => {
       prisma.profile.findFirst.mockImplementation(
         async (args: { where: { userId?: string } }) =>
-          args.where.userId ? { id: 'p-ana' } : { userId: 'u-ana' },
+          args.where.userId
+            ? { id: 'p-ana' }
+            : { userId: 'u-ana', username: 'ana' },
       );
       prisma.profile.findUnique.mockResolvedValue(business);
       prisma.profileMember.findUnique.mockResolvedValue(null);
@@ -114,7 +116,7 @@ describe('TeamService', () => {
       expect(res).toEqual({ id: 'm-new' });
       expect(prisma.profile.findFirst).toHaveBeenCalledWith({
         where: { username: { equals: 'Ana', mode: 'insensitive' } },
-        select: { userId: true },
+        select: { userId: true, username: true },
       });
       expect(prisma.$queryRaw).toHaveBeenCalled();
       expect(prisma.profileMember.create).toHaveBeenCalledWith({
@@ -156,7 +158,10 @@ describe('TeamService', () => {
       await expect(invite()).rejects.toMatchObject({
         errorCode: 'PROFILE_NOT_FOUND',
       });
-      prisma.profile.findFirst.mockResolvedValueOnce({ userId: 'u-owner' });
+      prisma.profile.findFirst.mockResolvedValueOnce({
+        userId: 'u-owner',
+        username: 'ana',
+      });
       await expect(invite()).rejects.toMatchObject({
         errorCode: 'TEAM_INVITE_SELF',
       });
@@ -208,7 +213,7 @@ describe('TeamService', () => {
     it('sends no notice when the person has no Profile left', async () => {
       prisma.profile.findFirst.mockImplementation(
         async (args: { where: { userId?: string } }) =>
-          args.where.userId ? null : { userId: 'u-ana' },
+          args.where.userId ? null : { userId: 'u-ana', username: 'ana' },
       );
       await invite();
       expect(notices()).toEqual([]);
