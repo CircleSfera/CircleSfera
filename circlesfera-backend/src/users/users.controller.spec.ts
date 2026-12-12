@@ -36,6 +36,7 @@ describe('UsersController', () => {
     updateSettings: vi.fn(),
     createIdentitySession: vi.fn(),
     syncIdentitySession: vi.fn(),
+    markLegalNoticeSeen: vi.fn(),
   };
 
   const mockExportService = {
@@ -237,6 +238,31 @@ describe('UsersController', () => {
     });
   });
 
+  it('records the legal notice as seen only for a session, as the caller userId', async () => {
+    mockUsersService.markLegalNoticeSeen.mockResolvedValue({
+      legalNoticeSeenVersion: '2026-12-05',
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(ADMIN_BEARER)
+      .expect(401);
+    expect(mockUsersService.markLegalNoticeSeen).not.toHaveBeenCalled();
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(BEARER)
+      .expect(200);
+
+    expect(mockUsersService.markLegalNoticeSeen).toHaveBeenCalledWith(
+      TEST_USER.userId,
+    );
+    expect(res.body).toEqual({ legalNoticeSeenVersion: '2026-12-05' });
+  });
+
   it('rejects settings update with a non-whitelisted body field', async () => {
     await request(app.getHttpServer())
       .put('/api/v1/users/me/settings')
@@ -275,7 +301,7 @@ describe('UsersController', () => {
     );
   });
 
-  it('starts identity verification as the caller userId with an explicit returnUrl', async () => {
+  it('starts identity verification as the caller userId, back to the page of the app it was asked from', async () => {
     mockUsersService.createIdentitySession.mockResolvedValue({
       url: 'https://example.com/verify',
     });
@@ -283,14 +309,38 @@ describe('UsersController', () => {
     await request(app.getHttpServer())
       .post('/api/v1/users/identity-session')
       .set(BEARER)
-      .send({ returnUrl: 'https://example.com/return' })
+      .send({ returnUrl: 'http://localhost:5173/pricing?plan=verified' })
       .expect(201);
 
     expect(mockUsersService.createIdentitySession).toHaveBeenCalledWith(
       TEST_USER.userId,
-      'https://example.com/return',
+      'http://localhost:5173/pricing?plan=verified',
     );
   });
+
+  it.each([
+    ['another site', 'https://example.com/return'],
+    ['no address', 'not a url'],
+    ['a script', 'javascript:alert(1)'],
+  ])(
+    'sends the person back to the account page, never to %s',
+    async (_case, returnUrl) => {
+      mockUsersService.createIdentitySession.mockResolvedValue({
+        url: 'https://example.com/verify',
+      });
+
+      await request(app.getHttpServer())
+        .post('/api/v1/users/identity-session')
+        .set(BEARER)
+        .send({ returnUrl })
+        .expect(201);
+
+      expect(mockUsersService.createIdentitySession).toHaveBeenCalledWith(
+        TEST_USER.userId,
+        `${process.env.FRONTEND_URL || 'http://localhost:5173'}/accounts/account`,
+      );
+    },
+  );
 
   it('starts identity verification with the frontend account fallback', async () => {
     mockUsersService.createIdentitySession.mockResolvedValue({

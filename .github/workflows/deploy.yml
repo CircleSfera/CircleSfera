@@ -54,9 +54,9 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # Our own copy of the pinned image of the build tool (see
-          # "Ops — copy pinned images"); the sign-in above lets it be read.
+          # scripts/mirror-images.txt); the sign-in above lets it be read.
           driver-opts: |
-            image=ghcr.io/circlesfera/circlesfera/mirror/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+            image=ghcr.io/circlesfera/circlesfera/mirror/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       # The base images of the Dockerfiles come from our own copy, made here
       # when a digest is new: the public mirror stops serving once its
@@ -238,6 +238,9 @@ jobs:
           # The analytics warehouse's password (ADR-0016): hex, 32+ characters.
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
           STRIPE_PAYMENT_METHOD_CONFIGURATION: ${{ secrets.STRIPE_PAYMENT_METHOD_CONFIGURATION }}
+          # The restricted key that reads the date of birth of an identity
+          # verification (rk_live_..., Identity read permissions only).
+          STRIPE_IDENTITY_KEY: ${{ secrets.STRIPE_IDENTITY_KEY }}
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
           # Read by the script as plain variables: a script with no ${{ }} in
           # it is not held to GitHub's 21,000-character limit on expressions.
@@ -250,13 +253,25 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           # Verifies the server identity (SHA256 host key fingerprint).
           fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
-          envs: ENV_PRODUCTION_B64,ABUSE_HASH_PEPPER,TURNSTILE_SECRET_KEY,CLICKHOUSE_PASSWORD,STRIPE_PAYMENT_METHOD_CONFIGURATION,VITE_TURNSTILE_SITE_KEY,GHCR_USER,GHCR_TOKEN,DEPLOY_SHA
+          envs: ENV_PRODUCTION_B64,ABUSE_HASH_PEPPER,TURNSTILE_SECRET_KEY,CLICKHOUSE_PASSWORD,STRIPE_PAYMENT_METHOD_CONFIGURATION,STRIPE_IDENTITY_KEY,VITE_TURNSTILE_SITE_KEY,GHCR_USER,GHCR_TOKEN,DEPLOY_SHA
+          # The action's default of 10 minutes would cut a deploy that waits
+          # for the restore drill's lock or for Postgres and Redis to move
+          # (and, if needed, to come back): a cut session leaves them halfway.
+          # Under the job's 30 minutes.
+          command_timeout: 25m
           script: |
             set -e
             echo "Starting deployment on OVH VPS..."
 
             # Navigate to project directory
             cd /srv/circlesfera
+
+            # One at a time with the weekly restore drill, which takes the same
+            # lock (scripts/install-backup-cron.sh). Held until this script
+            # ends; a drill that does not finish in 15 minutes does not stop
+            # the deploy.
+            exec 9> /srv/circlesfera/.ops.lock
+            flock -w 900 9 || echo "The restore drill still holds the ops lock; deploying anyway."
 
             # Login to GHCR on the VPS
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
@@ -299,6 +314,14 @@ jobs:
               sed -i '/^STRIPE_PAYMENT_METHOD_CONFIGURATION=/d' .env.production
               printf 'STRIPE_PAYMENT_METHOD_CONFIGURATION=%s\n' "$STRIPE_PAYMENT_METHOD_CONFIGURATION" >> .env.production
               echo "✅ STRIPE_PAYMENT_METHOD_CONFIGURATION merged from GitHub secret."
+            fi
+
+            # The restricted identity key: the secret wins over the file. On a
+            # line of its own even when the file does not end in a newline.
+            if [ -n "${STRIPE_IDENTITY_KEY:-}" ]; then
+              sed -i '/^STRIPE_IDENTITY_KEY=/d' .env.production
+              printf '\nSTRIPE_IDENTITY_KEY=%s\n' "$STRIPE_IDENTITY_KEY" >> .env.production
+              echo "✅ STRIPE_IDENTITY_KEY merged from GitHub secret."
             fi
 
             # Creator accounts and their tax panels are gone: their signing
@@ -714,29 +737,328 @@ jobs:
               curl -X POST -H 'Content-type: application/json' --data '{"text":"🚨 A public address of CircleSfera does not reach production through the host nginx. The new version stays; see the deploy log."}' "$DEPLOY_WEBHOOK" || true
             fi
 
-            # Postgres and Redis keep running through a deploy, so a new pin
-            # of theirs reaches them only through "Ops — recreate the
-            # database and the cache", run by the owner. Say so when one runs
-            # another image than its pin (pulled above); nothing changes here.
-            data_drift=""
-            for service in postgres redis; do
-              running=$(docker inspect --format '{{.Image}}' \
-                "$(docker compose -f docker-compose.prod.yml --env-file .env.production ps -q "$service")" 2>/dev/null || true)
-              pinned=$(docker image inspect --format '{{.Id}}' \
-                "$(docker compose -f docker-compose.prod.yml --env-file .env.production config --images "$service")" 2>/dev/null || true)
-              if [ -z "$running" ] || [ -z "$pinned" ]; then
-                echo "  ?   $service: could not compare its image with its pin"
-              elif [ "$running" != "$pinned" ]; then
-                echo "  NEW $service runs ${running:7:12}, its pin is ${pinned:7:12}"
-                data_drift="$data_drift $service"
-              else
-                echo "  OK  $service runs its pinned image"
+            # The server's cron (the nightly backup and the weekly restore
+            # drill) is installed from the repository on every deploy
+            # (ED-016), so a change to it needs no manual run. Idempotent; a
+            # failure alerts and never rolls back.
+            if ./scripts/install-backup-cron.sh > /dev/null; then
+              echo "  OK  backup cron and weekly restore drill installed"
+            else
+              echo "  FAIL installing the backup cron"
+              if [ -n "$DEPLOY_WEBHOOK" ]; then
+                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment done*: the backup cron could not be installed. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
+              fi
+            fi
+
+            # What the code declares is applied on every deploy, once the
+            # version is healthy (ED-016), as staging and development already
+            # do: the plan catalog (scripts/plan-catalog.ts, prices and plans
+            # decided by the owner before they reach the code) and the help
+            # centre articles kept in the code. Both are idempotent and change
+            # only what differs; an article staff took down stays down. A
+            # failure alerts without a rollback: the version is healthy, and
+            # the next deploy applies them again. Each has three minutes, so
+            # a hung database or provider call never stops the deploy before
+            # it records this version.
+            declared_ok=1
+            for script in sync-plan-catalog publish-help-articles; do
+              echo "--- Applying ${script} ---"
+              if ! timeout 180 docker compose -f docker-compose.prod.yml --env-file .env.production exec -T \
+                -e APPLY=1 backend node "scripts/${script}.ts"; then
+                echo "  FAIL ${script}"
+                declared_ok=0
               fi
             done
-            if [ -n "$data_drift" ]; then
-              echo "⚠️ A new image is pinned for:$data_drift. Run \"Ops — recreate the database and the cache\" (first without apply)."
-              if [ -n "$DEPLOY_WEBHOOK" ]; then
-                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"ℹ️ A new image is pinned for:${data_drift}. Production keeps the old one until \\\"Ops — recreate the database and the cache\\\" is run.\"}" "$DEPLOY_WEBHOOK" || true
+            if [ "$declared_ok" != "1" ] && [ -n "$DEPLOY_WEBHOOK" ]; then
+              curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment done*: the plan catalog or the help articles could not be applied in full. See the deploy log; the next deploy applies them again."}' "$DEPLOY_WEBHOOK" || true
+            fi
+
+            # Postgres and Redis keep running through the rollout above. When
+            # the pin of one of them moved (the Image digests pull request;
+            # staging runs the new one first while it is on), it moves here,
+            # once this version is healthy: a fresh dump of the database first, then
+            # the services whose pin moved are recreated on the same volumes,
+            # and the deploy waits until they and the API are healthy. The
+            # site pauses for the seconds the database takes to start; data
+            # stays in the volumes (Redis keeps its append-only file).
+            #
+            # Only a new digest of the same tag moves by itself. A new tag
+            # (another Postgres major, whose data needs an upgrade) keeps the
+            # image it runs and is reported. A service that is not healthy
+            # three minutes after it moved goes back to the image it ran
+            # before (kept as circlesfera-previous/<service>:<its tag>), and
+            # that pinned image is written to .data-services-failed: no
+            # deploy tries it again until the pin moves on. A dump that
+            # fails moves nothing, and the next deploy tries again. Each
+            # alerts; none rolls back this version, which is healthy. If a
+            # service is still not healthy on the image it ran before, the
+            # deploy fails.
+            data_compose() { docker compose -f docker-compose.prod.yml --env-file .env.production "$@"; }
+            tag_of() { ref="${1%@*}"; echo "${ref##*:}"; }
+            data_failed_file=/srv/circlesfera/.data-services-failed
+            touch "$data_failed_file" || true
+            data_move=""
+            data_held=""
+            data_skipped=""
+            data_prev=""
+            data_pins=""
+            for service in postgres redis; do
+              cid=$(data_compose ps -q "$service" 2>/dev/null || true)
+              running=""
+              running_ref=""
+              if [ -n "$cid" ]; then
+                running=$(docker inspect --format '{{.Image}}' "$cid" 2>/dev/null || true)
+                running_ref=$(docker inspect --format '{{.Config.Image}}' "$cid" 2>/dev/null || true)
+              fi
+              pinned_ref=$(data_compose config --images "$service" 2>/dev/null || true)
+              pinned=$(docker image inspect --format '{{.Id}}' "$pinned_ref" 2>/dev/null || true)
+              running_tag=$(tag_of "$running_ref")
+              if [ -z "$running" ] || [ -z "$pinned" ] || [ -z "$running_tag" ]; then
+                echo "  ?   $service: could not compare its image with its pin"
+              elif [ "$running" = "$pinned" ]; then
+                echo "  OK  $service runs its pinned image"
+              elif [ "$running_tag" != "$(tag_of "$pinned_ref")" ]; then
+                echo "  HELD $service: its pin moves from tag $running_tag to $(tag_of "$pinned_ref"); a new tag is upgraded by hand"
+                data_held="$data_held $service"
+              elif grep -qxF "$service $pinned" "$data_failed_file" 2>/dev/null; then
+                echo "  SKIP $service: its pinned image ${pinned:7:12} failed before; waiting for another pin"
+                data_skipped="$data_skipped $service"
+              # The image it runs now, under a name of its own that keeps its
+              # tag, so that it can come back and no prune removes it.
+              elif docker tag "$running" "circlesfera-previous/${service}:${running_tag}"; then
+                echo "  NEW $service runs ${running:7:12}, its pin is ${pinned:7:12}"
+                data_move="$data_move $service"
+                data_prev="${data_prev:-} ${service}:${running_tag}"
+                data_pins="${data_pins:-} ${service}:${pinned}"
+              else
+                echo "  ?   $service: could not keep the image it runs; it is not moved"
+              fi
+            done
+
+            data_moved=0
+            if [ -n "$data_move" ]; then
+              data_healthy() {
+                for name in CircleSfera-Postgres CircleSfera-Redis; do
+                  for i in $(seq 1 36); do
+                    [ "$(docker inspect --format '{{.State.Health.Status}}' "$name" 2>/dev/null)" = "healthy" ] && break
+                    sleep 5
+                  done
+                  if [ "$(docker inspect --format '{{.State.Health.Status}}' "$name" 2>/dev/null)" != "healthy" ]; then
+                    echo "  $name is not healthy after three minutes."
+                    return 1
+                  fi
+                  echo "  $name is healthy."
+                done
+                # The API answers only once it reaches both again.
+                for i in $(seq 1 36); do
+                  code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
+                    "http://127.0.0.1:8082/api/v1/health" 2>/dev/null) || code="000"
+                  [ "$code" = "200" ] && { echo "  The API is healthy."; return 0; }
+                  sleep 5
+                done
+                echo "  The API does not answer 200 after three minutes (last: $code)."
+                return 1
+              }
+              data_dump="${BACKUP_ROOT}/pre_data_services_${IMAGE_SHA:0:12}_$(date -u +%Y%m%d_%H%M%S).dump"
+              # The dump holds people's data: readable by the deploy user only.
+              if (umask 077; data_compose exec -T postgres \
+                pg_dump -U "${POSTGRES_USER}" -Fc "${POSTGRES_DB}" > "$data_dump"); then
+                echo "✅ Database dump written before moving:$data_move ($(du -h "$data_dump" | cut -f1))"
+                # A minute to stop, so Postgres ends with its checkpoint
+                # instead of a crash recovery on the next start.
+                # shellcheck disable=SC2086
+                if data_compose up -d --no-deps --timeout 60 $data_move && data_healthy; then
+                  data_moved=1
+                  echo "✅ Moved to their pinned images:$data_move"
+                else
+                  echo "🔁 Putting back the images they ran before:$data_move"
+                  # Not tried again by the next deploys while it is the pin.
+                  for pair in $data_pins; do
+                    echo "${pair%%:*} ${pair#*:}" >> "$data_failed_file" || true
+                  done
+                  data_back=$(mktemp)
+                  {
+                    echo "services:"
+                    for pair in $data_prev; do
+                      echo "  ${pair%%:*}:"
+                      echo "    image: circlesfera-previous/${pair%%:*}:${pair#*:}"
+                    done
+                  } > "$data_back"
+                  # shellcheck disable=SC2086
+                  docker compose -f docker-compose.prod.yml -f "$data_back" --env-file .env.production \
+                    up -d --no-deps --timeout 60 $data_move || true
+                  rm -f "$data_back"
+                  if data_healthy; then
+                    data_moved=2
+                  else
+                    echo "❌ Postgres, Redis or the API is still not healthy on the images they ran before."
+                    data_moved=3
+                  fi
+                fi
+              else
+                rm -f "$data_dump" || true
+                echo "❌ Could not dump the database; Postgres and Redis keep the images they run."
+                data_moved=4
+              fi
+            fi
+
+            # The memory caps of Postgres and Redis, and Redis's maxmemory and
+            # its policy, as docker-compose.prod.yml declares them. Compose
+            # applies them only when it creates the container, which the move
+            # above does only when a pin moves: here they are applied to the
+            # running containers, without a restart (docker update, and
+            # Redis's CONFIG SET). The values are read from the compose file
+            # itself; only these lines are printed, never its settings (they
+            # hold the passwords). A failure stops or restarts nothing; it
+            # fails the deploy at the end, once this version is recorded.
+            data_caps_py='
+            import json, re, shlex, sys
+            UNITS = {"": 1, "b": 1, "k": 1000, "kb": 1024, "m": 1000**2, "mb": 1024**2, "g": 1000**3, "gb": 1024**3}
+            def num(value):
+                if value is None:
+                    return "-"
+                if not re.fullmatch(r"[0-9]+", str(value)):
+                    raise ValueError
+                return str(value)
+            def flag(cmd, name):
+                if name not in cmd:
+                    return None
+                value = cmd[cmd.index(name) + 1]
+                if not re.fullmatch(r"[A-Za-z0-9-]+", value):
+                    raise ValueError
+                return value
+            try:
+                services = json.load(sys.stdin)["services"]
+                for name in ("postgres", "redis"):
+                    s = services[name]
+                    line = [name, num(s.get("mem_limit")), num(s.get("memswap_limit"))]
+                    if name == "redis":
+                        cmd = s.get("command") or []
+                        if isinstance(cmd, str):
+                            cmd = shlex.split(cmd)
+                        maxmemory = flag(cmd, "--maxmemory")
+                        policy = flag(cmd, "--maxmemory-policy")
+                        if maxmemory is None:
+                            line += ["-", "-"]
+                        else:
+                            m = re.fullmatch(r"([0-9]+)([a-z]*)", maxmemory.lower())
+                            line += [str(int(m.group(1)) * UNITS[m.group(2)]), maxmemory]
+                        line.append(policy or "-")
+                    print(" ".join(line))
+            except Exception:
+                sys.exit(1)
+            '
+            data_caps_ok=1
+            caps_fail() { echo "❌ $1"; data_caps_ok=0; }
+            human_bytes() {
+              if [ $(( $1 % 1073741824 )) -eq 0 ]; then echo "$(( $1 / 1073741824 ))g"
+              elif [ $(( $1 % 1048576 )) -eq 0 ]; then echo "$(( $1 / 1048576 ))m"
+              else echo "$1"; fi
+            }
+            # redis-cli inside the container, authenticated with the password
+            # of its own environment through REDISCLI_AUTH: the password is on
+            # no command line, on the host or in the container. Bounded: a Redis
+            # that takes the connection and never answers ends the call after
+            # 20 seconds with nothing printed, which redis_setting reports as
+            # a cap that could not be read or set.
+            redis_cli() {
+              local container="$1"; shift
+              # shellcheck disable=SC2016 # expanded by the container's shell
+              timeout 20 docker exec "$container" sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw "$@"' redis-cli "$@"
+            }
+            redis_setting() {
+              local container="$1" key="$2" want="$3" shown="$4" out
+              out=$(redis_cli "$container" CONFIG GET "$key" 2>/dev/null) || true
+              if [ "$(printf '%s\n' "$out" | sed -n 1p)" != "$key" ]; then
+                caps_fail "redis ${key}: could not read it"
+              elif [ "$(printf '%s\n' "$out" | sed -n 2p)" = "$want" ]; then
+                echo "redis ${key}: ${shown} (unchanged)"
+              elif [ "$(redis_cli "$container" CONFIG SET "$key" "$shown" 2>/dev/null)" = "OK" ] \
+                && [ "$(redis_cli "$container" CONFIG GET "$key" 2>/dev/null | sed -n 2p)" = "$want" ]; then
+                echo "redis ${key}: ${shown} (applied)"
+              else
+                caps_fail "redis ${key}: could not set it to ${shown}"
+              fi
+            }
+            data_caps=""
+            if ! command -v python3 > /dev/null 2>&1; then
+              caps_fail "No python3 on the server to read the memory caps from docker-compose.prod.yml."
+            elif ! data_config=$(data_compose config --format json 2>/dev/null); then
+              caps_fail "Could not read the settings of docker-compose.prod.yml for the memory caps."
+            elif ! data_caps=$(printf '%s' "$data_config" | python3 -c "$data_caps_py") || [ -z "$data_caps" ]; then
+              data_caps=""
+              caps_fail "Could not find the memory caps of Postgres and Redis in docker-compose.prod.yml."
+            fi
+            unset data_config
+            for service in postgres redis; do
+              line=$(printf '%s\n' "$data_caps" | grep "^${service} " || true)
+              [ -n "$line" ] || continue
+              read -r _ mem swap maxmem maxmem_raw policy <<< "$line"
+              label="-"
+              [ "$mem" = "-" ] || label=$(human_bytes "$mem")
+              if [ "$swap" != "-" ] && [ "$swap" != "$mem" ]; then
+                label="$label, swap included $(human_bytes "$swap")"
+              fi
+              # Created in this run from the compose file: its caps are in.
+              if [[ " $data_move " == *" $service "* ]] && [[ "$data_moved" =~ ^[123]$ ]]; then
+                echo "$service memory: $label (recreated in this run)"
+                continue
+              fi
+              cid=$(data_compose ps -q "$service" 2>/dev/null || true)
+              if [ -z "$cid" ]; then
+                caps_fail "$service memory: its container was not found"
+                continue
+              fi
+              if [ "$mem" = "-" ]; then
+                echo "$service memory: not declared in docker-compose.prod.yml (left as is)"
+              else
+                current=$(docker inspect --format '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$cid" 2>/dev/null || true)
+                update=(--memory "$mem")
+                if [ "$swap" != "-" ]; then
+                  update+=(--memory-swap "$swap")
+                fi
+                if [ -z "$current" ]; then
+                  caps_fail "$service memory: could not read the limits of its container"
+                elif [ "${current% *}" = "$mem" ] && { [ "$swap" = "-" ] || [ "${current#* }" = "$swap" ]; }; then
+                  echo "$service memory: $label (unchanged)"
+                elif docker update "${update[@]}" "$cid" > /dev/null; then
+                  echo "$service memory: $label (applied)"
+                else
+                  caps_fail "$service memory: could not apply $label to its container"
+                fi
+              fi
+              if [ "$service" = "redis" ]; then
+                if [ "$maxmem" = "-" ]; then
+                  echo "redis maxmemory: not declared in docker-compose.prod.yml (left as is)"
+                else
+                  redis_setting "$cid" maxmemory "$maxmem" "$maxmem_raw"
+                fi
+                if [ "$policy" = "-" ]; then
+                  echo "redis maxmemory-policy: not declared in docker-compose.prod.yml (left as is)"
+                else
+                  redis_setting "$cid" maxmemory-policy "$policy" "$policy"
+                fi
+              fi
+            done
+
+            if [ -n "$DEPLOY_WEBHOOK" ]; then
+              if [ "$data_caps_ok" != "1" ]; then
+                curl -X POST -H 'Content-type: application/json' --data '{"text":"⚠️ *Deployment FAILED*: the memory caps of Postgres or Redis could not be applied to the running containers. The memory-cap step did not stop or restart containers. See the deploy log."}' "$DEPLOY_WEBHOOK" || true
+              fi
+              if [ "$data_moved" = "1" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"ℹ️ Moved to their pinned images:${data_move}.\"}" "$DEPLOY_WEBHOOK" || true
+              elif [ "$data_moved" = "2" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ *Deployment done*, but${data_move} could not move to the pinned image and run the previous one, healthy. Deploys do not try that image again; a new pin moves it. See the deploy log.\"}" "$DEPLOY_WEBHOOK" || true
+              elif [ "$data_moved" = "4" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ *Deployment done*, but the database could not be dumped, so${data_move} did not move to the pinned image. The next deploy tries again.\"}" "$DEPLOY_WEBHOOK" || true
+              elif [ "$data_moved" = "3" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"🚨 *Deployment FAILED*:${data_move} could not move to the pinned image, and Postgres, Redis or the API is still not healthy on the image they ran before. The database dump of this deploy is on the server.\"}" "$DEPLOY_WEBHOOK" || true
+              fi
+              if [ -n "$data_held" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ A new tag is pinned for:${data_held}. It is not moved by a deploy: another major needs an upgrade of its data, by hand.\"}" "$DEPLOY_WEBHOOK" || true
+              fi
+              if [ -n "$data_skipped" ]; then
+                curl -X POST -H 'Content-type: application/json' --data "{\"text\":\"⚠️ The pinned image of${data_skipped} failed in an earlier deploy and is not tried again; it keeps the image it runs until the pin moves on.\"}" "$DEPLOY_WEBHOOK" || true
               fi
             fi
 
@@ -781,7 +1103,37 @@ jobs:
               echo "❌ Deployed, but a public address does not reach production through the host nginx."
               exit 1
             fi
+            if [ "$data_moved" = "3" ]; then
+              echo "❌ Deployed, but Postgres, Redis or the API is not healthy after their move and its undoing."
+              exit 1
+            fi
+            if [ "$data_caps_ok" != "1" ]; then
+              echo "❌ Deployed, but the memory caps of Postgres or Redis could not be applied to the running containers (see above). The memory-cap step did not stop or restart containers."
+              exit 1
+            fi
             echo "✅ Deployment completed successfully!"
             if [ -n "$DEPLOY_WEBHOOK" ]; then
               curl -X POST -H 'Content-type: application/json' --data '{"text":"✅ *Deployment SUCCESS* to OVH VPS. All containers running."}' "$DEPLOY_WEBHOOK" || true
             fi
+
+      # Sentry's uptime checks of the site and their alert are declared in
+      # scripts/sentry-uptime.mjs and set to that on every deploy (ED-016):
+      # a missing one is added, a listed one is turned on, and an enabled
+      # check of an address not listed is turned off, so a check is changed
+      # in the script, not in Sentry. A failure here never fails the deploy.
+      - name: Checkout the uptime checks
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/sentry-uptime.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        continue-on-error: true
+        with:
+          node-version: '26'
+      - name: Apply the uptime checks
+        continue-on-error: true
+        env:
+          SENTRY_WRITE_TOKEN: ${{ secrets.SENTRY_WRITE_TOKEN }}
+        run: node scripts/sentry-uptime.mjs apply

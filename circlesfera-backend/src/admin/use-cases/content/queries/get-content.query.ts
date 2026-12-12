@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { $Enums, Prisma } from '@prisma/client';
+import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import {
   toAdminUser,
   withPrimaryProfile,
@@ -22,7 +23,7 @@ export class GetContentQuery {
   async getHashtags(page = 1, limit = 20, search?: string, hiddenOnly = false) {
     const where: Prisma.HashtagWhereInput = {
       ...(search && {
-        tag: { contains: search, mode: 'insensitive' as const },
+        tag: containsIgnoringCase(search),
       }),
       ...(hiddenOnly && { isHidden: true }),
     };
@@ -52,7 +53,7 @@ export class GetContentQuery {
   ) {
     const where: Prisma.CommentWhereInput = {};
     if (search?.trim()) {
-      where.content = { contains: search.trim(), mode: 'insensitive' };
+      where.content = containsIgnoringCase(search.trim());
     }
     if (userId) {
       where.profile = { userId };
@@ -110,7 +111,7 @@ export class GetContentQuery {
     // by the place it names.
     const search = filters?.search?.trim();
     if (search) {
-      const contains = { contains: search, mode: 'insensitive' as const };
+      const contains = containsIgnoringCase(search);
       where.OR = [
         { profile: { username: contains } },
         { profile: { fullName: contains } },

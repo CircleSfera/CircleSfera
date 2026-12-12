@@ -41,7 +41,6 @@ vi.mock('./common/HlsVideoPlayer', () => ({
     <div data-testid="story-video" data-src={src} />
   ),
 }));
-vi.mock('./common/BrandAmbientBackground', () => ({ default: () => null }));
 vi.mock('./UserAvatar', () => ({ default: () => null }));
 vi.mock('./VerificationBadge', () => ({ default: () => null }));
 vi.mock('./interactive/PollWidget', () => ({
@@ -834,6 +833,18 @@ describe('StoryViewer', () => {
     expect(onClose).toHaveBeenCalled();
     expect(
       document.querySelector('[data-content-shell="playback"]'),
+    ).toBeNull();
+  });
+
+  it('stands on the flat base colour, with no wash of the brand colours over its backdrop', async () => {
+    await show([story('s1')]);
+
+    const shell = document.querySelector<HTMLElement>(
+      '[data-content-shell="playback"]',
+    );
+    expect(shell).toHaveClass('bg-surface-base');
+    expect(
+      shell?.querySelector('[class*="from-brand-"], [class*="to-brand-"]'),
     ).toBeNull();
   });
 });

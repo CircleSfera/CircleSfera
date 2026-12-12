@@ -534,14 +534,13 @@ export class AppealsService {
         }
         if (appeal.targetType === 'POST_REMOVAL' && appeal.targetId) {
           await this.lockAppealedPost(tx, appeal.targetId);
-          // Restored by staff, after a person looked at it: it may be sold
-          // or tipped again.
+          // Restored by staff, after a person looked at it: it may be
+          // promoted again.
           await tx.post.update({
             where: { id: appeal.targetId },
             data: {
               moderationStatus: 'VISIBLE',
               moderationPassedAt: new Date(),
-              moderationPassedByStaff: true,
             },
           });
         }
@@ -550,6 +549,14 @@ export class AppealsService {
       return res;
     });
     await this.strikesService.invalidateProfileCache(affectedProfileIds);
+    // A ban or a bot label taken back changes every Profile of the account.
+    if (
+      dto.status === 'APPROVED' &&
+      appeal.status !== 'APPROVED' &&
+      (appeal.targetType === 'ACCOUNT_BAN' || appeal.targetType === 'BOT_LABEL')
+    ) {
+      await this.strikesService.invalidateAccountProfileCache(appeal.userId);
+    }
     await Promise.all(
       liftedRestrictionIds.map((id) => this.actionLimits.clearRestricted(id)),
     );

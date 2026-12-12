@@ -88,6 +88,41 @@ describe('CompanyVerificationController', () => {
     expect(service.saveDetails).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the country, the registration number and the day of the registry document, and refuses an unknown country or a day that is not one', async () => {
+    const body = {
+      kind: 'COMPANY',
+      legalName: 'Acme Inc',
+      country: ' us ',
+      registrationNumber: ' 12-3456789 ',
+      registryDocumentIssuedOn: '2026-11-02',
+      domain: 'acme.com',
+    };
+    await request(app.getHttpServer())
+      .put('/api/v1/company-verification')
+      .set(BEARER)
+      .send(body)
+      .expect(200);
+    expect(service.saveDetails).toHaveBeenCalledWith(...who, {
+      ...body,
+      country: 'US',
+      registrationNumber: '12-3456789',
+    });
+    for (const wrong of [
+      { country: 'XX' },
+      { country: 'USA' },
+      { registryDocumentIssuedOn: '2026-02-30' },
+      { registryDocumentIssuedOn: '2026-11-02T00:00:00Z' },
+      { registrationNumber: 'x'.repeat(61) },
+    ]) {
+      await request(app.getHttpServer())
+        .put('/api/v1/company-verification')
+        .set(BEARER)
+        .send({ ...body, ...wrong })
+        .expect(400);
+    }
+    expect(service.saveDetails).toHaveBeenCalledTimes(1);
+  });
+
   it('checks the domain, sends and confirms the code', async () => {
     const server = app.getHttpServer();
     await request(server)

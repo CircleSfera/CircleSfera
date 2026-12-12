@@ -1,0 +1,838 @@
+name: Ops — CircleSfera housekeeping
+
+# Leftovers of CircleSfera on the VPS, found by the read-only audit of
+# 11 Dec 2026, under /srv/circlesfera only, as the deploy user (no sudo):
+#
+#   (a) circlesfera-backend/.env and circlesfera-backend/.env.production,
+#       copies from before the settings moved to /srv/circlesfera/.env.production,
+#       readable by every user of the VPS (mode 644);
+#   (b) which of their settings still match the live file;
+#   (c) the uncommitted changes of the server's checkout;
+#   (d) the folder of the landing page, removed from the repository (Jul 2026);
+#   (e) CircleSfera images no container uses: the old local build
+#       circlesfera-backend:latest and circlesfera/landing*.
+#
+# mode=inspect (the default) changes nothing. mode=apply, after the same
+# report: closes to the deploy user (chmod 600; never deleted or moved) each
+# stale file that (a) found nothing reading, and keeps the others ("kept:
+# still read", not a failure); removes the landing folder only if nothing
+# refers to it (files of the checkout, the host nginx with its links
+# followed, the deploy user's crontab and the system cron: /etc/crontab,
+# /etc/cron.d and the hourly, daily, weekly and monthly folders, systemd
+# units including the deploy user's own, the deploy user's pm2 processes,
+# containers) and every place could be read; and removes only the images
+# of (e) that no container uses. Fail-safe throughout: a check that cannot
+# run or fails leaves the file, the folder or the image as it is, reported
+# as unknown (grep's exit 1, no match, is the normal answer; 2 is an error).
+# mode=delete-stale-env (owner's decision of 12 Dec 2026), after the same
+# report: deletes the two stale files of (a), and nothing else, each only if
+# (a) found nothing reading it and nothing unknown, git does not track it, it
+# is a regular file owned by the deploy user and not a link, its path goes
+# through no link (the backend folder is a real folder), and it is not the
+# live file. Readers that never name the file count too: any container,
+# whatever its name, that mounts the backend folder or a folder above it;
+# running processes working in the backend folder (the deploy user's by
+# their working folder, other users' by their command line); and cron
+# jobs, pm2 processes or systemd units that name the backend folder. The
+# landing folder and the images are left alone in this mode.
+# The images
+# circlesfera-previous/* (the deploy's rollback of Postgres and Redis) and the
+# ghcr backend and frontend tags are never listed or touched, and nothing of
+# the other projects on the VPS is.
+#
+# Actions logs are public: it prints counts, sizes, modes and the names of
+# CircleSfera files, containers and settings, never a value, an address or a
+# user name. Settings are compared on the server by a hash of each value.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'inspect (changes nothing), apply, or delete-stale-env (deletes only the two stale backend settings files, if nothing reads them)'
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - apply
+          - delete-stale-env
+
+# Shares the deploy-production queue so it never runs during a deploy. GitHub
+# keeps only one *pending* run per queue: if a deploy is triggered (merge to
+# main) while this run waits, the newer deploy replaces it and this run is
+# cancelled. Re-run it if it was cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  housekeeping:
+    name: CircleSfera housekeeping (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production-ops
+    steps:
+      - name: Check the mode
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$MODE" in
+            inspect|apply|delete-stale-env) ;;
+            *) echo "The mode is inspect, apply or delete-stale-env."; exit 1 ;;
+          esac
+      - name: Require the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS.
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Inspect, and apply if asked
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          envs: MODE
+          command_timeout: 10m
+          script: |
+            set -uo pipefail
+            case "$MODE" in
+              inspect|apply|delete-stale-env) ;;
+              *) echo "Invalid mode"; exit 1 ;;
+            esac
+            ROOT=/srv/circlesfera
+            cd "$ROOT" || { echo "No CircleSfera checkout at the expected place."; exit 1; }
+            echo "Mode: $MODE"
+
+            me=$(id -un)
+            my_uid=$(id -u)
+            my_group=$(id -gn)
+            # Who owns a file, without naming any user of the VPS.
+            owner_of() { case "$1" in root) echo root ;; "$me") echo "the deploy user" ;; *) echo "another user" ;; esac; }
+            group_of() { case "$1" in root) echo root ;; "$my_group") echo "the deploy user's group" ;; *) echo "another group" ;; esac; }
+            # Paths that may hold a secret are never printed.
+            # Byte-wise (LC_ALL=C), on the path git or find gave, never on a
+            # quoted form of it. Not through a pipe: with pipefail, grep -q
+            # leaving early can fail the writer and read as "no match".
+            secretish() {
+              LC_ALL=C grep -Eiq '(^|/)\.env|\.env($|\.)|secret|credential|passw|token|private|(^|/)\.ssh(/|$)|id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|crt|cer|jks|keystore|kdbx|gpg|asc|age)$|htpasswd|\.npmrc$|\.netrc$|\.pgpass$' <<< "$1"
+            }
+            # Control characters (a newline in a name) are printed as "?".
+            show_path() { if secretish "$1"; then echo "[hidden]"; else printf '%s' "$1" | LC_ALL=C tr '[:cntrl:]' '?'; fi; }
+            # This workflow names what it looks for: not a reference.
+            SELF=ops-circlesfera-housekeeping.yml
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            # The system units, wherever systemd loads them from (local,
+            # runtime, transient, generated and packaged), and the system
+            # cron: the crontab, cron.d and the periodic folders.
+            SYSTEM_PLACES="/etc/systemd/system /etc/systemd/system.control /etc/systemd/system.attached /run/systemd/system /run/systemd/system.control /run/systemd/system.attached /run/systemd/transient /run/systemd/generator /run/systemd/generator.early /run/systemd/generator.late /usr/local/lib/systemd/system /usr/lib/systemd/system /lib/systemd/system /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly"
+            # The deploy user's unit folders, as its systemd manager would
+            # load them, and the usual ones in any case.
+            export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$my_uid}"
+            USER_UNIT_PLACES=("$HOME/.config/systemd/user" "$HOME/.config/systemd/user.control" "$HOME/.local/share/systemd/user"
+              "$XDG_RUNTIME_DIR/systemd/user" "$XDG_RUNTIME_DIR/systemd/user.control" "$XDG_RUNTIME_DIR/systemd/transient"
+              "$XDG_RUNTIME_DIR/systemd/generator" "$XDG_RUNTIME_DIR/systemd/generator.early" "$XDG_RUNTIME_DIR/systemd/generator.late"
+              /etc/systemd/user /etc/xdg/systemd/user /run/systemd/user
+              /usr/local/share/systemd/user /usr/share/systemd/user /usr/local/lib/systemd/user /usr/lib/systemd/user)
+            if command -v systemd-analyze > /dev/null 2>&1 && systemd-analyze --user unit-paths > "$tmp/unit-paths" 2>/dev/null; then
+              while IFS= read -r p; do [ -n "$p" ] && USER_UNIT_PLACES+=("$p"); done < "$tmp/unit-paths"
+            fi
+            # What the deploy user's systemd manager has loaded (every
+            # property of every unit, EnvironmentFile and WorkingDirectory
+            # among them: the manager opens a unit's EnvironmentFile itself),
+            # read into $tmp/user-loaded once the processes are known.
+            # Counted, never printed: it holds the
+            # units' environment. user_loaded_rc=2 when it could not be read.
+            : > "$tmp/user-loaded"
+            user_loaded_rc=0
+            # What the system manager has loaded, read once the same way: a
+            # loaded unit keeps opening its EnvironmentFile after its file was
+            # edited or removed without a reload. sys_loaded_rc=2 when it
+            # could not be read.
+            sys_loaded_rc=0
+            if ! command -v systemctl > /dev/null 2>&1 \
+              || ! systemctl show --all '*' > "$tmp/sys-loaded" 2>/dev/null \
+              || [ ! -s "$tmp/sys-loaded" ]; then
+              : > "$tmp/sys-loaded"
+              sys_loaded_rc=2
+            fi
+            # References (grep flag $2, pattern $3) in the system units and
+            # cron files on disk and in the loaded system units, one line per
+            # reference in the file $1 (a loaded unit's line is never copied:
+            # it may hold the unit's environment). Returns 2 when one of them
+            # could not be read.
+            sys_refs() {
+              local rc=0 c
+              # shellcheck disable=SC2086 # SYSTEM_PLACES is a list of fixed paths
+              find_refs "$1" "$2" "$3" $SYSTEM_PLACES || rc=2
+              if [ "$sys_loaded_rc" -ne 0 ]; then
+                rc=2
+              else
+                c=$(grep -c "$2" -- "$3" "$tmp/sys-loaded" 2>/dev/null)
+                [ "$?" -gt 1 ] && rc=2
+                while [ "${c:-0}" -gt 0 ]; do echo "a loaded system unit" >> "$1"; c=$((c - 1)); done
+              fi
+              return "$rc"
+            }
+            # Files under the places $4... whose text matches the grep pattern
+            # $3 (grep flag $2: -E or -F), one path per line in the file $1.
+            # Links are followed; a dangling link is skipped (nothing can read
+            # it); node_modules, .git and this workflow are not looked in; a
+            # place that does not exist holds nothing. Returns 2 when a place
+            # could not all be listed or a file could not be read, so a
+            # reference cannot be ruled out.
+            find_refs() {
+              local out=$1 flag=$2 pat=$3 rc=0 p f s
+              shift 3
+              : > "$out"
+              for p in "$@"; do
+                [ -e "$p" ] || continue
+                find -L "$p" -type d \( -name node_modules -o -name .git \) -prune -o -type f ! -name "$SELF" -print0 \
+                  > "$tmp/find-files" 2>/dev/null || rc=2
+                while IFS= read -r -d '' f; do
+                  # No -I: a file with a NUL byte (UTF-16, a stray byte) that
+                  # names the target must count as a reference, not be skipped.
+                  grep -q "$flag" -- "$pat" "$f" 2>/dev/null; s=$?
+                  if [ "$s" -eq 0 ]; then printf '%s\n' "$f" >> "$out"; elif [ "$s" -gt 1 ]; then rc=2; fi
+                done < "$tmp/find-files"
+              done
+              return "$rc"
+            }
+            # The deploy user's crontab, read once into $tmp/crontab ("no
+            # crontab" is an empty one). crontab_rc=2 when it could not be read.
+            crontab_rc=0
+            if ! command -v crontab > /dev/null 2>&1; then
+              crontab_rc=2
+            elif ! LC_ALL=C crontab -l > "$tmp/crontab" 2> "$tmp/crontab-err"; then
+              : > "$tmp/crontab"
+              grep -q '^no crontab for ' "$tmp/crontab-err" || crontab_rc=2
+            fi
+            # References (pattern $2, grep flag $1) in what runs as the deploy
+            # user outside the checkout: its crontab, its systemd user units
+            # (on disk, and as its running manager has loaded them), and its
+            # pm2 processes (the saved list pm2 resurrects at boot, and
+            # those running, asked only of a running daemon: pm2 jlist would
+            # start one). Prints a count, never a match: pm2's list holds the
+            # processes' environment. Returns 2 when one of them could not be
+            # read, so a reference cannot be ruled out.
+            user_refs() {
+              local n=0 rc=0 s pm2h="${PM2_HOME:-$HOME/.pm2}" pid
+              if [ "$crontab_rc" -ne 0 ]; then
+                rc=2
+              else
+                grep "$1" -- "$2" "$tmp/crontab" > "$tmp/user-cron" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/user-cron")))
+              fi
+              find_refs "$tmp/user-units" "$1" "$2" "${USER_UNIT_PLACES[@]}" || rc=2
+              n=$((n + $(wc -l < "$tmp/user-units")))
+              if [ "$user_loaded_rc" -ne 0 ]; then
+                rc=2
+              else
+                grep "$1" -- "$2" "$tmp/user-loaded" > "$tmp/user-loaded-hits" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/user-loaded-hits")))
+                rm -f "$tmp/user-loaded-hits"
+              fi
+              if [ -e "$pm2h/dump.pm2" ]; then
+                grep -ao "$1" -- "$2" "$pm2h/dump.pm2" > "$tmp/pm2-dump" 2>/dev/null; s=$?
+                [ "$s" -gt 1 ] && rc=2
+                n=$((n + $(wc -l < "$tmp/pm2-dump")))
+              fi
+              pid=
+              if [ -e "$pm2h/pm2.pid" ]; then pid=$(cat "$pm2h/pm2.pid" 2>/dev/null) || rc=2; fi
+              if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                if command -v pm2 > /dev/null 2>&1 && pm2 jlist > "$tmp/pm2-list" 2>/dev/null; then
+                  grep -ao "$1" -- "$2" "$tmp/pm2-list" > "$tmp/pm2-hits" 2>/dev/null; s=$?
+                  [ "$s" -gt 1 ] && rc=2
+                  n=$((n + $(wc -l < "$tmp/pm2-hits")))
+                else
+                  rc=2
+                fi
+                rm -f "$tmp/pm2-list" "$tmp/pm2-hits"
+              fi
+              echo "$n"
+              return "$rc"
+            }
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (a) The stale settings files of the backend folder"
+            STALE="circlesfera-backend/.env circlesfera-backend/.env.production"
+            for f in $STALE; do
+              if [ -L "$f" ]; then echo "  $f: a symbolic link (not followed, not changed)"; continue; fi
+              if [ ! -e "$f" ]; then echo "  $f: absent"; continue; fi
+              if [ ! -f "$f" ]; then echo "  $f: not a regular file"; continue; fi
+              echo "  $f: owner $(owner_of "$(stat -c %U "$f")"), group $(group_of "$(stat -c %G "$f")"), mode $(stat -c %a "$f"), $(wc -l < "$f" 2>/dev/null || echo '?') lines"
+              if grep -qi cloudinary "$f" 2>/dev/null; then echo "    still names Cloudinary"; fi
+            done
+
+            # What still refers to each file, counted per file: apply closes
+            # a file only when nothing was found reading it and every place
+            # could be looked at.
+            declare -A readers=() readers_unknown=()
+            # One listing of every container, for both the processes inside
+            # containers and the container check: a container made in between
+            # is never passed without its mounts being read. Each container is
+            # inspected by its id, which a rename does not change; its name is
+            # only shown.
+            if docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' > "$tmp/containers" 2>/dev/null; then
+              cut -d' ' -f1 "$tmp/containers" > "$tmp/ctr-ids"
+            else
+              : > "$tmp/containers"; echo unlisted > "$tmp/names-failed"
+            fi
+            BACKEND="$ROOT/circlesfera-backend"
+            if [ -L "$BACKEND" ]; then echo "  circlesfera-backend: a symbolic link (its files are never deleted)"; fi
+            # The backend folder and every folder above it, as written and as
+            # resolved: a container that mounts any of them sees both files,
+            # whatever its name and whatever path it uses inside.
+            : > "$tmp/above"
+            for p in "$BACKEND" "$(realpath -m -- "$BACKEND" 2>/dev/null)"; do
+              while [ -n "$p" ]; do
+                printf '%s\n' "$p" >> "$tmp/above"
+                [ "$p" = "/" ] && break
+                p=$(dirname -- "$p")
+              done
+            done
+            # A folder line of $tmp/above, or a path at or under the backend
+            # folder (as written or resolved): 0 when $1 is one.
+            at_or_above() { grep -qxF -- "$1" "$tmp/above"; }
+            BACKEND_REAL=$(realpath -m -- "$BACKEND" 2>/dev/null || echo "$BACKEND")
+            at_or_under() { case "$1" in "$BACKEND"|"$BACKEND"/*|"$BACKEND_REAL"|"$BACKEND_REAL"/*) return 0 ;; esac; return 1; }
+            # Running processes that work in the backend folder read .env there
+            # without naming it (dotenv, a compose run), or name it: every
+            # process by its command line, and the deploy user's own also by
+            # their working folder. An own process that has exited and not been
+            # collected (a zombie, with no other thread still running) has no
+            # working folder to read and no open files, so it is no reader. A
+            # process in a Docker container (its cgroup names one of the
+            # containers listed here) hides its working folder from the host
+            # (Docker's AppArmor profile) and sees only what the container
+            # mounts, which the container check below reads. The deploy user's
+            # systemd manager and its PAM helper (started by root, then changed
+            # to the deploy user, so their /proc entries stay root's) run no
+            # program of their own from the backend folder: the services they
+            # start are processes of their own, checked like any other, and
+            # what the manager opens for a unit (its EnvironmentFile) is read
+            # from the manager itself below, or counts as not ruled out. Any
+            # other live own process whose working folder cannot be read (a
+            # protected process) may read .env there without naming it, so it
+            # leaves a reader not ruled out, as do a command line that cannot
+            # be read and a /proc that hides other users' processes (hidepid).
+            # Only counts are printed, and the systemd unit of a process that
+            # could not be checked: no process, user or command.
+            proc_readers=0
+            proc_unknown=0
+            own_zombies=0
+            own_in_containers=0
+            own_unreadable=0
+            own_user_manager=0
+            : > "$tmp/unreadable-units"
+            # The deploy user's systemd manager: its cgroup is exactly the
+            # manager's own scope, and its command line (file $1, one
+            # argument per line; padding left by a renamed process is empty
+            # lines) is the manager's or its PAM helper's.
+            USER_MANAGER_CGROUP="0::/user.slice/user-$my_uid.slice/user@$my_uid.service/init.scope"
+            user_manager() {
+              local cg args
+              cg=$(cat -- "$1/cgroup" 2>/dev/null) || return 1
+              [ "$cg" = "$USER_MANAGER_CGROUP" ] || return 1
+              args=$(grep -v '^$' "$2" | tr '\n' ' ')
+              case "$args" in "(sd-pam) "|"/usr/lib/systemd/systemd --user "|"/lib/systemd/systemd --user ") return 0 ;; esac
+              return 1
+            }
+            ctr_ids_ok=0
+            [ -e "$tmp/names-failed" ] || ctr_ids_ok=1
+            if [ ! -d /proc/self ]; then
+              proc_unknown=1
+            elif awk '$2 == "/proc" && $4 ~ /(^|,)hidepid=([124]|invisible|noaccess|ptraceable)(,|$)/ { found = 1 } END { exit !found }' /proc/mounts 2>/dev/null; then
+              proc_unknown=1
+            else
+              # This step's own shell and the session above it are not readers,
+              # and the shell's command line is this script.
+              self_chain=" "
+              p=$$
+              while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
+                self_chain="$self_chain$p "
+                p=$(awk '/^PPid:/ { print $2 }' "/proc/$p/status" 2>/dev/null)
+              done
+              for d in /proc/[0-9]*; do
+                case "$self_chain" in *" ${d#/proc/} "*) continue ;; esac
+                owner=$(stat -c %U -- "$d" 2>/dev/null) || continue
+                if ! tr '\0' '\n' < "$d/cmdline" > "$tmp/cmdline" 2>/dev/null; then
+                  [ -e "$d" ] && proc_unknown=1
+                  continue
+                fi
+                reads=0
+                grep -qF -- "$BACKEND" "$tmp/cmdline" && reads=1
+                if [ "$owner" = "$me" ]; then
+                  if cwd=$(readlink -- "$d/cwd" 2>/dev/null); then
+                    at_or_under "$cwd" && reads=1
+                  elif state=$(awk '/^State:/ { print $2; exit }' "$d/status" 2>/dev/null) && [ "$state" = "Z" ] \
+                    && [ "$(find "$d/task" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)" -eq 1 ]; then
+                    # A zombie with one thread: a leader whose other threads
+                    # still run is not one.
+                    own_zombies=$((own_zombies + 1))
+                  elif [ "$ctr_ids_ok" -eq 1 ] \
+                    && ctr=$(grep -m1 -oE '[0-9a-f]{64}' "$d/cgroup" 2>/dev/null) \
+                    && [ -n "$ctr" ] && grep -qxF -- "$ctr" "$tmp/ctr-ids"; then
+                    own_in_containers=$((own_in_containers + 1))
+                  elif user_manager "$d" "$tmp/cmdline"; then
+                    own_user_manager=$((own_user_manager + 1))
+                  elif [ -e "$d" ]; then
+                    own_unreadable=$((own_unreadable + 1))
+                    proc_unknown=1
+                    # The unified (v2) line, wherever it is on a hybrid host;
+                    # the deploy user's name, if a unit carries it, is not shown.
+                    unit=$(sed -n 's|^0::.*/||p' "$d/cgroup" 2>/dev/null)
+                    unit=${unit//"$me"/USER}
+                    printf '%s\n' "${unit:-unknown}" >> "$tmp/unreadable-units"
+                  fi
+                fi
+                proc_readers=$((proc_readers + reads))
+              done
+              rm -f "$tmp/cmdline"
+            fi
+            # The systemd units of the own processes that could not be
+            # checked, each once, secret-like names hidden.
+            unreadable_units=
+            while IFS= read -r u; do
+              unreadable_units="$unreadable_units $(show_path "$u")"
+            done < <(sort -u "$tmp/unreadable-units")
+            # The deploy user's systemd manager is passed as a process only
+            # because what it loads is read here: when it runs (or its socket
+            # is there), what it has loaded must be read, or a reader cannot
+            # be ruled out.
+            if [ "$own_user_manager" -gt 0 ] || [ -S "$XDG_RUNTIME_DIR/systemd/private" ] \
+              || [ -S "/run/user/$my_uid/systemd/private" ]; then
+              if ! command -v systemctl > /dev/null 2>&1 \
+                || ! systemctl --user show --all '*' > "$tmp/user-loaded" 2>/dev/null \
+                || [ ! -s "$tmp/user-loaded" ]; then
+                : > "$tmp/user-loaded"
+                user_loaded_rc=2
+              fi
+            fi
+            # The backend folder named as a place to work or run in by the
+            # deploy user's crontab, pm2 (its saved list holds each process's
+            # working folder) or systemd user units, or by the system cron and
+            # units: a job that is not running now reads .env there when it
+            # runs. Counted as a reader of both files.
+            re_dir="$(printf '%s' "$BACKEND" | sed 's/[.[\*^$+?(){}|]/\\&/g')(/|[^A-Za-z0-9_.-]|\$)"
+            dir_unknown=0
+            dir_refs=$(user_refs -E "$re_dir") || dir_unknown=1
+            sys_refs "$tmp/sys-dir-hits" -E "$re_dir" || dir_unknown=1
+            dir_refs=$(( ${dir_refs:-0} + $(wc -l < "$tmp/sys-dir-hits") ))
+            for f in $STALE; do
+              # This file, not the other one nor .env.example.
+              re="circlesfera-backend/$(printf '%s' "${f#circlesfera-backend/}" | sed 's/\./\\./g')([^A-Za-z0-9_.-]|\$)"
+              r=0
+              unknown=0
+              echo "  What still refers to $f:"
+              # CircleSfera's own files on the server (the checkout of main),
+              # but this workflow, which names them to look for them.
+              # A compose glob that matches nothing stays literal and is skipped.
+              find_refs "$tmp/hits" -E "$re" docker-compose*.yml .github/workflows scripts infra nginx circlesfera-backend/scripts \
+                || { echo "    CircleSfera's files on the server could not all be read, so a reader cannot be ruled out"; unknown=1; }
+              while IFS= read -r hit; do
+                echo "    file: $(show_path "$hit")"; r=$((r + 1))
+              done < "$tmp/hits"
+              # A compose file inside the backend folder reads .env next to
+              # it, and may name either file by a relative path.
+              for c in circlesfera-backend/docker-compose*.yml circlesfera-backend/compose*.yml; do
+                [ -f "$c" ] || continue
+                echo "    compose file in the backend folder: $c"; r=$((r + 1))
+              done
+              sys_refs "$tmp/sys-hits" -E "$re" \
+                || { echo "    system units or cron files could not all be read, so a reader cannot be ruled out"; unknown=1; }
+              n=$(wc -l < "$tmp/sys-hits")
+              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; r=$((r + n)); }
+              n=$(user_refs -E "$re") || { echo "    the deploy user's crontab, pm2 or systemd user units could not all be read, so a reader cannot be ruled out"; unknown=1; }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab, pm2 processes or systemd user units: $n"; r=$((r + n)); }
+              [ "$proc_readers" -gt 0 ] && { echo "    running processes working in the backend folder: $proc_readers"; r=$((r + proc_readers)); }
+              [ "$proc_unknown" -ne 0 ] && { echo "    running processes could not all be checked, so a reader cannot be ruled out"; unknown=1; }
+              [ "$own_zombies" -gt 0 ] && echo "    exited processes of the deploy user not yet collected (no reader): $own_zombies"
+              [ "$own_in_containers" -gt 0 ] && echo "    processes of the deploy user's id inside containers (checked by the containers' mounts below): $own_in_containers"
+              [ "$own_user_manager" -gt 0 ] && echo "    the deploy user's systemd manager and its PAM helper (no reader): $own_user_manager"
+              [ "$own_unreadable" -gt 0 ] && echo "    live processes of the deploy user whose working folder cannot be read: $own_unreadable (systemd units:$unreadable_units)"
+              [ "$dir_refs" -gt 0 ] && { echo "    cron jobs, pm2 processes or systemd units naming the backend folder: $dir_refs"; r=$((r + dir_refs)); }
+              [ "$dir_unknown" -ne 0 ] && { echo "    cron, pm2 or systemd units could not all be read for the backend folder, so a reader cannot be ruled out"; unknown=1; }
+              # Every container, whatever its name (the development compose
+              # file mounts ./circlesfera-backend into one named in lower
+              # case): a mount of this file, of the backend folder or of a
+              # folder above it, or the env file compose used. Only
+              # CircleSfera's containers are named in the log.
+              if [ -e "$tmp/names-failed" ]; then
+                echo "    containers could not be listed, so a reader cannot be ruled out"; unknown=1
+              fi
+              while read -r id c; do
+                [ -n "$id" ] || continue
+                if grep -qi '^circlesfera' <<< "$c"; then shown="container $c"; else shown="a container not named for CircleSfera"; fi
+                if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}{{index .Config.Labels "com.docker.compose.project.environment_file"}}' -- "$id" \
+                    > "$tmp/inspect" 2>/dev/null; then
+                  hit=0
+                  while IFS= read -r src; do
+                    [ -n "$src" ] || continue
+                    if at_or_above "$src" || [ "$src" = "$ROOT/$f" ] || [ "$src" = "$BACKEND_REAL/${f#circlesfera-backend/}" ]; then hit=1; fi
+                  done < "$tmp/inspect"
+                  if [ "$hit" -eq 0 ]; then
+                    grep -qE -- "$re" "$tmp/inspect"; s=$?
+                    if [ "$s" -eq 0 ]; then hit=1; elif [ "$s" -gt 1 ]; then
+                      echo "    $shown could not be checked, so a reader cannot be ruled out"; unknown=1
+                    fi
+                  fi
+                  [ "$hit" -eq 1 ] && { echo "    $shown (mounts it, its folder or one above, or reads it as its env file)"; r=$((r + 1)); }
+                else
+                  echo "    $shown could not be inspected, so a reader cannot be ruled out"; unknown=1
+                fi
+              done < "$tmp/containers"
+              echo "    $r found"
+              readers[$f]=$r
+              readers_unknown[$f]=$unknown
+            done
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (b) Settings named in both a stale file and the live file: same or different"
+            echo "   (values compared on the server by their hash, after removing surrounding quotes"
+            echo "    and a trailing carriage return; the last line of a name counts)"
+            LIVE="$ROOT/.env.production"
+            names_of() { sed -n -E 's/^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$1" | sort -u; }
+            value_hash() {
+              sed -n -E "s/^(export[[:space:]]+)?$2=//p" "$1" | tail -n 1 \
+                | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+                      -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" \
+                | sha256sum | cut -c1-64
+            }
+            if [ ! -r "$LIVE" ]; then
+              echo "  The live settings file cannot be read: not compared."
+            else
+              names_of "$LIVE" > "$tmp/live"
+              for f in $STALE; do
+                if [ -L "$f" ] || [ ! -f "$f" ]; then continue; fi
+                if [ ! -r "$f" ]; then echo "  $f: cannot be read"; continue; fi
+                names_of "$f" > "$tmp/stale"
+                common=$(comm -12 "$tmp/stale" "$tmp/live" | wc -l)
+                only=$(comm -23 "$tmp/stale" "$tmp/live" | wc -l)
+                echo "  $f: $common names also in the live file, $only names only in this file"
+                comm -12 "$tmp/stale" "$tmp/live" | while IFS= read -r name; do
+                  if [ "$(value_hash "$f" "$name")" = "$(value_hash "$LIVE" "$name")" ]; then
+                    echo "    $name same"
+                  else
+                    echo "    $name different"
+                  fi
+                done
+              done
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (c) Uncommitted changes of the server's checkout"
+            # --no-optional-locks: git status would otherwise refresh the
+            # index and take its lock, which another git command in the
+            # checkout at the same moment would trip on. Read-only here.
+            g() { git -C "$ROOT" --no-optional-locks "$@"; }
+            # -z: NUL-delimited, each path exactly as stored (git quotes a
+            # name with a space or a non-ASCII letter otherwise, and the
+            # quotes would hide it from the redaction). Every path, both of
+            # a rename, goes through show_path.
+            if g status --porcelain=v1 -z > "$tmp/status" 2>/dev/null; then
+              # Records: "XY path", and for a rename or a copy "XY path" then
+              # the original path as the next record.
+              : > "$tmp/status-shown"
+              while IFS= read -r -d '' rec; do
+                xy=${rec:0:2}
+                shown=$(show_path "${rec:3}")
+                case "$xy" in
+                  [RC]?|?[RC]) IFS= read -r -d '' orig; shown="$(show_path "$orig") -> $shown" ;;
+                esac
+                printf '    %s %s\n' "$xy" "$shown" >> "$tmp/status-shown"
+              done < "$tmp/status"
+              echo "  $(wc -l < "$tmp/status-shown") entries (ignored files are not listed)"
+              head -n 200 "$tmp/status-shown"
+              echo "  Tracked files, lines added and removed:"
+              if g diff --numstat -z HEAD > "$tmp/numstat" 2>/dev/null; then
+                # Records: "added<TAB>removed<TAB>path", and for a rename
+                # "added<TAB>removed<TAB>" then the old and the new path.
+                : > "$tmp/numstat-shown"
+                while IFS= read -r -d '' rec; do
+                  add=${rec%%$'\t'*}
+                  rest=${rec#*$'\t'}
+                  del=${rest%%$'\t'*}
+                  path=${rest#*$'\t'}
+                  if [ -z "$path" ]; then
+                    IFS= read -r -d '' old
+                    IFS= read -r -d '' path
+                    shown="$(show_path "$old") -> $(show_path "$path")"
+                  else
+                    shown=$(show_path "$path")
+                  fi
+                  printf '    +%s -%s %s\n' "$add" "$del" "$shown" >> "$tmp/numstat-shown"
+                done < "$tmp/numstat"
+                head -n 200 "$tmp/numstat-shown"
+                echo "  $(g diff --shortstat HEAD 2>/dev/null || true)"
+              else
+                echo "    git diff failed in the checkout."
+              fi
+            else
+              echo "  git status failed in the checkout."
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (d) The landing page folder"
+            LANDING="$ROOT/circlesfera-landing"
+            landing_refs=0
+            landing_unknown=0
+            if [ -L "$LANDING" ]; then
+              echo "  circlesfera-landing is a symbolic link: not measured, never removed"
+              landing_unknown=1
+            elif [ ! -d "$LANDING" ]; then
+              echo "  circlesfera-landing: absent"
+            else
+              echo "  circlesfera-landing: $(du -sh --one-file-system "$LANDING" 2>/dev/null | cut -f1), owner $(owner_of "$(stat -c %U "$LANDING")")"
+              # Only a listing that succeeds and is empty means untracked: a
+              # failing git (a corrupt index, exit 128) leaves it unknown.
+              if g ls-files -z -- circlesfera-landing > "$tmp/landing-tracked" 2>/dev/null; then
+                if [ -s "$tmp/landing-tracked" ]; then
+                  echo "  tracked by git: never removed here"
+                  landing_unknown=1
+                fi
+              else
+                echo "  git could not list the tracked files: never removed here"
+                landing_unknown=1
+              fi
+              echo "  What still refers to it:"
+              # A compose glob that matches nothing stays literal and is skipped.
+              find_refs "$tmp/hits" -F 'circlesfera-landing' docker-compose*.yml nginx infra scripts .github/workflows \
+                || { echo "    CircleSfera's files on the server could not all be read, so a reference cannot be ruled out"; landing_unknown=1; }
+              while IFS= read -r hit; do
+                echo "    file: $(show_path "$hit")"; landing_refs=$((landing_refs + 1))
+              done < "$tmp/hits"
+              # The host nginx: every file must be readable to rule it out.
+              # Links are followed (sites-enabled is links into
+              # sites-available).
+              find_refs "$tmp/nginx-hits" -F 'circlesfera-landing' /etc/nginx || {
+                echo "    host nginx: some files cannot be read by the deploy user, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
+              while IFS= read -r hit; do
+                [ -n "$hit" ] || continue
+                case "$(basename "$hit")" in
+                  *circlesfera*) echo "    host nginx: $(show_path "$(basename "$hit")")" ;;
+                  *) echo "    host nginx: a file of another site" ;;
+                esac
+                landing_refs=$((landing_refs + 1))
+              done < "$tmp/nginx-hits"
+              if [ -e /var/www ]; then
+                if find /var/www -maxdepth 3 -lname '*circlesfera-landing*' > "$tmp/www-links" 2>/dev/null; then
+                  n=$(wc -l < "$tmp/www-links")
+                  [ "$n" -gt 0 ] && { echo "    links to it under /var/www: $n"; landing_refs=$((landing_refs + n)); }
+                else
+                  echo "    /var/www could not all be read, so a link to it cannot be ruled out"
+                  landing_unknown=1
+                fi
+              fi
+              sys_refs "$tmp/sys-hits" -F 'circlesfera-landing' || {
+                echo "    system units or cron files could not all be read, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
+              n=$(wc -l < "$tmp/sys-hits")
+              [ "$n" -gt 0 ] && { echo "    system units or cron files: $n"; landing_refs=$((landing_refs + n)); }
+              n=$(user_refs -F 'circlesfera-landing') || {
+                echo "    the deploy user's crontab, pm2 or systemd user units could not all be read, so a reference cannot be ruled out"
+                landing_unknown=1
+              }
+              [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab, pm2 processes or systemd user units: $n"; landing_refs=$((landing_refs + n)); }
+              # Any container mounting it (read-only look; only a count is
+              # printed, and only CircleSfera containers by name).
+              if docker ps -aq > "$tmp/all-containers" 2>/dev/null; then
+                if [ -s "$tmp/all-containers" ]; then
+                  xargs docker inspect --format '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' < "$tmp/all-containers" \
+                    > "$tmp/mounts" 2>/dev/null || {
+                    echo "    containers could not all be inspected, so a mount cannot be ruled out"
+                    landing_unknown=1
+                  }
+                  grep -F "$LANDING" "$tmp/mounts" | while IFS=' ' read -r name _; do
+                    case "$name" in
+                      /CircleSfera-*) echo "    mounted by container ${name#/}" ;;
+                      *) echo "    mounted by a container of another project" ;;
+                    esac
+                  done
+                  n=$(grep -cF "$LANDING" "$tmp/mounts"); s=$?
+                  [ "$s" -gt 1 ] && landing_unknown=1
+                  landing_refs=$((landing_refs + ${n:-0}))
+                fi
+              else
+                echo "    containers could not be listed, so a mount cannot be ruled out"
+                landing_unknown=1
+              fi
+              echo "    $landing_refs found"
+            fi
+
+            # ---------------------------------------------------------------
+            echo
+            echo "== (e) Legacy CircleSfera images (circlesfera-backend:latest, circlesfera/landing*)"
+            # A query that fails is reported as unknown, never as "none" or
+            # "0 containers"; apply then keeps the image and fails the step.
+            images_unknown=0
+            : > "$tmp/legacy"
+            if docker images --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedSince}}' > "$tmp/images" 2>/dev/null; then
+              awk -F'\t' '($1 == "circlesfera-backend" && $2 == "latest") || $1 ~ /^circlesfera\/landing/' "$tmp/images" > "$tmp/legacy"
+              if [ ! -s "$tmp/legacy" ]; then
+                echo "  none"
+              fi
+            else
+              echo "  unknown: the images could not be listed"
+              images_unknown=1
+            fi
+            # Containers (running or stopped) using image $1, in $tmp/users.
+            image_users() { docker ps -aq --filter "ancestor=$1" > "$tmp/users" 2>/dev/null; }
+            while IFS=$'\t' read -r repo tag id size created; do
+              if image_users "$id"; then used=$(wc -l < "$tmp/users"); else used=unknown; fi
+              echo "  $repo:$tag  $size  created $created  containers using it: $used"
+            done < "$tmp/legacy"
+
+            if [ "$MODE" = "delete-stale-env" ]; then
+              echo
+              echo "== Delete the stale settings files"
+              exec 9> "$ROOT/.ops.lock"
+              if ! flock -w 300 9; then echo "The ops lock is held by a deploy or the restore drill; nothing was changed."; exit 1; fi
+              failed=0
+              for f in $STALE; do
+                case "$f" in
+                  circlesfera-backend/.env|circlesfera-backend/.env.production) ;;
+                  *) echo "  $f: not one of the two stale files: kept"; failed=1; continue ;;
+                esac
+                if [ "$ROOT/$f" -ef "$LIVE" ]; then
+                  echo "  $f: is the live file: kept"; failed=1; continue
+                fi
+                if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+                  echo "  $f: already gone"; continue
+                fi
+                if [ -L "$f" ] || [ ! -f "$f" ]; then
+                  echo "  $f: not a regular file: kept"; failed=1; continue
+                fi
+                # Not through a link on the way: the backend folder is a real
+                # folder, and the file resolves to the very path asked for, so
+                # rm cannot reach a file elsewhere.
+                if [ -L "$BACKEND" ] || [ ! -d "$BACKEND" ]; then
+                  echo "  $f: the backend folder is a link or not a folder: kept"; failed=1; continue
+                fi
+                if [ "$(realpath -e -- "$ROOT/$f" 2>/dev/null)" != "$ROOT/$f" ]; then
+                  echo "  $f: its path goes through a link: kept"; failed=1; continue
+                fi
+                if [ "${readers[$f]:-1}" -ne 0 ]; then
+                  echo "  $f: kept: still read (references found above: ${readers[$f]:-?})"; failed=1; continue
+                fi
+                if [ "${readers_unknown[$f]:-1}" -ne 0 ]; then
+                  echo "  $f: kept: a reader could not be ruled out (above)"; failed=1; continue
+                fi
+                if [ "$(stat -c %U "$f")" != "$me" ]; then
+                  echo "  $f: owned by $(owner_of "$(stat -c %U "$f")"): kept (needs root)"; failed=1; continue
+                fi
+                # Only a listing that succeeds and is empty means untracked.
+                if ! g ls-files -z -- "$f" > "$tmp/stale-tracked" 2>/dev/null; then
+                  echo "  $f: git could not tell whether it is tracked: kept"; failed=1; continue
+                fi
+                if [ -s "$tmp/stale-tracked" ]; then
+                  echo "  $f: tracked by git: kept"; failed=1; continue
+                fi
+                if rm -f -- "$ROOT/$f" && [ ! -e "$ROOT/$f" ]; then
+                  echo "  $f: deleted"
+                else
+                  echo "  $f: could not be deleted"; failed=1
+                fi
+              done
+              exit "$failed"
+            fi
+
+            if [ "$MODE" != "apply" ]; then
+              echo
+              echo "Inspect only: nothing was changed."
+              exit 0
+            fi
+
+            # ===============================================================
+            echo
+            echo "== Apply"
+            # One at a time with the deploy and the restore drill.
+            exec 9> "$ROOT/.ops.lock"
+            if ! flock -w 300 9; then echo "The ops lock is held by a deploy or the restore drill; nothing was changed."; exit 1; fi
+            echo "Disk of the root filesystem before: $(df -h --output=avail / | tail -n 1 | tr -d ' ') free"
+            failed=0
+
+            for f in $STALE; do
+              if [ -L "$f" ] || [ ! -f "$f" ]; then continue; fi
+              was=$(stat -c %a "$f")
+              if [ "$was" = "600" ]; then
+                echo "  $f: already 600"
+              elif [ "${readers[$f]:-1}" -ne 0 ]; then
+                # Whatever reads it may run as another user: not closed.
+                echo "  $f: kept: still read (references found above: ${readers[$f]:-?})"
+              elif [ "${readers_unknown[$f]:-1}" -ne 0 ]; then
+                echo "  $f: kept: a reader could not be ruled out (above)"
+              elif [ "$(stat -c %U "$f")" != "$me" ]; then
+                echo "  $f: owned by $(owner_of "$(stat -c %U "$f")"), the deploy user cannot change it (needs root)"
+                failed=1
+              elif chmod 600 "$f"; then
+                echo "  $f: mode $was -> 600"
+              else
+                echo "  $f: chmod failed"
+                failed=1
+              fi
+            done
+
+            if [ -d "$LANDING" ] && [ ! -L "$LANDING" ]; then
+              if [ "$landing_refs" -ne 0 ] || [ "$landing_unknown" -ne 0 ]; then
+                echo "  circlesfera-landing: kept ($landing_refs references found, or one could not be ruled out)"
+              elif [ "$LANDING" = "/srv/circlesfera/circlesfera-landing" ] && rm -rf --one-file-system -- "$LANDING" 2>/dev/null; then
+                echo "  circlesfera-landing: removed"
+              else
+                left=$(du -sh "$LANDING" 2>/dev/null | cut -f1)
+                echo "  circlesfera-landing: not all removed (files the deploy user cannot delete); ${left:-0} left"
+                failed=1
+              fi
+            fi
+
+            if [ "$images_unknown" -ne 0 ]; then
+              echo "  legacy images: kept, the images could not be listed"
+              failed=1
+            fi
+            while IFS=$'\t' read -r repo tag id size created; do
+              # Asked again just before removing, and kept if it cannot be.
+              if ! image_users "$id"; then
+                echo "  $repo:$tag: kept, the containers using it could not be listed"
+                failed=1
+                continue
+              fi
+              used=$(wc -l < "$tmp/users")
+              if [ "$used" -ne 0 ]; then
+                echo "  $repo:$tag: kept, $used containers use it"
+                continue
+              fi
+              if [ "$tag" = "<none>" ]; then ref="$id"; else ref="$repo:$tag"; fi
+              if docker rmi "$ref" > /dev/null 2>&1; then
+                echo "  $repo:$tag: removed ($size)"
+              else
+                echo "  $repo:$tag: docker rmi refused it (kept)"
+                failed=1
+              fi
+            done < "$tmp/legacy"
+
+            echo "Disk of the root filesystem after: $(df -h --output=avail / | tail -n 1 | tr -d ' ') free"
+            if [ "$failed" -ne 0 ]; then
+              echo "Done, but some steps could not be applied (above)."
+              exit 1
+            fi
+            echo "Done."

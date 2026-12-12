@@ -10,19 +10,22 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, Prisma, Role } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import { linkedAccountsWhere } from '../abuse/linked-accounts.js';
+import { computeTrustScore } from '../abuse/trust-score.js';
+import { TurnstileService } from '../abuse/turnstile.service.js';
 import { deleteRefreshTokens } from '../auth/refresh-token-deletion.js';
-import { linkedAccountsWhere } from '../common/abuse/linked-accounts.js';
-import { computeTrustScore } from '../common/abuse/trust-score.js';
-import { TurnstileService } from '../common/abuse/turnstile.service.js';
 import { FIRST_SIGN_IN_ORDER } from '../common/auth/sign-in-lookup.js';
+import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import {
   decodeKeysetCursor,
   encodeKeysetCursor,
   keysetBeforeDesc,
 } from '../common/pagination/keyset.util.js';
+import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UsersService } from '../users/users.service.js';
@@ -63,13 +66,14 @@ export interface UserWithVerification {
 // Who a broadcast is sent to: active accounts whose newsletter preference is
 // on (an account with no settings row has the default, on).
 // The count and the send build it here, so the send goes to exactly who the
-// count counted. "With a plan" is a subscription that is active or in trial.
+// count counted. "With a plan" is a subscription that still gives what it
+// includes: active, in trial, or a renewal being tried again.
 export function broadcastAudienceWhere(
   audience?: BroadcastAudienceDto,
 ): Prisma.UserWhereInput {
   const withPlan: Prisma.UserWhereInput = {
     platformSubscriptions: {
-      some: { status: { in: ['ACTIVE', 'TRIALING'] } },
+      some: { status: { in: [...ENTITLED_STATUSES] } },
     },
   };
   return {
@@ -188,13 +192,12 @@ export class AdminUsersService {
         where: { userId },
         select: { username: true },
       });
-      for (const profile of profiles) {
-        if (profile.username) {
-          await this.cacheManager.del(`profile:${profile.username}`);
-        }
-      }
+      await forgetCachedProfiles(
+        this.cacheManager,
+        profiles.map((profile) => profile.username),
+      );
     } catch (error) {
-      console.error('Failed to invalidate cache:', error);
+      this.logger.warn(`Could not drop cached profiles: ${String(error)}`);
     }
   }
 
@@ -223,25 +226,15 @@ export class AdminUsersService {
       ...(search
         ? {
             OR: [
-              { email: { contains: search, mode: 'insensitive' as const } },
+              { email: containsIgnoringCase(search) },
               {
                 profiles: {
-                  some: {
-                    username: {
-                      contains: search,
-                      mode: 'insensitive' as const,
-                    },
-                  },
+                  some: { username: containsIgnoringCase(search) },
                 },
               },
               {
                 profiles: {
-                  some: {
-                    fullName: {
-                      contains: search,
-                      mode: 'insensitive' as const,
-                    },
-                  },
+                  some: { fullName: containsIgnoringCase(search) },
                 },
               },
             ],
@@ -1096,8 +1089,8 @@ export class AdminUsersService {
 
     if (search) {
       where.OR = [
-        { email: { contains: search, mode: 'insensitive' } },
-        { name: { contains: search, mode: 'insensitive' } },
+        { email: containsIgnoringCase(search) },
+        { name: containsIgnoringCase(search) },
       ];
     }
 

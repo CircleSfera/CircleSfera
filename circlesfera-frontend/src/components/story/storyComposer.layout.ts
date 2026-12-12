@@ -114,7 +114,7 @@ export function getStoryBottomBarClass(
  * surface. In the band it sits in its middle, with nothing over the story.
  * Over the story it is laid on the story's bottom edge, as wide as the
  * story, on a dark gradient so it reads on any picture. On desktop it stands
- * under the canvas, on the brand's background.
+ * under the canvas, on the app's flat base colour.
  */
 export function getStoryShareRowClass(
   place: StoryShareRowPlace,

@@ -122,6 +122,27 @@ describe('AuthController', () => {
     expect(mockService.register).not.toHaveBeenCalled();
   });
 
+  // A Profile's page is circlesfera.com/<username>: no account signs up with
+  // the name of an address of the site.
+  it.each(['explore', 'Pricing', 'api'])(
+    'rejects register with the reserved username %s',
+    async (username) => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .set(ABUSE_HEADERS)
+        .send({
+          email: 'new@example.com',
+          password: 'password1',
+          username,
+          dateOfBirth: '2000-01-01',
+        })
+        .expect(400);
+
+      expect(JSON.stringify(res.body)).toContain('This username is reserved');
+      expect(mockService.register).not.toHaveBeenCalled();
+    },
+  );
+
   it('registers and sets auth cookies', async () => {
     const dto = {
       email: 'new@example.com',

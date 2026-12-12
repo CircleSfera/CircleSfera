@@ -17,10 +17,6 @@ export function LandingHero() {
 
   return (
     <section className="relative w-full overflow-hidden text-white pt-12 sm:pt-16 lg:pt-24 pb-16 lg:pb-24">
-      {/* One wash of the brand colours behind the whole section */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(var(--brand-primary-rgb),0.22),transparent_55%)] pointer-events-none" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_90%_30%,rgba(64,93,230,0.16),transparent_50%)] pointer-events-none" />
-
       <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <motion.h1

@@ -1,3 +1,8 @@
+import {
+  FEATURE_SLUGS,
+  type FeatureSlug,
+  isFeatureSlug,
+} from '@circlesfera/shared';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router-dom';
@@ -12,16 +17,6 @@ import {
 import { BRAND_SMALL_TEXT, EYEBROW } from '../components/marketing/eyebrow';
 import { useAuthStore } from '../stores/authStore';
 
-export const FEATURE_SLUGS = [
-  'feed',
-  'frames',
-  'direct',
-  'live',
-  'creator',
-] as const;
-
-export type FeatureSlug = (typeof FEATURE_SLUGS)[number];
-
 const POINT_KEYS = ['p1', 'p2', 'p3'] as const;
 
 const AUTH_REDIRECT: Record<FeatureSlug, string> = {
@@ -31,10 +26,6 @@ const AUTH_REDIRECT: Record<FeatureSlug, string> = {
   live: '/live',
   creator: '/pricing',
 };
-
-export function isFeatureSlug(value: string): value is FeatureSlug {
-  return (FEATURE_SLUGS as readonly string[]).includes(value);
-}
 
 // Guest deep-dive under /features/:slug — copy, then product mock.
 // Authenticated users are sent to the real product surface.

@@ -1,3 +1,4 @@
+import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Visibility } from '@prisma/client';
@@ -31,8 +32,10 @@ import {
   utcDay,
 } from '../common/promotions/promotion-pacing.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
+import { adAgeFrom } from '../common/utils/ad-age.util.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
+import { profilePlanFeatures } from '../payments/plan-features.js';
 import {
   ACCEPTED_COLLABORATOR_INCLUDE,
   shownCollaborator,
@@ -164,10 +167,11 @@ export class FeedService {
     // Only fold asOf into the cache key once the client is continuing a
     // specific session (page > 1) -- page 1 keeps the original, TTL-shared
     // key so unrelated users hitting page 1 around the same time still
-    // share a cache entry, exactly as before this change.
+    // share a cache entry, exactly as before this change. v3: no feed kept
+    // from before PD-094 brings a promoted post to a minor.
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v2:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v2:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}`;
+      ? `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
       return cachedFeed;
@@ -772,7 +776,8 @@ export class FeedService {
       currentProfileId ?? null,
     );
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
-    const cacheKey = `feed:trending:v2:user_${currentProfileId || 'guest'}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
+    // v3: no feed kept from before PD-094 brings a promoted post to a minor.
+    const cacheKey = `feed:trending:v3:user_${currentProfileId || 'guest'}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
       return cachedFeed;
@@ -879,31 +884,33 @@ export class FeedService {
     const neededPromotions = Math.floor(posts.length / 5);
     if (neededPromotions === 0) return posts;
 
-    let viewerCountry: string | null = null;
-    let viewerUserId: string | undefined;
-    if (profileId) {
-      const viewer = await this.prisma.profile.findUnique({
-        where: { id: profileId },
-        include: {
-          user: {
-            select: {
-              signupCountry: true,
-              settings: { select: { country: true } },
-            },
+    // No promoted post, nor any other ad, for anyone under ADS_MIN_AGE or
+    // whose account has no date of birth (PD-094). Signed out, there is no
+    // date of birth to read, so there is none either.
+    if (!profileId) return posts;
+    const viewer = await this.prisma.profile.findUnique({
+      where: { id: profileId },
+      include: {
+        user: {
+          select: {
+            dateOfBirth: true,
+            signupCountry: true,
+            settings: { select: { country: true } },
           },
         },
-      });
-      // A Profile on the Elite Creator or Business plan sees no promoted
-      // posts: it is one of the things those plans include.
-      if (
-        viewer?.verificationLevel === 'ELITE' ||
-        viewer?.verificationLevel === 'BUSINESS'
-      ) {
-        return posts;
-      }
-      viewerCountry = viewerCountryOf(viewer?.user);
-      viewerUserId = viewer?.userId;
+      },
+    });
+    if (!adAgeFrom(viewer?.user?.dateOfBirth, ADS_MIN_AGE).adult) {
+      return posts;
     }
+    // A Profile whose plan includes it (Premium, Elite Creator, Business)
+    // sees no promoted posts (PD-013, PD-088).
+    const features = await profilePlanFeatures(this.prisma, profileId);
+    if (features.has('no_promoted_content')) {
+      return posts;
+    }
+    const viewerCountry = viewerCountryOf(viewer?.user);
+    const viewerUserId = viewer?.userId;
 
     const activePromotionsRaw = await this.prisma.promotion.findMany({
       where: {
@@ -955,13 +962,9 @@ export class FeedService {
             isActive: true,
             isTestAccount: await isTestViewerProfile(this.prisma, profileId),
           },
-          ...(profileId
-            ? {
-                blockedBy: { none: { blockerId: profileId } },
-                blocking: { none: { blockedId: profileId } },
-                mutedBy: { none: { muterId: profileId } },
-              }
-            : {}),
+          blockedBy: { none: { blockerId: profileId } },
+          blocking: { none: { blockedId: profileId } },
+          mutedBy: { none: { muterId: profileId } },
         },
       },
       include: this.postHydrationInclude(profileId),
@@ -969,8 +972,7 @@ export class FeedService {
 
     const promotedPosts = promotedPostsRaw.map((p) => {
       const { likes, media, ...rest } = p;
-      const isLiked =
-        profileId && Array.isArray(likes) ? likes.length > 0 : false;
+      const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
       return {
         ...rest,
         collaborator: shownCollaborator(rest.collaborator),

@@ -1,18 +1,11 @@
-import { ErrorCode } from '@circlesfera/shared';
+import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  type AccountType,
-  SubscriptionStatus,
-  Visibility,
-} from '@prisma/client';
+import { type AccountType, Visibility } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import type { Cache } from 'cache-manager';
-import {
-  accountStanding,
-  lastActiveBucket,
-} from '../common/abuse/trust-score.js';
+import { accountStanding, lastActiveBucket } from '../abuse/trust-score.js';
 import {
   BUSINESS_PROFILE_LIMIT,
   canPersonalizeProfile,
@@ -25,9 +18,16 @@ import {
 } from '../common/policies/block.policy.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
+import { CryptoService } from '../common/services/crypto.service.js';
+import {
+  containsIgnoringCase,
+  usernameEquals,
+  withUsername,
+} from '../common/utils/like-filter.util.js';
 import { buildMediaCreateInput } from '../common/utils/media-lifecycle.util.js';
 import { resolvePlaceAttachment } from '../common/utils/place.util.js';
 import { isVerifiedCompany } from '../company-verification/company-mark.js';
+import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
@@ -35,6 +35,11 @@ import { StoredFilesService } from '../uploads/services/stored-files.service.js'
 import { UsersService } from '../users/users.service.js';
 import { CreateProfileDto } from './dto/create-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import {
+  forgetCachedProfiles,
+  forgetCachedProfilesOf,
+  profileCacheKey,
+} from './profile-cache.js';
 
 // Service for profile CRUD, username validation, and account lifecycle (deactivate/delete).
 // Uses cache-manager for profile read caching.
@@ -60,6 +65,7 @@ const PUBLIC_PROFILE_FIELDS = [
   'accountType',
   'accentColor',
   'businessCategory',
+  'creatorCategory',
   'contactEmail',
   'contactPhone',
   'businessPlace',
@@ -91,6 +97,7 @@ export const BUSINESS_PLACE_SELECT = {
 type BusinessPresentationSource = {
   accountType: AccountType | string;
   businessCategory?: string | null;
+  creatorCategory?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
   businessPlace?: unknown;
@@ -106,6 +113,11 @@ export function businessPresentation(profile: BusinessPresentationSource) {
     contactEmail: isBusiness ? (profile.contactEmail ?? null) : null,
     contactPhone: isBusiness ? (profile.contactPhone ?? null) : null,
     businessPlace: isBusiness ? (profile.businessPlace ?? null) : null,
+    // A creator's category, the same way: only while it is a Creator.
+    creatorCategory:
+      profile.accountType === 'CREATOR'
+        ? (profile.creatorCategory ?? null)
+        : null,
   };
 }
 
@@ -136,6 +148,7 @@ export class ProfilesService {
     @Inject(UsersService) private readonly usersService: UsersService,
     @Inject(StoredFilesService)
     private readonly storedFiles: StoredFilesService,
+    @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
   private buildProfileEmbeddingText(profile: {
@@ -183,7 +196,7 @@ export class ProfilesService {
   // Param viewerProfileId: The authenticated viewer's profile, if any (route allows anonymous access)
   // Throws NotFoundException if profile does not exist or either side has blocked the other
   async getProfile(username: string, viewerProfileId?: string) {
-    const cacheKey = `profile:${username}`;
+    const cacheKey = profileCacheKey(username);
     const cachedProfile = await this.cacheManager.get<{
       id: string;
       accountType?: string;
@@ -199,8 +212,8 @@ export class ProfilesService {
       });
     }
 
-    const profile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+    const found = await this.prisma.profile.findFirst({
+      where: usernameEquals(username),
       include: {
         user: {
           select: {
@@ -226,6 +239,7 @@ export class ProfilesService {
         },
       },
     });
+    const profile = withUsername(found, username);
 
     if (!profile) {
       throw AppException.NotFound(
@@ -236,19 +250,12 @@ export class ProfilesService {
 
     await this.assertNotBlocked(viewerProfileId, profile.id);
 
-    // The badge comes from a plan of this Profile, not of another Profile of
-    // the same person.
-    const isVerifiedResult = await this.prisma.platformSubscription.findFirst({
-      where: {
-        profileId: profile.id,
-        status: SubscriptionStatus.ACTIVE,
-        plan: { features: { has: 'verified_badge' } },
-      },
-      select: { id: true },
-    });
+    // The badge and the colour come from a plan of this Profile, not of
+    // another Profile of the same person, that still gives them.
+    const planFeatures = await profilePlanFeatures(this.prisma, profile.id);
 
     const planVerified =
-      !!isVerifiedResult ||
+      planFeatures.has('verified_badge') ||
       profile.verificationLevel === 'VERIFIED' ||
       profile.verificationLevel === 'ELITE' ||
       profile.verificationLevel === 'BUSINESS';
@@ -264,7 +271,7 @@ export class ProfilesService {
       isVerified: planVerified,
       // The chosen colour shows only while the plan that includes it is
       // active; the choice itself stays stored.
-      accentColor: canPersonalizeProfile(profile.verificationLevel)
+      accentColor: canPersonalizeProfile(planFeatures)
         ? profile.accentColor
         : null,
       ...businessPresentation(profile),
@@ -297,7 +304,7 @@ export class ProfilesService {
     accountType?: string;
     verificationLevel?: string;
   }) {
-    return isVerifiedCompany(this.prisma, {
+    return isVerifiedCompany(this.prisma, this.crypto, {
       id: profile.id,
       accountType: profile.accountType ?? '',
       verificationLevel: profile.verificationLevel ?? '',
@@ -317,8 +324,8 @@ export class ProfilesService {
     return this.prisma.profile.findMany({
       where: {
         OR: [
-          { username: { contains: query, mode: 'insensitive' } },
-          { fullName: { contains: query, mode: 'insensitive' } },
+          { username: containsIgnoringCase(query) },
+          { fullName: containsIgnoringCase(query) },
         ],
         // Banned or suspended Profiles and closed accounts are not findable,
         // as in the people search.
@@ -361,9 +368,13 @@ export class ProfilesService {
       };
     }
 
-    // Check if username exists
+    if (isReservedUsername(username)) {
+      return { available: false, message: 'This username is reserved' };
+    }
+
+    // Check if username exists, whatever its case
     const existingProfile = await this.prisma.profile.findFirst({
-      where: { username: { equals: username, mode: 'insensitive' } },
+      where: usernameEquals(username),
       select: { id: true },
     });
 
@@ -396,16 +407,32 @@ export class ProfilesService {
       );
     }
 
+    // A new name may not be an address of the site. A Profile that already
+    // has such a name keeps it: it is refused only when it changes.
+    if (
+      dto.username !== undefined &&
+      dto.username.toLowerCase() !== profile.username.toLowerCase() &&
+      isReservedUsername(dto.username)
+    ) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'This username is reserved',
+      );
+    }
+
     // A new photo must be the Profile's own stored file; the one it has is
     // sent back as it is.
     if (dto.avatar !== undefined && dto.avatar !== profile.avatar) {
       await this.storedFiles.assertOwnedBy(profileId, [dto.avatar]);
     }
 
-    if (dto.accentColor && !canPersonalizeProfile(profile.verificationLevel)) {
+    if (
+      dto.accentColor &&
+      !canPersonalizeProfile(await profilePlanFeatures(this.prisma, profileId))
+    ) {
       throw AppException.Forbidden(
         ErrorCode.FORBIDDEN_ACCESS,
-        'Choosing a Profile colour needs the Elite Creator or Business plan',
+        'Choosing a Profile colour needs the Premium, Elite Creator or Business plan',
       );
     }
 
@@ -425,6 +452,16 @@ export class ProfilesService {
       throw AppException.Forbidden(
         ErrorCode.FORBIDDEN_ACCESS,
         'Only a Business Profile shows a category, contact buttons or a business address',
+      );
+    }
+    // Only a Creator Profile shows a creator category; removing it is
+    // always allowed.
+    const becomesCreator =
+      (profileData.accountType ?? profile.accountType) === 'CREATOR';
+    if (profileData.creatorCategory && !becomesCreator) {
+      throw AppException.Forbidden(
+        ErrorCode.FORBIDDEN_ACCESS,
+        'Only a Creator Profile shows a creator category',
       );
     }
     if (profileData.contactEmail) {
@@ -536,7 +573,7 @@ export class ProfilesService {
     }
 
     // Invalidate cache
-    await this.cacheManager.del(`profile:${profile.username}`);
+    await forgetCachedProfiles(this.cacheManager, [profile.username]);
     return flattened;
   }
 
@@ -559,6 +596,8 @@ export class ProfilesService {
             signupCountry: true,
             botLabeledAt: true,
             locale: true,
+            // Whether the app shows the notice that the legal texts changed.
+            legalNoticeSeenVersion: true,
             settings: {
               select: { isOnboarded: true },
             },
@@ -582,18 +621,12 @@ export class ProfilesService {
       );
     }
 
-    // The badge comes from a plan of this Profile.
-    const isVerifiedResult = await this.prisma.platformSubscription.findFirst({
-      where: {
-        profileId: profile.id,
-        status: SubscriptionStatus.ACTIVE,
-        plan: { features: { has: 'verified_badge' } },
-      },
-      select: { id: true },
-    });
+    // The badge and the colour come from a plan of this Profile that still
+    // gives them.
+    const planFeatures = await profilePlanFeatures(this.prisma, profile.id);
 
     const planVerified =
-      !!isVerifiedResult ||
+      planFeatures.has('verified_badge') ||
       profile.verificationLevel === 'VERIFIED' ||
       profile.verificationLevel === 'ELITE' ||
       profile.verificationLevel === 'BUSINESS';
@@ -613,6 +646,9 @@ export class ProfilesService {
       ...profile,
       accountType: profile.accountType,
       verificationLevel: profile.verificationLevel,
+      // Whether a plan of this Profile includes the Profile colour, so the
+      // app offers the choice instead of a refusal.
+      canChooseColour: canPersonalizeProfile(planFeatures),
       identityVerifiedAt: profile.user?.identityVerifiedAt,
       identityVerified: !!profile.user?.identityVerifiedAt,
       // A verification made before the date of birth was read from the
@@ -631,7 +667,11 @@ export class ProfilesService {
       }),
       isPrivate: profile.privacyLevel === 'PRIVATE',
       isVerified: planVerified,
-      verifiedCompany: await isVerifiedCompany(this.prisma, profile),
+      verifiedCompany: await isVerifiedCompany(
+        this.prisma,
+        this.crypto,
+        profile,
+      ),
       // The email shown is the one the person is signed in with.
       user: profile.user && {
         ...profile.user,
@@ -645,32 +685,23 @@ export class ProfilesService {
 
   // Deactivate the authenticated user's account (soft, reversible: logging in
   // reactivates it). Acts on the owning User, not the Profile id.
-  async deactivateAccount(userId: string, profileId: string) {
-    const profile = await this.prisma.profile.findUnique({
-      where: { id: profileId },
-    });
+  // Every Profile of the account shows it inactive, not only this one.
+  async deactivateAccount(userId: string, _profileId: string) {
     const result = await this.prisma.user.update({
       where: { id: userId },
       data: { isActive: false, deactivatedAt: new Date() },
     });
-    if (profile) {
-      await this.cacheManager.del(`profile:${profile.username}`);
-    }
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
     return result;
   }
 
   // Schedule account deletion with 30-day grace window (canonical GDPR flow).
   // Delegates to UsersService so BullMQ hard-delete job is always enqueued.
   // Prefer DELETE /users/me from new clients; this keeps DELETE /profiles/me compatible.
-  async deleteAccount(userId: string, profileId: string) {
-    const profile = await this.prisma.profile.findUnique({
-      where: { id: profileId },
-    });
+  // scheduleDeletion drops the cached view of every Profile of the account.
+  async deleteAccount(userId: string, _profileId: string) {
     const scheduledDeletionAt =
       await this.usersService.scheduleDeletion(userId);
-    if (profile) {
-      await this.cacheManager.del(`profile:${profile.username}`);
-    }
     return {
       success: true,
       message: 'Account scheduled for deletion',
@@ -696,7 +727,12 @@ export class ProfilesService {
       string,
       unknown
     >;
-    return { ...view, memberRole };
+    // As on the owner's own view: whether the Profile's plan includes the
+    // colour, so an administrator is offered the choice.
+    const canChooseColour = canPersonalizeProfile(
+      await profilePlanFeatures(this.prisma, profileId),
+    );
+    return { ...view, memberRole, canChooseColour };
   }
 
   // Get all profiles owned by the authenticated User identity.

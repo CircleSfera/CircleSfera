@@ -8,12 +8,12 @@ import { AppException } from '../../../../common/errors/app.exception.js';
 import { assertAdultPayer } from '../../../../common/policies/adult-payer.policy.js';
 import {
   AWAITING_MODERATION,
-  SELLABLE_POST,
-  SELLABLE_STORY,
+  MODERATION_PASSED_POST,
+  MODERATION_PASSED_STORY,
 } from '../../../../common/policies/removed-content.policy.js';
 import { assertRealMoneyAllowed } from '../../../../common/policies/test-account.policy.js';
-import { StripeService } from '../../../../common/stripe/stripe.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { StripeService } from '../../../../stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 
@@ -88,7 +88,11 @@ export class CreatePromotionUseCase {
     const owned = { id: targetId, profileId: { in: profileIds } };
     if (targetType === 'post' || targetType === 'frame') {
       const post = await this.prisma.post.findFirst({
-        where: { ...owned, ...SELLABLE_POST, scheduledStatus: 'PUBLISHED' },
+        where: {
+          ...owned,
+          ...MODERATION_PASSED_POST,
+          scheduledStatus: 'PUBLISHED',
+        },
         select: { id: true },
       });
       if (!post) {
@@ -97,7 +101,11 @@ export class CreatePromotionUseCase {
       }
     } else if (targetType === 'story') {
       const story = await this.prisma.story.findFirst({
-        where: { ...owned, ...SELLABLE_STORY, scheduledStatus: 'PUBLISHED' },
+        where: {
+          ...owned,
+          ...MODERATION_PASSED_STORY,
+          scheduledStatus: 'PUBLISHED',
+        },
         select: { id: true },
       });
       if (!story) {
@@ -170,10 +178,18 @@ export class CreatePromotionUseCase {
               description: `Promotion for ${durationDays} days`,
             },
             unit_amount: budgetCents,
+            // The budget includes VAT, as the plans' prices do: the provider
+            // works out the VAT inside it for where the buyer is.
+            tax_behavior: 'inclusive',
           },
           quantity: 1,
         },
       ],
+      automatic_tax: { enabled: true },
+      billing_address_collection: 'required',
+      ...(user.stripeCustomerId && {
+        customer_update: { address: 'auto' as const, name: 'auto' as const },
+      }),
       mode: 'payment',
       success_url: `${frontendUrl}/creator/ads?promotion=success&id=${promotion.id}`,
       cancel_url: `${frontendUrl}/creator/ads?promotion=cancelled`,

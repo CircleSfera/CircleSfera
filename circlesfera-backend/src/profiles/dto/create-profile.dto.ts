@@ -9,6 +9,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
 
 export class CreateProfileDto {
   @ApiProperty({
@@ -24,6 +25,7 @@ export class CreateProfileDto {
   @Matches(/^[a-zA-Z0-9._]+$/, {
     message: 'Username can only contain letters, numbers, dots and underscores',
   })
+  @NotReservedUsername()
   username!: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 50 })

@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import {
+  containsIgnoringCase,
+  equalsIgnoringCase,
+  escapeLike,
+  startsWithIgnoringCase,
+  usernameEquals,
+  withUsername,
+} from './like-filter.util.js';
+
+describe('like-filter.util', () => {
+  it('escapes the characters LIKE reads as patterns, the escape first', () => {
+    expect(escapeLike('john_doe')).toBe('john\\_doe');
+    expect(escapeLike('%')).toBe('\\%');
+    expect(escapeLike('a\\_b%')).toBe('a\\\\\\_b\\%');
+    expect(escapeLike('john.doe')).toBe('john.doe');
+  });
+
+  it('builds the case-insensitive filters with the value escaped', () => {
+    expect(equalsIgnoringCase('j_n')).toEqual({
+      equals: 'j\\_n',
+      mode: 'insensitive',
+    });
+    expect(containsIgnoringCase('a%b')).toEqual({
+      contains: 'a\\%b',
+      mode: 'insensitive',
+    });
+    expect(startsWithIgnoringCase('_a')).toEqual({
+      startsWith: '\\_a',
+      mode: 'insensitive',
+    });
+    expect(usernameEquals('Ana')).toEqual({
+      username: { equals: 'Ana', mode: 'insensitive' },
+    });
+  });
+
+  it('keeps a row only when its username is the one asked for, whatever the case', () => {
+    const row = { id: 'p1', username: 'John_Doe' };
+    expect(withUsername(row, 'john_doe')).toBe(row);
+    expect(withUsername(row, 'JOHN_DOE')).toBe(row);
+    expect(withUsername(row, 'john.doe')).toBeNull();
+    expect(withUsername(row, 'j%')).toBeNull();
+    expect(withUsername(null, 'john_doe')).toBeNull();
+  });
+});

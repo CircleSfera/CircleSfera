@@ -16,6 +16,10 @@ import type { Notice } from '../notifications/notice-copy.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  forgetCachedProfiles,
+  forgetCachedProfilesOf,
+} from '../profiles/profile-cache.js';
+import {
   activeStrikeRecordWhere,
   STRIKES_TO_BAN,
   STRIKES_TO_SUSPEND,
@@ -81,13 +85,16 @@ export class ProfileStrikesService {
       where: { id: { in: profileIds } },
       select: { username: true },
     });
-    await Promise.all(
-      profiles.map((p) =>
-        this.cacheManager
-          .del(`profile:${p.username}`)
-          .catch((e: unknown) => this.logger.warn(String(e))),
-      ),
+    await forgetCachedProfiles(
+      this.cacheManager,
+      profiles.map((p) => p.username),
     );
+  }
+
+  // The same for every Profile of an account, after a change to the account
+  // itself (a ban or a bot label taken back on appeal).
+  async invalidateAccountProfileCache(userId: string): Promise<void> {
+    await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
   }
 
   // Records an upheld violation and applies its consequence. The first

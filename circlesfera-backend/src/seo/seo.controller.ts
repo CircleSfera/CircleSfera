@@ -7,8 +7,10 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  Res,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { SeoService, SITEMAP_KINDS, type SitemapKind } from './seo.service.js';
 
 @Controller()
@@ -47,18 +49,29 @@ export class SeoController {
     return this.seoService.generateRobotsTxt();
   }
 
+  // The page crawlers and link previews read for an address of the site
+  // (the web server sends them here). Search engines may list CircleSfera's
+  // own pages and the Profiles PD-095 allows; a post or any other address
+  // says not to be.
   @Get('og')
   @Header('Content-Type', 'text/html')
   @ApiResponse({ status: 200, type: String })
-  async getOpenGraphHtml(@Query('path') path: string) {
+  async getOpenGraphHtml(
+    @Query('path') path: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     if (!path) {
       path = '/';
     }
-    return this.seoService.generateOpenGraphHtml(path);
+    const page = await this.seoService.generateOpenGraphPage(path);
+    if (!page.indexable) res.setHeader('X-Robots-Tag', 'noindex');
+    return page.html;
   }
 
+  // The images of the preview cards are for the card, not for search.
   @Get('og-image/post/:id')
   @Header('Content-Type', 'image/svg+xml')
+  @Header('X-Robots-Tag', 'noindex')
   @ApiResponse({ status: 200, type: String })
   async getPostOgImage(@Param('id') id: string) {
     return this.seoService.generatePostOgImage(id);
@@ -66,6 +79,7 @@ export class SeoController {
 
   @Get('og-image/profile/:username')
   @Header('Content-Type', 'image/svg+xml')
+  @Header('X-Robots-Tag', 'noindex')
   @ApiResponse({ status: 200, type: String })
   async getProfileOgImage(@Param('username') username: string) {
     return this.seoService.generateProfileOgImage(username);

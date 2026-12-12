@@ -4,13 +4,26 @@ import es from '../locales/es.json';
 import { createTestI18n } from '../test/test-utils';
 import { planFeatureLabel } from './planFeatures';
 
+// The features a platform plan can include, as the server lists them
+// (PLAN_FEATURE_KEYS in circlesfera-backend/src/common/constants/
+// plan-features.constants.ts). A plan names only what is built (BD-026).
+const PLAN_FEATURE_KEYS = [
+  'verified_badge',
+  'priority_support',
+  'no_promoted_content',
+  'profile_colour',
+  'advanced_analytics',
+  'team_access',
+  'studio_pro',
+];
+
 describe('planFeatureLabel', () => {
   it('names a known feature in the reader language', () => {
-    expect(planFeatureLabel('multi_account', createTestI18n('en').t)).toBe(
-      'Multiple accounts',
+    expect(planFeatureLabel('priority_support', createTestI18n('en').t)).toBe(
+      'Priority support',
     );
-    expect(planFeatureLabel('multi_account', createTestI18n('es').t)).toBe(
-      'Varias cuentas',
+    expect(planFeatureLabel('priority_support', createTestI18n('es').t)).toBe(
+      'Soporte prioritario',
     );
   });
 
@@ -20,9 +33,9 @@ describe('planFeatureLabel', () => {
     );
   });
 
-  it('both languages name the same features', () => {
-    expect(Object.keys(es.pricingPage.features).sort()).toEqual(
-      Object.keys(en.pricingPage.features).sort(),
-    );
+  it('both languages name exactly the features a plan can include today', () => {
+    const sorted = [...PLAN_FEATURE_KEYS].sort();
+    expect(Object.keys(es.pricingPage.features).sort()).toEqual(sorted);
+    expect(Object.keys(en.pricingPage.features).sort()).toEqual(sorted);
   });
 });
