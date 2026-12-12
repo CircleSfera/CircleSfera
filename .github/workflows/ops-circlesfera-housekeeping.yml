@@ -241,34 +241,49 @@ jobs:
             BACKEND_REAL=$(realpath -m -- "$BACKEND" 2>/dev/null || echo "$BACKEND")
             at_or_under() { case "$1" in "$BACKEND"|"$BACKEND"/*|"$BACKEND_REAL"|"$BACKEND_REAL"/*) return 0 ;; esac; return 1; }
             # Running processes that work in the backend folder read .env there
-            # without naming it (dotenv, a compose run): the deploy user's own
-            # processes by their working folder; another user's, whose working
-            # folder only root can read, by their command line. A process of
-            # the deploy user whose working folder cannot be read, a command
+            # without naming it (dotenv, a compose run), or name it: every
+            # process by its command line, and the deploy user's own also by
+            # their working folder. Some of the deploy user's own processes do
+            # not let it read their working folder (a protected process, such as
+            # the SSH session this step runs in, or one that has exited and not
+            # been collected): those are checked by command line only, like
+            # another user's, whose working folder only root can read. A command
             # line that cannot be read, or a /proc that hides other users'
             # processes (hidepid) leaves a reader not ruled out. Only counts are
             # printed: no process, user or command.
             proc_readers=0
             proc_unknown=0
+            own_cmdline_only=0
             if [ ! -d /proc/self ]; then
               proc_unknown=1
-            elif awk '$2 == "/proc" && $4 ~ /(^|,)hidepid=([12]|invisible|noaccess)(,|$)/ { found = 1 } END { exit !found }' /proc/mounts 2>/dev/null; then
+            elif awk '$2 == "/proc" && $4 ~ /(^|,)hidepid=([124]|invisible|noaccess|ptraceable)(,|$)/ { found = 1 } END { exit !found }' /proc/mounts 2>/dev/null; then
               proc_unknown=1
             else
+              # This step's own shell and the session above it are not readers,
+              # and the shell's command line is this script.
+              self_chain=" "
+              p=$$
+              while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
+                self_chain="$self_chain$p "
+                p=$(awk '/^PPid:/ { print $2 }' "/proc/$p/status" 2>/dev/null)
+              done
               for d in /proc/[0-9]*; do
-                [ "$d" = "/proc/$$" ] && continue
+                case "$self_chain" in *" ${d#/proc/} "*) continue ;; esac
                 owner=$(stat -c %U -- "$d" 2>/dev/null) || continue
+                if ! tr '\0' '\n' < "$d/cmdline" > "$tmp/cmdline" 2>/dev/null; then
+                  [ -e "$d" ] && proc_unknown=1
+                  continue
+                fi
+                reads=0
+                grep -qF -- "$BACKEND" "$tmp/cmdline" && reads=1
                 if [ "$owner" = "$me" ]; then
                   if cwd=$(readlink -- "$d/cwd" 2>/dev/null); then
-                    at_or_under "$cwd" && proc_readers=$((proc_readers + 1))
+                    at_or_under "$cwd" && reads=1
                   elif [ -e "$d" ]; then
-                    proc_unknown=1
+                    own_cmdline_only=$((own_cmdline_only + 1))
                   fi
-                elif tr '\0' '\n' < "$d/cmdline" > "$tmp/cmdline" 2>/dev/null; then
-                  grep -qF -- "$BACKEND" "$tmp/cmdline" && proc_readers=$((proc_readers + 1))
-                elif [ -e "$d" ]; then
-                  proc_unknown=1
                 fi
+                proc_readers=$((proc_readers + reads))
               done
               rm -f "$tmp/cmdline"
             fi
@@ -312,6 +327,7 @@ jobs:
               [ "${n:-0}" -gt 0 ] && { echo "    the deploy user's crontab, pm2 processes or systemd user units: $n"; r=$((r + n)); }
               [ "$proc_readers" -gt 0 ] && { echo "    running processes working in the backend folder: $proc_readers"; r=$((r + proc_readers)); }
               [ "$proc_unknown" -ne 0 ] && { echo "    running processes could not all be checked, so a reader cannot be ruled out"; unknown=1; }
+              [ "$own_cmdline_only" -gt 0 ] && echo "    processes of the deploy user checked by command line only (working folder not readable): $own_cmdline_only"
               [ "$dir_refs" -gt 0 ] && { echo "    cron jobs, pm2 processes or systemd units naming the backend folder: $dir_refs"; r=$((r + dir_refs)); }
               [ "$dir_unknown" -ne 0 ] && { echo "    cron, pm2 or systemd units could not all be read for the backend folder, so a reader cannot be ruled out"; unknown=1; }
               # Every container, whatever its name (the development compose
