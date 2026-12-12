@@ -221,7 +221,15 @@ jobs:
             # a file only when nothing was found reading it and every place
             # could be looked at.
             declare -A readers=() readers_unknown=()
-            docker ps -a --format '{{.Names}}' > "$tmp/names" 2>/dev/null || echo unlisted > "$tmp/names-failed"
+            # One listing of every container, for both the processes inside
+            # containers and the container check: a container made in between
+            # is never passed without its mounts being read.
+            if docker ps -a --no-trunc --format '{{.ID}} {{.Names}}' > "$tmp/containers" 2>/dev/null; then
+              cut -d' ' -f2- "$tmp/containers" > "$tmp/names"
+              cut -d' ' -f1 "$tmp/containers" > "$tmp/ctr-ids"
+            else
+              : > "$tmp/names"; echo unlisted > "$tmp/names-failed"
+            fi
             BACKEND="$ROOT/circlesfera-backend"
             if [ -L "$BACKEND" ]; then echo "  circlesfera-backend: a symbolic link (its files are never deleted)"; fi
             # The backend folder and every folder above it, as written and as
@@ -261,7 +269,7 @@ jobs:
             own_in_containers=0
             own_unreadable=0
             ctr_ids_ok=0
-            docker ps -aq --no-trunc > "$tmp/ctr-ids" 2>/dev/null && ctr_ids_ok=1
+            [ -e "$tmp/names-failed" ] || ctr_ids_ok=1
             if [ ! -d /proc/self ]; then
               proc_unknown=1
             elif awk '$2 == "/proc" && $4 ~ /(^|,)hidepid=([124]|invisible|noaccess|ptraceable)(,|$)/ { found = 1 } END { exit !found }' /proc/mounts 2>/dev/null; then
