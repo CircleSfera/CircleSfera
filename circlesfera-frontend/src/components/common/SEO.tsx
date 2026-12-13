@@ -1,6 +1,10 @@
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 
+// The plain CircleSfera card the server draws (1200×630 PNG), the preview
+// image of a page that names no picture of its own.
+export const DEFAULT_OG_IMAGE = 'https://circlesfera.com/api/v1/og-image/plain';
+
 interface SEOProps {
   title?: string;
   description?: string;
@@ -20,7 +24,7 @@ export default function SEO({
   canonical,
   ogTitle,
   ogDescription,
-  ogImage = '/og-image.jpg', // Default OG image
+  ogImage = DEFAULT_OG_IMAGE,
   ogType = 'website',
   twitterHandle = '@circlesfera',
   noIndex = false,
@@ -31,6 +35,9 @@ export default function SEO({
   const siteTitle = resolvedTitle.includes('CircleSfera')
     ? resolvedTitle
     : `${resolvedTitle} | CircleSfera`;
+  // The size and type are known only of the plain card; an image a page
+  // names is described by nothing it cannot vouch for.
+  const isPlainCard = ogImage === DEFAULT_OG_IMAGE;
 
   return (
     <Helmet>
@@ -48,6 +55,9 @@ export default function SEO({
         content={ogDescription || metaDescription}
       />
       <meta property="og:image" content={ogImage} />
+      {isPlainCard && <meta property="og:image:width" content="1200" />}
+      {isPlainCard && <meta property="og:image:height" content="630" />}
+      {isPlainCard && <meta property="og:image:type" content="image/png" />}
 
       {/* Twitter Card meta tags */}
       <meta name="twitter:card" content="summary_large_image" />

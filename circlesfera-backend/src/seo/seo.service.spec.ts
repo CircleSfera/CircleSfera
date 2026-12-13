@@ -1,15 +1,38 @@
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { ageOn, FEATURE_SLUGS } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { LOCAL_UPLOAD_URL } from '../common/constants/local-upload.constants.js';
+import { safeFetchMedia } from '../common/utils/safe-media-fetcher.js';
+import type { Semaphore } from '../common/utils/semaphore.js';
 import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfiles } from '../profiles/profile-cache.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import {
   helpArticleSlug,
   isIndexablePath,
   latestBirthDateOfAge,
-  PLAIN_CARD_SVG,
+  OG_IMAGE_CACHE_MAX_BYTES,
+  OG_IMAGE_CACHE_TTL_MS,
+  OG_RENDER_MAX_WAIT_MS,
+  OG_RENDER_MAX_WAITING,
+  type OgImage,
+  PLAIN_CARD,
+  PLAIN_CARD_URL,
   profileSegment,
   SeoService,
   SITEMAP_CACHE_TTL_MS,
@@ -18,6 +41,25 @@ import {
   SITEMAP_PART_SIZE,
   type SitemapKind,
 } from './seo.service.js';
+
+// Every picture the service reads and every image it draws is counted, the
+// real ones still read and drawn.
+const drawn = vi.hoisted(() => ({ count: 0 }));
+vi.mock('sharp', async (importOriginal) => {
+  const actual = (await importOriginal<{ default: typeof sharp }>()).default;
+  const counted = (...args: Parameters<typeof sharp>) => {
+    drawn.count++;
+    return actual(...args);
+  };
+  return { default: Object.assign(counted, actual) };
+});
+vi.mock('../common/utils/safe-media-fetcher.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../common/utils/safe-media-fetcher.js')
+    >();
+  return { ...actual, safeFetchMedia: vi.fn(actual.safeFetchMedia) };
+});
 
 describe('SeoService', () => {
   let service: SeoService;
@@ -84,6 +126,11 @@ describe('SeoService', () => {
         SeoService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: CACHE_MANAGER, useValue: mockCache },
+        // The local storage of production: its own files only.
+        {
+          provide: UploadsService,
+          useValue: { ownsUrl: (url: string) => LOCAL_UPLOAD_URL.test(url) },
+        },
       ],
     }).compile();
 
@@ -539,6 +586,53 @@ describe('SeoService', () => {
       expect(home.html).not.toContain(noindex);
     });
 
+    // The image every other page shows is the plain card, which exists and
+    // is a PNG of 1200×630 (the former og-default.jpg did not exist).
+    it('shows the plain card on every other page, with its size and type', async () => {
+      const home = await html('/');
+      expect(PLAIN_CARD_URL).toBe(
+        'https://circlesfera.com/api/v1/og-image/plain',
+      );
+      expect(home).toContain(
+        `<meta property="og:image" content="${PLAIN_CARD_URL}">`,
+      );
+      expect(home).toContain(
+        `<meta property="twitter:image" content="${PLAIN_CARD_URL}">`,
+      );
+      expect(home).not.toContain('og-default.jpg');
+      expect(home).toContain('<meta property="og:image:width" content="1200">');
+      expect(home).toContain('<meta property="og:image:height" content="630">');
+      expect(home).toContain(
+        '<meta property="og:image:type" content="image/png">',
+      );
+    });
+
+    // The card of a post or a Profile may still be the plain PNG when its
+    // picture cannot be read: its type is not said, its size is.
+    it('gives the size of a post’s or a Profile’s card, and not a type it may not have', async () => {
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        id: 'p-1',
+        caption: null,
+        profile: { fullName: 'Alice', username: 'alice' },
+      });
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'bob',
+        fullName: 'Bob',
+        bio: null,
+      });
+
+      for (const card of [await html('/p/p-1'), await html('/bob')]) {
+        expect(card).toContain(
+          '<meta property="og:image:width" content="1200">',
+        );
+        expect(card).toContain(
+          '<meta property="og:image:height" content="630">',
+        );
+        expect(card).not.toContain('og:image:type');
+        expect(card).not.toContain(PLAIN_CARD_URL);
+      }
+    });
+
     it('lists a help article only when the help centre publishes it', async () => {
       mockPrismaService.helpdeskArticle.count.mockResolvedValueOnce(1);
       const published = await page('/help/reset-password');
@@ -745,9 +839,22 @@ describe('SeoService', () => {
         await service.generatePostOgImage('p-1');
         await service.generateProfileOgImage('ana');
 
+        // Its first picture only: never the author, the caption or a count.
         expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
           where: { id: 'p-1', ...previewPost },
-          include: { profile: true },
+          select: {
+            media: {
+              orderBy: { order: 'asc' },
+              take: 1,
+              select: {
+                type: true,
+                url: true,
+                standardUrl: true,
+                thumbnailUrl: true,
+                coverImageUrl: true,
+              },
+            },
+          },
         });
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
           where: {
@@ -781,9 +888,10 @@ describe('SeoService', () => {
             '<title>CircleSfera - The Next-Gen Social Network</title>',
           );
           expect(plain).toContain(
-            '<meta property="og:image" content="https://circlesfera.com/assets/og-default.jpg">',
+            '<meta property="og:image" content="https://circlesfera.com/api/v1/og-image/plain">',
           );
-          expect(plain).not.toContain('/api/v1/og-image/');
+          expect(plain).not.toContain('/api/v1/og-image/post');
+          expect(plain).not.toContain('/api/v1/og-image/profile');
         },
       );
     });
@@ -860,128 +968,437 @@ describe('SeoService', () => {
     });
   });
 
-  describe('generatePostOgImage & generateProfileOgImage', () => {
-    // PD-095: a card shows the image, the author's name and username and the
-    // start of the caption or bio; no count of any kind, no mark.
-    const COUNTS = /Likes|Comments|Followers|Following|Posts|✓|❤|💬/;
+  // The card images (PD-095): a JPEG of 1200×630 drawn from the post's own
+  // picture or the Profile's photo, read from the server's own storage only;
+  // the plain card (a PNG naming no one) in every other case.
+  describe('the card images', () => {
+    const uploadsDir = path.resolve(process.cwd(), 'uploads');
+    const written: string[] = [];
+    const RED = { r: 230, g: 20, b: 20 };
+    const BLUE = { r: 20, g: 40, b: 230 };
+    const YELLOW = { r: 240, g: 220, b: 20 };
+    const GREEN = { r: 20, g: 200, b: 60 };
 
-    it('draws a post card with the author and the start of the caption, and nothing else', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'post-1',
-        caption:
-          'This is an extremely long post caption designed to test the truncation logic when the text exceeds ninety characters in length!',
-        hideLikes: false,
-        profile: {
-          username: 'creator',
-          fullName: 'Creator User',
-          verificationLevel: 'VERIFIED',
-        },
-        _count: { likes: 10, comments: 2 },
-      });
+    // A picture kept by the local storage, at an address it gives.
+    const stored = async (
+      colour: { r: number; g: number; b: number },
+      format: 'png' | 'jpeg' | 'webp',
+      size: { width: number; height: number },
+      address = `/uploads/${randomUUID()}.${format === 'jpeg' ? 'jpg' : format}`,
+    ) => {
+      const file = path.join(process.cwd(), address);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      await sharp({
+        create: { ...size, channels: 3, background: colour },
+      })
+        .toFormat(format)
+        .toFile(file);
+      written.push(file);
+      return address;
+    };
 
-      const svg = await service.generatePostOgImage('post-1');
-      expect(svg).toContain('<svg');
-      expect(svg).toContain('Creator User');
-      expect(svg).toContain('@creator');
-      expect(svg).toContain('This is an extremely long post caption');
-      expect(svg).not.toContain('in length!');
-      expect(svg).not.toMatch(COUNTS);
-      expect(svg).not.toContain('>10<');
+    let picture: string;
+    let videoCover: string;
+    let videoStreamCover: string;
+    let photo: string;
+    let notAnImage: string;
+
+    beforeAll(async () => {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      picture = await stored(RED, 'png', { width: 300, height: 200 });
+      videoCover = await stored(BLUE, 'jpeg', { width: 180, height: 320 });
+      videoStreamCover = await stored(
+        YELLOW,
+        'jpeg',
+        { width: 320, height: 180 },
+        `/uploads/${randomUUID()}/thumb.jpg`,
+      );
+      photo = await stored(GREEN, 'webp', { width: 200, height: 200 });
+      notAnImage = `/uploads/${randomUUID()}.png`;
+      fs.writeFileSync(path.join(process.cwd(), notAnImage), 'not a picture');
+      written.push(path.join(process.cwd(), notAnImage));
     });
 
-    it('shows no count on a post whose author hid its likes', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'post-hidden',
-        caption: 'Hidden likes',
-        hideLikes: true,
-        profile: {
-          username: 'ana',
-          fullName: 'Ana',
-          verificationLevel: 'BASIC',
-        },
-        _count: { likes: 777, comments: 555 },
+    afterAll(() => {
+      for (const file of written) fs.rmSync(file, { force: true });
+      fs.rmSync(path.dirname(path.join(process.cwd(), videoStreamCover)), {
+        recursive: true,
+        force: true,
       });
-
-      const svg = await service.generatePostOgImage('post-hidden');
-      expect(svg).not.toMatch(COUNTS);
-      expect(svg).not.toContain('777');
-      expect(svg).not.toContain('555');
     });
 
-    it('draws the plain CircleSfera card for a post that may not be previewed', async () => {
+    beforeEach(() => {
+      drawn.count = 0;
+    });
+
+    // What the image is, read back with sharp, and its colour at a point.
+    const decoded = async (image: OgImage) => {
+      const meta = await sharp(image.body).metadata();
+      const { data, info } = await sharp(image.body)
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const at = (x: number, y: number) => {
+        const i = (y * info.width + x) * info.channels;
+        return { r: data[i], g: data[i + 1], b: data[i + 2] };
+      };
+      return {
+        format: meta.format,
+        width: meta.width,
+        height: meta.height,
+        at,
+      };
+    };
+    const near = (
+      seen: { r: number; g: number; b: number },
+      colour: { r: number; g: number; b: number },
+    ) =>
+      Math.abs(seen.r - colour.r) < 40 &&
+      Math.abs(seen.g - colour.g) < 40 &&
+      Math.abs(seen.b - colour.b) < 40;
+    // The app's background, #030303 (--surface-base), within what a JPEG
+    // or a palette changes.
+    const isAppBackground = (seen: { r: number; g: number; b: number }) =>
+      [seen.r, seen.g, seen.b].every((value) => Math.abs(value - 3) <= 4);
+
+    const postWith = (
+      media: Array<{
+        type: string;
+        url: string;
+        standardUrl?: string | null;
+        thumbnailUrl?: string | null;
+        coverImageUrl?: string | null;
+      }>,
+    ) =>
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        media: media.map((m) => ({
+          standardUrl: null,
+          thumbnailUrl: null,
+          coverImageUrl: null,
+          ...m,
+        })),
+      });
+
+    const expectPlain = (image: OgImage) => {
+      expect(image.contentType).toBe('image/png');
+      expect(image.body.equals(PLAIN_CARD.body)).toBe(true);
+    };
+
+    it('the plain card is a PNG of 1200×630', async () => {
+      const plain = service.plainCardImage();
+      expect(plain.contentType).toBe('image/png');
+      const image = await decoded(plain);
+      expect(image).toMatchObject({ format: 'png', width: 1200, height: 630 });
+      // The app's background, in a corner away from the logo and wordmark.
+      expect(isAppBackground(image.at(20, 600))).toBe(true);
+    });
+
+    it('draws a post’s card from its picture: a JPEG of 1200×630 filled with it', async () => {
+      // The picture made for showing (standardUrl), not the original.
+      postWith([
+        {
+          type: 'image',
+          url: `/uploads/${randomUUID()}.png`,
+          standardUrl: picture,
+        },
+      ]);
+
+      const card = await service.generatePostOgImage('p-1');
+
+      expect(card.contentType).toBe('image/jpeg');
+      const image = await decoded(card);
+      expect(image).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+      // Cropped to fill: its colour reaches the corners.
+      for (const [x, y] of [
+        [600, 315],
+        [2, 2],
+        [1197, 627],
+      ]) {
+        expect(near(image.at(x, y), RED), `${x},${y}`).toBe(true);
+      }
+    });
+
+    it('draws a post’s card from the original picture when there is no picture made for showing', async () => {
+      postWith([{ type: 'image', url: picture }]);
+
+      const image = await decoded(await service.generatePostOgImage('p-1'));
+
+      expect(image.format).toBe('jpeg');
+      expect(near(image.at(600, 315), RED)).toBe(true);
+    });
+
+    it('draws a video post’s card from the cover chosen for it', async () => {
+      postWith([
+        {
+          type: 'video',
+          url: `/uploads/${randomUUID()}.mp4`,
+          coverImageUrl: videoCover,
+          thumbnailUrl: videoStreamCover,
+        },
+      ]);
+
+      const image = await decoded(await service.generatePostOgImage('p-1'));
+
+      expect(image).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+      expect(near(image.at(600, 315), BLUE)).toBe(true);
+    });
+
+    it('draws a video post’s card from the cover the server made with its stream, without a chosen one', async () => {
+      postWith([
+        {
+          type: 'video',
+          url: `/uploads/${randomUUID()}.mp4`,
+          thumbnailUrl: videoStreamCover,
+        },
+      ]);
+
+      const image = await decoded(await service.generatePostOgImage('p-1'));
+
+      expect(image).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+      expect(near(image.at(600, 315), YELLOW)).toBe(true);
+    });
+
+    it('draws a Profile’s card from its photo, whole and centred on the dark background', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'ana',
+        avatar: photo,
+      });
+
+      const card = await service.generateProfileOgImage('ana');
+
+      expect(card.contentType).toBe('image/jpeg');
+      const image = await decoded(card);
+      expect(image).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+      expect(near(image.at(600, 315), GREEN)).toBe(true);
+      // The square photo fills the height only: dark on each side.
+      for (const x of [20, 1180]) {
+        expect(isAppBackground(image.at(x, 315)), `${x}`).toBe(true);
+      }
+    });
+
+    it('answers the plain card for a post or a Profile that may not be previewed, and reads no picture', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce(null);
-
-      const svg = await service.generatePostOgImage('post-none');
-      expect(svg).toBe(PLAIN_CARD_SVG);
-      expect(svg).not.toMatch(COUNTS);
-      expect(svg).not.toContain('@');
-    });
-
-    it('draws a post card without a caption or a full name', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'post-nocap',
-        caption: null,
-        profile: { username: 'nocap', fullName: null },
-      });
-
-      const svg = await service.generatePostOgImage('post-nocap');
-      expect(svg).toContain('Visual content on CircleSfera');
-      expect(svg).toContain('nocap');
-      expect(svg).not.toMatch(COUNTS);
-    });
-
-    it('draws a Profile card with its name, username and the start of its bio, and no count', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        username: 'procreator',
-        fullName: 'Pro Creator',
-        bio: 'This is an extremely long user biography specifically crafted to test truncation beyond one hundred characters in length for SVG rendering.',
-        verificationLevel: 'VERIFIED',
-        _count: { followers: 1250, following: 100, posts: 45 },
-      });
-
-      const svg = await service.generateProfileOgImage('procreator');
-      expect(svg).toContain('Pro Creator');
-      expect(svg).toContain('@procreator');
-      expect(svg).not.toContain('SVG rendering');
-      expect(svg).not.toMatch(COUNTS);
-      expect(svg).not.toContain('1250');
-
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        username: 'nobio',
-        fullName: null,
-        bio: null,
-      });
-      const noBio = await service.generateProfileOgImage('nobio');
-      expect(noBio).toContain('Explore @nobio profile on CircleSfera.');
-      expect(noBio).not.toMatch(COUNTS);
-    });
-
-    it('escapes markup in SVG cards', async () => {
-      mockPrismaService.post.findFirst.mockResolvedValueOnce({
-        id: 'post-xss',
-        caption: '<script>alert(1)</script>',
-        profile: { username: 'eve', fullName: 'Eve <img>' },
-      });
-      const postSvg = await service.generatePostOgImage('post-xss');
-      expect(postSvg).not.toContain('<script>');
-      expect(postSvg).not.toContain('<img>');
-      expect(postSvg).toContain('&lt;script&gt;');
-
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        username: 'eve',
-        fullName: '"><x>',
-        bio: "'</text><script>",
-      });
-      const profileSvg = await service.generateProfileOgImage('eve');
-      expect(profileSvg).not.toContain('<script>');
-      expect(profileSvg).not.toContain('<x>');
-    });
-
-    it('does not reflect the requested username when the profile is ineligible', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
-      const svg = await service.generateProfileOgImage('<script>hostile');
-      expect(svg).not.toContain('hostile');
-      expect(svg).toBe(PLAIN_CARD_SVG);
+
+      expectPlain(await service.generatePostOgImage('p-none'));
+      expectPlain(await service.generateProfileOgImage('ana'));
+      // Not a username: the database is not asked.
+      expectPlain(await service.generateProfileOgImage('<script>hostile'));
+
+      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledTimes(1);
+      expect(safeFetchMedia).not.toHaveBeenCalled();
+      expect(drawn.count).toBe(0);
+    });
+
+    it('answers the plain card for a post without a picture, or with another kind of media first', async () => {
+      postWith([]);
+      expectPlain(await service.generatePostOgImage('p-text'));
+      postWith([{ type: 'audio', url: picture }]);
+      expectPlain(await service.generatePostOgImage('p-audio'));
+      postWith([{ type: 'video', url: `/uploads/${randomUUID()}.mp4` }]);
+      expectPlain(await service.generatePostOgImage('p-video'));
+
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'ana',
+        avatar: null,
+      });
+      expectPlain(await service.generateProfileOgImage('ana'));
+      expect(safeFetchMedia).not.toHaveBeenCalled();
+    });
+
+    // A public route: it reads only the server's own files, never an
+    // address anyone could have written into a row.
+    it.each([
+      'https://evil.example/a.png',
+      'http://169.254.169.254/latest/meta-data',
+      '/uploads/../.env',
+      '/uploads/not-a-file-of-the-storage.png',
+      `/uploads/${randomUUID()}/master.m3u8`,
+      `/uploads/x/${randomUUID()}/thumb.jpg`,
+    ])('answers the plain card, reading nothing, for %s', async (address) => {
+      postWith([{ type: 'image', url: address }]);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'ana',
+        avatar: address,
+      });
+
+      expectPlain(await service.generatePostOgImage('p-1'));
+      expectPlain(await service.generateProfileOgImage('ana'));
+
+      expect(safeFetchMedia).not.toHaveBeenCalled();
+    });
+
+    it('answers the plain card for a file that is missing or not a picture, and says so without whose it is', async () => {
+      const warn = vi
+        .spyOn(
+          (service as unknown as { logger: { warn: () => void } }).logger,
+          'warn',
+        )
+        .mockImplementation(() => {});
+      const missing = `/uploads/${randomUUID()}.jpg`;
+      postWith([{ type: 'image', url: missing }]);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'ana_private_name',
+        avatar: notAnImage,
+      });
+
+      expectPlain(await service.generatePostOgImage('p-1'));
+      expectPlain(await service.generateProfileOgImage('ana_private_name'));
+
+      expect(warn).toHaveBeenCalledTimes(2);
+      for (const [message] of warn.mock.calls as unknown as string[][]) {
+        expect(message).not.toContain('/uploads/');
+        expect(message).not.toContain('ana_private_name');
+      }
+      warn.mockRestore();
+    });
+
+    it('answers the plain card when the database fails', async () => {
+      const warn = vi
+        .spyOn(
+          (service as unknown as { logger: { warn: () => void } }).logger,
+          'warn',
+        )
+        .mockImplementation(() => {});
+      mockPrismaService.post.findFirst.mockRejectedValueOnce(
+        new Error('db down'),
+      );
+      mockPrismaService.profile.findFirst.mockRejectedValueOnce(
+        new Error('db down'),
+      );
+
+      expectPlain(await service.generatePostOgImage('p-1'));
+      expectPlain(await service.generateProfileOgImage('ana'));
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+
+    // The rule is read on every request; the picture is drawn once in ten
+    // minutes.
+    // Kept in this server's memory, never in the shared Redis: anyone asking
+    // for many cards could fill it, and the queues need it.
+    it('keeps a drawn card in memory, not in the shared cache: the second request asks the database again, and reads and draws nothing', async () => {
+      postWith([{ type: 'image', url: picture }]);
+      const first = await service.generatePostOgImage('p-1');
+      expect(drawn.count).toBe(1);
+      expect(safeFetchMedia).toHaveBeenCalledTimes(1);
+
+      postWith([{ type: 'image', url: picture }]);
+      const second = await service.generatePostOgImage('p-1');
+
+      expect(mockPrismaService.post.findFirst).toHaveBeenCalledTimes(2);
+      expect(drawn.count).toBe(1);
+      expect(safeFetchMedia).toHaveBeenCalledTimes(1);
+      expect(second.contentType).toBe('image/jpeg');
+      expect(second.body.equals(first.body)).toBe(true);
+      expect(mockCache.get).not.toHaveBeenCalled();
+      expect(mockCache.set).not.toHaveBeenCalled();
+      expect(OG_IMAGE_CACHE_MAX_BYTES).toBe(32 * 1024 * 1024);
+    });
+
+    it('draws the card again once it has been kept ten minutes', async () => {
+      postWith([{ type: 'image', url: picture }]);
+      await service.generatePostOgImage('p-1');
+      vi.setSystemTime(now.getTime() + OG_IMAGE_CACHE_TTL_MS - 1);
+      postWith([{ type: 'image', url: picture }]);
+      await service.generatePostOgImage('p-1');
+      expect(drawn.count).toBe(1);
+
+      vi.setSystemTime(now.getTime() + OG_IMAGE_CACHE_TTL_MS);
+      postWith([{ type: 'image', url: picture }]);
+      await service.generatePostOgImage('p-1');
+      expect(drawn.count).toBe(2);
+      expect(OG_IMAGE_CACHE_TTL_MS).toBe(600_000);
+    });
+
+    it('keeps a post’s card and a Profile’s card of the same picture apart', async () => {
+      postWith([{ type: 'image', url: picture }]);
+      await service.generatePostOgImage('p-1');
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        username: 'ana',
+        avatar: picture,
+      });
+      const profileCard = await service.generateProfileOgImage('ana');
+
+      expect(drawn.count).toBe(2);
+      // Drawn whole, not the post's crop: dark on the sides.
+      expect(near((await decoded(profileCard)).at(20, 315), RED)).toBe(false);
+    });
+
+    it('keeps a picture that could not be drawn, and does not read it again', async () => {
+      const warn = vi
+        .spyOn(
+          (service as unknown as { logger: { warn: () => void } }).logger,
+          'warn',
+        )
+        .mockImplementation(() => {});
+      for (let i = 0; i < 2; i++) {
+        postWith([{ type: 'image', url: notAnImage }]);
+        expectPlain(await service.generatePostOgImage('p-1'));
+      }
+      expect(safeFetchMedia).toHaveBeenCalledTimes(1);
+      // The turn of the failed drawing was given back.
+      expect(
+        (service as unknown as { renders: Semaphore }).renders.available,
+      ).toBe(2);
+      warn.mockRestore();
+    });
+
+    // Two cards are drawn at a time; requests do not pile up behind them.
+    describe('when every turn to draw is taken', () => {
+      const renders = () =>
+        (service as unknown as { renders: Semaphore }).renders;
+      // Both turns taken, as by two cards being drawn.
+      const takeBothTurns = async () => [
+        await renders().acquire(),
+        await renders().acquire(),
+      ];
+
+      it('answers the plain card at once when 20 requests already wait, and keeps nothing', async () => {
+        const held = await takeBothTurns();
+        const waiting = Array.from({ length: OG_RENDER_MAX_WAITING }, () =>
+          renders().acquire(),
+        );
+
+        postWith([{ type: 'image', url: picture }]);
+        expectPlain(await service.generatePostOgImage('p-1'));
+        expect(safeFetchMedia).not.toHaveBeenCalled();
+
+        for (const release of held) release();
+        for (const turn of waiting) (await turn)();
+
+        // Not kept as a picture that could not be drawn: drawn now.
+        postWith([{ type: 'image', url: picture }]);
+        const card = await service.generatePostOgImage('p-1');
+        expect(card.contentType).toBe('image/jpeg');
+      });
+
+      it('answers the plain card after 3 seconds of waiting, leaves the queue at once, and keeps nothing', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        const held = await takeBothTurns();
+
+        postWith([{ type: 'image', url: picture }]);
+        const answer = service.generatePostOgImage('p-1');
+        // The request reaches its wait.
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(renders().waiting).toBe(1);
+        await vi.advanceTimersByTimeAsync(OG_RENDER_MAX_WAIT_MS);
+
+        expectPlain(await answer);
+        expect(safeFetchMedia).not.toHaveBeenCalled();
+        // It no longer counts as waiting, though both turns are still taken.
+        expect(renders().waiting).toBe(0);
+
+        for (const release of held) release();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(renders().available).toBe(2);
+        expect(renders().waiting).toBe(0);
+        vi.useRealTimers();
+
+        postWith([{ type: 'image', url: picture }]);
+        const card = await service.generatePostOgImage('p-1');
+        expect(card.contentType).toBe('image/jpeg');
+      });
     });
   });
 

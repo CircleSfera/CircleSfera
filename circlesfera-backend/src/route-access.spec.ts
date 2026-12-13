@@ -68,6 +68,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /og': 'preview card of a shared link',
   'GET /og-image/post/:id': 'preview card of a shared link',
   'GET /og-image/profile/:username': 'preview card of a shared link',
+  'GET /og-image/plain': 'preview card of a shared link: names no one',
   'GET /.well-known/apple-app-site-association': 'app links (iOS)',
   'GET /.well-known/assetlinks.json': 'app links (Android)',
   // Not content: measurements and flags, which take a session when there is

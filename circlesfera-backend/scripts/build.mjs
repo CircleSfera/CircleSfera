@@ -13,7 +13,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 
 // Files read from disk next to the compiled code, relative to src/.
-const ASSETS = ['auth/leaked-passwords/leaked-passwords.txt'];
+const ASSETS = [
+  'auth/leaked-passwords/leaked-passwords.txt',
+  // The plain card of shared links (scripts/make-og-plain-card.ts).
+  'seo/og-plain-card.png',
+];
 
 rmSync(dist, { recursive: true, force: true });
 // TypeScript's own launcher, run with this Node. Not node_modules/.bin/tsc:

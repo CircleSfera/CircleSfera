@@ -37,6 +37,34 @@ export class Semaphore {
     });
   }
 
+  /**
+   * Acquires a slot, or gives up after `timeoutMs` and resolves to null. A
+   * waiter that gives up leaves the queue at once, taking only its own
+   * place, so it no longer counts as waiting and holds no slot.
+   */
+  acquireWithin(timeoutMs: number): Promise<(() => void) | null> {
+    return new Promise<(() => void) | null>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tryAcquire = () => {
+        if (this.slots > 0) {
+          this.slots--;
+          clearTimeout(timer);
+          resolve(() => this.release());
+        } else {
+          this.queue.push(tryAcquire);
+        }
+      };
+      tryAcquire();
+      if (!this.queue.includes(tryAcquire)) return;
+      timer = setTimeout(() => {
+        const place = this.queue.indexOf(tryAcquire);
+        if (place === -1) return;
+        this.queue.splice(place, 1);
+        resolve(null);
+      }, timeoutMs);
+    });
+  }
+
   private release(): void {
     this.slots++;
     const next = this.queue.shift();

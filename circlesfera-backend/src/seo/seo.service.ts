@@ -1,14 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { isFeatureSlug, isReservedUsername } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import sharp from 'sharp';
 import {
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
+import { safeFetchMedia } from '../common/utils/safe-media-fetcher.js';
+import { Semaphore } from '../common/utils/semaphore.js';
 import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { UploadsService } from '../uploads/uploads.service.js';
+import { OgImageCache } from './og-image-cache.js';
 import {
   SITEMAP_CACHE_PREFIX,
   SITEMAP_GENERATION_KEY,
@@ -151,24 +157,76 @@ function startOf(text: string, length: number): string {
   return text.length > length ? `${text.substring(0, length)}...` : text;
 }
 
+// The size of every preview card image, as link previews draw them.
+export const OG_IMAGE_WIDTH = 1200;
+export const OG_IMAGE_HEIGHT = 630;
+
+// A preview card image and what it is.
+export interface OgImage {
+  body: Buffer;
+  contentType: 'image/jpeg' | 'image/png';
+}
+
 // The plain CircleSfera card: what a link shows when its Profile or post may
-// not be previewed, or does not exist. It names no one.
-export const PLAIN_CARD_SVG = `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bgGradPlain" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0B0F19" />
-          <stop offset="100%" stop-color="#111827" />
-        </linearGradient>
-        <linearGradient id="brandGradPlain" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#0EA5E9" />
-          <stop offset="100%" stop-color="#6366F1" />
-        </linearGradient>
-      </defs>
-      <rect width="1200" height="630" fill="url(#bgGradPlain)" />
-      <rect x="0" y="0" width="1200" height="8" fill="url(#brandGradPlain)" />
-      <text x="600" y="320" font-family="Inter, sans-serif" font-size="72" font-weight="900" fill="url(#brandGradPlain)" text-anchor="middle">CircleSfera</text>
-      <text x="600" y="380" font-family="Inter, sans-serif" font-size="28" fill="#9CA3AF" text-anchor="middle">Sign in to see it on CircleSfera</text>
-    </svg>`;
+// not be previewed, does not exist or has no picture, and what every other
+// page shows. It names no one. A picture kept with the code
+// (scripts/make-og-plain-card.ts), not drawn here: the server has no fonts
+// to draw the wordmark with. Read once, when the server starts.
+export const PLAIN_CARD: OgImage = {
+  body: readFileSync(new URL('./og-plain-card.png', import.meta.url)),
+  contentType: 'image/png',
+};
+export const PLAIN_CARD_URL = `${SITE}/api/v1/og-image/plain`;
+
+// A card drawn from a picture is kept for ten minutes, by the address of the
+// picture and how it is drawn: the rule of who may be previewed is still
+// read on every request, the picture is not drawn again. A picture that
+// could not be drawn is kept as such, so that it is not read again each time.
+// Kept in this server's memory (OgImageCache), at most 32 MB and 500 cards.
+export const OG_IMAGE_CACHE_TTL_MS = 10 * 60 * 1000;
+export const OG_IMAGE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+export const OG_IMAGE_CACHE_MAX_ENTRIES = 500;
+
+// What is read to draw a card: a picture of the server's own storage, of a
+// kind and size the uploads accept, read one or two at a time.
+const OG_SOURCE_MAX_BYTES = 20 * 1024 * 1024;
+const OG_SOURCE_MAX_PIXELS = 8192 ** 2;
+const OG_SOURCE_TIMEOUT_MS = 5_000;
+const OG_SOURCE_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+];
+// Two cards are drawn at a time. At most 20 requests wait for their turn,
+// each for 3 seconds at most; beyond that the plain card is answered at once.
+const OG_RENDER_CONCURRENCY = 2;
+export const OG_RENDER_MAX_WAITING = 20;
+export const OG_RENDER_MAX_WAIT_MS = 3_000;
+// The app's background (--surface-base in circlesfera-frontend/src/index.css).
+const BRAND_DARK = '#030303';
+
+type OgVariant = 'post' | 'profile';
+
+// The cover the server made for a video it keeps, beside the stream, in the
+// folder named after the video (LocalStorageProvider.storeHlsArtifacts).
+const LOCAL_VIDEO_COVER =
+  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/thumb\.jpg$/i;
+
+// The picture of a post's card: the post's first picture, or the cover of
+// its first video. Nothing for any other kind.
+function pictureOf(media: {
+  type: string;
+  url: string;
+  standardUrl: string | null;
+  thumbnailUrl: string | null;
+  coverImageUrl: string | null;
+}): string | null {
+  if (media.type === 'image') return media.standardUrl ?? media.url;
+  if (media.type === 'video') return media.coverImageUrl ?? media.thumbnailUrl;
+  return null;
+}
 
 // Where each part is published: at the root of the site, so that it may list
 // any address of the site (a sitemap lists only addresses under its own
@@ -231,9 +289,18 @@ function sanitizeSitePath(path: string): string {
 
 @Injectable()
 export class SeoService {
+  private readonly logger = new Logger(SeoService.name);
+  private readonly renders = new Semaphore(OG_RENDER_CONCURRENCY);
+  private readonly cards = new OgImageCache(
+    OG_IMAGE_CACHE_MAX_BYTES,
+    OG_IMAGE_CACHE_MAX_ENTRIES,
+    OG_IMAGE_CACHE_TTL_MS,
+  );
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @Inject(UploadsService) private readonly uploads: UploadsService,
   ) {}
 
   // The generation the site map's entries are kept under (sitemap-cache.ts):
@@ -421,13 +488,12 @@ Sitemap: ${baseUrl}/sitemap.xml
     const path = sanitizeSitePath(requestedPath);
     let indexable = isIndexablePath(path);
     let canonicalUrl: string | undefined;
-    const fallbackImage = 'https://circlesfera.com/assets/og-default.jpg';
     const now = new Date();
 
     // Default meta tags
     let title = 'CircleSfera - The Next-Gen Social Network';
     let description = 'Connect and share your content on CircleSfera.';
-    let imageUrl = fallbackImage;
+    let imageUrl = PLAIN_CARD_URL;
 
     try {
       const helpSlug = helpArticleSlug(path);
@@ -489,6 +555,14 @@ Sitemap: ${baseUrl}/sitemap.xml
     const safeTitle = escapeMarkup(title);
     const safeDescription = escapeMarkup(description);
     const safeImage = escapeMarkup(imageUrl);
+    // The card of a post or a Profile is a JPEG of its picture, or the plain
+    // card (a PNG) when the picture cannot be read: which one is known only
+    // when the image is asked for, so its type is said only for the plain
+    // card, where it is certain.
+    const imageType =
+      imageUrl === PLAIN_CARD_URL
+        ? `    <meta property="og:image:type" content="${PLAIN_CARD.contentType}">\n`
+        : '';
     const pageUrl = `${baseUrl}${path}`;
     const safeUrl = escapeMarkup(canonicalUrl ?? pageUrl);
     const redirectTarget = JSON.stringify(pageUrl).replace(/</g, '\\u003c');
@@ -506,7 +580,9 @@ ${indexable ? '' : '    <meta name="robots" content="noindex">\n'}${canonicalUrl
     <meta property="og:title" content="${safeTitle}">
     <meta property="og:description" content="${safeDescription}">
     <meta property="og:image" content="${safeImage}">
-
+    <meta property="og:image:width" content="${OG_IMAGE_WIDTH}">
+    <meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">
+${imageType}
     <!-- Twitter Card meta tags -->
     <meta property="twitter:card" content="summary_large_image">
     <meta property="twitter:url" content="${safeUrl}">
@@ -522,86 +598,130 @@ ${indexable ? '' : '    <meta name="robots" content="noindex">\n'}${canonicalUrl
     return { html, indexable };
   }
 
-  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Post: the
-  // author's name and username and the start of the caption, no count and no
-  // mark (PD-095); the plain CircleSfera card for a post that may not be
-  // previewed.
-  async generatePostOgImage(postId: string): Promise<string> {
-    const post = await this.prisma.post.findFirst({
-      where: { id: postId, ...previewPostWhere(new Date()) },
-      include: { profile: true },
-    });
-    if (!post) return PLAIN_CARD_SVG;
-
-    const authorName = escapeMarkup(
-      post.profile?.fullName || post.profile?.username || 'CircleSfera User',
-    );
-    const username = escapeMarkup(post.profile?.username || 'user');
-    const caption = escapeMarkup(
-      post.caption
-        ? startOf(post.caption, 90)
-        : 'Visual content on CircleSfera',
-    );
-
-    return `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0B0F19" />
-          <stop offset="100%" stop-color="#111827" />
-        </linearGradient>
-        <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#0EA5E9" />
-          <stop offset="100%" stop-color="#6366F1" />
-        </linearGradient>
-      </defs>
-      <rect width="1200" height="630" fill="url(#bgGrad)" />
-      <rect x="0" y="0" width="1200" height="8" fill="url(#accentGrad)" />
-      <rect x="60" y="60" width="1080" height="510" rx="24" fill="#1F2937" fill-opacity="0.5" stroke="#374151" stroke-width="2" />
-      <circle cx="130" cy="140" r="40" fill="#0EA5E9" fill-opacity="0.3" />
-      <text x="130" y="150" font-family="Inter, sans-serif" font-size="32" font-weight="bold" fill="#0EA5E9" text-anchor="middle">${username[0].toUpperCase()}</text>
-      <text x="190" y="135" font-family="Inter, sans-serif" font-size="28" font-weight="bold" fill="#FFFFFF">${authorName}</text>
-      <text x="190" y="165" font-family="Inter, sans-serif" font-size="20" fill="#9CA3AF">@${username}</text>
-      <text x="100" y="270" font-family="Inter, sans-serif" font-size="32" font-weight="500" fill="#F3F4F6">"${caption}"</text>
-      <text x="1020" y="520" font-family="Inter, sans-serif" font-size="24" font-weight="900" fill="url(#accentGrad)" text-anchor="end">CircleSfera</text>
-    </svg>`;
+  // The card image of a post (PD-095): its own picture, the first of the
+  // post, filling the card, as a JPEG; no name, no caption, no count. The
+  // plain card for a post that may not be previewed or has no picture that
+  // can be read. Never an error: a link preview shows what it is given.
+  async generatePostOgImage(postId: string): Promise<OgImage> {
+    try {
+      const post = await this.prisma.post.findFirst({
+        where: { id: postId, ...previewPostWhere(new Date()) },
+        select: {
+          media: {
+            orderBy: { order: 'asc' },
+            take: 1,
+            select: {
+              type: true,
+              url: true,
+              standardUrl: true,
+              thumbnailUrl: true,
+              coverImageUrl: true,
+            },
+          },
+        },
+      });
+      const first = post?.media[0];
+      return await this.cardFrom(first ? pictureOf(first) : null, 'post');
+    } catch (error) {
+      this.notDrawn('post', error);
+      return PLAIN_CARD;
+    }
   }
 
-  // Dynamically renders a 1200x630 SVG OpenGraph Card for a Profile: its
-  // name, username and the start of its bio, no count (PD-095); the plain
-  // CircleSfera card for one that may not be previewed.
-  async generateProfileOgImage(username: string): Promise<string> {
-    const profile = USERNAME_PATTERN.test(username)
-      ? await this.findPreviewProfile(username, new Date())
-      : null;
-    if (!profile) return PLAIN_CARD_SVG;
+  // The card image of a Profile: its photo, whole and centred on the dark
+  // background, as a JPEG; the plain card for a Profile that may not be
+  // previewed or has no photo that can be read.
+  async generateProfileOgImage(username: string): Promise<OgImage> {
+    try {
+      const profile = USERNAME_PATTERN.test(username)
+        ? await this.findPreviewProfile(username, new Date())
+        : null;
+      return await this.cardFrom(profile?.avatar, 'profile');
+    } catch (error) {
+      this.notDrawn('profile', error);
+      return PLAIN_CARD;
+    }
+  }
 
-    const fullName = escapeMarkup(profile.fullName || profile.username);
-    const userHandle = escapeMarkup(profile.username);
-    const bio = escapeMarkup(
-      profile.bio
-        ? startOf(profile.bio, 100)
-        : `Explore @${profile.username} profile on CircleSfera.`,
+  // The plain CircleSfera card, for any page.
+  plainCardImage(): OgImage {
+    return PLAIN_CARD;
+  }
+
+  // Whether the server may read this address to draw a card: a file of its
+  // own storage, or the cover it made for a video it keeps. Never any other
+  // address: these routes are public, and fetch nothing anyone could name.
+  private readable(address: string): boolean {
+    const videoCover = LOCAL_VIDEO_COVER.exec(address);
+    return videoCover
+      ? this.uploads.ownsUrl(`/uploads/${videoCover[1]}.mp4`)
+      : this.uploads.ownsUrl(address);
+  }
+
+  // The card drawn from the picture at `address`, kept for ten minutes; the
+  // plain card when there is no picture or it cannot be read or drawn.
+  private async cardFrom(
+    address: string | null | undefined,
+    variant: OgVariant,
+  ): Promise<OgImage> {
+    if (!address || !this.readable(address)) return PLAIN_CARD;
+    const key = `${variant}:${address}`;
+    const kept = this.cards.get(key);
+    if (kept === null) return PLAIN_CARD;
+    if (kept) return { body: kept, contentType: 'image/jpeg' };
+
+    // Too many waiting already: the plain card now, and nothing kept, so
+    // that the card is drawn when there is room.
+    const release = await this.turn();
+    if (!release) return PLAIN_CARD;
+    let body: Buffer | null = null;
+    try {
+      body = await this.draw(address, variant);
+    } catch (error) {
+      this.notDrawn(variant, error);
+    } finally {
+      release();
+    }
+    this.cards.set(key, body);
+    return body ? { body, contentType: 'image/jpeg' } : PLAIN_CARD;
+  }
+
+  // A turn to draw a card, or null when OG_RENDER_MAX_WAITING requests
+  // already wait or none came within OG_RENDER_MAX_WAIT_MS. A request that
+  // stops waiting leaves the queue at once, so only those still waiting
+  // count against the limit.
+  private turn(): Promise<(() => void) | null> {
+    if (this.renders.waiting >= OG_RENDER_MAX_WAITING) {
+      return Promise.resolve(null);
+    }
+    return this.renders.acquireWithin(OG_RENDER_MAX_WAIT_MS);
+  }
+
+  // Reads the picture and draws it at the card's size: a post's picture
+  // fills the card (cropped from the centre), a Profile's photo is shown
+  // whole in its middle.
+  private async draw(address: string, variant: OgVariant): Promise<Buffer> {
+    const source = await safeFetchMedia(address, {
+      maxBytes: OG_SOURCE_MAX_BYTES,
+      timeoutMs: OG_SOURCE_TIMEOUT_MS,
+      allowedMimeTypes: OG_SOURCE_MIME_TYPES,
+    });
+    return sharp(source.buffer, { limitInputPixels: OG_SOURCE_MAX_PIXELS })
+      .rotate()
+      .resize(OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, {
+        fit: variant === 'post' ? 'cover' : 'contain',
+        background: BRAND_DARK,
+      })
+      .flatten({ background: BRAND_DARK })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+  }
+
+  // Says that a card was not drawn, by its kind and the kind of the error
+  // only: never whose it is nor the address of its file.
+  private notDrawn(variant: OgVariant, error: unknown): void {
+    this.logger.warn(
+      `Preview card image of a ${variant} not drawn: ${error instanceof Error ? error.name : 'unknown error'}`,
     );
-
-    return `<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bgGradProfile" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0B0F19" />
-          <stop offset="100%" stop-color="#1F2937" />
-        </linearGradient>
-        <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#38BDF8" />
-          <stop offset="100%" stop-color="#818CF8" />
-        </linearGradient>
-      </defs>
-      <rect width="1200" height="630" fill="url(#bgGradProfile)" />
-      <rect x="60" y="60" width="1080" height="510" rx="24" fill="#111827" fill-opacity="0.8" stroke="#374151" stroke-width="2" />
-      <circle cx="160" cy="180" r="55" fill="url(#brandGrad)" />
-      <text x="160" y="195" font-family="Inter, sans-serif" font-size="44" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${userHandle[0].toUpperCase()}</text>
-      <text x="240" y="170" font-family="Inter, sans-serif" font-size="36" font-weight="bold" fill="#FFFFFF">${fullName}</text>
-      <text x="240" y="205" font-family="Inter, sans-serif" font-size="24" fill="#38BDF8">@${userHandle}</text>
-      <text x="100" y="300" font-family="Inter, sans-serif" font-size="26" font-weight="400" fill="#D1D5DB">"${bio}"</text>
-      <text x="1020" y="520" font-family="Inter, sans-serif" font-size="24" font-weight="900" fill="url(#brandGrad)" text-anchor="end">CircleSfera</text>
-    </svg>`;
   }
 }
