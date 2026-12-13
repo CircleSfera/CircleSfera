@@ -274,9 +274,17 @@ describe('realtimeService', () => {
     it('signs the person out when the session cannot be renewed', async () => {
       vi.mocked(renewSession).mockRejectedValue(new Error('refresh failed'));
 
+      window.history.pushState({}, '', '/ana?tab=tagged');
+
       await refuse('No token found');
 
       expect(logout).toHaveBeenCalledTimes(1);
+      // To sign in, and back to the page the session ran out on.
+      expect(logout).toHaveBeenCalledWith(
+        undefined,
+        '/accounts/login?next=%2Fana%3Ftab%3Dtagged',
+      );
+      window.history.pushState({}, '', '/');
     });
 
     it('gives up after three tries and signs the person out', async () => {
