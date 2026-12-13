@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { PLAIN_CARD, PLAIN_CARD_URL } from '../src/seo/seo.service.js';
 import { SITEMAP_GENERATION_KEY } from '../src/seo/sitemap-cache.js';
 import { createPost, createUserWithProfile } from './factories/index.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -46,11 +47,22 @@ describe('Link previews and search engines (e2e)', () => {
 
   const og = (path: string) =>
     request(app.getHttpServer()).get('/api/v1/og').query({ path });
-  // The card images are SVG, which supertest leaves as a Buffer.
+  // The card images are JPEG or PNG, read as bytes.
   const card = async (path: string) => {
-    const res = await request(app.getHttpServer()).get(path).expect(200);
+    const res = await request(app.getHttpServer())
+      .get(path)
+      .buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const body = res.body as Buffer;
     return {
-      text: String(res.text ?? res.body),
+      type: res.headers['content-type'],
+      plain: body.equals(PLAIN_CARD.body),
+      text: body.toString('latin1'),
       robots: res.headers['x-robots-tag'],
     };
   };
@@ -181,9 +193,13 @@ describe('Link previews and search engines (e2e)', () => {
     expect(res.text).toContain('<meta name="robots" content="noindex">');
     expect(res.headers['x-robots-tag']).toBe('noindex');
 
+    // The card is drawn from the post's own picture, read only from this
+    // server's storage: the factory's picture is not one of its files, so
+    // the plain card, which names no one.
     const image = await card(`/api/v1/og-image/post/${adultPostId}`);
-    expect(image.text).toContain(marker('adult'));
-    expect(image.text).not.toMatch(/Likes|Comments|Followers|✓/);
+    expect(image.type).toBe('image/png');
+    expect(image.plain).toBe(true);
+    expect(image.text).not.toContain(marker('adult'));
     expect(image.robots).toBe('noindex');
   });
 
@@ -216,7 +232,9 @@ describe('Link previews and search engines (e2e)', () => {
       expect(body).not.toContain(marker(what));
       expect(body).not.toContain('Author prv');
     }
-    expect(page.text).toContain('assets/og-default.jpg');
+    expect(image.type).toBe('image/png');
+    expect(image.plain).toBe(true);
+    expect(page.text).toContain(`content="${PLAIN_CARD_URL}"`);
     expect(page.headers['x-robots-tag']).toBe('noindex');
   });
 
@@ -230,7 +248,9 @@ describe('Link previews and search engines (e2e)', () => {
       for (const body of [page.text, image.text]) {
         expect(body).not.toContain('Author prv');
       }
-      expect(page.text).toContain('assets/og-default.jpg');
+      expect(image.type).toBe('image/png');
+      expect(image.plain).toBe(true);
+      expect(page.text).toContain(`content="${PLAIN_CARD_URL}"`);
       expect(page.headers['x-robots-tag']).toBe('noindex');
     },
   );
@@ -275,11 +295,19 @@ describe('Link previews and search engines (e2e)', () => {
     expect(res.text).not.toContain(marker('adultjohn'));
     expect(res.text).not.toContain(marker('minorjohn'));
     expect(res.text).not.toContain('canonical');
-    expect(res.text).toContain('assets/og-default.jpg');
+    expect(res.text).toContain(`content="${PLAIN_CARD_URL}"`);
 
     const image = await card(`/api/v1/og-image/profile/${minorJohn}`);
+    expect(image.plain).toBe(true);
     expect(image.text).not.toContain(marker('adultjohn'));
     expect(image.text).not.toContain('Author prv');
+  });
+
+  it('serves the plain card every other page shows, as a PNG', async () => {
+    const image = await card('/api/v1/og-image/plain');
+    expect(image.type).toBe('image/png');
+    expect(image.plain).toBe(true);
+    expect(image.robots).toBe('noindex');
   });
 
   it('lists a Profile only at its own address, and points the others there', async () => {

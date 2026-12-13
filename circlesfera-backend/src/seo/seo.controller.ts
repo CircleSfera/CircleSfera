@@ -8,10 +8,30 @@ import {
   ParseIntPipe,
   Query,
   Res,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { SeoService, SITEMAP_KINDS, type SitemapKind } from './seo.service.js';
+import {
+  type OgImage,
+  SeoService,
+  SITEMAP_KINDS,
+  type SitemapKind,
+} from './seo.service.js';
+
+// How often one address may ask for the card image of a post or a Profile:
+// each asks the database, and may draw a picture. Link previews ask once per
+// link shared; more than this from one address is not a preview.
+export const OG_IMAGE_THROTTLE = { short: { limit: 60, ttl: 60_000 } };
+export const OG_IMAGE_CACHE_CONTROL = 'public, max-age=300';
+
+// The image with its own type: a JPEG, or the plain card's PNG.
+const asFile = (image: OgImage) =>
+  new StreamableFile(image.body, {
+    type: image.contentType,
+    length: image.body.length,
+  });
 
 @Controller()
 export class SeoController {
@@ -68,20 +88,34 @@ export class SeoController {
     return page.html;
   }
 
-  // The images of the preview cards are for the card, not for search.
+  // The images of the preview cards are for the card, not for search: a
+  // JPEG of the post's or the Profile's picture, or the plain card (PNG).
+  // Public and drawn on the server: each address asks at most
+  // OG_IMAGE_THROTTLE of it, and a drawn card is kept (SeoService).
   @Get('og-image/post/:id')
-  @Header('Content-Type', 'image/svg+xml')
+  @Throttle(OG_IMAGE_THROTTLE)
+  @Header('Cache-Control', OG_IMAGE_CACHE_CONTROL)
   @Header('X-Robots-Tag', 'noindex')
-  @ApiResponse({ status: 200, type: String })
+  @ApiResponse({ status: 200, description: 'image/jpeg or image/png' })
   async getPostOgImage(@Param('id') id: string) {
-    return this.seoService.generatePostOgImage(id);
+    return asFile(await this.seoService.generatePostOgImage(id));
   }
 
   @Get('og-image/profile/:username')
-  @Header('Content-Type', 'image/svg+xml')
+  @Throttle(OG_IMAGE_THROTTLE)
+  @Header('Cache-Control', OG_IMAGE_CACHE_CONTROL)
   @Header('X-Robots-Tag', 'noindex')
-  @ApiResponse({ status: 200, type: String })
+  @ApiResponse({ status: 200, description: 'image/jpeg or image/png' })
   async getProfileOgImage(@Param('username') username: string) {
-    return this.seoService.generateProfileOgImage(username);
+    return asFile(await this.seoService.generateProfileOgImage(username));
+  }
+
+  // The plain CircleSfera card, the image of every other page.
+  @Get('og-image/plain')
+  @Header('Cache-Control', OG_IMAGE_CACHE_CONTROL)
+  @Header('X-Robots-Tag', 'noindex')
+  @ApiResponse({ status: 200, description: 'image/png' })
+  getPlainOgImage() {
+    return asFile(this.seoService.plainCardImage());
   }
 }

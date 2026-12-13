@@ -1,6 +1,10 @@
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 
+// The plain CircleSfera card the server draws (1200×630 PNG), the preview
+// image of a page that names no picture of its own.
+export const DEFAULT_OG_IMAGE = 'https://circlesfera.com/api/v1/og-image/plain';
+
 interface SEOProps {
   title?: string;
   description?: string;
@@ -20,7 +24,7 @@ export default function SEO({
   canonical,
   ogTitle,
   ogDescription,
-  ogImage = '/og-image.jpg', // Default OG image
+  ogImage = DEFAULT_OG_IMAGE,
   ogType = 'website',
   twitterHandle = '@circlesfera',
   noIndex = false,

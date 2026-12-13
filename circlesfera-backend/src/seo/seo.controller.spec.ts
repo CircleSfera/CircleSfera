@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import sharp from 'sharp';
 import request from 'supertest';
 import {
   afterAll,
@@ -10,8 +11,8 @@ import {
   vi,
 } from 'vitest';
 import { createControllerApp } from '../common/testing/http-controller.js';
-import { SeoController } from './seo.controller.js';
-import { SeoService } from './seo.service.js';
+import { OG_IMAGE_THROTTLE, SeoController } from './seo.controller.js';
+import { PLAIN_CARD, SeoService } from './seo.service.js';
 
 describe('SeoController', () => {
   let app: INestApplication;
@@ -23,6 +24,7 @@ describe('SeoController', () => {
     generateOpenGraphPage: vi.fn(),
     generatePostOgImage: vi.fn(),
     generateProfileOgImage: vi.fn(),
+    plainCardImage: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -108,16 +110,84 @@ describe('SeoController', () => {
     expect(profile.headers['x-robots-tag']).toBeUndefined();
   });
 
-  it('keeps the images of the preview cards out of search', async () => {
-    mockService.generatePostOgImage.mockResolvedValue('<svg/>');
-    mockService.generateProfileOgImage.mockResolvedValue('<svg/>');
+  // An image route, its body read as bytes whatever its type.
+  const image = (path: string) =>
+    request(app.getHttpServer())
+      .get(path)
+      .buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      });
 
-    for (const route of ['og-image/post/post-1', 'og-image/profile/ana']) {
-      const res = await request(app.getHttpServer())
-        .get(`/api/v1/${route}`)
-        .expect(200);
-      expect(res.headers['x-robots-tag']).toBe('noindex');
+  // WhatsApp, Facebook, X and LinkedIn draw no SVG: each card answers a
+  // JPEG, or the plain card's PNG, with its own type, kept five minutes by
+  // whoever fetches it and out of search.
+  it('answers each card image with its own type, out of search', async () => {
+    const jpeg = await sharp({
+      create: {
+        width: 1200,
+        height: 630,
+        channels: 3,
+        background: '#ff0000',
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    mockService.generatePostOgImage.mockResolvedValueOnce({
+      body: jpeg,
+      contentType: 'image/jpeg',
+    });
+    mockService.generateProfileOgImage.mockResolvedValueOnce({
+      body: jpeg,
+      contentType: 'image/jpeg',
+    });
+    mockService.generatePostOgImage.mockResolvedValueOnce(PLAIN_CARD);
+    mockService.generateProfileOgImage.mockResolvedValueOnce(PLAIN_CARD);
+    mockService.plainCardImage.mockReturnValueOnce(PLAIN_CARD);
+
+    for (const [route, type, body] of [
+      ['og-image/post/post-1', 'image/jpeg', jpeg],
+      ['og-image/profile/ana', 'image/jpeg', jpeg],
+      ['og-image/post/post-2', 'image/png', PLAIN_CARD.body],
+      ['og-image/profile/bob', 'image/png', PLAIN_CARD.body],
+      ['og-image/plain', 'image/png', PLAIN_CARD.body],
+    ] as const) {
+      const res = await image(`/api/v1/${route}`).expect(200);
+      expect(res.headers['content-type'], route).toBe(type);
+      expect(res.headers['cache-control'], route).toBe('public, max-age=300');
+      expect(res.headers['x-robots-tag'], route).toBe('noindex');
+      expect((res.body as Buffer).equals(body), route).toBe(true);
     }
+  });
+
+  it('serves the plain card as a PNG of 1200×630', async () => {
+    mockService.plainCardImage.mockReturnValueOnce(PLAIN_CARD);
+    const res = await image('/api/v1/og-image/plain').expect(200);
+
+    const meta = await sharp(res.body as Buffer).metadata();
+    expect(meta).toMatchObject({ format: 'png', width: 1200, height: 630 });
+  });
+
+  // Public routes that ask the database and may draw a picture: one address
+  // asks each at most 60 times a minute (the global guard applies, and this
+  // limit over its own "short" one).
+  it('limits how often one address asks for the card of a post or a Profile', () => {
+    expect(OG_IMAGE_THROTTLE).toEqual({ short: { limit: 60, ttl: 60_000 } });
+    for (const method of [
+      SeoController.prototype.getPostOgImage,
+      SeoController.prototype.getProfileOgImage,
+    ]) {
+      expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(60);
+      expect(Reflect.getMetadata('THROTTLER:TTLshort', method)).toBe(60_000);
+      expect(Reflect.getMetadata('THROTTLER:SKIPdefault', method)).toBe(
+        undefined,
+      );
+    }
+    expect(
+      Reflect.getMetadata('THROTTLER:SKIPdefault', SeoController),
+    ).toBeUndefined();
   });
 
   it('generates Open Graph HTML with a path or the root fallback', async () => {
@@ -145,8 +215,8 @@ describe('SeoController', () => {
   });
 
   it('generates OG images by post id and username', async () => {
-    mockService.generatePostOgImage.mockResolvedValue('<svg/>');
-    mockService.generateProfileOgImage.mockResolvedValue('<svg/>');
+    mockService.generatePostOgImage.mockResolvedValue(PLAIN_CARD);
+    mockService.generateProfileOgImage.mockResolvedValue(PLAIN_CARD);
 
     await request(app.getHttpServer())
       .get('/api/v1/og-image/post/post-1')
