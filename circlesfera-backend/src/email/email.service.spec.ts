@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   EmailService,
   isTransientBrevoFailure,
+  MAX_EMAILS_PER_RECIPIENT_WINDOW,
   maskEmail,
 } from './email.service.js';
 import { NewsletterUnsubscribe } from './newsletter-unsubscribe.js';
@@ -837,6 +838,53 @@ describe('EmailService', () => {
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
       ).toHaveBeenCalledTimes(6);
+    });
+
+    // A requester with no account learns of an answer only by email. What
+    // anyone can trigger (receipts, reminders) can fill the ceiling of an
+    // inbox; an answer staff wrote by hand must still arrive.
+    it('never holds back a staff answer to a requester with no account, and still holds back receipts', async () => {
+      mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const recipient = 'guest@example.com';
+      const queued = () =>
+        mockEmailQueue.add.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+
+      for (let i = 0; i < MAX_EMAILS_PER_RECIPIENT_WINDOW; i++) {
+        await service.sendSupportGuestReceivedEmail(recipient, 'en', i);
+        await service.deliverMail(queued() as never);
+      }
+      const send = mBrevoInstance.transactionalEmails.sendTransacEmail;
+      expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW);
+
+      // One more receipt: held back.
+      await service.sendSupportGuestReceivedEmail(recipient, 'en', 99);
+      await service.deliverMail(queued() as never);
+      expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW);
+
+      // The answer: sent, and the mark that let it through is not sent on.
+      await service.sendSupportGuestReplyEmail(
+        recipient,
+        'en',
+        42,
+        'You can reset your password from the sign-in page.',
+      );
+      await service.deliverMail(queued() as never);
+      expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW + 1);
+      expect(JSON.stringify(send.mock.calls.at(-1))).toContain(
+        'You can reset your password from the sign-in page.',
+      );
+      expect(JSON.stringify(send.mock.calls.at(-1))).not.toContain(
+        'outsideRecipientQuota',
+      );
+
+      // A reminder is held back like a receipt.
+      await service.sendSupportGuestReminderEmail(recipient, 'en', 42, 7);
+      await service.deliverMail(queued() as never);
+      expect(send).toHaveBeenCalledTimes(MAX_EMAILS_PER_RECIPIENT_WINDOW + 1);
+      warn.mockRestore();
     });
 
     it('should clean up recipientSendTimestamps when size exceeds 5000', async () => {

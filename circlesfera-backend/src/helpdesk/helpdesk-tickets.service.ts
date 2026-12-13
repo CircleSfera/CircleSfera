@@ -136,7 +136,8 @@ export class HelpdeskTicketsService {
       email,
       subject: request.subject,
       message: request.message,
-      category: request.category,
+      // Never null: the column has no empty value, its default is OTHER.
+      category: request.category ?? undefined,
       locale: request.locale,
       ...(await this.measuresFor(null)),
     });
@@ -430,6 +431,10 @@ export class HelpdeskTicketsService {
     channel: 'PRODUCT' | 'EMAIL',
   ): Promise<string> {
     if (ticket.status === 'CLOSED') {
+      // A new ticket with no account behind it is a request without an
+      // account: under the same limit as the form. Refused, it throws before
+      // anything is written; an email is then put back to be tried again.
+      if (!ticket.userId) await this.guestLimit.admit(ticket.email);
       const subject = ticket.subject.startsWith('Re: ')
         ? ticket.subject
         : `Re: ${ticket.subject}`.slice(0, 100);

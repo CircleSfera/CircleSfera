@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../common/testing/fake-redis.js';
 import {
   canonicalAddress,
+  GUEST_ADMISSION_DEADLINE_MS,
   GUEST_TICKETS_PER_ADDRESS_PER_HOUR,
   GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR,
   HelpdeskGuestLimit,
@@ -124,5 +125,69 @@ describe('HelpdeskGuestLimit', () => {
     redis.failing = true;
 
     expect(await outcome('victim@gmail.com')).toBe(503);
+  });
+
+  // Redis that does not answer: each transaction waits until the test lets
+  // it finish.
+  const hangingRedis = () => {
+    const pending: Array<() => void> = [];
+    const keys: string[] = [];
+    const client = {
+      multi: () => {
+        const chain = {
+          incr: (key: string) => {
+            keys.push(key);
+            return chain;
+          },
+          expire: () => chain,
+          exec: () =>
+            new Promise<[Error | null, unknown][]>((resolve) => {
+              pending.push(() =>
+                resolve([
+                  [null, 1],
+                  [null, 1],
+                ]),
+              );
+            }),
+        };
+        return chain;
+      },
+    };
+    return { client, pending, keys };
+  };
+
+  it('answers 503 when Redis does not answer within the deadline, and goes no further when it answers late', async () => {
+    const slow = hangingRedis();
+    limit = new HelpdeskGuestLimit(slow.client as never, {
+      current: () => organization,
+    });
+
+    const result = outcome('victim@gmail.com');
+    await vi.advanceTimersByTimeAsync(GUEST_ADMISSION_DEADLINE_MS);
+
+    expect(await result).toBe(503);
+    expect(slow.keys).toHaveLength(1);
+
+    // The address counter answers after the deadline: the organization's is
+    // never asked, and nothing waits on it any more.
+    for (const finish of slow.pending) finish();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(slow.keys).toHaveLength(1);
+  });
+
+  it('takes a request whose counters answer before the deadline', async () => {
+    expect(GUEST_ADMISSION_DEADLINE_MS).toBe(2000);
+    const slow = hangingRedis();
+    limit = new HelpdeskGuestLimit(slow.client as never, {
+      current: () => organization,
+    });
+
+    const result = outcome('victim@gmail.com');
+    await vi.advanceTimersByTimeAsync(500);
+    slow.pending.shift()?.();
+    await vi.advanceTimersByTimeAsync(500);
+    slow.pending.shift()?.();
+
+    expect(await result).toBe('taken');
   });
 });

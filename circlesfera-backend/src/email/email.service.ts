@@ -33,6 +33,10 @@ export interface SendMailOptions {
   replyTo?: string;
   // Extra message headers (the unsubscribe headers of a newsletter).
   headers?: Record<string, string>;
+  // An answer staff wrote by hand to someone reached only by email: never
+  // held back by the per-recipient ceiling, which receipts and reminders
+  // anyone can trigger may have filled. Not sent on to the provider.
+  outsideRecipientQuota?: boolean;
 }
 
 // Service for sending transactional emails (verification, password reset, welcome).
@@ -118,6 +122,7 @@ export class EmailService {
     email: RenderedEmail,
     replyTo?: string,
     headers?: Record<string, string>,
+    outsideRecipientQuota = false,
   ): Promise<void> {
     await this.queueMail({
       to,
@@ -125,6 +130,7 @@ export class EmailService {
       html: email.html,
       ...(replyTo && { replyTo }),
       ...(headers && { headers }),
+      ...(outsideRecipientQuota && { outsideRecipientQuota }),
     });
   }
 
@@ -393,7 +399,9 @@ export class EmailService {
     await this.send(email, EmailTemplates.supportGuestReceived(ctx, reference));
   }
 
-  // The team's answer itself, with how to go on.
+  // The team's answer itself, with how to go on. It is the only way the
+  // answer reaches them, and staff wrote it by hand: no ceiling holds it
+  // back.
   async sendSupportGuestReplyEmail(
     email: string,
     locale: string | null,
@@ -412,6 +420,8 @@ export class EmailService {
         !!replyTo,
       ),
       replyTo,
+      undefined,
+      true,
     );
   }
 
@@ -574,34 +584,8 @@ export class EmailService {
       return;
     }
 
-    const normalizedTo = options.to.trim().toLowerCase();
-    const now = Date.now();
-    const timestamps = (
-      this.recipientSendTimestamps.get(normalizedTo) || []
-    ).filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
-
-    if (timestamps.length >= MAX_EMAILS_PER_RECIPIENT_WINDOW) {
-      // Neither the whole address nor the subject, which can carry what
-      // someone wrote, goes to the logs.
-      this.logger.warn(
-        `Email quota exceeded for recipient ${maskEmail(normalizedTo)} (${timestamps.length}/${MAX_EMAILS_PER_RECIPIENT_WINDOW} in ${RECIPIENT_WINDOW_MS / 60000}m). Suppressing an email.`,
-      );
+    if (!options.outsideRecipientQuota && !this.withinRecipientQuota(options)) {
       return;
-    }
-
-    timestamps.push(now);
-    this.recipientSendTimestamps.set(normalizedTo, timestamps);
-
-    // Periodic map cleanup to bound memory footprint
-    if (this.recipientSendTimestamps.size > 5000) {
-      for (const [key, list] of this.recipientSendTimestamps.entries()) {
-        const active = list.filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
-        if (active.length === 0) {
-          this.recipientSendTimestamps.delete(key);
-        } else {
-          this.recipientSendTimestamps.set(key, active);
-        }
-      }
     }
 
     const fromEmail =
@@ -626,5 +610,40 @@ export class EmailService {
       );
       throw error;
     }
+  }
+
+  // Counts one more email to this recipient, or says it is over the
+  // ceiling of its window and must be held back.
+  private withinRecipientQuota(options: SendMailOptions): boolean {
+    const normalizedTo = options.to.trim().toLowerCase();
+    const now = Date.now();
+    const timestamps = (
+      this.recipientSendTimestamps.get(normalizedTo) || []
+    ).filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
+
+    if (timestamps.length >= MAX_EMAILS_PER_RECIPIENT_WINDOW) {
+      // Neither the whole address nor the subject, which can carry what
+      // someone wrote, goes to the logs.
+      this.logger.warn(
+        `Email quota exceeded for recipient ${maskEmail(normalizedTo)} (${timestamps.length}/${MAX_EMAILS_PER_RECIPIENT_WINDOW} in ${RECIPIENT_WINDOW_MS / 60000}m). Suppressing an email.`,
+      );
+      return false;
+    }
+
+    timestamps.push(now);
+    this.recipientSendTimestamps.set(normalizedTo, timestamps);
+
+    // Periodic map cleanup to bound memory footprint
+    if (this.recipientSendTimestamps.size > 5000) {
+      for (const [key, list] of this.recipientSendTimestamps.entries()) {
+        const active = list.filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
+        if (active.length === 0) {
+          this.recipientSendTimestamps.delete(key);
+        } else {
+          this.recipientSendTimestamps.set(key, active);
+        }
+      }
+    }
+    return true;
   }
 }

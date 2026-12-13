@@ -1,12 +1,14 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
-import type { Locale } from '@prisma/client';
+import { type Locale, TicketCategory } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  IsEnum,
   IsIn,
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { SUPPORTED_LOCALES } from '../../common/constants/locale.constants.js';
 import { CreateTicketDto } from '../../helpdesk/dto/create-ticket.dto.js';
@@ -17,8 +19,18 @@ import { CreateTicketDto } from '../../helpdesk/dto/create-ticket.dto.js';
 export class CreateGuestTicketDto extends PickType(CreateTicketDto, [
   'subject',
   'message',
-  'category',
 ] as const) {
+  // Left out, the request is filed under OTHER. Not null: @IsOptional would
+  // let null through, and the column has no empty value, so the insert would
+  // fail after the bot check and the limit had counted the request.
+  @ApiProperty({
+    required: false,
+    enum: ['OTHER', 'ACCOUNT', 'PAYMENTS', 'CONTENT'],
+  })
+  @ValidateIf((_dto, value) => value !== undefined)
+  @IsEnum(TicketCategory)
+  category?: TicketCategory;
+
   @ApiProperty({
     required: true,
     type: () => String,

@@ -226,6 +226,15 @@ describe('HelpdeskTicketsService', () => {
       expect(notifier.guestReceived).not.toHaveBeenCalled();
     });
 
+    it('files a request with a null topic under the default topic, never as null', async () => {
+      await service.createGuestTicket({ ...form, category: null as never });
+
+      expect(store.openTicket).toHaveBeenCalledWith(
+        expect.objectContaining({ category: undefined }),
+      );
+      expect(store.openTicket.mock.calls[0][0].category).toBeUndefined();
+    });
+
     it('keeps the request when its confirmation could not be sent', async () => {
       notifier.guestReceived.mockRejectedValue(new Error('mail down'));
 

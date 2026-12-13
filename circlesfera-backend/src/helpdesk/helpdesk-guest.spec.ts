@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../common/testing/fake-redis.js';
 import { HelpdeskStore } from './helpdesk.store.js';
-import { HelpdeskGuestLimit } from './helpdesk-guest-limit.js';
+import {
+  GUEST_ADMISSION_DEADLINE_MS,
+  HelpdeskGuestLimit,
+} from './helpdesk-guest-limit.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
 
@@ -19,11 +22,9 @@ describe('Help Desk: a request without an account', () => {
   };
   const requesters = { describe: vi.fn() };
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-    db = new InMemoryHelpdeskDb();
-    requesters.describe.mockResolvedValue(new Map());
-    tickets = new HelpdeskTicketsService(
+  // The tickets service on rows in memory, its limit on this Redis.
+  const build = (redis: unknown) =>
+    new HelpdeskTicketsService(
       new HelpdeskStore(db as never, { current: () => 'org-a' }),
       requesters,
       { accountCard: vi.fn() },
@@ -38,10 +39,58 @@ describe('Help Desk: a request without an account', () => {
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       { for: () => undefined } as never,
       { levelOf: vi.fn().mockResolvedValue('PRIORITY') },
-      new HelpdeskGuestLimit(new FakeRedis() as never, {
-        current: () => 'org-a',
-      }),
+      new HelpdeskGuestLimit(redis as never, { current: () => 'org-a' }),
     );
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    db = new InMemoryHelpdeskDb();
+    requesters.describe.mockResolvedValue(new Map());
+    tickets = build(new FakeRedis());
+  });
+
+  it('keeps nothing when Redis answers after the deadline: the request was already refused', async () => {
+    vi.useFakeTimers();
+    try {
+      const finish: Array<() => void> = [];
+      const chain = {
+        incr: () => chain,
+        expire: () => chain,
+        exec: () =>
+          new Promise((resolve) =>
+            finish.push(() =>
+              resolve([
+                [null, 1],
+                [null, 1],
+              ]),
+            ),
+          ),
+      };
+      tickets = build({ multi: () => chain });
+
+      const result = tickets
+        .createGuestTicket({
+          email: 'someone@example.com',
+          subject: 'Locked out',
+          message: 'I cannot sign in',
+        })
+        .then(
+          () => 'kept',
+          (error: { status?: number }) => error.status,
+        );
+      await vi.advanceTimersByTimeAsync(GUEST_ADMISSION_DEADLINE_MS);
+      expect(await result).toBe(503);
+
+      // Redis answers late, and again for anything it is asked after.
+      for (let i = 0; i < 3; i++) {
+        for (const done of finish.splice(0)) done();
+        await vi.advanceTimersByTimeAsync(10);
+      }
+      expect(db.tickets).toEqual([]);
+      expect(notifier.guestReceived).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is not attached to the account with the same address, in any case', async () => {

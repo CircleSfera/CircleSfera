@@ -19,6 +19,9 @@ export const GUEST_TICKETS_PER_ADDRESS_PER_HOUR = 3;
 /** The most requests without an account an organization takes in an hour. */
 export const GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR = 60;
 
+/** How long a request waits for Redis before it is refused with a 503. */
+export const GUEST_ADMISSION_DEADLINE_MS = 2000;
+
 const WINDOW_SECONDS = 60 * 60;
 
 /**
@@ -60,8 +63,34 @@ export class HelpdeskGuestLimit {
     private readonly organization: OrganizationScope,
   ) {}
 
-  /** Counts one request of this address, or refuses it (429 or 503). */
+  /**
+   * Counts one request of this address, or refuses it (429 or 503). Redis
+   * that does not answer within the deadline is Redis that is down: 503.
+   * Whatever it answers later is not waited for, and asks nothing more.
+   */
   async admit(email: string): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const state = { expired: false };
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        state.expired = true;
+        reject(this.unavailable());
+      }, GUEST_ADMISSION_DEADLINE_MS);
+    });
+    const counted = this.countBoth(email, state);
+    // Settled after the deadline, its outcome concerns nobody.
+    counted.catch(() => undefined);
+    try {
+      await Promise.race([counted, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async countBoth(
+    email: string,
+    state: { expired: boolean },
+  ): Promise<void> {
     const organizationId = this.organization.current();
     const prefix = `helpdesk:guest:${organizationId}`;
 
@@ -70,6 +99,8 @@ export class HelpdeskGuestLimit {
     const perAddress = await this.count(
       `${prefix}:addr:${digest(canonicalAddress(email))}`,
     );
+    // Refused already: the organization's counter is left as it is.
+    if (state.expired) throw this.unavailable();
     if (perAddress > GUEST_TICKETS_PER_ADDRESS_PER_HOUR) {
       throw new HttpException(
         'Too many requests from this address',
@@ -108,10 +139,14 @@ export class HelpdeskGuestLimit {
       results.some(([error]) => error) ||
       !Number.isFinite(value)
     ) {
-      throw new ServiceUnavailableException(
-        'Requests without an account cannot be taken right now',
-      );
+      throw this.unavailable();
     }
     return value;
+  }
+
+  private unavailable() {
+    return new ServiceUnavailableException(
+      'Requests without an account cannot be taken right now',
+    );
   }
 }

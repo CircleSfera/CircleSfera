@@ -119,6 +119,19 @@ describe('GuestSupportController', () => {
     expect(helpdesk.openGuestTicket).not.toHaveBeenCalled();
   });
 
+  // The column has no empty value: a null topic would fail the insert after
+  // the bot check and the limit had already counted the request.
+  it('refuses a null topic before the bot check, and takes a request with none', async () => {
+    await send({ ...form, category: null }).expect(400);
+    expect(turnstile.assertValid).not.toHaveBeenCalled();
+    expect(helpdesk.openGuestTicket).not.toHaveBeenCalled();
+
+    await send({ ...form, category: undefined }).expect(201);
+    expect(helpdesk.openGuestTicket).toHaveBeenCalledWith(
+      expect.objectContaining({ category: undefined }),
+    );
+  });
+
   it('is throttled harder than the rest of the API, and asks for no session', () => {
     const method = GuestSupportController.prototype.create;
 
