@@ -1056,6 +1056,10 @@ describe('SeoService', () => {
       Math.abs(seen.r - colour.r) < 40 &&
       Math.abs(seen.g - colour.g) < 40 &&
       Math.abs(seen.b - colour.b) < 40;
+    // The app's background, #030303 (--surface-base), within what a JPEG
+    // or a palette changes.
+    const isAppBackground = (seen: { r: number; g: number; b: number }) =>
+      [seen.r, seen.g, seen.b].every((value) => Math.abs(value - 3) <= 4);
 
     const postWith = (
       media: Array<{
@@ -1085,8 +1089,8 @@ describe('SeoService', () => {
       expect(plain.contentType).toBe('image/png');
       const image = await decoded(plain);
       expect(image).toMatchObject({ format: 'png', width: 1200, height: 630 });
-      // The brand's dark background, in a corner away from the wordmark.
-      expect(near(image.at(20, 600), { r: 17, g: 24, b: 39 })).toBe(true);
+      // The app's background, in a corner away from the logo and wordmark.
+      expect(isAppBackground(image.at(20, 600))).toBe(true);
     });
 
     it('draws a post’s card from its picture: a JPEG of 1200×630 filled with it', async () => {
@@ -1168,9 +1172,7 @@ describe('SeoService', () => {
       expect(near(image.at(600, 315), GREEN)).toBe(true);
       // The square photo fills the height only: dark on each side.
       for (const x of [20, 1180]) {
-        expect(near(image.at(x, 315), { r: 11, g: 15, b: 25 }), `${x}`).toBe(
-          true,
-        );
+        expect(isAppBackground(image.at(x, 315)), `${x}`).toBe(true);
       }
     });
 

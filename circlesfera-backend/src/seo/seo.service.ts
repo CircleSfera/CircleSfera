@@ -204,7 +204,8 @@ const OG_SOURCE_MIME_TYPES = [
 const OG_RENDER_CONCURRENCY = 2;
 export const OG_RENDER_MAX_WAITING = 20;
 export const OG_RENDER_MAX_WAIT_MS = 3_000;
-const BRAND_DARK = '#0B0F19';
+// The app's background (--surface-base in circlesfera-frontend/src/index.css).
+const BRAND_DARK = '#030303';
 
 type OgVariant = 'post' | 'profile';
 
