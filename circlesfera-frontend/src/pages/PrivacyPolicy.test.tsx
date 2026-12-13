@@ -77,6 +77,17 @@ describe('PrivacyPolicy', () => {
     );
   });
 
+  // Owner-approved wording of 2026-12-13: what a support request sent without
+  // an account keeps (PR #1222, PD-109).
+  it('says what a support request without an account keeps, and why', () => {
+    expect(es.legal.privacy.sections.s2_content).toContain(
+      '\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das y tu mensaje, solo para responderte.',
+    );
+    expect(en.legal.privacy.sections.s2_content).toContain(
+      '\n• Support without an account: if you write to us from the support form without signing in, the email address you give us and your message, only to answer you.',
+    );
+  });
+
   // Owner-approved texts of 2026-12-05: what the code keeps, for how long
   // (stored-files, removed-content erasure, live recordings, maintenance).
   it('says how long deleted and removed content, recordings, story views and read notifications are kept', () => {

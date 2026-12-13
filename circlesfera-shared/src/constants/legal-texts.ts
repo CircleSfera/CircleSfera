@@ -11,6 +11,9 @@
  * failed renewals and how promotions work.
  * 2026-12-27: teams on a Business profile (Terms section 2), approved on
  * 12 December 2026 and announced in the app 15 days before it is in force.
+ * Privacy section 2 also names the data of a support request sent without an
+ * account (approved on 13 December 2026); it changes nothing for account
+ * holders, so it joins this version.
  */
 export const LEGAL_TEXTS_VERSION = '2026-12-27';
 

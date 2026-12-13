@@ -13,8 +13,11 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // paying and promotions.
   '2026-12-05': '93bcfa34',
   // Teams on a Business profile (Terms section 2), in force from this day
-  // and announced in the app before it.
-  '2026-12-27': 'd65d103a',
+  // and announced in the app before it. Privacy section 2 also names the data
+  // of a support request sent without an account (owner, 2026-12-13): it
+  // changes nothing for account holders, so it joins this version and no
+  // notice is shown again.
+  '2026-12-27': 'e8f49ae1',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
