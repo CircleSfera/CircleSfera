@@ -50,6 +50,7 @@ describe('Help Desk: keeping email that arrives', () => {
         answer: async () => {},
         remind: async () => {},
         unmatchedSender: async () => {},
+        guestReceived: async () => {},
       },
       teamChannel,
     );

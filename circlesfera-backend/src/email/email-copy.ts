@@ -89,6 +89,23 @@ export interface EmailCopy {
     body: string;
     button: string;
   };
+  // A request sent without signing in. Its address was typed by anyone, so
+  // nothing the sender wrote is ever put in these emails: only the
+  // reference, and the answer the team wrote.
+  supportGuestReceived: { subject: string; title: string; body: string };
+  supportGuestReply: {
+    subject: string;
+    title: string;
+    // How to go on without an account: no page of the request to open.
+    next: string;
+    button: string;
+  };
+  supportGuestReminder: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+  };
   subscriptionReceipt: {
     subject: string;
     title: string;
@@ -244,6 +261,24 @@ const en: EmailCopy = {
     subject: 'We could not add your email to a request - CircleSfera Support',
     title: 'Your email did not reach a request',
     body: 'This address only receives answers to support requests, sent from the address that opened the request.<br><br>If you need help, open a request from the support page. If you were answering one, answer from the email address of your account, or write in the request itself.',
+    button: 'Go to support',
+  },
+  supportGuestReceived: {
+    subject: 'We received your request #{reference} - CircleSfera Support',
+    title: 'Request received',
+    body: 'We received your support request #{reference}. Our team will answer by email at this address.<br><br>If you did not write to CircleSfera, ignore this email.',
+  },
+  supportGuestReply: {
+    subject: 'Reply to your request #{reference} - CircleSfera Support',
+    title: 'Reply to your request',
+    next: 'To continue, send the support form again and mention request #{reference}, or sign in if you can.',
+    button: 'Go to support',
+  },
+  supportGuestReminder: {
+    subject:
+      'Do you still need help? Request #{reference} - CircleSfera Support',
+    title: 'Do you still need help?',
+    body: 'We answered your request #{reference} and have not heard back from you.<br><br>If you still need help, send the support form again and mention request #{reference}, or sign in if you can. If we do not hear from you in {days} days, we will mark it as solved.',
     button: 'Go to support',
   },
   subscriptionReceipt: {
@@ -405,6 +440,26 @@ const es: EmailCopy = {
       'No hemos podido añadir tu correo a una solicitud - Soporte de CircleSfera',
     title: 'Tu correo no ha llegado a ninguna solicitud',
     body: 'Esta dirección solo recibe respuestas a solicitudes de soporte, enviadas desde la dirección que abrió la solicitud.<br><br>Si necesitas ayuda, abre una solicitud desde la página de soporte. Si estabas respondiendo a una, responde desde el correo de tu cuenta o escribe en la propia solicitud.',
+    button: 'Ir a soporte',
+  },
+  supportGuestReceived: {
+    subject:
+      'Hemos recibido tu solicitud n.º {reference} - Soporte de CircleSfera',
+    title: 'Solicitud recibida',
+    body: 'Hemos recibido tu solicitud de soporte n.º {reference}. Nuestro equipo te responderá por correo a esta dirección.<br><br>Si no has escrito a CircleSfera, ignora este correo.',
+  },
+  supportGuestReply: {
+    subject:
+      'Respuesta a tu solicitud n.º {reference} - Soporte de CircleSfera',
+    title: 'Respuesta a tu solicitud',
+    next: 'Para continuar, envía de nuevo el formulario de soporte e indica la solicitud n.º {reference}, o inicia sesión si puedes.',
+    button: 'Ir a soporte',
+  },
+  supportGuestReminder: {
+    subject:
+      '¿Sigues necesitando ayuda? Solicitud n.º {reference} - Soporte de CircleSfera',
+    title: '¿Sigues necesitando ayuda?',
+    body: 'Respondimos a tu solicitud n.º {reference} y no hemos vuelto a saber de ti.<br><br>Si sigues necesitando ayuda, envía de nuevo el formulario de soporte e indica la solicitud n.º {reference}, o inicia sesión si puedes. Si no recibimos respuesta en {days} días, la marcaremos como resuelta.',
     button: 'Ir a soporte',
   },
   subscriptionReceipt: {

@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type {
   HelpdeskPriority,
+  Locale,
   TicketCategory,
   TicketStatus,
 } from '@prisma/client';
@@ -22,6 +23,7 @@ import {
   type TicketEventInput,
   TicketStateChangedError,
 } from './helpdesk.store.js';
+import { HelpdeskGuestLimit } from './helpdesk-guest-limit.js';
 import {
   ACCOUNT_CARD_PROVIDER,
   type AccountCardProvider,
@@ -46,6 +48,15 @@ import { HelpdeskReplyAddress } from './helpdesk-reply-address.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
+/** A request sent without signing in, as the form gives it. */
+export interface GuestTicketRequest {
+  email: string;
+  subject: string;
+  message: string;
+  category?: TicketCategory;
+  locale?: Locale;
+}
+
 // Tickets of the Help Desk: opened by a requester, listed, answered and
 // handed to another team by an agent. Its data comes through the store,
 // which applies the organization; everything it needs from the product
@@ -69,6 +80,8 @@ export class HelpdeskTicketsService {
     private readonly replyAddress: HelpdeskReplyAddress,
     @Inject(SERVICE_LEVEL_PROVIDER)
     private readonly serviceLevels: ServiceLevelProvider,
+    @Inject(HelpdeskGuestLimit)
+    private readonly guestLimit: HelpdeskGuestLimit,
   ) {}
 
   // What a ticket opened now by this requester is measured by: its service
@@ -104,6 +117,47 @@ export class HelpdeskTicketsService {
   /** The agents a ticket can be given to. */
   assignableAgents() {
     return this.agents.assignable();
+  }
+
+  // A request sent without signing in, by someone who cannot sign in. The
+  // address is not proof of anything: the ticket is never attached to an
+  // account, whatever account has that address, so nobody can put a ticket
+  // in someone else's account. It is confirmed by email with its reference
+  // only, and its answers go by email.
+  async createGuestTicket(request: GuestTicketRequest) {
+    const email = request.email.trim().toLowerCase();
+    // However many places the form is sent from, one inbox does not fill
+    // the queue or itself, and the organization takes no more than its
+    // ceiling. Refused (429, or 503 without Redis) before anything is kept.
+    await this.guestLimit.admit(email);
+
+    const ticket = await this.store.openTicket({
+      requesterRef: null,
+      email,
+      subject: request.subject,
+      message: request.message,
+      category: request.category,
+      locale: request.locale,
+      ...(await this.measuresFor(null)),
+    });
+
+    this.teamChannel.ticketOpened(ticket);
+
+    // The request is kept by now: a confirmation that could not be sent must
+    // not make the person send it again.
+    try {
+      await this.notifier.guestReceived({
+        address: email,
+        reference: ticket.reference,
+        locale: request.locale ?? null,
+      });
+    } catch (err: unknown) {
+      this.logger.warn(
+        `Confirmation of ticket ${ticket.id} not sent: ${err instanceof Error ? err.message : 'unknown error'}`,
+      );
+    }
+
+    return { success: true, reference: ticket.reference };
   }
 
   async createTicket(dto: CreateTicketDto & { email: string; userId: string }) {
@@ -156,6 +210,7 @@ export class HelpdeskTicketsService {
     subject: string;
     email: string;
     userId: string | null;
+    locale?: string | null;
   }) {
     return {
       id: ticket.id,
@@ -163,6 +218,8 @@ export class HelpdeskTicketsService {
       subject: ticket.subject,
       email: ticket.email,
       requesterRef: ticket.userId,
+      // Only a request sent without an account has one.
+      ...(ticket.locale ? { locale: ticket.locale } : {}),
       replyTo: this.replyAddress.for(ticket),
     };
   }
@@ -367,6 +424,7 @@ export class HelpdeskTicketsService {
       subject: string;
       status: TicketStatus;
       category: TicketCategory;
+      locale?: Locale | null;
     },
     body: string,
     channel: 'PRODUCT' | 'EMAIL',
@@ -383,6 +441,8 @@ export class HelpdeskTicketsService {
         category: ticket.category,
         previousTicketId: ticket.id,
         channel,
+        // A request with no account keeps the language it was written in.
+        locale: ticket.locale ?? undefined,
         // A ticket that continues a closed one is measured on its own.
         ...(await this.measuresFor(ticket.userId)),
       });
@@ -484,6 +544,7 @@ export class HelpdeskTicketsService {
         return {
           ...ticket,
           user: (ticket.userId && requesters.get(ticket.userId)) || null,
+          withoutAccount: !ticket.userId,
           escalatedReport: handed
             ? { id: handed.id, status: handed.status }
             : null,
@@ -539,6 +600,10 @@ export class HelpdeskTicketsService {
     return {
       ...ticket,
       user: (ticket.userId && requesters.get(ticket.userId)) || null,
+      // No account is behind the ticket: sent without signing in (or its
+      // account is gone). Its address was never proven to be of anyone, so
+      // it says nothing of who wrote it.
+      withoutAccount: !ticket.userId,
       escalatedReport: handed ? { id: handed.id, status: handed.status } : null,
       messages,
       // What changed and who changed it: for agents only.
@@ -794,8 +859,12 @@ export class HelpdeskTicketsService {
       message: ticket.message,
     });
     if (!opened) {
+      // A case is filed by an account: say whether the ticket never had one
+      // (sent without signing in) or the one it had is gone.
       throw new ConflictException(
-        'The account that wrote this ticket no longer exists',
+        ticket.userId
+          ? 'The account that wrote this ticket no longer exists'
+          : 'No account is behind this ticket, so it cannot be handed over to moderation',
       );
     }
 

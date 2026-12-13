@@ -501,6 +501,18 @@ export default function Login() {
               {t('auth.login.sign_up_link')}
             </Link>
           </p>
+
+          {/* Locked out, suspended or the address forgotten: support takes a
+              request without a session. */}
+          <p className="mt-4 text-center text-gray-400 text-sm font-medium">
+            {t('auth.login.cant_sign_in')}{' '}
+            <Link
+              to="/support"
+              className="inline-flex min-h-11 min-w-11 items-center -my-3 text-white hover:text-brand-primary-text font-bold transition-colors ml-1"
+            >
+              {t('auth.login.contact_support')}
+            </Link>
+          </p>
         </div>
       </div>
     </LayoutWrapper>

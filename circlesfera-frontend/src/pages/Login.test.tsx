@@ -134,6 +134,35 @@ describe('Login Page Integration', () => {
     ).toHaveAttribute('href', '/forgot-password');
   });
 
+  it('offers support to whoever cannot sign in, suspended ones included', async () => {
+    const { i18n } = renderWithProviders(<Login />);
+    const supportLink = () =>
+      screen.getByRole('link', {
+        name: i18n!.t('auth.login.contact_support'),
+      });
+
+    expect(supportLink()).toHaveAttribute('href', '/support');
+    expect(
+      screen.getByText(i18n!.t('auth.login.cant_sign_in')),
+    ).toBeInTheDocument();
+
+    vi.mocked(authApi.login).mockRejectedValueOnce({
+      response: {
+        status: 401,
+        data: {
+          message: 'ACCOUNT_SUSPENDED',
+          errorCode: 'HTTP_EXCEPTION',
+          details: { suspendedUntil: '2026-10-20T00:00:00.000Z' },
+        },
+      },
+    });
+    fillAndSubmit(i18n!);
+    expect(
+      await screen.findByText(/temporarily suspended/),
+    ).toBeInTheDocument();
+    expect(supportLink()).toHaveAttribute('href', '/support');
+  });
+
   it('handles successful login via authApi and loads profile', async () => {
     const { i18n } = renderWithProviders(<Login />);
 

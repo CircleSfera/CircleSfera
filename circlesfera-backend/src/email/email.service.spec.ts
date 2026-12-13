@@ -1,4 +1,5 @@
 import { getQueueToken } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -509,6 +510,57 @@ describe('EmailService', () => {
       expect(jobs[2].html).not.toContain('Puedes responder a este correo');
     });
 
+    it('writes to a requester without an account in the language of the request, never the one of an account with that address', async () => {
+      mockPrisma.user.findUnique.mockClear();
+
+      await service.sendSupportGuestReceivedEmail('ana@example.com', 'en', 42);
+      await service.sendSupportGuestReplyEmail(
+        'ana@example.com',
+        'en',
+        42,
+        'You can reset your password from the sign-in page.',
+      );
+      await service.sendSupportGuestReminderEmail(
+        'ana@example.com',
+        null,
+        42,
+        7,
+        'ticket+42.0123456789abcdef@reply.example.com',
+      );
+
+      const jobs = mockEmailQueue.add.mock.calls.slice(-3).map(
+        (call) =>
+          call[1] as {
+            to: string;
+            subject: string;
+            html: string;
+            replyTo?: string;
+          },
+      );
+      expect(jobs.map((job) => job.to)).toEqual([
+        'ana@example.com',
+        'ana@example.com',
+        'ana@example.com',
+      ]);
+      expect(jobs[0].subject).toBe(
+        'We received your request #42 - CircleSfera Support',
+      );
+      expect('replyTo' in jobs[0]).toBe(false);
+      expect(jobs[1].html).toContain(
+        'You can reset your password from the sign-in page.',
+      );
+      expect(jobs[1].html).toContain('http://localhost:5173/support');
+      // No language given: the default one.
+      expect(jobs[2].subject).toContain('Solicitud n.º 42');
+      expect(jobs[2].replyTo).toBe(
+        'ticket+42.0123456789abcdef@reply.example.com',
+      );
+      for (const job of jobs) {
+        expect(job.html).not.toContain('/support/requests/');
+      }
+      expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
     it('tells an unmatched sender where requests are opened, with no address to answer to', async () => {
       await service.sendSupportUnmatchedEmail('mallory@example.com');
 
@@ -746,6 +798,9 @@ describe('EmailService', () => {
     it('should enforce recipient rate limiting quota (max 5 emails per 10m window) without throwing', async () => {
       mBrevoInstance.transactionalEmails.sendTransacEmail.mockResolvedValue({});
       const recipient = 'rate-limited@example.com';
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
 
       for (let i = 0; i < 5; i++) {
         await service.deliverMail({
@@ -766,6 +821,12 @@ describe('EmailService', () => {
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
       ).toHaveBeenCalledTimes(5);
+
+      // The suppression is logged without the address or the subject, which
+      // may hold what someone wrote.
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(recipient);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('token-6');
+      warn.mockRestore();
 
       // A different recipient should still be allowed
       await service.deliverMail({

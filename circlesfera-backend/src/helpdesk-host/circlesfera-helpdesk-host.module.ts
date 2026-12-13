@@ -29,6 +29,7 @@ import {
   PlanServiceLevel,
   StaffAgentDirectory,
 } from './circlesfera-helpdesk-host.js';
+import { GuestSupportController } from './guest-support.controller.js';
 
 const contracts = [
   { provide: ORGANIZATION_SCOPE, useClass: CircleSferaOrganizationScope },
@@ -45,7 +46,7 @@ const contracts = [
 /** CircleSfera's side of the Help Desk contracts. */
 @Module({
   imports: [PrismaModule, EmailModule, SlackModule, ConfigModule],
-  controllers: [BrevoInboundController],
+  controllers: [BrevoInboundController, GuestSupportController],
   providers: [...contracts, InboundTokenGuard],
   exports: contracts.map((contract) => contract.provide),
 })

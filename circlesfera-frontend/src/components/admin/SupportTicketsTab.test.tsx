@@ -223,6 +223,39 @@ describe('SupportTicketsTab', () => {
     expect(adminApi.getSupportTicketAccount).toHaveBeenCalledWith('t-1');
   });
 
+  it('marks a ticket sent without an account and warns not to disclose any account to its address', async () => {
+    const guest = ticket({
+      email: 'someone@example.com',
+      user: null,
+      withoutAccount: true,
+    });
+    vi.mocked(adminApi.getSupportTicketAccount).mockResolvedValue({
+      data: null,
+    } as never);
+    vi.mocked(adminApi.getSupportTicket).mockResolvedValue({
+      data: { ...guest, messages: [] },
+    } as never);
+    const i18n = await open([guest, ticket({ id: 't-2', subject: 'Other' })]);
+    const badge = i18n.t('admin.support.without_account');
+    const caution = i18n.t('admin.support.without_account_caution');
+
+    // Once in its row of the list and once where the requester is shown;
+    // the ticket with an account carries none.
+    const badges = await screen.findAllByText(badge);
+    expect(badges).toHaveLength(2);
+    for (const shown of badges) {
+      expect(shown).toHaveAttribute('title', caution);
+    }
+    expect(screen.getByText(caution)).toBeInTheDocument();
+    expect(screen.getAllByText('someone@example.com').length).toBeGreaterThan(
+      0,
+    );
+    // No account card for an address nobody proved.
+    expect(
+      screen.queryByText(i18n.t('admin.support.account.title')),
+    ).not.toBeInTheDocument();
+  });
+
   it('says how long an open ticket has waited, and not for a closed one', async () => {
     // A fixed moment: the label must not depend on when the test runs.
     vi.useFakeTimers({

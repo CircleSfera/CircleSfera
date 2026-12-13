@@ -53,10 +53,13 @@ export class FakeRedis {
     return next;
   }
 
-  async expire(key: string, seconds: number): Promise<number> {
+  // NX (Redis 7): only a key that has no expiry yet gets one, so a fixed
+  // window starts with the first hit and later hits do not move it.
+  async expire(key: string, seconds: number, mode?: 'NX'): Promise<number> {
     this.check();
     const entry = this.live(key);
     if (!entry) return 0;
+    if (mode === 'NX' && entry.expiresAt !== null) return 0;
     entry.expiresAt = Date.now() + seconds * 1000;
     return 1;
   }
@@ -124,7 +127,8 @@ export class FakeRedis {
     const chain = {
       incr: (k: string) => queue(() => this.incr(k)),
       incrby: (k: string, n: number) => queue(() => this.incrby(k, n)),
-      expire: (k: string, s: number) => queue(() => this.expire(k, s)),
+      expire: (k: string, s: number, mode?: 'NX') =>
+        queue(() => this.expire(k, s, mode)),
       sadd: (k: string, m: string) => queue(() => this.sadd(k, m)),
       scard: (k: string) => queue(() => this.scard(k)),
       exec: async (): Promise<[Error | null, unknown][]> => {

@@ -50,5 +50,9 @@ describe('isCsrfExempt', () => {
     expect(isCsrfExempt('/api/v1/posts')).toBe(false);
     expect(isCsrfExempt('/api/v1/payments/checkout')).toBe(false);
     expect(isCsrfExempt('/api/v1/users/me/legal-notice-seen')).toBe(false);
+    // The forms anyone may send without a session still send the token they
+    // get from /csrf-token first.
+    expect(isCsrfExempt('/api/v1/illegal-content-notices')).toBe(false);
+    expect(isCsrfExempt('/api/v1/support/guest-tickets')).toBe(false);
   });
 });

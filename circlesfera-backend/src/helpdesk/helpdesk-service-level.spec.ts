@@ -70,7 +70,12 @@ describe('Help Desk: service level and due times', () => {
       { describe: vi.fn().mockResolvedValue(new Map()) },
       { accountCard: vi.fn() },
       handover,
-      { answer: vi.fn(), remind: vi.fn(), unmatchedSender: vi.fn() },
+      {
+        answer: vi.fn(),
+        remind: vi.fn(),
+        unmatchedSender: vi.fn(),
+        guestReceived: vi.fn(),
+      },
       {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn().mockResolvedValue(undefined),
@@ -80,6 +85,7 @@ describe('Help Desk: service level and due times', () => {
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       { for: () => undefined } as never,
       serviceLevels,
+      { admit: vi.fn() } as never,
     );
   });
 

@@ -93,6 +93,23 @@ function WaitingTime({ since }: { since: string }) {
   );
 }
 
+/**
+ * A ticket no account is behind: sent without signing in. Anyone can type
+ * any address, so nothing in it says who wrote it, and nothing of an account
+ * is told or confirmed to it.
+ */
+function WithoutAccountBadge() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300"
+      title={t('admin.support.without_account_caution')}
+    >
+      {t('admin.support.without_account')}
+    </span>
+  );
+}
+
 /** Where a ticket stands against its target, when that is worth saying. */
 function TargetMark({
   ticket,
@@ -644,6 +661,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     }
                     meta={
                       <>
+                        {ticket.withoutAccount && <WithoutAccountBadge />}
                         <span className="text-white/70">
                           {t(`supportPage.category.${ticket.category}`)}
                         </span>
@@ -760,6 +778,14 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       {selectedTicket.user?.profile?.username && (
                         <dd className="text-xs text-white/50 mt-1">
                           @{selectedTicket.user?.profile?.username}
+                        </dd>
+                      )}
+                      {selectedTicket.withoutAccount && (
+                        <dd className="mt-2 space-y-1">
+                          <WithoutAccountBadge />
+                          <p className="text-xs leading-relaxed text-amber-200/80">
+                            {t('admin.support.without_account_caution')}
+                          </p>
                         </dd>
                       )}
                     </div>

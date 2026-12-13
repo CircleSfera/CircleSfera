@@ -13,6 +13,7 @@ import type {
   AccountCardProvider,
   AgentDirectory,
   EmailInTrouble,
+  GuestReceipt,
   HandoverCase,
   HandoverGateway,
   OrganizationScope,
@@ -191,7 +192,8 @@ export class ModerationHandover implements HandoverGateway {
 }
 
 // The answer of the team reaches the requester by email, with a link to the
-// request, and as a notice in the app on their main Profile.
+// request, and as a notice in the app on their main Profile. A requester
+// with no account gets the answer itself by email instead.
 @Injectable()
 export class CircleSferaRequesterNotifier implements RequesterNotifier {
   private readonly logger = new Logger(CircleSferaRequesterNotifier.name);
@@ -203,6 +205,20 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
   ) {}
 
   async answer(ticket: TicketNotice, body: string) {
+    // No account behind the ticket: the request's page needs a session, so
+    // the email carries the whole answer and says how to go on, and there
+    // is nobody to give a notice in the app.
+    if (!ticket.requesterRef) {
+      await this.email.sendSupportGuestReplyEmail(
+        ticket.email,
+        ticket.locale ?? null,
+        ticket.reference,
+        body,
+        ticket.replyTo,
+      );
+      return;
+    }
+
     await this.email.sendSupportReplyEmail(
       ticket.email,
       ticket.subject,
@@ -235,6 +251,16 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
   }
 
   async remind(ticket: TicketNotice, solvedInDays: number) {
+    if (!ticket.requesterRef) {
+      await this.email.sendSupportGuestReminderEmail(
+        ticket.email,
+        ticket.locale ?? null,
+        ticket.reference,
+        solvedInDays,
+        ticket.replyTo,
+      );
+      return;
+    }
     await this.email.sendSupportReminderEmail(
       ticket.email,
       ticket.subject,
@@ -247,6 +273,14 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
 
   async unmatchedSender(address: string) {
     await this.email.sendSupportUnmatchedEmail(address);
+  }
+
+  async guestReceived(receipt: GuestReceipt) {
+    await this.email.sendSupportGuestReceivedEmail(
+      receipt.address,
+      receipt.locale,
+      receipt.reference,
+    );
   }
 }
 

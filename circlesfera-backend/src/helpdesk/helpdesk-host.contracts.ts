@@ -83,7 +83,14 @@ export interface TicketNotice {
   reference: number;
   subject: string;
   email: string;
+  /**
+   * Nobody when no account is behind the ticket: it was sent without
+   * signing in, or its account is gone. Its address was then never proven
+   * to belong to anyone, and the requester cannot open the request's page.
+   */
   requesterRef: string | null;
+  /** The language of a request sent without an account, when it gave one. */
+  locale?: string | null;
   /**
    * The address the requester answers to from their mail app. Empty while
    * email in is off: the email then cannot be answered.
@@ -91,10 +98,23 @@ export interface TicketNotice {
   replyTo?: string;
 }
 
+/**
+ * What the confirmation of a request sent without an account may carry. The
+ * address was typed by anyone, so nothing the sender wrote is part of it:
+ * the form cannot be used to send someone else a text.
+ */
+export interface GuestReceipt {
+  address: string;
+  reference: number;
+  locale: string | null;
+}
+
 export interface RequesterNotifier {
   /**
    * Tells the requester the team answered: by email, and inside the host
-   * product when the requester still exists there.
+   * product when the requester still exists there. With no account behind
+   * the ticket the email carries the whole answer, since the request's page
+   * cannot be opened, and says how to go on.
    */
   answer(ticket: TicketNotice, body: string): Promise<void>;
   /**
@@ -102,6 +122,8 @@ export interface RequesterNotifier {
    * that the ticket will be solved in this many days without one.
    */
   remind(ticket: TicketNotice, solvedInDays: number): Promise<void>;
+  /** Confirms a request sent without an account: its reference, no more. */
+  guestReceived(receipt: GuestReceipt): Promise<void>;
   /**
    * Tells someone whose email matched no request that the address only
    * receives answers to requests, and where a request is opened.

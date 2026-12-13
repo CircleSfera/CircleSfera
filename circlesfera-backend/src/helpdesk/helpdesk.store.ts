@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   HelpdeskInboundOutcome,
   HelpdeskMessageVisibility,
+  Locale,
   Prisma,
   TicketCategory,
   TicketStatus,
@@ -80,6 +81,8 @@ export class HelpdeskStore {
     priority?: 'LOW' | 'NORMAL' | 'HIGH';
     firstResponseDueAt?: Date;
     resolutionDueAt?: Date;
+    // The language of a request sent without an account.
+    locale?: Locale;
   }) {
     return this.prisma.supportTicket.create({
       data: {
@@ -95,6 +98,7 @@ export class HelpdeskStore {
         priority: ticket.priority,
         firstResponseDueAt: ticket.firstResponseDueAt,
         resolutionDueAt: ticket.resolutionDueAt,
+        locale: ticket.locale,
         messages: {
           create: {
             authorKind: 'REQUESTER',
@@ -198,6 +202,7 @@ export class HelpdeskStore {
         subject: true,
         email: true,
         userId: true,
+        locale: true,
       },
     });
   }

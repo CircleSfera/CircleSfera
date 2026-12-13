@@ -28,7 +28,12 @@ describe('Help Desk: rating the answer', () => {
         withdraw: vi.fn(),
         cases: vi.fn().mockResolvedValue(new Map()),
       },
-      { answer: vi.fn(), remind: vi.fn(), unmatchedSender: vi.fn() },
+      {
+        answer: vi.fn(),
+        remind: vi.fn(),
+        unmatchedSender: vi.fn(),
+        guestReceived: vi.fn(),
+      },
       {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn().mockResolvedValue(undefined),
@@ -38,6 +43,7 @@ describe('Help Desk: rating the answer', () => {
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
+      { admit: vi.fn() } as never,
     );
     id = (
       await tickets.createTicket({

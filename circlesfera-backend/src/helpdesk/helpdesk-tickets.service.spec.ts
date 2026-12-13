@@ -1,3 +1,8 @@
+import {
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TicketStateChangedError } from './helpdesk.store.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
@@ -28,6 +33,7 @@ describe('HelpdeskTicketsService', () => {
     answer: vi.fn(),
     remind: vi.fn(),
     unmatchedSender: vi.fn(),
+    guestReceived: vi.fn(),
   };
   const teamChannel = {
     ticketOpened: vi.fn(),
@@ -39,6 +45,7 @@ describe('HelpdeskTicketsService', () => {
   // Email in is off unless a test turns it on.
   const replyAddress = { for: vi.fn() };
   const serviceLevels = { levelOf: vi.fn() };
+  const guestLimit = { admit: vi.fn() };
   let service: HelpdeskTicketsService;
 
   const ticket = {
@@ -105,6 +112,7 @@ describe('HelpdeskTicketsService', () => {
       agents,
       replyAddress as never,
       serviceLevels,
+      guestLimit as never,
     );
   });
 
@@ -147,6 +155,133 @@ describe('HelpdeskTicketsService', () => {
 
       expect(store.openTicket).toHaveBeenCalledWith(
         expect.objectContaining({ category: 'PAYMENTS' }),
+      );
+    });
+  });
+
+  describe('a request sent without an account', () => {
+    const form = {
+      email: '  Ana@Example.com ',
+      subject: 'BUY CHEAP PILLS at spam.example',
+      message: 'Visit https://spam.example now',
+      category: 'ACCOUNT' as const,
+      locale: 'en' as const,
+    };
+
+    beforeEach(() => {
+      guestLimit.admit.mockResolvedValue(undefined);
+      store.openTicket.mockResolvedValue({ id: 'g-1', reference: 42 });
+      notifier.guestReceived.mockResolvedValue(undefined);
+    });
+
+    it('is stored with no account behind it, in the language it was written in, and the team is told', async () => {
+      const result = await service.createGuestTicket(form);
+
+      expect(store.openTicket).toHaveBeenCalledWith({
+        // The address is not proof of an account: none is looked up.
+        requesterRef: null,
+        email: 'ana@example.com',
+        subject: form.subject,
+        message: form.message,
+        category: 'ACCOUNT',
+        locale: 'en',
+        serviceLevel: 'STANDARD',
+        priority: 'NORMAL',
+      });
+      expect(serviceLevels.levelOf).not.toHaveBeenCalled();
+      expect(teamChannel.ticketOpened).toHaveBeenCalledWith({
+        id: 'g-1',
+        reference: 42,
+      });
+      expect(result).toEqual({ success: true, reference: 42 });
+    });
+
+    it('confirms by email with the reference only: nothing the sender wrote goes back out', async () => {
+      await service.createGuestTicket(form);
+
+      expect(notifier.guestReceived).toHaveBeenCalledWith({
+        address: 'ana@example.com',
+        reference: 42,
+        locale: 'en',
+      });
+      const sent = JSON.stringify(notifier.guestReceived.mock.calls);
+      expect(sent).not.toContain('PILLS');
+      expect(sent).not.toContain('spam.example');
+      expect(notifier.answer).not.toHaveBeenCalled();
+    });
+
+    it('asks the limit first, and keeps and sends nothing when it refuses', async () => {
+      for (const refusal of [
+        new HttpException('Too many', HttpStatus.TOO_MANY_REQUESTS),
+        new ServiceUnavailableException(),
+      ]) {
+        guestLimit.admit.mockRejectedValueOnce(refusal);
+
+        await expect(service.createGuestTicket(form)).rejects.toBe(refusal);
+      }
+
+      expect(guestLimit.admit).toHaveBeenCalledWith('ana@example.com');
+      expect(store.openTicket).not.toHaveBeenCalled();
+      expect(teamChannel.ticketOpened).not.toHaveBeenCalled();
+      expect(notifier.guestReceived).not.toHaveBeenCalled();
+    });
+
+    it('keeps the request when its confirmation could not be sent', async () => {
+      notifier.guestReceived.mockRejectedValue(new Error('mail down'));
+
+      await expect(service.createGuestTicket(form)).resolves.toEqual({
+        success: true,
+        reference: 42,
+      });
+    });
+
+    it('shows the agent that no account is behind it, and asks the host for none', async () => {
+      const guest = { ...ticket, id: 'g-1', userId: null };
+      store.findTicket.mockResolvedValue(guest);
+      store.listTickets.mockResolvedValue({
+        tickets: [ticket, guest],
+        total: 2,
+      });
+      requesters.describe.mockResolvedValue(new Map([['u-1', ana]]));
+
+      const one = await service.getTicket('g-1');
+      const list = await service.listTickets();
+
+      expect(one.user).toBeNull();
+      expect(one.withoutAccount).toBe(true);
+      expect(list.data.map((t) => t.withoutAccount)).toEqual([false, true]);
+      expect(list.data.map((t) => t.user)).toEqual([ana, null]);
+      expect(requesters.describe).toHaveBeenCalledWith([]);
+    });
+
+    it('gives the requester notice the language of the request and no account', async () => {
+      const guest = {
+        ...ticket,
+        id: 'g-1',
+        userId: null,
+        locale: 'en',
+        reference: 42,
+      };
+      store.findTicket.mockResolvedValue(guest);
+      store.updateTicket.mockResolvedValue({ ...guest, status: 'RESOLVED' });
+
+      // An answer to an address nobody confirmed tells nothing of any
+      // account: only how to go on.
+      await service.addMessage('admin-1', 'g-1', {
+        body: 'You can reset your password from the sign-in page.',
+        visibility: 'PUBLIC',
+      });
+
+      expect(notifier.answer).toHaveBeenCalledWith(
+        {
+          id: 'g-1',
+          reference: 42,
+          subject: ticket.subject,
+          email: 'ana@example.com',
+          requesterRef: null,
+          locale: 'en',
+        },
+        'You can reset your password from the sign-in page.',
       );
     });
   });
@@ -909,8 +1044,26 @@ describe('HelpdeskTicketsService', () => {
 
       await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
         status: 409,
+        message: 'The account that wrote this ticket no longer exists',
       });
       expect(store.updateTicket).not.toHaveBeenCalled();
+    });
+
+    it('refuses a ticket with no account behind it, and says that is why', async () => {
+      store.findTicket.mockResolvedValue({ ...ticket, userId: null });
+      handover.open.mockResolvedValue(null);
+
+      await expect(service.handOver('admin-1', 't-1')).rejects.toMatchObject({
+        status: 409,
+        message:
+          'No account is behind this ticket, so it cannot be handed over to moderation',
+      });
+      // The host is still the one that decides; nothing else changes.
+      expect(handover.open).toHaveBeenCalledWith(
+        expect.objectContaining({ requesterRef: null }),
+      );
+      expect(store.updateTicket).not.toHaveBeenCalled();
+      expect(staffLog.record).not.toHaveBeenCalled();
     });
 
     it('says so when the ticket does not exist', async () => {

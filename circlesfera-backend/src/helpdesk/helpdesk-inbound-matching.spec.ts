@@ -18,6 +18,7 @@ describe('Help Desk: matching an email to its ticket', () => {
     answer: vi.fn(),
     remind: vi.fn(),
     unmatchedSender: vi.fn(),
+    guestReceived: vi.fn(),
   };
   const teamChannel = {
     ticketOpened: vi.fn(),
@@ -80,6 +81,7 @@ describe('Help Desk: matching an email to its ticket', () => {
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       addresses,
       { levelOf: async () => 'STANDARD' as const },
+      { admit: vi.fn() } as never,
     );
     inbound = new HelpdeskInboundService(
       store,
