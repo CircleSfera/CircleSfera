@@ -676,6 +676,9 @@ export interface AdminSupportTicket {
   reply: string | null;
   createdAt: string;
   updatedAt: string;
+  // No account is behind the ticket (sent without signing in, or its account
+  // is gone): `user` is null and the address was never proven to be anyone's.
+  withoutAccount?: boolean;
   user?: {
     id: string;
     email: string;

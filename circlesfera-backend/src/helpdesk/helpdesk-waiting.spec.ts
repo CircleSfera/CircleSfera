@@ -17,6 +17,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
     answer: vi.fn(),
     remind: vi.fn(),
     unmatchedSender: vi.fn(),
+    guestReceived: vi.fn(),
   };
   const agents = { describe: vi.fn(), assignable: vi.fn() };
 
@@ -60,6 +61,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
       agents,
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
+      { admit: vi.fn() } as never,
     );
   });
 

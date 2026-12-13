@@ -2387,6 +2387,9 @@ model SupportTicket {
   resolutionDueAt    DateTime?
   // When the clock stopped: the ticket is not open. Empty while it runs
   pausedAt           DateTime?
+  // The language the requester wrote in, when no account gives one: a
+  // request sent without signing in. Empty for a ticket of an account
+  locale             Locale?
 
   user              User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
   // The report created when the ticket was handed to moderation

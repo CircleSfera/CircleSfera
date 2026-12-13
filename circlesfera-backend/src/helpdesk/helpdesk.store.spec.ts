@@ -56,6 +56,20 @@ describe('HelpdeskStore', () => {
     });
   });
 
+  it('keeps the language of a request sent without an account', async () => {
+    await store.openTicket({
+      requesterRef: null,
+      email: 'ana@example.com',
+      subject: 'Help',
+      message: 'I cannot sign in',
+      locale: 'en',
+    });
+
+    expect(prisma.supportTicket.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: null, locale: 'en' }),
+    });
+  });
+
   it('finds a ticket only inside the organization', async () => {
     await store.findTicket('t-1');
 

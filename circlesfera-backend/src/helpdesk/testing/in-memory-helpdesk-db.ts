@@ -158,6 +158,7 @@ export class InMemoryHelpdeskDb {
         firstRespondedAt: null,
         resolutionDueAt: null,
         pausedAt: null,
+        locale: null,
         createdAt: moment,
         updatedAt: moment,
         // A value left out is the default of the column, as in the database.

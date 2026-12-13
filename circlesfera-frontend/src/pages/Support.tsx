@@ -8,6 +8,7 @@ import {
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
+import { GuestSupportForm } from '../components/support/GuestSupportForm';
 import { MyRequests } from '../components/support/MyRequests';
 import { SuggestedArticles } from '../components/support/SuggestedArticles';
 import { Input } from '../components/ui/Input';
@@ -139,9 +140,15 @@ export const Support = () => {
               {t('supportPage.write_title')}
             </h2>
             <p className="mt-2 mb-6 text-base leading-relaxed text-white/65">
-              {t('supportPage.write_desc')}
+              {userEmail
+                ? t('supportPage.write_desc')
+                : t('supportPage.guest.write_desc')}
             </p>
-            {status === 'success' ? (
+            {/* Without a session: whoever cannot sign in still writes, and
+                is answered by email at the address they give. */}
+            {!userEmail ? (
+              <GuestSupportForm />
+            ) : status === 'success' ? (
               <div
                 className="rounded-xl border border-brand-primary/30 bg-brand-primary/10 p-4 text-sm text-white/85"
                 role="status"
@@ -155,36 +162,13 @@ export const Support = () => {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
-                {!userEmail && (
-                  <div className="rounded-3xl border border-brand-primary/30 bg-brand-primary/10 p-5 text-sm text-white/85 space-y-4">
-                    <p>{t('supportPage.login_required')}</p>
-                    <div className="flex flex-col gap-3 sm:flex-row">
-                      <MarketingCTA
-                        to="/accounts/login"
-                        variant="primary"
-                        className="px-8"
-                      >
-                        {t('common.footer.login')}
-                      </MarketingCTA>
-                      <MarketingCTA
-                        to="/accounts/signup"
-                        variant="secondary"
-                        size="lg"
-                        className="px-8"
-                      >
-                        {t('common.footer.signup')}
-                      </MarketingCTA>
-                    </div>
-                  </div>
-                )}
-
                 <Select
                   id="category"
                   label={t('supportPage.category_label')}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   required
-                  disabled={!userEmail || status === 'loading'}
+                  disabled={status === 'loading'}
                 >
                   <option value="" disabled className="bg-surface-raised">
                     {t('supportPage.category_placeholder')}
@@ -209,7 +193,7 @@ export const Support = () => {
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder={t('supportPage.subject_placeholder')}
                   required
-                  disabled={!userEmail || status === 'loading'}
+                  disabled={status === 'loading'}
                 />
 
                 <Textarea
@@ -220,12 +204,12 @@ export const Support = () => {
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder={t('supportPage.message_placeholder')}
                   required
-                  disabled={!userEmail || status === 'loading'}
+                  disabled={status === 'loading'}
                   className="min-h-32"
                 />
 
                 {/* The answer may already be written: offer it before sending */}
-                {userEmail && <SuggestedArticles subject={subject} />}
+                <SuggestedArticles subject={subject} />
 
                 {status === 'error' && (
                   <p className="text-sm text-brand-secondary" role="alert">
@@ -233,20 +217,16 @@ export const Support = () => {
                   </p>
                 )}
 
-                {/* Without a session the way forward is the notice above, not
-                    a send button that cannot be pressed. */}
-                {userEmail && (
-                  <MarketingCTA
-                    type="submit"
-                    variant="primary"
-                    className="w-full"
-                    disabled={status === 'loading'}
-                  >
-                    {status === 'loading'
-                      ? t('supportPage.submitting')
-                      : t('supportPage.submit')}
-                  </MarketingCTA>
-                )}
+                <MarketingCTA
+                  type="submit"
+                  variant="primary"
+                  className="w-full"
+                  disabled={status === 'loading'}
+                >
+                  {status === 'loading'
+                    ? t('supportPage.submitting')
+                    : t('supportPage.submit')}
+                </MarketingCTA>
               </form>
             )}
           </div>

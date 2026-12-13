@@ -182,6 +182,9 @@ describe('CircleSfera as the host of the Help Desk', () => {
       sendSupportReplyEmail: vi.fn(),
       sendSupportReminderEmail: vi.fn(),
       sendSupportUnmatchedEmail: vi.fn(),
+      sendSupportGuestReceivedEmail: vi.fn(),
+      sendSupportGuestReplyEmail: vi.fn(),
+      sendSupportGuestReminderEmail: vi.fn(),
     };
     const eventEmitter = { emit: vi.fn() };
     const notifier = new CircleSferaRequesterNotifier(
@@ -264,13 +267,69 @@ describe('CircleSfera as the host of the Help Desk', () => {
       });
     });
 
-    it('sends only the email when the account no longer exists', async () => {
+    // With no account behind the ticket (sent without signing in, or the
+    // account is gone) the page of the request cannot be opened: the email
+    // carries the whole answer, and no notice is made in the app.
+    it('sends the whole answer by email, and nothing else, when no account is behind the ticket', async () => {
       eventEmitter.emit.mockClear();
       email.sendSupportReplyEmail.mockClear();
 
-      await notifier.answer({ ...ticket, requesterRef: null }, 'Fixed.');
+      await notifier.answer(
+        { ...ticket, requesterRef: null, locale: 'en' },
+        'You can reset your password from the sign-in page.',
+      );
 
-      expect(email.sendSupportReplyEmail).toHaveBeenCalled();
+      expect(email.sendSupportGuestReplyEmail).toHaveBeenCalledWith(
+        'ana@example.com',
+        'en',
+        42,
+        'You can reset your password from the sign-in page.',
+        undefined,
+      );
+      expect(email.sendSupportReplyEmail).not.toHaveBeenCalled();
+      expect(prisma.profile.findFirst).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('answers in the default language a ticket with no account and no language, and passes its reply address on', async () => {
+      const replyTo = 'ticket+42.0123456789abcdef@reply.example.com';
+
+      await notifier.answer({ ...ticket, requesterRef: null, replyTo }, 'Ok.');
+
+      expect(email.sendSupportGuestReplyEmail).toHaveBeenCalledWith(
+        'ana@example.com',
+        null,
+        42,
+        'Ok.',
+        replyTo,
+      );
+    });
+
+    it('reminds a requester with no account without the link to a page they cannot open', async () => {
+      await notifier.remind({ ...ticket, requesterRef: null, locale: 'es' }, 7);
+
+      expect(email.sendSupportGuestReminderEmail).toHaveBeenCalledWith(
+        'ana@example.com',
+        'es',
+        42,
+        7,
+        undefined,
+      );
+      expect(email.sendSupportReminderEmail).not.toHaveBeenCalled();
+    });
+
+    it('confirms a request sent without an account with its reference, in its language, and nothing it said', async () => {
+      await notifier.guestReceived({
+        address: 'ana@example.com',
+        reference: 42,
+        locale: 'en',
+      });
+
+      expect(email.sendSupportGuestReceivedEmail).toHaveBeenCalledWith(
+        'ana@example.com',
+        'en',
+        42,
+      );
       expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
 

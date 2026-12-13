@@ -223,6 +223,65 @@ describe('SupportTicketsTab', () => {
     expect(adminApi.getSupportTicketAccount).toHaveBeenCalledWith('t-1');
   });
 
+  it('marks a ticket sent without an account and warns not to disclose any account to its address', async () => {
+    const guest = ticket({
+      email: 'someone@example.com',
+      user: null,
+      withoutAccount: true,
+    });
+    vi.mocked(adminApi.getSupportTicketAccount).mockResolvedValue({
+      data: null,
+    } as never);
+    vi.mocked(adminApi.getSupportTicket).mockResolvedValue({
+      data: { ...guest, messages: [] },
+    } as never);
+    const i18n = await open([guest, ticket({ id: 't-2', subject: 'Other' })]);
+    const badge = i18n.t('admin.support.without_account');
+    const caution = i18n.t('admin.support.without_account_caution');
+
+    // Once in its row of the list and once where the requester is shown;
+    // the ticket with an account carries none.
+    const badges = await screen.findAllByText(badge);
+    expect(badges).toHaveLength(2);
+    for (const shown of badges) {
+      expect(shown).toHaveAttribute('title', caution);
+    }
+    expect(screen.getByText(caution)).toBeInTheDocument();
+    expect(screen.getAllByText('someone@example.com').length).toBeGreaterThan(
+      0,
+    );
+    // No account card for an address nobody proved.
+    expect(
+      screen.queryByText(i18n.t('admin.support.account.title')),
+    ).not.toBeInTheDocument();
+  });
+
+  it('warns from the ticket as read now, not from an older list, and reads the list again', async () => {
+    // The list was read while the account still existed; the ticket, read
+    // afterwards, has no account behind it any more.
+    const gone = ticket({ user: null, withoutAccount: true });
+    vi.mocked(adminApi.getSupportTicket).mockResolvedValue({
+      data: { ...gone, messages: [] },
+    } as never);
+    vi.mocked(adminApi.getSupportTickets)
+      .mockResolvedValueOnce(page([ticket({ withoutAccount: false })]) as never)
+      .mockResolvedValue(page([gone]) as never);
+    const { i18n } = renderWithProviders(
+      <SupportTicketsTab onToast={onToast} />,
+    );
+    fireEvent.click(await screen.findByText('Someone is harassing me'));
+
+    const caution = i18n!.t('admin.support.without_account_caution');
+    expect(await screen.findByText(caution)).toBeInTheDocument();
+    // The list is read again, and then its row says it too.
+    await waitFor(() =>
+      expect(adminApi.getSupportTickets).toHaveBeenCalledTimes(2),
+    );
+    expect(
+      await screen.findAllByText(i18n!.t('admin.support.without_account')),
+    ).toHaveLength(2);
+  });
+
   it('says how long an open ticket has waited, and not for a closed one', async () => {
     // A fixed moment: the label must not depend on when the test runs.
     vi.useFakeTimers({

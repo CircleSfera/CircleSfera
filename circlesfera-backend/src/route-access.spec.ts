@@ -50,6 +50,10 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /help/articles/:slug': 'help centre',
   'POST /help/articles/:slug/feedback': 'help centre',
   'POST /illegal-content-notices': 'DSA article 16: anyone may report',
+  // Who cannot sign in (no account yet, locked out, suspended) can still ask
+  // for help: bot check and throttling, never attached to an account, and
+  // answered by email. Reading requests still needs a session.
+  'POST /support/guest-tickets': 'help for who cannot sign in',
   // The appeal of a blocked account, with the token its refused sign-in gave.
   'POST /appeals': 'appeal of a blocked account',
   // The GDPR export, downloaded with its own token.

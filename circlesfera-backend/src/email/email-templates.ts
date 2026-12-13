@@ -477,6 +477,70 @@ export const EmailTemplates = {
     };
   },
 
+  // A request sent without signing in. These take no text of the sender at
+  // all, so the form cannot be used to send anyone a text of its own.
+  supportGuestReceived: (
+    ctx: EmailContext,
+    reference: number,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    const values = { reference: String(reference) };
+    return {
+      subject: fill(copy.supportGuestReceived.subject, values),
+      html: layout(ctx, copy, {
+        title: copy.supportGuestReceived.title,
+        content: fill(copy.supportGuestReceived.body, values),
+      }),
+    };
+  },
+
+  // The team's answer itself: without an account there is no page of the
+  // request to open.
+  supportGuestReply: (
+    ctx: EmailContext,
+    reference: number,
+    reply: string,
+    supportUrl: string,
+    canReply = false,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    const values = { reference: String(reference) };
+    return {
+      subject: fill(copy.supportGuestReply.subject, values),
+      html: layout(ctx, copy, {
+        canReply,
+        title: copy.supportGuestReply.title,
+        content: escapeHtml(reply).replace(/\n/g, '<br>'),
+        note: fill(copy.supportGuestReply.next, values),
+        button: { text: copy.supportGuestReply.button, url: supportUrl },
+      }),
+    };
+  },
+
+  supportGuestReminder: (
+    ctx: EmailContext,
+    reference: number,
+    solvedInDays: number,
+    supportUrl: string,
+    canReply = false,
+  ): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: fill(copy.supportGuestReminder.subject, {
+        reference: String(reference),
+      }),
+      html: layout(ctx, copy, {
+        canReply,
+        title: copy.supportGuestReminder.title,
+        content: fill(copy.supportGuestReminder.body, {
+          reference: String(reference),
+          days: String(solvedInDays),
+        }),
+        button: { text: copy.supportGuestReminder.button, url: supportUrl },
+      }),
+    };
+  },
+
   subscriptionReceipt: (
     ctx: EmailContext,
     planName: string,

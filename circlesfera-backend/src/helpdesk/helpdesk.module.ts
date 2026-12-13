@@ -8,6 +8,7 @@ import { HelpdeskArticlesController } from './helpdesk-articles.controller.js';
 import { HelpdeskArticlesService } from './helpdesk-articles.service.js';
 import { HelpdeskDataPort } from './helpdesk-data.port.js';
 import { HelpdeskFiguresService } from './helpdesk-figures.service.js';
+import { HelpdeskGuestLimit } from './helpdesk-guest-limit.js';
 import { HelpdeskHelpCentreController } from './helpdesk-help-centre.controller.js';
 import { HelpdeskHelpCentreService } from './helpdesk-help-centre.service.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
@@ -43,6 +44,7 @@ export function helpdeskFor(host: Type<unknown>): DynamicModule {
       HelpdeskTicketsService,
       HelpdeskSavedRepliesService,
       HelpdeskFiguresService,
+      HelpdeskGuestLimit,
       HelpdeskArticlesService,
       HelpdeskHelpCentreService,
       HelpdeskReplyAddress,

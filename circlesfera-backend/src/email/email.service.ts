@@ -3,7 +3,10 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Queue } from 'bullmq';
-import { DEFAULT_LOCALE } from '../common/constants/locale.constants.js';
+import {
+  DEFAULT_LOCALE,
+  toSupportedLocale,
+} from '../common/constants/locale.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { type Notice, renderNotice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -30,6 +33,10 @@ export interface SendMailOptions {
   replyTo?: string;
   // Extra message headers (the unsubscribe headers of a newsletter).
   headers?: Record<string, string>;
+  // An answer staff wrote by hand to someone reached only by email: never
+  // held back by the per-recipient ceiling, which receipts and reminders
+  // anyone can trigger may have filled. Not sent on to the provider.
+  outsideRecipientQuota?: boolean;
 }
 
 // Service for sending transactional emails (verification, password reset, welcome).
@@ -115,6 +122,7 @@ export class EmailService {
     email: RenderedEmail,
     replyTo?: string,
     headers?: Record<string, string>,
+    outsideRecipientQuota = false,
   ): Promise<void> {
     await this.queueMail({
       to,
@@ -122,6 +130,7 @@ export class EmailService {
       html: email.html,
       ...(replyTo && { replyTo }),
       ...(headers && { headers }),
+      ...(outsideRecipientQuota && { outsideRecipientQuota }),
     });
   }
 
@@ -368,6 +377,75 @@ export class EmailService {
     );
   }
 
+  // A request sent without signing in. Its language is the one the form
+  // gave, never the one of an account that has the same address: the address
+  // proves nothing. The emails link to the support form, which needs no
+  // session, and not to the request's page, which does.
+  private guestContext(locale: string | null): EmailContext {
+    return {
+      locale: locale ? toSupportedLocale(locale) : DEFAULT_LOCALE,
+      frontendUrl: this.frontendUrl(),
+    };
+  }
+
+  // Confirms the request: its reference and fixed text, nothing the sender
+  // wrote.
+  async sendSupportGuestReceivedEmail(
+    email: string,
+    locale: string | null,
+    reference: number,
+  ) {
+    const ctx = this.guestContext(locale);
+    await this.send(email, EmailTemplates.supportGuestReceived(ctx, reference));
+  }
+
+  // The team's answer itself, with how to go on. It is the only way the
+  // answer reaches them, and staff wrote it by hand: no ceiling holds it
+  // back.
+  async sendSupportGuestReplyEmail(
+    email: string,
+    locale: string | null,
+    reference: number,
+    replyText: string,
+    replyTo?: string,
+  ) {
+    const ctx = this.guestContext(locale);
+    await this.send(
+      email,
+      EmailTemplates.supportGuestReply(
+        ctx,
+        reference,
+        replyText,
+        `${ctx.frontendUrl}/support`,
+        !!replyTo,
+      ),
+      replyTo,
+      undefined,
+      true,
+    );
+  }
+
+  async sendSupportGuestReminderEmail(
+    email: string,
+    locale: string | null,
+    reference: number,
+    solvedInDays: number,
+    replyTo?: string,
+  ) {
+    const ctx = this.guestContext(locale);
+    await this.send(
+      email,
+      EmailTemplates.supportGuestReminder(
+        ctx,
+        reference,
+        solvedInDays,
+        `${ctx.frontendUrl}/support`,
+        !!replyTo,
+      ),
+      replyTo,
+    );
+  }
+
   // To someone whose email matched no request: where a request is opened.
   async sendSupportUnmatchedEmail(email: string) {
     const ctx = await this.contextFor(email);
@@ -473,7 +551,7 @@ export class EmailService {
   private async queueMail(options: SendMailOptions): Promise<void> {
     if (!this.brevo) {
       this.logger.warn(
-        `Skipping email send to ${options.to}: BREVO_API_KEY not set.`,
+        `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
       );
       return;
     }
@@ -501,37 +579,13 @@ export class EmailService {
   async deliverMail(options: SendMailOptions): Promise<void> {
     if (!this.brevo) {
       this.logger.warn(
-        `Skipping email send to ${options.to}: BREVO_API_KEY not set.`,
+        `Skipping email send to ${maskEmail(options.to)}: BREVO_API_KEY not set.`,
       );
       return;
     }
 
-    const normalizedTo = options.to.trim().toLowerCase();
-    const now = Date.now();
-    const timestamps = (
-      this.recipientSendTimestamps.get(normalizedTo) || []
-    ).filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
-
-    if (timestamps.length >= MAX_EMAILS_PER_RECIPIENT_WINDOW) {
-      this.logger.warn(
-        `Email quota exceeded for recipient ${normalizedTo} (${timestamps.length}/${MAX_EMAILS_PER_RECIPIENT_WINDOW} in ${RECIPIENT_WINDOW_MS / 60000}m). Suppressing email "${options.subject}".`,
-      );
+    if (!options.outsideRecipientQuota && !this.withinRecipientQuota(options)) {
       return;
-    }
-
-    timestamps.push(now);
-    this.recipientSendTimestamps.set(normalizedTo, timestamps);
-
-    // Periodic map cleanup to bound memory footprint
-    if (this.recipientSendTimestamps.size > 5000) {
-      for (const [key, list] of this.recipientSendTimestamps.entries()) {
-        const active = list.filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
-        if (active.length === 0) {
-          this.recipientSendTimestamps.delete(key);
-        } else {
-          this.recipientSendTimestamps.set(key, active);
-        }
-      }
     }
 
     const fromEmail =
@@ -556,5 +610,40 @@ export class EmailService {
       );
       throw error;
     }
+  }
+
+  // Counts one more email to this recipient, or says it is over the
+  // ceiling of its window and must be held back.
+  private withinRecipientQuota(options: SendMailOptions): boolean {
+    const normalizedTo = options.to.trim().toLowerCase();
+    const now = Date.now();
+    const timestamps = (
+      this.recipientSendTimestamps.get(normalizedTo) || []
+    ).filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
+
+    if (timestamps.length >= MAX_EMAILS_PER_RECIPIENT_WINDOW) {
+      // Neither the whole address nor the subject, which can carry what
+      // someone wrote, goes to the logs.
+      this.logger.warn(
+        `Email quota exceeded for recipient ${maskEmail(normalizedTo)} (${timestamps.length}/${MAX_EMAILS_PER_RECIPIENT_WINDOW} in ${RECIPIENT_WINDOW_MS / 60000}m). Suppressing an email.`,
+      );
+      return false;
+    }
+
+    timestamps.push(now);
+    this.recipientSendTimestamps.set(normalizedTo, timestamps);
+
+    // Periodic map cleanup to bound memory footprint
+    if (this.recipientSendTimestamps.size > 5000) {
+      for (const [key, list] of this.recipientSendTimestamps.entries()) {
+        const active = list.filter((ts) => now - ts < RECIPIENT_WINDOW_MS);
+        if (active.length === 0) {
+          this.recipientSendTimestamps.delete(key);
+        } else {
+          this.recipientSendTimestamps.set(key, active);
+        }
+      }
+    }
+    return true;
   }
 }

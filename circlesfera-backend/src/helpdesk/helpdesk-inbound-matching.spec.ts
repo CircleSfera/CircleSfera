@@ -18,12 +18,14 @@ describe('Help Desk: matching an email to its ticket', () => {
     answer: vi.fn(),
     remind: vi.fn(),
     unmatchedSender: vi.fn(),
+    guestReceived: vi.fn(),
   };
   const teamChannel = {
     ticketOpened: vi.fn(),
     requesterReplied: vi.fn(),
     emailInTrouble: vi.fn(),
   };
+  const guestLimit = { admit: vi.fn() };
   let ticketId: string;
   let address: string;
   let n = 0;
@@ -80,6 +82,7 @@ describe('Help Desk: matching an email to its ticket', () => {
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       addresses,
       { levelOf: async () => 'STANDARD' as const },
+      guestLimit as never,
     );
     inbound = new HelpdeskInboundService(
       store,
@@ -98,6 +101,60 @@ describe('Help Desk: matching an email to its ticket', () => {
     ).ticketId;
     address = addresses.for({ id: ticketId, reference: 1 }) as string;
     vi.clearAllMocks();
+  });
+
+  // A closed ticket with no account is continued by a new ticket: that is a
+  // request without an account, under the same limit as the form.
+  describe('an answer to a closed ticket with no account behind it', () => {
+    beforeEach(() => {
+      Object.assign(ticket() as object, { userId: null, status: 'CLOSED' });
+    });
+
+    it('opens no new ticket while the limit refuses, and leaves the email to be tried again', async () => {
+      guestLimit.admit.mockRejectedValue(
+        Object.assign(new Error('Too many'), { status: 429 }),
+      );
+
+      const kept = await arrive();
+
+      expect(guestLimit.admit).toHaveBeenCalledWith('ana@example.com');
+      expect(kept).toMatchObject({ outcome: 'RECEIVED', ticketId: null });
+      expect(db.tickets).toHaveLength(1);
+      expect(teamChannel.ticketOpened).not.toHaveBeenCalled();
+
+      // Taken once the limit lets it through, by the scheduled job.
+      guestLimit.admit.mockResolvedValue(undefined);
+      expect(await inbound.processPending()).toBe(1);
+      const continued = db.tickets.find((t) => t.previousTicketId === ticketId);
+      expect(continued).toMatchObject({
+        userId: null,
+        email: 'ana@example.com',
+      });
+      expect(db.inboundEmails.at(-1)).toMatchObject({
+        outcome: 'MATCHED',
+        ticketId,
+      });
+    });
+
+    it('is refused the same way while the limit cannot be reached', async () => {
+      guestLimit.admit.mockRejectedValue(
+        Object.assign(new Error('Unavailable'), { status: 503 }),
+      );
+
+      const kept = await arrive();
+
+      expect(kept).toMatchObject({ outcome: 'RECEIVED' });
+      expect(db.tickets).toHaveLength(1);
+    });
+  });
+
+  it('asks no limit to continue a closed ticket of an account', async () => {
+    Object.assign(ticket() as object, { status: 'CLOSED' });
+
+    await arrive();
+
+    expect(guestLimit.admit).not.toHaveBeenCalled();
+    expect(db.tickets).toHaveLength(2);
   });
 
   it('adds the answer of the requester to their ticket, marked as received by email, and tells the team', async () => {

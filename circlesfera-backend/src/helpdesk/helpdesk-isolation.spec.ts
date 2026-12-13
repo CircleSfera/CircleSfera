@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeRedis } from '../common/testing/fake-redis.js';
 import { HelpdeskStore } from './helpdesk.store.js';
 import { HelpdeskDataPort } from './helpdesk-data.port.js';
+import {
+  GUEST_TICKETS_PER_ADDRESS_PER_HOUR,
+  HelpdeskGuestLimit,
+} from './helpdesk-guest-limit.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
 import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
@@ -20,6 +25,7 @@ describe('Help Desk: isolation between two organizations', () => {
   let tickets: HelpdeskTicketsService;
   let port: HelpdeskDataPort;
   let inbound: HelpdeskInboundService;
+  let guestLimit: HelpdeskGuestLimit;
   const handover = {
     open: vi.fn(),
     withdraw: vi.fn(),
@@ -29,6 +35,7 @@ describe('Help Desk: isolation between two organizations', () => {
     answer: vi.fn(),
     remind: vi.fn(),
     unmatchedSender: vi.fn(),
+    guestReceived: vi.fn(),
   };
   const accountCards = { accountCard: vi.fn() };
   // The agents of the host: the same for whoever asks.
@@ -94,6 +101,9 @@ describe('Help Desk: isolation between two organizations', () => {
     vi.resetAllMocks();
     db = new InMemoryHelpdeskDb();
     store = new HelpdeskStore(db as never, { current: () => current });
+    guestLimit = new HelpdeskGuestLimit(new FakeRedis() as never, {
+      current: () => current,
+    });
     handover.cases.mockImplementation(
       async (refs: string[]) =>
         new Map(
@@ -125,6 +135,7 @@ describe('Help Desk: isolation between two organizations', () => {
       agents,
       { for: () => undefined } as never,
       { levelOf: async () => 'STANDARD' as const },
+      guestLimit,
     );
     inbound = new HelpdeskInboundService(
       store,
@@ -164,6 +175,11 @@ describe('Help Desk: isolation between two organizations', () => {
       keptEmail: '',
     };
     a.keptEmail = (await port.receiveEmail(sameEmail)).id;
+    // The first organization used up what the shared address may send it
+    // without an account; the second still counts its own.
+    for (let i = 0; i < GUEST_TICKETS_PER_ADDRESS_PER_HOUR; i++) {
+      await guestLimit.admit('shared@example.com');
+    }
     await tickets.addMessage('agent-a', a.open, {
       body: 'internal note of org a',
       visibility: 'INTERNAL',
@@ -272,6 +288,18 @@ describe('Help Desk: isolation between two organizations', () => {
       const { data } = await tickets.listMyTickets('shared', 1, 100);
       return { leaked: data.length !== 1 || idsOf(data).some(ofOrgA) };
     },
+    // --- behind the support form without a session ---
+    createGuestTicket: async () => {
+      const { reference } = await tickets.createGuestTicket({
+        email: 'shared@example.com',
+        subject: 'B without an account',
+        message: 'Written without signing in',
+      });
+      const opened = db.tickets.find((t) => t.reference === reference);
+      return {
+        leaked: opened?.organizationId !== 'org-b' || opened?.userId !== null,
+      };
+    },
     getMyTicket: async () => ({
       leaked: await tickets.getMyTicket('shared', a.shared).then(
         () => true,
@@ -339,6 +367,15 @@ describe('Help Desk: isolation between two organizations', () => {
       return {
         leaked: !kept || id === a.keptEmail || deleted !== 1 || !emailOfA(),
       };
+    },
+    openGuestTicket: async () => {
+      const { reference } = await port.openGuestTicket({
+        email: 'shared@example.com',
+        subject: 'B without an account, through the port',
+        message: 'Written without signing in',
+      });
+      const opened = db.tickets.find((t) => t.reference === reference);
+      return { leaked: opened?.organizationId !== 'org-b' };
     },
     exportForRequester: async () => {
       const rows = await port.exportForRequester('shared');

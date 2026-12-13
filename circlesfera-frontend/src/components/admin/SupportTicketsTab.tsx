@@ -93,6 +93,23 @@ function WaitingTime({ since }: { since: string }) {
   );
 }
 
+/**
+ * A ticket no account is behind: sent without signing in. Anyone can type
+ * any address, so nothing in it says who wrote it, and nothing of an account
+ * is told or confirmed to it.
+ */
+function WithoutAccountBadge() {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-300"
+      title={t('admin.support.without_account_caution')}
+    >
+      {t('admin.support.without_account')}
+    </span>
+  );
+}
+
 /** Where a ticket stands against its target, when that is worth saying. */
 function TargetMark({
   ticket,
@@ -358,6 +375,29 @@ export default function SupportTicketsTab({ onToast }: Props) {
     (message) =>
       message.authorKind === 'AGENT' && message.visibility === 'PUBLIC',
   );
+  // Whether no account is behind the ticket, as the ticket itself last said:
+  // it is read again before each answer, while the list may be older (the
+  // account may have gone since). Until the ticket is read, the list says.
+  const currentDetail = detail?.id === selectedTicketId ? detail : undefined;
+  const ticketSaysWithoutAccount = currentDetail
+    ? !!currentDetail.withoutAccount
+    : undefined;
+  const listSaysWithoutAccount = selectedTicket
+    ? !!selectedTicket.withoutAccount
+    : undefined;
+  const withoutAccount =
+    ticketSaysWithoutAccount ?? listSaysWithoutAccount ?? false;
+  // The list said otherwise: it is read again, so its rows say the same.
+  useEffect(() => {
+    if (
+      listSaysWithoutAccount === undefined ||
+      ticketSaysWithoutAccount === undefined ||
+      listSaysWithoutAccount === ticketSaysWithoutAccount
+    ) {
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
+  }, [listSaysWithoutAccount, ticketSaysWithoutAccount, queryClient]);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
@@ -644,6 +684,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     }
                     meta={
                       <>
+                        {ticket.withoutAccount && <WithoutAccountBadge />}
                         <span className="text-white/70">
                           {t(`supportPage.category.${ticket.category}`)}
                         </span>
@@ -760,6 +801,14 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       {selectedTicket.user?.profile?.username && (
                         <dd className="text-xs text-white/50 mt-1">
                           @{selectedTicket.user?.profile?.username}
+                        </dd>
+                      )}
+                      {withoutAccount && (
+                        <dd className="mt-2 space-y-1">
+                          <WithoutAccountBadge />
+                          <p className="text-xs leading-relaxed text-amber-200/80">
+                            {t('admin.support.without_account_caution')}
+                          </p>
                         </dd>
                       )}
                     </div>

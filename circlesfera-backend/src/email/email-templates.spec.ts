@@ -404,6 +404,75 @@ describe('fill and escapeHtml', () => {
     );
   });
 
+  // A request sent without signing in: the address was typed by anyone, so
+  // its confirmation carries fixed text and the reference, nothing more.
+  it('confirms a request without an account with its reference only, in both languages', () => {
+    const inEnglish = EmailTemplates.supportGuestReceived(en, 42);
+    const inSpanish = EmailTemplates.supportGuestReceived(es, 42);
+
+    expect(inEnglish.subject).toBe(
+      'We received your request #42 - CircleSfera Support',
+    );
+    expect(inEnglish.html).toContain('#42');
+    expect(inEnglish.html).toContain('ignore this email');
+    expect(inEnglish.html).toContain(EMAIL_COPY.en.automated);
+    expect(inEnglish.html).not.toContain('/support/requests/');
+    expect(inSpanish.subject).toBe(
+      'Hemos recibido tu solicitud n.º 42 - Soporte de CircleSfera',
+    );
+    expect(inSpanish.html).toContain('n.º 42');
+    // The same for any request: the text depends on the reference alone.
+    expect(EmailTemplates.supportGuestReceived(en, 42)).toEqual(inEnglish);
+  });
+
+  it('gives a requester without an account the whole answer, how to go on, and no link to a page that needs a session', () => {
+    const url = 'https://circlesfera.com/support';
+    const inEnglish = EmailTemplates.supportGuestReply(
+      en,
+      42,
+      '<b>Reset</b> your password\nfrom the sign-in page.',
+      url,
+    );
+    const inSpanish = EmailTemplates.supportGuestReply(es, 42, 'Hecho.', url);
+
+    expect(inEnglish.subject).toBe(
+      'Reply to your request #42 - CircleSfera Support',
+    );
+    expect(inEnglish.html).toContain(
+      '&lt;b&gt;Reset&lt;/b&gt; your password<br>from the sign-in page.',
+    );
+    expect(inEnglish.html).toContain('send the support form again');
+    expect(inEnglish.html).toContain('sign in');
+    expect(inEnglish.html).toContain(url);
+    expect(inEnglish.html).not.toContain('/support/requests/');
+    expect(inEnglish.html).toContain(EMAIL_COPY.en.automated);
+    expect(inSpanish.subject).toBe(
+      'Respuesta a tu solicitud n.º 42 - Soporte de CircleSfera',
+    );
+    expect(inSpanish.html).toContain('Hecho.');
+    expect(inSpanish.html).toContain('envía de nuevo el formulario');
+    expect(
+      EmailTemplates.supportGuestReply(en, 42, 'Ok.', url, true).html,
+    ).toContain(EMAIL_COPY.en.replyable);
+  });
+
+  it('reminds a requester without an account by the reference, with no subject and no link to the request', () => {
+    const url = 'https://circlesfera.com/support';
+    const inEnglish = EmailTemplates.supportGuestReminder(en, 42, 7, url);
+    const inSpanish = EmailTemplates.supportGuestReminder(es, 42, 7, url);
+
+    expect(inEnglish.subject).toBe(
+      'Do you still need help? Request #42 - CircleSfera Support',
+    );
+    expect(inEnglish.html).toContain('in 7 days');
+    expect(inEnglish.html).toContain('send the support form again');
+    expect(inEnglish.html).not.toContain('/support/requests/');
+    expect(inSpanish.subject).toBe(
+      '¿Sigues necesitando ayuda? Solicitud n.º 42 - Soporte de CircleSfera',
+    );
+    expect(inSpanish.html).toContain('en 7 días');
+  });
+
   it('tells an unmatched sender where requests are opened, in both languages, and cannot be answered', () => {
     const url = 'https://circlesfera.com/support';
     const inEnglish = EmailTemplates.supportUnmatched(en, url);

@@ -3,7 +3,10 @@ import { ModuleRef } from '@nestjs/core';
 import { HelpdeskStore } from './helpdesk.store.js';
 import type { InboundEmail } from './helpdesk-inbound.js';
 import { HelpdeskInboundService } from './helpdesk-inbound.service.js';
-import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import {
+  type GuestTicketRequest,
+  HelpdeskTicketsService,
+} from './helpdesk-tickets.service.js';
 
 /**
  * What the rest of the product may ask the Help Desk: the export of a
@@ -76,5 +79,18 @@ export class HelpdeskDataPort {
     return this.moduleRef
       .get(HelpdeskTicketsService, { strict: false })
       .answerFromTeamChannel(ticketId, text, agentRef);
+  }
+
+  /**
+   * A request sent without signing in, through the host's own form: the
+   * host checks it is a person; the Help Desk keeps it apart from any
+   * account and confirms it by email.
+   */
+  openGuestTicket(
+    request: GuestTicketRequest,
+  ): Promise<{ success: boolean; reference: number }> {
+    return this.moduleRef
+      .get(HelpdeskTicketsService, { strict: false })
+      .createGuestTicket(request);
   }
 }
