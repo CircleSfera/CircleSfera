@@ -4,6 +4,7 @@ import i18n from '../i18n';
 import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
 import { handleApiError } from '../utils/apiUtils';
+import { signInPathFor } from '../utils/returnPath';
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -180,7 +181,9 @@ class ApiClient {
               !SIGN_IN_PAGES.has(window.location.pathname)
             ) {
               window.dispatchEvent(new CustomEvent('auth:unauthorized'));
-              window.location.href = '/accounts/login';
+              // Sign in again, then back to where the session ran out
+              // (the same rules as AuthGuard).
+              window.location.href = signInPathFor(window.location);
             }
             return Promise.reject(refreshError);
           }
