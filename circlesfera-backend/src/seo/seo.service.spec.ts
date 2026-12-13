@@ -1373,7 +1373,7 @@ describe('SeoService', () => {
         expect(card.contentType).toBe('image/jpeg');
       });
 
-      it('answers the plain card after 3 seconds of waiting, gives the late turn back, and keeps nothing', async () => {
+      it('answers the plain card after 3 seconds of waiting, leaves the queue at once, and keeps nothing', async () => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
         const held = await takeBothTurns();
 
@@ -1386,6 +1386,8 @@ describe('SeoService', () => {
 
         expectPlain(await answer);
         expect(safeFetchMedia).not.toHaveBeenCalled();
+        // It no longer counts as waiting, though both turns are still taken.
+        expect(renders().waiting).toBe(0);
 
         for (const release of held) release();
         await new Promise((resolve) => setImmediate(resolve));

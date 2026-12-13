@@ -35,6 +35,9 @@ export default function SEO({
   const siteTitle = resolvedTitle.includes('CircleSfera')
     ? resolvedTitle
     : `${resolvedTitle} | CircleSfera`;
+  // The size and type are known only of the plain card; an image a page
+  // names is described by nothing it cannot vouch for.
+  const isPlainCard = ogImage === DEFAULT_OG_IMAGE;
 
   return (
     <Helmet>
@@ -52,6 +55,9 @@ export default function SEO({
         content={ogDescription || metaDescription}
       />
       <meta property="og:image" content={ogImage} />
+      {isPlainCard && <meta property="og:image:width" content="1200" />}
+      {isPlainCard && <meta property="og:image:height" content="630" />}
+      {isPlainCard && <meta property="og:image:type" content="image/png" />}
 
       {/* Twitter Card meta tags */}
       <meta name="twitter:card" content="summary_large_image" />

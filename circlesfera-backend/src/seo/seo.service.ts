@@ -687,28 +687,14 @@ ${imageType}
   }
 
   // A turn to draw a card, or null when OG_RENDER_MAX_WAITING requests
-  // already wait or none came within OG_RENDER_MAX_WAIT_MS. A turn that
-  // comes too late is given back at once.
-  private async turn(): Promise<(() => void) | null> {
-    if (this.renders.waiting >= OG_RENDER_MAX_WAITING) return null;
-    let late = false;
-    let timer: NodeJS.Timeout | undefined;
-    const acquired = this.renders.acquire().then((release) => {
-      if (!late) return release;
-      release();
-      return null;
-    });
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => {
-        late = true;
-        resolve(null);
-      }, OG_RENDER_MAX_WAIT_MS);
-    });
-    try {
-      return await Promise.race([acquired, timeout]);
-    } finally {
-      clearTimeout(timer);
+  // already wait or none came within OG_RENDER_MAX_WAIT_MS. A request that
+  // stops waiting leaves the queue at once, so only those still waiting
+  // count against the limit.
+  private turn(): Promise<(() => void) | null> {
+    if (this.renders.waiting >= OG_RENDER_MAX_WAITING) {
+      return Promise.resolve(null);
     }
+    return this.renders.acquireWithin(OG_RENDER_MAX_WAIT_MS);
   }
 
   // Reads the picture and draws it at the card's size: a post's picture

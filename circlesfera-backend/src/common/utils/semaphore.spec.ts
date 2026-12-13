@@ -79,4 +79,62 @@ describe('Semaphore', () => {
     // Note: we intentionally don't double-release here; we just verify state
     expect(sem.available).toBe(1);
   });
+
+  describe('acquireWithin', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('takes a free slot at once', async () => {
+      const sem = new Semaphore(1);
+      const release = await sem.acquireWithin(1000);
+      expect(release).toBeTypeOf('function');
+      expect(sem.available).toBe(0);
+      release?.();
+      expect(sem.available).toBe(1);
+    });
+
+    it('takes a slot freed before its time runs out', async () => {
+      vi.useFakeTimers();
+      const sem = new Semaphore(1);
+      const held = await sem.acquire();
+      const waiting = sem.acquireWithin(1000);
+      expect(sem.waiting).toBe(1);
+
+      held();
+      const release = await waiting;
+      expect(release).toBeTypeOf('function');
+      expect(sem.available).toBe(0);
+      // Its timer does nothing once it has the slot.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sem.available).toBe(0);
+      release?.();
+      expect(sem.available).toBe(1);
+    });
+
+    it('gives up after its time, leaving only its own place in the queue', async () => {
+      vi.useFakeTimers();
+      const sem = new Semaphore(1);
+      const held = await sem.acquire();
+      const before = sem.acquire();
+      const quitter = sem.acquireWithin(1000);
+      const after = sem.acquire();
+      expect(sem.waiting).toBe(3);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await quitter).toBeNull();
+      // At once, not when a slot frees.
+      expect(sem.waiting).toBe(2);
+
+      // The others keep their order and get their slots.
+      held();
+      const first = await before;
+      expect(sem.waiting).toBe(1);
+      first();
+      const second = await after;
+      expect(sem.waiting).toBe(0);
+      second();
+      expect(sem.available).toBe(1);
+    });
+  });
 });
