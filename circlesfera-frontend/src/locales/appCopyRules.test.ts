@@ -170,3 +170,25 @@ describe('Billing benefits', () => {
     expect(en.settings.billing).not.toHaveProperty('pro_insights');
   });
 });
+
+describe('a request sent without an account', () => {
+  // A request from the support form without a session has no account
+  // (helpdesk openGuestTicket): it never shows in an account's requests, so
+  // no text says it can be followed in the app. Writing again mentioning its
+  // number, or writing from a signed-in session, is what the person can do.
+  const FOLLOWED_IN_THE_APP = /follow it|seguirla/i;
+
+  it('is not promised to be followed in the app after it is sent', () => {
+    for (const guest of [en.supportPage.guest, es.supportPage.guest]) {
+      expect(guest.success_follow_up).toContain('#{{reference}}');
+      expect(guest.success_follow_up).not.toMatch(FOLLOWED_IN_THE_APP);
+    }
+  });
+
+  it('says that only requests sent while signed in can be followed in the app', () => {
+    expect(en.supportPage.guest.sign_in_hint).toMatch(/while signed in/);
+    expect(es.supportPage.guest.sign_in_hint).toMatch(/con la sesión iniciada/);
+    expect(en.supportPage.guest.sign_in_hint).toMatch(/by email only/);
+    expect(es.supportPage.guest.sign_in_hint).toMatch(/solo por correo/);
+  });
+});

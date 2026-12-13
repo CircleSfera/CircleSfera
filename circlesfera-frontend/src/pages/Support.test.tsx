@@ -249,6 +249,8 @@ describe('Support without signing in', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/mention #4821/)).toBeInTheDocument();
+    // It has no account, so it cannot be followed in the app.
+    expect(screen.queryByText(/follow it in the app/)).not.toBeInTheDocument();
   });
 
   it.each([

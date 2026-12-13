@@ -375,6 +375,29 @@ export default function SupportTicketsTab({ onToast }: Props) {
     (message) =>
       message.authorKind === 'AGENT' && message.visibility === 'PUBLIC',
   );
+  // Whether no account is behind the ticket, as the ticket itself last said:
+  // it is read again before each answer, while the list may be older (the
+  // account may have gone since). Until the ticket is read, the list says.
+  const currentDetail = detail?.id === selectedTicketId ? detail : undefined;
+  const ticketSaysWithoutAccount = currentDetail
+    ? !!currentDetail.withoutAccount
+    : undefined;
+  const listSaysWithoutAccount = selectedTicket
+    ? !!selectedTicket.withoutAccount
+    : undefined;
+  const withoutAccount =
+    ticketSaysWithoutAccount ?? listSaysWithoutAccount ?? false;
+  // The list said otherwise: it is read again, so its rows say the same.
+  useEffect(() => {
+    if (
+      listSaysWithoutAccount === undefined ||
+      ticketSaysWithoutAccount === undefined ||
+      listSaysWithoutAccount === ticketSaysWithoutAccount
+    ) {
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
+  }, [listSaysWithoutAccount, ticketSaysWithoutAccount, queryClient]);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['admin', 'support-tickets'] });
@@ -780,7 +803,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           @{selectedTicket.user?.profile?.username}
                         </dd>
                       )}
-                      {selectedTicket.withoutAccount && (
+                      {withoutAccount && (
                         <dd className="mt-2 space-y-1">
                           <WithoutAccountBadge />
                           <p className="text-xs leading-relaxed text-amber-200/80">
