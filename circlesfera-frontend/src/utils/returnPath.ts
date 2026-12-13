@@ -7,9 +7,18 @@ export const RETURN_PARAM = 'next';
 
 const SIGN_IN = '/accounts/login';
 
-// Pages that a visitor is never sent back to: going back there would land
-// them on a sign-in again.
-const NOT_A_RETURN = new Set([SIGN_IN, '/accounts/signup']);
+// Pages that a visitor is never sent back to: a sign-in page, where going
+// back would land them on a sign-in again, and the pages of a one-time link
+// from an email, whose token is spent once used and must not be copied into
+// the sign-in address or the history.
+const NOT_A_RETURN = new Set([
+  SIGN_IN,
+  '/accounts/signup',
+  '/accounts/emailsignup',
+  '/verify-email',
+  '/reset-password',
+  '/newsletter/unsubscribe',
+]);
 
 type Place = { pathname: string; search?: string; hash?: string };
 

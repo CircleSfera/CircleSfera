@@ -108,6 +108,37 @@ describe('authStore', () => {
     expect(assign).toHaveBeenLastCalledWith('/accounts/login');
   });
 
+  // A session that ran out: the sign-out ends where the 401 handler sends,
+  // with the page to return to, so neither navigation loses it.
+  it('ends a sign-out for a session that ran out on sign-in with the page to return to', async () => {
+    window.dispatchEvent(
+      new CustomEvent('auth:unauthorized', {
+        detail: { returnTo: '/accounts/login?next=%2Fana%3Ftab%3Dtagged' },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(assign).toHaveBeenLastCalledWith(
+        '/accounts/login?next=%2Fana%3Ftab%3Dtagged',
+      ),
+    );
+    expect(authApi.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows only a sign-in address as the page to return to', async () => {
+    await useAuthStore
+      .getState()
+      .logout(undefined, 'https://evil.example/accounts/login');
+    expect(assign).toHaveBeenLastCalledWith('/accounts/login');
+
+    await useAuthStore.getState().logout(undefined, '/p/1');
+    expect(assign).toHaveBeenLastCalledWith('/accounts/login');
+
+    // An event without a page to return to, as before.
+    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(3));
+    expect(assign).toHaveBeenLastCalledWith('/accounts/login');
+  });
+
   it('loads the app again even when the server cannot be told', async () => {
     vi.mocked(authApi.logout).mockRejectedValueOnce(new Error('offline'));
     const consoleError = vi

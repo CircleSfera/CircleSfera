@@ -180,10 +180,14 @@ class ApiClient {
               !isAuthRequest &&
               !SIGN_IN_PAGES.has(window.location.pathname)
             ) {
-              window.dispatchEvent(new CustomEvent('auth:unauthorized'));
-              // Sign in again, then back to where the session ran out
-              // (the same rules as AuthGuard).
-              window.location.href = signInPathFor(window.location);
+              // Sign in again, then back to where the session ran out (the
+              // same rules as AuthGuard). The sign-out the event starts ends
+              // on the same address, so whichever navigation wins keeps it.
+              const returnTo = signInPathFor(window.location);
+              window.dispatchEvent(
+                new CustomEvent('auth:unauthorized', { detail: { returnTo } }),
+              );
+              window.location.href = returnTo;
             }
             return Promise.reject(refreshError);
           }

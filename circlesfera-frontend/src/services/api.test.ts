@@ -263,15 +263,22 @@ describe('apiClient', () => {
   it('sends the participant to sign in when the session cannot be renewed', async () => {
     csrf('t-6');
     vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
-    const events: string[] = [];
-    const listener = (e: Event) => events.push(e.type);
+    const events: Array<{ type: string; detail: unknown }> = [];
+    const listener = (e: Event) =>
+      events.push({ type: e.type, detail: (e as CustomEvent).detail });
     window.addEventListener('auth:unauthorized', listener);
     location.pathname = '/feed';
     serve([{ status: 401 }]);
 
     await expect(apiClient.get('/feed')).rejects.toThrow('expired');
 
-    expect(events).toEqual(['auth:unauthorized']);
+    // The sign-out it starts is told where to end, the same address.
+    expect(events).toEqual([
+      {
+        type: 'auth:unauthorized',
+        detail: { returnTo: '/accounts/login?next=%2Ffeed' },
+      },
+    ]);
     // Back to the feed after signing in again.
     expect(location.href).toBe('/accounts/login?next=%2Ffeed');
     window.removeEventListener('auth:unauthorized', listener);
