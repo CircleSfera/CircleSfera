@@ -27,6 +27,11 @@ describe('the address to return to after signing in (PD-095)', () => {
     '/accounts/login',
     '/accounts/login?next=%2Fp%2F1',
     '/accounts/signup',
+    '/accounts/emailsignup',
+    // One-time links from an email: their token is never copied along.
+    '/verify-email?token=t-1',
+    '/reset-password?token=t-2',
+    '/newsletter/unsubscribe?token=t-3',
   ])('sends %j home instead', (raw) => {
     expect(safeReturnPath(raw)).toBe('/');
   });

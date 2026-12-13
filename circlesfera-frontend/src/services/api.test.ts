@@ -55,7 +55,13 @@ const csrf = (token: string) =>
   vi.spyOn(axios, 'get').mockResolvedValue({ data: { csrfToken: token } });
 
 const originalLocation = window.location;
-const location = { pathname: '/', href: '/' };
+const location = {
+  origin: 'https://circlesfera.com',
+  pathname: '/',
+  search: '',
+  hash: '',
+  href: '/',
+};
 
 describe('apiClient', () => {
   beforeEach(() => {
@@ -63,6 +69,8 @@ describe('apiClient', () => {
     notifyActionLimit.mockReset();
     adminPanel.value = false;
     location.pathname = '/';
+    location.search = '';
+    location.hash = '';
     location.href = '/';
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -255,26 +263,58 @@ describe('apiClient', () => {
   it('sends the participant to sign in when the session cannot be renewed', async () => {
     csrf('t-6');
     vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
-    const events: string[] = [];
-    const listener = (e: Event) => events.push(e.type);
+    const events: Array<{ type: string; detail: unknown }> = [];
+    const listener = (e: Event) =>
+      events.push({ type: e.type, detail: (e as CustomEvent).detail });
     window.addEventListener('auth:unauthorized', listener);
     location.pathname = '/feed';
     serve([{ status: 401 }]);
 
     await expect(apiClient.get('/feed')).rejects.toThrow('expired');
 
-    expect(events).toEqual(['auth:unauthorized']);
-    expect(location.href).toBe('/accounts/login');
+    // The sign-out it starts is told where to end, the same address.
+    expect(events).toEqual([
+      {
+        type: 'auth:unauthorized',
+        detail: { returnTo: '/accounts/login?next=%2Ffeed' },
+      },
+    ]);
+    // Back to the feed after signing in again.
+    expect(location.href).toBe('/accounts/login?next=%2Ffeed');
     window.removeEventListener('auth:unauthorized', listener);
   });
 
-  it('sends the participant to sign in from an account settings page too', async () => {
+  it('sends the participant to sign in from an account settings page too, and back to it', async () => {
     csrf('t-7b');
     vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
     location.pathname = '/accounts/privacy';
     serve([{ status: 401 }]);
 
     await expect(apiClient.get('/profiles/me')).rejects.toThrow('expired');
+    expect(location.href).toBe('/accounts/login?next=%2Faccounts%2Fprivacy');
+  });
+
+  it('keeps the query and fragment of the page the session ran out on', async () => {
+    csrf('t-7c');
+    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    location.pathname = '/ana';
+    location.search = '?tab=tagged';
+    location.hash = '#x';
+    serve([{ status: 401 }]);
+
+    await expect(apiClient.get('/profiles/ana')).rejects.toThrow('expired');
+    expect(location.href).toBe(
+      '/accounts/login?next=%2Fana%3Ftab%3Dtagged%23x',
+    );
+  });
+
+  it('sends the participant from home to the plain sign-in page', async () => {
+    csrf('t-7d');
+    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    location.pathname = '/';
+    serve([{ status: 401 }]);
+
+    await expect(apiClient.get('/feed')).rejects.toThrow('expired');
     expect(location.href).toBe('/accounts/login');
   });
 

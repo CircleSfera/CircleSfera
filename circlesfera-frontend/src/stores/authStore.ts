@@ -21,7 +21,9 @@ interface AuthState {
   setAuthenticated: () => void;
   setProfile: (profile: ProfileWithUser) => void;
   switchProfile?: (profileId: string) => Promise<void>;
-  logout: (notice?: SignOutNotice) => Promise<void>;
+  // `returnTo`: the sign-in address to go to when the session ran out
+  // (signInPathFor of the page it ran out on).
+  logout: (notice?: SignOutNotice, returnTo?: string) => Promise<void>;
   // Validates the locally-persisted auth state against the backend by
   // Fetching the current profile. Persisted `isAuthenticated`/`profile`
   // Can be stale (e.g. the HTTP-only session cookie expired while the
@@ -60,11 +62,25 @@ export function isSignOutNotice(value: unknown): value is SignOutNotice {
 // counts, live notices, chat presence, an open Studio project, a call) and the
 // socket hold what the person who left was shown, and none of it may reach
 // whoever signs in next on this tab.
-export function leaveSignedOut(notice?: unknown) {
+// A session that ran out names the page it ran out on (`returnTo`, from
+// signInPathFor): the sign-in page then carries it, so the person returns
+// there after signing in again.
+export function leaveSignedOut(notice?: unknown, returnTo?: unknown) {
   window.location.assign(
     isSignOutNotice(notice)
       ? `/accounts/login?notice=${notice}`
-      : '/accounts/login',
+      : isSignInPath(returnTo)
+        ? returnTo
+        : '/accounts/login',
+  );
+}
+
+// Only a sign-in address signInPathFor makes is followed: the page itself,
+// or the page with a return address it checked.
+function isSignInPath(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (value === '/accounts/login' || value.startsWith('/accounts/login?next='))
   );
 }
 
@@ -129,7 +145,7 @@ export const useAuthStore = create<AuthState>()(
           });
         }
       },
-      logout: async (notice) => {
+      logout: async (notice, returnTo) => {
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
         set({
           profile: null,
@@ -155,7 +171,7 @@ export const useAuthStore = create<AuthState>()(
           await clearApiCache();
         } finally {
           // 5. Start the app again, signed out, even if a step above failed.
-          leaveSignedOut(notice);
+          leaveSignedOut(notice, returnTo);
         }
       },
     }),
@@ -171,7 +187,11 @@ export const useAuthStore = create<AuthState>()(
 );
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('auth:unauthorized', () => {
-    void useAuthStore.getState().logout();
+  // A session that ran out: signed out, then to sign in and back to the
+  // page it ran out on, which the event names.
+  window.addEventListener('auth:unauthorized', (event) => {
+    const returnTo = (event as CustomEvent<{ returnTo?: string } | null>).detail
+      ?.returnTo;
+    void useAuthStore.getState().logout(undefined, returnTo);
   });
 }

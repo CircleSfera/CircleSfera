@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import { useSocketStore } from '../stores/socketStore';
 import { logger } from '../utils/logger';
+import { signInPathFor } from '../utils/returnPath';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
 
@@ -14,6 +15,15 @@ interface SocketWithRetry extends Socket {
 const SOCKET_BASE_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/api\/v1\/?$/, '')
   : '';
+
+// The session ran out: signed out, then to sign in and back to this page,
+// as the 401 handler of the requests sends (api.ts), so the two sign-outs
+// end on the same address.
+function signOutToReturn() {
+  void useAuthStore
+    .getState()
+    .logout(undefined, signInPathFor(window.location));
+}
 
 class RealtimeService {
   private socket: SocketWithRetry | null = null;
@@ -185,11 +195,11 @@ class RealtimeService {
           );
         } catch (refreshErr) {
           logger.error('Socket: Session refresh failed', refreshErr);
-          useAuthStore.getState().logout();
+          signOutToReturn();
         }
       } else if (isAuthError) {
         logger.error('Socket: Max refresh attempts reached. Logging out.');
-        useAuthStore.getState().logout();
+        signOutToReturn();
       }
     });
 
