@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -104,20 +104,30 @@ describe('Authentication Flows (e2e)', () => {
   });
 
   it('Flow: Password Reset', async () => {
-    // 1. Request Reset
-    await request(app.getHttpServer())
+    // 1. Request Reset: answered the same as for an email with no account.
+    const requested = await request(app.getHttpServer())
       .post('/api/v1/auth/request-reset')
       .set('Cookie', [csrfCookie])
       .set('x-csrf-token', csrfToken)
       .send({ email: testUser.email })
       .expect(200);
+    const nobody = await request(app.getHttpServer())
+      .post('/api/v1/auth/request-reset')
+      .set('Cookie', [csrfCookie])
+      .set('x-csrf-token', csrfToken)
+      .send({ email: `nobody_${uniqueId}@example.com` })
+      .expect(200);
+    expect(nobody.body).toEqual(requested.body);
 
-    const user = await prisma.signIn.findUnique({
-      where: { email: testUser.email },
-      omit: { verificationToken: false, resetToken: false },
+    // The token is written after the answer has gone.
+    const resetToken = await vi.waitFor(async () => {
+      const signIn = await prisma.signIn.findUnique({
+        where: { email: testUser.email },
+        omit: { verificationToken: false, resetToken: false },
+      });
+      expect(signIn?.resetToken).toMatch(/^[0-9a-f]{64}$/);
+      return signIn?.resetToken as string;
     });
-    const resetToken = user?.resetToken;
-    expect(resetToken).toBeDefined();
 
     // 2. Reset Password
     const newPassword = 'NewPassword123!';

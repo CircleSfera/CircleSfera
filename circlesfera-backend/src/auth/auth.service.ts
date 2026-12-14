@@ -73,6 +73,11 @@ const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
 // so signing in never tells which emails and usernames have an account.
 export const SIGN_IN_REFUSED = 'Invalid email, username or password';
 
+// The one answer to a password reset request, whether the email has an
+// account or not.
+export const PASSWORD_RESET_REQUESTED =
+  'If an account exists, a reset email has been sent';
+
 // A renewal whose answer never arrived (the connection dropped, the app was
 // closed) leaves the person holding the refresh token it replaced. For this
 // long after that renewal, and only while the token it issued was never used,
@@ -303,7 +308,9 @@ export class AuthService {
   }
 
   // Initiate a password reset by generating a token and emailing it.
-  // Returns a generic success message regardless of whether the user exists (security).
+  // The answer is the same, and as quick, whether the email has an account
+  // or not: the request only looks the sign-in up, and the token and its
+  // email are written after the answer has gone.
   // Param dto: Contains the user's email
   // Returns Generic success message
   async requestPasswordReset(dto: RequestResetDto) {
@@ -311,27 +318,37 @@ export class AuthService {
       where: { email: dto.email },
       select: { id: true, userId: true, email: true },
     });
-    const user = signIn && { id: signIn.userId, email: signIn.email };
 
-    if (!user) {
-      // Return success even if user not found for security (silent fail)
-      return { message: 'If an account exists, a reset email has been sent' };
+    if (signIn) {
+      void this.sendPasswordReset(signIn).catch((error: unknown) => {
+        // The person can ask again; the answer they already have is the
+        // same either way.
+        this.logger.error(
+          `Password reset for sign-in ${signIn.id} was not sent: ${error instanceof Error ? error.name : 'unknown error'}`,
+        );
+      });
     }
 
+    return { message: PASSWORD_RESET_REQUESTED };
+  }
+
+  // Writes a new reset token on the sign-in, then queues the email with it.
+  private async sendPasswordReset(signIn: {
+    id: string;
+    email: string;
+  }): Promise<void> {
     const resetToken = crypto.randomBytes(32).toString('hex');
     const resetTokenExpires = new Date(Date.now() + 3600000); // 1 hour
 
     await this.prisma.signIn.update({
-      where: { id: signIn!.id },
+      where: { id: signIn.id },
       data: {
         resetToken,
         resetTokenExpires,
       },
     });
 
-    await this.emailService.sendPasswordResetEmail(user.email, resetToken);
-
-    return { message: 'If an account exists, a reset email has been sent' };
+    await this.emailService.sendPasswordResetEmail(signIn.email, resetToken);
   }
 
   // Reset a user's password using a valid reset token.
