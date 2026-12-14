@@ -1,7 +1,23 @@
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 import { describe, expect, it } from 'vitest';
-import { passwordMatches } from './password.util.js';
+import { dummyPasswordHash, passwordMatches } from './password.util.js';
+
+describe('dummyPasswordHash', () => {
+  it('is an argon2id hash, made once, that a guess does not match', async () => {
+    const hash = await dummyPasswordHash();
+    expect(hash).toMatch(/^\$argon2id\$/);
+    expect(await dummyPasswordHash()).toBe(hash);
+    await expect(passwordMatches(hash, 'Correct-Horse-1')).resolves.toBe(false);
+  });
+
+  it('costs what a stored password costs, so checking it takes as long', async () => {
+    const params = (hash: string) => hash.split('$').slice(1, 4).join('$');
+    expect(params(await dummyPasswordHash())).toBe(
+      params(await argon2.hash('Correct-Horse-1')),
+    );
+  });
+});
 
 describe('passwordMatches', () => {
   it('accepts the password behind an argon2 hash and refuses another', async () => {

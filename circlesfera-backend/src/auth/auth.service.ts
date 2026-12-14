@@ -47,6 +47,7 @@ import type {
   VerifyEmailDto,
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
+import { dummyPasswordHash, passwordMatches } from './password.util.js';
 import {
   deleteRefreshTokens,
   retryOnDeadlock,
@@ -66,6 +67,10 @@ import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 // What signing in with a password needs from the sign-in: the password and
 // the secret of its second step.
 const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
+
+// The one answer to an identifier that names nobody and to a wrong password,
+// so signing in never tells which emails and usernames have an account.
+export const SIGN_IN_REFUSED = 'Invalid email, username or password';
 
 // A renewal whose answer never arrived (the connection dropped, the app was
 // closed) leaves the person holding the refresh token it replaced. For this
@@ -411,9 +416,12 @@ export class AuthService {
     }
 
     // A Profile without a sign-in, or a sign-in without its account, is
-    // answered like an unknown identifier.
+    // answered like an unknown identifier. Nobody to check the password
+    // against: a hash nobody knows is checked instead, so the answer takes
+    // as long as a wrong password and reads the same.
     if (!signIn?.user) {
-      throw new UnauthorizedException('Invalid email, username or password');
+      await passwordMatches(await dummyPasswordHash(), dto.password);
+      throw new UnauthorizedException(SIGN_IN_REFUSED);
     }
     const user = {
       ...signIn.user,
@@ -460,7 +468,7 @@ export class AuthService {
     }
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(SIGN_IN_REFUSED);
     }
 
     // Checked only after the password matches, so the response does not reveal
