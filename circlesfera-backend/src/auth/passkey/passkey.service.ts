@@ -30,7 +30,7 @@ import {
   type PasskeySensitivity,
   parseWebAuthnConfig,
 } from './passkey.config.js';
-import { decoyCredentials } from './passkey-decoy.js';
+import { decoyCredentials, throwawayPublicKey } from './passkey-decoy.js';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -628,47 +628,43 @@ export class PasskeyService {
   // missing or foreign challenge, a credential that is not the sign-in's, or
   // an answer that does not verify: one answer for all of them.
   async verifyAuthentication(who: PasskeySignInRef, body: unknown) {
-    // The same reads, and the challenge taken, whoever the answer is for;
-    // only then is it refused.
+    // The same reads, and the challenge taken, whoever the answer is for.
     const user = await this.signInFor(who);
     const challenge = extractChallengeFromClientResponse(body);
     const kept = await this.takeSignInChallenge(challenge);
+    const answeredWith = (body as { id?: unknown } | null)?.id;
 
-    // A challenge issued for this very sign-in, and not expired. One issued
+    // The passkey the answer is checked against: one of this sign-in's, for
+    // a challenge issued for this very sign-in and not expired. One issued
     // for nobody names no sign-in, so it never matches.
-    if (
-      !user ||
-      !challenge ||
-      !kept ||
-      kept.userId !== user.id ||
-      kept.signInId !== user.signInId
-    ) {
-      throw passkeySignInRefused();
-    }
-    const consumed = {
-      challenge,
-      isSensitive: kept.scope === 'AUTHENTICATION:SENSITIVE',
-    };
+    const passkey =
+      user && kept && kept.userId === user.id && kept.signInId === user.signInId
+        ? user.passkeys.find((pk) => pk.credentialID === answeredWith)
+        : undefined;
+    const isSensitive = kept?.scope === 'AUTHENTICATION:SENSITIVE';
 
-    const passkey = user.passkeys.find(
-      (pk) => pk.credentialID === (body as { id?: unknown } | null)?.id,
-    );
-    if (!passkey) {
-      throw passkeySignInRefused();
-    }
-
+    // Every answer is checked once, signature included: one refused already
+    // (nobody, a foreign challenge or credential) against a key nobody holds,
+    // so refusing it costs what refusing a forged answer for an account
+    // does. It is refused whatever the check says.
     const opts: VerifyAuthenticationResponseOpts = {
       response: body as VerifyAuthenticationResponseOpts['response'],
-      expectedChallenge: consumed.challenge,
+      expectedChallenge: challenge ?? '',
       expectedOrigin: this.origin,
       expectedRPID: this.rpID,
-      requireUserVerification: consumed.isSensitive,
-      credential: {
-        id: passkey.credentialID,
-        publicKey: new Uint8Array(passkey.publicKey),
-        counter: Number(passkey.counter),
-        transports: passkey.transports,
-      },
+      requireUserVerification: isSensitive,
+      credential: passkey
+        ? {
+            id: passkey.credentialID,
+            publicKey: new Uint8Array(passkey.publicKey),
+            counter: Number(passkey.counter),
+            transports: passkey.transports,
+          }
+        : {
+            id: typeof answeredWith === 'string' ? answeredWith : '',
+            publicKey: new Uint8Array(throwawayPublicKey()),
+            counter: 0,
+          },
     };
 
     let verification: VerifiedAuthenticationResponse;
@@ -682,6 +678,10 @@ export class PasskeyService {
       throw passkeySignInRefused();
     }
 
+    if (!user || !passkey) {
+      throw passkeySignInRefused();
+    }
+
     if (!verification.verified) {
       this.logger.warn('Passkey verification failed: verified is false');
       return { verified: false };
@@ -692,7 +692,7 @@ export class PasskeyService {
         ? verification.authenticationInfo.userVerified
         : true;
 
-    if (consumed.isSensitive && userVerified === false) {
+    if (isSensitive && userVerified === false) {
       this.logger.warn(
         'Passkey authentication refused: user verification is required',
       );

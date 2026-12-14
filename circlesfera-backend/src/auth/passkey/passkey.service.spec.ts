@@ -1009,10 +1009,28 @@ describe('PasskeyService', () => {
       ).rejects.toThrow('redis down');
     });
 
+    // A refused answer is still checked once, against a key nobody holds, and
+    // refused whatever that check says.
+    const accountKey = Buffer.from('the-account-key');
+    const expectRefusedAfterOneCheck = async (body: object) => {
+      mockVerifyAuthenticationResponse.mockResolvedValue({
+        verified: true,
+        authenticationInfo: { newCounter: 1 },
+      } as unknown as VerifiedAuthenticationResponse);
+
+      await expect(
+        service.verifyAuthentication('user@example.com', body),
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
+      expect(mockVerifyAuthenticationResponse).toHaveBeenCalledTimes(1);
+      const [{ credential }] = mockVerifyAuthenticationResponse.mock.calls[0];
+      expect(Buffer.from(credential.publicKey)).not.toEqual(accountKey);
+      expect(mockPrismaService.passkey.update).not.toHaveBeenCalled();
+    };
+
     it('refuses a challenge kept for nobody, even with the identifier and a credential of an account', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-1',
-        passkeys: [{ credentialID: 'cred-1' }],
+        passkeys: [{ credentialID: 'cred-1', publicKey: accountKey }],
       });
       await keepChallenge('for-nobody', {
         userId: null,
@@ -1020,13 +1038,10 @@ describe('PasskeyService', () => {
         scope: 'AUTHENTICATION',
       });
 
-      await expect(
-        service.verifyAuthentication('user@example.com', {
-          challenge: 'for-nobody',
-          id: 'cred-1',
-        }),
-      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
-      expect(mockVerifyAuthenticationResponse).not.toHaveBeenCalled();
+      await expectRefusedAfterOneCheck({
+        challenge: 'for-nobody',
+        id: 'cred-1',
+      });
     });
 
     it.each([
@@ -1035,17 +1050,31 @@ describe('PasskeyService', () => {
     ])('refuses a challenge kept for %s', async (_case, owner) => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-1',
-        passkeys: [{ credentialID: 'cred-1' }],
+        passkeys: [{ credentialID: 'cred-1', publicKey: accountKey }],
       });
       await keepChallenge('foreign', { ...owner, scope: 'AUTHENTICATION' });
 
-      await expect(
-        service.verifyAuthentication('user@example.com', {
-          challenge: 'foreign',
-          id: 'cred-1',
-        }),
-      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
-      expect(mockVerifyAuthenticationResponse).not.toHaveBeenCalled();
+      await expectRefusedAfterOneCheck({ challenge: 'foreign', id: 'cred-1' });
+    });
+
+    it('checks a refused answer against one key, made once', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      mockVerifyAuthenticationResponse.mockResolvedValue({
+        verified: false,
+      } as unknown as VerifiedAuthenticationResponse);
+      const keyChecked = async () => {
+        await service
+          .verifyAuthentication('nobody@example.com', { id: 'x' })
+          .catch(() => undefined);
+        return mockVerifyAuthenticationResponse.mock.calls.at(-1)?.[0]
+          .credential;
+      };
+
+      const first = await keyChecked();
+      const second = await keyChecked();
+
+      expect(second?.publicKey).toEqual(first?.publicKey);
+      expect(first).toMatchObject({ id: 'x', counter: 0 });
     });
 
     it('refuses a credential that is not of the account with the one refusal', async () => {
@@ -1624,8 +1653,20 @@ describe('PasskeyService', () => {
         const count = vi.mocked(redis[command]).mock.calls.length;
         if (count) calls[`redis.${command}`] = count;
       }
+      const checks = mockVerifyAuthenticationResponse.mock.calls.length;
+      if (checks) calls.verifyAuthenticationResponse = checks;
       return calls;
     };
+    // How far each check of an answer went: to its signature, or not.
+    const checksMade = () =>
+      Promise.all(
+        mockVerifyAuthenticationResponse.mock.results.map(({ value }) =>
+          Promise.resolve(value).then(
+            (result) => (result.verified ? 'verified' : 'signature refused'),
+            (error: Error) => `stopped: ${error.message}`,
+          ),
+        ),
+      );
     const costOf = async (request: () => Promise<unknown>) => {
       vi.clearAllMocks();
       for (const command of ['get', 'set', 'getdel', 'del'] as const) {
@@ -1655,7 +1696,7 @@ describe('PasskeyService', () => {
       });
     });
 
-    it('makes the same calls to refuse an answer for nobody as for an account', async () => {
+    it('makes the same calls to refuse an answer for nobody as for an account, one signature check included', async () => {
       // Nobody, answered with the decoy it was offered.
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       const decoy =
@@ -1670,26 +1711,46 @@ describe('PasskeyService', () => {
           ),
         ),
       );
+      const unknownChecks = await checksMade();
 
       // The account, answered with a passkey that is not its own.
       mockPrismaService.user.findFirst.mockResolvedValue(account);
       const issued =
         await service.generateAuthenticationOptions('test@example.com');
-      const known = await costOf(() =>
+      const foreign = await costOf(() =>
         service.verifyAuthentication(
           'test@example.com',
           softwarePasskey().answer(issued.challenge, rp),
         ),
       );
+      const foreignChecks = await checksMade();
 
-      expect(known).toEqual(unknown);
-      expect(known).toEqual({
+      // The account, answered with its own credential id by someone without
+      // its key: the check an account's answer always had.
+      const again =
+        await service.generateAuthenticationOptions('test@example.com');
+      const forged = await costOf(() =>
+        service.verifyAuthentication(
+          'test@example.com',
+          softwarePasskey().answer(again.challenge, rp, passkey.id),
+        ),
+      );
+      const forgedChecks = await checksMade();
+
+      expect(unknown).toEqual(forged);
+      expect(foreign).toEqual(forged);
+      expect(forged).toEqual({
         'user.findFirst': 1,
         'signIn.findUnique': 1,
         'profile.findUnique': 1,
         'profile.findFirst': 1,
         'redis.getdel': 1,
+        verifyAuthenticationResponse: 1,
       });
+      // Each check went as far as the signature.
+      for (const checks of [unknownChecks, foreignChecks, forgedChecks]) {
+        expect(checks).toEqual(['signature refused']);
+      }
     });
 
     it('signs in with a real passkey answer to the challenge it was given', async () => {
