@@ -1,0 +1,66 @@
+name: Ops — usernames that differ only in case
+
+# Counts, read-only, the usernames of Profiles that are the same name
+# whatever the case (ana, Ana, ANA). Owner's rule of 14 Dec 2026: there is
+# only one /ana. Before a unique index on lower(username) can be added, the
+# database must hold no such pair: creating the index would fail during the
+# deploy. Renaming or merging existing Profiles is the owner's decision.
+#
+# It runs one query in a READ ONLY transaction inside the postgres
+# container. This log is public: it prints two counts, never a username,
+# an id or anything else of a Profile.
+on:
+  workflow_dispatch:
+
+# Shares the deploy-production queue so it never runs during a deploy. GitHub
+# keeps only one *pending* run per queue: if a deploy is triggered (merge to
+# main) while this run waits, the newer deploy replaces it and this run is
+# cancelled. Re-run it if it was cancelled.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    name: Count usernames that differ only in case
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-ops
+    steps:
+      - name: Require the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS.
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Count on the VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          command_timeout: 5m
+          script: |
+            set -euo pipefail
+            cd /srv/circlesfera
+            DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
+            # Groups of Profiles sharing one name whatever the case, and how
+            # many Profiles are in those groups. Two numbers, nothing else.
+            $DC exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -X -q -A -t -F " "' <<'SQL'
+            BEGIN TRANSACTION READ ONLY;
+            SELECT 'groups=' || count(*), 'profiles=' || coalesce(sum(n), 0)
+            FROM (
+              SELECT count(*) AS n FROM profiles
+              GROUP BY lower(username) HAVING count(*) > 1
+            ) AS same_name;
+            COMMIT;
+            SQL
