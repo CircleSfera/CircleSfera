@@ -21,6 +21,12 @@ describe('Help Desk: a request without an account', () => {
     guestReceived: vi.fn(),
   };
   const requesters = { describe: vi.fn() };
+  const teamChannel = {
+    ticketOpened: vi.fn(),
+    requesterReplied: vi.fn(),
+    emailInTrouble: vi.fn(),
+    guestCeilingReached: vi.fn(),
+  };
 
   // The tickets service on rows in memory, its limit on this Redis.
   const build = (redis: unknown) =>
@@ -30,16 +36,16 @@ describe('Help Desk: a request without an account', () => {
       { accountCard: vi.fn() },
       { open: vi.fn(), withdraw: vi.fn(), cases: vi.fn() },
       notifier,
-      {
-        ticketOpened: vi.fn(),
-        requesterReplied: vi.fn(),
-        emailInTrouble: vi.fn(),
-      },
+      teamChannel,
       { record: vi.fn() },
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },
       { for: () => undefined } as never,
       { levelOf: vi.fn().mockResolvedValue('PRIORITY') },
-      new HelpdeskGuestLimit(redis as never, { current: () => 'org-a' }),
+      new HelpdeskGuestLimit(
+        redis as never,
+        { current: () => 'org-a' },
+        teamChannel,
+      ),
     );
 
   beforeEach(() => {

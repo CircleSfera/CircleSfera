@@ -64,6 +64,49 @@ export class FakeRedis {
     return 1;
   }
 
+  // Seconds left, rounded to the nearest one as Redis 7 does
+  // ((ms + 500) / 1000 in whole numbers: 200 ms gives 0, 1400 ms gives 1);
+  // -1 for a key without expiry, -2 for no key.
+  async ttl(key: string): Promise<number> {
+    const left = await this.pttl(key);
+    return left < 0 ? left : Math.floor((left + 500) / 1000);
+  }
+
+  // Milliseconds left; -1 for a key without expiry, -2 for no key.
+  async pttl(key: string): Promise<number> {
+    this.check();
+    const entry = this.live(key);
+    if (!entry) return -2;
+    if (entry.expiresAt === null) return -1;
+    return entry.expiresAt - Date.now();
+  }
+
+  // Lua cannot run here: a test gives the fake what a script does, in the
+  // fake's own commands, and proves the script itself against real Redis.
+  private readonly scripts = new Map<
+    string,
+    (keys: string[], args: string[]) => Promise<unknown>
+  >();
+
+  defineScript(
+    source: string,
+    run: (keys: string[], args: string[]) => Promise<unknown>,
+  ): void {
+    this.scripts.set(source, run);
+  }
+
+  async eval(
+    source: string,
+    numKeys: number,
+    ...rest: (string | number)[]
+  ): Promise<unknown> {
+    this.check();
+    const run = this.scripts.get(source);
+    if (!run) throw new Error('FakeRedis: script not defined');
+    const values = rest.map(String);
+    return run(values.slice(0, numKeys), values.slice(numKeys));
+  }
+
   async get(key: string): Promise<string | null> {
     this.check();
     const entry = this.live(key);
