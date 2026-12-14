@@ -1,11 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { CommentsService } from '../src/comments/comments.service.js';
 import { FollowsService } from '../src/follows/follows.service.js';
 import { PostCollaboratorsService } from '../src/posts/post-collaborators.service.js';
+import { PostDistributionService } from '../src/posts/services/post-distribution.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { SearchService } from '../src/search/search.service.js';
@@ -263,6 +266,60 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       await expect(profilesService.searchProfiles(`ja%${id}`)).resolves.toEqual(
         [],
       );
+    });
+  });
+
+  // A username is one name whatever its case (PD-110): a mention written in
+  // any case reaches its Profile, once, and `_` in it is an underscore.
+  describe('mentioning', () => {
+    // ja_ written in three cases, none of them the one it was registered in;
+    // ja., which an unescaped `_` would match, is not mentioned at all.
+    const text = `hola @JA_${id} @Ja_${id} @jA_${id.toUpperCase()} y adios`;
+
+    const mentioned = async (write: () => Promise<unknown>) => {
+      const emit = vi.spyOn(app.get(EventEmitter2), 'emit');
+      try {
+        await write();
+        return emit.mock.calls
+          .filter(([event, payload]) => {
+            const p = payload as { type?: string };
+            return event === 'notification.create' && p.type === 'MENTION';
+          })
+          .map(
+            ([, payload]) => (payload as { recipientId: string }).recipientId,
+          );
+      } finally {
+        emit.mockRestore();
+      }
+    };
+
+    it('reaches the Profile from a post, once, whatever the case', async () => {
+      const post = await prisma.post.create({
+        data: { profileId: profiles[ex.username].id, caption: text },
+        select: { id: true },
+      });
+
+      const reached = await mentioned(() =>
+        app
+          .get(PostDistributionService)
+          .dispatchScheduledPostPublished(post.id),
+      );
+
+      expect(reached).toEqual([profiles[under.username].id]);
+    });
+
+    it('reaches the Profile from a comment, once, whatever the case', async () => {
+      const author = profiles[ex.username];
+      const post = await prisma.post.create({
+        data: { profileId: author.id, caption: 'comments' },
+        select: { id: true },
+      });
+
+      const reached = await mentioned(() =>
+        app.get(CommentsService).create(post.id, author.id, { content: text }),
+      );
+
+      expect(reached).toEqual([profiles[under.username].id]);
     });
   });
 });

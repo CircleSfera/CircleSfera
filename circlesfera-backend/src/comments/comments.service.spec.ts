@@ -2,8 +2,9 @@ import { COMMENT_PINS_MAX } from '@circlesfera/shared';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeKeysetCursor } from '../common/pagination/keyset.util.js';
+import { fakeProfileFindMany } from '../common/testing/fake-profile-lookup.js';
 import { HiddenWordsService } from '../hidden-words/hidden-words.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ActionLimitsService } from '../trust/action-limits.service.js';
@@ -176,7 +177,9 @@ describe('CommentsService', () => {
         id: 'comment-1',
         content: dto.content,
       });
-      mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'user-2' }]);
+      mockPrismaService.profile.findMany.mockResolvedValue([
+        { id: 'user-2', username: 'user2' },
+      ]);
 
       const result = await service.create(postId, profileId, dto);
 
@@ -344,7 +347,7 @@ describe('CommentsService', () => {
         profileId,
       });
       mockPrismaService.profile.findMany.mockResolvedValue([
-        { id: 'mentioned-user-1' },
+        { id: 'mentioned-user-1', username: 'user1' },
       ]);
 
       await service.create(postId, profileId, {
@@ -1217,9 +1220,9 @@ describe('CommentsService', () => {
       });
       mockPrismaService.profile.findMany
         .mockResolvedValueOnce([
-          { id: 'alice-p' },
-          { id: 'bob-p' },
-          { id: 'carol-p' },
+          { id: 'alice-p', username: 'alice' },
+          { id: 'bob-p', username: 'bob' },
+          { id: 'carol-p', username: 'carol' },
         ])
         // carol takes mentions only from those she follows.
         .mockResolvedValueOnce([
@@ -1240,10 +1243,14 @@ describe('CommentsService', () => {
 
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
         where: {
-          username: { in: ['alice', 'bob', 'carol'] },
+          OR: [
+            { username: { equals: 'alice', mode: 'insensitive' } },
+            { username: { equals: 'bob', mode: 'insensitive' } },
+            { username: { equals: 'carol', mode: 'insensitive' } },
+          ],
           id: { notIn: ['commenter-1', 'author-1'] },
         },
-        select: { id: true },
+        select: { id: true, username: true },
       });
       expect(mockPrismaService.follow.findMany).toHaveBeenCalledWith({
         where: {
@@ -1263,6 +1270,70 @@ describe('CommentsService', () => {
           postId: 'post-1',
         }),
       );
+    });
+  });
+
+  describe('a mention, whatever the case it is written in (PD-110)', () => {
+    const mentioned = () =>
+      mockEventEmitter.emit.mock.calls
+        .filter(([, p]) => p.type === 'MENTION')
+        .map(([, p]) => p.recipientId);
+    const comment = (content: string) => ({
+      id: 'c-9',
+      postId: 'post-1',
+      profileId: 'commenter-1',
+      content,
+    });
+    const create = async (content: string) => {
+      mockPrismaService.comment.create.mockResolvedValueOnce(comment(content));
+      await service.create('post-1', 'commenter-1', { content });
+    };
+    const edit = async (content: string) => {
+      mockPrismaService.comment.findUnique.mockResolvedValueOnce(
+        comment('before'),
+      );
+      mockPrismaService.comment.update.mockResolvedValueOnce(comment(content));
+      await service.update('post-1', 'c-9', 'commenter-1', { content });
+    };
+
+    beforeEach(() => {
+      mockPrismaService.profile.findMany.mockReset().mockImplementation(
+        fakeProfileFindMany([
+          { id: 'ana-p', username: 'Ana' },
+          { id: 'dot-p', username: 'john.doe' },
+          { id: 'commenter-1', username: 'commenter' },
+        ]),
+      );
+    });
+
+    afterAll(() => {
+      mockPrismaService.profile.findMany.mockReset();
+    });
+
+    describe.each([
+      ['a new comment', create],
+      ['an edited comment', edit],
+    ])('in %s', (_, write) => {
+      it.each(['@ana', '@ANA', '@Ana'])(
+        'reaches Ana when written %s',
+        async (mention) => {
+          await write(`hola ${mention}`);
+
+          expect(mentioned()).toEqual(['ana-p']);
+        },
+      );
+
+      it('reaches Ana once when written in several cases', async () => {
+        await write('@ana @ANA y @Ana');
+
+        expect(mentioned()).toEqual(['ana-p']);
+      });
+
+      it('does not read an underscore as any character: @john_doe is not john.doe', async () => {
+        await write('hola @john_doe');
+
+        expect(mentioned()).toEqual([]);
+      });
     });
   });
 });
