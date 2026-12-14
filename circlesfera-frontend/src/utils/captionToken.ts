@@ -33,9 +33,15 @@ export function tokenAt(text: string, cursor: number): CaptionToken | null {
   };
 }
 
+// The rest of a name or a tag after the cursor: what completing replaces.
+const NAME_REST = /^[A-Za-z0-9._]*/;
+const TAG_REST = /^[\p{L}\p{N}_.]*/u;
+
 /**
- * The text with the word being written replaced by the one chosen, and a
- * space after it; with where the cursor goes next.
+ * The text with the name or tag being written replaced by the one chosen;
+ * with where the cursor goes next. Only the rest of the name after the
+ * cursor goes: "(@an|)" becomes "(@ana)". A space follows it unless
+ * punctuation already does.
  */
 export function completeToken(
   text: string,
@@ -44,8 +50,12 @@ export function completeToken(
   value: string,
 ): { text: string; cursor: number } {
   const sign = token.kind === 'mention' ? '@' : '#';
-  const inserted = `${sign}${value} `;
-  const after = text.slice(cursor).replace(/^\S*/u, '').replace(/^ /, '');
+  const rest = text
+    .slice(cursor)
+    .replace(token.kind === 'mention' ? NAME_REST : TAG_REST, '');
+  const spaced = rest === '' || /^\s/u.test(rest);
+  const inserted = `${sign}${value}${spaced ? ' ' : ''}`;
+  const after = spaced ? rest.replace(/^ /, '') : rest;
   return {
     text: text.slice(0, token.start) + inserted + after,
     cursor: token.start + inserted.length,
