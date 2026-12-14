@@ -14,6 +14,7 @@ describe('Help Desk: keeping email that arrives', () => {
     ticketOpened: vi.fn(),
     requesterReplied: vi.fn(),
     emailInTrouble: vi.fn(),
+    guestCeilingReached: vi.fn(),
   };
   const settings: Record<string, string> = {
     HELPDESK_REPLY_DOMAIN: 'reply.example.com',

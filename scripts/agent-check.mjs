@@ -104,6 +104,8 @@ if (backend) {
     cwd,
     'npm run typecheck:scripts --if-present',
   );
+  // The build leaves out the specs and test/: their types are checked here.
+  run('Types of backend tests', cwd, 'npm run typecheck:tests --if-present');
   run('Lint backend', cwd, 'npm run lint');
   run('Backend module boundaries', cwd, 'npm run check:deps');
   run('Backend tests and coverage thresholds', cwd, 'npm run test:cov');

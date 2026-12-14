@@ -56,6 +56,7 @@ describe('Help Desk: tickets waiting for their requester', () => {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn().mockResolvedValue(undefined),
         emailInTrouble: vi.fn(),
+        guestCeilingReached: vi.fn(),
       },
       { record: vi.fn() },
       agents,

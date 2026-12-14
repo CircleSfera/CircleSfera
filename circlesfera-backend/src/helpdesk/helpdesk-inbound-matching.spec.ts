@@ -24,6 +24,7 @@ describe('Help Desk: matching an email to its ticket', () => {
     ticketOpened: vi.fn(),
     requesterReplied: vi.fn(),
     emailInTrouble: vi.fn(),
+    guestCeilingReached: vi.fn(),
   };
   const guestLimit = { admit: vi.fn() };
   let ticketId: string;

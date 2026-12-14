@@ -38,6 +38,7 @@ describe('Help Desk: rating the answer', () => {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn().mockResolvedValue(undefined),
         emailInTrouble: vi.fn(),
+        guestCeilingReached: vi.fn(),
       },
       { record: vi.fn() },
       { describe: vi.fn().mockResolvedValue(new Map()), assignable: vi.fn() },

@@ -16,6 +16,7 @@
     "start:prod": "node dist/main.js",
     "lint": "biome lint .",
     "typecheck:scripts": "node node_modules/typescript/bin/tsc -p tsconfig.scripts.json",
+    "typecheck:tests": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "check": "biome check --write .",
     "check:deps": "node ../scripts/check-module-boundaries.mjs",
     "test": "vitest run",
