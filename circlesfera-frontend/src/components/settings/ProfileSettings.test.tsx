@@ -346,6 +346,68 @@ describe('ProfileSettings', () => {
     expect(api.profile.checkUsername).not.toHaveBeenCalled();
   });
 
+  // A lookup that answers after the name was edited again speaks of a name
+  // no longer in the field: it changes nothing.
+  describe('a lookup answering after the name changed', () => {
+    const pendingLookup = () => {
+      let answer!: (value: unknown) => void;
+      let fail!: (error: unknown) => void;
+      api.profile.checkUsername.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }) as never,
+      );
+      return {
+        answer: (available: boolean) => answer({ data: { available } }),
+        fail: () => fail(new Error('late')),
+      };
+    };
+    const lookupOut = () =>
+      waitFor(() =>
+        expect(api.profile.checkUsername).toHaveBeenCalledWith('evaruiz'),
+      );
+
+    it('leaves a breaking name refused when the lookup of the name before says available', async () => {
+      await show();
+      const lookup = pendingLookup();
+      type('Username', 'evaruiz');
+      await lookupOut();
+
+      type('Username', 'evaruiz.');
+      expect(await screen.findByText(USERNAME_INVALID)).toBeInTheDocument();
+      lookup.answer(true);
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByText(USERNAME_INVALID)).toBeInTheDocument();
+      expect(screen.queryByText(/is available/)).not.toBeInTheDocument();
+      expect(save()).toBeDisabled();
+    });
+
+    it.each([
+      ['says taken', (l: ReturnType<typeof pendingLookup>) => l.answer(false)],
+      ['fails', (l: ReturnType<typeof pendingLookup>) => l.fail()],
+    ])(
+      'says nothing of the own name it went back to when the lookup before it %s',
+      async (_, late) => {
+        await show();
+        const lookup = pendingLookup();
+        type('Username', 'evaruiz');
+        await lookupOut();
+
+        type('Username', 'ana');
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        late(lookup);
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(screen.queryByText(/already taken/)).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('Error checking username'),
+        ).not.toBeInTheDocument();
+      },
+    );
+  });
+
   // As the server: its own name in other case is not a new name.
   it('lets a Profile called Ana. change only the case of its name, to ana.', async () => {
     await show(mine({ username: 'Ana.' }));
