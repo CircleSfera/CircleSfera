@@ -91,6 +91,25 @@ function passkeyLimitReached(): AppException {
   );
 }
 
+// Whether an answer's signature counter fails to move past the stored one,
+// as SimpleWebAuthn reads it: the 4 bytes after the RP id hash (32 bytes)
+// and the flags (1) of its authenticator data. When both are 0 the
+// authenticator keeps no counter, which is no failure. An answer without
+// readable authenticator data is left to SimpleWebAuthn to refuse.
+export function counterGoesBack(
+  body: unknown,
+  stored: bigint | number,
+): boolean {
+  const data = (body as { response?: { authenticatorData?: unknown } } | null)
+    ?.response?.authenticatorData;
+  if (typeof data !== 'string') return false;
+  const bytes = Buffer.from(data, 'base64url');
+  if (bytes.length < 37) return false;
+  const sent = bytes.readUInt32BE(33);
+  const kept = Number(stored);
+  return (sent > 0 || kept > 0) && sent <= kept;
+}
+
 function extractChallengeFromClientResponse(
   body: unknown,
   fallbackChallenge?: string | null,
@@ -651,22 +670,36 @@ export class PasskeyService {
         : undefined;
     const isSensitive = kept?.scope === 'AUTHENTICATION:SENSITIVE';
 
+    // An answer whose signature counter has not moved past the one stored
+    // (a cloned authenticator, or a replay) is refused too. SimpleWebAuthn
+    // would refuse it before checking the signature, which only a passkey
+    // with a stored counter can cause: it is checked as a refused one.
+    const counterWentBack =
+      passkey !== undefined && counterGoesBack(body, passkey.counter);
+    if (counterWentBack) {
+      this.logger.warn(
+        'Passkey authentication refused: the signature counter did not move on',
+      );
+    }
+    const checkedWith = counterWentBack ? undefined : passkey;
+
     // Every answer is checked once, signature included: one refused already
-    // (nobody, a foreign challenge or credential) against a key nobody holds,
-    // so refusing it costs what refusing a forged answer for an account
-    // does. It is refused whatever the check says.
+    // (nobody, a foreign challenge or credential, a counter gone back)
+    // against a key nobody holds, so refusing it costs what refusing a
+    // forged answer for an account does. It is refused whatever the check
+    // says.
     const opts: VerifyAuthenticationResponseOpts = {
       response: body as VerifyAuthenticationResponseOpts['response'],
       expectedChallenge: challenge ?? '',
       expectedOrigin: this.origin,
       expectedRPID: this.rpID,
       requireUserVerification: isSensitive,
-      credential: passkey
+      credential: checkedWith
         ? {
-            id: passkey.credentialID,
-            publicKey: new Uint8Array(passkey.publicKey),
-            counter: Number(passkey.counter),
-            transports: passkey.transports,
+            id: checkedWith.credentialID,
+            publicKey: new Uint8Array(checkedWith.publicKey),
+            counter: Number(checkedWith.counter),
+            transports: checkedWith.transports as AuthenticatorTransport[],
           }
         : {
             id: typeof answeredWith === 'string' ? answeredWith : '',
@@ -686,7 +719,7 @@ export class PasskeyService {
       throw passkeySignInRefused();
     }
 
-    if (!user || !passkey) {
+    if (!user || !checkedWith) {
       throw passkeySignInRefused();
     }
 
@@ -719,7 +752,7 @@ export class PasskeyService {
 
     await prisma.passkey.update({
       where: {
-        credentialID: passkey.credentialID,
+        credentialID: checkedWith.credentialID,
       },
       data: {
         counter: BigInt(verification.authenticationInfo.newCounter),

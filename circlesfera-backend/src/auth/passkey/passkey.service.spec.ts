@@ -22,6 +22,7 @@ import { FakeRedis } from '../../common/testing/fake-redis.js';
 import { softwarePasskey } from '../../common/testing/software-passkey.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
+  counterGoesBack,
   MAX_PASSKEYS_PER_SIGN_IN,
   PASSKEY_SIGN_IN_REFUSED,
   PasskeyService,
@@ -1785,6 +1786,59 @@ describe('PasskeyService', () => {
       }
     });
 
+    // SimpleWebAuthn refuses a counter gone back before it checks the
+    // signature; only an account has a stored counter to go back from.
+    it('refuses an answer whose counter went back after one signature check, as for nobody', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      const decoy =
+        await service.generateAuthenticationOptions('nobody@example.com');
+      const unknown = await costOf(() =>
+        service.verifyAuthentication(
+          'nobody@example.com',
+          softwarePasskey().answer(
+            decoy.challenge,
+            rp,
+            decoy.allowCredentials?.[0]?.id,
+          ),
+        ),
+      );
+
+      // The stored counter is 7; a fresh copy of the passkey signs with 1.
+      const cloned = softwarePasskey();
+      mockPrismaService.user.findFirst.mockResolvedValue({
+        ...account,
+        passkeys: [
+          {
+            credentialID: cloned.id,
+            publicKey: cloned.publicKey,
+            counter: BigInt(7),
+            transports: ['internal'],
+          },
+        ],
+      });
+      const issued =
+        await service.generateAuthenticationOptions('test@example.com');
+      let refusal: unknown;
+      const wentBack = await costOf(() =>
+        service
+          .verifyAuthentication(
+            'test@example.com',
+            cloned.answer(issued.challenge, rp),
+          )
+          .catch((error: unknown) => {
+            refusal = error;
+            throw error;
+          }),
+      );
+
+      expect(refusal).toEqual(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
+      expect(wentBack).toEqual(unknown);
+      expect(wentBack.verifyAuthenticationResponse).toBe(1);
+      // The one check went as far as the signature, and nothing was stored.
+      expect(await checksMade()).toEqual(['signature refused']);
+      expect(mockPrismaService.passkey.update).not.toHaveBeenCalled();
+    });
+
     it('signs in with a real passkey answer to the challenge it was given', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(account);
       const options =
@@ -2398,5 +2452,34 @@ describe('PasskeyService', () => {
         "Insecure WebAuthn origin 'http://circlesfera.com' is forbidden in production; HTTPS required",
       );
     });
+  });
+});
+
+describe('counterGoesBack', () => {
+  // Authenticator data: RP id hash, flags, then the counter, big-endian.
+  const answerCounting = (counter: number) => {
+    const data = Buffer.alloc(37);
+    data.writeUInt32BE(counter, 33);
+    return { response: { authenticatorData: data.toString('base64url') } };
+  };
+
+  it.each([
+    ['the same counter as stored', 5, 5, true],
+    ['a lower counter', 2, 5, true],
+    ['no counter where one is stored', 0, 5, true],
+    ['a higher counter', 6, 5, false],
+    ['no counter, as an authenticator without one', 0, 0, false],
+  ])('is %s', (_case, sent, stored, wentBack) => {
+    expect(counterGoesBack(answerCounting(sent), BigInt(stored))).toBe(
+      wentBack,
+    );
+  });
+
+  it('leaves an answer without readable authenticator data to SimpleWebAuthn', () => {
+    expect(counterGoesBack(null, 5)).toBe(false);
+    expect(counterGoesBack({ response: {} }, 5)).toBe(false);
+    expect(
+      counterGoesBack({ response: { authenticatorData: 'AAAA' } }, 5),
+    ).toBe(false);
   });
 });
