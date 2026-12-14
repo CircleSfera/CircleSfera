@@ -12,6 +12,8 @@ import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import {
   ORGANIZATION_SCOPE,
   type OrganizationScope,
+  TEAM_CHANNEL,
+  type TeamChannel,
 } from './helpdesk-host.contracts.js';
 
 /** The most requests one inbox may send without an account in an hour. */
@@ -51,7 +53,8 @@ const digest = (value: string) =>
  * atomic increment in Redis whose hour starts with its first request, so
  * requests arriving together cannot all slip under it. The key holds a hash
  * of the address, never the address. Without Redis no request is taken: the
- * form is never left without a limit.
+ * form is never left without a limit. The first time the organization's
+ * ceiling refuses a request in its hour, the team is told, once.
  */
 @Injectable()
 export class HelpdeskGuestLimit {
@@ -61,6 +64,7 @@ export class HelpdeskGuestLimit {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(ORGANIZATION_SCOPE)
     private readonly organization: OrganizationScope,
+    @Inject(TEAM_CHANNEL) private readonly teamChannel: TeamChannel,
   ) {}
 
   /**
@@ -109,11 +113,37 @@ export class HelpdeskGuestLimit {
     }
     const perOrganization = await this.count(`${prefix}:org`);
     if (perOrganization > GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR) {
+      // Beside the refusal, never in its way: the answer is 429 whether the
+      // team is told or not, and does not wait for it.
+      this.tellTeamOnce(`${prefix}:org`).catch((err: unknown) => {
+        this.logger.warn(
+          `Team not told of the ceiling of requests without an account: ${err instanceof Error ? err.message : 'unknown error'}`,
+        );
+      });
       throw new HttpException(
         'Too many requests right now: try again later',
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+  }
+
+  // The first refusal of the organization's hour tells the team. The mark
+  // is set with NX, so of refusals arriving together only one sets it, and
+  // it lasts until the hour of the counter is over, so later refusals in
+  // that hour find it. Nothing of the request goes with it.
+  private async tellTeamOnce(counterKey: string): Promise<void> {
+    const left = await this.redis.ttl(counterKey);
+    const first = await this.redis.set(
+      `${counterKey}:ceiling-told`,
+      '1',
+      'EX',
+      left > 0 ? left : WINDOW_SECONDS,
+      'NX',
+    );
+    if (first !== 'OK') return;
+    await this.teamChannel.guestCeilingReached({
+      perHour: GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR,
+    });
   }
 
   // One more on the counter, in one transaction with its expiry. NX gives

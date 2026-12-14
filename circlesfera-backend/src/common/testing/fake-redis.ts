@@ -64,6 +64,15 @@ export class FakeRedis {
     return 1;
   }
 
+  // Whole seconds left; -1 for a key without expiry, -2 for no key.
+  async ttl(key: string): Promise<number> {
+    this.check();
+    const entry = this.live(key);
+    if (!entry) return -2;
+    if (entry.expiresAt === null) return -1;
+    return Math.ceil((entry.expiresAt - Date.now()) / 1000);
+  }
+
   async get(key: string): Promise<string | null> {
     this.check();
     const entry = this.live(key);

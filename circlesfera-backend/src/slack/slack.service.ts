@@ -435,6 +435,32 @@ export class SlackService {
     });
   }
 
+  // The support form without an account reached its ceiling for the hour:
+  // later requests are refused until the hour is over. The ceiling only: no
+  // address, subject or text of any request.
+  async sendSupportGuestCeilingAlert(ceiling: {
+    perHour: number;
+  }): Promise<void> {
+    await this.sendMessage(this.supportWebhookUrl, {
+      blocks: [
+        {
+          type: 'header',
+          text: {
+            type: 'plain_text',
+            text: '🚦 Soporte sin cuenta: límite alcanzado',
+          },
+        },
+        {
+          type: 'section',
+          text: {
+            type: 'mrkdwn',
+            text: `Han llegado ${ceiling.perHour} solicitudes sin cuenta en una hora. Las siguientes se rechazan hasta que acabe la hora.`,
+          },
+        },
+      ],
+    });
+  }
+
   // Phase 2: Slash Commands
   async handleStatsCommand(slackUserId: unknown): Promise<any> {
     if (!(await this.slackStaff.staffFor(slackUserId, 'users.read'))) {

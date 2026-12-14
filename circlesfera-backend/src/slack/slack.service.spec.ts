@@ -431,6 +431,27 @@ describe('SlackService', () => {
     });
   });
 
+  describe('sendSupportGuestCeilingAlert', () => {
+    it('tells the support channel the ceiling and nothing of any request', async () => {
+      await service.sendSupportGuestCeilingAlert({
+        perHour: 60,
+        // Nothing but the ceiling belongs in the alert.
+        email: 'user@example.com',
+        subject: 'Locked out',
+      } as never);
+
+      expect(axios.post).toHaveBeenCalledWith(
+        'https://hooks.slack.com/services/support',
+        expect.anything(),
+        { timeout: 5_000 },
+      );
+      const sent = JSON.stringify(vi.mocked(axios.post).mock.calls.at(-1)?.[1]);
+      expect(sent).toContain('60');
+      expect(sent).not.toContain('user@example.com');
+      expect(sent).not.toContain('Locked out');
+    });
+  });
+
   describe('sendSupportAlert', () => {
     it('sends support alert with ticket details and reply button', async () => {
       const ticket: any = {

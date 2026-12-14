@@ -361,6 +361,7 @@ describe('CircleSfera as the host of the Help Desk', () => {
     const slack = {
       sendSupportReplyAlert: vi.fn(),
       sendSupportEmailInAlert: vi.fn(),
+      sendSupportGuestCeilingAlert: vi.fn(),
     };
     const channel = new CircleSferaTeamChannel(
       eventEmitter as never,
@@ -398,6 +399,14 @@ describe('CircleSfera as the host of the Help Desk', () => {
       await channel.emailInTrouble(trouble);
 
       expect(slack.sendSupportEmailInAlert).toHaveBeenCalledWith(trouble);
+    });
+
+    it('passes the ceiling reached by the form without an account to the internal channel', async () => {
+      await channel.guestCeilingReached({ perHour: 60 });
+
+      expect(slack.sendSupportGuestCeilingAlert).toHaveBeenCalledWith({
+        perHour: 60,
+      });
     });
   });
 

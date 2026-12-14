@@ -101,9 +101,16 @@ describe('Help Desk: isolation between two organizations', () => {
     vi.resetAllMocks();
     db = new InMemoryHelpdeskDb();
     store = new HelpdeskStore(db as never, { current: () => current });
-    guestLimit = new HelpdeskGuestLimit(new FakeRedis() as never, {
-      current: () => current,
-    });
+    guestLimit = new HelpdeskGuestLimit(
+      new FakeRedis() as never,
+      { current: () => current },
+      {
+        ticketOpened: vi.fn(),
+        requesterReplied: vi.fn(),
+        emailInTrouble: vi.fn(),
+        guestCeilingReached: vi.fn(),
+      },
+    );
     handover.cases.mockImplementation(
       async (refs: string[]) =>
         new Map(

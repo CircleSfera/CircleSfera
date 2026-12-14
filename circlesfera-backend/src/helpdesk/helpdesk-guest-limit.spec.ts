@@ -17,6 +17,7 @@ describe('HelpdeskGuestLimit', () => {
   let redis: FakeRedis;
   let organization: string;
   let limit: HelpdeskGuestLimit;
+  const teamChannel = { guestCeilingReached: vi.fn() };
 
   const outcome = (email: string) =>
     limit.admit(email).then(
@@ -29,9 +30,12 @@ describe('HelpdeskGuestLimit', () => {
     vi.setSystemTime(new Date('2026-12-13T10:00:00Z'));
     redis = new FakeRedis();
     organization = 'org-a';
-    limit = new HelpdeskGuestLimit(redis as never, {
-      current: () => organization,
-    });
+    teamChannel.guestCeilingReached.mockReset().mockResolvedValue(undefined);
+    limit = new HelpdeskGuestLimit(
+      redis as never,
+      { current: () => organization },
+      teamChannel as never,
+    );
   });
 
   afterEach(() => {
@@ -112,6 +116,82 @@ describe('HelpdeskGuestLimit', () => {
     expect(await outcome('one-more@example.com')).toBe('taken');
   });
 
+  describe('telling the team the ceiling was reached', () => {
+    // Lets what runs beside a refusal finish.
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+    const fill = async () => {
+      for (let i = 0; i < GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR; i++) {
+        expect(await outcome(`person${i}@example.com`)).toBe('taken');
+      }
+    };
+
+    it('tells the team once, at the first refusal, with the ceiling and nothing of the request', async () => {
+      await fill();
+      await settle();
+      expect(teamChannel.guestCeilingReached).not.toHaveBeenCalled();
+
+      expect(await outcome('Victim+61@Gmail.com')).toBe(429);
+      await settle();
+
+      expect(teamChannel.guestCeilingReached).toHaveBeenCalledTimes(1);
+      expect(teamChannel.guestCeilingReached).toHaveBeenCalledWith({
+        perHour: GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR,
+      });
+      const told = JSON.stringify(teamChannel.guestCeilingReached.mock.calls);
+      expect(told.toLowerCase()).not.toContain('victim');
+      expect(told).not.toContain('gmail');
+    });
+
+    it('tells nobody again for later refusals in the same hour, even arriving together', async () => {
+      await fill();
+      const outcomes = await Promise.all(
+        Array.from({ length: 10 }, (_, i) => outcome(`late${i}@example.com`)),
+      );
+      await settle();
+      vi.advanceTimersByTime(30 * 60 * 1000);
+      expect(await outcome('later@example.com')).toBe(429);
+      await settle();
+
+      expect(outcomes).toEqual(Array(10).fill(429));
+      expect(teamChannel.guestCeilingReached).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells the team again when the ceiling is reached in the next hour', async () => {
+      await fill();
+      await outcome('one-more@example.com');
+      await settle();
+
+      // The hour of the counter, and the mark with it, are over.
+      vi.advanceTimersByTime(HOUR_MS + 1000);
+      await fill();
+      expect(await outcome('one-more@example.com')).toBe(429);
+      await settle();
+
+      expect(teamChannel.guestCeilingReached).toHaveBeenCalledTimes(2);
+      expect(redis.keys().filter((k) => k.endsWith(':ceiling-told'))).toEqual([
+        'helpdesk:guest:org-a:org:ceiling-told',
+      ]);
+    });
+
+    it('still answers 429 when telling the team fails', async () => {
+      teamChannel.guestCeilingReached.mockRejectedValue(
+        new Error('slack down'),
+      );
+      await fill();
+
+      expect(await outcome('one-more@example.com')).toBe(429);
+      await settle();
+      expect(teamChannel.guestCeilingReached).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers 429 without waiting for the team to be told', async () => {
+      teamChannel.guestCeilingReached.mockReturnValue(new Promise(() => {}));
+      await fill();
+
+      expect(await outcome('one-more@example.com')).toBe(429);
+    });
+  });
+
   it('does not let one address over its limit use up the ceiling of everyone', async () => {
     for (let i = 0; i < 100; i++) await outcome('victim@gmail.com');
 
@@ -158,9 +238,11 @@ describe('HelpdeskGuestLimit', () => {
 
   it('answers 503 when Redis does not answer within the deadline, and goes no further when it answers late', async () => {
     const slow = hangingRedis();
-    limit = new HelpdeskGuestLimit(slow.client as never, {
-      current: () => organization,
-    });
+    limit = new HelpdeskGuestLimit(
+      slow.client as never,
+      { current: () => organization },
+      teamChannel as never,
+    );
 
     const result = outcome('victim@gmail.com');
     await vi.advanceTimersByTimeAsync(GUEST_ADMISSION_DEADLINE_MS);
@@ -178,9 +260,11 @@ describe('HelpdeskGuestLimit', () => {
   it('takes a request whose counters answer before the deadline', async () => {
     expect(GUEST_ADMISSION_DEADLINE_MS).toBe(2000);
     const slow = hangingRedis();
-    limit = new HelpdeskGuestLimit(slow.client as never, {
-      current: () => organization,
-    });
+    limit = new HelpdeskGuestLimit(
+      slow.client as never,
+      { current: () => organization },
+      teamChannel as never,
+    );
 
     const result = outcome('victim@gmail.com');
     await vi.advanceTimersByTimeAsync(500);
