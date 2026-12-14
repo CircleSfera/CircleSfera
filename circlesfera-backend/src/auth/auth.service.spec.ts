@@ -109,6 +109,8 @@ describe('AuthService', () => {
     ),
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
+    // Signing up locks the username it takes.
+    $executeRaw: vi.fn().mockResolvedValue(1),
     refreshToken: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -255,6 +257,37 @@ describe('AuthService', () => {
         }),
       });
       expect(result).toHaveProperty('accessToken');
+    });
+
+    it('checks the username again under its lock and creates nothing when Ana was taken meanwhile', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      // Free when first asked; taken by a rename or a new Profile that
+      // committed while this sign-up waited for the lock.
+      mockPrismaService.profile.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'p-other' });
+
+      try {
+        await expect(
+          service.register({ ...dto, username: 'Ana' }),
+        ).rejects.toThrow(new ConflictException('Username already taken'));
+        expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(
+          (
+            mockPrismaService.$executeRaw.mock.calls[0] as unknown as [
+              TemplateStringsArray,
+            ]
+          )[0].join('?'),
+        ).toContain('pg_advisory_xact_lock');
+        expect(mockPrismaService.profile.findFirst).toHaveBeenLastCalledWith({
+          where: { username: { equals: 'Ana', mode: 'insensitive' } },
+          select: { id: true },
+        });
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+        expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+      } finally {
+        mockPrismaService.profile.findFirst.mockReset();
+      }
     });
 
     it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {

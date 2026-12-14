@@ -40,11 +40,7 @@ import {
   forgetCachedProfilesOf,
   profileCacheKey,
 } from './profile-cache.js';
-
-// The class of the advisory locks a rename takes on its new name, lowered:
-// the second key is the name's hash, so renames to different names do not
-// wait for each other.
-const USERNAME_LOCK = 7_340_010;
+import { lockUsername } from './username-lock.js';
 
 // Service for profile CRUD, username validation, and account lifecycle (deactivate/delete).
 // Uses cache-manager for profile read caching.
@@ -484,15 +480,6 @@ export class ProfilesService {
       profileData.contactEmail = profileData.contactEmail.trim();
     }
 
-    // Private or public is this Profile's own choice.
-    if (isPrivate !== undefined) {
-      await setProfilePrivacy(
-        this.prisma,
-        profileId,
-        isPrivate ? Visibility.PRIVATE : Visibility.PUBLIC,
-      );
-    }
-
     const updateData = {
       ...profileData,
       ...(profileData.accountType
@@ -507,15 +494,23 @@ export class ProfilesService {
     // because mixing a raw FK update (profile.update by id) with a nested
     // relation create isn't a valid Prisma input shape. Wrapped in a
     // transaction with the profile update so a failure partway through
-    // can't leave an orphaned Media row.
+    // can't leave an orphaned Media row, and a refused change writes
+    // nothing: not even whether the Profile is private.
     const updated = await this.prisma.$transaction(async (tx) => {
-      // Two renames to one name at the same moment: each takes the name's
-      // lock, held until its transaction ends, and checks again under it,
-      // so the second sees the first's name. No index enforces the name in
-      // any case yet, and sign-up and new Profiles do not take this lock.
+      // Another write giving a Profile the same name at the same moment
+      // waits for this one, or this one for it, and the name is checked
+      // again under the lock.
       if (newUsername !== undefined) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${USERNAME_LOCK}::int4, hashtext(lower(${newUsername}::text)))`;
+        await lockUsername(tx, newUsername);
         await this.assertUsernameFree(tx, profileId, newUsername);
+      }
+      // Private or public is this Profile's own choice.
+      if (isPrivate !== undefined) {
+        await setProfilePrivacy(
+          tx,
+          profileId,
+          isPrivate ? Visibility.PRIVATE : Visibility.PUBLIC,
+        );
       }
       // The address is a place of the map, saved like a post's location so
       // the place page it links to is the same one.
@@ -608,13 +603,18 @@ export class ProfilesService {
 
   // Refuses a name that another Profile has, whatever the case of either:
   // there is one /ana, and ana, Ana and ANA are that one name.
+  // Param profileId: the Profile being renamed, which keeps its own name in
+  // any case; null for a Profile not created yet
   private async assertUsernameFree(
     db: Pick<Prisma.TransactionClient, 'profile'>,
-    profileId: string,
+    profileId: string | null,
     username: string,
   ): Promise<void> {
     const taken = await db.profile.findFirst({
-      where: { ...usernameEquals(username), id: { not: profileId } },
+      where: {
+        ...usernameEquals(username),
+        ...(profileId ? { id: { not: profileId } } : {}),
+      },
       select: { id: true },
     });
     if (taken) {
@@ -863,6 +863,10 @@ export class ProfilesService {
     }
 
     const profile = await this.prisma.$transaction(async (tx) => {
+      // A sign-up or a rename to the same name at the same moment waits its
+      // turn: the name is checked again under the lock.
+      await lockUsername(tx, dto.username);
+      await this.assertUsernameFree(tx, null, dto.username);
       const created = await tx.profile.create({
         data: {
           userId,

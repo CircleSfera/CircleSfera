@@ -582,6 +582,56 @@ describe('ProfilesService', () => {
         expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
       });
 
+      it('writes nothing, not even whether the Profile is private, when the name is refused under the lock', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'bob',
+          privacyLevel: 'PUBLIC',
+        });
+        mockPrismaService.profile.findFirst
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'p-2' });
+
+        await expect(
+          service.updateProfile('p-1', { username: 'ana', isPrivate: true }),
+        ).rejects.toMatchObject({ message: 'This username is already taken' });
+        // The privacy is not written before the name is checked under the
+        // lock, so the refusal leaves the Profile as it was.
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+      });
+
+      it('makes the Profile private in the same transaction as the rest of the change', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'bob',
+          privacyLevel: 'PUBLIC',
+        });
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        mockPrismaService.profile.update.mockResolvedValue(savedAs('ana'));
+        // The writes made while the transaction runs.
+        const inTransaction: unknown[] = [];
+        mockPrismaService.$transaction.mockImplementationOnce(
+          async (cb: (tx: unknown) => unknown) => {
+            const before = mockPrismaService.profile.update.mock.calls.length;
+            const result = await cb(mockPrismaService);
+            inTransaction.push(
+              ...mockPrismaService.profile.update.mock.calls.slice(before),
+            );
+            return result;
+          },
+        );
+
+        await service.updateProfile('p-1', {
+          username: 'ana',
+          isPrivate: true,
+        });
+
+        expect(inTransaction).toContainEqual([
+          { where: { id: 'p-1' }, data: { privacyLevel: 'PRIVATE' } },
+        ]);
+        expect(mockPrismaService.profile.update).toHaveBeenCalledTimes(2);
+      });
+
       it('renames to a free name and drops the cached view of both names', async () => {
         mockPrismaService.profile.findUnique.mockResolvedValue({
           id: 'p-1',
@@ -1772,6 +1822,35 @@ describe('ProfilesService', () => {
           }),
         );
         expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+      });
+
+      it('checks the name again under its lock and creates nothing when Ana was taken meanwhile', async () => {
+        mockPrismaService.profile.count.mockResolvedValue(1);
+        // Free when first asked; taken by a sign-up or a rename that
+        // committed while this one waited for the lock.
+        mockPrismaService.profile.findFirst
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'p-other' });
+
+        try {
+          await expect(
+            service.createProfile('u-1', { username: 'Ana' }),
+          ).rejects.toMatchObject({
+            message: 'This username is already taken',
+          });
+          expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+          expect(
+            mockPrismaService.$executeRaw.mock.calls[0][0].join('?'),
+          ).toContain('pg_advisory_xact_lock');
+          // Under the lock, any Profile with the name in any case counts.
+          expect(mockPrismaService.profile.findFirst).toHaveBeenLastCalledWith({
+            where: { username: { equals: 'Ana', mode: 'insensitive' } },
+            select: { id: true },
+          });
+          expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+        } finally {
+          mockPrismaService.profile.findFirst.mockReset();
+        }
       });
 
       it('rejects creation when username format is invalid', async () => {
