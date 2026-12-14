@@ -127,6 +127,34 @@ describe('Passkey sign-in (e2e)', () => {
     );
   });
 
+  // Everything in the options but the challenge: what tells two answers
+  // apart when the same identifier is spelt two ways.
+  const offeredTo = async (identifier: string) => {
+    const res = await loginOptions(identifier);
+    const { challenge, ...rest } = res.body as Record<string, unknown>;
+    expect(typeof challenge).toBe('string');
+    return { status: res.status, ...rest };
+  };
+
+  it('answers every spelling of an account alike, as every spelling of nobody', async () => {
+    const account_ = await offeredTo(account.email);
+    for (const spelling of [
+      account.email.toUpperCase(),
+      `  ${account.email} `,
+      account.username,
+      account.username.toUpperCase(),
+      ` ${account.username}`,
+    ]) {
+      expect(await offeredTo(spelling)).toEqual(account_);
+    }
+
+    const nobody_ = await offeredTo(nobody);
+    for (const spelling of [nobody.toUpperCase(), `  ${nobody} `]) {
+      expect(await offeredTo(spelling)).toEqual(nobody_);
+    }
+    expect(nobody_).not.toEqual(account_);
+  });
+
   it('signs in with the passkey, by email', async () => {
     const options = await loginOptions(account.email).expect(201);
 

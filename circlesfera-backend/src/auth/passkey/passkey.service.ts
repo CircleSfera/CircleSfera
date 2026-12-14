@@ -60,6 +60,28 @@ export function passkeySignInRefused(): BadRequestException {
 const DECOY_ID_LENGTHS = [16, 20, 32] as const;
 const DECOY_TRANSPORTS: AuthenticatorTransport[] = ['hybrid', 'internal'];
 
+// A sign-in read for a passkey ceremony: with its passkeys, and the account
+// behind it.
+const WITH_PASSKEYS = {
+  include: {
+    passkeys: true,
+    user: { omit: { currentChallenge: false } },
+  },
+} as const;
+
+// Whom a passkey ceremony is for: the email or username someone typed to
+// sign in, or the sign-in of a session.
+export type PasskeySignInRef = string | { signInId: string };
+
+// The one value a ceremony is looked up by, and its decoy made from. An
+// identifier is read as password sign-in reads it (LoginDto): without
+// surrounding spaces and in lower case, so two spellings of it are one.
+function lookupKeyOf(who: PasskeySignInRef): string {
+  return typeof who === 'string'
+    ? who.trim().toLowerCase()
+    : `sign-in:${who.signInId}`;
+}
+
 function passkeyLimitReached(): AppException {
   return AppException.Conflict(
     ErrorCode.PASSKEY_LIMIT_REACHED,
@@ -147,11 +169,11 @@ export class PasskeyService {
     });
   }
 
-  // The credential an identifier with no passkey to offer is answered with:
-  // the same one every time for the same identifier, whatever its case, made
-  // with a key of its own from the server secret, so asking again does not
-  // tell it from a real one. Nobody holds it: signing in with it is refused.
-  private decoyCredentialsFor(identifier: string) {
+  // The credential a sign-in with no passkey to offer is answered with: the
+  // same one every time for the same lookup key (lookupKeyOf), made with a
+  // key of its own from the server secret, so asking again does not tell it
+  // from a real one. Nobody holds it: signing in with it is refused.
+  private decoyCredentialsFor(lookupKey: string) {
     if (!this.decoyKey) {
       const secret = this.configService.get<string>('JWT_SECRET')?.trim();
       if (!secret) throw new Error('JWT_SECRET is not set');
@@ -160,7 +182,7 @@ export class PasskeyService {
         .digest();
     }
     const digest = createHmac('sha512', this.decoyKey)
-      .update(identifier.trim().toLowerCase())
+      .update(lookupKey)
       .digest();
     const length = DECOY_ID_LENGTHS[digest[0] % DECOY_ID_LENGTHS.length];
     return [
@@ -172,11 +194,17 @@ export class PasskeyService {
     ];
   }
 
-  // The sign-in an identifier names, by its email or through the Profile
-  // with that username, whatever its case (PD-110), with its own passkeys and
-  // the account behind it. Nothing when there is no such sign-in or its
-  // account is missing.
-  private async signInFor(identifier: string): Promise<{
+  // The sign-in a passkey ceremony is for, with its own passkeys and the
+  // account behind it; nothing when there is no such sign-in or its account
+  // is missing.
+  // - An identifier someone typed is read once, by lookupKeyOf, and that one
+  //   value is looked for: as the email of a sign-in, and as the username of
+  //   a Profile in any case (PD-110). Every spelling that reads the same
+  //   finds the same sign-in, or none. All three reads run every time, so
+  //   finding the sign-in by its email takes the same reads as finding
+  //   nobody.
+  // - A sign-in of the session is found by its id.
+  private async signInFor(who: PasskeySignInRef): Promise<{
     id: string;
     signInId: string;
     passkeys: {
@@ -188,34 +216,13 @@ export class PasskeyService {
     }[];
     currentChallenge?: string | null;
   } | null> {
-    const withPasskeys = {
-      include: {
-        passkeys: true,
-        user: { omit: { currentChallenge: false } },
-      },
-    } as const;
-    let signIn = await this.prisma.signIn.findUnique({
-      where: { email: identifier },
-      ...withPasskeys,
-    });
-    if (!signIn) {
-      // The Profile with exactly that username; else the one with it in
-      // other case. Never one a pattern in the identifier would match.
-      const named = { username: true, signIn: withPasskeys } as const;
-      const profile =
-        (await this.prisma.profile.findUnique({
-          where: { username: identifier },
-          select: named,
-        })) ??
-        withUsername(
-          await this.prisma.profile.findFirst({
-            where: usernameEquals(identifier),
-            select: named,
-          }),
-          identifier,
-        );
-      signIn = profile?.signIn ?? null;
-    }
+    const signIn =
+      typeof who === 'string'
+        ? await this.signInByIdentifier(lookupKeyOf(who))
+        : await this.prisma.signIn.findUnique({
+            where: { id: who.signInId },
+            ...WITH_PASSKEYS,
+          });
     if (!signIn?.user) return null;
     return {
       id: signIn.userId,
@@ -223,6 +230,32 @@ export class PasskeyService {
       passkeys: signIn.passkeys as never,
       currentChallenge: signIn.user.currentChallenge,
     };
+  }
+
+  // The sign-in with this email, else the one of the Profile with exactly
+  // this username, else the one of the Profile with it in other case; never
+  // one a pattern in the identifier would match. All three are read.
+  private async signInByIdentifier(identifier: string) {
+    const named = { username: true, signIn: WITH_PASSKEYS } as const;
+    const [byEmail, byUsername, byUsernameInAnyCase] = await Promise.all([
+      this.prisma.signIn.findUnique({
+        where: { email: identifier },
+        ...WITH_PASSKEYS,
+      }),
+      this.prisma.profile.findUnique({
+        where: { username: identifier },
+        select: named,
+      }),
+      this.prisma.profile.findFirst({
+        where: usernameEquals(identifier),
+        select: named,
+      }),
+    ]);
+    return (
+      byEmail ??
+      (byUsername ?? withUsername(byUsernameInAnyCase, identifier))?.signIn ??
+      null
+    );
   }
 
   private async consumeChallenge(
@@ -514,17 +547,17 @@ export class PasskeyService {
   }
 
   // WebAuthn authentication options (a challenge) for signing in with the
-  // email or username given. Every identifier gets options of the same
-  // shape: those of the sign-in's own passkeys when it has any, otherwise one
-  // decoy credential nobody holds. The passkeys stay listed by id because
-  // they are registered with residentKey 'preferred': a passkey that is not
-  // discoverable is offered only when it is named. Only a sign-in that exists
-  // keeps the challenge.
+  // email or username given, or for the sign-in of a session. Every
+  // identifier gets options of the same shape: those of the sign-in's own
+  // passkeys when it has any, otherwise one decoy credential nobody holds.
+  // The passkeys stay listed by id because they are registered with
+  // residentKey 'preferred': a passkey that is not discoverable is offered
+  // only when it is named. Only a sign-in that exists keeps the challenge.
   async generateAuthenticationOptions(
-    identifier: string,
+    who: PasskeySignInRef,
     sensitivity: PasskeySensitivity = 'standard',
   ) {
-    const user = await this.signInFor(identifier);
+    const user = await this.signInFor(who);
 
     const policy = getAssurancePolicy(sensitivity);
 
@@ -536,7 +569,7 @@ export class PasskeyService {
             type: 'public-key' as const,
             transports: pk.transports || [],
           }))
-        : this.decoyCredentialsFor(identifier),
+        : this.decoyCredentialsFor(lookupKeyOf(who)),
       userVerification: policy.userVerification,
     };
 
@@ -548,9 +581,13 @@ export class PasskeyService {
         ? 'AUTHENTICATION:SENSITIVE'
         : 'AUTHENTICATION';
 
+    // The challenge is kept in its own record and in the account's single
+    // slot (the older way, still read). Written side by side: an identifier
+    // with an account waits for one write, not two in turn, where one that
+    // names nobody waits for none.
     const prisma = this.prisma as any;
-    if (prisma.passkeyChallenge) {
-      await prisma.passkeyChallenge.create({
+    await Promise.all([
+      prisma.passkeyChallenge?.create({
         data: {
           userId: user.id,
           signInId: user.signInId,
@@ -558,28 +595,26 @@ export class PasskeyService {
           challenge: authenticationOptions.challenge,
           expiresAt: new Date(Date.now() + PASSKEY_CHALLENGE_TTL_MS),
         },
-      });
-    }
-
-    // Store challenge
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { currentChallenge: authenticationOptions.challenge },
-    });
+      }),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { currentChallenge: authenticationOptions.challenge },
+      }),
+    ]);
 
     return authenticationOptions;
   }
 
   // Verify a WebAuthn authentication response for passwordless login or sensitive operation.
   // Updates the passkey counter on success.
-  // Param identifier: The user's email or username
+  // Param who: The email or username typed, or the sign-in of a session
   // Param body: The authentication response from the client
   // Returns `{ verified: boolean, userId?: string, userVerified?: boolean }`
   // Throws passkeySignInRefused() for an identifier that names nobody, a
   // missing or foreign challenge, a credential that is not the sign-in's, or
   // an answer that does not verify: one answer for all of them.
-  async verifyAuthentication(identifier: string, body: unknown) {
-    const user = await this.signInFor(identifier);
+  async verifyAuthentication(who: PasskeySignInRef, body: unknown) {
+    const user = await this.signInFor(who);
 
     if (!user) {
       throw passkeySignInRefused();
@@ -696,7 +731,7 @@ export class PasskeyService {
   ): Promise<boolean> {
     try {
       const stepUp = await this.verifyAuthentication(
-        session.email,
+        { signInId: session.signInId },
         authenticationResponse,
       );
       return (
@@ -731,14 +766,14 @@ export class PasskeyService {
   // or PIN required) bound to that user's own passkeys.
   async generateStepUpOptions(userId: string, signInId?: string) {
     return this.generateAuthenticationOptions(
-      await this.getEmailForStepUp(userId, signInId),
+      { signInId: await this.signInIdForStepUp(userId, signInId) },
       'sensitive',
     );
   }
 
-  // The email of the sign-in of the session, looked for inside its account;
-  // the first sign-in of the account for a session that names none.
-  private async getEmailForStepUp(
+  // The sign-in of the session, looked for inside its account; the first
+  // sign-in of the account for a session that names none.
+  private async signInIdForStepUp(
     userId: string,
     signInId?: string,
   ): Promise<string> {
@@ -748,10 +783,10 @@ export class PasskeyService {
           select: { id: true, email: true },
         })
       : await this.firstSignInOf(userId);
-    if (!signIn?.email) {
+    if (!signIn) {
       throw new NotFoundException('User not found');
     }
-    return signIn.email;
+    return signIn.id;
   }
 
   // Delete a passkey by its ID (only if it belongs to the user). Requires a
@@ -790,7 +825,7 @@ export class PasskeyService {
     }
 
     const stepUp = await this.verifyAuthentication(
-      signIn.email,
+      { signInId: signIn.id },
       authenticationResponse,
     );
     if (

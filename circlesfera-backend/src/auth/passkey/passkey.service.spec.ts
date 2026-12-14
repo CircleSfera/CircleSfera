@@ -1128,7 +1128,6 @@ describe('PasskeyService', () => {
       expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { email: 'test@example.com' } }),
       );
-      expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
       expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
         expect.objectContaining({
           allowCredentials: [expect.objectContaining({ id: 'cred-1' })],
@@ -1179,22 +1178,25 @@ describe('PasskeyService', () => {
       });
     });
 
-    it("finds ana's passkeys for ANA: a username in any case (PD-110)", async () => {
+    it("finds Ana's passkeys for ANA: a username in any case (PD-110)", async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce(anasProfile);
+      // Stored as Ana: no Profile is exactly the name read, ana.
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        ...anasProfile,
+        username: 'Ana',
+      });
       mockGenerateAuthenticationOptions.mockResolvedValue({
         challenge: 'by-other-case',
       } as PublicKeyCredentialRequestOptionsJSON);
 
       await service.generateAuthenticationOptions('ANA');
 
-      // No Profile is exactly ANA; the one that is ana in other case is.
       expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { username: 'ANA' } }),
+        expect.objectContaining({ where: { username: 'ana' } }),
       );
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { username: { equals: 'ANA', mode: 'insensitive' } },
+          where: { username: { equals: 'ana', mode: 'insensitive' } },
         }),
       );
       expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
@@ -1383,16 +1385,52 @@ describe('PasskeyService', () => {
       expect(unknown.allowCredentials).toHaveLength(1);
     });
 
-    it('offers the same decoy for the same identifier, whatever its case, and another for another', async () => {
-      mockPrismaService.user.findFirst.mockResolvedValue(null);
-      const ids = async (identifier: string) =>
+    // Two spellings of one email: if one found the account and the other a
+    // decoy, the pair would tell an account from nobody.
+    it('answers two spellings of an account alike, as two spellings of nobody are', async () => {
+      // The sign-in is stored with this email, and found only by it.
+      mockPrismaService.user.findFirst.mockImplementation(
+        async (args?: unknown) =>
+          (args as { where: { email?: string } }).where.email ===
+          'test@example.com'
+            ? account
+            : null,
+      );
+      const offered = async (identifier: string) =>
         (await service.generateAuthenticationOptions(identifier))
           .allowCredentials;
 
-      const first = await ids('nobody@example.com');
-      expect(await ids('nobody@example.com')).toEqual(first);
-      expect(await ids('NoBody@Example.com')).toEqual(first);
-      expect(await ids('somebody@example.com')).not.toEqual(first);
+      const known = await offered('test@example.com');
+      expect(known).toEqual([expect.objectContaining({ id: passkey.id })]);
+      expect(await offered('TEST@Example.com')).toEqual(known);
+      expect(await offered('  test@example.com ')).toEqual(known);
+
+      const nobody = await offered('nobody@example.com');
+      expect(await offered('NOBODY@Example.com')).toEqual(nobody);
+      expect(await offered('  nobody@example.com ')).toEqual(nobody);
+      expect(nobody).not.toEqual(known);
+      expect(await offered('somebody@example.com')).not.toEqual(nobody);
+    });
+
+    // Finding the account by its email reads no less than finding nobody.
+    it('runs the same reads for an email with an account as for one that names nobody', async () => {
+      const reads = async (identifier: string) => {
+        vi.clearAllMocks();
+        await service.generateAuthenticationOptions(identifier);
+        return {
+          signIns: mockPrismaService.signIn.findUnique.mock.calls.length,
+          exact: mockPrismaService.profile.findUnique.mock.calls.length,
+          anyCase: mockPrismaService.profile.findFirst.mock.calls.length,
+        };
+      };
+
+      mockPrismaService.user.findFirst.mockResolvedValue(account);
+      const known = await reads('test@example.com');
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      const unknown = await reads('nobody@example.com');
+
+      expect(known).toEqual(unknown);
+      expect(known).toEqual({ signIns: 1, exact: 1, anyCase: 1 });
     });
 
     it('offers a decoy to an account without passkeys too, and keeps its challenge', async () => {
@@ -1500,8 +1538,45 @@ describe('PasskeyService', () => {
 
       await service.generateStepUpOptions('user-1');
 
-      expect(spy).toHaveBeenCalledWith('me@example.com', 'sensitive');
+      expect(spy).toHaveBeenCalledWith({ signInId: 'sign-in-1' }, 'sensitive');
       spy.mockRestore();
+    });
+
+    it('finds the sign-in of the session by its id, whatever the case its email is stored in', async () => {
+      mockPrismaService.signIn.findFirst.mockResolvedValueOnce({
+        id: 'sign-in-1',
+        email: 'Me@Example.com',
+      });
+      // Only the lookup by id finds it: an email read in lower case would not.
+      mockPrismaService.signIn.findUnique.mockImplementationOnce(
+        async (args?: unknown) => {
+          const { where } = args as { where: { id?: string } };
+          return where.id === 'sign-in-1'
+            ? {
+                id: 'sign-in-1',
+                userId: 'user-1',
+                passkeys: [{ credentialID: 'cred-1', transports: [] }],
+                user: { id: 'user-1', currentChallenge: null },
+              }
+            : null;
+        },
+      );
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'step-up',
+      } as PublicKeyCredentialRequestOptionsJSON);
+
+      await service.generateStepUpOptions('user-1', 'sign-in-1');
+
+      expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowCredentials: [expect.objectContaining({ id: 'cred-1' })],
+          userVerification: 'required',
+        }),
+      );
+      expect(challengeStore.get('step-up')).toMatchObject({
+        signInId: 'sign-in-1',
+        scope: 'AUTHENTICATION:SENSITIVE',
+      });
     });
   });
 
@@ -1526,7 +1601,10 @@ describe('PasskeyService', () => {
       await expect(
         service.provesSignIn(session, { id: 'cred-1' }),
       ).resolves.toBe(true);
-      expect(verify).toHaveBeenCalledWith('me@example.com', { id: 'cred-1' });
+      expect(verify).toHaveBeenCalledWith(
+        { signInId: 'sign-in-1' },
+        { id: 'cred-1' },
+      );
       verify.mockRestore();
     });
 
@@ -1572,7 +1650,10 @@ describe('PasskeyService', () => {
         where: { id: 'sign-in-own', userId: 'user-1' },
         select: { id: true, email: true },
       });
-      expect(options).toHaveBeenCalledWith('own@example.com', 'sensitive');
+      expect(options).toHaveBeenCalledWith(
+        { signInId: 'sign-in-own' },
+        'sensitive',
+      );
       options.mockRestore();
     });
   });
@@ -1668,7 +1749,7 @@ describe('PasskeyService', () => {
       const result = await service.deletePasskey('user-1', 'pk-1', assertion);
 
       expect(result).toEqual({ deleted: true });
-      expect(verify).toHaveBeenCalledWith('me@example.com', assertion);
+      expect(verify).toHaveBeenCalledWith({ signInId: 'sign-in-1' }, assertion);
       expect(mockPrismaService.passkey.deleteMany).toHaveBeenCalledWith({
         where: { id: 'pk-1', userId: 'user-1' },
       });
