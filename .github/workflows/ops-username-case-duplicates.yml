@@ -57,6 +57,8 @@ jobs:
             # many Profiles are in those groups. Two numbers, nothing else.
             $DC exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -X -q -A -t -F " "' <<'SQL'
             BEGIN TRANSACTION READ ONLY;
+            -- Never left running after the session ends.
+            SET LOCAL statement_timeout = '60s';
             SELECT 'groups=' || count(*), 'profiles=' || coalesce(sum(n), 0)
             FROM (
               SELECT count(*) AS n FROM profiles
