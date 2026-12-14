@@ -44,9 +44,22 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
   const takenDot = person('taken', `jb.${id}`);
   const askedUnder = person('asked', `jb_${id}`);
   const upper = person('upper', `JA_${id}`.toUpperCase());
-  const emails = [under, dot, ex, takenDot, askedUnder, upper].map(
-    (p) => p.email,
-  );
+  // For renaming: one Profile that renames, one holding a name with an
+  // underscore, one holding a name with a dot.
+  const renamer = person('renamer', `jr${id}`);
+  const holderUnder = person('hunder', `jd_${id}`);
+  const holderDot = person('hdot', `jc.${id}`);
+  const emails = [
+    under,
+    dot,
+    ex,
+    takenDot,
+    askedUnder,
+    upper,
+    renamer,
+    holderUnder,
+    holderDot,
+  ].map((p) => p.email);
 
   const profiles: Record<string, { id: string; userId: string }> = {};
 
@@ -127,6 +140,72 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
     });
   });
 
+  describe('renaming', () => {
+    // There is one /jd_, whatever the case: a rename to a name another
+    // Profile has in any case is refused, and only the name itself counts,
+    // never a pattern of it.
+    let session: string[];
+
+    const rename = (username: string) =>
+      request(app.getHttpServer())
+        .put('/api/v1/profiles/me')
+        .set('Cookie', session)
+        .set('x-csrf-token', csrfToken)
+        .send({ username });
+
+    beforeAll(async () => {
+      for (const p of [renamer, holderUnder, holderDot]) {
+        await register(p).expect(201);
+      }
+      const row = await prisma.profile.findUniqueOrThrow({
+        where: { username: renamer.username },
+        select: { id: true, userId: true, signInId: true },
+      });
+      profiles[renamer.username] = row;
+      await prisma.signIn.update({
+        where: { id: row.signInId! },
+        data: { emailVerified: new Date() },
+      });
+      const res = await login(renamer.username, renamer.password).expect(200);
+      const cookies = (res.get('Set-Cookie') as string[]) || [];
+      const access = cookies.find((c) => c.startsWith('access_token='));
+      expect(access).toBeDefined();
+      const csrf =
+        cookies.find((c) => c.startsWith('x-csrf-token=')) ?? csrfCookie;
+      session = [access!.split(';')[0], csrf.split(';')[0]];
+    });
+
+    it('refuses JD_ while jd_ is another Profile', async () => {
+      const res = await rename(`JD_${id}`.toUpperCase()).expect(400);
+      expect(res.body.errorCode).toBe('INVALID_INPUT');
+      expect(res.body.message).toBe('This username is already taken');
+      const row = await prisma.profile.findUniqueOrThrow({
+        where: { id: profiles[renamer.username].id },
+        select: { username: true },
+      });
+      expect(row.username).toBe(renamer.username);
+    });
+
+    it('takes jd. while jd_ exists, and jc_ while jc. exists: _ is not a wildcard', async () => {
+      const toDot = await rename(`jd.${id}`).expect(200);
+      expect(toDot.body.username).toBe(`jd.${id}`);
+      // Unescaped, `jc_` would match jc. and be refused.
+      const toUnder = await rename(`jc_${id}`).expect(200);
+      expect(toUnder.body.username).toBe(`jc_${id}`);
+    });
+
+    it('lets a Profile change only the case of its own name: it is still the same name', async () => {
+      const res = await rename(`JC_${id}`.toUpperCase()).expect(200);
+      expect(res.body.username).toBe(`JC_${id}`.toUpperCase());
+      // /jc_ in any case opens this Profile, and jc. stays the other one's.
+      const profilesService = app.get(ProfilesService);
+      const found = await profilesService.getProfile(`jc_${id}`);
+      expect(found.id).toBe(profiles[renamer.username].id);
+      const other = await profilesService.getProfile(holderDot.username);
+      expect(other.id).not.toBe(profiles[renamer.username].id);
+    });
+  });
+
   describe('signing in by username', () => {
     it('never resolves an account through % or _', async () => {
       for (const identifier of ['%', '_', '%%', `%${id}`, `j%`]) {
@@ -148,7 +227,23 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       await login(under.username.toUpperCase(), under.password).expect(200);
       // ja_ names ja_, so the password of ja. does not open it.
       const wrong = await login(under.username, dot.password).expect(401);
-      expect(wrong.body.message).toBe('Invalid credentials');
+      expect(wrong.body.message).toBe('Invalid email, username or password');
+    });
+
+    it('answers a wrong password exactly as a username that names nobody', async () => {
+      const answer = ({ body }: { body: Record<string, unknown> }) => {
+        const { timestamp: _moment, correlationId: _id, ...rest } = body;
+        return rest;
+      };
+      const wrong = await login(under.username, dot.password).expect(401);
+      const nobody = await login(`nobody_${id}`, dot.password).expect(401);
+      // All but the moment and the request's id: the same.
+      expect(answer(nobody)).toEqual(answer(wrong));
+      expect(answer(wrong)).toMatchObject({
+        statusCode: 401,
+        message: 'Invalid email, username or password',
+        errorCode: 'HTTP_EXCEPTION',
+      });
     });
   });
 

@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { ErrorCode } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import * as argon2 from 'argon2';
 import type { Cache } from 'cache-manager';
 import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
@@ -11,7 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
 import { assertNotLeakedPassword } from '../leaked-passwords/leaked-password.js';
 import { PasskeyService } from '../passkey/passkey.service.js';
-import { passwordMatches } from '../password.util.js';
+import { hashPassword, passwordMatches } from '../password.util.js';
 
 /** Who asks: the account and the sign-in of the session. */
 export interface SignInSession {
@@ -107,7 +106,7 @@ export class SignInsService {
     await this.assertWithinLimit(session.userId);
 
     assertNotLeakedPassword(input.password);
-    const password = await argon2.hash(input.password);
+    const password = await hashPassword(input.password);
     const verificationToken = crypto.randomBytes(32).toString('hex');
 
     try {

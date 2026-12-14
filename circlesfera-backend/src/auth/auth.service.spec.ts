@@ -14,12 +14,24 @@ import * as bcrypt from 'bcrypt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeviceSignalService } from '../abuse/device-signal.service.js';
 import { TurnstileService } from '../abuse/turnstile.service.js';
+import { AllExceptionsFilter } from '../common/filters/all-exceptions.filter.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
-import { AuthService, REFRESH_RETRY_GRACE_MS } from './auth.service.js';
+import {
+  AuthService,
+  REFRESH_RETRY_GRACE_MS,
+  SIGN_IN_REFUSED,
+} from './auth.service.js';
+import { spendPasswordCheck } from './password.util.js';
 import { AccountStateService } from './services/account-state.service.js';
+
+// Watched, to see when a refusal spends a password check of its own.
+vi.mock('./password.util.js', async (actual) => {
+  const real = await actual<typeof import('./password.util.js')>();
+  return { ...real, spendPasswordCheck: vi.fn(real.spendPasswordCheck) };
+});
 
 vi.mock('otplib', () => ({
   verifySync: vi.fn(({ token, secret }: { token: string; secret: string }) => ({
@@ -109,6 +121,8 @@ describe('AuthService', () => {
     ),
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
+    // Signing up locks the username it takes.
+    $executeRaw: vi.fn().mockResolvedValue(1),
     refreshToken: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -255,6 +269,37 @@ describe('AuthService', () => {
         }),
       });
       expect(result).toHaveProperty('accessToken');
+    });
+
+    it('checks the username again under its lock and creates nothing when Ana was taken meanwhile', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      // Free when first asked; taken by a rename or a new Profile that
+      // committed while this sign-up waited for the lock.
+      mockPrismaService.profile.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'p-other' });
+
+      try {
+        await expect(
+          service.register({ ...dto, username: 'Ana' }),
+        ).rejects.toThrow(new ConflictException('Username already taken'));
+        expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(
+          (
+            mockPrismaService.$executeRaw.mock.calls[0] as unknown as [
+              TemplateStringsArray,
+            ]
+          )[0].join('?'),
+        ).toContain('pg_advisory_xact_lock');
+        expect(mockPrismaService.profile.findFirst).toHaveBeenLastCalledWith({
+          where: { username: { equals: 'Ana', mode: 'insensitive' } },
+          select: { id: true },
+        });
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+        expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+      } finally {
+        mockPrismaService.profile.findFirst.mockReset();
+      }
     });
 
     it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {
@@ -448,8 +493,107 @@ describe('AuthService', () => {
       });
 
       await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException('Invalid credentials'),
+        new UnauthorizedException(SIGN_IN_REFUSED),
       );
+    });
+
+    // What the person receives: the body the exception filter writes, but
+    // for the moment it was written at.
+    const answerTo = (error: unknown) => {
+      const reply = vi.fn();
+      const filter = new AllExceptionsFilter({
+        httpAdapter: {
+          reply,
+          getRequestUrl: () => '/api/v1/auth/login',
+          getRequestMethod: () => 'POST',
+        },
+      } as never);
+      filter.catch(error, {
+        switchToHttp: () => ({
+          getRequest: () => ({}),
+          getResponse: () => ({}),
+        }),
+      } as never);
+      const [, { timestamp: _moment, ...body }, status] = reply.mock.calls[0];
+      return { status, body };
+    };
+
+    it('answers an unknown identifier exactly as a wrong password', async () => {
+      // An account with that email, and another password.
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: dto.identifier,
+        password: await argon2.hash('another-password'),
+        isActive: true,
+      });
+      const wrongPassword = await service.login(dto).catch((e: unknown) => e);
+
+      // Nobody with that email, nor a Profile with that username.
+      mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+      const unknown = await service
+        .login({ ...dto, identifier: 'nobody@example.com' })
+        .catch((e: unknown) => e);
+
+      expect(wrongPassword).toBeInstanceOf(UnauthorizedException);
+      expect(unknown).toBeInstanceOf(UnauthorizedException);
+      expect(answerTo(unknown)).toEqual(answerTo(wrongPassword));
+      expect(answerTo(unknown)).toEqual({
+        status: 401,
+        body: {
+          statusCode: 401,
+          path: '/api/v1/auth/login',
+          message: SIGN_IN_REFUSED,
+          errorCode: 'HTTP_EXCEPTION',
+          details: null,
+        },
+      });
+    });
+
+    // Every refusal costs one argon2 check of the password given: against
+    // the stored hash when it can be read, else against a hash nobody knows.
+    it.each([
+      ['no account matches', null],
+      ['the stored hash is in no known format', 'plain-text-password'],
+      ['the stored argon2 hash cannot be read', '$argon2id$bad'],
+    ])(
+      'checks the password against a hash nobody knows when %s',
+      async (_case, stored) => {
+        if (stored === null) {
+          mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+          mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
+          mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+        } else {
+          mockPrismaService.user.findUnique.mockResolvedValueOnce({
+            id: '1',
+            email: dto.identifier,
+            password: stored,
+            isActive: true,
+          });
+        }
+
+        await expect(service.login(dto)).rejects.toThrow(
+          new UnauthorizedException(SIGN_IN_REFUSED),
+        );
+        expect(vi.mocked(spendPasswordCheck).mock.calls).toEqual([
+          [dto.password],
+        ]);
+      },
+    );
+
+    it('checks a wrong password once, against its stored hash only', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: dto.identifier,
+        password: await argon2.hash('another-password'),
+        isActive: true,
+      });
+
+      await expect(service.login(dto)).rejects.toThrow(
+        new UnauthorizedException(SIGN_IN_REFUSED),
+      );
+      expect(spendPasswordCheck).not.toHaveBeenCalled();
     });
 
     it('should fallback to bcrypt and migrate to argon2', async () => {
@@ -702,7 +846,7 @@ describe('AuthService', () => {
       });
 
       await expect(service.login(dto)).rejects.toThrow(
-        new UnauthorizedException('Invalid credentials'),
+        new UnauthorizedException(SIGN_IN_REFUSED),
       );
     });
 
@@ -1739,9 +1883,7 @@ describe('AuthService', () => {
 
       await expect(
         service.login({ identifier: 'j_hn', password: 'MySecretPassword!' }),
-      ).rejects.toThrow(
-        new UnauthorizedException('Invalid email, username or password'),
-      );
+      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
     });
 
     it('opens the session on the Profile named, among those its sign-in serves', async () => {
@@ -1788,9 +1930,7 @@ describe('AuthService', () => {
 
       await expect(
         service.login({ identifier: 'orphan', password: 'Password123!' }),
-      ).rejects.toThrow(
-        new UnauthorizedException('Invalid email, username or password'),
-      );
+      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
     });
 
     it('answers a sign-in whose account is missing like an unknown identifier', async () => {
@@ -1807,9 +1947,7 @@ describe('AuthService', () => {
           identifier: 'gone@example.com',
           password: 'Password123!',
         }),
-      ).rejects.toThrow(
-        new UnauthorizedException('Invalid email, username or password'),
-      );
+      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
     });
 
     it('asks for the two-factor code when the sign-in has it on, whatever the account says', async () => {
@@ -1886,9 +2024,7 @@ describe('AuthService', () => {
           identifier: 'ghost_user',
           password: 'Password123!',
         }),
-      ).rejects.toThrow(
-        new UnauthorizedException('Invalid email, username or password'),
-      );
+      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
     });
 
     it('throws UnauthorizedException with ACCOUNT_SUSPENDED when profile is suspended', async () => {
