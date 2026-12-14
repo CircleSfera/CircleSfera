@@ -78,6 +78,23 @@ describe('extractMentionNames (circlesfera-shared)', () => {
     ]);
   });
 
+  // CodeQL: dropping the end dots with a pattern took time growing with the
+  // square of a run of dots; text people write must not slow the server.
+  it('reads a 100k-character run of dots and letters at once', () => {
+    const texts = [
+      `@a${'.'.repeat(100_000)}b`,
+      `@${'a.'.repeat(50_000)}`,
+      `${'@.'.repeat(50_000)}`,
+      `(@${'.'.repeat(100_000)}é`,
+    ];
+    const started = performance.now();
+    for (const text of texts) {
+      expect(text.length).toBeGreaterThanOrEqual(100_000);
+      expect(extractMentionNames(text)).toEqual([]);
+    }
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('says where each mention is, and is not upset by a used pattern', () => {
     MENTION_PATTERN.lastIndex = 5;
     expect(findMentions('Hola @ana.')).toEqual([

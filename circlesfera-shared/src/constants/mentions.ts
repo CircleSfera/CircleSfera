@@ -50,6 +50,15 @@ export interface MentionMatch {
   end: number;
 }
 
+// The run without the dots at its end. A loop, not /\.+$/: on a long run
+// of dots that does not end the text, that pattern tries again from every
+// dot, and a text of many dots would take time growing with its square.
+function withoutEndDots(run: string): string {
+  let end = run.length;
+  while (end > 0 && run[end - 1] === '.') end--;
+  return run.slice(0, end);
+}
+
 /** Each mention of the text, in order, with where it is. */
 export function findMentions(text: string | null | undefined): MentionMatch[] {
   if (!text) return [];
@@ -60,7 +69,7 @@ export function findMentions(text: string | null | undefined): MentionMatch[] {
   const found: MentionMatch[] = [];
   // A copy, so a lastIndex left on the shared pattern changes nothing.
   for (const match of text.matchAll(new RegExp(MENTION_PATTERN))) {
-    const name = match[2].replace(/\.+$/, '');
+    const name = withoutEndDots(match[2]);
     if (!name || name.length > MENTION_NAME_MAX_LENGTH) continue;
     const start = (match.index ?? 0) + match[1].length;
     if (addresses.some((a) => start >= a.from && start < a.to)) continue;
