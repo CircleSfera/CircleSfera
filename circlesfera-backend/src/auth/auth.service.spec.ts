@@ -559,6 +559,8 @@ describe('AuthService', () => {
       ['no account matches', null],
       ['the stored hash is in no known format', 'plain-text-password'],
       ['the stored argon2 hash cannot be read', '$argon2id$bad'],
+      // bcrypt refuses it without hashing anything.
+      ['the stored bcrypt hash cannot be read', '$2b$10$short'],
     ])(
       'checks the password against a hash nobody knows when %s',
       async (_case, stored) => {
@@ -616,6 +618,60 @@ describe('AuthService', () => {
       expect(updateArgs.where).toEqual({ id: 'sign-in-1' });
       expect(updateArgs.data.password).toContain('$argon2');
       expect(result).toHaveProperty('accessToken');
+    });
+
+    it('signs in with the right bcrypt password when storing it as argon2 fails, and logs neither', async () => {
+      const bcryptHash = await bcrypt.hash(dto.password, 10);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: dto.identifier,
+        password: bcryptHash,
+        isActive: true,
+      });
+      // A database error whose text holds the arguments of the write, as
+      // Prisma's do.
+      mockPrismaService.signIn.update.mockImplementationOnce(
+        async (args: { data: { password: string } }) => {
+          throw Object.assign(
+            new Error(
+              `Invalid prisma.signIn.update() invocation: ${JSON.stringify(args)} for ${dto.password} over ${bcryptHash}`,
+            ),
+            { name: 'PrismaClientKnownRequestError', code: 'P1001' },
+          );
+        },
+      );
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      const result = await service.login(dto);
+
+      expect(result).toHaveProperty('accessToken');
+      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'sign-in-1' } }),
+      );
+      const said = logged.mock.calls.flat().map(String).join(' ');
+      expect(said).toContain('sign-in-1');
+      expect(said).toContain('PrismaClientKnownRequestError P1001');
+      expect(said).not.toContain(dto.password);
+      expect(said).not.toContain('$2');
+      expect(said).not.toContain('$argon2');
+      logged.mockRestore();
+    });
+
+    it('refuses a wrong password against a bcrypt hash once, without storing anything', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: dto.identifier,
+        password: await bcrypt.hash('another-password', 10),
+        isActive: true,
+      });
+
+      await expect(service.login(dto)).rejects.toThrow(
+        new UnauthorizedException(SIGN_IN_REFUSED),
+      );
+      expect(spendPasswordCheck).not.toHaveBeenCalled();
+      expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException for invalid password', async () => {

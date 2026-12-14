@@ -73,6 +73,10 @@ const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
 // so signing in never tells which emails and usernames have an account.
 export const SIGN_IN_REFUSED = 'Invalid email, username or password';
 
+// A bcrypt hash bcrypt can read: its version, a cost it accepts, and the
+// salt and hash (53 characters of its own base64).
+const BCRYPT_HASH = /^\$2[aby]\$(0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
+
 // The one answer to a password reset request, whether the email has an
 // account or not.
 export const PASSWORD_RESET_REQUESTED =
@@ -464,27 +468,25 @@ export class AuthService {
 
     // Verify password
     let isPasswordValid = false;
+    let isLegacyHash = false;
 
     try {
       // Check if it's an argon2 hash (modern) or bcrypt (legacy)
       if (user.password.startsWith('$argon2')) {
         isPasswordValid = await argon2.verify(user.password, dto.password);
-      } else if (
-        user.password.startsWith('$2b$') ||
-        user.password.startsWith('$2a$') ||
-        user.password.startsWith('$2y$')
-      ) {
+      } else if (BCRYPT_HASH.test(user.password)) {
         // Legacy bcrypt support
         isPasswordValid = await bcrypt.compare(dto.password, user.password);
-
-        // If valid, migrate to argon2
-        if (isPasswordValid) {
-          const newHashedPassword = await hashPassword(dto.password);
-          await this.prisma.signIn.update({
-            where: { id: signIn.id },
-            data: { password: newHashedPassword },
-          });
-        }
+        isLegacyHash = true;
+      } else if (/^\$2[aby]\$/.test(user.password)) {
+        // A bcrypt hash that cannot be read: bcrypt refuses it without
+        // hashing anything, so the refusal spends a check of its own and
+        // takes as long as a wrong password.
+        this.logger.warn(
+          `Authentication rejected for user ${user.id}: Stored bcrypt hash is malformed (fail closed).`,
+        );
+        await spendPasswordCheck(dto.password);
+        isPasswordValid = false;
       } else {
         // Reject unknown/plaintext password formats; fail closed
         this.logger.warn(
@@ -504,6 +506,25 @@ export class AuthService {
 
     if (!isPasswordValid) {
       throw new UnauthorizedException(SIGN_IN_REFUSED);
+    }
+
+    // The right password, stored the old way: it is stored again as argon2.
+    // A failure to do so is not the person's: they still sign in, and the
+    // upgrade runs again at their next sign-in.
+    if (isLegacyHash) {
+      try {
+        await this.prisma.signIn.update({
+          where: { id: signIn.id },
+          data: { password: await hashPassword(dto.password) },
+        });
+      } catch (error: unknown) {
+        // Named, never its message: it may hold the arguments of the
+        // write, the new hash among them.
+        const code = (error as { code?: unknown } | null)?.code;
+        this.logger.error(
+          `Password upgrade to argon2 failed for sign-in ${signIn.id} (${error instanceof Error ? error.name : 'unknown error'}${typeof code === 'string' ? ` ${code}` : ''}); it runs again at the next sign-in`,
+        );
+      }
     }
 
     // Checked only after the password matches, so the response does not reveal
