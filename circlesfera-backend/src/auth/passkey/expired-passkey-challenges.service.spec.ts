@@ -5,6 +5,7 @@ import {
   EXPIRED_CHALLENGES_BATCH,
   EXPIRED_CHALLENGES_RUN_MARK,
   ExpiredPasskeyChallengesService,
+  RELEASE_RUN_MARK_SCRIPT,
 } from './expired-passkey-challenges.service.js';
 
 type Row = { id: string; expiresAt: Date };
@@ -41,6 +42,11 @@ describe('ExpiredPasskeyChallengesService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     redis = new FakeRedis();
+    // What the release script does, on the fake's own commands; the script
+    // itself runs against real Redis in expired-passkey-challenges.e2e-spec.
+    redis.defineScript(RELEASE_RUN_MARK_SCRIPT, async ([mark], [token]) =>
+      (await redis.get(mark)) === token ? redis.del(mark) : 0,
+    );
     service = new ExpiredPasskeyChallengesService(
       prisma as never,
       redis as never,
@@ -114,6 +120,21 @@ describe('ExpiredPasskeyChallengesService', () => {
     await redis.del(EXPIRED_CHALLENGES_RUN_MARK);
     await expect(service.deleteExpired()).resolves.toBe(2);
     expect(await redis.exists(EXPIRED_CHALLENGES_RUN_MARK)).toBe(0);
+  });
+
+  it('leaves the mark of another run alone when its own ran out meanwhile', async () => {
+    rows = expiredRows(2);
+    // While this run deletes, its mark expires and another run takes it.
+    prisma.passkeyChallenge.findMany.mockImplementationOnce(async () => {
+      await redis.set(EXPIRED_CHALLENGES_RUN_MARK, 'another-run', 'EX', 60);
+      return rows;
+    });
+
+    await expect(service.deleteExpired()).resolves.toBe(2);
+
+    // The other run still holds it: a third waits for it.
+    expect(await redis.get(EXPIRED_CHALLENGES_RUN_MARK)).toBe('another-run');
+    await expect(service.deleteExpired()).resolves.toBe(0);
   });
 
   it('stops on a database failure, says how many it deleted, and frees the mark', async () => {

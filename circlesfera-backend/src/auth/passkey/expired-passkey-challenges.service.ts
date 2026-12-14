@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Redis } from 'ioredis';
@@ -10,6 +11,16 @@ export const EXPIRED_CHALLENGES_BATCH = 1000;
 // dies keeps the mark no longer than this.
 export const EXPIRED_CHALLENGES_RUN_MARK = 'cron:expired-passkey-challenges';
 const RUN_MARK_TTL_SECONDS = 60 * 60;
+
+// A run frees the mark only while it is still its own: one that outlived
+// the mark (it expired and another run took it) leaves the other's alone.
+// Compare and delete in one step, in Redis.
+export const RELEASE_RUN_MARK_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
 
 /**
  * Deletes the passkey challenges whose time to be answered is over (owner's
@@ -33,9 +44,10 @@ export class ExpiredPasskeyChallengesService {
   async deleteExpired(
     batch: number = EXPIRED_CHALLENGES_BATCH,
   ): Promise<number> {
+    const token = randomUUID();
     const running = await this.redis.set(
       EXPIRED_CHALLENGES_RUN_MARK,
-      '1',
+      token,
       'EX',
       RUN_MARK_TTL_SECONDS,
       'NX',
@@ -67,7 +79,12 @@ export class ExpiredPasskeyChallengesService {
         error,
       );
     } finally {
-      await this.redis.del(EXPIRED_CHALLENGES_RUN_MARK);
+      await this.redis.eval(
+        RELEASE_RUN_MARK_SCRIPT,
+        1,
+        EXPIRED_CHALLENGES_RUN_MARK,
+        token,
+      );
     }
     return deleted;
   }

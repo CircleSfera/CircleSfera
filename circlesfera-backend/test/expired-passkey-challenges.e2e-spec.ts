@@ -2,10 +2,16 @@ import type { INestApplication } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
-import { ExpiredPasskeyChallengesService } from '../src/auth/passkey/expired-passkey-challenges.service.js';
+import {
+  EXPIRED_CHALLENGES_RUN_MARK,
+  ExpiredPasskeyChallengesService,
+  RELEASE_RUN_MARK_SCRIPT,
+} from '../src/auth/passkey/expired-passkey-challenges.service.js';
+import { REDIS_CLIENT } from '../src/common/redis/redis.module.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -114,5 +120,35 @@ describe('Expired passkey challenges (e2e)', () => {
     await expect(
       prisma.passkey.count({ where: { signInId: owner.signInId } }),
     ).resolves.toBe(1);
+  });
+
+  it('frees its own run mark in Redis, and never the mark of another run', async () => {
+    const redis = app.get<Redis>(REDIS_CLIENT);
+
+    await app.get(ExpiredPasskeyChallengesService).deleteExpired();
+    await expect(redis.exists(EXPIRED_CHALLENGES_RUN_MARK)).resolves.toBe(0);
+
+    // The release script, as a run whose mark another run now holds.
+    await redis.set(EXPIRED_CHALLENGES_RUN_MARK, 'another-run', 'EX', 60);
+    await expect(
+      redis.eval(
+        RELEASE_RUN_MARK_SCRIPT,
+        1,
+        EXPIRED_CHALLENGES_RUN_MARK,
+        'this-run',
+      ),
+    ).resolves.toBe(0);
+    await expect(redis.get(EXPIRED_CHALLENGES_RUN_MARK)).resolves.toBe(
+      'another-run',
+    );
+    await expect(
+      redis.eval(
+        RELEASE_RUN_MARK_SCRIPT,
+        1,
+        EXPIRED_CHALLENGES_RUN_MARK,
+        'another-run',
+      ),
+    ).resolves.toBe(1);
+    await expect(redis.exists(EXPIRED_CHALLENGES_RUN_MARK)).resolves.toBe(0);
   });
 });
