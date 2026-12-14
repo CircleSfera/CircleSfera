@@ -1,6 +1,8 @@
 import {
   COMMENT_PINS_MAX,
   ErrorCode,
+  extractMentionNames,
+  MENTION_LIMIT_COMMENT,
   type NotificationCreateEvent,
 } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -23,6 +25,7 @@ import {
 } from '../common/policies/removed-content.policy.js';
 import { restricts } from '../common/policies/restrict.policy.js';
 import { viewerAudienceWhere } from '../common/policies/test-account.policy.js';
+import { usernameIn, withUsernames } from '../common/utils/like-filter.util.js';
 import {
   buildMediaCreateInput,
   buildVoiceMediaCreateInput,
@@ -193,26 +196,26 @@ export class CommentsService {
       } satisfies NotificationCreateEvent['payload']);
     }
 
-    // Handle Mentions
+    // Mentions, by the shared rule. A username is one name whatever its case
+    // (PD-110): @ana reaches Ana, once however many cases it is written in.
+    // Only the first MENTION_LIMIT_COMMENT names are looked up and told.
     if (dto.content) {
-      // We can't use the simple regex here because we need to import it,
-      // But since we are modifying the file, let's just duplicate logic or cleaner:
-      // Actually I should import the utils I just created.
-      // But let's look at the file content I have.
-      // I will add the import in a separate block if needed, or I can use dynamic import or just regex here for safety if imports are tricky with replace_file_content
-      // Let's rely on the regex I used in the plan for now to avoid import errors if I mess up the top of file
-      const mentions = dto.content.match(/@[\w.]+/g);
-      if (mentions) {
-        const uniqueMentions = [...new Set(mentions.map((m) => m.slice(1)))];
-
-        // Find users mentioned
-        const found = await this.prisma.profile.findMany({
-          where: {
-            username: { in: uniqueMentions },
-            id: { notIn: [profileId, post.profileId] }, // Don't notify self or post owner (already notified)
-          },
-          select: { id: true },
-        });
+      const uniqueMentions = extractMentionNames(
+        dto.content,
+        MENTION_LIMIT_COMMENT,
+      );
+      if (uniqueMentions.length > 0) {
+        // Not the writer, nor the post's owner, told above already.
+        const found = withUsernames(
+          await this.prisma.profile.findMany({
+            where: {
+              ...usernameIn(uniqueMentions),
+              id: { notIn: [profileId, post.profileId] },
+            },
+            select: { id: true, username: true },
+          }),
+          uniqueMentions,
+        );
         // Only those who let this Profile mention them are told.
         const allowed = await allowedTargets(
           this.prisma,
@@ -731,16 +734,22 @@ export class CommentsService {
     // Handle mentions in edited comment. One still waiting for approval, or
     // hidden by words, tells nobody.
     if (dto.content && !hiddenByWords && !comment.awaitingApproval) {
-      const mentions = dto.content.match(/@[\w.]+/g);
-      if (mentions) {
-        const uniqueMentions = [...new Set(mentions.map((m) => m.slice(1)))];
-        const found = await this.prisma.profile.findMany({
-          where: {
-            username: { in: uniqueMentions },
-            id: { notIn: [profileId, post.profileId] },
-          },
-          select: { id: true },
-        });
+      const uniqueMentions = extractMentionNames(
+        dto.content,
+        MENTION_LIMIT_COMMENT,
+      );
+      if (uniqueMentions.length > 0) {
+        // Whatever the case each is written in (PD-110), each Profile once.
+        const found = withUsernames(
+          await this.prisma.profile.findMany({
+            where: {
+              ...usernameIn(uniqueMentions),
+              id: { notIn: [profileId, post.profileId] },
+            },
+            select: { id: true, username: true },
+          }),
+          uniqueMentions,
+        );
         const allowed = await allowedTargets(
           this.prisma,
           profileId,

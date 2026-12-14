@@ -1,3 +1,4 @@
+import { NEW_USERNAME_RULE_MESSAGE } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
@@ -142,6 +143,47 @@ describe('AuthController', () => {
       expect(mockService.register).not.toHaveBeenCalled();
     },
   );
+
+  // As Instagram: a new name does not start or end with a dot, nor hold two
+  // dots in a row.
+  it.each(['.ana', 'ana.', 'an..a'])(
+    'rejects register with the username %s',
+    async (username) => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .set(ABUSE_HEADERS)
+        .send({
+          email: 'new@example.com',
+          password: 'password1',
+          username,
+          dateOfBirth: '2000-01-01',
+        })
+        .expect(400);
+
+      expect(JSON.stringify(res.body)).toContain(NEW_USERNAME_RULE_MESSAGE);
+      expect(mockService.register).not.toHaveBeenCalled();
+    },
+  );
+
+  it('registers the username an.a, one dot between letters', async () => {
+    mockService.register.mockResolvedValue(tokens);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .set(ABUSE_HEADERS)
+      .send({
+        email: 'new@example.com',
+        password: 'password1',
+        username: 'an.a',
+        dateOfBirth: '2000-01-01',
+      })
+      .expect(201);
+
+    expect(mockService.register).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'an.a' }),
+      expect.anything(),
+    );
+  });
 
   it('registers and sets auth cookies', async () => {
     const dto = {

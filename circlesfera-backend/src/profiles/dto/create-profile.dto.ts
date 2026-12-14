@@ -1,3 +1,9 @@
+import {
+  NEW_USERNAME_PATTERN,
+  NEW_USERNAME_RULE_MESSAGE,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsIn,
@@ -12,19 +18,18 @@ import {
 import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
 
 export class CreateProfileDto {
+  // The same rule as signing up (usernames.ts, shared).
   @ApiProperty({
     required: true,
     type: () => String,
-    minLength: 3,
-    maxLength: 30,
-    pattern: '^[a-zA-Z0-9._]+$',
+    minLength: USERNAME_MIN_LENGTH,
+    maxLength: USERNAME_MAX_LENGTH,
+    pattern: NEW_USERNAME_PATTERN.source,
   })
   @IsString()
-  @MinLength(3)
-  @MaxLength(30)
-  @Matches(/^[a-zA-Z0-9._]+$/, {
-    message: 'Username can only contain letters, numbers, dots and underscores',
-  })
+  @MinLength(USERNAME_MIN_LENGTH)
+  @MaxLength(USERNAME_MAX_LENGTH)
+  @Matches(NEW_USERNAME_PATTERN, { message: NEW_USERNAME_RULE_MESSAGE })
   @NotReservedUsername()
   username!: string;
 

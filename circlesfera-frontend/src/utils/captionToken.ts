@@ -1,3 +1,5 @@
+import { MENTION_DRAFT_PATTERN } from '@circlesfera/shared';
+
 /**
  * How much has to be typed before suggestions show, as on Instagram: people
  * right after @ (those followed), tags from the first letter after #.
@@ -11,25 +13,35 @@ export interface CaptionToken {
   start: number;
 }
 
-// The word right before the cursor, when it starts with @ or # after a
-// space or at the start of the text.
-const TOKEN = /(^|\s)([@#])([\p{L}\p{N}_.]*)$/u;
+// A hashtag being written: the word right before the cursor, when it starts
+// with # after a space or at the start of the text. A mention being written
+// follows the shared rule (MENTION_DRAFT_PATTERN, circlesfera-shared), so
+// "(@an" is one and "@josé" is not.
+const HASHTAG_TOKEN = /(?:^|\s)#([\p{L}\p{N}_.]*)$/u;
 
 /** The mention or hashtag being written where the cursor is, if any. */
 export function tokenAt(text: string, cursor: number): CaptionToken | null {
-  const match = TOKEN.exec(text.slice(0, cursor));
-  if (!match) return null;
-  const [, , sign, query] = match;
+  const before = text.slice(0, cursor);
+  const mention = MENTION_DRAFT_PATTERN.exec(before);
+  const hashtag = mention ? null : HASHTAG_TOKEN.exec(before);
+  const query = mention?.[1] ?? hashtag?.[1];
+  if (query === undefined) return null;
   return {
-    kind: sign === '@' ? 'mention' : 'hashtag',
+    kind: mention ? 'mention' : 'hashtag',
     query,
     start: cursor - query.length - 1,
   };
 }
 
+// The rest of a name or a tag after the cursor: what completing replaces.
+const NAME_REST = /^[A-Za-z0-9._]*/;
+const TAG_REST = /^[\p{L}\p{N}_.]*/u;
+
 /**
- * The text with the word being written replaced by the one chosen, and a
- * space after it; with where the cursor goes next.
+ * The text with the name or tag being written replaced by the one chosen;
+ * with where the cursor goes next. Only the rest of the name after the
+ * cursor goes: "(@an|)" becomes "(@ana)". A space follows it unless
+ * punctuation already does.
  */
 export function completeToken(
   text: string,
@@ -38,8 +50,12 @@ export function completeToken(
   value: string,
 ): { text: string; cursor: number } {
   const sign = token.kind === 'mention' ? '@' : '#';
-  const inserted = `${sign}${value} `;
-  const after = text.slice(cursor).replace(/^\S*/u, '').replace(/^ /, '');
+  const rest = text
+    .slice(cursor)
+    .replace(token.kind === 'mention' ? NAME_REST : TAG_REST, '');
+  const spaced = rest === '' || /^\s/u.test(rest);
+  const inserted = `${sign}${value}${spaced ? ' ' : ''}`;
+  const after = spaced ? rest.replace(/^ /, '') : rest;
   return {
     text: text.slice(0, token.start) + inserted + after,
     cursor: token.start + inserted.length,

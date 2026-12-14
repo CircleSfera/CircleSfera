@@ -45,3 +45,30 @@ export function withUsername<T extends { username: string }>(
     ? row
     : null;
 }
+
+// The Profiles whose username is any of these, whatever the case. A name
+// written in several cases (@ana, @ANA) is asked for once. No name, no
+// Profile: an empty OR matches nothing.
+export function usernameIn(usernames: string[]) {
+  const names = [
+    ...new Map(usernames.map((name) => [name.toLowerCase(), name])).values(),
+  ];
+  return { OR: names.map(usernameEquals) };
+}
+
+// The rows found by usernameIn whose username really is one of the names
+// asked for, each row once: the second check of withUsername, for a list.
+export function withUsernames<T extends { id: string; username: string }>(
+  rows: T[],
+  usernames: string[],
+): T[] {
+  const asked = new Set(usernames.map((name) => name.toLowerCase()));
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    if (seen.has(row.id) || !asked.has(row.username.toLowerCase())) {
+      return false;
+    }
+    seen.add(row.id);
+    return true;
+  });
+}

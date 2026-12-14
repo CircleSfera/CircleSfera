@@ -1,4 +1,9 @@
-import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
+import {
+  ErrorCode,
+  isReservedUsername,
+  isValidNewUsername,
+  NEW_USERNAME_RULE_MESSAGE,
+} from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
@@ -353,20 +358,14 @@ export class ProfilesService {
     });
   }
 
-  // Check whether a username is available and valid.
-  // Validates format (3-30 chars, alphanumeric + dots/underscores).
+  // Check whether a username may be taken as a new name: the rule of a new
+  // one (isValidNewUsername, shared), not reserved, and nobody's.
   // Param username: The username to validate
   async checkUsernameAvailability(
     username: string,
   ): Promise<{ available: boolean; message: string }> {
-    // Validate username format
-    const usernameRegex = /^[a-zA-Z0-9._]{3,30}$/;
-    if (!usernameRegex.test(username)) {
-      return {
-        available: false,
-        message:
-          'Username must be 3-30 characters and can only contain letters, numbers, dots and underscores',
-      };
+    if (!isValidNewUsername(username)) {
+      return { available: false, message: NEW_USERNAME_RULE_MESSAGE };
     }
 
     if (isReservedUsername(username)) {
@@ -408,17 +407,10 @@ export class ProfilesService {
       );
     }
 
-    // A new name may not be an address of the site. A Profile that already
-    // has such a name keeps it: it is refused only when it changes.
-    if (
-      dto.username !== undefined &&
-      dto.username.toLowerCase() !== profile.username.toLowerCase() &&
-      isReservedUsername(dto.username)
-    ) {
-      throw AppException.BadRequest(
-        ErrorCode.INVALID_INPUT,
-        'This username is reserved',
-      );
+    // Checked here to refuse early, and again in the transaction against the
+    // name the Profile has then.
+    if (dto.username !== undefined) {
+      this.assertNameMayChange(profile.username, dto.username);
     }
 
     // There is one /ana, whatever the case: a new name another Profile has
@@ -496,13 +488,33 @@ export class ProfilesService {
     // transaction with the profile update so a failure partway through
     // can't leave an orphaned Media row, and a refused change writes
     // nothing: not even whether the Profile is private.
+    // The name the Profile has when the change is written, if it differs
+    // from the one read above.
+    const atWrite: { name?: string } = {};
     const updated = await this.prisma.$transaction(async (tx) => {
-      // Another write giving a Profile the same name at the same moment
-      // waits for this one, or this one for it, and the name is checked
-      // again under the lock.
-      if (newUsername !== undefined) {
-        await lockUsername(tx, newUsername);
-        await this.assertUsernameFree(tx, profileId, newUsername);
+      if (dto.username !== undefined) {
+        // The Profile's name is read again, its row held until the end: a
+        // rename committed since the read above is seen, and one that comes
+        // later waits. A name sent back as it was ("ana.", old and breaking
+        // the rule of a new one) is a new name if the Profile is "bea" by
+        // now, and is checked as one.
+        const [row] = await tx.$queryRaw<{ username: string }[]>`
+          SELECT username FROM profiles WHERE id = ${profileId} FOR UPDATE`;
+        if (!row) {
+          throw AppException.NotFound(
+            ErrorCode.PROFILE_NOT_FOUND,
+            'Profile not found',
+          );
+        }
+        atWrite.name = row.username;
+        this.assertNameMayChange(row.username, dto.username);
+        // Another write giving a Profile the same name at the same moment
+        // waits for this one, or this one for it, and the name is checked
+        // again under the lock.
+        if (dto.username !== row.username) {
+          await lockUsername(tx, dto.username);
+          await this.assertUsernameFree(tx, profileId, dto.username);
+        }
       }
       // Private or public is this Profile's own choice.
       if (isPrivate !== undefined) {
@@ -596,9 +608,30 @@ export class ProfilesService {
     // while its view was being cached), which /new-name would show.
     await forgetCachedProfiles(this.cacheManager, [
       profile.username,
+      atWrite.name,
       updated.username,
     ]);
     return flattened;
+  }
+
+  // A name given to a Profile, read against the name it has. Its own name
+  // in any case is not a new one. A new one follows the rule of a new name
+  // and may not be an address of the site; a Profile whose name breaks
+  // either keeps it, and is refused only when it changes.
+  private assertNameMayChange(current: string, wanted: string): void {
+    if (wanted.toLowerCase() === current.toLowerCase()) return;
+    if (!isValidNewUsername(wanted)) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        NEW_USERNAME_RULE_MESSAGE,
+      );
+    }
+    if (isReservedUsername(wanted)) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'This username is reserved',
+      );
+    }
   }
 
   // Refuses a name that another Profile has, whatever the case of either:

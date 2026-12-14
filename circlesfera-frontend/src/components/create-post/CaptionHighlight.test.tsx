@@ -18,4 +18,21 @@ describe('the copy of a caption being written', () => {
       'Con @ana en #playa, mail ana@x.com',
     );
   });
+
+  it('marks a mention by the shared rule: whole name, no dot at its end', () => {
+    const text = 'Con @john.doe, @john_doe y @ana. (@bea) @josé en #café';
+    const { container } = render(<CaptionHighlight text={text} className="" />);
+    const marked = [...container.querySelectorAll('span')].map(
+      (s) => s.textContent,
+    );
+    expect(marked).toEqual([
+      '@john.doe',
+      '@john_doe',
+      '@ana',
+      '@bea',
+      // "@josé" is no mention (PD-111).
+      '#café',
+    ]);
+    expect(container.textContent).toContain(text);
+  });
 });

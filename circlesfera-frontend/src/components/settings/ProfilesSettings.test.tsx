@@ -234,6 +234,36 @@ describe('ProfilesSettings', () => {
       ).toBeDisabled();
     });
 
+    // As the server: no dot at the start or the end, no two dots in a row.
+    it.each(['.ana', 'ana.', 'an..a'])(
+      'rejects %s without asking the server',
+      async (name) => {
+        const { user, username, i18n } = await openForm();
+
+        await user.type(username, name);
+
+        expect(
+          await screen.findByText(
+            i18n.t('settings.profiles.form.username_invalid'),
+          ),
+        ).toBeVisible();
+        expect(profileApi.checkUsername).not.toHaveBeenCalled();
+      },
+    );
+
+    it('asks the server about an.a', async () => {
+      vi.mocked(profileApi.checkUsername).mockResolvedValue({
+        data: { available: true, message: '' },
+      } as never);
+      const { user, username } = await openForm();
+
+      await user.type(username, 'an.a');
+
+      await waitFor(() =>
+        expect(profileApi.checkUsername).toHaveBeenCalledWith('an.a'),
+      );
+    });
+
     it('says when the username is taken', async () => {
       vi.mocked(profileApi.checkUsername).mockResolvedValue({
         data: { available: false, message: '' },

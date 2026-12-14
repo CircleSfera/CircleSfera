@@ -5,6 +5,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { $Enums, Visibility } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { allowedTargets } from '../../common/policies/interaction.policy.js';
+import {
+  usernameIn,
+  withUsernames,
+} from '../../common/utils/like-filter.util.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { captionMentions } from '../caption-mentions.js';
 
@@ -156,16 +160,20 @@ export class PostDistributionService {
       });
     }
 
-    // Mention notifications
+    // Mention notifications. A username is one name whatever its case
+    // (PD-110): @ana reaches Ana, once however many cases it is written in.
     const mentions = options.uniqueMentions ?? [];
     if (mentions.length > 0) {
-      const found = await this.prisma.profile.findMany({
-        where: {
-          username: { in: mentions },
-          id: { not: post.profileId },
-        },
-        select: { id: true },
-      });
+      const found = withUsernames(
+        await this.prisma.profile.findMany({
+          where: {
+            ...usernameIn(mentions),
+            id: { not: post.profileId },
+          },
+          select: { id: true, username: true },
+        }),
+        mentions,
+      );
       // Only those who let the author mention them are told.
       const allowed = await allowedTargets(
         this.prisma,

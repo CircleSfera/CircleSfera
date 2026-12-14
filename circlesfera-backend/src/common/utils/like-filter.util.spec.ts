@@ -5,7 +5,9 @@ import {
   escapeLike,
   startsWithIgnoringCase,
   usernameEquals,
+  usernameIn,
   withUsername,
+  withUsernames,
 } from './like-filter.util.js';
 
 describe('like-filter.util', () => {
@@ -41,5 +43,24 @@ describe('like-filter.util', () => {
     expect(withUsername(row, 'john.doe')).toBeNull();
     expect(withUsername(row, 'j%')).toBeNull();
     expect(withUsername(null, 'john_doe')).toBeNull();
+  });
+
+  it('asks for a list of usernames each once, escaped, whatever the case written', () => {
+    expect(usernameIn(['ana', 'ANA', 'Ana', 'john_doe'])).toEqual({
+      OR: [
+        { username: { equals: 'Ana', mode: 'insensitive' } },
+        { username: { equals: 'john\\_doe', mode: 'insensitive' } },
+      ],
+    });
+    expect(usernameIn([])).toEqual({ OR: [] });
+  });
+
+  it('keeps of a list only the rows whose username was asked for, each once', () => {
+    const ana = { id: 'p1', username: 'Ana' };
+    const dot = { id: 'p2', username: 'john.doe' };
+    const under = { id: 'p3', username: 'John_Doe' };
+    expect(
+      withUsernames([ana, dot, under, ana], ['ana', 'ANA', 'john_doe']),
+    ).toEqual([ana, under]);
   });
 });

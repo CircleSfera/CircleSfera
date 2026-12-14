@@ -1,8 +1,11 @@
+import { MENTION_LIMIT_CAPTION } from '@circlesfera/shared';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Visibility } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeProfileFindMany } from '../../common/testing/fake-profile-lookup.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { captionMentions } from '../caption-mentions.js';
 import {
   PostDistributionService,
   UNCHECKED_MODERATION_RETRY,
@@ -151,8 +154,8 @@ describe('PostDistributionService', () => {
 
   it('resolves mentions and emits notification events excluding self', async () => {
     mockPrisma.profile.findMany.mockResolvedValue([
-      { id: 'user-2' },
-      { id: 'user-3' },
+      { id: 'user-2', username: 'user2' },
+      { id: 'user-3', username: 'user3' },
     ]);
 
     const post = {
@@ -168,10 +171,13 @@ describe('PostDistributionService', () => {
 
     expect(mockPrisma.profile.findMany).toHaveBeenCalledWith({
       where: {
-        username: { in: ['user2', 'user3'] },
+        OR: [
+          { username: { equals: 'user2', mode: 'insensitive' } },
+          { username: { equals: 'user3', mode: 'insensitive' } },
+        ],
         id: { not: 'user-1' },
       },
-      select: { id: true },
+      select: { id: true, username: true },
     });
 
     expect(mockEventEmitter.emit).toHaveBeenCalledTimes(2);
@@ -189,9 +195,9 @@ describe('PostDistributionService', () => {
   it('tells no one who takes mentions only from those they follow, or from nobody', async () => {
     mockPrisma.profile.findMany
       .mockResolvedValueOnce([
-        { id: 'user-2' },
-        { id: 'user-3' },
-        { id: 'user-4' },
+        { id: 'user-2', username: 'user2' },
+        { id: 'user-3', username: 'user3' },
+        { id: 'user-4', username: 'user4' },
       ])
       .mockResolvedValueOnce([
         { id: 'user-2', mentionsFrom: 'FOLLOWING' },
@@ -218,6 +224,90 @@ describe('PostDistributionService', () => {
     );
   });
 
+  describe('a mention, whatever the case it is written in (PD-110)', () => {
+    const profiles = [
+      { id: 'ana-id', username: 'Ana' },
+      { id: 'dot-id', username: 'john.doe' },
+      { id: 'author-1', username: 'author' },
+    ];
+    const publish = (caption: string) =>
+      service.dispatchPostPublished(
+        { id: 'post-6', profileId: 'author-1', visibility: Visibility.PUBLIC },
+        { caption, uniqueMentions: captionMentions(caption) },
+      );
+    const mentioned = () =>
+      mockEventEmitter.emit.mock.calls
+        .filter(([, p]) => p.type === 'MENTION')
+        .map(([, p]) => p.recipientId);
+
+    beforeEach(() => {
+      mockPrisma.profile.findMany.mockImplementation(
+        fakeProfileFindMany(profiles),
+      );
+    });
+
+    it.each(['@ana', '@ANA', '@Ana'])(
+      'reaches Ana when written %s',
+      async (caption) => {
+        await publish(`hola ${caption}`);
+
+        expect(mentioned()).toEqual(['ana-id']);
+      },
+    );
+
+    it('reaches Ana once when written in several cases', async () => {
+      await publish('@ana @ANA y @Ana');
+
+      expect(mentioned()).toEqual(['ana-id']);
+    });
+
+    it('does not read an underscore as any character: @john_doe is not john.doe', async () => {
+      await publish('hola @john_doe');
+
+      expect(mentioned()).toEqual([]);
+    });
+
+    it('reaches nobody from an e-mail address, and Ana in brackets or before a stop', async () => {
+      await publish('escribe a ana@gmail.com');
+      expect(mentioned()).toEqual([]);
+
+      for (const caption of ['(@ana)', 'gracias @ana.', '@ana, hola']) {
+        mockEventEmitter.emit.mockClear();
+        await publish(caption);
+        expect(mentioned()).toEqual(['ana-id']);
+      }
+    });
+  });
+
+  describe(`a caption tells its first ${MENTION_LIMIT_CAPTION} names`, () => {
+    const askedFor = () =>
+      mockPrisma.profile.findMany.mock.calls.map(([args]) =>
+        args.where.OR.map(
+          (w: { username: { equals: string } }) => w.username.equals,
+        ),
+      );
+    const publish = (caption: string) =>
+      service.dispatchPostPublished(
+        { id: 'post-7', profileId: 'author-1', visibility: Visibility.PUBLIC },
+        { caption, uniqueMentions: captionMentions(caption) },
+      );
+
+    beforeEach(() => {
+      mockPrisma.profile.findMany.mockResolvedValue([]);
+    });
+
+    it('looks up 20 of 21 names once, a name repeated in another case counted once', async () => {
+      const names = Array.from({ length: 21 }, (_, i) => `user${i + 1}`);
+
+      await publish(`@USER1 ${names.map((n) => `@${n}`).join(' ')}`);
+
+      expect(askedFor()).toEqual([
+        ['USER1', ...names.slice(1, MENTION_LIMIT_CAPTION)],
+      ]);
+      expect(askedFor()[0]).toHaveLength(20);
+    });
+  });
+
   describe('a scheduled post, once it goes out', () => {
     it('does what a post shared at once does, read from the saved post', async () => {
       mockPrisma.post.findUnique.mockResolvedValue({
@@ -238,7 +328,9 @@ describe('PostDistributionService', () => {
           { url: 'https://cdn/2.jpg', thumbnailUrl: null, media: null },
         ],
       });
-      mockPrisma.profile.findMany.mockResolvedValue([{ id: 'ana-id' }]);
+      mockPrisma.profile.findMany.mockResolvedValue([
+        { id: 'ana-id', username: 'ana' },
+      ]);
 
       await service.dispatchScheduledPostPublished('post-4');
 
@@ -255,7 +347,10 @@ describe('PostDistributionService', () => {
       expect(mockPrisma.profile.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            username: { in: ['ana', 'ana.b'] },
+            OR: [
+              { username: { equals: 'ana', mode: 'insensitive' } },
+              { username: { equals: 'ana.b', mode: 'insensitive' } },
+            ],
             id: { not: 'author-1' },
           },
         }),

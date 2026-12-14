@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { isValidNewUsername, USERNAME_MIN_LENGTH } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -134,38 +135,72 @@ export default function ProfileSettings() {
     }
   }, [profile, initialized]);
 
+  // Which edit of the username field is the last one. A check answers only
+  // while its edit still is: an older lookup answering late never replaces
+  // what a newer name says.
+  const usernameEdit = useRef(0);
+
   const checkUsernameAvailability = useCallback(
     async (newUsername: string) => {
+      const edit = usernameEdit.current;
+      // Says what this check found, while its edit is still the last one.
+      const say = (status: {
+        checking: boolean;
+        available: boolean | null;
+        message: string;
+      }) => {
+        if (edit === usernameEdit.current) setUsernameStatus(status);
+      };
       if (!newUsername || newUsername === profile?.username) {
-        setUsernameStatus({ checking: false, available: null, message: '' });
+        say({ checking: false, available: null, message: '' });
         return;
       }
-      if (newUsername.length < 3) {
-        setUsernameStatus({
+      if (newUsername.length < USERNAME_MIN_LENGTH) {
+        say({
           checking: false,
           available: false,
           message: t('settings.profile.username_min'),
         });
         return;
       }
-      setUsernameStatus({ checking: true, available: null, message: '' });
+      // Its own name in other case: still its name, so neither the rule of a
+      // new name nor a check applies, as on the server (an old "Ana." may
+      // become "ana.").
+      if (newUsername.toLowerCase() === profile?.username?.toLowerCase()) {
+        say({
+          checking: false,
+          available: true,
+          message: t('settings.profiles.form.username_available', {
+            username: newUsername,
+          }),
+        });
+        return;
+      }
+      // The rule the server applies to a new name (circlesfera-shared).
+      if (!isValidNewUsername(newUsername)) {
+        say({
+          checking: false,
+          available: false,
+          message: t('settings.profiles.form.username_invalid'),
+        });
+        return;
+      }
+      say({ checking: true, available: null, message: '' });
       try {
         const response = await profileApi.checkUsername(newUsername);
         // The server's text is English only; the app writes its own.
-        setUsernameStatus({
+        say({
           checking: false,
           available: response.data.available,
           message: t(
             response.data.available
               ? 'settings.profiles.form.username_available'
-              : /^[a-zA-Z0-9._]{3,30}$/.test(newUsername)
-                ? 'settings.profiles.form.username_taken'
-                : 'settings.profiles.form.username_invalid',
+              : 'settings.profiles.form.username_taken',
             { username: newUsername },
           ),
         });
       } catch {
-        setUsernameStatus({
+        say({
           checking: false,
           available: false,
           message: t('settings.profile.username_check_error'),
@@ -180,6 +215,10 @@ export default function ProfileSettings() {
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/[^a-zA-Z0-9._]/g, '');
     setUsername(value);
+    // A new edit: what was said of the name before no longer holds, and a
+    // lookup still out for it is not listened to.
+    usernameEdit.current += 1;
+    setUsernameStatus({ checking: false, available: null, message: '' });
     debouncedCheckUsername(value);
   };
 

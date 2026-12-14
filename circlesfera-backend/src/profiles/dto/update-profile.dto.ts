@@ -5,6 +5,9 @@ import {
   type BusinessCategory,
   CREATOR_CATEGORIES,
   type CreatorCategory,
+  USERNAME_CHARACTERS_PATTERN,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -28,18 +31,22 @@ import {
 import { PlaceInputDto } from '../../common/dto/place-input.dto.js';
 
 export class UpdateProfileDto {
+  // What every username is made of, the Profile's own old name included,
+  // which the settings form sends back as it is. A new name must also follow
+  // the rule of a new one (NEW_USERNAME_PATTERN): ProfilesService checks it
+  // only when the name changes, as it does reserved names.
   @ApiProperty({
     required: false,
     type: () => String,
-    minLength: 3,
-    maxLength: 30,
-    pattern: '^[a-zA-Z0-9._]+$',
+    minLength: USERNAME_MIN_LENGTH,
+    maxLength: USERNAME_MAX_LENGTH,
+    pattern: USERNAME_CHARACTERS_PATTERN.source,
   })
   @IsOptional()
   @IsString()
-  @MinLength(3)
-  @MaxLength(30)
-  @Matches(/^[a-zA-Z0-9._]+$/, {
+  @MinLength(USERNAME_MIN_LENGTH)
+  @MaxLength(USERNAME_MAX_LENGTH)
+  @Matches(USERNAME_CHARACTERS_PATTERN, {
     message: 'Username can only contain letters, numbers, dots and underscores',
   })
   username?: string;

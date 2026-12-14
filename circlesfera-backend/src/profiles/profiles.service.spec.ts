@@ -1,3 +1,4 @@
+import { NEW_USERNAME_RULE_MESSAGE } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -27,6 +28,13 @@ describe('ProfilesService', () => {
   const mockPrismaService: any = {
     $transaction: vi.fn((cb: any) => cb(mockPrismaService)),
     $executeRaw: vi.fn().mockResolvedValue(1),
+    // The row read again, and held, in the transaction that renames: the
+    // name the last profile.findUnique gave, unless a test says otherwise.
+    $queryRaw: vi.fn(async () => {
+      const profile =
+        await mockPrismaService.profile.findUnique.mock.results.at(-1)?.value;
+      return profile ? [{ username: profile.username }] : [];
+    }),
     storedFile: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     companyVerification: { findFirst: vi.fn().mockResolvedValue(null) },
     profileMember: {
@@ -458,6 +466,27 @@ describe('ProfilesService', () => {
         expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
       },
     );
+
+    // As Instagram: a new name does not start or end with a dot, nor hold
+    // two dots in a row.
+    it.each(['.ana', 'ana.', 'an..a'])(
+      'says %s is not valid without reading the database',
+      async (name) => {
+        const result = await service.checkUsernameAvailability(name);
+        expect(result).toEqual({
+          available: false,
+          message: NEW_USERNAME_RULE_MESSAGE,
+        });
+        expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says an.a is available', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+
+      const result = await service.checkUsernameAvailability('an.a');
+      expect(result.available).toBe(true);
+    });
   });
 
   describe('updateProfile', () => {
@@ -652,6 +681,96 @@ describe('ProfilesService', () => {
         expect(mockCacheManager.del).toHaveBeenCalledWith('profile:ana');
         expect(mockCacheManager.del).toHaveBeenCalledWith('profile:bea');
       });
+    });
+
+    it.each(['.ana', 'ana.', 'an..a'])(
+      'refuses to rename a Profile to %s',
+      async (username) => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'ana',
+        });
+
+        await expect(
+          service.updateProfile('p-1', { username }),
+        ).rejects.toMatchObject({ message: NEW_USERNAME_RULE_MESSAGE });
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+      },
+    );
+
+    // Two changes at once: one renames ana. to bea and commits while the
+    // other, which read ana. and sends it back as it was, waits. That one
+    // would give bea the old name ana., which no new name may be.
+    it('refuses an old name sent back as it was once the Profile has been renamed meanwhile', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana.',
+        avatar: null,
+      });
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([{ username: 'bea' }]);
+
+      await expect(
+        service.updateProfile('p-1', { username: 'ana.', fullName: 'Ana' }),
+      ).rejects.toMatchObject({ message: NEW_USERNAME_RULE_MESSAGE });
+      expect(mockPrismaService.$queryRaw.mock.calls[0][0].join('?')).toContain(
+        'FOR UPDATE',
+      );
+      expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing for a Profile gone between the read and the write', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana',
+        avatar: null,
+      });
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(
+        service.updateProfile('p-1', { username: 'ana' }),
+      ).rejects.toMatchObject({ message: 'Profile not found' });
+      expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+    });
+
+    it('still lets a renamed-meanwhile Profile take its own name in other case', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana.',
+        avatar: null,
+      });
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([{ username: 'Ana.' }]);
+      mockPrismaService.profile.update.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana.',
+        privacyLevel: 'PUBLIC',
+      });
+
+      await service.updateProfile('p-1', { username: 'ana.' });
+
+      expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ username: 'ana.' }),
+        }),
+      );
+    });
+
+    it('lets a Profile already called ana. keep its name and save other fields', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana.',
+        avatar: null,
+      });
+      // The next check after the name: reaching it proves the name passed.
+      mockStoredFiles.assertOwnedBy.mockRejectedValueOnce(
+        new Error('NEXT_CHECK'),
+      );
+
+      await expect(
+        service.updateProfile('p-1', {
+          username: 'ana.',
+          avatar: '/uploads/new.jpg',
+        }),
+      ).rejects.toThrow('NEXT_CHECK');
     });
 
     it('checks only a new photo: the one it has is sent back as it is', async () => {
