@@ -9,7 +9,6 @@ import {
   Post,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
@@ -33,7 +32,7 @@ import {
   GetPasskeyOptionsDto,
   RegisterPasskeyDto,
 } from './dto/passkey.dto.js';
-import { PasskeyService } from './passkey.service.js';
+import { PasskeyService, passkeySignInRefused } from './passkey.service.js';
 
 // REST controller for FIDO2/WebAuthn passkey registration and authentication.
 @Controller('auth/passkey')
@@ -124,7 +123,8 @@ export class PasskeyController {
       return { message: 'Passkey login successful' };
     }
 
-    throw new UnauthorizedException('Passkey authentication failed');
+    // The same answer as every other refusal of a passkey sign-in.
+    throw passkeySignInRefused();
   }
 
   // Sensitive authentication options for the signed-in user (step-up before

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { ErrorCode } from '@circlesfera/shared';
 import {
   BadRequestException,
@@ -12,10 +13,15 @@ import type {
   AuthenticatorTransport,
   GenerateAuthenticationOptionsOpts,
   GenerateRegistrationOptionsOpts,
+  VerifiedAuthenticationResponse,
   VerifyAuthenticationResponseOpts,
   VerifyRegistrationResponseOpts,
 } from '@simplewebauthn/server';
 import { AppException } from '../../common/errors/app.exception.js';
+import {
+  usernameEquals,
+  withUsername,
+} from '../../common/utils/like-filter.util.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   getAssurancePolicy,
@@ -35,6 +41,24 @@ const PASSKEY_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 // One synced passkey covers a whole device ecosystem, so a few cover phones,
 // computers and a hardware key.
 export const MAX_PASSKEYS_PER_SIGN_IN = 5;
+
+// The one answer to a passkey sign-in that does not go through: an
+// identifier that names nobody, a challenge that is not the one issued, a
+// credential that is not of the account, an answer that does not verify. So
+// signing in with a passkey never tells which emails and usernames have an
+// account.
+export const PASSKEY_SIGN_IN_REFUSED = 'Passkey authentication failed';
+
+export function passkeySignInRefused(): BadRequestException {
+  return new BadRequestException(PASSKEY_SIGN_IN_REFUSED);
+}
+
+// The credentials offered for an identifier with no passkey to offer, because
+// it names nobody or an account without one: as many, as long and with the
+// transports a real passkey usually has, so the options read like an
+// account's. Lengths are those of common platform passkeys.
+const DECOY_ID_LENGTHS = [16, 20, 32] as const;
+const DECOY_TRANSPORTS: AuthenticatorTransport[] = ['hybrid', 'internal'];
 
 function passkeyLimitReached(): AppException {
   return AppException.Conflict(
@@ -85,6 +109,7 @@ export class PasskeyService {
   private readonly rpName: string;
   private readonly rpID: string;
   private readonly origin: string | string[];
+  private decoyKey: Buffer | undefined;
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
@@ -122,9 +147,35 @@ export class PasskeyService {
     });
   }
 
+  // The credential an identifier with no passkey to offer is answered with:
+  // the same one every time for the same identifier, whatever its case, made
+  // with a key of its own from the server secret, so asking again does not
+  // tell it from a real one. Nobody holds it: signing in with it is refused.
+  private decoyCredentialsFor(identifier: string) {
+    if (!this.decoyKey) {
+      const secret = this.configService.get<string>('JWT_SECRET')?.trim();
+      if (!secret) throw new Error('JWT_SECRET is not set');
+      this.decoyKey = createHmac('sha256', secret)
+        .update('passkey-decoy-credentials')
+        .digest();
+    }
+    const digest = createHmac('sha512', this.decoyKey)
+      .update(identifier.trim().toLowerCase())
+      .digest();
+    const length = DECOY_ID_LENGTHS[digest[0] % DECOY_ID_LENGTHS.length];
+    return [
+      {
+        id: digest.subarray(1, 1 + length).toString('base64url'),
+        type: 'public-key' as const,
+        transports: DECOY_TRANSPORTS,
+      },
+    ];
+  }
+
   // The sign-in an identifier names, by its email or through the Profile
-  // with that username, with its own passkeys and the account behind it.
-  // Nothing when there is no such sign-in or its account is missing.
+  // with that username, whatever its case (PD-110), with its own passkeys and
+  // the account behind it. Nothing when there is no such sign-in or its
+  // account is missing.
   private async signInFor(identifier: string): Promise<{
     id: string;
     signInId: string;
@@ -148,10 +199,21 @@ export class PasskeyService {
       ...withPasskeys,
     });
     if (!signIn) {
-      const profile = await this.prisma.profile.findFirst({
-        where: { username: identifier },
-        select: { signIn: withPasskeys },
-      });
+      // The Profile with exactly that username; else the one with it in
+      // other case. Never one a pattern in the identifier would match.
+      const named = { username: true, signIn: withPasskeys } as const;
+      const profile =
+        (await this.prisma.profile.findUnique({
+          where: { username: identifier },
+          select: named,
+        })) ??
+        withUsername(
+          await this.prisma.profile.findFirst({
+            where: usernameEquals(identifier),
+            select: named,
+          }),
+          identifier,
+        );
       signIn = profile?.signIn ?? null;
     }
     if (!signIn?.user) return null;
@@ -451,32 +513,35 @@ export class PasskeyService {
     await store(prisma);
   }
 
-  // Generate WebAuthn authentication options (challenge) for login.
-  // Param email: The user's email address
-  // Throws NotFoundException if user not found
+  // WebAuthn authentication options (a challenge) for signing in with the
+  // email or username given. Every identifier gets options of the same
+  // shape: those of the sign-in's own passkeys when it has any, otherwise one
+  // decoy credential nobody holds. The passkeys stay listed by id because
+  // they are registered with residentKey 'preferred': a passkey that is not
+  // discoverable is offered only when it is named. Only a sign-in that exists
+  // keeps the challenge.
   async generateAuthenticationOptions(
     identifier: string,
     sensitivity: PasskeySensitivity = 'standard',
   ) {
     const user = await this.signInFor(identifier);
 
-    if (!user) {
-      throw new NotFoundException('User not found');
-    }
-
     const policy = getAssurancePolicy(sensitivity);
 
     const opts: GenerateAuthenticationOptionsOpts = {
       rpID: this.rpID,
-      allowCredentials: user.passkeys.map((pk) => ({
-        id: pk.credentialID,
-        type: 'public-key' as const,
-        transports: pk.transports || [],
-      })),
+      allowCredentials: user?.passkeys.length
+        ? user.passkeys.map((pk) => ({
+            id: pk.credentialID,
+            type: 'public-key' as const,
+            transports: pk.transports || [],
+          }))
+        : this.decoyCredentialsFor(identifier),
       userVerification: policy.userVerification,
     };
 
     const authenticationOptions = await generateAuthenticationOptions(opts);
+    if (!user) return authenticationOptions;
 
     const scope =
       sensitivity === 'sensitive'
@@ -510,12 +575,14 @@ export class PasskeyService {
   // Param identifier: The user's email or username
   // Param body: The authentication response from the client
   // Returns `{ verified: boolean, userId?: string, userVerified?: boolean }`
-  // Throws BadRequestException if challenge missing, passkey not found, or verification fails
+  // Throws passkeySignInRefused() for an identifier that names nobody, a
+  // missing or foreign challenge, a credential that is not the sign-in's, or
+  // an answer that does not verify: one answer for all of them.
   async verifyAuthentication(identifier: string, body: unknown) {
     const user = await this.signInFor(identifier);
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw passkeySignInRefused();
     }
 
     const challenge = extractChallengeFromClientResponse(
@@ -524,7 +591,7 @@ export class PasskeyService {
     );
 
     if (!challenge) {
-      throw new BadRequestException('Authentication challenge not found');
+      throw passkeySignInRefused();
     }
 
     const consumed = await this.consumeChallenge(
@@ -532,13 +599,17 @@ export class PasskeyService {
       user.id,
       'AUTHENTICATION',
       user.currentChallenge,
-    );
+    ).catch((error: unknown) => {
+      // Not found, of another account, of another kind or expired.
+      if (error instanceof BadRequestException) throw passkeySignInRefused();
+      throw error;
+    });
 
     const passkey = user.passkeys.find(
-      (pk) => pk.credentialID === (body as { id: string }).id,
+      (pk) => pk.credentialID === (body as { id?: unknown } | null)?.id,
     );
     if (!passkey) {
-      throw new BadRequestException('Passkey not found');
+      throw passkeySignInRefused();
     }
 
     const opts: VerifyAuthenticationResponseOpts = {
@@ -555,63 +626,65 @@ export class PasskeyService {
       },
     };
 
+    let verification: VerifiedAuthenticationResponse;
     try {
-      const verification = await verifyAuthenticationResponse(opts);
+      verification = await verifyAuthenticationResponse(opts);
+    } catch (error: unknown) {
+      // An answer that cannot be verified (wrong signature, origin, RP or
+      // challenge): what was wrong is logged, never answered.
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(`Passkey authentication refused: ${message}`);
+      throw passkeySignInRefused();
+    }
 
-      if (verification.verified) {
-        const userVerified =
-          verification.authenticationInfo?.userVerified !== undefined
-            ? verification.authenticationInfo.userVerified
-            : true;
-
-        if (consumed.isSensitive && userVerified === false) {
-          throw new BadRequestException(
-            'User verification is required for sensitive operations',
-          );
-        }
-
-        // Update counter
-        const prisma = this.prisma as unknown as {
-          passkey: {
-            update: (args: {
-              where: { credentialID: string };
-              data: { counter: bigint };
-            }) => Promise<any>;
-          };
-        };
-
-        await prisma.passkey.update({
-          where: {
-            credentialID: passkey.credentialID,
-          },
-          data: {
-            counter: BigInt(verification.authenticationInfo.newCounter),
-          },
-        });
-
-        // Clear challenge
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { currentChallenge: null },
-        });
-
-        return {
-          verified: true,
-          userId: user.id,
-          signInId: user.signInId,
-          userVerified,
-        };
-      }
-
+    if (!verification.verified) {
       this.logger.warn('Passkey verification failed: verified is false');
       return { verified: false };
-    } catch (error: unknown) {
-      this.logger.error('Passkey authentication exception', error);
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new BadRequestException(
-        `Passkey authentication failed: ${message}`,
-      );
     }
+
+    const userVerified =
+      verification.authenticationInfo?.userVerified !== undefined
+        ? verification.authenticationInfo.userVerified
+        : true;
+
+    if (consumed.isSensitive && userVerified === false) {
+      this.logger.warn(
+        'Passkey authentication refused: user verification is required',
+      );
+      throw passkeySignInRefused();
+    }
+
+    // Update counter
+    const prisma = this.prisma as unknown as {
+      passkey: {
+        update: (args: {
+          where: { credentialID: string };
+          data: { counter: bigint };
+        }) => Promise<any>;
+      };
+    };
+
+    await prisma.passkey.update({
+      where: {
+        credentialID: passkey.credentialID,
+      },
+      data: {
+        counter: BigInt(verification.authenticationInfo.newCounter),
+      },
+    });
+
+    // Clear challenge
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { currentChallenge: null },
+    });
+
+    return {
+      verified: true,
+      userId: user.id,
+      signInId: user.signInId,
+      userVerified,
+    };
   }
 
   // Whether a passkey answer proves the person behind a session: verified,

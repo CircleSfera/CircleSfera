@@ -16,9 +16,14 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { softwarePasskey } from '../../common/testing/software-passkey.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { MAX_PASSKEYS_PER_SIGN_IN, PasskeyService } from './passkey.service.js';
+import {
+  MAX_PASSKEYS_PER_SIGN_IN,
+  PASSKEY_SIGN_IN_REFUSED,
+  PasskeyService,
+} from './passkey.service.js';
 
 vi.mock('@simplewebauthn/server', () => ({
   generateRegistrationOptions: vi.fn(),
@@ -65,6 +70,7 @@ describe('PasskeyService', () => {
       }),
     },
     profile: {
+      findUnique: vi.fn(async (): Promise<unknown> => null),
       findFirst: vi.fn(async (): Promise<unknown> => null),
     },
     passkey: {
@@ -104,6 +110,7 @@ describe('PasskeyService', () => {
     get: vi.fn((key: string) => {
       if (key === 'WEBAUTHN_RP_ID') return 'localhost';
       if (key === 'WEBAUTHN_ORIGIN') return 'http://localhost:5173';
+      if (key === 'JWT_SECRET') return 'unit-test-jwt-secret';
       return null;
     }),
   };
@@ -869,24 +876,54 @@ describe('PasskeyService', () => {
     });
   });
 
-  describe('generateAuthenticationOptions error handling', () => {
-    it('throws NotFoundException when user is not found', async () => {
+  describe('generateAuthenticationOptions for an identifier that names nobody', () => {
+    it('answers options with a decoy credential, and keeps no challenge', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'c',
+      } as PublicKeyCredentialRequestOptionsJSON);
+
       await expect(
         service.generateAuthenticationOptions('missing@example.com'),
-      ).rejects.toThrow(NotFoundException);
+      ).resolves.toEqual({ challenge: 'c' });
+      expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowCredentials: [
+            {
+              id: expect.stringMatching(/^[A-Za-z0-9_-]{22,43}$/),
+              type: 'public-key',
+              transports: ['hybrid', 'internal'],
+            },
+          ],
+        }),
+      );
+      expect(mockPrismaService.passkeyChallenge.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
+
+    it('offers no decoy made without the server secret', async () => {
+      const withoutSecret = new PasskeyService(
+        mockPrismaService as never,
+        { get: vi.fn(() => null) } as never,
+      );
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+
+      await expect(
+        withoutSecret.generateAuthenticationOptions('missing@example.com'),
+      ).rejects.toThrow('JWT_SECRET is not set');
+      expect(mockGenerateAuthenticationOptions).not.toHaveBeenCalled();
     });
   });
 
   describe('verifyAuthentication error handling', () => {
-    it('throws NotFoundException when user is not found', async () => {
+    it('refuses an identifier that names nobody with the one refusal', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       await expect(
         service.verifyAuthentication('missing@example.com', {}),
-      ).rejects.toThrow(NotFoundException);
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
 
-    it('throws BadRequestException when challenge is missing', async () => {
+    it('refuses an answer without a challenge with the one refusal', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-no-ch',
         currentChallenge: null,
@@ -895,10 +932,42 @@ describe('PasskeyService', () => {
 
       await expect(
         service.verifyAuthentication('user@example.com', {}),
-      ).rejects.toThrow('Authentication challenge not found');
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
 
-    it('throws BadRequestException when passkey is not found in user passkeys', async () => {
+    it('refuses a challenge that was never issued with the one refusal', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue({
+        id: 'u-1',
+        currentChallenge: null,
+        passkeys: [{ credentialID: 'cred-1' }],
+      });
+
+      await expect(
+        service.verifyAuthentication('user@example.com', {
+          challenge: 'made-up',
+          id: 'cred-1',
+        }),
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
+    });
+
+    it('lets a database failure while taking the challenge through, not as a refusal', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue({
+        id: 'u-1',
+        currentChallenge: null,
+        passkeys: [{ credentialID: 'cred-1' }],
+      });
+      const down = new Error('database unavailable');
+      mockPrismaService.$transaction.mockRejectedValueOnce(down);
+
+      await expect(
+        service.verifyAuthentication('user@example.com', {
+          challenge: 'any',
+          id: 'cred-1',
+        }),
+      ).rejects.toBe(down);
+    });
+
+    it('refuses a credential that is not of the account with the one refusal', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-1',
         currentChallenge: 'auth-ch',
@@ -916,7 +985,7 @@ describe('PasskeyService', () => {
           challenge: 'auth-ch',
           id: 'unregistered-cred',
         }),
-      ).rejects.toThrow('Passkey not found');
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
 
     it('returns verified: false and logs warning when verification.verified is false', async () => {
@@ -951,7 +1020,7 @@ describe('PasskeyService', () => {
       expect(result).toEqual({ verified: false });
     });
 
-    it('catches and wraps Error instances into BadRequestException', async () => {
+    it('answers an answer that does not verify with the one refusal, not its reason', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-1',
         currentChallenge: 'auth-ch',
@@ -980,10 +1049,10 @@ describe('PasskeyService', () => {
           challenge: 'auth-ch',
           id: 'cred-1',
         }),
-      ).rejects.toThrow('Passkey authentication failed: Signature invalid');
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
 
-    it('catches and wraps non-Error instances into BadRequestException', async () => {
+    it('answers a failure that is not an Error with the one refusal', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'u-1',
         currentChallenge: 'auth-ch',
@@ -1010,7 +1079,7 @@ describe('PasskeyService', () => {
           challenge: 'auth-ch',
           id: 'cred-1',
         }),
-      ).rejects.toThrow('Passkey authentication failed: Unknown error');
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
   });
 
@@ -1073,23 +1142,26 @@ describe('PasskeyService', () => {
       });
     });
 
+    const anasProfile = {
+      username: 'ana',
+      signIn: {
+        id: 'sign-in-of-profile',
+        userId: 'user-2',
+        passkeys: [{ credentialID: 'cred-of-profile', transports: [] }],
+        user: { id: 'user-2', currentChallenge: null },
+      },
+    };
+
     it('offers, for a username, the passkeys of the sign-in of that Profile', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        signIn: {
-          id: 'sign-in-of-profile',
-          userId: 'user-2',
-          passkeys: [{ credentialID: 'cred-of-profile', transports: [] }],
-          user: { id: 'user-2', currentChallenge: null },
-        },
-      });
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce(anasProfile);
       mockGenerateAuthenticationOptions.mockResolvedValue({
         challenge: 'by-username',
       } as PublicKeyCredentialRequestOptionsJSON);
 
       await service.generateAuthenticationOptions('ana');
 
-      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
+      expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { username: 'ana' } }),
       );
       expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
@@ -1107,23 +1179,85 @@ describe('PasskeyService', () => {
       });
     });
 
+    it("finds ana's passkeys for ANA: a username in any case (PD-110)", async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce(anasProfile);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'by-other-case',
+      } as PublicKeyCredentialRequestOptionsJSON);
+
+      await service.generateAuthenticationOptions('ANA');
+
+      // No Profile is exactly ANA; the one that is ana in other case is.
+      expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { username: 'ANA' } }),
+      );
+      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { username: { equals: 'ANA', mode: 'insensitive' } },
+        }),
+      );
+      expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowCredentials: [
+            expect.objectContaining({ id: 'cred-of-profile' }),
+          ],
+        }),
+      );
+      expect(mockPrismaService.passkeyChallenge.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ signInId: 'sign-in-of-profile' }),
+      });
+    });
+
+    it('escapes the username: a_a does not find ana', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      // Were the pattern read as one, the database would answer ana.
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce(anasProfile);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'c',
+      } as PublicKeyCredentialRequestOptionsJSON);
+
+      await service.generateAuthenticationOptions('a_a');
+
+      expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { username: { equals: 'a\\_a', mode: 'insensitive' } },
+        }),
+      );
+      expect(mockGenerateAuthenticationOptions).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          allowCredentials: [
+            expect.objectContaining({ id: 'cred-of-profile' }),
+          ],
+        }),
+      );
+      expect(mockPrismaService.passkeyChallenge.create).not.toHaveBeenCalled();
+    });
+
     it.each([
-      ['a Profile without a sign-in', { signIn: null }],
+      ['a Profile without a sign-in', { username: 'ana', signIn: null }],
       [
         'a sign-in whose account is missing',
-        { signIn: { id: 's', userId: 'gone', passkeys: [], user: null } },
+        {
+          username: 'ana',
+          signIn: { id: 's', userId: 'gone', passkeys: [], user: null },
+        },
       ],
     ])('answers %s like an unknown identifier', async (_case, profile) => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
-      mockPrismaService.profile.findFirst.mockResolvedValue(profile);
+      mockPrismaService.profile.findUnique.mockResolvedValue(profile);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'c',
+      } as PublicKeyCredentialRequestOptionsJSON);
 
       await expect(
         service.generateAuthenticationOptions('ana'),
-      ).rejects.toThrow(NotFoundException);
+      ).resolves.toEqual({ challenge: 'c' });
+      expect(mockPrismaService.passkeyChallenge.create).not.toHaveBeenCalled();
       await expect(service.verifyAuthentication('ana', {})).rejects.toThrow(
-        NotFoundException,
+        new BadRequestException(PASSKEY_SIGN_IN_REFUSED),
       );
-      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.profile.findUnique.mockResolvedValue(null);
     });
 
     it('registers for the first sign-in of the account: its passkeys, its email and its challenge', async () => {
@@ -1186,6 +1320,171 @@ describe('PasskeyService', () => {
       mockPrismaService.signIn.findFirst.mockImplementation(
         async () => SIGN_IN,
       );
+    });
+  });
+
+  // What anyone can ask, run through the real SimpleWebAuthn: the options and
+  // the refusals say nothing of whether the identifier has an account.
+  describe('an unknown identifier and an account answer alike', () => {
+    const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
+    const passkey = softwarePasskey();
+    const account = {
+      id: 'user-1',
+      currentChallenge: null,
+      passkeys: [
+        {
+          credentialID: passkey.id,
+          publicKey: passkey.publicKey,
+          counter: 0,
+          transports: ['internal'],
+        },
+      ],
+    };
+
+    beforeEach(async () => {
+      const real = await vi.importActual<
+        typeof import('@simplewebauthn/server')
+      >('@simplewebauthn/server');
+      mockGenerateAuthenticationOptions.mockImplementation(
+        real.generateAuthenticationOptions,
+      );
+      mockVerifyAuthenticationResponse.mockImplementation(
+        real.verifyAuthenticationResponse,
+      );
+    });
+
+    afterEach(() => {
+      mockGenerateAuthenticationOptions.mockReset();
+      mockVerifyAuthenticationResponse.mockReset();
+      mockPrismaService.user.findFirst.mockReset();
+    });
+
+    // The options with what changes on every call (the challenge) and what
+    // only an authenticator can tell apart (an id and its transports) left as
+    // their shape.
+    const shapeOf = (options: Record<string, unknown>) => ({
+      ...options,
+      challenge: typeof options.challenge,
+      allowCredentials: (
+        options.allowCredentials as Record<string, unknown>[]
+      ).map((credential) => Object.keys(credential).sort()),
+    });
+
+    it('offers options of one shape whether the identifier has an account or not', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValueOnce(account);
+      const known =
+        await service.generateAuthenticationOptions('test@example.com');
+      mockPrismaService.user.findFirst.mockResolvedValueOnce(null);
+      const unknown =
+        await service.generateAuthenticationOptions('nobody@example.com');
+
+      expect(Object.keys(unknown).sort()).toEqual(Object.keys(known).sort());
+      expect(shapeOf(unknown as never)).toEqual(shapeOf(known as never));
+      expect(unknown.allowCredentials).toHaveLength(1);
+    });
+
+    it('offers the same decoy for the same identifier, whatever its case, and another for another', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      const ids = async (identifier: string) =>
+        (await service.generateAuthenticationOptions(identifier))
+          .allowCredentials;
+
+      const first = await ids('nobody@example.com');
+      expect(await ids('nobody@example.com')).toEqual(first);
+      expect(await ids('NoBody@Example.com')).toEqual(first);
+      expect(await ids('somebody@example.com')).not.toEqual(first);
+    });
+
+    it('offers a decoy to an account without passkeys too, and keeps its challenge', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValueOnce({
+        ...account,
+        passkeys: [],
+      });
+
+      const options =
+        await service.generateAuthenticationOptions('test@example.com');
+
+      expect(options.allowCredentials).toEqual([
+        expect.objectContaining({ transports: ['hybrid', 'internal'] }),
+      ]);
+      expect(challengeStore.get(options.challenge)).toMatchObject({
+        userId: 'user-1',
+        scope: 'AUTHENTICATION',
+      });
+    });
+
+    it('signs in with a real passkey answer to the challenge it was given', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(account);
+      const options =
+        await service.generateAuthenticationOptions('test@example.com');
+
+      const result = await service.verifyAuthentication(
+        'test@example.com',
+        passkey.answer(options.challenge, rp),
+      );
+
+      expect(result).toEqual({
+        verified: true,
+        userId: 'user-1',
+        signInId: 'sign-in-1',
+        userVerified: true,
+      });
+      expect(mockPrismaService.passkey.update).toHaveBeenCalledWith({
+        where: { credentialID: passkey.id },
+        data: { counter: BigInt(1) },
+      });
+    });
+
+    it('refuses alike an unknown identifier and a foreign credential, and verifies no forged signature', async () => {
+      const refusal = (error: unknown) => {
+        const e = error as BadRequestException;
+        return { status: e.getStatus(), body: e.getResponse() };
+      };
+
+      // An identifier that names nobody, answered with the decoy it was given.
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      const decoy =
+        await service.generateAuthenticationOptions('nobody@example.com');
+      const unknown = await service
+        .verifyAuthentication(
+          'nobody@example.com',
+          passkey.answer(decoy.challenge, rp, decoy.allowCredentials?.[0]?.id),
+        )
+        .catch((e: unknown) => e);
+
+      // The account, answered with a passkey that is not one of its own.
+      mockPrismaService.user.findFirst.mockResolvedValue(account);
+      const issued =
+        await service.generateAuthenticationOptions('test@example.com');
+      const foreign = await service
+        .verifyAuthentication(
+          'test@example.com',
+          softwarePasskey().answer(issued.challenge, rp),
+        )
+        .catch((e: unknown) => e);
+
+      // The account, answered with its own credential id by someone without
+      // its key: not verified, which the controller answers with the same
+      // refusal (passkey.controller.spec.ts).
+      const again =
+        await service.generateAuthenticationOptions('test@example.com');
+      await expect(
+        service.verifyAuthentication(
+          'test@example.com',
+          softwarePasskey().answer(again.challenge, rp, passkey.id),
+        ),
+      ).resolves.toEqual({ verified: false });
+
+      const expected = {
+        status: 400,
+        body: {
+          statusCode: 400,
+          message: PASSKEY_SIGN_IN_REFUSED,
+          error: 'Bad Request',
+        },
+      };
+      expect(refusal(unknown)).toEqual(expected);
+      expect(refusal(foreign)).toEqual(expected);
     });
   });
 
@@ -1570,9 +1869,7 @@ describe('PasskeyService', () => {
 
       await expect(
         service.verifyAuthentication('auth-uv-fail@example.com', body),
-      ).rejects.toThrow(
-        'Passkey authentication failed: User verification is required for sensitive operations',
-      );
+      ).rejects.toThrow(new BadRequestException(PASSKEY_SIGN_IN_REFUSED));
     });
 
     it('accepts standard authentication with userVerified: false (UP only allowed for login)', async () => {
