@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import pg from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PASSKEY_SIGN_IN_REFUSED } from '../src/auth/passkey/passkey.service.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
@@ -170,6 +171,66 @@ describe('Passkey sign-in (e2e)', () => {
     expect(res.body).toEqual({ message: 'Passkey login successful' });
     const cookies = (res.get('Set-Cookie') as string[]) || [];
     expect(cookies.some((c) => c.startsWith('access_token='))).toBe(true);
+  });
+
+  // The queries the database is sent while a request runs, each as the
+  // tables it reads, in the order sent: caught where the app hands them to
+  // the pg pool, so relation loads Prisma adds are counted too.
+  const queriesSentBy = async (run: () => Promise<unknown>) => {
+    const sent = vi.spyOn(pg.Pool.prototype, 'query');
+    try {
+      await run();
+      return sent.mock.calls
+        .map(([query]) =>
+          typeof query === 'string' ? query : (query as { text: string }).text,
+        )
+        .map((sql) =>
+          [...sql.matchAll(/(?:FROM|JOIN)\s+"public"\."(\w+)"/g)]
+            .map(([, table]) => table)
+            .join(' + '),
+        )
+        .filter((tables) => /sign_ins|profiles|passkeys|users/.test(tables))
+        .sort();
+    } finally {
+      sent.mockRestore();
+    }
+  };
+
+  it('sends the database the same queries for an account as for nobody', async () => {
+    const forAccount = await queriesSentBy(() =>
+      loginOptions(account.email).expect(201),
+    );
+    const forNobody = await queriesSentBy(() =>
+      loginOptions(nobody).expect(201),
+    );
+    expect(forNobody).toEqual(forAccount);
+
+    // Refusals: nobody answering with its decoy, the account with a passkey
+    // that is not its own.
+    const decoy = await loginOptions(nobody).expect(201);
+    const refusedNobody = await queriesSentBy(() =>
+      loginVerify(
+        nobody,
+        softwarePasskey().answer(
+          decoy.body.challenge,
+          rp,
+          decoy.body.allowCredentials[0].id,
+        ),
+      ).expect(400),
+    );
+    const issued = await loginOptions(account.email).expect(201);
+    const refusedAccount = await queriesSentBy(() =>
+      loginVerify(
+        account.email,
+        softwarePasskey().answer(issued.body.challenge, rp),
+      ).expect(400),
+    );
+    expect(refusedNobody).toEqual(refusedAccount);
+    // The email, the username exactly and in any case, then the sign-in and
+    // its passkeys by id: one query each, nothing loaded behind them.
+    const lookup = ['passkeys', 'profiles', 'profiles', 'sign_ins', 'sign_ins'];
+    expect(forAccount).toEqual(lookup);
+    expect(refusedAccount).toEqual(lookup);
   });
 
   it('keeps no challenge in a row, and takes each one once', async () => {

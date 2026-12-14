@@ -48,9 +48,13 @@ describe('PasskeyService', () => {
 
   const challengeStore = new Map<string, any>();
 
-  // The sign-in of the account each test describes. The one named by an
-  // identifier carries the passkeys of that account, with the account behind.
+  // The sign-in of the account each test describes. The one an email names
+  // is the account user.findFirst answers, and carries its passkeys; other
+  // sign-ins a test needs (of a Profile, of a session) it adds to signInRows.
+  // A sign-in and its passkeys are then read by id, from signInRows.
   const SIGN_IN = { id: 'sign-in-1', email: 'test@example.com' };
+  type SignInRow = { id: string; userId: string; passkeys: unknown[] };
+  const signInRows = new Map<string, SignInRow>();
   const mockPrismaService = {
     user: {
       findUnique: vi.fn(),
@@ -60,15 +64,19 @@ describe('PasskeyService', () => {
     signIn: {
       findFirst: vi.fn(async (): Promise<typeof SIGN_IN | null> => SIGN_IN),
       findUnique: vi.fn(async (args?: unknown) => {
+        const { where } = args as { where: { id?: string; email?: string } };
+        if (where.email === undefined) {
+          const row = signInRows.get(where.id ?? '');
+          return row ? { id: row.id, userId: row.userId } : null;
+        }
         const account = await mockPrismaService.user.findFirst(args);
-        return account
-          ? {
-              id: SIGN_IN.id,
-              userId: account.id,
-              passkeys: account.passkeys ?? [],
-              user: account,
-            }
-          : null;
+        if (!account) return null;
+        signInRows.set(SIGN_IN.id, {
+          id: SIGN_IN.id,
+          userId: account.id,
+          passkeys: account.passkeys ?? [],
+        });
+        return { id: SIGN_IN.id };
       }),
     },
     profile: {
@@ -79,7 +87,13 @@ describe('PasskeyService', () => {
       count: vi.fn(async () => 0),
       create: vi.fn(),
       update: vi.fn(),
-      findMany: vi.fn(),
+      findMany: vi.fn(
+        async (args?: unknown): Promise<unknown[]> =>
+          signInRows.get(
+            (args as { where?: { signInId?: string } } | undefined)?.where
+              ?.signInId ?? '',
+          )?.passkeys ?? [],
+      ),
       findUnique: vi.fn(),
       delete: vi.fn(),
       deleteMany: vi.fn(),
@@ -137,6 +151,7 @@ describe('PasskeyService', () => {
 
   beforeEach(async () => {
     challengeStore.clear();
+    signInRows.clear();
     redis = new FakeRedis();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -1198,7 +1213,7 @@ describe('PasskeyService', () => {
           createdAt: new Date(),
         },
       ];
-      mockPrismaService.passkey.findMany.mockResolvedValue(mockList);
+      mockPrismaService.passkey.findMany.mockResolvedValueOnce(mockList);
 
       const result = await service.getUserPasskeys('user-1');
       expect(result).toEqual(mockList);
@@ -1244,15 +1259,15 @@ describe('PasskeyService', () => {
       });
     });
 
-    const anasProfile = {
-      username: 'ana',
-      signIn: {
+    // Ana's Profile, and the sign-in it names.
+    const anasProfile = { username: 'ana', signInId: 'sign-in-of-profile' };
+    beforeEach(() => {
+      signInRows.set('sign-in-of-profile', {
         id: 'sign-in-of-profile',
         userId: 'user-2',
         passkeys: [{ credentialID: 'cred-of-profile', transports: [] }],
-        user: { id: 'user-2', currentChallenge: null },
-      },
-    };
+      });
+    });
 
     it('offers, for a username, the passkeys of the sign-in of that Profile', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
@@ -1338,13 +1353,10 @@ describe('PasskeyService', () => {
     });
 
     it.each([
-      ['a Profile without a sign-in', { username: 'ana', signIn: null }],
+      ['a Profile without a sign-in', { username: 'ana', signInId: null }],
       [
-        'a sign-in whose account is missing',
-        {
-          username: 'ana',
-          signIn: { id: 's', userId: 'gone', passkeys: [], user: null },
-        },
+        'a Profile whose sign-in is gone',
+        { username: 'ana', signInId: 'gone' },
       ],
     ])('answers %s like an unknown identifier', async (_case, profile) => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
@@ -1600,15 +1612,18 @@ describe('PasskeyService', () => {
     });
 
     // Finding the account by its email reads no less than finding nobody.
-    it('runs the same reads for an email with an account as for one that names nobody', async () => {
+    // Prisma loads a relation of a read with a query more, and only when the
+    // row is found: no read here may ask for one.
+    it('reads the sign-in and its passkeys with queries of their own, never as relations', async () => {
       const reads = async (identifier: string) => {
         vi.clearAllMocks();
         await service.generateAuthenticationOptions(identifier);
-        return {
-          signIns: mockPrismaService.signIn.findUnique.mock.calls.length,
-          exact: mockPrismaService.profile.findUnique.mock.calls.length,
-          anyCase: mockPrismaService.profile.findFirst.mock.calls.length,
-        };
+        return [
+          ...mockPrismaService.signIn.findUnique.mock.calls,
+          ...mockPrismaService.profile.findUnique.mock.calls,
+          ...mockPrismaService.profile.findFirst.mock.calls,
+          ...mockPrismaService.passkey.findMany.mock.calls,
+        ].map(([args]) => args as { include?: unknown; select?: object });
       };
 
       mockPrismaService.user.findFirst.mockResolvedValue(account);
@@ -1616,8 +1631,22 @@ describe('PasskeyService', () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       const unknown = await reads('nobody@example.com');
 
-      expect(known).toEqual(unknown);
-      expect(known).toEqual({ signIns: 1, exact: 1, anyCase: 1 });
+      expect(known).toHaveLength(5);
+      expect(unknown).toHaveLength(5);
+      for (const args of [...known, ...unknown]) {
+        expect(args.include).toBeUndefined();
+        // Only columns: true, never a relation's own select.
+        expect(Object.values(args.select ?? {})).not.toContainEqual(
+          expect.any(Object),
+        );
+      }
+      // Nobody's sign-in and passkeys are still read, by an id no row has.
+      expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: '' } }),
+      );
+      expect(mockPrismaService.passkey.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { signInId: '' } }),
+      );
     });
 
     it('offers a decoy to an account without passkeys too, and keeps its challenge', async () => {
@@ -1688,10 +1717,11 @@ describe('PasskeyService', () => {
 
       expect(known).toEqual(unknown);
       expect(known).toEqual({
-        'user.findFirst': 1, // the mock behind signIn.findUnique
-        'signIn.findUnique': 1,
+        'user.findFirst': 1, // the mock behind the email lookup
+        'signIn.findUnique': 2, // by email, then by id
         'profile.findUnique': 1,
         'profile.findFirst': 1,
+        'passkey.findMany': 1,
         'redis.set': 1,
       });
     });
@@ -1741,9 +1771,10 @@ describe('PasskeyService', () => {
       expect(foreign).toEqual(forged);
       expect(forged).toEqual({
         'user.findFirst': 1,
-        'signIn.findUnique': 1,
+        'signIn.findUnique': 2,
         'profile.findUnique': 1,
         'profile.findFirst': 1,
+        'passkey.findMany': 1,
         'redis.getdel': 1,
         verifyAuthenticationResponse: 1,
       });
@@ -1849,20 +1880,13 @@ describe('PasskeyService', () => {
         id: 'sign-in-1',
         email: 'Me@Example.com',
       });
-      // Only the lookup by id finds it: an email read in lower case would not.
-      mockPrismaService.signIn.findUnique.mockImplementationOnce(
-        async (args?: unknown) => {
-          const { where } = args as { where: { id?: string } };
-          return where.id === 'sign-in-1'
-            ? {
-                id: 'sign-in-1',
-                userId: 'user-1',
-                passkeys: [{ credentialID: 'cred-1', transports: [] }],
-                user: { id: 'user-1', currentChallenge: null },
-              }
-            : null;
-        },
-      );
+      // Only the lookup by id finds it: no email names it in lower case.
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      signInRows.set('sign-in-1', {
+        id: 'sign-in-1',
+        userId: 'user-1',
+        passkeys: [{ credentialID: 'cred-1', transports: [] }],
+      });
       mockGenerateAuthenticationOptions.mockResolvedValue({
         challenge: 'step-up',
       } as PublicKeyCredentialRequestOptionsJSON);

@@ -56,14 +56,9 @@ export function passkeySignInRefused(): BadRequestException {
   return new BadRequestException(PASSKEY_SIGN_IN_REFUSED);
 }
 
-// A sign-in read for a passkey ceremony: with its passkeys, and the account
-// behind it.
-const WITH_PASSKEYS = {
-  include: {
-    passkeys: true,
-    user: { select: { id: true } },
-  },
-} as const;
+// An id no row has: what the reads of a sign-in look for when the identifier
+// found none, so they still run, and find nothing.
+const NO_ROW_ID = '';
 
 // The challenge of a sign-in ceremony (login, step-up), kept in Redis until
 // it is answered or expires; the account and sign-in it was issued for, or
@@ -192,40 +187,50 @@ export class PasskeyService {
     return decoyCredentials(this.decoyKey, lookupKey);
   }
 
-  // The sign-in a passkey ceremony is for, with its own passkeys and the
-  // account behind it; nothing when there is no such sign-in or its account
-  // is missing.
+  // The sign-in a passkey ceremony is for, with its own passkeys; nothing
+  // when there is no such sign-in.
   // - An identifier someone typed is read once, by lookupKeyOf, and that one
-  //   value is looked for: as the email of a sign-in, and as the username of
-  //   a Profile in any case (PD-110). Every spelling that reads the same
-  //   finds the same sign-in, or none. All three reads run every time, so
-  //   finding the sign-in by its email takes the same reads as finding
-  //   nobody.
+  //   value is looked for (signInIdByIdentifier). Every spelling that reads
+  //   the same finds the same sign-in, or none.
   // - A sign-in of the session is found by its id.
+  // The sign-in and its passkeys are then read with queries of their own,
+  // never as relations of another read: Prisma loads a relation with a
+  // query more only when the row is there. Both run every time, by an id
+  // that matches nothing when there is none, so finding a sign-in sends the
+  // database the same queries as finding nobody.
   private async signInFor(who: PasskeySignInRef): Promise<{
     id: string;
     signInId: string;
     passkeys: {
       id: string;
       credentialID: string;
-      publicKey: Buffer;
-      counter: bigint | number;
-      transports: AuthenticatorTransport[];
+      publicKey: Uint8Array;
+      counter: bigint;
+      transports: string[];
     }[];
   } | null> {
-    const signIn =
+    const signInId =
       typeof who === 'string'
-        ? await this.signInByIdentifier(lookupKeyOf(who))
-        : await this.prisma.signIn.findUnique({
-            where: { id: who.signInId },
-            ...WITH_PASSKEYS,
-          });
-    if (!signIn?.user) return null;
-    return {
-      id: signIn.userId,
-      signInId: signIn.id,
-      passkeys: signIn.passkeys as never,
-    };
+        ? await this.signInIdByIdentifier(lookupKeyOf(who))
+        : who.signInId;
+    const [signIn, passkeys] = await Promise.all([
+      this.prisma.signIn.findUnique({
+        where: { id: signInId ?? NO_ROW_ID },
+        select: { id: true, userId: true },
+      }),
+      this.prisma.passkey.findMany({
+        where: { signInId: signInId ?? NO_ROW_ID },
+        select: {
+          id: true,
+          credentialID: true,
+          publicKey: true,
+          counter: true,
+          transports: true,
+        },
+      }),
+    ]);
+    if (!signIn) return null;
+    return { id: signIn.userId, signInId: signIn.id, passkeys };
   }
 
   // Keeps the challenge of a sign-in ceremony, once, for as long as it may be
@@ -263,15 +268,18 @@ export class PasskeyService {
     return JSON.parse(kept) as SignInChallengeRecord;
   }
 
-  // The sign-in with this email, else the one of the Profile with exactly
-  // this username, else the one of the Profile with it in other case; never
-  // one a pattern in the identifier would match. All three are read.
-  private async signInByIdentifier(identifier: string) {
-    const named = { username: true, signIn: WITH_PASSKEYS } as const;
+  // The id of the sign-in with this email, else of the one of the Profile
+  // with exactly this username, else of the one of the Profile with it in
+  // other case (PD-110); never one a pattern in the identifier would match.
+  // All three are read every time, each a single query.
+  private async signInIdByIdentifier(
+    identifier: string,
+  ): Promise<string | null> {
+    const named = { username: true, signInId: true } as const;
     const [byEmail, byUsername, byUsernameInAnyCase] = await Promise.all([
       this.prisma.signIn.findUnique({
         where: { email: identifier },
-        ...WITH_PASSKEYS,
+        select: { id: true },
       }),
       this.prisma.profile.findUnique({
         where: { username: identifier },
@@ -283,8 +291,8 @@ export class PasskeyService {
       }),
     ]);
     return (
-      byEmail ??
-      (byUsername ?? withUsername(byUsernameInAnyCase, identifier))?.signIn ??
+      byEmail?.id ??
+      (byUsername ?? withUsername(byUsernameInAnyCase, identifier))?.signInId ??
       null
     );
   }
