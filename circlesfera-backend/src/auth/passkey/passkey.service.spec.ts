@@ -48,6 +48,15 @@ describe('PasskeyService', () => {
   let service: PasskeyService;
 
   const challengeStore = new Map<string, any>();
+  const removeChallenge = (id: string) => {
+    for (const [key, val] of challengeStore.entries()) {
+      if (val.id === id) {
+        challengeStore.delete(key);
+        return val;
+      }
+    }
+    return null;
+  };
 
   // The sign-in of the account each test describes. The one an email names
   // is the account user.findFirst answers, and carries its passkeys; other
@@ -108,15 +117,20 @@ describe('PasskeyService', () => {
       findUnique: vi.fn(async ({ where }: { where: { challenge: string } }) => {
         return challengeStore.get(where.challenge) || null;
       }),
+      // As Prisma does: delete throws when the row is gone (P2025),
+      // deleteMany counts what it removed.
       delete: vi.fn(async ({ where }: { where: { id: string } }) => {
-        for (const [key, val] of challengeStore.entries()) {
-          if (val.id === where.id) {
-            challengeStore.delete(key);
-            return val;
-          }
+        const removed = removeChallenge(where.id);
+        if (!removed) {
+          throw Object.assign(new Error('No record was found for a delete.'), {
+            code: 'P2025',
+          });
         }
-        return null;
+        return removed;
       }),
+      deleteMany: vi.fn(async ({ where }: { where: { id: string } }) => ({
+        count: removeChallenge(where.id) ? 1 : 0,
+      })),
     },
     $transaction: vi.fn(async (cb: (tx: any) => Promise<any>) =>
       cb(mockPrismaService),
@@ -620,6 +634,42 @@ describe('PasskeyService', () => {
       await expect(service.verifyRegistration(userId, payload)).rejects.toThrow(
         'Challenge not found or already consumed',
       );
+    });
+
+    it('refuses the second of two answers that read the challenge at once, with a 400', async () => {
+      keepRegistrationChallenge('raced-challenge', 'user-1');
+      const row = challengeStore.get('raced-challenge');
+      // This answer read the row; the other took it before this delete.
+      mockPrismaService.passkeyChallenge.findUnique.mockImplementationOnce(
+        async () => {
+          challengeStore.delete('raced-challenge');
+          return row;
+        },
+      );
+      mockVerifyRegistrationResponse.mockResolvedValue({
+        verified: true,
+        registrationInfo: {
+          credential: {
+            id: 'cred-race',
+            publicKey: Buffer.from('k'),
+            counter: 0,
+          },
+        },
+      } as unknown as VerifiedRegistrationResponse);
+
+      const error = await service
+        .verifyRegistration('user-1', {
+          challenge: 'raced-challenge',
+          response: {},
+        })
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).message).toBe(
+        'Challenge not found or already consumed',
+      );
+      expect(mockVerifyRegistrationResponse).not.toHaveBeenCalled();
+      expect(mockPrismaService.passkey.create).not.toHaveBeenCalled();
     });
 
     it('rejects expired challenges and deletes them', async () => {

@@ -368,10 +368,16 @@ export class PasskeyService {
         throw new BadRequestException('Challenge has expired');
       }
 
-      // Atomically consume (delete single-use record)
-      await tx.passkeyChallenge.delete({
+      // Taken once: of two answers that read the row at the same time, the
+      // one whose delete finds it gone is refused as one that came later.
+      const { count } = await tx.passkeyChallenge.deleteMany({
         where: { id: record.id },
       });
+      if (count === 0) {
+        throw new BadRequestException(
+          'Challenge not found or already consumed',
+        );
+      }
 
       const isSensitive =
         typeof record.scope === 'string' && record.scope.includes(':SENSITIVE');

@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { ExpiredPasskeyChallengesService } from '../src/auth/passkey/expired-passkey-challenges.service.js';
 import { softwarePasskey } from '../src/common/testing/software-passkey.js';
@@ -24,6 +24,8 @@ describe('Passkey registration (e2e)', () => {
   let owner: { userId: string; signInId: string };
 
   const rp = { rpID: 'localhost', origin: 'http://localhost:5173' };
+  // The refusal of a challenge with no row: taken, expired, never issued.
+  const CHALLENGE_GONE = 'Challenge not found or already consumed';
   const id = uniqueSuffix();
   const account = {
     email: `pk_register_${id}@example.com`,
@@ -90,6 +92,12 @@ describe('Passkey registration (e2e)', () => {
     owner = { userId: signIn.userId, signInId: signIn.id };
   });
 
+  // Each test starts with a sign-in that has no passkey, whatever the last
+  // one left.
+  afterEach(async () => {
+    await prisma.passkey.deleteMany({ where: { signInId: owner.signInId } });
+  });
+
   afterAll(async () => {
     await prisma.user.deleteMany({ where: { email: account.email } });
     await app.close();
@@ -143,8 +151,29 @@ describe('Passkey registration (e2e)', () => {
         ),
       })
       .expect(200);
+  });
 
-    await prisma.passkey.deleteMany({ where: { signInId: owner.signInId } });
+  it('takes a challenge once when several answers to it arrive together', async () => {
+    const passkey = softwarePasskey();
+    const challenge = await registerOptions();
+    const answer = passkey.register(challenge, rp);
+
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        post('register-verify').send({ registrationResponse: answer }),
+      ),
+    );
+
+    // One stores the passkey; the others are refused as late, never a 500.
+    expect(answers.map(({ status }) => status).sort()).toEqual([
+      201, 400, 400, 400,
+    ]);
+    for (const refused of answers.filter(({ status }) => status === 400)) {
+      expect(refused.body.message).toBe(CHALLENGE_GONE);
+    }
+    await expect(passkeysOfTheSignIn()).resolves.toEqual([
+      { credentialID: passkey.id },
+    ]);
   });
 
   it('refuses a challenge whose row expired and was deleted by the nightly job', async () => {
@@ -167,6 +196,7 @@ describe('Passkey registration (e2e)', () => {
     });
 
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe(CHALLENGE_GONE);
     await expect(passkeysOfTheSignIn()).resolves.toEqual([]);
   });
 
@@ -183,6 +213,7 @@ describe('Passkey registration (e2e)', () => {
     });
 
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe(CHALLENGE_GONE);
     await expect(passkeysOfTheSignIn()).resolves.toEqual([]);
   });
 });
