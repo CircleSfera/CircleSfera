@@ -91,6 +91,8 @@ const show = async (profile: object = mine()) => {
   return view;
 };
 const save = () => screen.getByRole('button', { name: 'Save Profile Changes' });
+const USERNAME_INVALID =
+  'Use 3–30 letters, numbers, dots or underscores, with no dot at the start or end and no two dots in a row.';
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const fileInput = () =>
@@ -313,11 +315,35 @@ describe('ProfileSettings', () => {
     } as never);
 
     type('Username', 'a'.repeat(31));
-    expect(
-      await screen.findByText(
-        'Use 3–30 letters, numbers, dots or underscores.',
+    expect(await screen.findByText(USERNAME_INVALID)).toBeInTheDocument();
+  });
+
+  // As the server: no dot at the start or the end, no two dots in a row.
+  it.each(['.ana', 'anaruiz.', 'ana..ruiz'])(
+    'does not take %s as a new name, without asking the server',
+    async (name) => {
+      await show();
+
+      type('Username', name);
+      expect(await screen.findByText(USERNAME_INVALID)).toBeInTheDocument();
+      expect(api.profile.checkUsername).not.toHaveBeenCalled();
+      expect(save()).toBeDisabled();
+    },
+  );
+
+  it('lets a Profile already called ana. save its other fields', async () => {
+    await show(mine({ username: 'ana.' }));
+
+    type('Display Name', 'Ana R.');
+    expect(screen.queryByText(USERNAME_INVALID)).not.toBeInTheDocument();
+    fireEvent.click(save());
+
+    await waitFor(() =>
+      expect(api.profile.updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ fullName: 'Ana R.' }),
       ),
-    ).toBeInTheDocument();
+    );
+    expect(api.profile.checkUsername).not.toHaveBeenCalled();
   });
 
   it('says why saving failed and keeps what was typed', async () => {

@@ -1,3 +1,4 @@
+import { isValidNewUsername, USERNAME_MAX_LENGTH } from '@circlesfera/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -10,8 +11,6 @@ import { apiErrorCode } from '../../utils/apiErrorMessage';
 import { Button, Input } from '../ui';
 import { MY_PROFILES_QUERY_KEY } from './OwnedProfileList';
 
-// Same rule the backend applies to every username.
-const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,30}$/;
 const FULL_NAME_MAX = 50;
 const ACCOUNT_TYPES: ProfileAccountType[] = ['PERSONAL', 'CREATOR', 'BUSINESS'];
 // How the new Profile signs in: with the sign-in of the session, or its own.
@@ -30,7 +29,8 @@ function useUsernameAvailability(username: string): Availability {
       setState('idle');
       return;
     }
-    if (!USERNAME_PATTERN.test(username)) {
+    // The rule the server applies to a new name (circlesfera-shared).
+    if (!isValidNewUsername(username)) {
       setState('invalid');
       return;
     }
@@ -169,7 +169,7 @@ export default function CreateProfileForm({
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          maxLength={30}
+          maxLength={USERNAME_MAX_LENGTH}
           required
           error={usernameError}
           // Input links its own error text; otherwise point at the status line.

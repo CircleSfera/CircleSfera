@@ -1,3 +1,4 @@
+import { NEW_USERNAME_RULE_MESSAGE } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -457,6 +458,27 @@ describe('ProfilesService', () => {
         expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
       },
     );
+
+    // As Instagram: a new name does not start or end with a dot, nor hold
+    // two dots in a row.
+    it.each(['.ana', 'ana.', 'an..a'])(
+      'says %s is not valid without reading the database',
+      async (name) => {
+        const result = await service.checkUsernameAvailability(name);
+        expect(result).toEqual({
+          available: false,
+          message: NEW_USERNAME_RULE_MESSAGE,
+        });
+        expect(mockPrismaService.profile.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it('says an.a is available', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+
+      const result = await service.checkUsernameAvailability('an.a');
+      expect(result.available).toBe(true);
+    });
   });
 
   describe('updateProfile', () => {
@@ -486,6 +508,40 @@ describe('ProfilesService', () => {
       await expect(
         service.updateProfile('p-1', {
           username: 'explore',
+          avatar: '/uploads/new.jpg',
+        }),
+      ).rejects.toThrow('NEXT_CHECK');
+    });
+
+    it.each(['.ana', 'ana.', 'an..a'])(
+      'refuses to rename a Profile to %s',
+      async (username) => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'ana',
+        });
+
+        await expect(
+          service.updateProfile('p-1', { username }),
+        ).rejects.toMatchObject({ message: NEW_USERNAME_RULE_MESSAGE });
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets a Profile already called ana. keep its name and save other fields', async () => {
+      mockPrismaService.profile.findUnique.mockResolvedValue({
+        id: 'p-1',
+        username: 'ana.',
+        avatar: null,
+      });
+      // The next check after the name: reaching it proves the name passed.
+      mockStoredFiles.assertOwnedBy.mockRejectedValueOnce(
+        new Error('NEXT_CHECK'),
+      );
+
+      await expect(
+        service.updateProfile('p-1', {
+          username: 'ana.',
           avatar: '/uploads/new.jpg',
         }),
       ).rejects.toThrow('NEXT_CHECK');

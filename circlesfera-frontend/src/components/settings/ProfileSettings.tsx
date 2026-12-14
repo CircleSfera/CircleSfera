@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { isValidNewUsername, USERNAME_MIN_LENGTH } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -140,11 +141,20 @@ export default function ProfileSettings() {
         setUsernameStatus({ checking: false, available: null, message: '' });
         return;
       }
-      if (newUsername.length < 3) {
+      if (newUsername.length < USERNAME_MIN_LENGTH) {
         setUsernameStatus({
           checking: false,
           available: false,
           message: t('settings.profile.username_min'),
+        });
+        return;
+      }
+      // The rule the server applies to a new name (circlesfera-shared).
+      if (!isValidNewUsername(newUsername)) {
+        setUsernameStatus({
+          checking: false,
+          available: false,
+          message: t('settings.profiles.form.username_invalid'),
         });
         return;
       }
@@ -158,9 +168,7 @@ export default function ProfileSettings() {
           message: t(
             response.data.available
               ? 'settings.profiles.form.username_available'
-              : /^[a-zA-Z0-9._]{3,30}$/.test(newUsername)
-                ? 'settings.profiles.form.username_taken'
-                : 'settings.profiles.form.username_invalid',
+              : 'settings.profiles.form.username_taken',
             { username: newUsername },
           ),
         });

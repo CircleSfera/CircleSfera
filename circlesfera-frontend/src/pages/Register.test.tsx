@@ -170,6 +170,27 @@ describe('Register', () => {
     );
   });
 
+  // The server's rule (circlesfera-shared, usernames.ts), as Instagram: no
+  // dot at the start or the end, no two dots in a row.
+  it('takes a username only in the shape the server takes', () => {
+    const { i18n } = renderWithProviders(<Register />);
+    const input = screen.getByLabelText(
+      i18n!.t('auth.register.username_label'),
+      { exact: false },
+    ) as HTMLInputElement;
+    const valid = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      return input.checkValidity();
+    };
+
+    expect(valid('.ana')).toBe(false);
+    expect(valid('ana.')).toBe(false);
+    expect(valid('an..a')).toBe(false);
+    expect(valid('ana!')).toBe(false);
+    expect(valid('an.a')).toBe(true);
+    expect(valid('ana_ruiz.21')).toBe(true);
+  });
+
   it('requires a date of birth and refuses anyone under 16', async () => {
     const { i18n } = renderWithProviders(<Register />);
 

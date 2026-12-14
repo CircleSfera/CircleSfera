@@ -19,3 +19,4 @@ export * from './profile-pins.js';
 export * from './reserved-usernames.js';
 export * from './review-access.js';
 export * from './staff-access.js';
+export * from './usernames.js';

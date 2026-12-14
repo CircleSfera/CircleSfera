@@ -1,3 +1,8 @@
+import {
+  NEW_USERNAME_PATTERN_SOURCE,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from '@circlesfera/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { toast } from 'react-hot-toast';
@@ -157,9 +162,10 @@ export default function Register() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   required
-                  minLength={3}
-                  maxLength={30}
-                  pattern="[a-zA-Z0-9._]+"
+                  minLength={USERNAME_MIN_LENGTH}
+                  maxLength={USERNAME_MAX_LENGTH}
+                  // The rule the server applies to a new name.
+                  pattern={NEW_USERNAME_PATTERN_SOURCE}
                   title={t('settings.profiles.form.username_invalid')}
                   className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
                   style={{ height: 'var(--input-height-standard, 48px)' }}

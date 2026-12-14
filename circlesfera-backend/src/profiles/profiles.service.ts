@@ -1,4 +1,9 @@
-import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
+import {
+  ErrorCode,
+  isReservedUsername,
+  isValidNewUsername,
+  NEW_USERNAME_RULE_MESSAGE,
+} from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
@@ -352,20 +357,14 @@ export class ProfilesService {
     });
   }
 
-  // Check whether a username is available and valid.
-  // Validates format (3-30 chars, alphanumeric + dots/underscores).
+  // Check whether a username may be taken as a new name: the rule of a new
+  // one (isValidNewUsername, shared), not reserved, and nobody's.
   // Param username: The username to validate
   async checkUsernameAvailability(
     username: string,
   ): Promise<{ available: boolean; message: string }> {
-    // Validate username format
-    const usernameRegex = /^[a-zA-Z0-9._]{3,30}$/;
-    if (!usernameRegex.test(username)) {
-      return {
-        available: false,
-        message:
-          'Username must be 3-30 characters and can only contain letters, numbers, dots and underscores',
-      };
+    if (!isValidNewUsername(username)) {
+      return { available: false, message: NEW_USERNAME_RULE_MESSAGE };
     }
 
     if (isReservedUsername(username)) {
@@ -407,13 +406,21 @@ export class ProfilesService {
       );
     }
 
-    // A new name may not be an address of the site. A Profile that already
-    // has such a name keeps it: it is refused only when it changes.
-    if (
+    // A new name follows the rule of a new one and may not be an address of
+    // the site. A Profile that already has a name breaking either keeps it:
+    // it is refused only when it changes.
+    const newName =
       dto.username !== undefined &&
-      dto.username.toLowerCase() !== profile.username.toLowerCase() &&
-      isReservedUsername(dto.username)
-    ) {
+      dto.username.toLowerCase() !== profile.username.toLowerCase()
+        ? dto.username
+        : null;
+    if (newName !== null && !isValidNewUsername(newName)) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        NEW_USERNAME_RULE_MESSAGE,
+      );
+    }
+    if (newName !== null && isReservedUsername(newName)) {
       throw AppException.BadRequest(
         ErrorCode.INVALID_INPUT,
         'This username is reserved',
