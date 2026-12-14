@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   HttpException,
   HttpStatus,
@@ -46,6 +46,52 @@ export function canonicalAddress(email: string): string {
 
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
+
+/**
+ * Sets the mark (KEYS[2]) to this claim's token, only if no mark is there,
+ * expiring at the same millisecond as the counter (KEYS[1]). A counter that
+ * has expired, or has no expiry, gets no mark. 1 when claimed, else 0.
+ */
+export const CLAIM_CEILING_MARK_SCRIPT = `
+local left = redis.call('PTTL', KEYS[1])
+if left <= 0 then return 0 end
+if redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', left) then return 1 end
+return 0
+`;
+
+/** Deletes the mark (KEYS[1]) only while it holds this claim's token. */
+export const RELEASE_CEILING_MARK_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
+
+/** Claims the mark of the counter's hour: true for the one claim that wins. */
+export async function claimCeilingMark(
+  redis: Pick<Redis, 'eval'>,
+  counterKey: string,
+  markKey: string,
+  token: string,
+): Promise<boolean> {
+  const claimed = await redis.eval(
+    CLAIM_CEILING_MARK_SCRIPT,
+    2,
+    counterKey,
+    markKey,
+    token,
+  );
+  return Number(claimed) === 1;
+}
+
+/** Gives the mark back, unless it is no longer this claim's. */
+export async function releaseCeilingMark(
+  redis: Pick<Redis, 'eval'>,
+  markKey: string,
+  token: string,
+): Promise<void> {
+  await redis.eval(RELEASE_CEILING_MARK_SCRIPT, 1, markKey, token);
+}
 
 /**
  * How many requests without an account the Help Desk takes: a few an hour
@@ -112,6 +158,9 @@ export class HelpdeskGuestLimit {
       );
     }
     const perOrganization = await this.count(`${prefix}:org`);
+    // Answered 503 already: a count that arrives after the deadline starts
+    // nothing, the team's alert included.
+    if (state.expired) throw this.unavailable();
     if (perOrganization > GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR) {
       // Beside the refusal, never in its way: the answer is 429 whether the
       // team is told or not, and does not wait for it.
@@ -127,23 +176,27 @@ export class HelpdeskGuestLimit {
     }
   }
 
-  // The first refusal of the organization's hour tells the team. The mark
-  // is set with NX, so of refusals arriving together only one sets it, and
-  // it lasts until the hour of the counter is over, so later refusals in
-  // that hour find it. Nothing of the request goes with it.
+  // The first refusal of the organization's hour tells the team. Its mark
+  // is claimed in one step with the counter's own expiry (claimCeilingMark),
+  // so of refusals arriving together only one claims it, and it ends exactly
+  // when the hour of the counter does. A delivery that fails gives the mark
+  // back, so a later refusal of the same hour tries again. Nothing of the
+  // request goes with it.
   private async tellTeamOnce(counterKey: string): Promise<void> {
-    const left = await this.redis.ttl(counterKey);
-    const first = await this.redis.set(
-      `${counterKey}:ceiling-told`,
-      '1',
-      'EX',
-      left > 0 ? left : WINDOW_SECONDS,
-      'NX',
-    );
-    if (first !== 'OK') return;
-    await this.teamChannel.guestCeilingReached({
-      perHour: GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR,
-    });
+    const markKey = `${counterKey}:ceiling-told`;
+    const token = randomUUID();
+    if (!(await claimCeilingMark(this.redis, counterKey, markKey, token))) {
+      return;
+    }
+    let told = false;
+    try {
+      told = await this.teamChannel.guestCeilingReached({
+        perHour: GUEST_TICKETS_PER_ORGANIZATION_PER_HOUR,
+      });
+    } finally {
+      if (!told) await releaseCeilingMark(this.redis, markKey, token);
+    }
+    if (!told) throw new Error('the team channel did not take the alert');
   }
 
   // One more on the counter, in one transaction with its expiry. NX gives

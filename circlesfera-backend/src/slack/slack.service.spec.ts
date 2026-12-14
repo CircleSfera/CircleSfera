@@ -450,6 +450,19 @@ describe('SlackService', () => {
       expect(sent).not.toContain('user@example.com');
       expect(sent).not.toContain('Locked out');
     });
+
+    it('says whether the alert was delivered, so a failed one can be sent again', async () => {
+      (axios.post as any).mockResolvedValueOnce({});
+      await expect(
+        service.sendSupportGuestCeilingAlert({ perHour: 60 }),
+      ).resolves.toBe(true);
+
+      (axios.post as any).mockRejectedValue(axiosErrorWithStatus(400));
+      (axios.isAxiosError as any).mockReturnValue(true);
+      await expect(
+        service.sendSupportGuestCeilingAlert({ perHour: 60 }),
+      ).resolves.toBe(false);
+    });
   });
 
   describe('sendSupportAlert', () => {

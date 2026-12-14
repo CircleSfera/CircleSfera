@@ -437,11 +437,12 @@ export class SlackService {
 
   // The support form without an account reached its ceiling for the hour:
   // later requests are refused until the hour is over. The ceiling only: no
-  // address, subject or text of any request.
+  // address, subject or text of any request. False when it was not
+  // delivered, so the caller can try again later.
   async sendSupportGuestCeilingAlert(ceiling: {
     perHour: number;
-  }): Promise<void> {
-    await this.sendMessage(this.supportWebhookUrl, {
+  }): Promise<boolean> {
+    return this.sendMessage(this.supportWebhookUrl, {
       blocks: [
         {
           type: 'header',

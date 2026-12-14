@@ -141,9 +141,10 @@ export interface TeamChannel {
   /**
    * Tells the team the form without an account reached its ceiling for the
    * hour: later requests are refused until the hour is over. The ceiling
-   * only; nothing of any request.
+   * only; nothing of any request. False when the alert was not delivered,
+   * so a later refusal of the same hour tries again.
    */
-  guestCeilingReached(ceiling: GuestCeiling): Promise<void>;
+  guestCeilingReached(ceiling: GuestCeiling): Promise<boolean>;
 }
 
 /** The ceiling the form without an account reached. */

@@ -408,6 +408,18 @@ describe('CircleSfera as the host of the Help Desk', () => {
         perHour: 60,
       });
     });
+
+    it('says whether the internal channel took the ceiling alert', async () => {
+      slack.sendSupportGuestCeilingAlert.mockResolvedValueOnce(true);
+      await expect(channel.guestCeilingReached({ perHour: 60 })).resolves.toBe(
+        true,
+      );
+
+      slack.sendSupportGuestCeilingAlert.mockResolvedValueOnce(false);
+      await expect(channel.guestCeilingReached({ perHour: 60 })).resolves.toBe(
+        false,
+      );
+    });
   });
 
   it('records what an agent did in the staff audit log', async () => {

@@ -373,8 +373,8 @@ export class CircleSferaTeamChannel implements TeamChannel {
     await this.slack.sendSupportEmailInAlert(trouble);
   }
 
-  async guestCeilingReached(ceiling: GuestCeiling) {
-    await this.slack.sendSupportGuestCeilingAlert(ceiling);
+  async guestCeilingReached(ceiling: GuestCeiling): Promise<boolean> {
+    return this.slack.sendSupportGuestCeilingAlert(ceiling);
   }
 }
 
