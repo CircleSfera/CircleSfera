@@ -31,8 +31,10 @@ export function databasePoolConfig(
 // including any future `include: { user: true }`, can no longer leak them.
 // Runtime only: the generated TS types still list these fields, so a new
 // reader must opt in explicitly or it gets `undefined`.
-// The account holds no credentials; only its passkey challenge
-// is left out.
+// The account holds no credentials; only its old passkey challenge slot is
+// left out. Nothing writes or reads that slot any more (a registration
+// challenge has a row of its own), but what older releases left in it stays
+// hidden.
 export const USER_SECRET_OMIT = {
   currentChallenge: true,
 } as const;

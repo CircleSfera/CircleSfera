@@ -134,6 +134,14 @@ export class FakeRedis {
     return this.store.delete(key) ? 1 : 0;
   }
 
+  // The value, taken: read and deleted in one step (Redis 6.2).
+  async getdel(key: string): Promise<string | null> {
+    this.check();
+    const entry = this.live(key);
+    this.store.delete(key);
+    return typeof entry?.value === 'string' ? entry.value : null;
+  }
+
   async exists(key: string): Promise<number> {
     this.check();
     return this.live(key) ? 1 : 0;

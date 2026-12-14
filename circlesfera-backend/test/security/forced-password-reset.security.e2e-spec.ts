@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { uniqueSuffix } from '../utils/unique-id.js';
@@ -89,11 +89,15 @@ describe('Forced password reset (e2e)', () => {
 
   it('lets the user in again after an email password reset', async () => {
     await post('/auth/request-reset', { email });
-    const { resetToken } = await prisma.signIn.findUniqueOrThrow({
-      where: { email },
-      omit: { resetToken: false },
+    // The token is written after the answer has gone.
+    const resetToken = await vi.waitFor(async () => {
+      const signIn = await prisma.signIn.findUniqueOrThrow({
+        where: { email },
+        omit: { resetToken: false },
+      });
+      expect(signIn.resetToken).toBeTruthy();
+      return signIn.resetToken;
     });
-    expect(resetToken).toBeTruthy();
 
     const reset = await post('/auth/reset-password', {
       token: resetToken,
