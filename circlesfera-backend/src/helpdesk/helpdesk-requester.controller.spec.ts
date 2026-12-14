@@ -86,6 +86,31 @@ describe('HelpdeskRequesterController', () => {
     });
   });
 
+  // The column has no empty value: a null topic would reach the insert and
+  // fail there with a 500.
+  it('refuses a null topic with a 400 before anything is stored', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/support/tickets')
+      .set(BEARER)
+      .send({ subject: 'Help', message: 'Cannot login', category: null })
+      .expect(400);
+
+    expect(JSON.stringify(res.body)).toContain('category');
+    expect(mockService.createTicket).not.toHaveBeenCalled();
+  });
+
+  it('takes a request with no topic, and passes none on', async () => {
+    mockService.createTicket.mockResolvedValue({ id: 'ticket-1' });
+
+    await request(app.getHttpServer())
+      .post('/api/v1/support/tickets')
+      .set(BEARER)
+      .send({ subject: 'Help', message: 'Cannot login' })
+      .expect(201);
+
+    expect(mockService.createTicket.mock.calls[0][0].category).toBeUndefined();
+  });
+
   it('overwrites client-supplied email and userId with the caller identity', async () => {
     mockService.createTicket.mockResolvedValue({ id: 'ticket-1' });
 

@@ -138,6 +138,19 @@ export interface TeamChannel {
   requesterReplied(ticket: TicketNotice): Promise<void>;
   /** Tells the team that email in needs a look. Counts only. */
   emailInTrouble(trouble: EmailInTrouble): Promise<void>;
+  /**
+   * Tells the team the form without an account reached its ceiling for the
+   * hour: later requests are refused until the hour is over. The ceiling
+   * only; nothing of any request. False when the alert was not delivered,
+   * so a later refusal of the same hour tries again.
+   */
+  guestCeilingReached(ceiling: GuestCeiling): Promise<boolean>;
+}
+
+/** The ceiling the form without an account reached. */
+export interface GuestCeiling {
+  /** The most requests without an account taken in an hour. */
+  perHour: number;
 }
 
 /** What went wrong with the email that arrived, in numbers. */

@@ -13,6 +13,7 @@ import type {
   AccountCardProvider,
   AgentDirectory,
   EmailInTrouble,
+  GuestCeiling,
   GuestReceipt,
   HandoverCase,
   HandoverGateway,
@@ -370,6 +371,10 @@ export class CircleSferaTeamChannel implements TeamChannel {
 
   async emailInTrouble(trouble: EmailInTrouble) {
     await this.slack.sendSupportEmailInAlert(trouble);
+  }
+
+  async guestCeilingReached(ceiling: GuestCeiling): Promise<boolean> {
+    return this.slack.sendSupportGuestCeilingAlert(ceiling);
   }
 }
 
