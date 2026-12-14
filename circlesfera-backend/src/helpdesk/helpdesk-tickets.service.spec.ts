@@ -4,8 +4,9 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { TicketStateChangedError } from './helpdesk.store.js';
+import { HelpdeskStore, TicketStateChangedError } from './helpdesk.store.js';
 import { HelpdeskTicketsService } from './helpdesk-tickets.service.js';
+import { InMemoryHelpdeskDb } from './testing/in-memory-helpdesk-db.js';
 
 // Tickets of the Help Desk. The database is behind the store and the host
 // behind its contracts: what is proven here is what the service asks of
@@ -156,6 +157,44 @@ describe('HelpdeskTicketsService', () => {
       expect(store.openTicket).toHaveBeenCalledWith(
         expect.objectContaining({ category: 'PAYMENTS' }),
       );
+    });
+
+    it('never passes a null topic on to the store', async () => {
+      store.openTicket.mockResolvedValue({ id: 't-3' });
+
+      await service.createTicket({ ...dto, category: null as never });
+
+      expect(store.openTicket.mock.calls[0][0]).toHaveProperty(
+        'category',
+        undefined,
+      );
+    });
+
+    // On rows in memory that, like the database, give a value left out the
+    // column's default.
+    it.each([
+      ['with no topic', {}],
+      ['with a null topic', { category: null as never }],
+    ])('files a ticket %s under OTHER', async (_, topic) => {
+      const db = new InMemoryHelpdeskDb();
+      const stored = new HelpdeskTicketsService(
+        new HelpdeskStore(db as never, { current: () => 'org-a' }),
+        requesters,
+        accountCards,
+        handover,
+        notifier,
+        teamChannel,
+        staffLog,
+        agents,
+        replyAddress as never,
+        serviceLevels,
+        guestLimit as never,
+      );
+
+      await stored.createTicket({ ...dto, ...topic });
+
+      const [kept] = await db.supportTicket.findMany({});
+      expect(kept.category).toBe('OTHER');
     });
   });
 

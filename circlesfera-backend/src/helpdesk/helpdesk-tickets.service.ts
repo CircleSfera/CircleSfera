@@ -167,7 +167,8 @@ export class HelpdeskTicketsService {
       email: dto.email,
       subject: dto.subject,
       message: dto.message,
-      category: dto.category,
+      // Never null: the column has no empty value, its default is OTHER.
+      category: dto.category ?? undefined,
       ...(await this.measuresFor(dto.userId)),
     });
 
