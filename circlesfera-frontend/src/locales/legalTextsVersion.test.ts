@@ -17,7 +17,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // of a support request sent without an account (owner, 2026-12-13): it
   // changes nothing for account holders, so it joins this version and no
   // notice is shown again.
-  '2026-12-27': '92bd00cc',
+  '2026-12-27': '655ef428',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
