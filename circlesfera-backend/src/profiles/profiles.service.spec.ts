@@ -1,7 +1,7 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { sealNumbers } from '../company-verification/company-numbers.js';
@@ -26,6 +26,7 @@ describe('ProfilesService', () => {
 
   const mockPrismaService: any = {
     $transaction: vi.fn((cb: any) => cb(mockPrismaService)),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     storedFile: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     companyVerification: { findFirst: vi.fn().mockResolvedValue(null) },
     profileMember: {
@@ -489,6 +490,118 @@ describe('ProfilesService', () => {
           avatar: '/uploads/new.jpg',
         }),
       ).rejects.toThrow('NEXT_CHECK');
+    });
+
+    describe('one /ana, whatever the case', () => {
+      // The Profile as saved with the name it was given.
+      const savedAs = (username: string) => ({
+        id: 'p-1',
+        userId: 'u-1',
+        username,
+        privacyLevel: 'PUBLIC',
+        user: {},
+        _count: { followers: 0, following: 0 },
+      });
+
+      // The answers set here, used or not, never reach another test.
+      afterEach(() => {
+        mockPrismaService.profile.findFirst.mockReset();
+      });
+
+      it('refuses ANA while another Profile is ana', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'bob',
+        });
+        // The database holds ana, of another Profile.
+        mockPrismaService.profile.findFirst.mockResolvedValue({ id: 'p-2' });
+
+        const refusal = await service
+          .updateProfile('p-1', { username: 'ANA' })
+          .catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(AppException);
+        expect((refusal as AppException).getStatus()).toBe(400);
+        expect((refusal as AppException).getResponse()).toMatchObject({
+          errorCode: 'INVALID_INPUT',
+          message: 'This username is already taken',
+        });
+        expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
+          where: {
+            username: { equals: 'ANA', mode: 'insensitive' },
+            id: { not: 'p-1' },
+          },
+          select: { id: true },
+        });
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+      });
+
+      it('lets ana become Ana: it is still the same /ana', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'ana',
+        });
+        // The database holds only ana, this Profile: found unless left out.
+        // Asked before the transaction and again in it.
+        const onlyAna = ({ where }: { where: { id?: { not?: string } } }) =>
+          Promise.resolve(where.id?.not === 'p-1' ? null : { id: 'p-1' });
+        mockPrismaService.profile.findFirst
+          .mockImplementationOnce(onlyAna)
+          .mockImplementationOnce(onlyAna);
+        mockPrismaService.profile.update.mockResolvedValue(savedAs('Ana'));
+
+        const result = await service.updateProfile('p-1', { username: 'Ana' });
+
+        expect(result.username).toBe('Ana');
+        expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: 'p-1' },
+            data: expect.objectContaining({ username: 'Ana' }),
+          }),
+        );
+      });
+
+      it('checks the name again under its lock, in the transaction that renames', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'bob',
+        });
+        // Free when first asked; taken by a rename that committed while
+        // this one waited for the lock.
+        mockPrismaService.profile.findFirst
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'p-2' });
+
+        await expect(
+          service.updateProfile('p-1', { username: 'ana' }),
+        ).rejects.toMatchObject({ message: 'This username is already taken' });
+        expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(
+          mockPrismaService.$executeRaw.mock.calls[0][0].join('?'),
+        ).toContain('pg_advisory_xact_lock');
+        expect(mockPrismaService.profile.update).not.toHaveBeenCalled();
+      });
+
+      it('renames to a free name and drops the cached view of both names', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'ana',
+        });
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        mockPrismaService.profile.update.mockResolvedValue(savedAs('Bea'));
+
+        const result = await service.updateProfile('p-1', { username: 'Bea' });
+
+        expect(result.username).toBe('Bea');
+        expect(mockPrismaService.profile.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ username: 'Bea' }),
+          }),
+        );
+        // /bea may still hold the view of a Profile that had the name.
+        expect(mockCacheManager.del).toHaveBeenCalledWith('profile:ana');
+        expect(mockCacheManager.del).toHaveBeenCalledWith('profile:bea');
+      });
     });
 
     it('checks only a new photo: the one it has is sent back as it is', async () => {
