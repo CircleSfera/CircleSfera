@@ -149,6 +149,19 @@ export default function ProfileSettings() {
         });
         return;
       }
+      // Its own name in other case: still its name, so neither the rule of a
+      // new name nor a check applies, as on the server (an old "Ana." may
+      // become "ana.").
+      if (newUsername.toLowerCase() === profile?.username?.toLowerCase()) {
+        setUsernameStatus({
+          checking: false,
+          available: true,
+          message: t('settings.profiles.form.username_available', {
+            username: newUsername,
+          }),
+        });
+        return;
+      }
       // The rule the server applies to a new name (circlesfera-shared).
       if (!isValidNewUsername(newUsername)) {
         setUsernameStatus({

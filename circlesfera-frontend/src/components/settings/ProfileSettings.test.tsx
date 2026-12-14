@@ -346,6 +346,23 @@ describe('ProfileSettings', () => {
     expect(api.profile.checkUsername).not.toHaveBeenCalled();
   });
 
+  // As the server: its own name in other case is not a new name.
+  it('lets a Profile called Ana. change only the case of its name, to ana.', async () => {
+    await show(mine({ username: 'Ana.' }));
+
+    type('Username', 'ana.');
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.queryByText(USERNAME_INVALID)).not.toBeInTheDocument();
+    fireEvent.click(save());
+
+    await waitFor(() =>
+      expect(api.profile.updateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ username: 'ana.' }),
+      ),
+    );
+    expect(api.profile.checkUsername).not.toHaveBeenCalled();
+  });
+
   it('says why saving failed and keeps what was typed', async () => {
     api.profile.updateProfile.mockRejectedValue({ status: 400, data: {} });
     await show();
