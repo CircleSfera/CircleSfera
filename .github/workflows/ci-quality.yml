@@ -97,6 +97,7 @@ jobs:
           npx prisma generate
           npm run build
           npm run typecheck:scripts
+          npm run typecheck:tests
           npm run lint
           npm run check:deps
           npm run test:cov

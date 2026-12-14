@@ -137,6 +137,7 @@ describe('Help Desk: isolation between two organizations', () => {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn().mockResolvedValue(undefined),
         emailInTrouble: vi.fn(),
+        guestCeilingReached: vi.fn(),
       },
       { record: vi.fn() },
       agents,
@@ -164,6 +165,7 @@ describe('Help Desk: isolation between two organizations', () => {
         ticketOpened: vi.fn(),
         requesterReplied: vi.fn(),
         emailInTrouble: vi.fn(),
+        guestCeilingReached: vi.fn(),
       },
     );
     port = new HelpdeskDataPort(store, {

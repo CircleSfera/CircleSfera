@@ -40,6 +40,7 @@ describe('HelpdeskTicketsService', () => {
     ticketOpened: vi.fn(),
     requesterReplied: vi.fn(),
     emailInTrouble: vi.fn(),
+    guestCeilingReached: vi.fn(),
   };
   const staffLog = { record: vi.fn() };
   const agents = { describe: vi.fn(), assignable: vi.fn() };
