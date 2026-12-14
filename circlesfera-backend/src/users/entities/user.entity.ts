@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import {
   AccountType,
   type Locale,
@@ -8,6 +8,8 @@ import {
 } from '@prisma/client';
 import { Exclude } from 'class-transformer';
 
+// A field no response carries (@Exclude) is left out of the API reference
+// too (@ApiHideProperty): the reference lists only what an answer holds.
 export class UserEntity implements User {
   @ApiProperty({ required: true, type: () => String })
   id!: string;
@@ -20,7 +22,7 @@ export class UserEntity implements User {
   rootBanReason!: string | null;
 
   // Old copy of the credentials, retired: the app does not read it.
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   password!: string | null;
 
@@ -57,39 +59,39 @@ export class UserEntity implements User {
   @ApiProperty({ default: false })
   dateOfBirthVerified!: boolean;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   stripeIdentitySessionId!: string | null;
 
-  @ApiProperty({ required: true, type: () => Date, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   emailVerified!: Date | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   verificationToken!: string | null;
 
-  @ApiProperty({ required: true, type: () => Boolean })
+  @ApiHideProperty()
   @Exclude()
   isTwoFactorEnabled!: boolean;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   twoFactorSecret!: string | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   resetToken!: string | null;
 
-  @ApiProperty({ required: true, type: () => Date, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   resetTokenExpires!: Date | null;
 
-  @ApiProperty({ required: true, type: () => Date, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   passwordResetRequiredAt!: Date | null;
 
-  @ApiProperty({ required: true, type: () => Boolean })
+  @ApiHideProperty()
   @Exclude()
   isTestAccount!: boolean;
 
@@ -101,7 +103,8 @@ export class UserEntity implements User {
   @ApiProperty({ required: true, enum: ['BUSINESS', 'PERSONAL', 'CREATOR'] })
   accountType!: AccountType;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  // The account's old passkey challenge slot: unused, never sent.
+  @ApiHideProperty()
   @Exclude()
   currentChallenge!: string | null;
 
@@ -110,28 +113,28 @@ export class UserEntity implements User {
   @ApiProperty({ required: true, type: () => Date, nullable: true })
   lastSeenAt!: Date | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   stripeCustomerId!: string | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   signupIpHash!: string | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   lastIpHash!: string | null;
 
   // Admin / GDPR only — never serialize to public profile APIs.
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   signupIp!: string | null;
 
-  @ApiProperty({ required: true, type: () => String, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   lastIp!: string | null;
 
-  @ApiProperty({ required: true, type: () => Date, nullable: true })
+  @ApiHideProperty()
   @Exclude()
   lastIpAt!: Date | null;
 
