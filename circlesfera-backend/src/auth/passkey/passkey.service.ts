@@ -17,7 +17,9 @@ import type {
   VerifyAuthenticationResponseOpts,
   VerifyRegistrationResponseOpts,
 } from '@simplewebauthn/server';
+import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
+import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import {
   usernameEquals,
   withUsername,
@@ -28,6 +30,7 @@ import {
   type PasskeySensitivity,
   parseWebAuthnConfig,
 } from './passkey.config.js';
+import { decoyCredentials } from './passkey-decoy.js';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -53,21 +56,24 @@ export function passkeySignInRefused(): BadRequestException {
   return new BadRequestException(PASSKEY_SIGN_IN_REFUSED);
 }
 
-// The credentials offered for an identifier with no passkey to offer, because
-// it names nobody or an account without one: as many, as long and with the
-// transports a real passkey usually has, so the options read like an
-// account's. Lengths are those of common platform passkeys.
-const DECOY_ID_LENGTHS = [16, 20, 32] as const;
-const DECOY_TRANSPORTS: AuthenticatorTransport[] = ['hybrid', 'internal'];
-
 // A sign-in read for a passkey ceremony: with its passkeys, and the account
 // behind it.
 const WITH_PASSKEYS = {
   include: {
     passkeys: true,
-    user: { omit: { currentChallenge: false } },
+    user: { select: { id: true } },
   },
 } as const;
+
+// The challenge of a sign-in ceremony (login, step-up), kept in Redis until
+// it is answered or expires; the account and sign-in it was issued for, or
+// none when the identifier named nobody.
+const SIGN_IN_CHALLENGE_PREFIX = 'passkey:sign-in-challenge:';
+interface SignInChallengeRecord {
+  userId: string | null;
+  signInId: string | null;
+  scope: 'AUTHENTICATION' | 'AUTHENTICATION:SENSITIVE';
+}
 
 // Whom a passkey ceremony is for: the email or username someone typed to
 // sign in, or the sign-in of a session.
@@ -136,6 +142,7 @@ export class PasskeyService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {
     const config = parseWebAuthnConfig(this.configService);
     this.rpID = config.rpID;
@@ -169,10 +176,11 @@ export class PasskeyService {
     });
   }
 
-  // The credential a sign-in with no passkey to offer is answered with: the
-  // same one every time for the same lookup key (lookupKeyOf), made with a
-  // key of its own from the server secret, so asking again does not tell it
-  // from a real one. Nobody holds it: signing in with it is refused.
+  // The credentials a sign-in with no passkey to offer is answered with
+  // (passkey-decoy.ts): the same ones every time for the same lookup key
+  // (lookupKeyOf), made with a key of its own from the server secret, so
+  // asking again does not tell them from real ones. Nobody holds them:
+  // signing in with one is refused.
   private decoyCredentialsFor(lookupKey: string) {
     if (!this.decoyKey) {
       const secret = this.configService.get<string>('JWT_SECRET')?.trim();
@@ -181,17 +189,7 @@ export class PasskeyService {
         .update('passkey-decoy-credentials')
         .digest();
     }
-    const digest = createHmac('sha512', this.decoyKey)
-      .update(lookupKey)
-      .digest();
-    const length = DECOY_ID_LENGTHS[digest[0] % DECOY_ID_LENGTHS.length];
-    return [
-      {
-        id: digest.subarray(1, 1 + length).toString('base64url'),
-        type: 'public-key' as const,
-        transports: DECOY_TRANSPORTS,
-      },
-    ];
+    return decoyCredentials(this.decoyKey, lookupKey);
   }
 
   // The sign-in a passkey ceremony is for, with its own passkeys and the
@@ -214,7 +212,6 @@ export class PasskeyService {
       counter: bigint | number;
       transports: AuthenticatorTransport[];
     }[];
-    currentChallenge?: string | null;
   } | null> {
     const signIn =
       typeof who === 'string'
@@ -228,8 +225,42 @@ export class PasskeyService {
       id: signIn.userId,
       signInId: signIn.id,
       passkeys: signIn.passkeys as never,
-      currentChallenge: signIn.user.currentChallenge,
     };
+  }
+
+  // Keeps the challenge of a sign-in ceremony, once, for as long as it may be
+  // answered: in Redis, for a sign-in that exists and for an identifier that
+  // names nobody alike (one write either way, no row in the database). For
+  // nobody the record names no sign-in, so no answer to it can verify.
+  private async keepSignInChallenge(
+    challenge: string,
+    signIn: { id: string; signInId: string } | null,
+    scope: SignInChallengeRecord['scope'],
+  ): Promise<void> {
+    const record: SignInChallengeRecord = {
+      userId: signIn?.id ?? null,
+      signInId: signIn?.signInId ?? null,
+      scope,
+    };
+    await this.redis.set(
+      SIGN_IN_CHALLENGE_PREFIX + challenge,
+      JSON.stringify(record),
+      'PX',
+      PASSKEY_CHALLENGE_TTL_MS,
+    );
+  }
+
+  // Takes the challenge an answer signs, once: read and removed in one step,
+  // whoever the answer is for, so taking it costs the same for an account
+  // and for nobody. Nothing for a challenge never issued, expired or taken.
+  private async takeSignInChallenge(
+    challenge: string | null,
+  ): Promise<SignInChallengeRecord | null> {
+    const kept = await this.redis.getdel(
+      SIGN_IN_CHALLENGE_PREFIX + (challenge ?? ''),
+    );
+    if (!challenge || !kept) return null;
+    return JSON.parse(kept) as SignInChallengeRecord;
   }
 
   // The sign-in with this email, else the one of the Profile with exactly
@@ -261,7 +292,9 @@ export class PasskeyService {
   private async consumeChallenge(
     challenge: string,
     expectedUserId: string,
-    expectedScope: 'REGISTRATION' | 'AUTHENTICATION',
+    // Sign-in challenges are kept in Redis (keepSignInChallenge); only
+    // registration ones are kept here.
+    expectedScope: 'REGISTRATION',
     existingUserCurrentChallenge?: string | null,
   ): Promise<{ challenge: string; isSensitive: boolean }> {
     const prisma = this.prisma as any;
@@ -574,33 +607,14 @@ export class PasskeyService {
     };
 
     const authenticationOptions = await generateAuthenticationOptions(opts);
-    if (!user) return authenticationOptions;
 
-    const scope =
+    await this.keepSignInChallenge(
+      authenticationOptions.challenge,
+      user,
       sensitivity === 'sensitive'
         ? 'AUTHENTICATION:SENSITIVE'
-        : 'AUTHENTICATION';
-
-    // The challenge is kept in its own record and in the account's single
-    // slot (the older way, still read). Written side by side: an identifier
-    // with an account waits for one write, not two in turn, where one that
-    // names nobody waits for none.
-    const prisma = this.prisma as any;
-    await Promise.all([
-      prisma.passkeyChallenge?.create({
-        data: {
-          userId: user.id,
-          signInId: user.signInId,
-          scope,
-          challenge: authenticationOptions.challenge,
-          expiresAt: new Date(Date.now() + PASSKEY_CHALLENGE_TTL_MS),
-        },
-      }),
-      this.prisma.user.update({
-        where: { id: user.id },
-        data: { currentChallenge: authenticationOptions.challenge },
-      }),
-    ]);
+        : 'AUTHENTICATION',
+    );
 
     return authenticationOptions;
   }
@@ -614,31 +628,27 @@ export class PasskeyService {
   // missing or foreign challenge, a credential that is not the sign-in's, or
   // an answer that does not verify: one answer for all of them.
   async verifyAuthentication(who: PasskeySignInRef, body: unknown) {
+    // The same reads, and the challenge taken, whoever the answer is for;
+    // only then is it refused.
     const user = await this.signInFor(who);
+    const challenge = extractChallengeFromClientResponse(body);
+    const kept = await this.takeSignInChallenge(challenge);
 
-    if (!user) {
+    // A challenge issued for this very sign-in, and not expired. One issued
+    // for nobody names no sign-in, so it never matches.
+    if (
+      !user ||
+      !challenge ||
+      !kept ||
+      kept.userId !== user.id ||
+      kept.signInId !== user.signInId
+    ) {
       throw passkeySignInRefused();
     }
-
-    const challenge = extractChallengeFromClientResponse(
-      body,
-      user.currentChallenge,
-    );
-
-    if (!challenge) {
-      throw passkeySignInRefused();
-    }
-
-    const consumed = await this.consumeChallenge(
+    const consumed = {
       challenge,
-      user.id,
-      'AUTHENTICATION',
-      user.currentChallenge,
-    ).catch((error: unknown) => {
-      // Not found, of another account, of another kind or expired.
-      if (error instanceof BadRequestException) throw passkeySignInRefused();
-      throw error;
-    });
+      isSensitive: kept.scope === 'AUTHENTICATION:SENSITIVE',
+    };
 
     const passkey = user.passkeys.find(
       (pk) => pk.credentialID === (body as { id?: unknown } | null)?.id,
@@ -706,12 +716,6 @@ export class PasskeyService {
       data: {
         counter: BigInt(verification.authenticationInfo.newCounter),
       },
-    });
-
-    // Clear challenge
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { currentChallenge: null },
     });
 
     return {

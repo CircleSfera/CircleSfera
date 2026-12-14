@@ -41,8 +41,8 @@ describe('Passkey sign-in (e2e)', () => {
       .send({ email, authenticationResponse });
 
   // The answer with what changes on every call left out: the moment, the
-  // request's correlation id, the challenge, and the ids and transports only
-  // an authenticator tells apart.
+  // request's correlation id, the challenge, and of the credentials offered,
+  // which vary in number, id and transports as real ones do, their fields.
   const shapeOf = (res: request.Response) => {
     const {
       timestamp: _moment,
@@ -55,9 +55,13 @@ describe('Passkey sign-in (e2e)', () => {
         ...body,
         ...(typeof body.challenge === 'string' && { challenge: 'string' }),
         ...(Array.isArray(body.allowCredentials) && {
-          allowCredentials: (
-            body.allowCredentials as Record<string, unknown>[]
-          ).map((credential) => Object.keys(credential).sort()),
+          allowCredentials: [
+            ...new Set(
+              (body.allowCredentials as Record<string, unknown>[]).map(
+                (credential) => Object.keys(credential).sort().join(),
+              ),
+            ),
+          ],
         }),
       },
     };
@@ -166,6 +170,39 @@ describe('Passkey sign-in (e2e)', () => {
     expect(res.body).toEqual({ message: 'Passkey login successful' });
     const cookies = (res.get('Set-Cookie') as string[]) || [];
     expect(cookies.some((c) => c.startsWith('access_token='))).toBe(true);
+  });
+
+  it('keeps no challenge in a row, and takes each one once', async () => {
+    const options = await loginOptions(account.email).expect(201);
+
+    const signIn = await prisma.signIn.findUniqueOrThrow({
+      where: { email: account.email },
+      select: { userId: true },
+    });
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: signIn.userId },
+      omit: { currentChallenge: false },
+    });
+    expect(user.currentChallenge).toBeNull();
+    expect(
+      await prisma.passkeyChallenge.count({ where: { userId: signIn.userId } }),
+    ).toBe(0);
+
+    const answer = passkey.answer(options.body.challenge, rp);
+    await loginVerify(account.email, answer).expect(200);
+    const replayed = await loginVerify(account.email, answer).expect(400);
+    expect(replayed.body.message).toBe(PASSKEY_SIGN_IN_REFUSED);
+  });
+
+  it('refuses the account an answer to a challenge issued for nobody', async () => {
+    const decoy = await loginOptions(nobody).expect(201);
+
+    const res = await loginVerify(
+      account.email,
+      passkey.answer(decoy.body.challenge, rp),
+    ).expect(400);
+
+    expect(res.body.message).toBe(PASSKEY_SIGN_IN_REFUSED);
   });
 
   it('signs in with the passkey by the username in another case', async () => {
