@@ -45,6 +45,11 @@ import { PasskeyService, passkeySignInRefused } from './passkey.service.js';
  * people behind one address, as password sign-in allows 30. Outside
  * production, 100, so the tests can run; THROTTLE_AUTH_LIMIT overrides
  * both, as it does for password sign-in (load tests).
+ *
+ * It takes the place of the API's `short` window (100 a second) on these two
+ * routes, as password sign-in's does: there the count is per minute, not
+ * per second, and not in addition to it. The `medium` (1000 a minute) and
+ * `long` (5000 an hour) windows still apply.
  */
 export function passkeySignInPerMinute(
   env: NodeJS.ProcessEnv = process.env,

@@ -71,9 +71,10 @@ describe('Auth Abuse Controls (e2e)', () => {
     expect(got429).toBe(true);
   }, 15000);
 
-  // Passkey sign-in has a minute's count of its own per IP (100 outside
-  // production, passkeySignInPerMinute), on top of the API's 100 a second:
-  // the call after it is refused even once that second is over.
+  // Passkey sign-in counts per IP and per minute (100 outside production,
+  // passkeySignInPerMinute), in place of the API's 100 a second on these
+  // routes: the call after the count is refused even once that second is
+  // over, as a count per second would not refuse it.
   it.each([
     ['login-options', { email: 'abuse_passkey@example.com' }],
     [
