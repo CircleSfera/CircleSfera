@@ -60,9 +60,12 @@ model User {
   dateOfBirthVerified     Boolean   @default(false)
   stripeIdentitySessionId String?   @unique
 
-  // The credentials live on SignIn. The passkey challenge slot
-  // of the account stays here.
-  currentChallenge String? // WebAuthn registration/auth challenge (temporary)
+  // The credentials live on SignIn. The account's old passkey challenge slot
+  // stays here, unused: nothing writes or reads it any more (a registration
+  // challenge has a row of its own in passkey_challenges, a sign-in one is
+  // kept in Redis). Dropping it, a column that may still hold data, waits for
+  // the owner.
+  currentChallenge String?
 
   // Abuse / trust — raw IP for account lifetime; hashes for clustering. Public APIs never expose raw IP.
   signupIp       String?

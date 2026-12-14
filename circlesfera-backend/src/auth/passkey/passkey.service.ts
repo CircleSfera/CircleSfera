@@ -110,12 +110,10 @@ export function counterGoesBack(
   return (sent > 0 || kept > 0) && sent <= kept;
 }
 
-function extractChallengeFromClientResponse(
-  body: unknown,
-  fallbackChallenge?: string | null,
-): string | null {
+// The challenge an answer signs: as sent, or read from its client data.
+function extractChallengeFromClientResponse(body: unknown): string | null {
   if (!body || typeof body !== 'object') {
-    return fallbackChallenge || null;
+    return null;
   }
   const anyBody = body as {
     response?: { clientDataJSON?: string };
@@ -136,11 +134,11 @@ function extractChallengeFromClientResponse(
         return parsed.challenge;
       }
     } catch {
-      // ignore parsing error and fallback
+      // Unreadable client data names no challenge.
     }
   }
 
-  return fallbackChallenge || null;
+  return null;
 }
 
 // Service for FIDO2/WebAuthn passkey registration and authentication.
@@ -316,44 +314,27 @@ export class PasskeyService {
     );
   }
 
+  // Takes a registration challenge, once: its row, issued for this account
+  // and this sign-in, of this kind, not expired. Without its row there is
+  // no challenge: one expired and deleted, taken already, or never issued
+  // is refused, and nothing else (the account's old single slot,
+  // User.currentChallenge) stands in for it.
   private async consumeChallenge(
     challenge: string,
     expectedUserId: string,
+    expectedSignInId: string,
     // Sign-in challenges are kept in Redis (keepSignInChallenge); only
     // registration ones are kept here.
     expectedScope: 'REGISTRATION',
-    existingUserCurrentChallenge?: string | null,
   ): Promise<{ challenge: string; isSensitive: boolean }> {
     const prisma = this.prisma as any;
 
     const executeConsumption = async (tx: any) => {
-      let record: any = null;
-      if (tx.passkeyChallenge) {
-        record = await tx.passkeyChallenge.findUnique({
-          where: { challenge },
-        });
-      }
+      const record = await tx.passkeyChallenge.findUnique({
+        where: { challenge },
+      });
 
       if (!record) {
-        if (existingUserCurrentChallenge === challenge) {
-          await tx.user.update({
-            where: { id: expectedUserId },
-            data: { currentChallenge: null },
-          });
-          return { challenge, isSensitive: false };
-        }
-        // Fallback for legacy single-slot User.currentChallenge during transition
-        const user = await tx.user.findUnique({
-          where: { id: expectedUserId },
-          omit: { currentChallenge: false },
-        });
-        if (user?.currentChallenge === challenge) {
-          await tx.user.update({
-            where: { id: expectedUserId },
-            data: { currentChallenge: null },
-          });
-          return { challenge, isSensitive: false };
-        }
         throw new BadRequestException(
           'Challenge not found or already consumed',
         );
@@ -361,6 +342,10 @@ export class PasskeyService {
 
       if (record.userId !== expectedUserId) {
         throw new BadRequestException('Challenge user mismatch');
+      }
+
+      if (record.signInId !== expectedSignInId) {
+        throw new BadRequestException('Challenge sign-in mismatch');
       }
 
       const scopePrefix = `${expectedScope}`;
@@ -432,7 +417,6 @@ export class PasskeyService {
         counter: bigint | number;
         transports: AuthenticatorTransport[];
       }[];
-      currentChallenge?: string | null;
     } | null;
 
     if (!user || !signIn) {
@@ -467,23 +451,16 @@ export class PasskeyService {
     const scope =
       sensitivity === 'sensitive' ? 'REGISTRATION:SENSITIVE' : 'REGISTRATION';
 
-    const prisma = this.prisma as any;
-    if (prisma.passkeyChallenge) {
-      await prisma.passkeyChallenge.create({
-        data: {
-          userId,
-          signInId: signIn.id,
-          scope,
-          challenge: registrationOptions.challenge,
-          expiresAt: new Date(Date.now() + PASSKEY_CHALLENGE_TTL_MS),
-        },
-      });
-    }
-
-    // Retain User.currentChallenge for backwards compatibility
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { currentChallenge: registrationOptions.challenge },
+    // Its own row, the only place it is kept: the account's single slot
+    // (User.currentChallenge) is no longer written nor read.
+    await this.prisma.passkeyChallenge.create({
+      data: {
+        userId,
+        signInId: signIn.id,
+        scope,
+        challenge: registrationOptions.challenge,
+        expiresAt: new Date(Date.now() + PASSKEY_CHALLENGE_TTL_MS),
+      },
     });
 
     return registrationOptions;
@@ -495,25 +472,24 @@ export class PasskeyService {
   // Returns `{ verified: boolean, userVerified: boolean }`
   // Throws BadRequestException if challenge missing or verification fails
   async verifyRegistration(userId: string, body: unknown, signInId?: string) {
-    const user = (await this.prisma.user.findUnique({
-      where: { id: userId },
-      omit: { currentChallenge: false },
-    })) as unknown as { currentChallenge?: string | null } | null;
-
-    const challenge = extractChallengeFromClientResponse(
-      body,
-      user?.currentChallenge,
-    );
+    const challenge = extractChallengeFromClientResponse(body);
 
     if (!challenge) {
       throw new BadRequestException('Registration challenge not found');
     }
 
+    // The sign-in of the session: the challenge must have been issued for
+    // it, and the passkey is stored on it.
+    const signIn = await this.sessionSignInOf(userId, signInId);
+    if (!signIn) {
+      throw new BadRequestException('Sign-in not found');
+    }
+
     const consumed = await this.consumeChallenge(
       challenge,
       userId,
+      signIn.id,
       'REGISTRATION',
-      user?.currentChallenge,
     );
 
     const opts: VerifyRegistrationResponseOpts = {
@@ -541,10 +517,6 @@ export class PasskeyService {
           );
         }
 
-        const signIn = await this.sessionSignInOf(userId, signInId);
-        if (!signIn) {
-          throw new BadRequestException('Sign-in not found');
-        }
         await this.storePasskeyWithinLimit(userId, {
           userId,
           signInId: signIn.id,
@@ -571,8 +543,8 @@ export class PasskeyService {
   }
 
   // Stores a verified passkey unless the account is already at the limit.
-  // The account row is updated first, which locks it until the transaction
-  // ends, so simultaneous registrations for one account are counted in turn.
+  // The account row is locked first, until the transaction ends, so
+  // simultaneous registrations for one account are counted in turn.
   private async storePasskeyWithinLimit(
     userId: string,
     data: {
@@ -586,10 +558,7 @@ export class PasskeyService {
   ): Promise<void> {
     const prisma = this.prisma as any;
     const store = async (tx: any) => {
-      await tx.user.update({
-        where: { id: userId },
-        data: { currentChallenge: null },
-      });
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
       });

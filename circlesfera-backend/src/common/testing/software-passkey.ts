@@ -30,13 +30,65 @@ export function softwarePasskey(credentialId: Buffer = randomBytes(16)) {
     [cose.COSEKEYS.y, Buffer.from(jwk.y ?? '', 'base64url')],
   ]);
   const id = credentialId.toString('base64url');
+  const cosePublicKey = Buffer.from(isoCBOR.encode(coseKey));
   let counter = 0;
 
   return {
     /** The credential id, base64url, as the server stores it. */
     id,
     /** The COSE public key, as the server stores it. */
-    publicKey: Buffer.from(isoCBOR.encode(coseKey)),
+    publicKey: cosePublicKey,
+    /**
+     * The answer to a registration challenge, as the browser sends it: the
+     * credential with no attestation ('none'). `userVerified` false answers
+     * as an authenticator that only saw the person present.
+     */
+    register(
+      challenge: string,
+      where: { rpID: string; origin: string },
+      { userVerified = true }: { userVerified?: boolean } = {},
+    ) {
+      const clientDataJSON = Buffer.from(
+        JSON.stringify({
+          type: 'webauthn.create',
+          challenge,
+          origin: where.origin,
+          crossOrigin: false,
+        }),
+      );
+      // User present, maybe verified, and credential data attached.
+      const flags = Buffer.from([0x01 | (userVerified ? 0x04 : 0) | 0x40]);
+      const idLength = Buffer.alloc(2);
+      idLength.writeUInt16BE(credentialId.length);
+      const authData = Buffer.concat([
+        sha256(where.rpID),
+        flags,
+        Buffer.alloc(4), // signCount
+        Buffer.alloc(16), // AAGUID
+        idLength,
+        credentialId,
+        cosePublicKey,
+      ]);
+      const attestationObject = isoCBOR.encode(
+        new Map<string, unknown>([
+          ['fmt', 'none'],
+          ['attStmt', new Map()],
+          ['authData', new Uint8Array(authData)],
+        ]) as never,
+      );
+      return {
+        id,
+        rawId: id,
+        type: 'public-key' as const,
+        response: {
+          clientDataJSON: clientDataJSON.toString('base64url'),
+          attestationObject:
+            Buffer.from(attestationObject).toString('base64url'),
+          transports: ['internal'],
+        },
+        clientExtensionResults: {},
+      };
+    },
     /** The answer to a sign-in challenge, as the browser sends it. */
     answer(
       challenge: string,
