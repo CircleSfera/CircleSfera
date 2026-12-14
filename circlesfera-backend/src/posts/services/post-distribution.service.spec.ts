@@ -1,3 +1,4 @@
+import { MENTION_LIMIT_CAPTION } from '@circlesfera/shared';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Visibility } from '@prisma/client';
 import type { Queue } from 'bullmq';
@@ -264,6 +265,46 @@ describe('PostDistributionService', () => {
       await publish('hola @john_doe');
 
       expect(mentioned()).toEqual([]);
+    });
+
+    it('reaches nobody from an e-mail address, and Ana in brackets or before a stop', async () => {
+      await publish('escribe a ana@gmail.com');
+      expect(mentioned()).toEqual([]);
+
+      for (const caption of ['(@ana)', 'gracias @ana.', '@ana, hola']) {
+        mockEventEmitter.emit.mockClear();
+        await publish(caption);
+        expect(mentioned()).toEqual(['ana-id']);
+      }
+    });
+  });
+
+  describe(`a caption tells its first ${MENTION_LIMIT_CAPTION} names`, () => {
+    const askedFor = () =>
+      mockPrisma.profile.findMany.mock.calls.map(([args]) =>
+        args.where.OR.map(
+          (w: { username: { equals: string } }) => w.username.equals,
+        ),
+      );
+    const publish = (caption: string) =>
+      service.dispatchPostPublished(
+        { id: 'post-7', profileId: 'author-1', visibility: Visibility.PUBLIC },
+        { caption, uniqueMentions: captionMentions(caption) },
+      );
+
+    beforeEach(() => {
+      mockPrisma.profile.findMany.mockResolvedValue([]);
+    });
+
+    it('looks up 20 of 21 names once, a name repeated in another case counted once', async () => {
+      const names = Array.from({ length: 21 }, (_, i) => `user${i + 1}`);
+
+      await publish(`@USER1 ${names.map((n) => `@${n}`).join(' ')}`);
+
+      expect(askedFor()).toEqual([
+        ['USER1', ...names.slice(1, MENTION_LIMIT_CAPTION)],
+      ]);
+      expect(askedFor()[0]).toHaveLength(20);
     });
   });
 

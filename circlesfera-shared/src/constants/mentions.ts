@@ -13,8 +13,10 @@
  * - A name longer than a username may be is no mention.
  */
 
+import { USERNAME_MAX_LENGTH } from './usernames.js';
+
 /** The longest a username is, and so the longest name a mention has. */
-export const MENTION_NAME_MAX_LENGTH = 30;
+export const MENTION_NAME_MAX_LENGTH = USERNAME_MAX_LENGTH;
 
 /**
  * An @ where a mention may start, and the run of username characters after
@@ -52,7 +54,30 @@ export function findMentions(text: string | null | undefined): MentionMatch[] {
   return found;
 }
 
-/** The names the text mentions, once each, in order, without the "@". */
-export function extractMentionNames(text: string | null | undefined): string[] {
-  return [...new Set(findMentions(text).map((m) => m.name))];
+/**
+ * How many people a caption tells: its first 20 names. The text is kept
+ * whole; a name past them is neither looked up nor told.
+ */
+export const MENTION_LIMIT_CAPTION = 20;
+
+/** How many people a comment tells: its first 5 names, as Instagram. */
+export const MENTION_LIMIT_COMMENT = 5;
+
+/**
+ * The names the text mentions, without the "@", in order, once each
+ * whatever its case (a username is one name in any case: "@Ana" and "@ana"
+ * are one, written as it first appears). With `limit`, only the first
+ * `limit` of them.
+ */
+export function extractMentionNames(
+  text: string | null | undefined,
+  limit = Number.POSITIVE_INFINITY,
+): string[] {
+  const names = new Map<string, string>();
+  for (const { name } of findMentions(text)) {
+    if (names.size >= limit) break;
+    const key = name.toLowerCase();
+    if (!names.has(key)) names.set(key, name);
+  }
+  return [...names.values()];
 }

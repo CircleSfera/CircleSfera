@@ -1,6 +1,8 @@
 import {
   COMMENT_PINS_MAX,
   ErrorCode,
+  extractMentionNames,
+  MENTION_LIMIT_COMMENT,
   type NotificationCreateEvent,
 } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -194,13 +196,15 @@ export class CommentsService {
       } satisfies NotificationCreateEvent['payload']);
     }
 
-    // Mentions. A username is one name whatever its case (PD-110): @ana
-    // reaches Ana, once however many cases it is written in.
+    // Mentions, by the shared rule. A username is one name whatever its case
+    // (PD-110): @ana reaches Ana, once however many cases it is written in.
+    // Only the first MENTION_LIMIT_COMMENT names are looked up and told.
     if (dto.content) {
-      const mentions = dto.content.match(/@[\w.]+/g);
-      if (mentions) {
-        const uniqueMentions = [...new Set(mentions.map((m) => m.slice(1)))];
-
+      const uniqueMentions = extractMentionNames(
+        dto.content,
+        MENTION_LIMIT_COMMENT,
+      );
+      if (uniqueMentions.length > 0) {
         // Not the writer, nor the post's owner, told above already.
         const found = withUsernames(
           await this.prisma.profile.findMany({
@@ -730,9 +734,11 @@ export class CommentsService {
     // Handle mentions in edited comment. One still waiting for approval, or
     // hidden by words, tells nobody.
     if (dto.content && !hiddenByWords && !comment.awaitingApproval) {
-      const mentions = dto.content.match(/@[\w.]+/g);
-      if (mentions) {
-        const uniqueMentions = [...new Set(mentions.map((m) => m.slice(1)))];
+      const uniqueMentions = extractMentionNames(
+        dto.content,
+        MENTION_LIMIT_COMMENT,
+      );
+      if (uniqueMentions.length > 0) {
         // Whatever the case each is written in (PD-110), each Profile once.
         const found = withUsernames(
           await this.prisma.profile.findMany({

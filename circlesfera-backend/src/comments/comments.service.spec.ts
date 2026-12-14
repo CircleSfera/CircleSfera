@@ -1,4 +1,4 @@
-import { COMMENT_PINS_MAX } from '@circlesfera/shared';
+import { COMMENT_PINS_MAX, MENTION_LIMIT_COMMENT } from '@circlesfera/shared';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -1333,6 +1333,31 @@ describe('CommentsService', () => {
         await write('hola @john_doe');
 
         expect(mentioned()).toEqual([]);
+      });
+
+      it('reaches nobody from an e-mail address, and Ana in brackets or before a stop', async () => {
+        await write('escribe a ana@gmail.com');
+        expect(mentioned()).toEqual([]);
+
+        for (const content of ['(@ana)', 'gracias @ana.', '@ana, hola']) {
+          mockEventEmitter.emit.mockClear();
+          await write(content);
+          expect(mentioned()).toEqual(['ana-p']);
+        }
+      });
+
+      it(`looks up its first ${MENTION_LIMIT_COMMENT} names once, a name repeated in another case counted once`, async () => {
+        await write('@Bea @bea @cris @dani @eva @fede @gema');
+
+        const lookups = mockPrismaService.profile.findMany.mock.calls
+          .map(([args]) => args.where)
+          .filter((where) => where?.OR)
+          .map((where) =>
+            where.OR.map(
+              (w: { username: { equals: string } }) => w.username.equals,
+            ),
+          );
+        expect(lookups).toEqual([['Bea', 'cris', 'dani', 'eva', 'fede']]);
       });
     });
   });
