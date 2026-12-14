@@ -30,7 +30,7 @@ describe('the copy of a caption being written', () => {
       '@john_doe',
       '@ana',
       '@bea',
-      '@jos',
+      // "@josé" is no mention (PD-111).
       '#café',
     ]);
     expect(container.textContent).toContain(text);

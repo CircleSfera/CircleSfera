@@ -36,8 +36,39 @@ describe('extractMentionNames (circlesfera-shared)', () => {
     );
   });
 
-  it('ends the name at a letter no username has', () => {
-    expect(extractMentionNames('@josé')).toEqual(['jos']);
+  // PD-111, as twitter-text: what comes right before an @ or right after its
+  // name can undo a mention.
+  it('reads no mention whose name runs on into a letter no username has, or into an @', () => {
+    expect(extractMentionNames('@josé')).toEqual([]);
+    expect(extractMentionNames('hola @josé y @ana')).toEqual(['ana']);
+    expect(extractMentionNames('@ab1é @ana.é @Ωmega @ana@bea')).toEqual([]);
+  });
+
+  it('reads no @ after / or after one of !#$%&*@', () => {
+    expect(
+      extractMentionNames(
+        '/@a !@b #@c $@d %@e &@f *@g @@h ＠@i ana@@gmail.com',
+      ),
+    ).toEqual([]);
+    // Other punctuation still opens a mention.
+    expect(extractMentionNames('-@ana :@bea =@cris')).toEqual([
+      'ana',
+      'bea',
+      'cris',
+    ]);
+  });
+
+  it('reads no @ inside a web address', () => {
+    expect(
+      extractMentionNames(
+        'mira https://www.youtube.com/@ana.b/videos y youtube.com/@bea',
+      ),
+    ).toEqual([]);
+    expect(
+      extractMentionNames('https://x.com/?u=@ana o www.x.es?@bea'),
+    ).toEqual([]);
+    // The address ends at a space: a mention after it counts.
+    expect(extractMentionNames('https://x.com @cris')).toEqual(['cris']);
   });
 
   it('reads no name longer than 30 characters', () => {

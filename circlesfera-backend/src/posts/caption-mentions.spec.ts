@@ -27,6 +27,16 @@ describe('captionMentions', () => {
     expect(captionMentions('con (@ana) y "@bea"')).toEqual(['ana', 'bea']);
   });
 
+  // PD-111, as twitter-text: nobody is told from inside a web address, from
+  // a double @, or from a name that runs on into a letter no username has.
+  it('reads no mention in a web address, after @@, or before an accented letter', () => {
+    expect(
+      captionMentions('https://www.youtube.com/@ana.b/videos youtube.com/@bea'),
+    ).toEqual([]);
+    expect(captionMentions('ana@@gmail.com y @josé')).toEqual([]);
+    expect(captionMentions('https://x.com @cris')).toEqual(['cris']);
+  });
+
   it('reads a name written in several cases once, as first written', () => {
     expect(captionMentions('@Ana @ana @ANA @bea')).toEqual(['Ana', 'bea']);
   });

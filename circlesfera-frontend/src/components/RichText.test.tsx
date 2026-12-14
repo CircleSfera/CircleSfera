@@ -50,10 +50,18 @@ describe('RichText mentions', () => {
     expect(container.textContent).toBe('Escribe a ana@gmail.com o josé@x.es');
   });
 
-  it('ends the name at a letter no username has', () => {
+  // PD-111, as twitter-text.
+  it('links nobody whose name runs on into a letter no username has', () => {
     const { container } = show('@josé');
-    expect(links()).toEqual([['@jos', '/jos']]);
+    expect(links()).toEqual([]);
     expect(container.textContent).toBe('@josé');
+  });
+
+  it('links nobody inside a web address', () => {
+    const text = 'https://www.youtube.com/@ana.b/videos y youtube.com/@bea';
+    const { container } = show(text);
+    expect(links()).toEqual([]);
+    expect(container.textContent).toBe(text);
   });
 
   it('links no name longer than a username may be', () => {

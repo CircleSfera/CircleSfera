@@ -25,6 +25,10 @@ describe('the mention or hashtag being written', () => {
   it('is a mention only while it has what a username is made of', () => {
     expect(tokenAt('Hola @john.d', 12)?.query).toBe('john.d');
     expect(tokenAt('Hola @josé', 10)).toBeNull();
+    // Nor after / or one of !#$%&*@ (PD-111): a web address, a double @.
+    expect(tokenAt('youtube.com/@an', 15)).toBeNull();
+    expect(tokenAt('ana@@gm', 7)).toBeNull();
+    expect(tokenAt('!@an', 4)).toBeNull();
     expect(tokenAt('Hola (@an', 9)).toEqual({
       kind: 'mention',
       query: 'an',
