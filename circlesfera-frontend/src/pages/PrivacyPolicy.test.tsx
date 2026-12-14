@@ -78,13 +78,13 @@ describe('PrivacyPolicy', () => {
   });
 
   // Owner-approved wording of 2026-12-13: what a support request sent without
-  // an account keeps (PR #1222, PD-109).
+  // an account keeps (PR #1222, PD-109): every field the form stores.
   it('says what a support request without an account keeps, and why', () => {
     expect(es.legal.privacy.sections.s2_content).toContain(
-      '\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das y tu mensaje, solo para responderte.',
+      '\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das, tu mensaje con su asunto y categoría, y el idioma de la app desde la que escribes, solo para responderte.',
     );
     expect(en.legal.privacy.sections.s2_content).toContain(
-      '\n• Support without an account: if you write to us from the support form without signing in, the email address you give us and your message, only to answer you.',
+      '\n• Support without an account: if you write to us from the support form without signing in, the email address you give us, your message with its subject and category, and the language of the app you write from, only to answer you.',
     );
   });
 
