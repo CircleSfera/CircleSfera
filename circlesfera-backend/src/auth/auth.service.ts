@@ -47,7 +47,7 @@ import type {
   VerifyEmailDto,
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
-import { dummyPasswordHash, passwordMatches } from './password.util.js';
+import { hashPassword, spendPasswordCheck } from './password.util.js';
 import {
   deleteRefreshTokens,
   retryOnDeadlock,
@@ -166,7 +166,7 @@ export class AuthService {
 
     // Hash password
     assertNotLeakedPassword(dto.password);
-    const hashedPassword = await argon2.hash(dto.password);
+    const hashedPassword = await hashPassword(dto.password);
 
     // Generate high-entropy token
     const verificationToken = crypto.randomBytes(32).toString('hex');
@@ -341,7 +341,7 @@ export class AuthService {
     const user = { id: signIn.userId };
 
     assertNotLeakedPassword(dto.newPassword);
-    const hashedPassword = await argon2.hash(dto.newPassword);
+    const hashedPassword = await hashPassword(dto.newPassword);
 
     await this.prisma.signIn.update({
       where: { id: signIn.id },
@@ -420,7 +420,7 @@ export class AuthService {
     // against: a hash nobody knows is checked instead, so the answer takes
     // as long as a wrong password and reads the same.
     if (!signIn?.user) {
-      await passwordMatches(await dummyPasswordHash(), dto.password);
+      await spendPasswordCheck(dto.password);
       throw new UnauthorizedException(SIGN_IN_REFUSED);
     }
     const user = {
@@ -449,7 +449,7 @@ export class AuthService {
 
         // If valid, migrate to argon2
         if (isPasswordValid) {
-          const newHashedPassword = await argon2.hash(dto.password);
+          const newHashedPassword = await hashPassword(dto.password);
           await this.prisma.signIn.update({
             where: { id: signIn.id },
             data: { password: newHashedPassword },
@@ -460,10 +460,15 @@ export class AuthService {
         this.logger.warn(
           `Authentication rejected for user ${user.id}: Stored password hash format is unrecognized (fail closed).`,
         );
+        // As long as a password check takes, so the time does not tell
+        // this account from a wrong password.
+        await spendPasswordCheck(dto.password);
         isPasswordValid = false;
       }
     } catch {
-      // If verify or compare throws (e.g., malformed hash string), fail securely without 500
+      // If verify or compare throws (e.g., malformed hash string), fail
+      // securely without 500, after as long as a password check takes.
+      await spendPasswordCheck(dto.password);
       isPasswordValid = false;
     }
 

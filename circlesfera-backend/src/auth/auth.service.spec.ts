@@ -24,13 +24,13 @@ import {
   REFRESH_RETRY_GRACE_MS,
   SIGN_IN_REFUSED,
 } from './auth.service.js';
-import { dummyPasswordHash, passwordMatches } from './password.util.js';
+import { spendPasswordCheck } from './password.util.js';
 import { AccountStateService } from './services/account-state.service.js';
 
-// Watched, to see which hash a sign-in for nobody compares against.
+// Watched, to see when a refusal spends a password check of its own.
 vi.mock('./password.util.js', async (actual) => {
   const real = await actual<typeof import('./password.util.js')>();
-  return { ...real, passwordMatches: vi.fn(real.passwordMatches) };
+  return { ...real, spendPasswordCheck: vi.fn(real.spendPasswordCheck) };
 });
 
 vi.mock('otplib', () => ({
@@ -518,21 +518,49 @@ describe('AuthService', () => {
       });
     });
 
-    it('checks the password against a hash nobody knows when no account matches', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
-      mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+    // Every refusal costs one argon2 check of the password given: against
+    // the stored hash when it can be read, else against a hash nobody knows.
+    it.each([
+      ['no account matches', null],
+      ['the stored hash is in no known format', 'plain-text-password'],
+      ['the stored argon2 hash cannot be read', '$argon2id$bad'],
+    ])(
+      'checks the password against a hash nobody knows when %s',
+      async (_case, stored) => {
+        if (stored === null) {
+          mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+          mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
+          mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+        } else {
+          mockPrismaService.user.findUnique.mockResolvedValueOnce({
+            id: '1',
+            email: dto.identifier,
+            password: stored,
+            isActive: true,
+          });
+        }
 
-      await expect(
-        service.login({ ...dto, identifier: 'nobody' }),
-      ).rejects.toThrow(new UnauthorizedException(SIGN_IN_REFUSED));
+        await expect(service.login(dto)).rejects.toThrow(
+          new UnauthorizedException(SIGN_IN_REFUSED),
+        );
+        expect(vi.mocked(spendPasswordCheck).mock.calls).toEqual([
+          [dto.password],
+        ]);
+      },
+    );
 
-      // As long as a wrong password takes: one argon2 check, of the password
-      // given, against the same hash every time.
-      expect(vi.mocked(passwordMatches).mock.calls).toEqual([
-        [await dummyPasswordHash(), dto.password],
-      ]);
-      expect(await dummyPasswordHash()).toMatch(/^\$argon2id\$/);
+    it('checks a wrong password once, against its stored hash only', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: dto.identifier,
+        password: await argon2.hash('another-password'),
+        isActive: true,
+      });
+
+      await expect(service.login(dto)).rejects.toThrow(
+        new UnauthorizedException(SIGN_IN_REFUSED),
+      );
+      expect(spendPasswordCheck).not.toHaveBeenCalled();
     });
 
     it('should fallback to bcrypt and migrate to argon2', async () => {
