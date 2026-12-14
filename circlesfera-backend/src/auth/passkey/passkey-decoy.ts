@@ -28,13 +28,31 @@ export function throwawayPublicKey(): Uint8Array {
   return throwawayKey;
 }
 
-// The kinds of passkey a sign-in registers, as their credentials reach the
-// server: the transports the browser reports at registration (stored as
-// sent, none when it reports none) and the lengths of the ids those
-// authenticators make.
-// - A platform or phone passkey (iCloud Keychain's are 20 bytes long, Google
-//   Password Manager's 16, Windows Hello's 32, some phones' 64).
-// - A security key (USB, NFC or Bluetooth), whose ids run up to 64 bytes.
+// What registration can store for a passkey, and so what an account's
+// options can show:
+// - its transports, as the browser reports them (stored as sent): any of
+//   the five SimpleWebAuthn knows, none included, in the order browsers
+//   list them (alphabetical);
+// - an id of the length its authenticator chose: WebAuthn allows 16 to 1023
+//   bytes, and the server takes any;
+// - as many as MAX_PASSKEYS_PER_SIGN_IN (5) per sign-in.
+export const DECOY_TRANSPORTS = [
+  'ble',
+  'hybrid',
+  'internal',
+  'nfc',
+  'usb',
+] as const satisfies readonly AuthenticatorTransport[];
+export const DECOY_ID_BYTES = { min: 16, max: 1023 } as const;
+export const DECOY_MAX_CREDENTIALS = 5;
+
+// Most passkeys are of a few common kinds, and a decoy is mostly drawn from
+// them:
+// - a platform or phone passkey (iCloud Keychain's ids are 20 bytes long,
+//   Google Password Manager's 16, Windows Hello's 32, some phones' 64);
+// - a security key (USB, NFC or Bluetooth), whose ids run up to 64 bytes.
+// The rest are drawn from everything registration can store (above), so no
+// shape an account can have is one a decoy never has.
 export const DECOY_PLATFORM = {
   idLengths: [16, 20, 32, 64],
   transports: [['internal'], ['hybrid', 'internal']],
@@ -50,15 +68,42 @@ interface DecoyKind {
 }
 
 // How many passkeys a decoy shows, weighted towards one, as most accounts
-// with passkeys have: 1 in 60%, 2 in 30%, 3 in 10% of identifiers.
-export const DECOY_MAX_CREDENTIALS = 3;
+// with passkeys have: 1, 2, 3, 4 and 5 in 55, 25, 12, 5 and 3 of 100.
 const countFrom = (byte: number) => {
-  const tenth = byte % 10;
-  return tenth < 6 ? 1 : tenth < 9 ? 2 : 3;
+  const hundredth = byte % 100;
+  return hundredth < 55
+    ? 1
+    : hundredth < 80
+      ? 2
+      : hundredth < 92
+        ? 3
+        : hundredth < 97
+          ? 4
+          : 5;
 };
-// Most passkeys are platform or phone passkeys: 4 in 5.
-const kindFrom = (byte: number) =>
-  byte % 5 === 4 ? DECOY_SECURITY_KEY : DECOY_PLATFORM;
+
+// One passkey's id length and transports: of a common kind (a platform
+// passkey 72 in 100, a security key 18 in 100), or, 10 in 100, any that
+// registration can store.
+const shapeFrom = (
+  bytes: Buffer,
+): { length: number; transports: AuthenticatorTransport[] } => {
+  const [which, a, b, c] = bytes;
+  const pick = which % 100;
+  if (pick < 90) {
+    const kind = pick < 72 ? DECOY_PLATFORM : DECOY_SECURITY_KEY;
+    return {
+      length: kind.idLengths[a % kind.idLengths.length],
+      transports: [...kind.transports[b % kind.transports.length]],
+    };
+  }
+  const span = DECOY_ID_BYTES.max - DECOY_ID_BYTES.min + 1;
+  return {
+    length: DECOY_ID_BYTES.min + (((a << 8) | b) % span),
+    // Each transport in or out by one bit of c: every set, none included.
+    transports: DECOY_TRANSPORTS.filter((_, bit) => c & (1 << bit)),
+  };
+};
 
 export interface DecoyCredential {
   id: string;
@@ -68,9 +113,9 @@ export interface DecoyCredential {
 
 /**
  * The credentials offered for a sign-in that has no passkey to offer: one
- * to three, each with the id length and transports of a real kind of
- * passkey, all drawn from an HMAC of the lookup key. The same key always
- * gives the same list; nobody holds any of them.
+ * to five, each with an id length and transports a real passkey can have,
+ * all drawn from an HMAC of the lookup key. The same key always gives the
+ * same list; nobody holds any of them.
  */
 export function decoyCredentials(
   key: Buffer,
@@ -78,16 +123,22 @@ export function decoyCredentials(
 ): DecoyCredential[] {
   const draw = (label: string) =>
     createHmac('sha512', key).update(`${label}\0${lookupKey}`).digest();
+  // As many bytes as asked, from as many HMAC blocks as that takes.
+  const drawBytes = (label: string, length: number) =>
+    Buffer.concat(
+      Array.from({ length: Math.ceil(length / 64) }, (_, block) =>
+        draw(`${label}:${block}`),
+      ),
+    ).subarray(0, length);
   const shape = draw('shape');
   return Array.from({ length: countFrom(shape[0]) }, (_, i) => {
-    const kind = kindFrom(shape[1 + 3 * i]);
-    const length = kind.idLengths[shape[2 + 3 * i] % kind.idLengths.length];
-    const transports =
-      kind.transports[shape[3 + 3 * i] % kind.transports.length];
+    const { length, transports } = shapeFrom(
+      shape.subarray(1 + 4 * i, 5 + 4 * i),
+    );
     return {
-      id: draw(`id${i}`).subarray(0, length).toString('base64url'),
+      id: drawBytes(`id${i}`, length).toString('base64url'),
       type: 'public-key' as const,
-      transports: [...transports],
+      transports,
     };
   });
 }

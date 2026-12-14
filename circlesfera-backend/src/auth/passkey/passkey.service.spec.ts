@@ -1510,10 +1510,10 @@ describe('PasskeyService', () => {
     it.each([
       ['one Windows Hello passkey', [{ length: 32, transports: ['internal'] }]],
       [
-        'an iPhone passkey and a security key',
+        'an iPhone passkey and a Windows Hello one',
         [
           { length: 20, transports: ['hybrid', 'internal'] },
-          { length: 64, transports: ['nfc', 'usb'] },
+          { length: 32, transports: ['internal'] },
         ],
       ],
     ])(
@@ -1551,12 +1551,12 @@ describe('PasskeyService', () => {
       },
     );
 
-    it('varies the decoy between identifiers: one to three passkeys, of every kind', async () => {
+    it('varies the decoy between identifiers: one to five passkeys, of every shape registration stores', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       const counts = new Set<number>();
       const lengths = new Set<number>();
       const transports = new Set<string>();
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 400; i++) {
         const { allowCredentials = [] } =
           await service.generateAuthenticationOptions(
             `nobody-${i}@example.com`,
@@ -1568,20 +1568,21 @@ describe('PasskeyService', () => {
         }
       }
 
-      expect([...counts].sort()).toEqual([1, 2, 3]);
-      expect([...lengths].sort((a, b) => a - b)).toEqual([16, 20, 32, 48, 64]);
-      expect([...transports].sort()).toEqual(
-        [
-          [],
-          ['ble', 'nfc', 'usb'],
-          ['hybrid', 'internal'],
-          ['internal'],
-          ['nfc', 'usb'],
-          ['usb'],
-        ]
-          .map((set) => JSON.stringify(set))
-          .sort(),
+      // As many as a sign-in may hold.
+      expect([...counts].sort()).toEqual(
+        Array.from({ length: MAX_PASSKEYS_PER_SIGN_IN }, (_, i) => i + 1),
       );
+      // The common lengths, and others up to what WebAuthn allows.
+      for (const common of [16, 20, 32, 48, 64]) {
+        expect(lengths).toContain(common);
+      }
+      expect([...lengths].some((length) => length > 64)).toBe(true);
+      expect(Math.max(...lengths)).toBeLessThanOrEqual(1023);
+      // The common sets of transports, and others.
+      for (const common of [[], ['hybrid', 'internal'], ['nfc', 'usb']]) {
+        expect(transports).toContain(JSON.stringify(common));
+      }
+      expect(transports.size).toBeGreaterThan(10);
     });
 
     // Two spellings of one email: if one found the account and the other a
