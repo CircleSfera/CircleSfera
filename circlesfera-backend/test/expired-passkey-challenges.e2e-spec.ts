@@ -4,7 +4,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import type { Redis } from 'ioredis';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import {
   EXPIRED_CHALLENGES_RUN_MARK,
@@ -120,6 +120,41 @@ describe('Expired passkey challenges (e2e)', () => {
     await expect(
       prisma.passkey.count({ where: { signInId: owner.signInId } }),
     ).resolves.toBe(1);
+  });
+
+  it('leaves the mark of a run that took it after its own ran out', async () => {
+    const redis = app.get<Redis>(REDIS_CLIENT);
+    const service = app.get(ExpiredPasskeyChallengesService);
+    const set = redis.set.bind(redis) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    // As the run takes its mark, the mark runs out at once and another run
+    // takes it, in Redis itself, before this run goes on deleting.
+    const taking = vi.spyOn(redis, 'set').mockImplementationOnce((async (
+      ...args: unknown[]
+    ) => {
+      const taken = await set(...args);
+      await redis.pexpire(EXPIRED_CHALLENGES_RUN_MARK, 1);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await expect(
+        set(EXPIRED_CHALLENGES_RUN_MARK, 'another-run', 'EX', 60, 'NX'),
+      ).resolves.toBe('OK');
+      return taken;
+    }) as never);
+
+    try {
+      await service.deleteExpired();
+
+      // The run freed nothing: the other run still holds the mark, and a
+      // third waits for it.
+      await expect(redis.get(EXPIRED_CHALLENGES_RUN_MARK)).resolves.toBe(
+        'another-run',
+      );
+      await expect(service.deleteExpired()).resolves.toBe(0);
+    } finally {
+      taking.mockRestore();
+      await redis.del(EXPIRED_CHALLENGES_RUN_MARK);
+    }
   });
 
   it('frees its own run mark in Redis, and never the mark of another run', async () => {
