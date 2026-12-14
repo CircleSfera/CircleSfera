@@ -12,6 +12,7 @@ export * from './legal-texts.js';
 export * from './live-schedule.js';
 export * from './marketing-features.js';
 export * from './media-limits.js';
+export * from './mentions.js';
 export * from './payer-age.js';
 export * from './post-topics.js';
 export * from './profile-pins.js';
