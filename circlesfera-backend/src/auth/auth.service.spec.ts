@@ -4,6 +4,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -21,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import {
   AuthService,
+  PASSWORD_RESET_REQUESTED,
   REFRESH_RETRY_GRACE_MS,
   SIGN_IN_REFUSED,
 } from './auth.service.js';
@@ -557,6 +559,8 @@ describe('AuthService', () => {
       ['no account matches', null],
       ['the stored hash is in no known format', 'plain-text-password'],
       ['the stored argon2 hash cannot be read', '$argon2id$bad'],
+      // bcrypt refuses it without hashing anything.
+      ['the stored bcrypt hash cannot be read', '$2b$10$short'],
     ])(
       'checks the password against a hash nobody knows when %s',
       async (_case, stored) => {
@@ -614,6 +618,60 @@ describe('AuthService', () => {
       expect(updateArgs.where).toEqual({ id: 'sign-in-1' });
       expect(updateArgs.data.password).toContain('$argon2');
       expect(result).toHaveProperty('accessToken');
+    });
+
+    it('signs in with the right bcrypt password when storing it as argon2 fails, and logs neither', async () => {
+      const bcryptHash = await bcrypt.hash(dto.password, 10);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: dto.identifier,
+        password: bcryptHash,
+        isActive: true,
+      });
+      // A database error whose text holds the arguments of the write, as
+      // Prisma's do.
+      mockPrismaService.signIn.update.mockImplementationOnce(
+        async (args: { data: { password: string } }) => {
+          throw Object.assign(
+            new Error(
+              `Invalid prisma.signIn.update() invocation: ${JSON.stringify(args)} for ${dto.password} over ${bcryptHash}`,
+            ),
+            { name: 'PrismaClientKnownRequestError', code: 'P1001' },
+          );
+        },
+      );
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      const result = await service.login(dto);
+
+      expect(result).toHaveProperty('accessToken');
+      expect(mockPrismaService.signIn.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'sign-in-1' } }),
+      );
+      const said = logged.mock.calls.flat().map(String).join(' ');
+      expect(said).toContain('sign-in-1');
+      expect(said).toContain('PrismaClientKnownRequestError P1001');
+      expect(said).not.toContain(dto.password);
+      expect(said).not.toContain('$2');
+      expect(said).not.toContain('$argon2');
+      logged.mockRestore();
+    });
+
+    it('refuses a wrong password against a bcrypt hash once, without storing anything', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: dto.identifier,
+        password: await bcrypt.hash('another-password', 10),
+        isActive: true,
+      });
+
+      await expect(service.login(dto)).rejects.toThrow(
+        new UnauthorizedException(SIGN_IN_REFUSED),
+      );
+      expect(spendPasswordCheck).not.toHaveBeenCalled();
+      expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException for invalid password', async () => {
@@ -1052,6 +1110,114 @@ describe('AuthService', () => {
         },
       });
       expect(result.message).toContain('email has been sent');
+    });
+
+    // A promise the test settles when it chooses, and whether it has.
+    const pending = <T>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (error: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+    // Whether the request has answered once every step that does not wait
+    // on the database or the queue has run.
+    const answeredAtOnce = (answer: Promise<unknown>) =>
+      Promise.race([
+        answer.then(() => 'answered'),
+        new Promise((done) => setTimeout(() => done('waiting'), 20)),
+      ]);
+
+    it('answers without waiting for the token to be written or the email to be queued', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'test@example.com',
+      });
+      const written = pending<object>();
+      const queued = pending<void>();
+      mockPrismaService.signIn.update.mockReturnValueOnce(written.promise);
+      mockEmailService.sendPasswordResetEmail.mockReturnValueOnce(
+        queued.promise,
+      );
+
+      await expect(
+        answeredAtOnce(
+          service.requestPasswordReset({ email: 'test@example.com' }),
+        ),
+      ).resolves.toBe('answered');
+
+      // Then the token is written, and only then its email queued.
+      expect(mockEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+      written.resolve({});
+      await vi.waitFor(() =>
+        expect(mockEmailService.sendPasswordResetEmail).toHaveBeenCalled(),
+      );
+      queued.resolve();
+    });
+
+    it('queues the reset email with the token it wrote on the sign-in', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'test@example.com',
+      });
+
+      await service.requestPasswordReset({ email: 'test@example.com' });
+
+      await vi.waitFor(() =>
+        expect(mockEmailService.sendPasswordResetEmail).toHaveBeenCalled(),
+      );
+      const written = mockPrismaService.signIn.update.mock.calls[0][0] as {
+        where: { id: string };
+        data: { resetToken: string; resetTokenExpires: Date };
+      };
+      expect(written.where).toEqual({ id: 'sign-in-1' });
+      expect(written.data.resetToken).toMatch(/^[0-9a-f]{64}$/);
+      expect(mockEmailService.sendPasswordResetEmail).toHaveBeenCalledWith(
+        'test@example.com',
+        written.data.resetToken,
+      );
+    });
+
+    it('answers an email with an account exactly as one without', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValueOnce({
+        id: '1',
+        email: 'test@example.com',
+      });
+      const known = await service.requestPasswordReset({
+        email: 'test@example.com',
+      });
+      mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+      const unknown = await service.requestPasswordReset({
+        email: 'nobody@example.com',
+      });
+
+      expect(unknown).toEqual(known);
+      expect(known).toEqual({ message: PASSWORD_RESET_REQUESTED });
+    });
+
+    it('answers the same when the token cannot be written, and logs it without the email', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'test@example.com',
+      });
+      mockPrismaService.signIn.update.mockRejectedValueOnce(
+        new Error('database unavailable for test@example.com'),
+      );
+      const logged = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await expect(
+        service.requestPasswordReset({ email: 'test@example.com' }),
+      ).resolves.toEqual({ message: PASSWORD_RESET_REQUESTED });
+
+      await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+      expect(logged.mock.calls[0].join(' ')).toContain('sign-in-1');
+      expect(logged.mock.calls[0].join(' ')).not.toContain('test@example.com');
+      expect(mockEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+      logged.mockRestore();
     });
   });
 

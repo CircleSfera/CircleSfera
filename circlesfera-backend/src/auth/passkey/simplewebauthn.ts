@@ -8,3 +8,4 @@ export {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from '@simplewebauthn/server';
+export { cose, isoCBOR } from '@simplewebauthn/server/helpers';
