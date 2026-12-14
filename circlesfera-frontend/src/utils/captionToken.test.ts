@@ -22,6 +22,17 @@ describe('the mention or hashtag being written', () => {
     expect(tokenAt('Hola', 4)).toBeNull();
   });
 
+  it('is a mention only while it has what a username is made of', () => {
+    expect(tokenAt('Hola @john.d', 12)?.query).toBe('john.d');
+    expect(tokenAt('Hola @josé', 10)).toBeNull();
+    expect(tokenAt('Hola (@an', 9)).toEqual({
+      kind: 'mention',
+      query: 'an',
+      start: 6,
+    });
+    expect(tokenAt('En #café', 8)?.query).toBe('café');
+  });
+
   it('is replaced by the one chosen, with a space, and the cursor after it', () => {
     const text = 'Con @an y más';
     const token = tokenAt(text, 7);

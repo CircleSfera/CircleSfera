@@ -1,3 +1,5 @@
+import { MENTION_DRAFT_PATTERN } from '@circlesfera/shared';
+
 /**
  * How much has to be typed before suggestions show, as on Instagram: people
  * right after @ (those followed), tags from the first letter after #.
@@ -11,17 +13,21 @@ export interface CaptionToken {
   start: number;
 }
 
-// The word right before the cursor, when it starts with @ or # after a
-// space or at the start of the text.
-const TOKEN = /(^|\s)([@#])([\p{L}\p{N}_.]*)$/u;
+// A hashtag being written: the word right before the cursor, when it starts
+// with # after a space or at the start of the text. A mention being written
+// follows the shared rule (MENTION_DRAFT_PATTERN, circlesfera-shared), so
+// "(@an" is one and "@josé" is not.
+const HASHTAG_TOKEN = /(?:^|\s)#([\p{L}\p{N}_.]*)$/u;
 
 /** The mention or hashtag being written where the cursor is, if any. */
 export function tokenAt(text: string, cursor: number): CaptionToken | null {
-  const match = TOKEN.exec(text.slice(0, cursor));
-  if (!match) return null;
-  const [, , sign, query] = match;
+  const before = text.slice(0, cursor);
+  const mention = MENTION_DRAFT_PATTERN.exec(before);
+  const hashtag = mention ? null : HASHTAG_TOKEN.exec(before);
+  const query = mention?.[1] ?? hashtag?.[1];
+  if (query === undefined) return null;
   return {
-    kind: sign === '@' ? 'mention' : 'hashtag',
+    kind: mention ? 'mention' : 'hashtag',
     query,
     start: cursor - query.length - 1,
   };
