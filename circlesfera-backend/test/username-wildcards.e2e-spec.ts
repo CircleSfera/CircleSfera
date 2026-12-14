@@ -224,7 +224,23 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       await login(under.username.toUpperCase(), under.password).expect(200);
       // ja_ names ja_, so the password of ja. does not open it.
       const wrong = await login(under.username, dot.password).expect(401);
-      expect(wrong.body.message).toBe('Invalid credentials');
+      expect(wrong.body.message).toBe('Invalid email, username or password');
+    });
+
+    it('answers a wrong password exactly as a username that names nobody', async () => {
+      const answer = ({ body }: { body: Record<string, unknown> }) => {
+        const { timestamp: _moment, correlationId: _id, ...rest } = body;
+        return rest;
+      };
+      const wrong = await login(under.username, dot.password).expect(401);
+      const nobody = await login(`nobody_${id}`, dot.password).expect(401);
+      // All but the moment and the request's id: the same.
+      expect(answer(nobody)).toEqual(answer(wrong));
+      expect(answer(wrong)).toMatchObject({
+        statusCode: 401,
+        message: 'Invalid email, username or password',
+        errorCode: 'HTTP_EXCEPTION',
+      });
     });
   });
 

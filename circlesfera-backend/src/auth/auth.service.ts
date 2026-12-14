@@ -48,6 +48,7 @@ import type {
   VerifyEmailDto,
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
+import { hashPassword, spendPasswordCheck } from './password.util.js';
 import {
   deleteRefreshTokens,
   retryOnDeadlock,
@@ -67,6 +68,10 @@ import { takeTotpCodeOnce } from './two-factor/totp-once.js';
 // What signing in with a password needs from the sign-in: the password and
 // the secret of its second step.
 const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
+
+// The one answer to an identifier that names nobody and to a wrong password,
+// so signing in never tells which emails and usernames have an account.
+export const SIGN_IN_REFUSED = 'Invalid email, username or password';
 
 // A renewal whose answer never arrived (the connection dropped, the app was
 // closed) leaves the person holding the refresh token it replaced. For this
@@ -162,7 +167,7 @@ export class AuthService {
 
     // Hash password
     assertNotLeakedPassword(dto.password);
-    const hashedPassword = await argon2.hash(dto.password);
+    const hashedPassword = await hashPassword(dto.password);
 
     // Generate high-entropy token
     const verificationToken = crypto.randomBytes(32).toString('hex');
@@ -349,7 +354,7 @@ export class AuthService {
     const user = { id: signIn.userId };
 
     assertNotLeakedPassword(dto.newPassword);
-    const hashedPassword = await argon2.hash(dto.newPassword);
+    const hashedPassword = await hashPassword(dto.newPassword);
 
     await this.prisma.signIn.update({
       where: { id: signIn.id },
@@ -424,9 +429,12 @@ export class AuthService {
     }
 
     // A Profile without a sign-in, or a sign-in without its account, is
-    // answered like an unknown identifier.
+    // answered like an unknown identifier. Nobody to check the password
+    // against: a hash nobody knows is checked instead, so the answer takes
+    // as long as a wrong password and reads the same.
     if (!signIn?.user) {
-      throw new UnauthorizedException('Invalid email, username or password');
+      await spendPasswordCheck(dto.password);
+      throw new UnauthorizedException(SIGN_IN_REFUSED);
     }
     const user = {
       ...signIn.user,
@@ -454,7 +462,7 @@ export class AuthService {
 
         // If valid, migrate to argon2
         if (isPasswordValid) {
-          const newHashedPassword = await argon2.hash(dto.password);
+          const newHashedPassword = await hashPassword(dto.password);
           await this.prisma.signIn.update({
             where: { id: signIn.id },
             data: { password: newHashedPassword },
@@ -465,15 +473,20 @@ export class AuthService {
         this.logger.warn(
           `Authentication rejected for user ${user.id}: Stored password hash format is unrecognized (fail closed).`,
         );
+        // As long as a password check takes, so the time does not tell
+        // this account from a wrong password.
+        await spendPasswordCheck(dto.password);
         isPasswordValid = false;
       }
     } catch {
-      // If verify or compare throws (e.g., malformed hash string), fail securely without 500
+      // If verify or compare throws (e.g., malformed hash string), fail
+      // securely without 500, after as long as a password check takes.
+      await spendPasswordCheck(dto.password);
       isPasswordValid = false;
     }
 
     if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(SIGN_IN_REFUSED);
     }
 
     // Checked only after the password matches, so the response does not reveal
