@@ -35,6 +35,7 @@ import {
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
+import { lockUsername } from '../profiles/username-lock.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
@@ -169,6 +170,18 @@ export class AuthService {
     // The account, its sign-in (which holds the credentials) and its first
     // Profile, signing in with that sign-in, are created together.
     const user = await this.prisma.$transaction(async (tx) => {
+      // There is one /ana, whatever the case: a new Profile or a rename to
+      // the same name at the same moment waits its turn, and the name is
+      // checked again under the lock.
+      await lockUsername(tx, dto.username);
+      if (
+        await tx.profile.findFirst({
+          where: usernameEquals(dto.username),
+          select: { id: true },
+        })
+      ) {
+        throw new ConflictException('Username already taken');
+      }
       const account = await tx.user.create({
         data: {
           email: dto.email,

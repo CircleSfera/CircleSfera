@@ -2,7 +2,7 @@ import { ErrorCode, isReservedUsername } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
-import { type AccountType, Visibility } from '@prisma/client';
+import { type AccountType, type Prisma, Visibility } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import type { Cache } from 'cache-manager';
 import { accountStanding, lastActiveBucket } from '../abuse/trust-score.js';
@@ -40,6 +40,7 @@ import {
   forgetCachedProfilesOf,
   profileCacheKey,
 } from './profile-cache.js';
+import { lockUsername } from './username-lock.js';
 
 // Service for profile CRUD, username validation, and account lifecycle (deactivate/delete).
 // Uses cache-manager for profile read caching.
@@ -420,6 +421,17 @@ export class ProfilesService {
       );
     }
 
+    // There is one /ana, whatever the case: a new name another Profile has
+    // in any case is refused before anything is written. Changing only the
+    // case of one's own name keeps the same name, so it is allowed.
+    const newUsername =
+      dto.username !== undefined && dto.username !== profile.username
+        ? dto.username
+        : undefined;
+    if (newUsername !== undefined) {
+      await this.assertUsernameFree(this.prisma, profileId, newUsername);
+    }
+
     // A new photo must be the Profile's own stored file; the one it has is
     // sent back as it is.
     if (dto.avatar !== undefined && dto.avatar !== profile.avatar) {
@@ -468,15 +480,6 @@ export class ProfilesService {
       profileData.contactEmail = profileData.contactEmail.trim();
     }
 
-    // Private or public is this Profile's own choice.
-    if (isPrivate !== undefined) {
-      await setProfilePrivacy(
-        this.prisma,
-        profileId,
-        isPrivate ? Visibility.PRIVATE : Visibility.PUBLIC,
-      );
-    }
-
     const updateData = {
       ...profileData,
       ...(profileData.accountType
@@ -491,8 +494,24 @@ export class ProfilesService {
     // because mixing a raw FK update (profile.update by id) with a nested
     // relation create isn't a valid Prisma input shape. Wrapped in a
     // transaction with the profile update so a failure partway through
-    // can't leave an orphaned Media row.
+    // can't leave an orphaned Media row, and a refused change writes
+    // nothing: not even whether the Profile is private.
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Another write giving a Profile the same name at the same moment
+      // waits for this one, or this one for it, and the name is checked
+      // again under the lock.
+      if (newUsername !== undefined) {
+        await lockUsername(tx, newUsername);
+        await this.assertUsernameFree(tx, profileId, newUsername);
+      }
+      // Private or public is this Profile's own choice.
+      if (isPrivate !== undefined) {
+        await setProfilePrivacy(
+          tx,
+          profileId,
+          isPrivate ? Visibility.PRIVATE : Visibility.PUBLIC,
+        );
+      }
       // The address is a place of the map, saved like a post's location so
       // the place page it links to is the same one.
       const businessPlaceId =
@@ -572,9 +591,38 @@ export class ProfilesService {
       );
     }
 
-    // Invalidate cache
-    await forgetCachedProfiles(this.cacheManager, [profile.username]);
+    // The old name and the new one: the new name's key can still hold the
+    // view of a Profile that had it until moments ago (deleted, or renamed
+    // while its view was being cached), which /new-name would show.
+    await forgetCachedProfiles(this.cacheManager, [
+      profile.username,
+      updated.username,
+    ]);
     return flattened;
+  }
+
+  // Refuses a name that another Profile has, whatever the case of either:
+  // there is one /ana, and ana, Ana and ANA are that one name.
+  // Param profileId: the Profile being renamed, which keeps its own name in
+  // any case; null for a Profile not created yet
+  private async assertUsernameFree(
+    db: Pick<Prisma.TransactionClient, 'profile'>,
+    profileId: string | null,
+    username: string,
+  ): Promise<void> {
+    const taken = await db.profile.findFirst({
+      where: {
+        ...usernameEquals(username),
+        ...(profileId ? { id: { not: profileId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (taken) {
+      throw AppException.BadRequest(
+        ErrorCode.INVALID_INPUT,
+        'This username is already taken',
+      );
+    }
   }
 
   // Param signInId: the sign-in of the session; its email and whether it is
@@ -815,6 +863,10 @@ export class ProfilesService {
     }
 
     const profile = await this.prisma.$transaction(async (tx) => {
+      // A sign-up or a rename to the same name at the same moment waits its
+      // turn: the name is checked again under the lock.
+      await lockUsername(tx, dto.username);
+      await this.assertUsernameFree(tx, null, dto.username);
       const created = await tx.profile.create({
         data: {
           userId,
