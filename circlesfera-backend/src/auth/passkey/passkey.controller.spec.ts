@@ -16,7 +16,10 @@ import {
 } from '../../common/testing/http-controller.js';
 import { AuthService } from '../auth.service.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
-import { PasskeyController } from './passkey.controller.js';
+import {
+  PasskeyController,
+  passkeySignInPerMinute,
+} from './passkey.controller.js';
 import {
   PASSKEY_SIGN_IN_REFUSED,
   PasskeyService,
@@ -287,5 +290,29 @@ describe('PasskeyController', () => {
       TEST_USER.userId,
       TEST_USER.signInId,
     );
+  });
+
+  // Each login-options call keeps a challenge in Redis for five minutes.
+  it.each(['generateAuthenticationOptions', 'verifyAuthentication'] as const)(
+    'limits %s per IP to its own count a minute',
+    (handler) => {
+      const method = PasskeyController.prototype[handler];
+
+      expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(
+        passkeySignInPerMinute(),
+      );
+      expect(Reflect.getMetadata('THROTTLER:TTLshort', method)).toBe(60_000);
+    },
+  );
+
+  it('allows 20 passkey sign-in calls a minute in production, 100 elsewhere', () => {
+    expect(passkeySignInPerMinute({ NODE_ENV: 'production' })).toBe(20);
+    expect(passkeySignInPerMinute({ NODE_ENV: 'test' })).toBe(100);
+    expect(
+      passkeySignInPerMinute({
+        NODE_ENV: 'production',
+        THROTTLE_AUTH_LIMIT: '5000',
+      }),
+    ).toBe(5000);
   });
 });

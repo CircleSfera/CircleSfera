@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { requestAbuseMeta } from '../../abuse/device-signal.service.js';
 import {
@@ -33,6 +34,29 @@ import {
   RegisterPasskeyDto,
 } from './dto/passkey.dto.js';
 import { PasskeyService, passkeySignInRefused } from './passkey.service.js';
+
+/**
+ * How many passkey sign-in calls one IP may make a minute, to login-options
+ * and to login-verify each. Every login-options call keeps a challenge in
+ * Redis for five minutes, for nobody as for an account, and production
+ * Redis never evicts (it holds the BullMQ queues): the limit bounds what one
+ * client can keep there, about 100 keys of some 150 bytes at 20 a minute.
+ * A sign-in takes one call to each; 20 leaves room for retries and for
+ * people behind one address, as password sign-in allows 30. Outside
+ * production, 100, so the tests can run; THROTTLE_AUTH_LIMIT overrides
+ * both, as it does for password sign-in (load tests).
+ */
+export function passkeySignInPerMinute(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return (
+    Number(env.THROTTLE_AUTH_LIMIT) ||
+    (env.NODE_ENV !== 'production' ? 100 : 20)
+  );
+}
+const PASSKEY_SIGN_IN_THROTTLE = {
+  short: { limit: passkeySignInPerMinute(), ttl: 60_000 },
+};
 
 // REST controller for FIDO2/WebAuthn passkey registration and authentication.
 @Controller('auth/passkey')
@@ -79,6 +103,7 @@ export class PasskeyController {
 
   // Generate WebAuthn authentication options for passwordless login.
   @Post('login-options')
+  @Throttle(PASSKEY_SIGN_IN_THROTTLE)
   @ApiResponse({ status: 201, type: Object })
   async generateAuthenticationOptions(@Body() dto: GetPasskeyOptionsDto) {
     if (dto.sensitivity) {
@@ -92,6 +117,7 @@ export class PasskeyController {
 
   // Verify WebAuthn authentication response and issue JWT tokens as HTTP-only cookies.
   @Post('login-verify')
+  @Throttle(PASSKEY_SIGN_IN_THROTTLE)
   @HttpCode(HttpStatus.OK)
   @ApiResponse({ status: HttpStatus.OK })
   async verifyAuthentication(

@@ -70,4 +70,32 @@ describe('Auth Abuse Controls (e2e)', () => {
     }
     expect(got429).toBe(true);
   }, 15000);
+
+  // Passkey sign-in has a minute's count of its own per IP (100 outside
+  // production, passkeySignInPerMinute), on top of the API's 100 a second:
+  // the call after it is refused even once that second is over.
+  it.each([
+    ['login-options', { email: 'abuse_passkey@example.com' }],
+    [
+      'login-verify',
+      { email: 'abuse_passkey@example.com', authenticationResponse: {} },
+    ],
+  ])(
+    'limits passkey %s to its count a minute, answering 429',
+    async (route, body) => {
+      const call = () =>
+        request(app.getHttpServer())
+          .post(`/api/v1/auth/passkey/${route}`)
+          .send(body);
+
+      for (let i = 0; i < 100; i++) {
+        expect((await call()).status).not.toBe(429);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+
+      const refused = await call();
+      expect(refused.status).toBe(429);
+    },
+    20_000,
+  );
 });
