@@ -220,7 +220,7 @@ test('a plan is bought on Pricing and paid at the provider; withdrawing ends it 
       })
       .toBe(false);
 
-    // An adult pays, by the date of birth the Test Account was made with;
+    // Someone 18 or older pays, by the date of birth the Test Account was made with;
     // Verified carries the badge, so it also needs the identity verified.
     const page = viewer.page;
     const verified = async () => {

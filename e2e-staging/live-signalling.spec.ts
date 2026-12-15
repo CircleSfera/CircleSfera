@@ -3,7 +3,7 @@ import { HOST, signIn } from './session.js';
 
 // A host on this environment reaches its own live service. The site's
 // password, which the browser sends with every request, must not reach the
-// live service in place of its token (QF-089).
+// live service in place of its token.
 test('the host of a broadcast connects to the live service, and the broadcast ends', async ({
   browser,
 }) => {

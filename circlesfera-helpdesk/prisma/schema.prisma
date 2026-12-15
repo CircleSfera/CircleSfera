@@ -1,11 +1,11 @@
-// Help Desk Prisma schema: the Help Desk's own database (ADR-0034).
+// Help Desk Prisma schema: the Help Desk's own database.
 // Docs: https://pris.ly/d/prisma-schema
 //
 // Step 1 of the move: the Help Desk models of circlesfera-backend, copied as
 // they are, with the same table and column names so the existing tickets can
 // be copied row for row in a later step. What changes is only what cannot
 // cross databases: the relations to the host's tables (User, Report) are gone
-// and their columns are opaque references the host understands (ADR-0027).
+// and their columns are opaque references the host understands.
 // Every record keeps its organization, directly or through its ticket.
 //
 // Step 2 adds the agents' own sign-in: an agent belongs to one organization,
@@ -74,7 +74,7 @@ model HelpdeskAgent {
   lockedUntil      DateTime?
   disabledAt       DateTime?
   // An agent's link to CircleSfera staff is a reference the CircleSfera
-  // organization keeps (ADR-0034); opaque here, no relation.
+  // organization keeps; opaque here, no relation.
   hostRef          String?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt

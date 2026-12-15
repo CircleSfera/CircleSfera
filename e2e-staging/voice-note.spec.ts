@@ -5,8 +5,7 @@ import { HOST, signIn, VIEWER } from './session.js';
 const VOICE_NOTE = path.resolve(import.meta.dirname, 'fixtures/voice-note.m4a');
 
 // A voice note sent in a direct message reaches the person it was sent to,
-// and its file is served to the two people in the chat only (QF-028,
-// QF-037, QF-073).
+// and its file is served to the two people in the chat only.
 test('a voice note in a direct message plays for the two people in the chat, and for nobody else', async ({
   browser,
   playwright,

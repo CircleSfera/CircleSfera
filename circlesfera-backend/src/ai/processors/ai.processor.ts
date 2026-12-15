@@ -384,8 +384,8 @@ export class AIProcessor extends WorkerHost {
 
   // Content whose text holds the word or phrase of an active rule goes to the
   // review queue: a report is filed for staff to look at it. Nothing about
-  // the content changes (owner decision: a rule hides nothing, not even from
-  // Explore or search; a person decides). One open rule report per piece of
+  // the content changes: a rule hides nothing, not even from Explore or
+  // search; a person decides. One open rule report per piece of
   // content: running again (an edit, a retry) files no second one. A failure
   // here is logged and never stops the other checks.
   private async applyModerationRules(

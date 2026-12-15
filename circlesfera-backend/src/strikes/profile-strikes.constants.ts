@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 
-// Moderation strike policy for Profiles (owner decision):
+// Moderation strike policy for Profiles:
 // - a first minor violation gets a warning with no consequence;
 // - every later violation is a strike;
 // - the second active strike suspends the Profile for 7 days;

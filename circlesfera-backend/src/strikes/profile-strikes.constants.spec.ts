@@ -12,7 +12,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe('profile strike policy', () => {
-  it('matches the owner decision: 90-day expiry, suspension at 2, ban at 3', () => {
+  it('keeps the policy: 90-day expiry, suspension at 2, ban at 3', () => {
     expect(STRIKE_EXPIRY_DAYS).toBe(90);
     expect(STRIKES_TO_SUSPEND).toBe(2);
     expect(STRIKES_TO_BAN).toBe(3);

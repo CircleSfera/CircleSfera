@@ -169,7 +169,7 @@ export class StripeService implements OnModuleInit {
 
   // Checkout parameters that limit a one-off payment on CircleSfera's own
   // account (a promotion) to the payment methods of the card-only Payment
-  // Method Configuration set in the Stripe Dashboard (owner decision).
+  // Method Configuration set in the Stripe Dashboard.
   // Production refuses to start without it; elsewhere Checkout falls back to
   // the methods enabled in the Dashboard.
   cardOnlyPaymentMethods(): Pick<
