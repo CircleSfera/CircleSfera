@@ -16,8 +16,8 @@
   },
   "legalNotice": {
     "title": "We have updated the Privacy Policy and the Terms ({{date}})",
-    "title_upcoming": "The Terms change on {{date}}",
-    "title_updated_and_upcoming": "We have updated the Privacy Policy and the Terms ({{updated}}), and the Terms change on {{date}}",
+    "title_upcoming": "The Privacy Policy and the Terms change on {{date}}",
+    "title_updated_and_upcoming": "We have updated the Privacy Policy and the Terms ({{updated}}), and they change again on {{date}}",
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
     "ok": "Got it"
@@ -304,7 +304,9 @@
       "export_link": "Export from Account",
       "story_shares": "Allow sharing to stories",
       "story_shares_desc": "Others can add your public posts and Frames to their stories, as a card that opens the original. Turning it off stops new shares.",
-      "story_shares_error": "The change could not be saved"
+      "search_engines": "Allow public photos and videos to appear in search engines",
+      "search_engines_desc": "If you turn this off, results already shown by search engines may take some time to disappear.",
+      "save_error": "The change could not be saved"
     },
     "requests": {
       "title": "Follow Requests",
@@ -1178,6 +1180,7 @@
     "privacy": {
       "title": "Privacy Policy - CircleSfera",
       "header_title": "Privacy Policy",
+      "announced_from": "From {{date}}:",
       "header_subtitle": "How we protect your data in the CircleSfera universe.",
       "last_updated": "Last updated: {{date}}",
       "quick_nav": "Quick Navigation",
@@ -1192,6 +1195,7 @@
         "s4_content": "To protect the community, an automated system assesses each profile's activity (for example, many actions in a short time, the same message sent many times or several accounts from the same device) and calculates a risk score. We do not keep the text of your messages for this: only a keyed fingerprint for 24 hours.\n• If the score is high, a person on our team reviews the case and decides. Sanctions (warnings, strikes, suspensions, bans and the bot label) are always decided by a person.\n• If the score is very high, the system may temporarily limit how many accounts you can follow and how many people you can message for the first time (20 and 5 a day) for at most 72 hours while it is reviewed. Nothing is hidden or removed. We tell you it was automated, and you can appeal.\n• You can object to this processing and appeal any decision from Settings → Appeals.",
         "s5_title": "5. Who we share your data with",
         "s5_content": "Only with providers that deliver the service on our behalf: Stripe (payments and identity verification), OpenAI (moderation, search and accessibility features), Cloudflare (bot protection), Brevo (email), Sentry (errors, with your consent), LiveKit and Metered (live video and calls), Mapbox (maps), Apple (notifications in the iOS app: the notice, never the text of your messages), Slack (internal alerts to our team and support lookups of an account: username, status and dates) and OVH (hosting in the European Union). If you send or receive GIFs in messages, we ask GIPHY for the ones you search for, without any data about you, and your device loads each GIF directly from GIPHY, which receives your IP address. If you ask for company verification, we check the VAT number of companies in the European Union in the European Commission's VIES system. Some providers process data in the United States; those transfers rely on the EU-U.S. Data Privacy Framework or on the standard contractual clauses approved by the European Commission, depending on the provider. Stripe may also review the payments in totals and the summary of moderation with read-only access that ends on a set date, to meet its obligations as a payment provider. In that review it does not see your email or your messages. We do not sell your data.",
+        "s5_search_engines": "What is public can also be seen outside CircleSfera. If your profile is public and you are 18 or over, search engines may show your name, your username, your bio and your photo; if it is a creator or business profile, also your public photos and videos, unless you turn this off in Settings > Privacy. A link to your profile or to a public post that is shared outside CircleSfera shows a card with the image, the author and the beginning of the text.",
         "s6_title": "6. How long we keep it",
         "s6_content": "• Account and content: while you have the account. If you delete it, we erase it permanently after 30 days.\n• Posts and stories you delete: 30 days in Recently deleted, in case you want them back. After that they are erased permanently.\n• Content removed by moderation: 6 months, shown to nobody, for its review and a possible appeal. If an appeal is open, until it is decided.\n• Recordings of lives you do not publish, guests' part included: 30 days after the live ends. If our team ended the live, 6 months, for its review and a possible appeal.\n• Stories: after 24 hours they stay in your archive until you delete them. Who saw each story is kept while the story exists.\n• Activity, post views and searches: 90 days.\n• Notifications you have read: 90 days after they arrive.\n• Full IP addresses: 90 days after they are recorded; after that we only keep an irreversible keyed version to detect linked accounts.\n• Device fingerprints: up to 180 days without use.\n• Warnings and strikes: they stop counting after 90 days and are deleted 12 months later, unless they still cause a ban or suspension in force.\n• Spam review cases: 12 months after they close. Resolved reports and appeals, and closed support requests: 2 years. Record of our team's actions: 2 years.\n• Company verification: drafts, 30 days. Rejected or withdrawn applications, 12 months after the decision; their documents are deleted when it is made. Approved ones, with their documents, while the verification stands and for 12 months after it ends or after you delete the account, so that we can prove it if there is a claim.\n• Payment data: as long as tax and accounting law requires.",
         "s7_title": "7. Your rights",

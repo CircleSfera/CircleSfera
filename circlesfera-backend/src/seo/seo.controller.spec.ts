@@ -61,7 +61,7 @@ describe('SeoController', () => {
     expect(mockService.generateRobotsTxt).toHaveBeenCalledWith();
   });
 
-  it('serves the parts of pages and Profiles, and no part of posts (PD-095)', async () => {
+  it('serves the parts of pages, Profiles and posts, and no other kind (PD-095)', async () => {
     mockService.generateSitemapPart.mockResolvedValueOnce('<urlset/>');
     const part = await request(app.getHttpServer())
       .get('/api/v1/sitemap/profiles/2')
@@ -70,11 +70,18 @@ describe('SeoController', () => {
     expect(part.headers['content-type']).toContain('application/xml');
     expect(mockService.generateSitemapPart).toHaveBeenCalledWith('profiles', 2);
 
+    mockService.generateSitemapPart.mockResolvedValueOnce('<urlset>p</urlset>');
+    const posts = await request(app.getHttpServer())
+      .get('/api/v1/sitemap/posts/1')
+      .expect(200);
+    expect(posts.text).toBe('<urlset>p</urlset>');
+    expect(mockService.generateSitemapPart).toHaveBeenCalledWith('posts', 1);
+
     mockService.generateSitemapPart.mockResolvedValueOnce(null);
     await request(app.getHttpServer())
       .get('/api/v1/sitemap/pages/2')
       .expect(404);
-    for (const kind of ['posts', 'messages']) {
+    for (const kind of ['comments', 'messages', 'stories']) {
       await request(app.getHttpServer())
         .get(`/api/v1/sitemap/${kind}/1`)
         .expect(404);
@@ -83,7 +90,7 @@ describe('SeoController', () => {
       .get('/api/v1/sitemap/pages/one')
       .expect(400);
     // A kind that is not listed is not asked for.
-    expect(mockService.generateSitemapPart).toHaveBeenCalledTimes(2);
+    expect(mockService.generateSitemapPart).toHaveBeenCalledTimes(3);
   });
 
   it('says not to list a page the service does not list, and nothing for one it lists (PD-095)', async () => {

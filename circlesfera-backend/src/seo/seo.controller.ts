@@ -71,8 +71,9 @@ export class SeoController {
 
   // The page crawlers and link previews read for an address of the site
   // (the web server sends them here). Search engines may list CircleSfera's
-  // own pages and the Profiles PD-095 allows; a post or any other address
-  // says not to be.
+  // own pages, the Profiles PD-095 allows and the posts it allows
+  // (indexablePostsSql in seo.service.ts, the rule the site map uses); any
+  // other post or address says not to be.
   @Get('og')
   @Header('Content-Type', 'text/html')
   @ApiResponse({ status: 200, type: String })

@@ -72,7 +72,7 @@ export default function PrivacySettings() {
             />
           }
         />
-        <StorySharesRow />
+        <VisibilityRows />
       </SettingsSection>
 
       <InteractionSettings />
@@ -90,49 +90,100 @@ export default function PrivacySettings() {
   );
 }
 
+interface Visibility {
+  allowStoryShares: boolean;
+  // Present only for a Profile the server lets choose it.
+  postsInSearchEngines?: boolean;
+}
+
 /**
- * Whether others may share this Profile's posts and Frames to their
- * stories, on by default. Off stops new shares only.
+ * Where the Profile's public posts may go beyond its own pages: others
+ * sharing them to their stories (on by default; off stops new shares only)
+ * and, for a Profile the server says may choose it, search engines (off
+ * takes them out of the sitemaps and marks them noindex at once).
  */
-function StorySharesRow() {
+function VisibilityRows() {
   const { t } = useTranslation();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [visibility, setVisibility] = useState<Visibility | null>(null);
 
   useEffect(() => {
     let live = true;
     usersApi
       .getSettings()
       .then((res) => {
-        if (live) setAllowed(res.data?.allowStoryShares !== false);
+        if (!live) return;
+        const inSearch = res.data?.postsInSearchEngines;
+        setVisibility({
+          allowStoryShares: res.data?.allowStoryShares !== false,
+          // The server decides who may choose: the row follows the answer,
+          // never the account type read here.
+          ...(typeof inSearch === 'boolean'
+            ? { postsInSearchEngines: inSearch }
+            : {}),
+        });
       })
       .catch(() => {
-        if (live) setAllowed(true);
+        if (live) setVisibility({ allowStoryShares: true });
       });
     return () => {
       live = false;
     };
   }, []);
 
-  const change = (next: boolean) => {
-    setAllowed(next);
-    usersApi.updateSettings({ allowStoryShares: next }).catch(() => {
-      setAllowed(!next);
-      toast.error(t('settings.privacy.story_shares_error'));
-    });
+  // The switches whose change is being saved. A switch waits for its own
+  // answer before it can change again, so two refused saves never put it
+  // back in the wrong order; the other switch stays free.
+  const [saving, setSaving] = useState<Set<keyof Visibility>>(new Set());
+
+  const change = (key: keyof Visibility, next: boolean) => {
+    setVisibility((v) => (v ? { ...v, [key]: next } : v));
+    setSaving((s) => new Set(s).add(key));
+    usersApi
+      .updateSettings({ [key]: next })
+      .catch(() => {
+        // Only this choice goes back; another made meanwhile stays.
+        setVisibility((v) => (v ? { ...v, [key]: !next } : v));
+        toast.error(t('settings.privacy.save_error'));
+      })
+      .finally(() =>
+        setSaving((s) => {
+          const left = new Set(s);
+          left.delete(key);
+          return left;
+        }),
+      );
   };
 
+  const inSearch = visibility?.postsInSearchEngines;
+
   return (
-    <SettingsRow
-      label={t('settings.privacy.story_shares')}
-      description={t('settings.privacy.story_shares_desc')}
-      control={
-        <Switch
-          checked={allowed ?? true}
-          disabled={allowed === null}
-          onChange={(e) => change(e.target.checked)}
-          aria-label={t('settings.privacy.story_shares')}
+    <>
+      <SettingsRow
+        label={t('settings.privacy.story_shares')}
+        description={t('settings.privacy.story_shares_desc')}
+        control={
+          <Switch
+            checked={visibility?.allowStoryShares ?? true}
+            disabled={visibility === null || saving.has('allowStoryShares')}
+            onChange={(e) => change('allowStoryShares', e.target.checked)}
+            aria-label={t('settings.privacy.story_shares')}
+          />
+        }
+      />
+      {inSearch === undefined ? null : (
+        <SettingsRow
+          label={t('settings.privacy.search_engines')}
+          description={t('settings.privacy.search_engines_desc')}
+          control={
+            <Switch
+              checked={inSearch}
+              disabled={saving.has('postsInSearchEngines')}
+              onChange={(e) => change('postsInSearchEngines', e.target.checked)}
+              aria-label={t('settings.privacy.search_engines')}
+            />
+          }
         />
-      }
-    />
+      )}
+    </>
   );
 }

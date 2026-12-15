@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isFeatureSlug, isReservedUsername } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import sharp from 'sharp';
 import {
@@ -16,35 +16,22 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { OgImageCache } from './og-image-cache.js';
 import {
+  adultBornBefore,
+  LINK_PREVIEW_MIN_AGE,
+  postsInSearchEnginesInForce,
+  SEARCH_ENGINE_POST_ACCOUNT_TYPES,
+} from './search-engine-posts.js';
+import {
   SITEMAP_CACHE_PREFIX,
   SITEMAP_GENERATION_KEY,
 } from './sitemap-cache.js';
 
-// The youngest a person may be for a link to their Profile or post to show
-// their content in its preview card (PD-095): a minor's content shows the
-// plain CircleSfera card. An account without a date of birth is not known to
-// be an adult, and shows the plain card too, as the ads rule reads it (PD-094).
-export const LINK_PREVIEW_MIN_AGE = 18;
-
-/**
- * The latest date of birth of someone `minAge` or older on `day`, as
- * `ageOn` counts (calendar dates at midnight UTC). On a day that the year of
- * birth does not have (29 February), the last day of that month.
- */
-export function latestBirthDateOfAge(minAge: number, day: Date): Date {
-  const year = day.getUTCFullYear() - minAge;
-  const month = day.getUTCMonth();
-  const date = new Date(Date.UTC(year, month, day.getUTCDate()));
-  return date.getUTCMonth() === month
-    ? date
-    : new Date(Date.UTC(year, month + 1, 0));
-}
-
-// Midnight UTC of the day after `date`.
-const dayAfter = (date: Date) =>
-  new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1),
-  );
+// The age rule lives with the rule of posts in search engines, which the
+// settings read too.
+export {
+  LINK_PREVIEW_MIN_AGE,
+  latestBirthDateOfAge,
+} from './search-engine-posts.js';
 
 // A shared link shows the content of a Profile only when anyone with an
 // account could open it and it is fit for a card outside CircleSfera
@@ -67,9 +54,7 @@ function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
       // Before midnight after the latest date of birth, so the whole of
       // that day counts: dates of birth written before they were kept as
       // a day carry a time.
-      dateOfBirth: {
-        lt: dayAfter(latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now)),
-      },
+      dateOfBirth: { lt: adultBornBefore(now) },
     },
   };
 }
@@ -88,16 +73,98 @@ function previewPostWhere(now: Date): Prisma.PostWhereInput {
   };
 }
 
-// The site map lists CircleSfera's own pages and the Profiles search engines
-// may list (PD-095). Posts are not listed, and their pages say not to be.
-export const SITEMAP_KINDS = ['pages', 'profiles'] as const;
+// Whether the Profile `profile` of the account `user` (aliases of the query)
+// would have its posts listed: the Profile rule above, as SQL, and a
+// Creator or Business Profile that allows it (postsInSearchEngines, on by
+// default). True or false, never NULL (an account without a date of birth
+// is false), so that it can be negated.
+function listedProfileSql(profile: string, user: string, now: Date) {
+  const p = Prisma.raw(profile);
+  const u = Prisma.raw(user);
+  const kinds = Prisma.join(
+    SEARCH_ENGINE_POST_ACCOUNT_TYPES.map(
+      (kind) => Prisma.sql`${kind}::"AccountType"`,
+    ),
+  );
+  return Prisma.sql`COALESCE((
+    ${p}."privacyLevel" = 'PUBLIC'
+    AND ${p}."isAccountBanned" = false
+    AND (${p}."suspendedUntil" IS NULL OR ${p}."suspendedUntil" <= ${now})
+    AND ${u}."isActive" = true
+    AND ${u}."deletedAt" IS NULL
+    AND ${u}."deactivatedAt" IS NULL
+    AND ${u}."isRootBanned" = false
+    AND ${u}."isTestAccount" = false
+    AND ${u}."dateOfBirth" < ${adultBornBefore(now)}
+    AND ${p}."accountType" IN (${kinds})
+    AND ${p}."postsInSearchEngines" = true
+  ), false)`;
+}
+
+// The day an account born on `dateOfBirth` turns 18, as latestBirthDateOfAge
+// counts: the same day and month 18 years on, in UTC calendar days (a date
+// of birth with a time counts as its day). Born on 29 February, a year
+// without that day turns it into 1 March: the day of the month is added to
+// the first of the month, never cut to its last day as an interval would.
+function eighteenthBirthdaySql(user: string) {
+  const born = Prisma.sql`${Prisma.raw(user)}."dateOfBirth"::date`;
+  // A constant of the code, never a value anyone sends.
+  const years = Prisma.raw(`interval '${LINK_PREVIEW_MIN_AGE} years'`);
+  return Prisma.sql`((date_trunc('month', ${born}) + ${years})::date + (extract(day from ${born})::int - 1))`;
+}
+
+// The posts search engines may list (PD-095, amended 2026-12, as Instagram
+// since 10 July 2025): a post the preview may show, by a Profile whose posts
+// are listed (listedProfileSql), which automatic moderation has passed (an
+// edited caption or cover waits for it again), made on or after its
+// author's 18th birthday, and with no accepted collaborator whose own posts
+// would not be listed or who was under 18 on the day the post was made
+// (the same birthday arithmetic as the author's). And none at all before the Privacy Policy that says
+// so is in force (postsInSearchEnginesInForce, on the `now` given). Never a
+// Personal Profile's post, a story or a comment. One rule, as the FROM and
+// WHERE of a query on `posts p`: the site map counts and reads its parts
+// with it, and a post's page asks it of its one post, so they cannot
+// disagree. SQL because the age at the post's date
+// compares two tables' columns, which a Prisma filter cannot; the window is
+// still read by the database, so the parts stay exact.
+export function indexablePostsSql(now: Date): Prisma.Sql {
+  return Prisma.sql`FROM "posts" p
+    JOIN "profiles" pr ON pr.id = p."profileId"
+    JOIN "users" u ON u.id = pr."userId"
+    WHERE p."visibility" = 'PUBLIC'
+      AND p."moderationStatus" = 'VISIBLE'
+      AND p."contentRating" = 'GENERAL'
+      AND p."deletedAt" IS NULL
+      AND p."archivedAt" IS NULL
+      AND p."scheduledStatus" = 'PUBLISHED'
+      AND p."moderationPassedAt" IS NOT NULL
+      AND ${listedProfileSql('pr', 'u', now)}
+      AND p."createdAt" >= ${eighteenthBirthdaySql('u')}
+      AND NOT EXISTS (
+        SELECT 1 FROM "post_collaborators" c
+        JOIN "profiles" cp ON cp.id = c."profileId"
+        JOIN "users" cu ON cu.id = cp."userId"
+        WHERE c."postId" = p.id
+          AND c."status" = 'ACCEPTED'
+          AND NOT COALESCE((
+            ${listedProfileSql('cp', 'cu', now)}
+            AND p."createdAt" >= ${eighteenthBirthdaySql('cu')}
+          ), false)
+      )
+      AND ${Prisma.raw(postsInSearchEnginesInForce(now) ? 'TRUE' : 'FALSE')}`;
+}
+
+// The site map lists CircleSfera's own pages, the Profiles search engines
+// may list and the posts they may list (PD-095). Every other post's page
+// says not to be listed.
+export const SITEMAP_KINDS = ['pages', 'profiles', 'posts'] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 // A sitemap file may hold 50,000 addresses; each part here holds fewer, so
 // that one request to this public route reads a bounded number of rows.
 export const SITEMAP_PART_SIZE = 10_000;
 
-// The index and each part of Profiles are kept in the cache for an hour,
+// The index and each part of Profiles or posts are kept in the cache for an hour,
 // under a generation that a change of who may be listed retires
 // (sitemap-cache.ts). The generation itself outlives them.
 export { SITEMAP_CACHE_PREFIX, SITEMAP_GENERATION_KEY };
@@ -135,8 +202,9 @@ function barePath(requestedPath: string): string {
 // Whether search engines may list one of CircleSfera's own pages: those
 // above and the page of a feature that has one. An article of the help
 // centre is listed when it is published (read from the database, see
-// helpArticleSlug), and a Profile's page when the Profile may be; any other
-// address, a post among them, is marked not to be listed.
+// helpArticleSlug), a Profile's page when the Profile may be, and a post's
+// page when the post may be (indexablePostsSql); any other address is
+// marked not to be listed.
 export function isIndexablePath(requestedPath: string): boolean {
   const path = barePath(requestedPath);
   if (STATIC_PAGES.some((p) => p.path === path)) return true;
@@ -351,31 +419,56 @@ export class SeoService {
     return value;
   }
 
-  // How many Profiles the site map lists. The index and the parts read this
-  // one cached count, so they agree for the same hour, and a part past it is
-  // answered without reading the database or keeping anything.
-  private async listedProfiles(): Promise<number> {
-    const count = await this.cached('count', async () =>
-      String(
-        await this.prisma.profile.count({
-          where: previewProfileWhere(new Date()),
-        }),
-      ),
-    );
+  // How many Profiles, or posts, the site map lists. The index and the parts
+  // read this one cached count, so they agree for the same hour, and a part
+  // past it is answered without reading the database or keeping anything.
+  private async listed(kind: 'profiles' | 'posts'): Promise<number> {
+    const now = new Date();
+    // The count of posts is kept under whether posts may be listed yet: a
+    // count of none kept the hour before the day they may be is not read
+    // once it has come.
+    const postsKey = postsInSearchEnginesInForce(now)
+      ? 'posts:count'
+      : 'posts:count:before-in-force';
+    const count =
+      kind === 'profiles'
+        ? await this.cached('count', async () =>
+            String(
+              await this.prisma.profile.count({
+                where: previewProfileWhere(now),
+              }),
+            ),
+          )
+        : await this.cached(postsKey, async () => {
+            const [row] = await this.prisma.$queryRaw<{ n: bigint }[]>`
+              SELECT count(*) AS n ${indexablePostsSql(now)}`;
+            return String(row?.n ?? 0);
+          });
     return Number(count) || 0;
   }
 
+  // Whether search engines may list this one post: the same rule the site
+  // map is read with (indexablePostsSql).
+  private async isIndexablePost(postId: string, now: Date): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT p.id ${indexablePostsSql(now)} AND p.id = ${postId}`;
+    return rows.length > 0;
+  }
+
   // The site map index: the part of CircleSfera's own pages, then as many
-  // parts of listable Profiles as they fill.
+  // parts of listable Profiles, and of listable posts, as they fill.
   async generateSitemapIndex(): Promise<string> {
-    const profiles = await this.listedProfiles();
-    return this.cached(`index:${profiles}`, async () => {
+    const profiles = await this.listed('profiles');
+    const posts = await this.listed('posts');
+    const partsOf = (kind: SitemapKind, count: number) =>
+      Array.from({ length: Math.ceil(count / SITEMAP_PART_SIZE) }, (_, i) =>
+        sitemapPartUrl(kind, i + 1),
+      );
+    return this.cached(`index:${profiles}:${posts}`, async () => {
       const parts = [
         sitemapPartUrl('pages', 1),
-        ...Array.from(
-          { length: Math.ceil(profiles / SITEMAP_PART_SIZE) },
-          (_, i) => sitemapPartUrl('profiles', i + 1),
-        ),
+        ...partsOf('profiles', profiles),
+        ...partsOf('posts', posts),
       ];
       return `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -384,10 +477,11 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
   }
 
   // One part of the site map, or null when there is no such part. Profiles
-  // are read in a fixed order (oldest first): a new one goes to the last
-  // part, but one that leaves (made private, deleted, sanctioned) moves the
-  // later ones back a place, so a Profile may change parts. A Profile named
-  // like an address of the site is left out (its page is that address).
+  // and posts are read in a fixed order (oldest first): a new one goes to
+  // the last part, but one that leaves (made private, deleted, sanctioned,
+  // turned off) moves the later ones back a place, so one may change parts.
+  // A Profile named like an address of the site is left out (its page is
+  // that address).
   async generateSitemapPart(
     kind: SitemapKind,
     page: number,
@@ -401,12 +495,37 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
         ),
       );
     }
-    if (kind !== 'profiles') return null;
+    if (kind !== 'profiles' && kind !== 'posts') return null;
 
     // A part past the end is not a part: nothing is read or kept for it, so
     // asking for any page number cannot fill the cache.
-    const profiles = await this.listedProfiles();
-    if (page > Math.ceil(profiles / SITEMAP_PART_SIZE)) return null;
+    const count = await this.listed(kind);
+    if (page > Math.ceil(count / SITEMAP_PART_SIZE)) return null;
+
+    if (kind === 'posts') {
+      const part = await this.cached(`posts:${page}`, async () => {
+        const rows = await this.prisma.$queryRaw<
+          { id: string; updatedAt: Date }[]
+        >`
+          SELECT p.id, p."updatedAt" ${indexablePostsSql(new Date())}
+          ORDER BY p."createdAt" ASC, p.id ASC
+          OFFSET ${(page - 1) * SITEMAP_PART_SIZE}
+          LIMIT ${SITEMAP_PART_SIZE}`;
+        // Not kept when empty (see cached): this part may fill again.
+        if (rows.length === 0) return '';
+        return urlset(
+          rows.map((r) =>
+            urlEntry(
+              `${SITE}/p/${encodeURIComponent(r.id)}`,
+              'weekly',
+              '0.6',
+              r.updatedAt,
+            ),
+          ),
+        );
+      });
+      return part || null;
+    }
 
     const part = await this.cached(`profiles:${page}`, async () => {
       const rows = await this.prisma.profile.findMany({
@@ -479,8 +598,9 @@ Sitemap: ${baseUrl}/sitemap.xml
   // and whether search engines may list it. A public post or Profile of an
   // adult shows its card (image, author and the start of the caption or
   // bio, and no count); anything else shows the plain CircleSfera card
-  // (PD-095). Listed: CircleSfera's own pages and such a Profile; every
-  // other address, a post among them, carries "noindex".
+  // (PD-095). Listed: CircleSfera's own pages, such a Profile, and such a
+  // post of a Creator or Business Profile that allows it; every other
+  // address carries "noindex".
   async generateOpenGraphPage(
     requestedPath: string,
   ): Promise<{ html: string; indexable: boolean }> {
@@ -504,7 +624,9 @@ Sitemap: ${baseUrl}/sitemap.xml
       }
       // 1. Post Route Match: /p/:id
       else if (path.startsWith('/p/')) {
-        const postId = path.split('/p/')[1]?.split('?')[0];
+        // The id is the segment after /p/: /p/<id>/ and /p/<id>?x name the
+        // same post, at a second address that points to its own.
+        const postId = path.split('/p/')[1]?.split('?')[0]?.split('/')[0];
         if (postId) {
           const post = await this.prisma.post.findFirst({
             where: { id: postId, ...previewPostWhere(now) },
@@ -521,6 +643,22 @@ Sitemap: ${baseUrl}/sitemap.xml
 
             // Point to dynamic OpenGraph image generator endpoint
             imageUrl = `${baseUrl}/api/v1/og-image/post/${encodeURIComponent(post.id)}`;
+
+            // Listed when the rule of the site map admits it
+            // (indexablePostsSql), and only at its own address: /p/<id>,
+            // with no query. Read on every request: turned off, edited or
+            // hidden, the page says noindex at once. A post whose Profile
+            // could not have it listed is not asked about.
+            if (
+              SEARCH_ENGINE_POST_ACCOUNT_TYPES.includes(
+                post.profile.accountType,
+              ) &&
+              post.profile.postsInSearchEngines &&
+              (await this.isIndexablePost(post.id, now))
+            ) {
+              canonicalUrl = `${baseUrl}/p/${encodeURIComponent(post.id)}`;
+              indexable = path === `/p/${post.id}`;
+            }
           }
         }
       }

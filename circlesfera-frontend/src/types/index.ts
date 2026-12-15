@@ -103,6 +103,9 @@ export interface ProfileWithUser extends IProfile {
     // Own profile only: the version of the legal texts (LEGAL_TEXTS_VERSION)
     // the person was last told about; null, never told.
     legalNoticeSeenVersion?: string | null;
+    // Own profile only: what the person recorded as seen, with the revision
+    // of the notice (LEGAL_NOTICE_SEEN, e.g. 2026-12-27#2); null, never told.
+    legalNoticeSeen?: string | null;
     settings?: {
       isOnboarded: boolean;
     } | null;

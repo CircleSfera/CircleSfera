@@ -5,7 +5,13 @@ import {
 } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AdminAction,
@@ -37,10 +43,13 @@ import {
   forgetCachedProfiles,
   forgetCachedProfilesOf,
 } from '../profiles/profile-cache.js';
+import { offersPostsInSearchEngines } from '../seo/search-engine-posts.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
+import { legalNoticeSeenFields } from './legal-notice-seen.js';
 
 // The push switches of a Profile: the pause and the five groups.
 const PROFILE_PUSH_FIELDS = [
@@ -55,6 +64,14 @@ const PROFILE_PUSH_FIELDS = [
 const PROFILE_PUSH_SELECT = Object.fromEntries(
   PROFILE_PUSH_FIELDS.map((f) => [f, true]),
 ) as Record<(typeof PROFILE_PUSH_FIELDS)[number], true>;
+
+// What says whether a Profile is offered the choice of posts in search
+// engines (offersPostsInSearchEngines), and that choice.
+const SEARCH_ENGINE_SETTING_SELECT = {
+  accountType: true,
+  postsInSearchEngines: true,
+  user: { select: { dateOfBirth: true } },
+} as const satisfies Prisma.ProfileSelect;
 
 // Service for user management: follow suggestions, banning, and unbanning.
 // Files of an erased account deleted by one job.
@@ -377,8 +394,9 @@ export class UsersService {
       dateOfBirth: account.dateOfBirth,
       identityVerifiedAt: account.identityVerifiedAt,
       // The version of the Privacy Policy and the Terms the person was last
-      // told about in the app.
-      legalNoticeSeenVersion: account.legalNoticeSeenVersion,
+      // told about in the app, and the notice as recorded (with its
+      // revision), as the API says them everywhere (legal-notice-seen.ts).
+      ...legalNoticeSeenFields(account.legalNoticeSeenVersion),
       // As the account's: that of its first sign-in.
       emailVerified: account.signIns?.[0]?.emailVerified ?? null,
       signIns: (account.signIns ?? []).map((signIn) => ({
@@ -870,6 +888,7 @@ export class UsersService {
         manualTagApproval: true,
         messageRequests: true,
         ...PROFILE_PUSH_SELECT,
+        ...SEARCH_ENGINE_SETTING_SELECT,
       },
     });
     return {
@@ -887,6 +906,13 @@ export class UsersService {
       tagsFrom: profile?.tagsFrom ?? 'EVERYONE',
       manualTagApproval: profile?.manualTagApproval ?? false,
       messageRequests: profile?.messageRequests ?? true,
+      // Only a Creator or Business Profile of an adult has it (PD-095):
+      // for any other the field is not there.
+      ...(profile &&
+        offersPostsInSearchEngines(
+          profile.accountType,
+          profile.user.dateOfBirth,
+        ) && { postsInSearchEngines: profile.postsInSearchEngines }),
     };
   }
 
@@ -900,9 +926,19 @@ export class UsersService {
   ) {
     const owned = await this.prisma.profile.findFirst({
       where: { id: profileId, userId },
-      select: { id: true },
+      select: { id: true, ...SEARCH_ENGINE_SETTING_SELECT },
     });
     if (!owned) throw new NotFoundException('Profile not found');
+    // A Profile that is not offered the setting cannot set it, and nothing
+    // else of the request is saved.
+    if (
+      dto.postsInSearchEngines !== undefined &&
+      !offersPostsInSearchEngines(owned.accountType, owned.user.dateOfBirth)
+    ) {
+      throw new BadRequestException(
+        'Only a Creator or Business Profile of an adult can choose whether its posts appear in search engines',
+      );
+    }
 
     await this.prisma.$transaction(async (tx) => {
       // What belongs to the person.
@@ -958,6 +994,12 @@ export class UsersService {
           data: { allowStoryShares: dto.allowStoryShares },
         });
       }
+      if (dto.postsInSearchEngines !== undefined) {
+        await tx.profile.update({
+          where: { id: profileId },
+          data: { postsInSearchEngines: dto.postsInSearchEngines },
+        });
+      }
       // Who may mention, tag or message this Profile.
       const interactions = {
         ...(dto.mentionsFrom !== undefined && {
@@ -981,9 +1023,27 @@ export class UsersService {
         await setProfilePrivacy(tx, profileId, dto.privacyLevel as Visibility);
       }
     });
-    if (dto.privacyLevel !== undefined) {
-      // The public view says whether the Profile is private.
+    if (
+      dto.privacyLevel !== undefined ||
+      dto.postsInSearchEngines !== undefined
+    ) {
+      // The public view says whether the Profile is private, and the site
+      // map lists its Profile and posts by both: its cached parts are
+      // retired with it, so posts turned off leave the site map at once.
       await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
+    }
+    if (dto.postsInSearchEngines !== undefined) {
+      // The site map's parts are retired here too, without reading the
+      // Profiles first: a read that fails above must not leave posts turned
+      // off in the cached site map. A cache that cannot be reached never
+      // fails the write; the post's page says noindex at once anyway.
+      try {
+        await this.cacheManager.del(SITEMAP_GENERATION_KEY);
+      } catch (error) {
+        this.logger.warn(
+          `Could not retire the cached site map: ${String(error)}`,
+        );
+      }
     }
     return this.getSettings(userId, profileId);
   }
@@ -999,14 +1059,49 @@ export class UsersService {
 
   // The person has seen the notice that the Privacy Policy and the Terms
   // changed: it is not shown again until the texts change. Saying so twice
-  // changes nothing.
-  async markLegalNoticeSeen(userId: string) {
+  // changes nothing. The column records what the app showed: LEGAL_NOTICE_SEEN
+  // whole when the app says so, the version alone when an app bundle from
+  // before revisions says nothing (it showed the first words, so the app of
+  // today tells the revision once more). The answer says it as
+  // legal-notice-seen.ts does, so an old app bundle reads the version it
+  // compares.
+  // `seen` is LEGAL_NOTICE_SEEN or nothing: MarkLegalNoticeSeenDto refuses
+  // anything else.
+  async markLegalNoticeSeen(userId: string, seen?: string) {
+    if (seen === undefined) {
+      // An old app bundle never takes back a revision of these texts the
+      // person already acknowledged in the app of today (another tab or
+      // device): only a record that is not one is replaced, in the same
+      // statement that checks it.
+      await this.prisma.user.updateMany({
+        where: {
+          id: userId,
+          OR: [
+            { legalNoticeSeenVersion: null },
+            {
+              NOT: {
+                legalNoticeSeenVersion: {
+                  startsWith: `${LEGAL_TEXTS_VERSION}#`,
+                },
+              },
+            },
+          ],
+        },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      });
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { legalNoticeSeenVersion: true },
+      });
+      if (!user) throw new NotFoundException('User not found');
+      return legalNoticeSeenFields(user.legalNoticeSeenVersion);
+    }
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      data: { legalNoticeSeenVersion: seen },
       select: { legalNoticeSeenVersion: true },
     });
-    return { legalNoticeSeenVersion: user.legalNoticeSeenVersion };
+    return legalNoticeSeenFields(user.legalNoticeSeenVersion);
   }
 
   // Identity Verification

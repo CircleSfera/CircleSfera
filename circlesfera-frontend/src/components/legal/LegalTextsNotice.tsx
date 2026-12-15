@@ -1,7 +1,9 @@
 import {
+  LEGAL_NOTICE_SEEN,
   LEGAL_TEXTS_IN_FORCE_FROM,
   LEGAL_TEXTS_PREVIOUS_VERSION,
   LEGAL_TEXTS_VERSION,
+  seenEarlierNoticeOfVersion,
 } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
@@ -24,7 +26,7 @@ import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
  * The Privacy Policy and the Terms promise to tell people in the app when
  * they change. Shown once to each signed-in person whose last seen version
  * differs from the current version, with the way to both texts and their
- * date; before that version is in force, it says the day the Terms change,
+ * date; before that version is in force, it says the day both texts change,
  * and to a person not yet told of the version in force, that one as well,
  * so recording the current version as seen never skips a change.
  * It blocks nothing: a card above the bottom bar, gone at "Got it" or
@@ -61,10 +63,17 @@ export default function LegalTextsNotice() {
     onError: () => setDismissed(false),
   });
 
+  // What the person recorded, with the revision of the notice; an API from
+  // before revisions existed sends the version alone.
+  const recorded =
+    account?.legalNoticeSeen !== undefined
+      ? account.legalNoticeSeen
+      : account?.legalNoticeSeenVersion;
+
   if (
     !isAuthenticated ||
     !account ||
-    account.legalNoticeSeenVersion === LEGAL_TEXTS_VERSION ||
+    recorded === LEGAL_NOTICE_SEEN ||
     dismissed ||
     !cookieChoiceMade ||
     isLegalPath(pathname)
@@ -99,7 +108,8 @@ export default function LegalTextsNotice() {
               ? t('legalNotice.title', {
                   date: legalTextsDay(LEGAL_TEXTS_VERSION, i18n.language),
                 })
-              : account.legalNoticeSeenVersion === LEGAL_TEXTS_PREVIOUS_VERSION
+              : recorded === LEGAL_TEXTS_PREVIOUS_VERSION ||
+                  seenEarlierNoticeOfVersion(recorded)
                 ? t('legalNotice.title_upcoming', {
                     date: legalTextsDay(
                       LEGAL_TEXTS_IN_FORCE_FROM,

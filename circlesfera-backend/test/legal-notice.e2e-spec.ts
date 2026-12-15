@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -74,34 +74,104 @@ describe('Legal texts notice (e2e)', () => {
       .send({ identifier: person.email, password: person.password })
       .expect(200);
     const cookies = [csrfCookie, ...sessionCookies(login)];
-    const seenVersion = async () =>
-      (
+    // What the app reads of the notice seen: the version alone, which app
+    // bundles from before revisions compare, and the value as recorded.
+    const seenNotice = async () => {
+      const { user } = (
         await request(app.getHttpServer())
           .get('/api/v1/profiles/me')
           .set('Cookie', cookies)
           .expect(200)
-      ).body.user.legalNoticeSeenVersion;
+      ).body;
+      return {
+        legalNoticeSeenVersion: user.legalNoticeSeenVersion,
+        legalNoticeSeen: user.legalNoticeSeen,
+      };
+    };
+    const recorded = async () =>
+      (
+        await prisma.user.findUniqueOrThrow({
+          where: { email: person.email },
+          select: { legalNoticeSeenVersion: true },
+        })
+      ).legalNoticeSeenVersion;
+    const inForce = {
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27#2',
+    };
 
-    expect(await seenVersion()).toBe(LEGAL_TEXTS_VERSION);
+    expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+    expect(await seenNotice()).toEqual(inForce);
+
+    // An account told of the version before revisions: both say it.
+    await prisma.user.update({
+      where: { email: person.email },
+      data: { legalNoticeSeenVersion: '2026-12-05' },
+    });
+    expect(await seenNotice()).toEqual({
+      legalNoticeSeenVersion: '2026-12-05',
+      legalNoticeSeen: '2026-12-05',
+    });
 
     // An account from before the notice: never told.
     await prisma.user.update({
       where: { email: person.email },
       data: { legalNoticeSeenVersion: null },
     });
-    expect(await seenVersion()).toBeNull();
+    expect(await seenNotice()).toEqual({
+      legalNoticeSeenVersion: null,
+      legalNoticeSeen: null,
+    });
+
+    // An app bundle from before revisions says nothing of which notice it
+    // showed: only the version is recorded, so the app of today still tells
+    // the revision.
+    const firstWords = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(firstWords.body).toEqual({
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27',
+    });
+    expect(await recorded()).toBe('2026-12-27');
 
     for (let i = 0; i < 2; i++) {
       const seen = await request(app.getHttpServer())
         .post('/api/v1/users/me/legal-notice-seen')
         .set('Cookie', cookies)
         .set('x-csrf-token', csrfToken)
+        .send({ seen: LEGAL_NOTICE_SEEN })
         .expect(200);
-      expect(seen.body).toEqual({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
-      });
+      expect(seen.body).toEqual(inForce);
     }
-    expect(await seenVersion()).toBe(LEGAL_TEXTS_VERSION);
+    // The column keeps the whole value.
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+    expect(await seenNotice()).toEqual(inForce);
+
+    // An old app bundle open elsewhere says nothing after that: the revision
+    // already acknowledged stays, so the app of today does not tell it again.
+    const oldTab = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(oldTab.body).toEqual(inForce);
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+
+    // Told only of an earlier version, the old app bundle records this one.
+    await prisma.user.update({
+      where: { email: person.email },
+      data: { legalNoticeSeenVersion: '2026-12-05' },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(await recorded()).toBe('2026-12-27');
   });
 
   // The CSRF token is asked in main.ts, which this app does not run: that

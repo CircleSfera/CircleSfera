@@ -1,6 +1,7 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -23,12 +24,14 @@ import { CryptoService } from '../common/services/crypto.service.js';
 import { EmailService } from '../email/email.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
   ContentPreferenceDto,
   VisibilityDto,
 } from './dto/update-settings.dto.js';
+import { legalNoticeSeenFields } from './legal-notice-seen.js';
 import { UsersService } from './users.service.js';
 
 const mockUploadsService = {
@@ -313,6 +316,23 @@ describe('UsersService', () => {
           .legalNoticeSeenVersion,
       ).toBe(true);
       expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
+      expect(data.legalNoticeSeen).toBe('2026-12-05');
+    });
+
+    it('carries the notice seen with a revision as its version and as recorded', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-27#2',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-27');
+      expect(data.legalNoticeSeen).toBe('2026-12-27#2');
     });
 
     it('carries the topic inferred for each post, which every other read leaves out', async () => {
@@ -1039,20 +1059,97 @@ describe('UsersService', () => {
   });
 
   describe('markLegalNoticeSeen', () => {
-    it('stores the version of the legal texts in force and returns only it', async () => {
+    // The column keeps the notice whole, revision included; the answer says
+    // the version alone in legalNoticeSeenVersion, which app bundles from
+    // before revisions compare with LEGAL_TEXTS_VERSION (given the revision
+    // they would show the notice at every launch), and the whole value in
+    // legalNoticeSeen, which the current app compares.
+    it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
+      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
       mockPrismaService.user.update.mockResolvedValue({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
-      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      await expect(
+        service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
+      ).resolves.toEqual({
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27#2',
       });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u_legal' },
-        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
         select: { legalNoticeSeenVersion: true },
       });
     });
+
+    // An app bundle from before revisions showed the first words of the
+    // notice: recording the revision would leave the person untold of it.
+    // ...and it never takes back a revision acknowledged in the app of today:
+    // the statement itself leaves such a record as it is (the e2e test runs
+    // it on the database).
+    const unlessRevisionSeen = {
+      id: 'u_legal',
+      OR: [
+        { legalNoticeSeenVersion: null },
+        { NOT: { legalNoticeSeenVersion: { startsWith: '2026-12-27#' } } },
+      ],
+    };
+
+    it('records the version alone when the app does not say which notice it showed', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        legalNoticeSeenVersion: '2026-12-27',
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27',
+      });
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: unlessRevisionSeen,
+        data: { legalNoticeSeenVersion: '2026-12-27' },
+      });
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
+
+    it('answers the revision already acknowledged when an old app says nothing', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27#2',
+      });
+    });
+
+    it('answers 404 when the account is gone', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.markLegalNoticeSeen('u_legal')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('legalNoticeSeenFields', () => {
+    it.each([
+      ['2026-12-27#2', '2026-12-27', '2026-12-27#2'],
+      ['2026-12-05', '2026-12-05', '2026-12-05'],
+      [null, null, null],
+      [undefined, null, null],
+    ])(
+      'says the recorded %s as version %s and seen %s',
+      (recorded, version, seen) => {
+        expect(legalNoticeSeenFields(recorded)).toEqual({
+          legalNoticeSeenVersion: version,
+          legalNoticeSeen: seen,
+        });
+      },
+    );
   });
 
   describe('getSettings and updateSettings', () => {
@@ -1080,6 +1177,9 @@ describe('UsersService', () => {
         pushFollows: true,
         pushMessages: false,
         pushLive: true,
+        accountType: AccountType.PERSONAL,
+        postsInSearchEngines: true,
+        user: { dateOfBirth: new Date('1990-01-01T00:00:00.000Z') },
       });
       mockPrismaService.$transaction.mockImplementation(
         async (fn: (client: typeof tx) => unknown) => fn(tx),
@@ -1107,6 +1207,9 @@ describe('UsersService', () => {
           tagsFrom: true,
           manualTagApproval: true,
           messageRequests: true,
+          accountType: true,
+          postsInSearchEngines: true,
+          user: { select: { dateOfBirth: true } },
         },
       });
       expect(res.privacyLevel).toBe('PRIVATE');
@@ -1244,6 +1347,7 @@ describe('UsersService', () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         privacyLevel: 'PUBLIC',
         saveStoriesToArchive: false,
+        user: { dateOfBirth: null },
       });
       await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
         saveStoriesToArchive: false,
@@ -1259,6 +1363,7 @@ describe('UsersService', () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         privacyLevel: 'PUBLIC',
         allowStoryShares: false,
+        user: { dateOfBirth: null },
       });
       await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
         allowStoryShares: false,
@@ -1279,6 +1384,150 @@ describe('UsersService', () => {
       });
     });
 
+    // PD-095 as amended: a Creator or Business Profile of an adult chooses
+    // whether search engines may list its public posts, on by default; any
+    // other Profile does not have the choice.
+    describe('posts in search engines', () => {
+      const now = new Date('2026-11-29T10:00:00.000Z');
+      const adult = new Date('1990-01-01T00:00:00.000Z');
+      // Eighteen the day after.
+      const minor = new Date('2008-11-30T00:00:00.000Z');
+      const profileOf = (
+        accountType: AccountType,
+        dateOfBirth: Date | null,
+        postsInSearchEngines = true,
+      ) => ({
+        id: 'p-1',
+        privacyLevel: 'PUBLIC',
+        accountType,
+        postsInSearchEngines,
+        user: { dateOfBirth },
+      });
+
+      beforeEach(() => {
+        vi.useFakeTimers({ now, toFake: ['Date'] });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it.each([AccountType.CREATOR, AccountType.BUSINESS])(
+        'answers it for a %s Profile of an adult, on until turned off',
+        async (accountType) => {
+          mockPrismaService.profile.findFirst.mockResolvedValueOnce(
+            profileOf(accountType, adult),
+          );
+          await expect(
+            service.getSettings('u-1', 'p-1'),
+          ).resolves.toMatchObject({ postsInSearchEngines: true });
+
+          mockPrismaService.profile.findFirst.mockResolvedValueOnce(
+            profileOf(accountType, adult, false),
+          );
+          await expect(
+            service.getSettings('u-1', 'p-1'),
+          ).resolves.toMatchObject({ postsInSearchEngines: false });
+        },
+      );
+
+      it.each([
+        ['a Personal Profile', AccountType.PERSONAL, adult],
+        ['a Creator Profile of a minor', AccountType.CREATOR, minor],
+        [
+          'a Business Profile without a date of birth',
+          AccountType.BUSINESS,
+          null,
+        ],
+      ])('does not answer it for %s', async (_case, accountType, born) => {
+        mockPrismaService.profile.findFirst.mockResolvedValueOnce(
+          profileOf(accountType, born),
+        );
+        const res = await service.getSettings('u-1', 'p-1');
+        expect(res).not.toHaveProperty('postsInSearchEngines');
+      });
+
+      it('saves it on the Profile and retires the site map, so its posts leave it at once', async () => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(
+          profileOf(AccountType.CREATOR, adult),
+        );
+        mockPrismaService.profile.findMany.mockResolvedValueOnce([
+          { username: 'ana' },
+        ]);
+
+        await service.updateSettings('u-1', 'p-1', {
+          postsInSearchEngines: false,
+        });
+
+        expect(tx.profile.update).toHaveBeenCalledWith({
+          where: { id: 'p-1' },
+          data: { postsInSearchEngines: false },
+        });
+        expect(mockCacheManager.del).toHaveBeenCalledWith(
+          SITEMAP_GENERATION_KEY,
+        );
+      });
+
+      it('retires the site map even when its Profiles cannot be read, and still saves', async () => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(
+          profileOf(AccountType.CREATOR, adult),
+        );
+        mockPrismaService.profile.findMany.mockRejectedValueOnce(
+          new Error('connection lost'),
+        );
+
+        await service.updateSettings('u-1', 'p-1', {
+          postsInSearchEngines: false,
+        });
+
+        expect(tx.profile.update).toHaveBeenCalledWith({
+          where: { id: 'p-1' },
+          data: { postsInSearchEngines: false },
+        });
+        expect(mockCacheManager.del).toHaveBeenCalledWith(
+          SITEMAP_GENERATION_KEY,
+        );
+      });
+
+      it('saves it when the cache cannot be reached', async () => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(
+          profileOf(AccountType.CREATOR, adult),
+        );
+        mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
+        mockCacheManager.del.mockRejectedValueOnce(new Error('cache down'));
+
+        await expect(
+          service.updateSettings('u-1', 'p-1', { postsInSearchEngines: false }),
+        ).resolves.toBeDefined();
+      });
+
+      it.each([
+        ['a Personal Profile', AccountType.PERSONAL, adult],
+        ['a Creator Profile of a minor', AccountType.CREATOR, minor],
+        [
+          'a Business Profile without a date of birth',
+          AccountType.BUSINESS,
+          null,
+        ],
+      ])(
+        'refuses it for %s, and saves nothing of the request',
+        async (_case, accountType, born) => {
+          mockPrismaService.profile.findFirst.mockResolvedValue(
+            profileOf(accountType, born),
+          );
+
+          const refused = service.updateSettings('u-1', 'p-1', {
+            postsInSearchEngines: true,
+            allowStoryShares: false,
+          });
+
+          await expect(refused).rejects.toBeInstanceOf(BadRequestException);
+          await expect(refused).rejects.toMatchObject({ status: 400 });
+          expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+          expect(mockCacheManager.del).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it('answers who may mention, tag or message the Profile, open to all until chosen', async () => {
       await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
         mentionsFrom: 'EVERYONE',
@@ -1293,6 +1542,7 @@ describe('UsersService', () => {
         tagsFrom: 'NOBODY',
         manualTagApproval: true,
         messageRequests: false,
+        user: { dateOfBirth: null },
       });
       await expect(service.getSettings('u-1', 'p-1')).resolves.toMatchObject({
         mentionsFrom: 'FOLLOWING',

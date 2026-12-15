@@ -27,6 +27,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
 import { parseAllowedOrigins } from '../common/config/origin.config.js';
 import { DataExportService } from './data-export.service.js';
+import { MarkLegalNoticeSeenDto } from './dto/mark-legal-notice-seen.dto.js';
 import { UpdateLocaleDto } from './dto/update-locale.dto.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
 import { UsersService } from './users.service.js';
@@ -160,14 +161,18 @@ export class UsersController {
   }
 
   // The person dismissed the in-app notice that the Privacy Policy and the
-  // Terms changed (LEGAL_TEXTS_VERSION). Not behind the verified-email gate:
-  // the texts bind every account. Calling it again changes nothing.
+  // Terms changed (LEGAL_TEXTS_VERSION), saying which notice it was
+  // (MarkLegalNoticeSeenDto). Not behind the verified-email gate: the texts
+  // bind every account. Calling it again changes nothing.
   @Post('me/legal-notice-seen')
   @HttpCode(200)
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
-  async markLegalNoticeSeen(@CurrentUser() user: CurrentUserData) {
-    return this.usersService.markLegalNoticeSeen(user.userId);
+  async markLegalNoticeSeen(
+    @CurrentUser() user: CurrentUserData,
+    @Body() dto: MarkLegalNoticeSeenDto,
+  ) {
+    return this.usersService.markLegalNoticeSeen(user.userId, dto.seen);
   }
 
   // Identity Verification

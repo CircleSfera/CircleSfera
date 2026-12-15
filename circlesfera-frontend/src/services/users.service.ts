@@ -44,6 +44,9 @@ export const usersApi = {
     saveStoriesToArchive?: boolean;
     // Whether others may share the Profile's posts and Frames to their stories.
     allowStoryShares?: boolean;
+    // Whether the Profile's public posts may appear in search engines. Only
+    // a Profile the settings answer carries it for may send it (400 otherwise).
+    postsInSearchEngines?: boolean;
     // Who may mention or tag the Profile.
     mentionsFrom?: InteractionAudience;
     tagsFrom?: InteractionAudience;

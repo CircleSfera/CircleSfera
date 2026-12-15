@@ -240,7 +240,8 @@ describe('UsersController', () => {
 
   it('records the legal notice as seen only for a session, as the caller userId', async () => {
     mockUsersService.markLegalNoticeSeen.mockResolvedValue({
-      legalNoticeSeenVersion: '2026-12-05',
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27#2',
     });
 
     await request(app.getHttpServer())
@@ -255,12 +256,40 @@ describe('UsersController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/users/me/legal-notice-seen')
       .set(BEARER)
+      .send({ seen: '2026-12-27#2' })
       .expect(200);
 
     expect(mockUsersService.markLegalNoticeSeen).toHaveBeenCalledWith(
       TEST_USER.userId,
+      '2026-12-27#2',
     );
-    expect(res.body).toEqual({ legalNoticeSeenVersion: '2026-12-05' });
+    expect(res.body).toEqual({
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27#2',
+    });
+  });
+
+  // An app bundle from before the notice's revisions sends no body: it
+  // showed the notice in its first words, so nothing of a revision is said.
+  it('passes no revision when the app says nothing, and refuses a notice it does not know', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(BEARER)
+      .expect(200);
+    expect(mockUsersService.markLegalNoticeSeen).toHaveBeenLastCalledWith(
+      TEST_USER.userId,
+      undefined,
+    );
+
+    mockUsersService.markLegalNoticeSeen.mockClear();
+    for (const seen of ['2026-12-27#3', '2027-01-01', '', null, 2]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/users/me/legal-notice-seen')
+        .set(BEARER)
+        .send({ seen })
+        .expect(400);
+    }
+    expect(mockUsersService.markLegalNoticeSeen).not.toHaveBeenCalled();
   });
 
   it('rejects settings update with a non-whitelisted body field', async () => {
@@ -271,6 +300,27 @@ describe('UsersController', () => {
       .expect(400);
 
     expect(mockUsersService.updateSettings).not.toHaveBeenCalled();
+  });
+
+  // A setting is a column that cannot be empty: null used to reach the
+  // database and answer 500. It is refused before the service runs; only
+  // the country may be null (back to the country of the network).
+  it('refuses null for a setting, and takes it for the country', async () => {
+    for (const field of ['postsInSearchEngines', 'pushLikes', 'tagsFrom']) {
+      await request(app.getHttpServer())
+        .put('/api/v1/users/me/settings')
+        .set(BEARER)
+        .send({ [field]: null })
+        .expect(400);
+    }
+    expect(mockUsersService.updateSettings).not.toHaveBeenCalled();
+
+    mockUsersService.updateSettings.mockResolvedValue({});
+    await request(app.getHttpServer())
+      .put('/api/v1/users/me/settings')
+      .set(BEARER)
+      .send({ country: null })
+      .expect(200);
   });
 
   it('reads and updates settings as the caller userId', async () => {

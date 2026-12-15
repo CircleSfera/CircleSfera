@@ -1,5 +1,8 @@
 import type { Page } from '@playwright/test';
-import { LEGAL_TEXTS_VERSION } from '../../../circlesfera-shared/src/constants/legal-texts';
+import {
+  LEGAL_NOTICE_SEEN,
+  LEGAL_TEXTS_VERSION,
+} from '../../../circlesfera-shared/src/constants/legal-texts';
 
 export const TEST_USER = {
   id: 'user1',
@@ -106,6 +109,7 @@ export function testProfile(
       // Has seen the notice of the legal texts in force, as every account
       // registered since: the notice would cover the screen under test.
       legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      legalNoticeSeen: LEGAL_NOTICE_SEEN,
       _count: { posts: 0, followers: 0, following: 0 },
     },
     ...overrides,
