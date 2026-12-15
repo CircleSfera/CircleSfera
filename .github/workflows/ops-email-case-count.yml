@@ -1,0 +1,100 @@
+name: Ops — emails saved with capitals
+
+# Counts, read-only, the sign-in emails stored with capital letters and the
+# emails held twice in different case, in users and in sign_ins. Sign-up
+# stores an email as typed while sign-in lower-cases what is typed, so a
+# person whose email was saved as Ana@Example.com cannot sign in by email.
+# Before emails are stored and looked up in one form, the counts say whether
+# any account would clash; merging or changing accounts is the owner's
+# decision.
+#
+# It runs one query in a READ ONLY transaction inside the postgres
+# container. This log is public: it prints counts, never an email, an id or
+# anything else of an account.
+on:
+  workflow_dispatch:
+
+# Shares the deploy-production queue so it never runs during a deploy. GitHub
+# keeps only one *pending* run per queue, both ways: if a deploy is triggered
+# (merge to main) while this run waits, the newer deploy replaces it and this
+# run is cancelled (re-run it); if this run is dispatched while a deploy is
+# pending, this run replaces that deploy (re-run the deploy). While it waits
+# for the production-ops approval it holds the queue, so deploys wait too:
+# dispatch it when no deploy is pending, and approve or cancel it promptly.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    name: Count emails saved with capitals
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-ops
+    steps:
+      - name: Require the pinned VPS host key
+        # Fail closed: without the fingerprint, the SSH step would not verify
+        # that it is talking to the real VPS.
+        env:
+          VPS_SSH_FINGERPRINT: ${{ secrets.VPS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$VPS_SSH_FINGERPRINT" ]; then
+            echo "The VPS_SSH_FINGERPRINT secret is not set; refusing to connect."
+            exit 1
+          fi
+      - name: Count on the VPS
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Verifies the server identity (SHA256 host key fingerprint).
+          fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
+          command_timeout: 5m
+          script: |
+            set -euo pipefail
+            cd /srv/circlesfera
+            DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
+            # Per table: rows whose email has a capital (mixed), rows whose
+            # email has whitespace around it (spaced: spaces, tabs, line
+            # breaks; the app's trim() also strips a few rarer Unicode
+            # spaces), and groups of rows sharing one email whatever the case
+            # and the whitespace (groups) with how many rows are in them
+            # (rows). Then the same email across both tables held by more
+            # than one account (accounts), as sign-up looks in both. Numbers
+            # only.
+            $DC exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -X -q -A -t -F " "' <<'SQL'
+            BEGIN TRANSACTION READ ONLY;
+            -- Never left running after the session ends.
+            SET LOCAL statement_timeout = '60s';
+            -- A read-only transaction creates nothing, not even a temporary
+            -- view: one statement, the addresses of both tables in a WITH.
+            WITH addresses AS (
+              SELECT 'users' AS t, id AS account, email,
+                lower(regexp_replace(email, '^\s+|\s+$', '', 'g')) AS one_form
+              FROM users
+              UNION ALL
+              SELECT 'sign_ins', "userId", email,
+                lower(regexp_replace(email, '^\s+|\s+$', '', 'g'))
+              FROM sign_ins
+            ),
+            same AS (
+              SELECT t, count(*) AS n FROM addresses GROUP BY t, one_form HAVING count(*) > 1
+            ),
+            shared AS (
+              SELECT one_form FROM addresses GROUP BY one_form
+              HAVING count(DISTINCT account) > 1
+            )
+            SELECT t.name,
+              'mixed=' || (SELECT count(*) FROM addresses a WHERE a.t = t.name AND a.email <> lower(a.email)),
+              'spaced=' || (SELECT count(*) FROM addresses a WHERE a.t = t.name AND a.email ~ '^\s|\s$'),
+              'groups=' || (SELECT count(*) FROM same s WHERE s.t = t.name),
+              'rows=' || (SELECT coalesce(sum(n), 0) FROM same s WHERE s.t = t.name)
+            FROM (VALUES ('users'), ('sign_ins')) AS t(name)
+            UNION ALL
+            SELECT 'both', 'accounts=' || (SELECT count(*) FROM shared), '', '', '';
+            COMMIT;
+            SQL
