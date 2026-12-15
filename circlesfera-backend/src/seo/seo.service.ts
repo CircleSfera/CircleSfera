@@ -624,7 +624,9 @@ Sitemap: ${baseUrl}/sitemap.xml
       }
       // 1. Post Route Match: /p/:id
       else if (path.startsWith('/p/')) {
-        const postId = path.split('/p/')[1]?.split('?')[0];
+        // The id is the segment after /p/: /p/<id>/ and /p/<id>?x name the
+        // same post, at a second address that points to its own.
+        const postId = path.split('/p/')[1]?.split('?')[0]?.split('/')[0];
         if (postId) {
           const post = await this.prisma.post.findFirst({
             where: { id: postId, ...previewPostWhere(now) },

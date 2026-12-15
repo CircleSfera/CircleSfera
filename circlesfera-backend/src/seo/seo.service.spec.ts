@@ -1168,6 +1168,12 @@ describe('SeoService', () => {
 
         const post = await page(path);
 
+        // The post is looked up by its id alone, whatever follows it.
+        expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ id: 'p-1' }),
+          }),
+        );
         expect(post.indexable).toBe(false);
         expect(post.html).toContain(noindex);
         expect(post.html).toContain(

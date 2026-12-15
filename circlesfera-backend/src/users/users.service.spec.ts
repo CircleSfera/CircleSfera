@@ -1,7 +1,7 @@
 import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -1085,8 +1085,20 @@ describe('UsersService', () => {
 
     // An app bundle from before revisions showed the first words of the
     // notice: recording the revision would leave the person untold of it.
+    // ...and it never takes back a revision acknowledged in the app of today:
+    // the statement itself leaves such a record as it is (the e2e test runs
+    // it on the database).
+    const unlessRevisionSeen = {
+      id: 'u_legal',
+      OR: [
+        { legalNoticeSeenVersion: null },
+        { NOT: { legalNoticeSeenVersion: { startsWith: '2026-12-27#' } } },
+      ],
+    };
+
     it('records the version alone when the app does not say which notice it showed', async () => {
-      mockPrismaService.user.update.mockResolvedValue({
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: '2026-12-27',
       });
 
@@ -1094,11 +1106,32 @@ describe('UsersService', () => {
         legalNoticeSeenVersion: '2026-12-27',
         legalNoticeSeen: '2026-12-27',
       });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u_legal' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+        where: unlessRevisionSeen,
         data: { legalNoticeSeenVersion: '2026-12-27' },
-        select: { legalNoticeSeenVersion: true },
       });
+      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+    });
+
+    it('answers the revision already acknowledged when an old app says nothing', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27#2',
+      });
+    });
+
+    it('answers 404 when the account is gone', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.markLegalNoticeSeen('u_legal')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -1432,6 +1465,39 @@ describe('UsersService', () => {
         expect(mockCacheManager.del).toHaveBeenCalledWith(
           SITEMAP_GENERATION_KEY,
         );
+      });
+
+      it('retires the site map even when its Profiles cannot be read, and still saves', async () => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(
+          profileOf(AccountType.CREATOR, adult),
+        );
+        mockPrismaService.profile.findMany.mockRejectedValueOnce(
+          new Error('connection lost'),
+        );
+
+        await service.updateSettings('u-1', 'p-1', {
+          postsInSearchEngines: false,
+        });
+
+        expect(tx.profile.update).toHaveBeenCalledWith({
+          where: { id: 'p-1' },
+          data: { postsInSearchEngines: false },
+        });
+        expect(mockCacheManager.del).toHaveBeenCalledWith(
+          SITEMAP_GENERATION_KEY,
+        );
+      });
+
+      it('saves it when the cache cannot be reached', async () => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(
+          profileOf(AccountType.CREATOR, adult),
+        );
+        mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
+        mockCacheManager.del.mockRejectedValueOnce(new Error('cache down'));
+
+        await expect(
+          service.updateSettings('u-1', 'p-1', { postsInSearchEngines: false }),
+        ).resolves.toBeDefined();
       });
 
       it.each([

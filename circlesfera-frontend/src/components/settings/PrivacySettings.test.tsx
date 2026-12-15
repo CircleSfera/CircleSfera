@@ -239,6 +239,30 @@ describe('PrivacySettings', () => {
       ).toBeChecked();
     });
 
+    it('waits for its own save before it can change again, and leaves story sharing free', async () => {
+      answer({ allowStoryShares: true, postsInSearchEngines: true });
+      let refuse: (error: Error) => void = () => {};
+      vi.mocked(usersApi.updateSettings).mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        }) as never,
+      );
+      await show({ username: 'ana', isPrivate: false });
+      await waitFor(() => expect(search()).toBeChecked());
+
+      fireEvent.click(search());
+
+      expect(search()).toBeDisabled();
+      expect(
+        screen.getByRole('checkbox', { name: 'Allow sharing to stories' }),
+      ).toBeEnabled();
+
+      refuse(new Error('down'));
+
+      await waitFor(() => expect(search()).toBeEnabled());
+      expect(search()).toBeChecked();
+    });
+
     it('goes back when the change is refused, and leaves story sharing as it is', async () => {
       answer({ allowStoryShares: false, postsInSearchEngines: true });
       vi.mocked(usersApi.updateSettings).mockRejectedValue(new Error('down'));

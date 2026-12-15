@@ -44,6 +44,7 @@ import {
   forgetCachedProfilesOf,
 } from '../profiles/profile-cache.js';
 import { offersPostsInSearchEngines } from '../seo/search-engine-posts.js';
+import { SITEMAP_GENERATION_KEY } from '../seo/sitemap-cache.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -1031,6 +1032,19 @@ export class UsersService {
       // retired with it, so posts turned off leave the site map at once.
       await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
     }
+    if (dto.postsInSearchEngines !== undefined) {
+      // The site map's parts are retired here too, without reading the
+      // Profiles first: a read that fails above must not leave posts turned
+      // off in the cached site map. A cache that cannot be reached never
+      // fails the write; the post's page says noindex at once anyway.
+      try {
+        await this.cacheManager.del(SITEMAP_GENERATION_KEY);
+      } catch (error) {
+        this.logger.warn(
+          `Could not retire the cached site map: ${String(error)}`,
+        );
+      }
+    }
     return this.getSettings(userId, profileId);
   }
 
@@ -1054,9 +1068,37 @@ export class UsersService {
   // `seen` is LEGAL_NOTICE_SEEN or nothing: MarkLegalNoticeSeenDto refuses
   // anything else.
   async markLegalNoticeSeen(userId: string, seen?: string) {
+    if (seen === undefined) {
+      // An old app bundle never takes back a revision of these texts the
+      // person already acknowledged in the app of today (another tab or
+      // device): only a record that is not one is replaced, in the same
+      // statement that checks it.
+      await this.prisma.user.updateMany({
+        where: {
+          id: userId,
+          OR: [
+            { legalNoticeSeenVersion: null },
+            {
+              NOT: {
+                legalNoticeSeenVersion: {
+                  startsWith: `${LEGAL_TEXTS_VERSION}#`,
+                },
+              },
+            },
+          ],
+        },
+        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      });
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { legalNoticeSeenVersion: true },
+      });
+      if (!user) throw new NotFoundException('User not found');
+      return legalNoticeSeenFields(user.legalNoticeSeenVersion);
+    }
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { legalNoticeSeenVersion: seen ?? LEGAL_TEXTS_VERSION },
+      data: { legalNoticeSeenVersion: seen },
       select: { legalNoticeSeenVersion: true },
     });
     return legalNoticeSeenFields(user.legalNoticeSeenVersion);

@@ -150,6 +150,28 @@ describe('Legal texts notice (e2e)', () => {
     // The column keeps the whole value.
     expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
     expect(await seenNotice()).toEqual(inForce);
+
+    // An old app bundle open elsewhere says nothing after that: the revision
+    // already acknowledged stays, so the app of today does not tell it again.
+    const oldTab = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(oldTab.body).toEqual(inForce);
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+
+    // Told only of an earlier version, the old app bundle records this one.
+    await prisma.user.update({
+      where: { email: person.email },
+      data: { legalNoticeSeenVersion: '2026-12-05' },
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(await recorded()).toBe('2026-12-27');
   });
 
   // The CSRF token is asked in main.ts, which this app does not run: that

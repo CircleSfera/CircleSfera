@@ -130,13 +130,28 @@ function VisibilityRows() {
     };
   }, []);
 
+  // The switches whose change is being saved. A switch waits for its own
+  // answer before it can change again, so two refused saves never put it
+  // back in the wrong order; the other switch stays free.
+  const [saving, setSaving] = useState<Set<keyof Visibility>>(new Set());
+
   const change = (key: keyof Visibility, next: boolean) => {
     setVisibility((v) => (v ? { ...v, [key]: next } : v));
-    usersApi.updateSettings({ [key]: next }).catch(() => {
-      // Only this choice goes back; another made meanwhile stays.
-      setVisibility((v) => (v ? { ...v, [key]: !next } : v));
-      toast.error(t('settings.privacy.save_error'));
-    });
+    setSaving((s) => new Set(s).add(key));
+    usersApi
+      .updateSettings({ [key]: next })
+      .catch(() => {
+        // Only this choice goes back; another made meanwhile stays.
+        setVisibility((v) => (v ? { ...v, [key]: !next } : v));
+        toast.error(t('settings.privacy.save_error'));
+      })
+      .finally(() =>
+        setSaving((s) => {
+          const left = new Set(s);
+          left.delete(key);
+          return left;
+        }),
+      );
   };
 
   const inSearch = visibility?.postsInSearchEngines;
@@ -149,7 +164,7 @@ function VisibilityRows() {
         control={
           <Switch
             checked={visibility?.allowStoryShares ?? true}
-            disabled={visibility === null}
+            disabled={visibility === null || saving.has('allowStoryShares')}
             onChange={(e) => change('allowStoryShares', e.target.checked)}
             aria-label={t('settings.privacy.story_shares')}
           />
@@ -162,6 +177,7 @@ function VisibilityRows() {
           control={
             <Switch
               checked={inSearch}
+              disabled={saving.has('postsInSearchEngines')}
               onChange={(e) => change('postsInSearchEngines', e.target.checked)}
               aria-label={t('settings.privacy.search_engines')}
             />
