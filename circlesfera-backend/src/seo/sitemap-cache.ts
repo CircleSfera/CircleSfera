@@ -5,8 +5,10 @@
 // (made private, banned, suspended, deleted, its posts turned off) drops it
 // through forgetCachedProfiles, so the site map never lists a Profile or
 // those posts for the rest of its hour after they leave. A single post that
-// leaves (deleted, archived, hidden) does not drop it: its address stays in
-// its part until the hour ends, and its page answers noindex at once.
+// leaves (deleted, archived, hidden by moderation, its caption or cover
+// edited and waiting for automatic moderation again) does not drop it: those
+// writes hold no cache. Its address stays in its part until the hour ends,
+// and its page answers noindex at once.
 // No dependency here, so that any module can use it.
 export const SITEMAP_CACHE_PREFIX = 'seo:sitemap:';
 export const SITEMAP_GENERATION_KEY = `${SITEMAP_CACHE_PREFIX}generation`;

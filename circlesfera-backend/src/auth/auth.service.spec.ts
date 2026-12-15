@@ -1,4 +1,4 @@
-import { ApiErrorCode, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { ApiErrorCode, LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -424,7 +424,7 @@ describe('AuthService', () => {
       const account = mockPrismaService.user.create.mock.calls[0][0] as {
         data: { legalNoticeSeenVersion?: string };
       };
-      expect(account.data.legalNoticeSeenVersion).toBe(LEGAL_TEXTS_VERSION);
+      expect(account.data.legalNoticeSeenVersion).toBe(LEGAL_NOTICE_SEEN);
     });
 
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {

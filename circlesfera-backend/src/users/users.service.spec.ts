@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { BadRequestException } from '@nestjs/common';
@@ -1043,15 +1043,15 @@ describe('UsersService', () => {
   describe('markLegalNoticeSeen', () => {
     it('stores the version of the legal texts in force and returns only it', async () => {
       mockPrismaService.user.update.mockResolvedValue({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
       await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u_legal' },
-        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+        data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
         select: { legalNoticeSeenVersion: true },
       });
     });

@@ -1,8 +1,10 @@
-import { AccountType, type Prisma } from '@prisma/client';
+import { LEGAL_TEXTS_IN_FORCE_FROM } from '@circlesfera/shared';
+import { AccountType } from '@prisma/client';
 
 // Who search engines may show, by age and by the kind of Profile (PD-095).
-// Only Prisma's types and enums here, so that any module can use the rule
-// (the settings read it as the site map and the post pages do).
+// Only Prisma's enums and shared constants here, so that any module can use the rule (the
+// settings read it as the site map and the post pages do, see
+// indexablePostsSql in seo.service.ts).
 
 // The youngest a person may be for a link to their Profile or post to show
 // their content in its preview card (PD-095): a minor's content shows the
@@ -40,6 +42,19 @@ export function adultBornBefore(now: Date): Date {
   );
 }
 
+// The Privacy Policy says search engines may show the public posts of
+// Creator and Business Profiles from the version in force on
+// LEGAL_TEXTS_IN_FORCE_FROM (a UTC day; PD-095, owner's decision of 15
+// December 2026). Before midnight UTC of that day no post is listed.
+export const POSTS_IN_SEARCH_ENGINES_FROM = new Date(
+  `${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00.000Z`,
+);
+
+/** Whether posts may be listed for search engines on `now` at all. */
+export function postsInSearchEnginesInForce(now: Date): boolean {
+  return now.getTime() >= POSTS_IN_SEARCH_ENGINES_FROM.getTime();
+}
+
 // The kinds of Profile whose public posts search engines may list, while
 // the Profile allows it (PD-095, amended, as Instagram since 10 July 2025):
 // a Personal Profile's posts never are.
@@ -47,29 +62,6 @@ export const SEARCH_ENGINE_POST_ACCOUNT_TYPES: readonly AccountType[] = [
   AccountType.CREATOR,
   AccountType.BUSINESS,
 ];
-
-// What a Profile adds to the preview rule for its posts to be listed: the
-// kind of Profile and its own choice. The site map reads it in the
-// database, a post's page in memory (listsPostsInSearchEngines); both from
-// the list above.
-export const SEARCH_ENGINE_POSTS_PROFILE_WHERE = {
-  accountType: { in: [...SEARCH_ENGINE_POST_ACCOUNT_TYPES] },
-  postsInSearchEngines: true,
-} satisfies Prisma.ProfileWhereInput;
-
-/**
- * Whether the Profile's own part of the rule lets search engines list its
- * posts, for a Profile the preview rule already admits.
- */
-export function listsPostsInSearchEngines(profile: {
-  accountType: AccountType;
-  postsInSearchEngines: boolean;
-}): boolean {
-  return (
-    SEARCH_ENGINE_POST_ACCOUNT_TYPES.includes(profile.accountType) &&
-    profile.postsInSearchEngines
-  );
-}
 
 /**
  * Whether a Profile has the setting at all: a Creator or Business Profile of

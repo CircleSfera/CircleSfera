@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ describe('LegalTextsNotice', () => {
     persistCookieConsent(false);
     useAuthStore.setState({ isAuthenticated: true });
     vi.mocked(legalNoticeApi.markSeen).mockResolvedValue({
-      legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
     });
   });
 
@@ -82,14 +82,14 @@ describe('LegalTextsNotice', () => {
   // Owner decision of 12 December 2026: the change to the Terms is announced
   // in the app 15 days before it is in force, to everyone told of the
   // texts of 5 December 2026 or earlier.
-  it('before the day the texts are in force, says the day the Terms change, with the way to both', async () => {
+  it('before the day the texts are in force, says the day both texts change, with the way to both', async () => {
     vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
     ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
     renderWithProviders(<LegalTextsNotice />);
 
     expect(
       await screen.findByRole('heading', {
-        name: 'The Terms change on December 27, 2026',
+        name: 'The Privacy Policy and the Terms change on December 27, 2026',
       }),
     ).toBeInTheDocument();
     expect(
@@ -107,7 +107,7 @@ describe('LegalTextsNotice', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Los Términos cambian el 27 de diciembre de 2026',
+        name: 'La Política de Privacidad y los Términos cambian el 27 de diciembre de 2026',
       }),
     ).toBeInTheDocument();
   });
@@ -122,7 +122,7 @@ describe('LegalTextsNotice', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026), and the Terms change on December 27, 2026',
+        name: 'We have updated the Privacy Policy and the Terms (December 5, 2026), and they change again on December 27, 2026',
       }),
     ).toBeInTheDocument();
     unmount();
@@ -131,18 +131,40 @@ describe('LegalTextsNotice', () => {
     renderWithProviders(<LegalTextsNotice />, { lng: 'es' });
     expect(
       await screen.findByRole('heading', {
-        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026), y los Términos cambian el 27 de diciembre de 2026',
+        name: 'Hemos actualizado la Política de Privacidad y los Términos (5 de diciembre de 2026), y vuelven a cambiar el 27 de diciembre de 2026',
       }),
     ).toBeInTheDocument();
   });
 
   it('shows nothing to a person who has seen the texts in force', async () => {
-    ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION });
+    ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_SEEN });
     renderWithProviders(<LegalTextsNotice />);
 
     await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByText(title)).not.toBeInTheDocument();
+  });
+
+  // The first notice of 27 December 2026 said only that the Terms change; the
+  // Privacy Policy joined that version afterwards (LEGAL_NOTICE_SEEN), so a
+  // person who saw that notice is told once more.
+  it('tells again a person who saw an earlier notice of the same version, that both texts change', async () => {
+    vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
+    ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION });
+    const { unmount } = renderWithProviders(<LegalTextsNotice />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'The Privacy Policy and the Terms change on December 27, 2026',
+      }),
+    ).toBeInTheDocument();
+    unmount();
+
+    vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
+    renderWithProviders(<LegalTextsNotice />);
+    expect(
+      await screen.findByRole('heading', { name: title }),
+    ).toBeInTheDocument();
   });
 
   it('shows nothing signed out, nor in a team member session', async () => {

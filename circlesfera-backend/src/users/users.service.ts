@@ -1,5 +1,5 @@
 import {
-  LEGAL_TEXTS_VERSION,
+  LEGAL_NOTICE_SEEN,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -1047,7 +1047,7 @@ export class UsersService {
   async markLegalNoticeSeen(userId: string) {
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
+      data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
       select: { legalNoticeSeenVersion: true },
     });
     return { legalNoticeSeenVersion: user.legalNoticeSeenVersion };

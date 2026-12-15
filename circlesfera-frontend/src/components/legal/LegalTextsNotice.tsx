@@ -1,7 +1,9 @@
 import {
+  LEGAL_NOTICE_SEEN,
   LEGAL_TEXTS_IN_FORCE_FROM,
   LEGAL_TEXTS_PREVIOUS_VERSION,
   LEGAL_TEXTS_VERSION,
+  seenEarlierNoticeOfVersion,
 } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
@@ -64,7 +66,7 @@ export default function LegalTextsNotice() {
   if (
     !isAuthenticated ||
     !account ||
-    account.legalNoticeSeenVersion === LEGAL_TEXTS_VERSION ||
+    account.legalNoticeSeenVersion === LEGAL_NOTICE_SEEN ||
     dismissed ||
     !cookieChoiceMade ||
     isLegalPath(pathname)
@@ -99,7 +101,9 @@ export default function LegalTextsNotice() {
               ? t('legalNotice.title', {
                   date: legalTextsDay(LEGAL_TEXTS_VERSION, i18n.language),
                 })
-              : account.legalNoticeSeenVersion === LEGAL_TEXTS_PREVIOUS_VERSION
+              : account.legalNoticeSeenVersion ===
+                    LEGAL_TEXTS_PREVIOUS_VERSION ||
+                  seenEarlierNoticeOfVersion(account.legalNoticeSeenVersion)
                 ? t('legalNotice.title_upcoming', {
                     date: legalTextsDay(
                       LEGAL_TEXTS_IN_FORCE_FROM,

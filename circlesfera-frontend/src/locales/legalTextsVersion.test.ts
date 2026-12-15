@@ -16,8 +16,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // and announced in the app before it. Privacy section 2 also names the data
   // of a support request sent without an account (owner, 2026-12-13): it
   // changes nothing for account holders, so it joins this version and no
-  // notice is shown again.
-  '2026-12-27': '655ef428',
+  // notice is shown again. Privacy section 5 also says what search engines
+  // and shared links show of a public profile and its posts (owner,
+  // 2026-12-15, PD-095).
+  '2026-12-27': '1f3a99d8',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

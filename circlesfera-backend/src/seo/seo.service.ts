@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isFeatureSlug, isReservedUsername } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import sharp from 'sharp';
 import {
@@ -17,8 +17,9 @@ import { UploadsService } from '../uploads/uploads.service.js';
 import { OgImageCache } from './og-image-cache.js';
 import {
   adultBornBefore,
-  listsPostsInSearchEngines,
-  SEARCH_ENGINE_POSTS_PROFILE_WHERE,
+  LINK_PREVIEW_MIN_AGE,
+  postsInSearchEnginesInForce,
+  SEARCH_ENGINE_POST_ACCOUNT_TYPES,
 } from './search-engine-posts.js';
 import {
   SITEMAP_CACHE_PREFIX,
@@ -72,19 +73,81 @@ function previewPostWhere(now: Date): Prisma.PostWhereInput {
   };
 }
 
+// Whether the Profile `profile` of the account `user` (aliases of the query)
+// would have its posts listed: the Profile rule above, as SQL, and a
+// Creator or Business Profile that allows it (postsInSearchEngines, on by
+// default). True or false, never NULL (an account without a date of birth
+// is false), so that it can be negated.
+function listedProfileSql(profile: string, user: string, now: Date) {
+  const p = Prisma.raw(profile);
+  const u = Prisma.raw(user);
+  const kinds = Prisma.join(
+    SEARCH_ENGINE_POST_ACCOUNT_TYPES.map(
+      (kind) => Prisma.sql`${kind}::"AccountType"`,
+    ),
+  );
+  return Prisma.sql`COALESCE((
+    ${p}."privacyLevel" = 'PUBLIC'
+    AND ${p}."isAccountBanned" = false
+    AND (${p}."suspendedUntil" IS NULL OR ${p}."suspendedUntil" <= ${now})
+    AND ${u}."isActive" = true
+    AND ${u}."deletedAt" IS NULL
+    AND ${u}."deactivatedAt" IS NULL
+    AND ${u}."isRootBanned" = false
+    AND ${u}."isTestAccount" = false
+    AND ${u}."dateOfBirth" < ${adultBornBefore(now)}
+    AND ${p}."accountType" IN (${kinds})
+    AND ${p}."postsInSearchEngines" = true
+  ), false)`;
+}
+
+// The day an account born on `dateOfBirth` turns 18, as latestBirthDateOfAge
+// counts: the same day and month 18 years on, in UTC calendar days (a date
+// of birth with a time counts as its day). Born on 29 February, a year
+// without that day turns it into 1 March: the day of the month is added to
+// the first of the month, never cut to its last day as an interval would.
+function eighteenthBirthdaySql(user: string) {
+  const born = Prisma.sql`${Prisma.raw(user)}."dateOfBirth"::date`;
+  // A constant of the code, never a value anyone sends.
+  const years = Prisma.raw(`interval '${LINK_PREVIEW_MIN_AGE} years'`);
+  return Prisma.sql`((date_trunc('month', ${born}) + ${years})::date + (extract(day from ${born})::int - 1))`;
+}
+
 // The posts search engines may list (PD-095, amended 2026-12, as Instagram
-// since 10 July 2025): such a post, by a Creator or Business Profile that
-// allows it (postsInSearchEngines, on by default). Never a Personal
-// Profile's post, a story or a comment. The site map reads this rule, and
-// a post's page reads the same (listsPostsInSearchEngines), so they agree.
-export function indexablePostWhere(now: Date): Prisma.PostWhereInput {
-  return {
-    ...previewPostWhere(now),
-    profile: {
-      ...previewProfileWhere(now),
-      ...SEARCH_ENGINE_POSTS_PROFILE_WHERE,
-    },
-  };
+// since 10 July 2025): a post the preview may show, by a Profile whose posts
+// are listed (listedProfileSql), which automatic moderation has passed (an
+// edited caption or cover waits for it again), made on or after its
+// author's 18th birthday, and with no accepted collaborator whose own posts
+// would not be listed. And none at all before the Privacy Policy that says
+// so is in force (postsInSearchEnginesInForce, on the `now` given). Never a
+// Personal Profile's post, a story or a comment. One rule, as the FROM and
+// WHERE of a query on `posts p`: the site map counts and reads its parts
+// with it, and a post's page asks it of its one post, so they cannot
+// disagree. SQL because the age at the post's date
+// compares two tables' columns, which a Prisma filter cannot; the window is
+// still read by the database, so the parts stay exact.
+export function indexablePostsSql(now: Date): Prisma.Sql {
+  return Prisma.sql`FROM "posts" p
+    JOIN "profiles" pr ON pr.id = p."profileId"
+    JOIN "users" u ON u.id = pr."userId"
+    WHERE p."visibility" = 'PUBLIC'
+      AND p."moderationStatus" = 'VISIBLE'
+      AND p."contentRating" = 'GENERAL'
+      AND p."deletedAt" IS NULL
+      AND p."archivedAt" IS NULL
+      AND p."scheduledStatus" = 'PUBLISHED'
+      AND p."moderationPassedAt" IS NOT NULL
+      AND ${listedProfileSql('pr', 'u', now)}
+      AND p."createdAt" >= ${eighteenthBirthdaySql('u')}
+      AND NOT EXISTS (
+        SELECT 1 FROM "post_collaborators" c
+        JOIN "profiles" cp ON cp.id = c."profileId"
+        JOIN "users" cu ON cu.id = cp."userId"
+        WHERE c."postId" = p.id
+          AND c."status" = 'ACCEPTED'
+          AND NOT ${listedProfileSql('cp', 'cu', now)}
+      )
+      AND ${Prisma.raw(postsInSearchEnginesInForce(now) ? 'TRUE' : 'FALSE')}`;
 }
 
 // The site map lists CircleSfera's own pages, the Profiles search engines
@@ -136,7 +199,7 @@ function barePath(requestedPath: string): string {
 // above and the page of a feature that has one. An article of the help
 // centre is listed when it is published (read from the database, see
 // helpArticleSlug), a Profile's page when the Profile may be, and a post's
-// page when the post may be (indexablePostWhere); any other address is
+// page when the post may be (indexablePostsSql); any other address is
 // marked not to be listed.
 export function isIndexablePath(requestedPath: string): boolean {
   const path = barePath(requestedPath);
@@ -356,23 +419,36 @@ export class SeoService {
   // read this one cached count, so they agree for the same hour, and a part
   // past it is answered without reading the database or keeping anything.
   private async listed(kind: 'profiles' | 'posts'): Promise<number> {
+    const now = new Date();
+    // The count of posts is kept under whether posts may be listed yet: a
+    // count of none kept the hour before the day they may be is not read
+    // once it has come.
+    const postsKey = postsInSearchEnginesInForce(now)
+      ? 'posts:count'
+      : 'posts:count:before-in-force';
     const count =
       kind === 'profiles'
         ? await this.cached('count', async () =>
             String(
               await this.prisma.profile.count({
-                where: previewProfileWhere(new Date()),
+                where: previewProfileWhere(now),
               }),
             ),
           )
-        : await this.cached('posts:count', async () =>
-            String(
-              await this.prisma.post.count({
-                where: indexablePostWhere(new Date()),
-              }),
-            ),
-          );
+        : await this.cached(postsKey, async () => {
+            const [row] = await this.prisma.$queryRaw<{ n: bigint }[]>`
+              SELECT count(*) AS n ${indexablePostsSql(now)}`;
+            return String(row?.n ?? 0);
+          });
     return Number(count) || 0;
+  }
+
+  // Whether search engines may list this one post: the same rule the site
+  // map is read with (indexablePostsSql).
+  private async isIndexablePost(postId: string, now: Date): Promise<boolean> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT p.id ${indexablePostsSql(now)} AND p.id = ${postId}`;
+    return rows.length > 0;
   }
 
   // The site map index: the part of CircleSfera's own pages, then as many
@@ -424,13 +500,13 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
 
     if (kind === 'posts') {
       const part = await this.cached(`posts:${page}`, async () => {
-        const rows = await this.prisma.post.findMany({
-          where: indexablePostWhere(new Date()),
-          select: { id: true, updatedAt: true },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          skip: (page - 1) * SITEMAP_PART_SIZE,
-          take: SITEMAP_PART_SIZE,
-        });
+        const rows = await this.prisma.$queryRaw<
+          { id: string; updatedAt: Date }[]
+        >`
+          SELECT p.id, p."updatedAt" ${indexablePostsSql(new Date())}
+          ORDER BY p."createdAt" ASC, p.id ASC
+          OFFSET ${(page - 1) * SITEMAP_PART_SIZE}
+          LIMIT ${SITEMAP_PART_SIZE}`;
         // Not kept when empty (see cached): this part may fill again.
         if (rows.length === 0) return '';
         return urlset(
@@ -562,11 +638,18 @@ Sitemap: ${baseUrl}/sitemap.xml
             // Point to dynamic OpenGraph image generator endpoint
             imageUrl = `${baseUrl}/api/v1/og-image/post/${encodeURIComponent(post.id)}`;
 
-            // Listed when its Profile lets search engines list its posts
-            // (the rest of indexablePostWhere is the rule just read), and
-            // only at its own address: /p/<id>, with no query. Read on every
-            // request: turned off, the page says noindex at once.
-            if (listsPostsInSearchEngines(post.profile)) {
+            // Listed when the rule of the site map admits it
+            // (indexablePostsSql), and only at its own address: /p/<id>,
+            // with no query. Read on every request: turned off, edited or
+            // hidden, the page says noindex at once. A post whose Profile
+            // could not have it listed is not asked about.
+            if (
+              SEARCH_ENGINE_POST_ACCOUNT_TYPES.includes(
+                post.profile.accountType,
+              ) &&
+              post.profile.postsInSearchEngines &&
+              (await this.isIndexablePost(post.id, now))
+            ) {
               canonicalUrl = `${baseUrl}/p/${encodeURIComponent(post.id)}`;
               indexable = path === `/p/${post.id}`;
             }

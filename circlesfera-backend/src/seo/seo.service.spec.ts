@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ageOn, FEATURE_SLUGS } from '@circlesfera/shared';
+import {
+  ageOn,
+  FEATURE_SLUGS,
+  LEGAL_TEXTS_IN_FORCE_FROM,
+} from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { AccountType } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import {
   afterAll,
@@ -23,10 +27,7 @@ import { CIRCLESFERA_HELPDESK_ORGANIZATION_ID } from '../helpdesk-host/circlesfe
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfiles } from '../profiles/profile-cache.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import {
-  listsPostsInSearchEngines,
-  SEARCH_ENGINE_POSTS_PROFILE_WHERE,
-} from './search-engine-posts.js';
+import { POSTS_IN_SEARCH_ENGINES_FROM } from './search-engine-posts.js';
 import {
   helpArticleSlug,
   isIndexablePath,
@@ -69,6 +70,19 @@ vi.mock('../common/utils/safe-media-fetcher.js', async (importOriginal) => {
 describe('SeoService', () => {
   let service: SeoService;
 
+  // The rule of posts in search engines is SQL (indexablePostsSql), asked
+  // three things: how many posts (the site map's count), a window of them
+  // (a part), and whether one post is in it (its page). Each is answered by
+  // its own mock, which is given the query as Prisma.Sql.
+  const postsSql = {
+    count: vi.fn(async (_query: Prisma.Sql): Promise<number> => 0),
+    window: vi.fn(
+      async (
+        _query: Prisma.Sql,
+      ): Promise<{ id: string; updatedAt: Date }[]> => [],
+    ),
+    one: vi.fn(async (_query: Prisma.Sql): Promise<{ id: string }[]> => []),
+  };
   const mockPrismaService = {
     user: { findMany: vi.fn().mockResolvedValue([]) },
     profile: {
@@ -82,13 +96,54 @@ describe('SeoService', () => {
       count: vi.fn(),
     },
     helpdeskArticle: { count: vi.fn() },
+    $queryRaw: vi.fn(
+      async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const query = Prisma.sql(strings, ...values);
+        // A rule that holds for no row (before posts may be listed): the
+        // database answers none, whatever the mocks hold.
+        if (/\bAND FALSE\b/.test(query.sql)) {
+          return query.sql.includes('count(*)') ? [{ n: 0n }] : [];
+        }
+        if (query.sql.includes('count(*)')) {
+          return [{ n: BigInt(await postsSql.count(query)) }];
+        }
+        if (query.sql.includes('ORDER BY')) return postsSql.window(query);
+        return postsSql.one(query);
+      },
+    ),
   };
+  // The last query sent with $queryRaw, whatever it was answered.
+  const lastRaw = () => {
+    const [strings, ...values] = mockPrismaService.$queryRaw.mock.calls.at(
+      -1,
+    ) as [TemplateStringsArray, ...unknown[]];
+    return Prisma.sql(strings, ...values);
+  };
+  // The query a mock of postsSql was given in its nth call (from 0).
+  const asked = (mock: (typeof postsSql)[keyof typeof postsSql], nth = 0) =>
+    mock.mock.calls[nth][0] as Prisma.Sql;
+  // The rule itself, with its values, whatever is asked of it.
+  const ruleOf = (query: Prisma.Sql) => ({
+    // As PostgreSQL is sent it, with $1, $2... (`sql` has `?`).
+    sql: query.text.slice(query.text.indexOf('FROM "posts" p')),
+    values: query.values,
+  });
+  // The rule's SQL on one line, its placeholders as $N.
+  const flat = (query: Prisma.Sql) =>
+    ruleOf(query)
+      .sql.replace(/\s+/g, ' ')
+      .replace(/\$\d+/g, '$N')
+      .replace(/, \$N::/g, ',$N::')
+      .trim();
 
   const page = (path: string) => service.generateOpenGraphPage(path);
   const html = async (path: string) => (await page(path)).html;
 
-  // PD-095: who may be shown, and listed. Fixed at one day.
-  const now = new Date('2026-11-29T10:00:00.000Z');
+  // PD-095: who may be shown, and listed. Fixed at one day: the first on
+  // which posts may be listed (LEGAL_TEXTS_IN_FORCE_FROM, 27 December 2026).
+  const now = new Date('2026-12-27T10:00:00.000Z');
+  // The last moment before it, when no post is listed.
+  const beforeInForce = new Date('2026-12-26T23:59:59.999Z');
   const previewProfile = {
     privacyLevel: 'PUBLIC',
     isAccountBanned: false,
@@ -99,9 +154,9 @@ describe('SeoService', () => {
       deactivatedAt: null,
       isRootBanned: false,
       isTestAccount: false,
-      // Born on 29 November 2008 or before, at any time of that day: 18 or
+      // Born on 27 December 2008 or before, at any time of that day: 18 or
       // older that day.
-      dateOfBirth: { lt: new Date('2008-11-30T00:00:00.000Z') },
+      dateOfBirth: { lt: new Date('2008-12-28T00:00:00.000Z') },
     },
   };
   const previewPost = {
@@ -112,16 +167,6 @@ describe('SeoService', () => {
     archivedAt: null,
     scheduledStatus: 'PUBLISHED',
     profile: previewProfile,
-  };
-  // PD-095 as amended: the posts search engines may list, those of a Creator
-  // or Business Profile that allows it.
-  const indexablePost = {
-    ...previewPost,
-    profile: {
-      ...previewProfile,
-      accountType: { in: ['CREATOR', 'BUSINESS'] },
-      postsInSearchEngines: true,
-    },
   };
 
   // A cache that keeps what it is given, emptied before each test.
@@ -174,7 +219,7 @@ describe('SeoService', () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(
         SITEMAP_PART_SIZE * 2 + 1,
       );
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      postsSql.count.mockResolvedValueOnce(0);
 
       const xml = await service.generateSitemapIndex();
 
@@ -193,7 +238,7 @@ describe('SeoService', () => {
 
     it('the index lists as many parts of listable posts as they fill, after the Profiles', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(1);
-      mockPrismaService.post.count.mockResolvedValueOnce(SITEMAP_PART_SIZE + 1);
+      postsSql.count.mockResolvedValueOnce(SITEMAP_PART_SIZE + 1);
 
       const xml = await service.generateSitemapIndex();
 
@@ -204,14 +249,14 @@ describe('SeoService', () => {
         'https://circlesfera.com/sitemap-posts-2.xml',
       ]);
       // Counted by the one rule of posts in search engines.
-      expect(mockPrismaService.post.count).toHaveBeenCalledWith({
-        where: indexablePost,
-      });
+      expect(asked(postsSql.count).text).toMatch(
+        /^\s*SELECT count\(\*\) AS n FROM "posts" p/,
+      );
     });
 
     it('with no listable Profile nor post, the index lists only the pages', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(0);
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      postsSql.count.mockResolvedValueOnce(0);
       const xml = await service.generateSitemapIndex();
       expect(locs(xml)).toEqual([
         'https://circlesfera.com/sitemap-pages-1.xml',
@@ -273,12 +318,12 @@ describe('SeoService', () => {
       await expect(
         service.generateSitemapPart('comments' as SitemapKind, 1),
       ).resolves.toBeNull();
-      expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('a posts part reads its own window, oldest first, of the posts search engines may list, at their own address', async () => {
-      mockPrismaService.post.count.mockResolvedValueOnce(SITEMAP_PART_SIZE + 2);
-      mockPrismaService.post.findMany.mockResolvedValueOnce([
+      postsSql.count.mockResolvedValueOnce(SITEMAP_PART_SIZE + 2);
+      postsSql.window.mockResolvedValueOnce([
         { id: 'post-a', updatedAt: new Date('2026-02-01') },
         { id: 'post-b', updatedAt: new Date('2026-02-02') },
       ]);
@@ -290,25 +335,28 @@ describe('SeoService', () => {
         'https://circlesfera.com/p/post-b',
       ]);
       expect(xml).toContain('<lastmod>2026-02-01</lastmod>');
-      expect(mockPrismaService.post.findMany).toHaveBeenCalledWith({
-        where: indexablePost,
-        select: { id: true, updatedAt: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        skip: SITEMAP_PART_SIZE,
-        take: SITEMAP_PART_SIZE,
-      });
-      // Never the Profiles' rule alone: a Personal Profile's posts, or
-      // those of a Profile that turned it off, are not in it.
-      expect(mockPrismaService.post.findMany).not.toHaveBeenCalledWith(
-        expect.objectContaining({ where: previewPost }),
+      const window = asked(postsSql.window);
+      expect(window.text).toMatch(
+        /^\s*SELECT p\.id, p\."updatedAt" FROM "posts" p/,
+      );
+      expect(window.text).toMatch(
+        /ORDER BY p\."createdAt" ASC, p\.id ASC\s+OFFSET \$\d+\s+LIMIT \$\d+$/,
+      );
+      expect(window.values.slice(-2)).toEqual([
+        SITEMAP_PART_SIZE,
+        SITEMAP_PART_SIZE,
+      ]);
+      // The window and the count read the same rule, with the same values.
+      expect(ruleOf(window).sql.split('ORDER BY')[0].trim()).toBe(
+        ruleOf(asked(postsSql.count)).sql.trim(),
       );
     });
 
     // A posts part with no post left is not kept: a post turned on again
     // is listed at the next request.
     it('does not keep an empty posts part', async () => {
-      mockPrismaService.post.count.mockResolvedValue(1);
-      mockPrismaService.post.findMany
+      postsSql.count.mockResolvedValueOnce(1);
+      postsSql.window
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([
           { id: 'post-a', updatedAt: new Date('2026-01-01') },
@@ -318,90 +366,137 @@ describe('SeoService', () => {
       expect(locs(await service.generateSitemapPart('posts', 1))).toEqual([
         'https://circlesfera.com/p/post-a',
       ]);
-      mockPrismaService.post.count.mockReset();
     });
 
     it('a posts part past the end is not there, and nothing is read for it', async () => {
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      postsSql.count.mockResolvedValueOnce(0);
       await expect(service.generateSitemapPart('posts', 1)).resolves.toBeNull();
       await expect(service.generateSitemapPart('posts', 0)).resolves.toBeNull();
-      expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
+      expect(postsSql.window).not.toHaveBeenCalled();
     });
 
     // Every case PD-095 keeps out of search engines is a condition of the
     // one rule the posts parts are read with; the database applies it
     // (test/link-preview.e2e-spec.ts reads it against PostgreSQL).
+    // The Profile part of the rule, for the author (pr, u) or a
+    // collaborator (cp, cu): true or false, never NULL, so that it can be
+    // negated for a collaborator without a date of birth.
+    const listedProfile = (p: string, u: string) =>
+      `COALESCE(( ${p}."privacyLevel" = 'PUBLIC' AND ${p}."isAccountBanned" = false AND (${p}."suspendedUntil" IS NULL OR ${p}."suspendedUntil" <= $N) AND ${u}."isActive" = true AND ${u}."deletedAt" IS NULL AND ${u}."deactivatedAt" IS NULL AND ${u}."isRootBanned" = false AND ${u}."isTestAccount" = false AND ${u}."dateOfBirth" < $N AND ${p}."accountType" IN ($N::"AccountType",$N::"AccountType") AND ${p}."postsInSearchEngines" = true ), false)`;
+
     it.each([
       [
-        'a Personal Profile’s post',
-        (w: typeof indexablePost) =>
-          !w.profile.accountType.in.includes('PERSONAL'),
+        'a Personal Profile’s post, or one of a Profile that turned it off',
+        `AND ${listedProfile('pr', 'u')}`,
       ],
       [
-        'a post of a Profile that turned it off',
-        (w: typeof indexablePost) => w.profile.postsInSearchEngines === true,
-      ],
-      [
-        'a private Profile’s post',
-        (w: typeof indexablePost) => w.profile.privacyLevel === 'PUBLIC',
-      ],
-      [
-        'a minor’s post, or one of an account without a date of birth',
-        (w: typeof indexablePost) =>
-          w.profile.user.dateOfBirth.lt.getTime() ===
-          new Date('2008-11-30T00:00:00.000Z').getTime(),
-      ],
-      [
-        'a Test Account’s post',
-        (w: typeof indexablePost) => w.profile.user.isTestAccount === false,
-      ],
-      [
-        'a banned or suspended Profile’s post',
-        (w: typeof indexablePost) =>
-          w.profile.isAccountBanned === false &&
-          w.profile.user.isRootBanned === false &&
-          JSON.stringify(w.profile.OR) ===
-            JSON.stringify([
-              { suspendedUntil: null },
-              { suspendedUntil: { lte: now } },
-            ]),
-      ],
-      [
-        'a deleted or deactivated account’s post',
-        (w: typeof indexablePost) =>
-          w.profile.user.isActive === true &&
-          w.profile.user.deletedAt === null &&
-          w.profile.user.deactivatedAt === null,
+        'a private, banned, suspended, deactivated, deleted or Test Account’s post, a minor’s, or one of an account without a date of birth',
+        listedProfile('pr', 'u'),
       ],
       [
         'a post that is not public, visible and for every age',
-        (w: typeof indexablePost) =>
-          w.visibility === 'PUBLIC' &&
-          w.moderationStatus === 'VISIBLE' &&
-          w.contentRating === 'GENERAL',
+        `WHERE p."visibility" = 'PUBLIC' AND p."moderationStatus" = 'VISIBLE' AND p."contentRating" = 'GENERAL'`,
       ],
       [
         'an archived, deleted or scheduled post',
-        (w: typeof indexablePost) =>
-          w.archivedAt === null &&
-          w.deletedAt === null &&
-          w.scheduledStatus === 'PUBLISHED',
+        `AND p."deletedAt" IS NULL AND p."archivedAt" IS NULL AND p."scheduledStatus" = 'PUBLISHED'`,
       ],
-    ])('keeps out %s', async (_case, holds) => {
-      mockPrismaService.post.count.mockResolvedValueOnce(1);
-      mockPrismaService.post.findMany.mockResolvedValueOnce([
+      // PD-095: only once automatic moderation has passed it; an edited
+      // caption or cover clears it until it passes again.
+      [
+        'a post automatic moderation has not passed',
+        `AND p."moderationPassedAt" IS NOT NULL`,
+      ],
+      // PD-095: never a post made before its author turned 18. The day and
+      // month 18 years on, from the first of the month: 29 February 2008
+      // gives 1 March 2026, as latestBirthDateOfAge counts it.
+      [
+        'a post made before its author’s 18th birthday',
+        `AND p."createdAt" >= ((date_trunc('month', u."dateOfBirth"::date) + interval '18 years')::date + (extract(day from u."dateOfBirth"::date)::int - 1))`,
+      ],
+      // PD-095: never with an accepted collaborator who would not be listed.
+      [
+        'a post with an accepted collaborator whose own posts would not be listed',
+        `AND NOT EXISTS ( SELECT 1 FROM "post_collaborators" c JOIN "profiles" cp ON cp.id = c."profileId" JOIN "users" cu ON cu.id = cp."userId" WHERE c."postId" = p.id AND c."status" = 'ACCEPTED' AND NOT ${listedProfile('cp', 'cu')} )`,
+      ],
+    ])('keeps out %s', async (_case, clause) => {
+      postsSql.count.mockResolvedValueOnce(1);
+      postsSql.window.mockResolvedValueOnce([
         { id: 'post-a', updatedAt: new Date('2026-02-01') },
       ]);
 
       await service.generateSitemapPart('posts', 1);
 
-      for (const read of [
-        mockPrismaService.post.count,
-        mockPrismaService.post.findMany,
-      ]) {
-        const where = read.mock.calls[0][0].where as typeof indexablePost;
-        expect(holds(where)).toBe(true);
+      for (const query of [asked(postsSql.count), asked(postsSql.window)]) {
+        expect(flat(query)).toContain(clause);
       }
+    });
+
+    it('reads the rule with the day it is asked: suspensions ended by then, adults born before its day, Creator and Business Profiles', async () => {
+      postsSql.count.mockResolvedValueOnce(0);
+
+      await service.generateSitemapIndex();
+
+      const { values } = asked(postsSql.count);
+      // Born on 27 December 2008 or before, at any time of that day.
+      expect(values).toEqual([
+        now,
+        new Date('2008-12-28T00:00:00.000Z'),
+        'CREATOR',
+        'BUSINESS',
+        now,
+        new Date('2008-12-28T00:00:00.000Z'),
+        'CREATOR',
+        'BUSINESS',
+      ]);
+    });
+
+    // PD-095, owner's decision of 15 December 2026: no post is listed before
+    // the Privacy Policy that says so is in force (LEGAL_TEXTS_IN_FORCE_FROM,
+    // a UTC day). The day is part of the one rule, so the count, the parts
+    // and a post's page all follow it.
+    describe('before the Privacy Policy that announces it is in force', () => {
+      it('takes the day from the shared constant, at midnight UTC', () => {
+        expect(POSTS_IN_SEARCH_ENGINES_FROM).toEqual(
+          new Date(`${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00.000Z`),
+        );
+        expect(LEGAL_TEXTS_IN_FORCE_FROM).toBe('2026-12-27');
+      });
+
+      it('lists no post the moment before the day, and lists them from midnight UTC of it', async () => {
+        vi.setSystemTime(beforeInForce);
+        mockPrismaService.profile.count.mockResolvedValue(1);
+        // The database would have posts, but the rule says FALSE.
+        postsSql.count.mockResolvedValue(3);
+        postsSql.window.mockResolvedValue([
+          { id: 'post-a', updatedAt: new Date('2026-12-01') },
+        ]);
+
+        const before = await service.generateSitemapIndex();
+        expect(locs(before)).not.toContain(
+          'https://circlesfera.com/sitemap-posts-1.xml',
+        );
+        await expect(
+          service.generateSitemapPart('posts', 1),
+        ).resolves.toBeNull();
+        expect(flat(lastRaw())).toMatch(/AND FALSE$/);
+        expect(postsSql.count).not.toHaveBeenCalled();
+
+        // Midnight UTC: the count of none kept a moment ago is not read,
+        // with no drop of the cache in between.
+        vi.setSystemTime(new Date('2026-12-27T00:00:00.000Z'));
+        const after = await service.generateSitemapIndex();
+        expect(locs(after)).toContain(
+          'https://circlesfera.com/sitemap-posts-1.xml',
+        );
+        expect(locs(await service.generateSitemapPart('posts', 1))).toEqual([
+          'https://circlesfera.com/p/post-a',
+        ]);
+        expect(postsSql.count).toHaveBeenCalledTimes(1);
+        mockPrismaService.profile.count.mockReset();
+        postsSql.count.mockReset();
+        postsSql.window.mockReset();
+      });
     });
 
     it('leaves out a Profile named like an address of the site', async () => {
@@ -421,11 +516,11 @@ describe('SeoService', () => {
     // hour. The index and the parts read one cached count, so they agree.
     it('reads the counts, the index and each part once an hour', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(1);
-      mockPrismaService.post.count.mockResolvedValueOnce(2);
+      postsSql.count.mockResolvedValueOnce(2);
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
         { username: 'ana', updatedAt: new Date('2026-01-01') },
       ]);
-      mockPrismaService.post.findMany.mockResolvedValueOnce([
+      postsSql.window.mockResolvedValueOnce([
         { id: 'post-a', updatedAt: new Date('2026-01-01') },
       ]);
 
@@ -437,9 +532,9 @@ describe('SeoService', () => {
       expect(await service.generateSitemapPart('posts', 1)).toBe(posts);
 
       expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
-      expect(mockPrismaService.post.count).toHaveBeenCalledTimes(1);
+      expect(postsSql.count).toHaveBeenCalledTimes(1);
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledTimes(1);
-      expect(mockPrismaService.post.findMany).toHaveBeenCalledTimes(1);
+      expect(postsSql.window).toHaveBeenCalledTimes(1);
       const generation = store.get(SITEMAP_GENERATION_KEY);
       expect(typeof generation).toBe('string');
       expect(mockCache.set).toHaveBeenCalledWith(
@@ -469,10 +564,8 @@ describe('SeoService', () => {
     // settings call forgetCachedProfilesOf): its posts leave the site map at
     // the next request, not an hour later.
     it('reads the posts again once the generation is dropped', async () => {
-      mockPrismaService.post.count
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(1);
-      mockPrismaService.post.findMany
+      postsSql.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+      postsSql.window
         .mockResolvedValueOnce([
           { id: 'post-a', updatedAt: new Date('2026-01-01') },
           { id: 'post-b', updatedAt: new Date('2026-01-01') },
@@ -489,8 +582,8 @@ describe('SeoService', () => {
       expect(locs(await service.generateSitemapPart('posts', 1))).toEqual([
         'https://circlesfera.com/p/post-b',
       ]);
-      expect(mockPrismaService.post.count).toHaveBeenCalledTimes(2);
-      expect(mockPrismaService.post.findMany).toHaveBeenCalledTimes(2);
+      expect(postsSql.count).toHaveBeenCalledTimes(2);
+      expect(postsSql.window).toHaveBeenCalledTimes(2);
     });
 
     // A Profile made private, banned or deleted drops the generation
@@ -558,7 +651,7 @@ describe('SeoService', () => {
       mockCache.get.mockRejectedValueOnce(new Error('cache down'));
       mockCache.set.mockRejectedValueOnce(new Error('cache down'));
       mockPrismaService.profile.count.mockResolvedValueOnce(0);
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      postsSql.count.mockResolvedValueOnce(0);
 
       await expect(service.generateSitemapIndex()).resolves.toContain(
         'sitemap-pages-1.xml',
@@ -763,7 +856,7 @@ describe('SeoService', () => {
     // eighteenth birthday, and agrees with ageOn on such dates.
     it('the Profiles filter admits a date of birth with a time on the eighteenth birthday', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(0);
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
+      postsSql.count.mockResolvedValueOnce(0);
       await service.generateSitemapIndex();
       const bound = mockPrismaService.profile.count.mock.calls[0][0].where.user
         .dateOfBirth as { lt?: Date; lte?: Date };
@@ -771,12 +864,12 @@ describe('SeoService', () => {
         bound.lt ? born < bound.lt : born <= (bound.lte as Date);
 
       for (const stored of [
-        '2008-11-29T00:00:00.000Z',
-        '2008-11-29T12:00:00.000Z',
-        '2008-11-29T23:59:59.999Z',
-        '2008-11-30T00:00:00.000Z',
-        '2008-11-30T08:00:00.000Z',
-        '2008-11-28T18:00:00.000Z',
+        '2008-12-27T00:00:00.000Z',
+        '2008-12-27T12:00:00.000Z',
+        '2008-12-27T23:59:59.999Z',
+        '2008-12-28T00:00:00.000Z',
+        '2008-12-28T08:00:00.000Z',
+        '2008-12-26T18:00:00.000Z',
       ]) {
         const born = new Date(stored);
         expect(admitted(born), stored).toBe(ageOn(born, now) >= 18);
@@ -899,6 +992,7 @@ describe('SeoService', () => {
       expect(post.indexable).toBe(false);
       expect(post.html).toContain(noindex);
       expect(post.html).not.toContain('canonical');
+      expect(postsSql.one).not.toHaveBeenCalled();
     });
 
     // PD-095 as amended: the post of a Creator or Business Profile that
@@ -916,6 +1010,7 @@ describe('SeoService', () => {
             postsInSearchEngines: true,
           },
         });
+        postsSql.one.mockResolvedValueOnce([{ id: 'p-1' }]);
 
         const post = await page('/p/p-1');
 
@@ -927,13 +1022,106 @@ describe('SeoService', () => {
         expect(post.html).toContain(
           '<meta property="og:url" content="https://circlesfera.com/p/p-1">',
         );
-        // Read with the preview rule; the Profile's part decided here.
+        // Read with the preview rule, then asked of the site map's rule.
         expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
           where: { id: 'p-1', ...previewPost },
           include: { profile: true },
         });
+        const one = asked(postsSql.one);
+        expect(one.text).toMatch(/AND p\.id = \$\d+$/);
+        expect(one.values.at(-1)).toBe('p-1');
       },
     );
+
+    // The rest of the rule is the database's: not passed by automatic
+    // moderation (or edited since), made before its author turned 18, or
+    // with an accepted collaborator who would not be listed. The page then
+    // says noindex, with no canonical address, and still shows its card.
+    it('does not list the post page of a Creator Profile that the rule of the site map leaves out', async () => {
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        id: 'p-1',
+        caption: 'Not passed',
+        profile: {
+          fullName: 'Alice',
+          username: 'alice',
+          accountType: 'CREATOR',
+          postsInSearchEngines: true,
+        },
+      });
+      postsSql.one.mockResolvedValueOnce([]);
+
+      const post = await page('/p/p-1');
+
+      expect(postsSql.one).toHaveBeenCalledTimes(1);
+      expect(post.indexable).toBe(false);
+      expect(post.html).toContain(noindex);
+      expect(post.html).not.toContain('canonical');
+      expect(post.html).toContain('/api/v1/og-image/post/p-1');
+    });
+
+    // One rule: the page asks of its post exactly what the site map counts
+    // and reads its parts with, on the same day.
+    it('decides a post page with the very rule the site map is read with', async () => {
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        id: 'p-1',
+        caption: null,
+        profile: {
+          fullName: 'Alice',
+          username: 'alice',
+          accountType: 'BUSINESS',
+          postsInSearchEngines: true,
+        },
+      });
+      postsSql.one.mockResolvedValueOnce([{ id: 'p-1' }]);
+      await page('/p/p-1');
+      postsSql.count.mockResolvedValueOnce(1);
+      postsSql.window.mockResolvedValueOnce([
+        { id: 'p-1', updatedAt: new Date('2026-01-01') },
+      ]);
+      await service.generateSitemapPart('posts', 1);
+
+      const one = ruleOf(asked(postsSql.one));
+      const count = ruleOf(asked(postsSql.count));
+      const window = ruleOf(asked(postsSql.window));
+      expect(one.sql.replace(/\s+AND p\.id = \$\d+$/, '')).toBe(count.sql);
+      expect(window.sql.split(/\s+ORDER BY/)[0]).toBe(count.sql);
+      expect(one.values.slice(0, -1)).toEqual(count.values);
+      expect(window.values.slice(0, -2)).toEqual(count.values);
+    });
+
+    // Before the Privacy Policy that announces it is in force, a post's page
+    // is not listed and names no canonical address; from midnight UTC of
+    // that day it is.
+    it('does not list a post page before the day posts may be listed, and lists it from that day', async () => {
+      const creatorPost = {
+        id: 'p-1',
+        caption: null,
+        profile: {
+          fullName: 'Alice',
+          username: 'alice',
+          accountType: 'CREATOR',
+          postsInSearchEngines: true,
+        },
+      };
+      postsSql.one.mockResolvedValue([{ id: 'p-1' }]);
+
+      vi.setSystemTime(beforeInForce);
+      mockPrismaService.post.findFirst.mockResolvedValueOnce(creatorPost);
+      const before = await page('/p/p-1');
+      expect(before.indexable).toBe(false);
+      expect(before.html).toContain(noindex);
+      expect(before.html).not.toContain('canonical');
+      expect(flat(lastRaw())).toMatch(/AND FALSE AND p\.id = \$N$/);
+
+      vi.setSystemTime(new Date('2026-12-27T00:00:00.000Z'));
+      mockPrismaService.post.findFirst.mockResolvedValueOnce(creatorPost);
+      const after = await page('/p/p-1');
+      expect(after.indexable).toBe(true);
+      expect(after.html).toContain(
+        '<link rel="canonical" href="https://circlesfera.com/p/p-1">',
+      );
+      postsSql.one.mockReset();
+    });
 
     it.each(['CREATOR', 'BUSINESS'])(
       'does not list the post page of a %s Profile that turned it off',
@@ -956,6 +1144,8 @@ describe('SeoService', () => {
         expect(post.html).not.toContain('canonical');
         // The card still shows: turning it off is about search engines.
         expect(post.html).toContain('/api/v1/og-image/post/p-1');
+        // Not asked of the database: its Profile could not have it listed.
+        expect(postsSql.one).not.toHaveBeenCalled();
       },
     );
 
@@ -972,6 +1162,7 @@ describe('SeoService', () => {
             postsInSearchEngines: true,
           },
         });
+        postsSql.one.mockResolvedValueOnce([{ id: 'p-1' }]);
 
         const post = await page(path);
 
@@ -982,23 +1173,6 @@ describe('SeoService', () => {
         );
       },
     );
-
-    // The site map reads the Profile's part of the rule in the database, a
-    // post's page in memory: both agree for every kind of Profile and choice.
-    it('decides a post page as the site map does, for every kind of Profile and choice', () => {
-      for (const accountType of Object.values(AccountType)) {
-        for (const postsInSearchEngines of [true, false]) {
-          const where = SEARCH_ENGINE_POSTS_PROFILE_WHERE;
-          const inSitemap =
-            where.accountType.in.includes(accountType) &&
-            where.postsInSearchEngines === postsInSearchEngines;
-          expect(
-            listsPostsInSearchEngines({ accountType, postsInSearchEngines }),
-            `${accountType} ${postsInSearchEngines}`,
-          ).toBe(inSitemap);
-        }
-      }
-    });
 
     it('should generate meta tags for post route without caption or when post missing', async () => {
       mockPrismaService.post.findFirst.mockResolvedValueOnce({
@@ -1753,15 +1927,45 @@ describe('SeoService', () => {
       mockPrismaService.profile.findFirst.mockReset();
     });
 
+    // A post whose Profile could have it listed is asked of the site map's
+    // rule too: two reads, never more.
+    it('reads twice at most for the page of a post that may be listed', async () => {
+      mockPrismaService.post.findFirst.mockResolvedValueOnce({
+        id: 'post-1',
+        caption: null,
+        profile: {
+          fullName: null,
+          username: 'ana',
+          accountType: 'CREATOR',
+          postsInSearchEngines: true,
+        },
+      });
+
+      await page('/p/post-1');
+
+      expect(reads()).toBe(1);
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('reads the site map index in two counts, whatever it holds', async () => {
       mockPrismaService.profile.count.mockResolvedValueOnce(10 ** 7);
-      mockPrismaService.post.count.mockResolvedValueOnce(10 ** 8);
+      postsSql.count.mockResolvedValueOnce(10 ** 8);
 
       await service.generateSitemapIndex();
 
       expect(reads()).toBe(0);
       expect(mockPrismaService.profile.count).toHaveBeenCalledTimes(1);
-      expect(mockPrismaService.post.count).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads one bounded window for a part of posts', async () => {
+      postsSql.count.mockResolvedValueOnce(1);
+
+      await service.generateSitemapPart('posts', 1);
+
+      // The count, then one window of at most SITEMAP_PART_SIZE.
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(asked(postsSql.window).values.at(-1)).toBeLessThanOrEqual(50_000);
     });
 
     it('reads one bounded window for a part of the site map, and nothing for the pages', async () => {

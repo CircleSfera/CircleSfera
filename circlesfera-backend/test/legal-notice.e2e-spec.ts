@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -82,7 +82,7 @@ describe('Legal texts notice (e2e)', () => {
           .expect(200)
       ).body.user.legalNoticeSeenVersion;
 
-    expect(await seenVersion()).toBe(LEGAL_TEXTS_VERSION);
+    expect(await seenVersion()).toBe(LEGAL_NOTICE_SEEN);
 
     // An account from before the notice: never told.
     await prisma.user.update({
@@ -98,10 +98,10 @@ describe('Legal texts notice (e2e)', () => {
         .set('x-csrf-token', csrfToken)
         .expect(200);
       expect(seen.body).toEqual({
-        legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
     }
-    expect(await seenVersion()).toBe(LEGAL_TEXTS_VERSION);
+    expect(await seenVersion()).toBe(LEGAL_NOTICE_SEEN);
   });
 
   // The CSRF token is asked in main.ts, which this app does not run: that
