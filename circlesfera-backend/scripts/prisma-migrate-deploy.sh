@@ -61,6 +61,11 @@ run_sql() {
   printf '%s\n' "$1" | "$PRISMA" db execute --stdin > /dev/null 2>&1
 }
 
+# The same, printing the database's error when it fails.
+run_sql_telling_why() {
+  printf '%s\n' "$1" | "$PRISMA" db execute --stdin > /dev/null
+}
+
 # Whether the index is there, valid, and the one the migration builds: then
 # the build finished and only its record was not written.
 username_index_built() {
@@ -79,13 +84,17 @@ END
 \$\$;"
 }
 
-# Drops the index only while it is invalid, never a valid one. The lock is
-# the one a build holds: a build still running is waited for, and the index
-# is read as it is then, so one that has just become valid stays. A drop of
-# an invalid index changes no row.
+# Drops the index only while it is invalid, never a valid one; a drop of an
+# invalid index changes no row. The validity is read under SHARE UPDATE
+# EXCLUSIVE, the lock a build holds, so a build still running is waited for
+# and one that has just made the index valid is seen: that index stays. The
+# DROP then takes ACCESS EXCLUSIVE on profiles, which queues every read of
+# the table behind it while it waits: each lock is waited for 5 seconds at
+# most, and a wait that long fails the drop instead of stalling the reads.
 drop_invalid_username_index() {
-  run_sql "DO \$\$
+  run_sql_telling_why "DO \$\$
 BEGIN
+  SET LOCAL lock_timeout = '5s';
   LOCK TABLE \"profiles\" IN SHARE UPDATE EXCLUSIVE MODE;
   IF EXISTS (
     SELECT 1 FROM pg_index
@@ -126,7 +135,11 @@ while :; do
     fi
     cat "$ERR" >&2
     if ! drop_invalid_username_index; then
-      echo "✗ $USERNAME_INDEX_MIGRATION failed (the reason is above), and the invalid index it left could not be dropped." >&2
+      # Never left recorded as failed, so the previous image can start: the
+      # next run of the migration fails on the index (42P07) and comes here
+      # to drop it again.
+      roll_back "$USERNAME_INDEX_MIGRATION"
+      echo "✗ $USERNAME_INDEX_MIGRATION failed, and the invalid index it left could not be dropped (both reasons are above). It is marked rolled back; the next deploy tries again." >&2
       exit 1
     fi
     roll_back "$USERNAME_INDEX_MIGRATION"

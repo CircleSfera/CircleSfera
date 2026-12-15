@@ -62,6 +62,9 @@ describe('Migrations at start: a failure that changed nothing never stays record
       cwd: image,
       env: { ...process.env, DATABASE_URL: url.toString() },
       encoding: 'utf8',
+      // A command that hangs (a lock waited for without end) fails its test
+      // instead of holding the whole run.
+      timeout: 2 * MINUTES,
     });
     return {
       status: result.status,
@@ -175,46 +178,151 @@ describe('Migrations at start: a failure that changed nothing never stays record
     }
   });
 
-  it('the duplicates check refuses, exits 1, and is left rolled back, not failed', async () => {
-    const start = startNewImage();
+  it(
+    'the duplicates check refuses, exits 1, and is left rolled back, not failed',
+    async () => {
+      const start = startNewImage();
 
-    expect(start.status, start.output).toBe(1);
-    expect(start.output).toContain(
-      'usernames are held by more than one Profile in different case',
-    );
-    expect(start.output).toContain(`${CHECK} refused to run`);
-    expect(await rowsOf(CHECK)).toEqual([
-      { finished: false, rolledBack: true },
-    ]);
-    expect(await failedRows()).toEqual([]);
-    expect(await usernameIndex()).toEqual([]);
-  });
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(
+        'usernames are held by more than one Profile in different case',
+      );
+      expect(start.output).toContain(`${CHECK} refused to run`);
+      expect(await rowsOf(CHECK)).toEqual([
+        { finished: false, rolledBack: true },
+      ]);
+      expect(await failedRows()).toEqual([]);
+      expect(await usernameIndex()).toEqual([]);
+    },
+    2 * MINUTES,
+  );
 
-  it('one recorded as failed by an older start is applied once more, refuses, and is left rolled back', async () => {
-    // What a start before this change left: the refusal recorded as failed.
-    await db.query(
-      `UPDATE _prisma_migrations SET rolled_back_at = NULL
+  it(
+    'one recorded as failed by an older start is applied once more, refuses, and is left rolled back',
+    async () => {
+      // What a start before this change left: the refusal recorded as failed.
+      await db.query(
+        `UPDATE _prisma_migrations SET rolled_back_at = NULL
        WHERE migration_name = $1`,
-      [CHECK],
-    );
+        [CHECK],
+      );
 
-    const start = startNewImage();
+      const start = startNewImage();
 
-    expect(start.status, start.output).toBe(1);
-    expect(start.output).toContain(`${CHECK} was recorded as failed`);
-    expect(start.output).toContain(`${CHECK} refused to run`);
-    expect(await failedRows()).toEqual([]);
-    expect((await rowsOf(CHECK)).every((row) => row.rolledBack)).toBe(true);
-  });
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(`${CHECK} was recorded as failed`);
+      expect(start.output).toContain(`${CHECK} refused to run`);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(CHECK)).every((row) => row.rolledBack)).toBe(true);
+    },
+    2 * MINUTES,
+  );
 
-  it('the previous image, without the check, starts on that database', async () => {
-    const start = startPreviousImage();
+  it(
+    'the previous image, without the check, starts on that database',
+    async () => {
+      const start = startPreviousImage();
 
-    expect(start.status, start.output).toBe(0);
-  });
+      expect(start.status, start.output).toBe(0);
+    },
+    2 * MINUTES,
+  );
 
-  it('an index build that failed halfway is dropped and built again', async () => {
-    // A build cut or refused leaves the index invalid behind it.
+  it(
+    'an index build that failed halfway is dropped and built again',
+    async () => {
+      // A build cut or refused leaves the index invalid behind it.
+      await expect(
+        db.query(
+          `CREATE UNIQUE INDEX CONCURRENTLY "profiles_username_lower_key"
+         ON "profiles"(lower("username"))`,
+        ),
+      ).rejects.toMatchObject({ code: '23505' });
+      expect(await usernameIndex()).toEqual([{ valid: false }]);
+      // The duplicate is settled; a start without the wrapper records the
+      // index migration as failed, on the invalid index.
+      await db.query(`DELETE FROM profiles WHERE id = 'p-dup2'`);
+      buildImage(true);
+      const plain = run('./node_modules/.bin/prisma migrate deploy');
+      expect(plain.status).not.toBe(0);
+      expect(await failedRows()).toEqual([{ migration_name: INDEX }]);
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect(start.output).toContain(
+        `${INDEX} failed — any invalid index it left is dropped`,
+      );
+      expect(await usernameIndex()).toEqual([{ valid: true }]);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(INDEX)).at(-1)).toEqual({
+        finished: true,
+        rolledBack: false,
+      });
+      expect((await rowsOf(CHECK)).at(-1)).toEqual({
+        finished: true,
+        rolledBack: false,
+      });
+    },
+    2 * MINUTES,
+  );
+
+  it(
+    'an index built whose record was cut off is marked applied, and never dropped',
+    async () => {
+      // The build finished; the start was stopped before its record was.
+      await db.query(
+        `UPDATE _prisma_migrations SET finished_at = NULL
+       WHERE migration_name = $1`,
+        [INDEX],
+      );
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect(start.output).toContain(
+        `${INDEX} built its index but was not recorded`,
+      );
+      expect(await usernameIndex()).toEqual([{ valid: true }]);
+      expect(await failedRows()).toEqual([]);
+    },
+    2 * MINUTES,
+  );
+
+  it(
+    'an index build that fails twice leaves no index and no failed record, and the previous image starts',
+    async () => {
+      // As if the index had never been built, and a duplicate came in after
+      // the check passed: every build of the index fails.
+      await db.query('DROP INDEX "profiles_username_lower_key"');
+      await db.query(
+        `UPDATE _prisma_migrations SET rolled_back_at = now()
+       WHERE migration_name = $1`,
+        [INDEX],
+      );
+      await db.query(
+        `INSERT INTO profiles (id, "userId", username, "updatedAt")
+       VALUES ('p-dup3', 'u-dup', 'DUPNAME', now())`,
+      );
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(`${INDEX} failed again`);
+      expect(await usernameIndex()).toEqual([]);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(INDEX)).every((row) => row.rolledBack)).toBe(true);
+
+      const previous = startPreviousImage();
+
+      expect(previous.status, previous.output).toBe(0);
+    },
+    3 * MINUTES,
+  );
+
+  // An invalid index left behind, as a build cut off or refused leaves it.
+  // The duplicate in the way of the build is removed afterwards.
+  const leaveInvalidIndex = async () => {
     await expect(
       db.query(
         `CREATE UNIQUE INDEX CONCURRENTLY "profiles_username_lower_key"
@@ -222,74 +330,83 @@ describe('Migrations at start: a failure that changed nothing never stays record
       ),
     ).rejects.toMatchObject({ code: '23505' });
     expect(await usernameIndex()).toEqual([{ valid: false }]);
-    // The duplicate is settled; a start without the wrapper records the
-    // index migration as failed, on the invalid index.
-    await db.query(`DELETE FROM profiles WHERE id = 'p-dup2'`);
-    buildImage(true);
-    const plain = run('./node_modules/.bin/prisma migrate deploy');
-    expect(plain.status).not.toBe(0);
-    expect(await failedRows()).toEqual([{ migration_name: INDEX }]);
+    await db.query(`DELETE FROM profiles WHERE id = 'p-dup3'`);
+  };
 
-    const start = startNewImage();
+  it(
+    'a drop that waits on a lock gives up after 5 seconds, leaves the migration rolled back, and exits 1',
+    async () => {
+      await leaveInvalidIndex();
+      // A start without the wrapper records the index migration as failed.
+      buildImage(true);
+      const plain = run('./node_modules/.bin/prisma migrate deploy');
+      expect(plain.status).not.toBe(0);
+      expect(await failedRows()).toEqual([{ migration_name: INDEX }]);
+      // A transaction of the app that read profiles and is still open: the
+      // drop's ACCESS EXCLUSIVE lock waits for it.
+      const app = new pg.Client({ connectionString: url.toString() });
+      await app.connect();
+      try {
+        await app.query('BEGIN');
+        await app.query('SELECT id FROM profiles LIMIT 1');
 
-    expect(start.status, start.output).toBe(0);
-    expect(start.output).toContain(
-      `${INDEX} failed — any invalid index it left is dropped`,
-    );
-    expect(await usernameIndex()).toEqual([{ valid: true }]);
-    expect(await failedRows()).toEqual([]);
-    expect((await rowsOf(INDEX)).at(-1)).toEqual({
-      finished: true,
-      rolledBack: false,
-    });
-    expect((await rowsOf(CHECK)).at(-1)).toEqual({
-      finished: true,
-      rolledBack: false,
-    });
-  });
+        const begun = Date.now();
+        const start = startNewImage();
 
-  it('an index built whose record was cut off is marked applied, and never dropped', async () => {
-    // The build finished; the start was stopped before its record was.
-    await db.query(
-      `UPDATE _prisma_migrations SET finished_at = NULL
-       WHERE migration_name = $1`,
-      [INDEX],
-    );
+        expect(start.status, start.output).toBe(1);
+        expect(start.output).toContain('lock timeout');
+        expect(start.output).toContain(
+          `${INDEX} failed, and the invalid index it left could not be dropped`,
+        );
+        expect(Date.now() - begun).toBeLessThan(MINUTES);
+        expect(await failedRows()).toEqual([]);
+        expect((await rowsOf(INDEX)).every((row) => row.rolledBack)).toBe(true);
+        // Still there, still invalid: the next start drops it.
+        expect(await usernameIndex()).toEqual([{ valid: false }]);
+      } finally {
+        await app.query('ROLLBACK');
+        await app.end();
+      }
 
-    const start = startNewImage();
+      const previous = startPreviousImage();
 
-    expect(start.status, start.output).toBe(0);
-    expect(start.output).toContain(
-      `${INDEX} built its index but was not recorded`,
-    );
-    expect(await usernameIndex()).toEqual([{ valid: true }]);
-    expect(await failedRows()).toEqual([]);
-  });
+      expect(previous.status, previous.output).toBe(0);
+    },
+    3 * MINUTES,
+  );
 
-  it('an index build that fails twice leaves no index and no failed record, and the previous image starts', async () => {
-    // As if the index had never been built, and a duplicate came in after
-    // the check passed: every build of the index fails.
-    await db.query('DROP INDEX "profiles_username_lower_key"');
-    await db.query(
-      `UPDATE _prisma_migrations SET rolled_back_at = now()
-       WHERE migration_name = $1`,
-      [INDEX],
-    );
-    await db.query(
-      `INSERT INTO profiles (id, "userId", username, "updatedAt")
-       VALUES ('p-dup3', 'u-dup', 'DUPNAME', now())`,
-    );
+  // The likeliest path in production: the deploy that brings both
+  // migrations applies the check, and the build meets an invalid index left
+  // by an earlier one (42P07); the same run drops it and builds again.
+  it(
+    'a check and a build in one run, the build meeting an invalid index, ends with the index built',
+    async () => {
+      expect(await usernameIndex()).toEqual([{ valid: false }]);
+      // The check not applied yet, as on a database that never ran it.
+      await db.query(
+        `UPDATE _prisma_migrations SET rolled_back_at = now()
+       WHERE migration_name = $1 AND rolled_back_at IS NULL`,
+        [CHECK],
+      );
 
-    const start = startNewImage();
+      const start = startNewImage();
 
-    expect(start.status, start.output).toBe(1);
-    expect(start.output).toContain(`${INDEX} failed again`);
-    expect(await usernameIndex()).toEqual([]);
-    expect(await failedRows()).toEqual([]);
-    expect((await rowsOf(INDEX)).every((row) => row.rolledBack)).toBe(true);
-
-    const previous = startPreviousImage();
-
-    expect(previous.status, previous.output).toBe(0);
-  });
+      expect(start.status, start.output).toBe(0);
+      expect(start.output).toContain('already exists');
+      expect(start.output).toContain(
+        `${INDEX} failed — any invalid index it left is dropped`,
+      );
+      expect(await usernameIndex()).toEqual([{ valid: true }]);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(CHECK)).at(-1)).toEqual({
+        finished: true,
+        rolledBack: false,
+      });
+      expect((await rowsOf(INDEX)).at(-1)).toEqual({
+        finished: true,
+        rolledBack: false,
+      });
+    },
+    3 * MINUTES,
+  );
 });
