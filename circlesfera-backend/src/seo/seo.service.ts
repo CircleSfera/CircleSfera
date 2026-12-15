@@ -16,8 +16,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { OgImageCache } from './og-image-cache.js';
 import {
-  adultBornBefore,
   LINK_PREVIEW_MIN_AGE,
+  ofAgeBornBefore,
   postsInSearchEnginesInForce,
   SEARCH_ENGINE_POST_ACCOUNT_TYPES,
 } from './search-engine-posts.js';
@@ -35,7 +35,7 @@ export {
 
 // A shared link shows the content of a Profile only when anyone with an
 // account could open it and it is fit for a card outside CircleSfera
-// (PD-095): a public Profile of an adult, on an account that is active, not
+// (PD-095): a public Profile of someone 18 or older, on an account that is active, not
 // deactivated, deleted, banned or a Test Account, and not banned or suspended
 // itself. Everything else shows the plain CircleSfera card. The same rule
 // says which Profiles search engines may list (PD-095, amended 2026-11-29,
@@ -54,7 +54,7 @@ function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
       // Before midnight after the latest date of birth, so the whole of
       // that day counts: dates of birth written before they were kept as
       // a day carry a time.
-      dateOfBirth: { lt: adultBornBefore(now) },
+      dateOfBirth: { lt: ofAgeBornBefore(now) },
     },
   };
 }
@@ -95,7 +95,7 @@ function listedProfileSql(profile: string, user: string, now: Date) {
     AND ${u}."deactivatedAt" IS NULL
     AND ${u}."isRootBanned" = false
     AND ${u}."isTestAccount" = false
-    AND ${u}."dateOfBirth" < ${adultBornBefore(now)}
+    AND ${u}."dateOfBirth" < ${ofAgeBornBefore(now)}
     AND ${p}."accountType" IN (${kinds})
     AND ${p}."postsInSearchEngines" = true
   ), false)`;
@@ -595,8 +595,8 @@ Sitemap: ${baseUrl}/sitemap.xml
   }
 
   // The page a crawler or a link preview reads for an address of the site,
-  // and whether search engines may list it. A public post or Profile of an
-  // adult shows its card (image, author and the start of the caption or
+  // and whether search engines may list it. A public post or Profile of
+  // someone 18 or older shows its card (image, author and the start of the caption or
   // bio, and no count); anything else shows the plain CircleSfera card
   // (PD-095). Listed: CircleSfera's own pages, such a Profile, and such a
   // post of a Creator or Business Profile that allows it; every other

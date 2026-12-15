@@ -209,7 +209,7 @@ describe('SeoService', () => {
   });
 
   // PD-095: search engines list CircleSfera's own pages, every public
-  // Profile of an adult, and (as amended) the public posts of a Creator or
+  // Profile of someone 18 or older, and (as amended) the public posts of a Creator or
   // Business Profile that allows it.
   describe('the site map', () => {
     const locs = (xml: string | null) =>
@@ -434,7 +434,7 @@ describe('SeoService', () => {
       }
     });
 
-    it('reads the rule with the day it is asked: suspensions ended by then, adults born before its day, Creator and Business Profiles', async () => {
+    it('reads the rule with the day it is asked: suspensions ended by then, people 18 or older on its day, Creator and Business Profiles', async () => {
       postsSql.count.mockResolvedValueOnce(0);
 
       await service.generateSitemapIndex();
@@ -832,11 +832,14 @@ describe('SeoService', () => {
       ['2026-03-01', '2008-03-01'],
       // A leap day: the year of birth has no 29 February.
       ['2028-02-29', '2010-02-28'],
-    ])('on %s, the latest date of birth of an adult is %s', (day, latest) => {
-      expect(
-        latestBirthDateOfAge(18, new Date(`${day}T15:00:00.000Z`)),
-      ).toEqual(new Date(`${latest}T00:00:00.000Z`));
-    });
+    ])(
+      'on %s, the latest date of birth of someone 18 or older is %s',
+      (day, latest) => {
+        expect(
+          latestBirthDateOfAge(18, new Date(`${day}T15:00:00.000Z`)),
+        ).toEqual(new Date(`${latest}T00:00:00.000Z`));
+      },
+    );
 
     it('agrees with ageOn on the days around the birthday', () => {
       const born = new Date('2008-02-29T00:00:00.000Z');
@@ -1196,7 +1199,7 @@ describe('SeoService', () => {
       );
     });
 
-    // PD-095 as amended: every public Profile of an adult is listed, with
+    // PD-095 as amended: every public Profile of someone 18 or older is listed, with
     // its name, username and bio.
     it('lists the page of a Profile the preview may show, with its name, username and bio', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
@@ -1244,7 +1247,7 @@ describe('SeoService', () => {
 
     // The lookup is by value, never a LIKE, where `_` would match any
     // character: the minor's private `john_doe` must never show, nor list,
-    // the adult `john.doe`.
+    // the public `john.doe` of someone 18 or older.
     it('looks the name up by value, and shows nothing for another name the database returns', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         username: 'john.doe',
@@ -1319,7 +1322,7 @@ describe('SeoService', () => {
         });
       });
 
-      it('reads a Profile page only from a public Profile of an adult', async () => {
+      it('reads a Profile page only from a public Profile of someone 18 or older', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
         await page('/ana');
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({

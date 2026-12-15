@@ -906,7 +906,8 @@ export class UsersService {
       tagsFrom: profile?.tagsFrom ?? 'EVERYONE',
       manualTagApproval: profile?.manualTagApproval ?? false,
       messageRequests: profile?.messageRequests ?? true,
-      // Only a Creator or Business Profile of an adult has it (PD-095):
+      // Only a Creator or Business Profile of someone 18 or older has it
+      // (PD-095):
       // for any other the field is not there.
       ...(profile &&
         offersPostsInSearchEngines(
@@ -936,7 +937,7 @@ export class UsersService {
       !offersPostsInSearchEngines(owned.accountType, owned.user.dateOfBirth)
     ) {
       throw new BadRequestException(
-        'Only a Creator or Business Profile of an adult can choose whether its posts appear in search engines',
+        'Only a Creator or Business Profile of someone 18 or older can choose whether its posts appear in search engines',
       );
     }
 

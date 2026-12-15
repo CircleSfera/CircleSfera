@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
-  adultBornBefore,
+  ofAgeBornBefore,
   POSTS_IN_SEARCH_ENGINES_FROM,
 } from '../src/seo/search-engine-posts.js';
 import { PLAIN_CARD, PLAIN_CARD_URL } from '../src/seo/seo.service.js';
@@ -21,13 +21,13 @@ import { uniqueSuffix } from './utils/unique-id.js';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 // PD-095, against the real database: a link to a public post or Profile of
-// an adult shows its card (author, the start of the caption); a private
+// someone 18 or older shows its card (author, the start of the caption); a private
 // Profile, a minor's content, an account without a date of birth, a removed,
 // hidden or mature post, a suspended Profile show the plain CircleSfera card.
-// Search engines may list the public Profiles of adults (as amended, "like
+// Search engines may list the public Profiles of people 18 or older (as amended, "like
 // Instagram"), never another Profile; and (as amended again, as Instagram
-// since 10 July 2025) the public posts of a Creator or Business Profile of an
-// adult that allows it, never another post, whose pages say not to be.
+// since 10 July 2025) the public posts of a Creator or Business Profile of
+// someone 18 or older that allows it, never another post, whose pages say not to be.
 describe('Link previews and search engines (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -77,8 +77,8 @@ describe('Link previews and search engines (e2e)', () => {
     };
   };
 
-  let adult: { id: string; username: string };
-  let adultPostId: string;
+  let ofAge: { id: string; username: string };
+  let ofAgePostId: string;
   // A Creator's and a Business's post search engines may list, and the
   // posts they may not, by why.
   let creator: { id: string; userId: string };
@@ -92,12 +92,13 @@ describe('Link previews and search engines (e2e)', () => {
     {};
   const plain: Record<string, string> = {};
   const plainProfiles: Record<string, string> = {};
-  // A minor's private `john_<id>` beside an adult's public `john.<id>`: in a
-  // LIKE, `_` matches the dot. And an adult's public `ann_<id>`, found by
+  // A minor's private `john_<id>` beside the public `john.<id>` of someone
+  // 18 or older: in a LIKE, `_` matches the dot. And the public `ann_<id>` of
+  // someone 18 or older, found by
   // its own name although it has an underscore.
   const minorJohn = `john_${id}`.slice(0, 30);
-  const adultJohn = `john.${id}`.slice(0, 30);
-  const adultAnn = `ann_${id}`.slice(0, 30);
+  const ofAgeJohn = `john.${id}`.slice(0, 30);
+  const ofAgeAnn = `ann_${id}`.slice(0, 30);
 
   // The site map is kept in the cache for an hour: what other specs read
   // before is forgotten, so these Profiles are read from the database.
@@ -129,32 +130,32 @@ describe('Link previews and search engines (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    adult = await author('adult');
-    adultPostId = (
-      await createPost(prisma, adult.id, {
+    ofAge = await author('ofage');
+    ofAgePostId = (
+      await createPost(prisma, ofAge.id, {
         caption: `Hello ${marker('caption')}`,
       })
     ).id;
     plain.removed = (
-      await createPost(prisma, adult.id, {
+      await createPost(prisma, ofAge.id, {
         caption: marker('removed'),
         moderationStatus: 'REMOVED',
       })
     ).id;
     plain.hidden = (
-      await createPost(prisma, adult.id, {
+      await createPost(prisma, ofAge.id, {
         caption: marker('hidden'),
         moderationStatus: 'HIDDEN',
       })
     ).id;
     plain.mature = (
-      await createPost(prisma, adult.id, {
+      await createPost(prisma, ofAge.id, {
         caption: marker('mature'),
         contentRating: 'MATURE',
       })
     ).id;
     plain.followers = (
-      await createPost(prisma, adult.id, {
+      await createPost(prisma, ofAge.id, {
         caption: marker('followers'),
         visibility: 'FOLLOWERS',
       })
@@ -202,8 +203,8 @@ describe('Link previews and search engines (e2e)', () => {
       where: { id: john.id },
       data: { privacyLevel: 'PRIVATE' },
     });
-    await author('adultjohn', {}, adultJohn);
-    await author('adultann', {}, adultAnn);
+    await author('ofagejohn', {}, ofAgeJohn);
+    await author('ofageann', {}, ofAgeAnn);
 
     // Posts in search engines (PD-095, amended). Each post below but one
     // has passed automatic moderation, so that each is kept out (or not)
@@ -228,12 +229,12 @@ describe('Link previews and search engines (e2e)', () => {
     businessPostId = await passedPost(business.id, {
       caption: marker('bizpost'),
     });
-    // A Personal Profile's public post of an adult.
+    // A Personal Profile's public post, by someone 18 or older.
     await prisma.post.update({
-      where: { id: adultPostId },
+      where: { id: ofAgePostId },
       data: { moderationPassedAt: new Date() },
     });
-    unlisted.personal = adultPostId;
+    unlisted.personal = ofAgePostId;
     // Not passed by automatic moderation yet (new, or edited since).
     unlisted.notPassed = (await createPost(prisma, creator.id)).id;
     unlisted.mature = await passedPost(creator.id, {
@@ -253,7 +254,7 @@ describe('Link previews and search engines (e2e)', () => {
       unlisted[what] = await passedPost(creator.id, {}, data);
     }
 
-    // Made before the author's 18th birthday, by an adult today: never
+    // Made before the author's 18th birthday, by someone 18 or older today: never
     // listed. Born on 29 February 2004, 18 on 1 March 2022 (2022 has no 29
     // February); and born on 15 June 2005 with a time, as dates of birth
     // written before they were kept as a day are, 18 on 15 June 2023.
@@ -332,12 +333,12 @@ describe('Link previews and search engines (e2e)', () => {
     // Collaborators: an accepted one whose own posts would not be listed
     // keeps the post out; one that would, or one still invited, does not.
     for (const [what, collaborator, status] of [
-      ['collabPersonal', adult.id, 'ACCEPTED'],
+      ['collabPersonal', ofAge.id, 'ACCEPTED'],
       ['collabMinor', creators.creatorMinor.id, 'ACCEPTED'],
       ['collabNoBirth', creators.creatorNoBirth.id, 'ACCEPTED'],
       ['collabTurnedOff', turnedOff.id, 'ACCEPTED'],
       ['collabListed', business.id, 'ACCEPTED'],
-      ['collabInvited', adult.id, 'PENDING'],
+      ['collabInvited', ofAge.id, 'PENDING'],
     ] as const) {
       const postId = await passedPost(creator.id);
       await prisma.postCollaborator.create({
@@ -352,7 +353,7 @@ describe('Link previews and search engines (e2e)', () => {
     // A collaborator listed today who was under 18 when the post was made
     // keeps it out, by the author's birthday arithmetic: the leap-born
     // Creator turned 18 on 1 March 2022, the one born with a time on 15
-    // June 2023. The author, born in 1995, was an adult on every one of
+    // June 2023. The author, born in 1995, was 18 or older on every one of
     // these days.
     for (const [what, collaborator, createdAt] of [
       ['collabLeapDayBefore', leapBorn.id, '2022-02-28T23:59:59.999Z'],
@@ -390,30 +391,30 @@ describe('Link previews and search engines (e2e)', () => {
     }
   });
 
-  it('shows the card of a public post of an adult’s Personal Profile, with author and caption, marked not to be listed', async () => {
-    const res = await og(`/p/${adultPostId}`).expect(200);
-    expect(res.text).toContain(marker('adult'));
+  it('shows the card of a public post of a Personal Profile of someone 18 or older, with author and caption, marked not to be listed', async () => {
+    const res = await og(`/p/${ofAgePostId}`).expect(200);
+    expect(res.text).toContain(marker('ofage'));
     expect(res.text).toContain(marker('caption'));
-    expect(res.text).toContain(`/api/v1/og-image/post/${adultPostId}`);
+    expect(res.text).toContain(`/api/v1/og-image/post/${ofAgePostId}`);
     expect(res.text).toContain('<meta name="robots" content="noindex">');
     expect(res.headers['x-robots-tag']).toBe('noindex');
 
     // The card is drawn from the post's own picture, read only from this
     // server's storage: the factory's picture is not one of its files, so
     // the plain card, which names no one.
-    const image = await card(`/api/v1/og-image/post/${adultPostId}`);
+    const image = await card(`/api/v1/og-image/post/${ofAgePostId}`);
     expect(image.type).toBe('image/png');
     expect(image.plain).toBe(true);
-    expect(image.text).not.toContain(marker('adult'));
+    expect(image.text).not.toContain(marker('ofage'));
     expect(image.robots).toBe('noindex');
   });
 
-  // PD-095 as amended ("like Instagram"): a public Profile of an adult is
+  // PD-095 as amended ("like Instagram"): a public Profile of someone 18 or older is
   // listed by search engines, with its name, username and bio.
-  it('shows the card of a public Profile of an adult, which search engines may list', async () => {
-    const res = await og(`/${adult.username}`).expect(200);
-    expect(res.text).toContain(marker('adult'));
-    expect(res.text).toContain(`@${adult.username}`);
+  it('shows the card of a public Profile of someone 18 or older, which search engines may list', async () => {
+    const res = await og(`/${ofAge.username}`).expect(200);
+    expect(res.text).toContain(marker('ofage'));
+    expect(res.text).toContain(`@${ofAge.username}`);
     expect(res.text).not.toContain('noindex');
     expect(res.text).not.toMatch(/Followers/);
     expect(res.headers['x-robots-tag']).toBeUndefined();
@@ -480,20 +481,21 @@ describe('Link previews and search engines (e2e)', () => {
     return { parts, listed };
   };
 
-  it('lists the public Profiles of adults for search engines, and no other Profile', async () => {
+  it('lists the public Profiles of people 18 or older for search engines, and no other Profile', async () => {
     const { parts, listed } = await sitemapOf('profiles');
     expect(parts.length).toBeGreaterThan(0);
-    expect(listed).toContain(`https://circlesfera.com/${adult.username}<`);
+    expect(listed).toContain(`https://circlesfera.com/${ofAge.username}<`);
     for (const username of [...Object.values(plainProfiles), minorJohn]) {
       expect(listed).not.toContain(`/${username}<`);
     }
-    expect(listed).toContain(`https://circlesfera.com/${adultJohn}<`);
+    expect(listed).toContain(`https://circlesfera.com/${ofAgeJohn}<`);
     expect(listed).not.toContain('/p/');
   });
 
   // PD-095 as amended (as Instagram since 10 July 2025): the public posts of
-  // a Creator or Business Profile of an adult that allows it, and no other.
-  it('lists the public posts of Creator and Business Profiles of adults that allow it, and no other post', async () => {
+  // a Creator or Business Profile of someone 18 or older that allows it, and
+  // no other.
+  it('lists the public posts of Creator and Business Profiles of people 18 or older that allow it, and no other post', async () => {
     const { parts, listed } = await sitemapOf('posts');
     expect(parts.length).toBeGreaterThan(0);
     expect(listed).toContain(`https://circlesfera.com/p/${creatorPostId}<`);
@@ -592,19 +594,19 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   // A post made while its author was under 18 is never listed, even once
-  // they are an adult: from the 18th birthday on, as latestBirthDateOfAge
+  // they are 18 or older: from the 18th birthday on, as latestBirthDateOfAge
   // counts it (UTC calendar days; born on 29 February, 1 March in a year
   // without that day; a date of birth with a time counts as its day).
   it('lists a post only if it was made on or after its author’s 18th birthday', async () => {
     const { listed } = await sitemapOf('posts');
     for (const [what, post] of Object.entries(madeAt)) {
-      // As the preview rule reads an adult on a day (adultBornBefore, built
+      // As the preview rule reads 18 or older on a day (ofAgeBornBefore, built
       // on latestBirthDateOfAge: a date of birth with a time counts as its
       // day), here on the day the post was made.
-      const adultThen = post.born < adultBornBefore(post.createdAt);
-      expect(adultThen, what).toBe(what.endsWith('Birthday'));
+      const ofAgeThen = post.born < ofAgeBornBefore(post.createdAt);
+      expect(ofAgeThen, what).toBe(what.endsWith('Birthday'));
       const page = await og(`/p/${post.id}`).expect(200);
-      if (adultThen) {
+      if (ofAgeThen) {
         expect(listed, what).toContain(`https://circlesfera.com/p/${post.id}<`);
         expect(page.headers['x-robots-tag'], what).toBeUndefined();
       } else {
@@ -667,13 +669,13 @@ describe('Link previews and search engines (e2e)', () => {
     ).toBeUndefined();
   });
 
-  it('offers the choice to a Creator Profile of an adult only, and refuses it to a Personal one', async () => {
+  it('offers the choice to a Creator Profile of someone 18 or older only, and refuses it to a Personal one', async () => {
     const users = app.get(UsersService);
     await expect(
       users.getSettings(creator.userId, creator.id),
     ).resolves.toMatchObject({ postsInSearchEngines: true });
     const personal = await prisma.profile.findUniqueOrThrow({
-      where: { id: adult.id },
+      where: { id: ofAge.id },
       select: { id: true, userId: true },
     });
     const settings = await users.getSettings(personal.userId, personal.id);
@@ -686,19 +688,19 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   // The minor's private john_<id> must not show, nor be listed with, the
-  // adult's public john.<id>.
+  // public john.<id> of someone 18 or older.
   it('never shows another Profile whose name the address only looks like', async () => {
     const res = await og(`/${minorJohn}`).expect(200);
     expect(res.headers['x-robots-tag']).toBe('noindex');
     expect(res.text).toContain('<meta name="robots" content="noindex">');
-    expect(res.text).not.toContain(marker('adultjohn'));
+    expect(res.text).not.toContain(marker('ofagejohn'));
     expect(res.text).not.toContain(marker('minorjohn'));
     expect(res.text).not.toContain('canonical');
     expect(res.text).toContain(`content="${PLAIN_CARD_URL}"`);
 
     const image = await card(`/api/v1/og-image/profile/${minorJohn}`);
     expect(image.plain).toBe(true);
-    expect(image.text).not.toContain(marker('adultjohn'));
+    expect(image.text).not.toContain(marker('ofagejohn'));
     expect(image.text).not.toContain('Author prv');
   });
 
@@ -710,30 +712,30 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   it('lists a Profile only at its own address, and points the others there', async () => {
-    const own = await og(`/${adultJohn}`).expect(200);
+    const own = await og(`/${ofAgeJohn}`).expect(200);
     expect(own.headers['x-robots-tag']).toBeUndefined();
-    expect(own.text).toContain(marker('adultjohn'));
+    expect(own.text).toContain(marker('ofagejohn'));
     expect(own.text).toContain(
-      `<link rel="canonical" href="https://circlesfera.com/${adultJohn}">`,
+      `<link rel="canonical" href="https://circlesfera.com/${ofAgeJohn}">`,
     );
 
     for (const path of [
-      `/${adultJohn.toUpperCase()}`,
-      `/${adultJohn}/`,
-      `/${adultJohn}?x=1`,
+      `/${ofAgeJohn.toUpperCase()}`,
+      `/${ofAgeJohn}/`,
+      `/${ofAgeJohn}?x=1`,
     ]) {
       const other = await og(path).expect(200);
       expect(other.headers['x-robots-tag'], path).toBe('noindex');
-      expect(other.text, path).toContain(marker('adultjohn'));
+      expect(other.text, path).toContain(marker('ofagejohn'));
       expect(other.text, path).toContain(
-        `<link rel="canonical" href="https://circlesfera.com/${adultJohn}">`,
+        `<link rel="canonical" href="https://circlesfera.com/${ofAgeJohn}">`,
       );
     }
   });
 
   it('finds a Profile with an underscore in its name by that name', async () => {
-    const res = await og(`/${adultAnn}`).expect(200);
-    expect(res.text).toContain(marker('adultann'));
+    const res = await og(`/${ofAgeAnn}`).expect(200);
+    expect(res.text).toContain(marker('ofageann'));
     expect(res.headers['x-robots-tag']).toBeUndefined();
   });
 
