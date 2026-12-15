@@ -104,7 +104,15 @@ describe('runTransactionQueriesInTurn', () => {
   // operation of it is between two queries: its next query must not run
   // after ROLLBACK, outside the transaction, nor on a connection the pool has
   // taken back.
-  it.each(['ROLLBACK', 'COMMIT'])(
+  it.each([
+    'ROLLBACK',
+    'COMMIT',
+    'end;',
+    'ABORT TRANSACTION',
+    'commit work',
+    '/* by hand */ ROLLBACK',
+    '-- by hand\nCOMMIT',
+  ])(
     'refuses, without sending it, a query that comes after %s',
     async (end) => {
       const fake = fakeTransaction();
@@ -159,14 +167,18 @@ describe('runTransactionQueriesInTurn', () => {
     },
   );
 
-  it('a rollback to a savepoint does not end the transaction', async () => {
+  it.each([
+    'ROLLBACK TO SAVEPOINT prisma_sp_0',
+    'COMMIT AND CHAIN',
+    'SELECT commit FROM t',
+  ])('%s does not end the transaction', async (statement) => {
     const fake = fakeTransaction();
     const tx = runTransactionQueriesInTurn(fake.tx);
 
-    const back = tx.executeRaw(query('ROLLBACK TO SAVEPOINT prisma_sp_0'));
+    const back = tx.executeRaw(query(statement));
     const next = tx.queryRaw(query('next'));
     await flush();
-    fake.finish('ROLLBACK TO SAVEPOINT prisma_sp_0', 0);
+    fake.finish(statement, 0);
     await flush();
     fake.finish('next', { rows: [] });
 

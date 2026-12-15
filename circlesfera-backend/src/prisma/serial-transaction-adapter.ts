@@ -4,8 +4,14 @@ type PgAdapter = Awaited<ReturnType<PrismaPg['connect']>>;
 type PgTransaction = Awaited<ReturnType<PgAdapter['startTransaction']>>;
 type Query = Parameters<PgTransaction['queryRaw']>[0];
 
-/** The statements Prisma ends a transaction with, on its connection. */
-const ENDS_TRANSACTION = /^\s*(COMMIT|ROLLBACK)\s*;?\s*$/i;
+/**
+ * The statements that end a transaction on its connection: COMMIT and
+ * ROLLBACK, which Prisma sends, and their synonyms END and ABORT, with an
+ * optional WORK or TRANSACTION and SQL comments before. ROLLBACK TO
+ * SAVEPOINT and COMMIT AND CHAIN keep the transaction open: not matched.
+ */
+const ENDS_TRANSACTION =
+  /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:COMMIT|ROLLBACK|END|ABORT)(?:\s+(?:WORK|TRANSACTION))?\s*;?\s*$/i;
 
 /** Why a query sent to a transaction that has ended fails. */
 export const TRANSACTION_ENDED_MESSAGE =

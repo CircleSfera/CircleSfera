@@ -343,10 +343,14 @@ describe('One username whatever its case, kept and served by an index on lower(u
       ]);
       // Each of them is told, after the dispatch has returned.
       await expect
-        .poll(() =>
-          prisma.notification.count({
-            where: { postId: post.id, type: 'MENTION' },
-          }),
+        .poll(
+          () =>
+            prisma.notification.count({
+              where: { postId: post.id, type: 'MENTION' },
+            }),
+          // Each notice is several queries, run after the dispatch returned:
+          // a slow runner needs more than the default second.
+          { timeout: 10_000 },
         )
         .toBe(2);
     });

@@ -1,6 +1,7 @@
 import pg from 'pg';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -62,12 +63,22 @@ describe('A transaction Prisma closes while an operation of it is still running 
         await watcher.end();
       }
     };
+    let released = false;
     const release = async () => {
+      if (released) return;
+      released = true;
       await other.query('COMMIT');
       await other.end();
     };
+    locks.push(release);
     return { waitedOn, release };
   };
+  // A test that fails before letting its lock go must not leave the row
+  // locked: afterAll's DELETE would wait on it, a hang instead of a failure.
+  const locks: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    await Promise.all(locks.splice(0).map((release) => release()));
+  });
 
   // The profile and its account change together, in one operation: Prisma
   // runs it as two UPDATEs in one transaction, the profile's first.
