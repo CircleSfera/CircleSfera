@@ -359,6 +359,9 @@ describe('Migrations at start: a failure that changed nothing never stays record
 
       expect(start.status, start.output).toBe(1);
       expect(start.output).toContain(`${INDEX} failed again`);
+      // The log names the key, never the username the duplicates hold.
+      expect(start.output).toContain('=(redacted) is duplicated');
+      expect(start.output).not.toMatch(/dupname/i);
       expect(await usernameIndex()).toEqual([]);
       expect(await failedRows()).toEqual([]);
       expect((await rowsOf(INDEX)).every((row) => row.rolledBack)).toBe(true);
@@ -463,9 +466,12 @@ describe('Migrations at start: a failure that changed nothing never stays record
 
 // One account and one sign-in per email whatever its case: a check that
 // refuses while two rows of users or of sign_ins hold one email in another
-// case or spacing, then unique indexes on lower(email) built in their
-// migration's transaction. Neither migration changes a row; a refusal of
-// either is left rolled back, and the previous image starts.
+// case or spacing, then unique indexes on lower(email) built, and the old
+// ones dropped, in one statement of their migration (Prisma runs a
+// migration's statements one by one, not in one transaction). Neither
+// migration changes a row; a refusal of either is left rolled back, and the
+// previous image starts. Run again, the index migration finishes what is
+// left and never drops or rebuilds a unique index already built.
 describe('Migrations at start: the email checks and unique indexes never leave production down (e2e)', () => {
   const own = ownDatabaseAndImage([EMAIL_CHECK, EMAIL_INDEX]);
   const { startNewImage, startPreviousImage, rowsOf, failedRows } = own;
@@ -594,8 +600,12 @@ describe('Migrations at start: the email checks and unique indexes never leave p
         { finished: false, rolledBack: true },
       ]);
       expect(await failedRows()).toEqual([]);
-      // The users index built before the refusal went with the transaction.
+      // The users index built before the refusal went with the statement
+      // that built it: the DO block failed as a whole.
       expect(await emailIndexes()).toEqual(previousIndexes);
+      // The log names the key, never the email the duplicate holds.
+      expect(start.output).toContain('Key (lower(email))=(redacted)');
+      expect(start.output).not.toContain('dup@example.com');
 
       const previous = startPreviousImage();
 
@@ -675,6 +685,108 @@ describe('Migrations at start: the email checks and unique indexes never leave p
       ).rejects.toMatchObject({
         code: '23505',
         constraint: 'users_email_lower_key',
+      });
+    },
+    3 * MINUTES,
+  );
+
+  // Which indexes they are: one dropped and built again has another oid.
+  const uniqueIndexOids = async () =>
+    (
+      await db.query<{ users: number | null; signIns: number | null }>(
+        `SELECT to_regclass('users_email_lower_key')::oid AS users,
+                to_regclass('sign_ins_email_lower_key')::oid AS "signIns"`,
+      )
+    ).rows[0];
+  // The index migration applied once more, as on a database that never
+  // recorded it.
+  const forgetIndexMigration = () =>
+    db.query(
+      `UPDATE _prisma_migrations SET rolled_back_at = now()
+       WHERE migration_name = $1 AND rolled_back_at IS NULL`,
+      [EMAIL_INDEX],
+    );
+
+  it(
+    'indexes built whose record was cut off: applied again, kept as they are, and recorded as applied',
+    async () => {
+      // The block committed; the start was stopped before its record was.
+      await db.query(
+        `UPDATE _prisma_migrations SET finished_at = NULL
+         WHERE migration_name = $1 AND rolled_back_at IS NULL`,
+        [EMAIL_INDEX],
+      );
+      expect(await failedRows()).toEqual([{ migration_name: EMAIL_INDEX }]);
+      const before = await uniqueIndexOids();
+      expect(before.users).toBeTruthy();
+      expect(before.signIns).toBeTruthy();
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect(start.output).toContain(`${EMAIL_INDEX} was recorded as failed`);
+      expect(await uniqueIndexOids()).toEqual(before);
+      expect(await emailIndexes()).toEqual([
+        { name: 'sign_ins_email_lower_key', unique: true, valid: true },
+        { name: 'users_email_lower_key', unique: true, valid: true },
+      ]);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(EMAIL_INDEX)).at(-1)).toEqual({
+        finished: true,
+        rolledBack: false,
+      });
+    },
+    3 * MINUTES,
+  );
+
+  it(
+    'half done: the unique index there is kept, the missing one built, and the old ones dropped',
+    async () => {
+      // users has its unique index and still its old one; sign_ins has only
+      // its old one.
+      await db.query(
+        'CREATE INDEX "users_email_lower_idx" ON "users"(lower("email"))',
+      );
+      await db.query('DROP INDEX "sign_ins_email_lower_key"');
+      await db.query(
+        'CREATE INDEX "sign_ins_email_lower_idx" ON "sign_ins"(lower("email"))',
+      );
+      await forgetIndexMigration();
+      const { users } = await uniqueIndexOids();
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect((await uniqueIndexOids()).users).toBe(users);
+      expect(await emailIndexes()).toEqual([
+        { name: 'sign_ins_email_lower_key', unique: true, valid: true },
+        { name: 'users_email_lower_key', unique: true, valid: true },
+      ]);
+      expect(await failedRows()).toEqual([]);
+    },
+    3 * MINUTES,
+  );
+
+  it(
+    'an index of the name that is not the unique one on lower(email) is never dropped: the migration refuses, and is rolled back',
+    async () => {
+      await db.query('DROP INDEX "users_email_lower_key"');
+      await db.query(
+        'CREATE INDEX "users_email_lower_key" ON "users"("email")',
+      );
+      await forgetIndexMigration();
+      const { users } = await uniqueIndexOids();
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain('already exists');
+      expect(start.output).toContain(`${EMAIL_INDEX} refused to run`);
+      expect((await uniqueIndexOids()).users).toBe(users);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(EMAIL_INDEX)).at(-1)).toEqual({
+        finished: false,
+        rolledBack: true,
       });
     },
     3 * MINUTES,

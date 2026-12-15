@@ -46,6 +46,11 @@ describe('One form for every email (e2e)', () => {
   const lateToSignIn = person('lts', `late_sig_${id}@example.com`);
   const heldAccount = `Late_Acc_${id}@Example.com`;
   const heldSignIn = `Late_Sig_${id}@Example.com`;
+  // Gives a second Profile a sign-in of its own while that writer holds the
+  // email in another case.
+  const owner = person('own', `owner_${id}@example.com`);
+  const ownEmail = `own_new_${id}@example.com`;
+  const heldOwnEmail = `Own_New_${id}@Example.com`;
 
   const passkey = softwarePasskey();
   // The defaults of a server with no WEBAUTHN_* set (passkey.config.ts).
@@ -61,6 +66,7 @@ describe('One form for every email (e2e)', () => {
     lateToAccount.email,
     lateToSignIn.email,
     heldAccount,
+    owner.email,
   ];
 
   const post = (path: string, body: object) =>
@@ -465,6 +471,55 @@ describe('One form for every email (e2e)', () => {
         expect(
           await prisma.user.count({ where: { email: lateToSignIn.email } }),
         ).toBe(0);
+      });
+
+      it('a sign-in of its own for a Profile: 409 SIGN_IN_EMAIL_TAKEN, and the Profile keeps its sign-in', async () => {
+        await register(owner).expect(201);
+        const first = await prisma.profile.findUniqueOrThrow({
+          where: { username: owner.username },
+          select: { userId: true, signInId: true },
+        });
+        // A second Profile that shares the first one's sign-in.
+        const second = await prisma.profile.create({
+          data: {
+            userId: first.userId,
+            signInId: first.signInId,
+            username: `eof_own2_${id}`,
+          },
+          select: { id: true },
+        });
+        const signedIn = await login(owner.email, owner.password).expect(200);
+        const cookies = (signedIn.get('Set-Cookie') as string[]) || [];
+        const access = cookies.find((c) => c.startsWith('access_token='));
+        expect(access).toBeDefined();
+        const session = [access?.split(';')[0] ?? '', csrfCookie];
+        const userId = await accountIdOf(axb.email);
+
+        const res = await raceFor(
+          (other) => insertSignIn(other, userId, heldOwnEmail),
+          () =>
+            request(app.getHttpServer())
+              .post('/api/v1/sign-ins')
+              .set('Cookie', session)
+              .set('x-csrf-token', csrfToken)
+              .send({
+                profileId: second.id,
+                email: ownEmail,
+                password: `Password-own2-${id}-123!`,
+                currentPassword: owner.password,
+              }),
+        );
+        expect(res.status).toBe(409);
+        expect(res.body.errorCode).toBe('SIGN_IN_EMAIL_TAKEN');
+        expect(
+          await prisma.profile.findUniqueOrThrow({
+            where: { id: second.id },
+            select: { signInId: true },
+          }),
+        ).toEqual({ signInId: first.signInId });
+        expect(await prisma.signIn.count({ where: { email: ownEmail } })).toBe(
+          0,
+        );
       });
     });
   });

@@ -32,7 +32,8 @@ RECOVERABLE_MIGRATIONS="20260827160002_user_profile_ownership_sync 2026122809000
 #   20270115090100_email_lower_unique_indexes: builds its unique indexes and
 #     drops the old ones in one statement, so a failure (a duplicate that
 #     came in after the check, a lock waited for 5 seconds) changes nothing
-#     either.
+#     either. Applied again after a run that committed but was not recorded,
+#     it keeps the indexes built and finishes what is left.
 REFUSING_MIGRATIONS="20270101200000_plan_withdrawal_columns_archived 20270113090000_profiles_username_case_duplicates_check 20270115090000_email_case_duplicates_check 20270115090100_email_lower_unique_indexes"
 
 # Builds profiles_username_lower_key CONCURRENTLY, outside a transaction: a
@@ -42,6 +43,14 @@ USERNAME_INDEX_MIGRATION="20270113090100_profiles_username_lower_index"
 
 deploy() {
   "$PRISMA" migrate deploy 2> "$ERR"
+}
+
+# Prints the error of the last deploy into the deploy's log, without the
+# values a row holds: a unique violation names the key's value
+# ("Key (lower(email))=(ana@x.com) is duplicated"), an email or a username,
+# and the log keeps only the key.
+print_error() {
+  sed -E 's/(Key \([^=]*\))=\(([^)]|\)[^ ])*\)/\1=(redacted)/g' "$ERR" >&2
 }
 
 # The first of these migrations that the error of the last deploy names, when
@@ -127,7 +136,7 @@ while :; do
       continue
     fi
     roll_back "$migration"
-    cat "$ERR" >&2
+    print_error
     echo "✗ $migration refused to run (the reason is above). It changed nothing and is marked rolled back: fix what it names and deploy again." >&2
     exit 1
   fi
@@ -139,7 +148,7 @@ while :; do
       "$PRISMA" migrate resolve --applied "$USERNAME_INDEX_MIGRATION"
       continue
     fi
-    cat "$ERR" >&2
+    print_error
     if ! drop_invalid_username_index; then
       # Never left recorded as failed, so the previous image can start: the
       # next run of the migration fails on the index (42P07) and comes here
@@ -166,6 +175,6 @@ while :; do
     continue
   fi
 
-  cat "$ERR" >&2
+  print_error
   exit 1
 done
