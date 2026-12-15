@@ -11,7 +11,29 @@ type Query = Parameters<PgTransaction['queryRaw']>[0];
  * SAVEPOINT and COMMIT AND CHAIN keep the transaction open: not matched.
  */
 const ENDS_TRANSACTION =
-  /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:COMMIT|ROLLBACK|END|ABORT)(?:\s+(?:WORK|TRANSACTION))?\s*;?\s*$/i;
+  /^(?:COMMIT|ROLLBACK|END|ABORT)(?:\s+(?:WORK|TRANSACTION))?\s*;?\s*$/i;
+
+/**
+ * The statement without the whitespace and SQL comments before it, taken
+ * off in a loop of plain index searches: no pattern that could backtrack
+ * over many comments.
+ */
+function withoutLeadingComments(sql: string): string {
+  let rest = sql.trimStart();
+  for (;;) {
+    if (rest.startsWith('--')) {
+      const end = rest.indexOf('\n');
+      if (end === -1) return '';
+      rest = rest.slice(end + 1).trimStart();
+    } else if (rest.startsWith('/*')) {
+      const end = rest.indexOf('*/', 2);
+      if (end === -1) return '';
+      rest = rest.slice(end + 2).trimStart();
+    } else {
+      return rest;
+    }
+  }
+}
 
 /** Why a query sent to a transaction that has ended fails. */
 export const TRANSACTION_ENDED_MESSAGE =
@@ -51,7 +73,8 @@ export function runTransactionQueriesInTurn(tx: PgTransaction): PgTransaction {
     previous = current.catch(() => undefined);
     return current;
   };
-  const endsTransaction = (query: Query) => ENDS_TRANSACTION.test(query.sql);
+  const endsTransaction = (query: Query) =>
+    ENDS_TRANSACTION.test(withoutLeadingComments(query.sql));
 
   const queryRaw = tx.queryRaw.bind(tx);
   const executeRaw = tx.executeRaw.bind(tx);

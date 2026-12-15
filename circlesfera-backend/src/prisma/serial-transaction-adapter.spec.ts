@@ -112,6 +112,7 @@ describe('runTransactionQueriesInTurn', () => {
     'commit work',
     '/* by hand */ ROLLBACK',
     '-- by hand\nCOMMIT',
+    '/* one */ -- two\n /* three */ end transaction',
   ])(
     'refuses, without sending it, a query that comes after %s',
     async (end) => {
@@ -171,7 +172,11 @@ describe('runTransactionQueriesInTurn', () => {
     'ROLLBACK TO SAVEPOINT prisma_sp_0',
     'COMMIT AND CHAIN',
     'SELECT commit FROM t',
-  ])('%s does not end the transaction', async (statement) => {
+    '/* unterminated COMMIT',
+    // Many comments, as a pattern that backtracks would choke on (CodeQL):
+    // read at once, and no end.
+    ['/*', '*//*'.repeat(50_000)].join(''),
+  ])('%#: %s does not end the transaction', async (statement) => {
     const fake = fakeTransaction();
     const tx = runTransactionQueriesInTurn(fake.tx);
 
