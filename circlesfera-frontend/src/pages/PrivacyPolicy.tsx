@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_IN_FORCE_FROM } from '@circlesfera/shared';
+import { POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM } from '@circlesfera/shared';
 import {
   AtSign,
   Bot,
@@ -11,10 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  legalTextsDay,
-  legalTextsInForce,
-} from '../components/legal/legalTextsDate';
+import { inForceFrom, legalTextsDay } from '../components/legal/legalTextsDate';
 import { LegalDocumentLayout } from '../components/marketing';
 
 const SECTIONS = [
@@ -31,15 +28,15 @@ const SECTIONS = [
 
 /**
  * What search engines and shared links show of a public profile and its
- * posts, at the end of section 5. Before
- * the day it is in force, it is announced: marked apart, under the day it
- * applies from; from that day on, it is part of section 5.
+ * posts, at the end of section 5. Before the day it is in force, it is
+ * announced: marked apart, under the day it applies from; from that day on,
+ * it is part of section 5, whatever later version of the texts is announced.
  */
 function SearchEnginesParagraph() {
   const { t, i18n } = useTranslation();
   const text = t('legal.privacy.sections.s5_search_engines');
 
-  if (legalTextsInForce()) {
+  if (inForceFrom(POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM)) {
     return (
       <p className="mt-4 max-w-prose text-base leading-relaxed text-white/70">
         {text}
@@ -51,7 +48,10 @@ function SearchEnginesParagraph() {
     <div className="mt-5 max-w-prose rounded-2xl border border-brand-primary/25 bg-brand-primary/8 p-4">
       <p className="text-sm font-semibold text-brand-primary-text">
         {t('legal.privacy.announced_from', {
-          date: legalTextsDay(LEGAL_TEXTS_IN_FORCE_FROM, i18n.language),
+          date: legalTextsDay(
+            POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM,
+            i18n.language,
+          ),
         })}
       </p>
       <p className="mt-2 text-base leading-relaxed text-white/70">{text}</p>

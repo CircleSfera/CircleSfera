@@ -1,6 +1,21 @@
 import { LEGAL_TEXTS_IN_FORCE_FROM } from '@circlesfera/shared';
 import { describe, expect, it } from 'vitest';
-import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
+import {
+  inForceFrom,
+  legalTextsDay,
+  legalTextsInForce,
+} from './legalTextsDate';
+
+describe('inForceFrom', () => {
+  it('is in force from 00:00 UTC of the given day', () => {
+    expect(inForceFrom('2027-06-01', new Date('2027-05-31T23:59:59Z'))).toBe(
+      false,
+    );
+    expect(inForceFrom('2027-06-01', new Date('2027-06-01T00:00:00Z'))).toBe(
+      true,
+    );
+  });
+});
 
 describe('legalTextsInForce', () => {
   it('the texts of 27 December 2026 are in force from that day', () => {
