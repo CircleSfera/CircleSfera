@@ -7,8 +7,15 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      # Playwright moves by hand: at the root and in the frontend together,
+      # with the mcr.microsoft.com/playwright image pinned in pr.yml,
+      # playwright-nightly.yml, staging-checks.yml and deploy-environment.yml.
+      # Its own PR here says a release is out; it cannot pass alone.
+      playwright:
+        patterns: ["@playwright/test"]
       root-deps:
         patterns: ["*"]
+        exclude-patterns: ["@playwright/test"]
         update-types: ["minor", "patch"]
     # @types/node tracks the runtime: production runs Node 26 LTS.
     ignore:
@@ -56,11 +63,26 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+      # See the root's playwright group: it moves by hand with the image.
+      playwright:
+        patterns: ["@playwright/test"]
+      # Capacitor's plugins need the core of their own major: they move
+      # together, majors included (with the native android/ and ios/
+      # projects for a major).
+      capacitor:
+        patterns:
+          - "@capacitor/*"
+          - "@capgo/capacitor-*"
+        exclude-patterns:
+          - "@capacitor/assets"
       frontend-deps:
         patterns: ["*"]
         exclude-patterns:
           - "vitest"
           - "@vitest/*"
+          - "@playwright/test"
+        # Capacitor packages land in the capacitor group above (first match
+        # wins); @capacitor/assets, a build tool, stays here.
         update-types: ["minor", "patch"]
     # @types/node tracks the runtime: production runs Node 26 LTS.
     ignore:
