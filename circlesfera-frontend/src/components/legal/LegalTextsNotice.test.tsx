@@ -60,7 +60,8 @@ describe('LegalTextsNotice', () => {
     persistCookieConsent(false);
     useAuthStore.setState({ isAuthenticated: true });
     vi.mocked(legalNoticeApi.markSeen).mockResolvedValue({
-      legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
+      legalNoticeSeenVersion: LEGAL_TEXTS_VERSION,
+      legalNoticeSeen: LEGAL_NOTICE_SEEN,
     });
   });
 
