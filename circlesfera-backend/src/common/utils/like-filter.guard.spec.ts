@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 // Prisma sends a case-insensitive filter to Postgres as ILIKE with the value
 // unescaped, so `_` and `%` in it match other text (see like-filter.util.ts).
 // Every case-insensitive filter in the backend's code is built by the helpers
-// of like-filter.util.ts, which escape the value: this fails when one is
+// of like-filter.util.ts, which escape the value or compare by value (a
+// username is looked up with `in`, an equality): this fails when one is
 // written by hand again. Specs are not read: they state the filter a call
 // sends, and the helpers build that same object for a plain value.
 

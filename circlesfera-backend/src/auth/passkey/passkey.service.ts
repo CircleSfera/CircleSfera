@@ -598,7 +598,9 @@ export class PasskeyService {
   // passkeys when it has any, otherwise one decoy credential nobody holds.
   // The passkeys stay listed by id because they are registered with
   // residentKey 'preferred': a passkey that is not discoverable is offered
-  // only when it is named. Only a sign-in that exists keeps the challenge.
+  // only when it is named. The challenge is kept every time, issued for the
+  // sign-in or, when the identifier names nobody, for nobody: it is stored
+  // and expires the same way, and one issued for nobody never verifies.
   async generateAuthenticationOptions(
     who: PasskeySignInRef,
     sensitivity: PasskeySensitivity = 'standard',

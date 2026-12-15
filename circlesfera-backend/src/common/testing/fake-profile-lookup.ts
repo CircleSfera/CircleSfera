@@ -1,9 +1,11 @@
 // In-memory stand-in for prisma.profile.findMany, for unit tests of username
-// lookups. It reads the filters the way Postgres does: `username: { in }`
-// is an exact comparison, case included, and a case-insensitive `equals` is
-// an ILIKE, where an unescaped `_` matches any one character and `%` any
-// run of them (see like-filter.util.ts). So a test sees both a lookup that
-// misses another case and one that a pattern widens.
+// lookups. It reads the filters the way Prisma sends them to Postgres:
+// `username: { in }` is an exact comparison, case included; in the
+// insensitive mode it is lower(username) IN (lower($1), ...), still by
+// value; and a case-insensitive `equals` is an ILIKE, where an unescaped `_`
+// matches any one character and `%` any run of them (see
+// like-filter.util.ts). So a test sees both a lookup that misses another
+// case and one that a pattern widens.
 
 type Row = { id: string; username: string } & Record<string, unknown>;
 
@@ -35,7 +37,13 @@ function ilike(pattern: string): RegExp {
 }
 
 function usernameMatches(username: string, filter: StringFilter): boolean {
-  if (filter.in && !filter.in.includes(username)) return false;
+  if (filter.in) {
+    const insensitive = filter.mode === 'insensitive';
+    const lower = (name: string) => (insensitive ? name.toLowerCase() : name);
+    if (!filter.in.some((name) => lower(name) === lower(username))) {
+      return false;
+    }
+  }
   if (filter.equals !== undefined) {
     return filter.mode === 'insensitive'
       ? ilike(filter.equals).test(username)

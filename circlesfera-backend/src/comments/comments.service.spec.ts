@@ -1243,11 +1243,7 @@ describe('CommentsService', () => {
 
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith({
         where: {
-          OR: [
-            { username: { equals: 'alice', mode: 'insensitive' } },
-            { username: { equals: 'bob', mode: 'insensitive' } },
-            { username: { equals: 'carol', mode: 'insensitive' } },
-          ],
+          username: { in: ['alice', 'bob', 'carol'], mode: 'insensitive' },
           id: { notIn: ['commenter-1', 'author-1'] },
         },
         select: { id: true, username: true },
@@ -1351,12 +1347,8 @@ describe('CommentsService', () => {
 
         const lookups = mockPrismaService.profile.findMany.mock.calls
           .map(([args]) => args.where)
-          .filter((where) => where?.OR)
-          .map((where) =>
-            where.OR.map(
-              (w: { username: { equals: string } }) => w.username.equals,
-            ),
-          );
+          .filter((where) => where?.username?.in)
+          .map((where) => where.username.in);
         expect(lookups).toEqual([['Bea', 'cris', 'dani', 'eva', 'fede']]);
       });
     });

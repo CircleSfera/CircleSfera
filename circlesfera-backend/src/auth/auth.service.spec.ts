@@ -307,7 +307,7 @@ describe('AuthService', () => {
           )[0].join('?'),
         ).toContain('pg_advisory_xact_lock');
         expect(mockPrismaService.profile.findFirst).toHaveBeenLastCalledWith({
-          where: { username: { equals: 'Ana', mode: 'insensitive' } },
+          where: { username: { in: ['Ana'], mode: 'insensitive' } },
           select: { id: true },
         });
         expect(mockPrismaService.user.create).not.toHaveBeenCalled();
@@ -315,6 +315,54 @@ describe('AuthService', () => {
       } finally {
         mockPrismaService.profile.findFirst.mockReset();
       }
+    });
+
+    // What Prisma throws, through the Postgres adapter, when a unique index
+    // refuses a row.
+    const uniqueViolation = (index: string) =>
+      Object.assign(new Error(`Unique constraint failed: ${index}`), {
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+          },
+        },
+      });
+
+    // A writer that skipped the lock took ana after the checks: the unique
+    // index on lower(username) refuses the Profile, and the answer is the
+    // one the checks give, never a server error. Nothing is sent.
+    it('answers a sign-up the username index refuses as the username being taken', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+      mockPrismaService.profile.create.mockRejectedValueOnce(
+        uniqueViolation('profiles_username_lower_key'),
+      );
+
+      await expect(
+        service.register({ ...dto, username: 'ana' }),
+      ).rejects.toThrow(new ConflictException('Username already taken'));
+      expect(mockEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('answers an email taken meanwhile as the email, never as the username', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+      mockPrismaService.profile.create.mockRejectedValueOnce(
+        uniqueViolation('sign_ins_email_key'),
+      );
+
+      await expect(service.register(dto)).rejects.toThrow(
+        new ConflictException(EMAIL_ALREADY_REGISTERED),
+      );
     });
 
     it('keeps the date of birth as a day, at midnight UTC, whatever time an API client sends', async () => {
@@ -515,17 +563,8 @@ describe('AuthService', () => {
       expect(signIn.data.email).toBe('ana@example.com');
     });
 
-    // A unique violation as the Postgres adapter reports it.
-    const uniqueViolation = (index: string) =>
-      Object.assign(new Error('Unique constraint failed'), {
-        code: 'P2002',
-        meta: {
-          driverAdapterError: {
-            cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
-          },
-        },
-      });
-
+    // uniqueViolation, above: a unique violation as the Postgres adapter
+    // reports it.
     it.each([
       ['the account', 'user', 'users_email_key'],
       ['the sign-in', 'signIn', 'sign_ins_email_key'],
@@ -548,13 +587,28 @@ describe('AuthService', () => {
       },
     );
 
-    it('lets a unique violation on another column through, never as a taken email', async () => {
+    it('answers the exact username index as the username, never as a taken email', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
       mockPrismaService.user.create.mockResolvedValue({
         id: '1',
         email: dto.email,
       });
-      const clash = uniqueViolation('profiles_username_key');
+      mockPrismaService.profile.create.mockRejectedValueOnce(
+        uniqueViolation('profiles_username_key'),
+      );
+
+      await expect(service.register(dto)).rejects.toThrow(
+        new ConflictException('Username already taken'),
+      );
+    });
+
+    it('lets a unique violation on any other index through as it is', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+      const clash = uniqueViolation('profiles_pkey');
       mockPrismaService.profile.create.mockRejectedValueOnce(clash);
 
       await expect(service.register(dto)).rejects.toBe(clash);
@@ -2237,16 +2291,16 @@ describe('AuthService', () => {
           omit: { password: false, twoFactorSecret: false },
         }),
       };
-      // The username exactly first; then in other case, the `_` escaped
-      // so that it matches only itself. The password checked is the one of
-      // the sign-in of that Profile.
+      // The username exactly first; then in other case, by value (an `in`,
+      // never a pattern), so the `_` matches only itself. The password
+      // checked is the one of the sign-in of that Profile.
       expect(mockPrismaService.profile.findUnique).toHaveBeenCalledWith({
         where: { username: 'my_cool_handle' },
         select: named,
       });
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
         where: {
-          username: { equals: 'my\\_cool\\_handle', mode: 'insensitive' },
+          username: { in: ['my_cool_handle'], mode: 'insensitive' },
         },
         select: named,
       });

@@ -6,6 +6,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { CommentsService } from '../src/comments/comments.service.js';
+import {
+  usernameEquals,
+  usernameIn,
+} from '../src/common/utils/like-filter.util.js';
 import { FollowsService } from '../src/follows/follows.service.js';
 import { PostCollaboratorsService } from '../src/posts/post-collaborators.service.js';
 import { PostDistributionService } from '../src/posts/services/post-distribution.service.js';
@@ -225,6 +229,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       await login(ex.username, ex.password).expect(200);
       // The case of the username does not matter.
       await login(under.username.toUpperCase(), under.password).expect(200);
+      await login(`jA.${id.toUpperCase()}`, dot.password).expect(200);
       // ja_ names ja_, so the password of ja. does not open it.
       const wrong = await login(under.username, dot.password).expect(401);
       expect(wrong.body.message).toBe('Invalid email, username or password');
@@ -260,6 +265,46 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
       await expect(profilesService.getProfile(`%${id}`)).rejects.toThrow(
         'Profile not found',
       );
+    });
+
+    it('opens each Profile by its username written in any case', async () => {
+      const profilesService = app.get(ProfilesService);
+      for (const p of [dot, ex, under]) {
+        const mixed = [...p.username]
+          .map((c, i) => (i % 2 ? c.toUpperCase() : c))
+          .join('');
+        const found = await profilesService.getProfile(mixed);
+        expect(found.id).toBe(profiles[p.username].id);
+        expect(found.username).toBe(p.username);
+      }
+    });
+
+    // The lookups compare lower(username) with lower() of each name, by
+    // value: in a list too, `_` and `%` are only themselves, a name written
+    // in several cases finds its Profile once, and no name finds nobody.
+    it('finds by value through the shared lookups, alone or in a list', async () => {
+      const named = async (where: object) =>
+        (await prisma.profile.findMany({ where, select: { username: true } }))
+          .map((p) => p.username)
+          .sort();
+
+      expect(await named(usernameEquals(`JA_${id}`))).toEqual([under.username]);
+      expect(await named(usernameEquals(`j%${id}`))).toEqual([]);
+      expect(await named(usernameEquals(`ja%`))).toEqual([]);
+      expect(
+        await named(
+          usernameIn([
+            '%',
+            '_',
+            `j_.${id}`,
+            `j__${id}`,
+            `JA_${id}`,
+            `ja_${id}`,
+            `JA.${id}`,
+          ]),
+        ),
+      ).toEqual([dot.username, under.username].sort());
+      expect(await named(usernameIn([]))).toEqual([]);
     });
 
     it('follows the Profile named, and nobody for a pattern', async () => {
