@@ -83,6 +83,15 @@ describe('Expired passkey challenges (e2e)', () => {
     expect(jobs.map((job) => job.cronTime.source)).toContain('45 3 * * *');
   });
 
+  // The e2e setup keeps every job registered and stopped, so that no job
+  // wakes in the middle of a spec.
+  it('runs no scheduled job on its own clock in these specs', () => {
+    const jobs = [...app.get(SchedulerRegistry).getCronJobs().values()];
+
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(jobs.filter((job) => job.isActive)).toEqual([]);
+  });
+
   it('deletes every expired challenge, in batches, and nothing else', async () => {
     const at = (minutes: number) => new Date(Date.now() + minutes * 60_000);
     const challenge = (name: string, scope: string, expiresAt: Date) => ({
