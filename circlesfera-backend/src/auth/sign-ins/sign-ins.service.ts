@@ -5,6 +5,8 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 import { FIRST_SIGN_IN_ORDER } from '../../common/auth/sign-in-lookup.js';
 import { AppException } from '../../common/errors/app.exception.js';
+import { isEmailTaken, normalizeEmail } from '../../common/utils/email.util.js';
+import { emailEquals } from '../../common/utils/like-filter.util.js';
 import { EmailService } from '../../email/email.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../../profiles/profile-cache.js';
@@ -101,7 +103,7 @@ export class SignInsService {
       throw AppException.Conflict(ErrorCode.SIGN_IN_ALREADY_OWN);
     }
 
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
     await this.assertEmailFree(email);
     await this.assertWithinLimit(session.userId);
 
@@ -127,7 +129,7 @@ export class SignInsService {
       });
     } catch (error) {
       // Two requests for the same address at once: the second finds it taken.
-      if ((error as { code?: string }).code === 'P2002') {
+      if (isEmailTaken(error)) {
         throw AppException.Conflict(ErrorCode.SIGN_IN_EMAIL_TAKEN);
       }
       throw error;
@@ -228,14 +230,18 @@ export class SignInsService {
     }
   }
 
-  // The answer never says whose the address is.
+  // The answer never says whose the address is. Held in any case is held:
+  // rows saved before emails had one form keep their capitals.
   private async assertEmailFree(email: string) {
     const [signIn, account] = await Promise.all([
-      this.prisma.signIn.findUnique({
-        where: { email },
+      this.prisma.signIn.findFirst({
+        where: emailEquals(email),
         select: { id: true },
       }),
-      this.prisma.user.findUnique({ where: { email }, select: { id: true } }),
+      this.prisma.user.findFirst({
+        where: emailEquals(email),
+        select: { id: true },
+      }),
     ]);
     if (signIn || account) {
       throw AppException.Conflict(ErrorCode.SIGN_IN_EMAIL_TAKEN);

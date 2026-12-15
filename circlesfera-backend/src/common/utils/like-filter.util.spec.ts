@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   containsIgnoringCase,
+  emailEquals,
   escapeLike,
   startsWithIgnoringCase,
   usernameEquals,
@@ -37,6 +38,14 @@ describe('like-filter.util', () => {
     });
     expect(usernameEquals('j_n%')).toEqual({
       username: { in: ['j_n%'], mode: 'insensitive' },
+    });
+  });
+
+  it('asks for an email in its one form, as an equality in any case: never a pattern', () => {
+    // A case-insensitive `in` is LOWER(email) IN (LOWER($1)): `_` and `%`
+    // are themselves, so the value is sent as it is, not escaped.
+    expect(emailEquals('  A_b%@Example.COM ')).toEqual({
+      email: { in: ['a_b%@example.com'], mode: 'insensitive' },
     });
   });
 

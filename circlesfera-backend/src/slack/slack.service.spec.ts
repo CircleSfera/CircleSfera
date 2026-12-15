@@ -538,6 +538,23 @@ describe('SlackService', () => {
       );
     });
 
+    it('finds an account by its email in any case, as an equality, or by the username', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+
+      await service.handleUserCommand(' Owner@Example.com ', 'U123');
+
+      expect(mockPrismaService.user.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { email: { in: ['owner@example.com'], mode: 'insensitive' } },
+              { profiles: { some: { username: 'Owner@Example.com' } } },
+            ],
+          },
+        }),
+      );
+    });
+
     it('returns formatted user card when user has profiles, bio, and post', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'usr-1',
