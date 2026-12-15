@@ -21,6 +21,11 @@ import type { Redis } from 'ioredis';
 import { AppException } from '../../common/errors/app.exception.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import {
+  EMAIL_MATCHES_READ,
+  soleEmailMatch,
+} from '../../common/utils/email.util.js';
+import {
+  emailEquals,
   usernameEquals,
   withUsername,
 } from '../../common/utils/like-filter.util.js';
@@ -289,14 +294,19 @@ export class PasskeyService {
   // with exactly this username, else of the one of the Profile with it in
   // other case (PD-110); never one a pattern in the identifier would match.
   // All three are read every time, each a single query.
+  // The email is matched in any case, so a sign-in saved with capitals is
+  // found by the lower-case key; two sign-ins that hold it in different
+  // cases are neither taken (soleEmailMatch), and the key goes on as one
+  // that names nobody.
   private async signInIdByIdentifier(
     identifier: string,
   ): Promise<string | null> {
     const named = { username: true, signInId: true } as const;
-    const [byEmail, byUsername, byUsernameInAnyCase] = await Promise.all([
-      this.prisma.signIn.findUnique({
-        where: { email: identifier },
+    const [byEmails, byUsername, byUsernameInAnyCase] = await Promise.all([
+      this.prisma.signIn.findMany({
+        where: emailEquals(identifier),
         select: { id: true },
+        take: EMAIL_MATCHES_READ,
       }),
       this.prisma.profile.findUnique({
         where: { username: identifier },
@@ -307,6 +317,7 @@ export class PasskeyService {
         select: named,
       }),
     ]);
+    const byEmail = soleEmailMatch(byEmails, this.logger, 'Passkey sign-in');
     return (
       byEmail?.id ??
       (byUsername ?? withUsername(byUsernameInAnyCase, identifier))?.signInId ??

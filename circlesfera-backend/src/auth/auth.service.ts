@@ -29,6 +29,13 @@ import {
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import {
+  EMAIL_MATCHES_READ,
+  isEmailTaken,
+  normalizeEmail,
+  soleEmailMatch,
+} from '../common/utils/email.util.js';
+import {
+  emailEquals,
   usernameEquals,
   withUsername,
 } from '../common/utils/like-filter.util.js';
@@ -72,6 +79,10 @@ const LOGIN_SIGN_IN_OMIT = { password: false, twoFactorSecret: false } as const;
 // The one answer to an identifier that names nobody and to a wrong password,
 // so signing in never tells which emails and usernames have an account.
 export const SIGN_IN_REFUSED = 'Invalid email, username or password';
+
+// The one answer to a sign-up with an email an account or a sign-in already
+// holds, in whatever case, and to one that lost the race for it.
+export const EMAIL_ALREADY_REGISTERED = 'Email already registered';
 
 // A bcrypt hash bcrypt can read: its version, a cost it accepts, and the
 // salt and hash (53 characters of its own base64).
@@ -150,19 +161,26 @@ export class AuthService {
       );
     }
 
+    // The email is stored in its one form: trimmed, in lower case.
+    const email = normalizeEmail(dto.email);
+
     // Check if user already exists
-    // An email is taken when an account or any sign-in holds it: a Profile
-    // may sign in with an email of its own.
+    // An email is taken when an account or any sign-in holds it, in any case:
+    // a Profile may sign in with an email of its own, and rows saved before
+    // emails had one form keep their capitals.
     const [existingUser, existingSignIn] = await Promise.all([
-      this.prisma.user.findUnique({ where: { email: dto.email } }),
-      this.prisma.signIn.findUnique({
-        where: { email: dto.email },
+      this.prisma.user.findFirst({
+        where: emailEquals(email),
+        select: { id: true },
+      }),
+      this.prisma.signIn.findFirst({
+        where: emailEquals(email),
         select: { id: true },
       }),
     ]);
 
     if (existingUser || existingSignIn) {
-      throw new ConflictException('Email already registered');
+      throw new ConflictException(EMAIL_ALREADY_REGISTERED);
     }
 
     // Check if username is taken, whatever its case
@@ -182,8 +200,10 @@ export class AuthService {
     const verificationToken = crypto.randomBytes(32).toString('hex');
 
     // The account, its sign-in (which holds the credentials) and its first
-    // Profile, signing in with that sign-in, are created together.
-    const user = await this.prisma.$transaction(async (tx) => {
+    // Profile, signing in with that sign-in, are created together. Another
+    // sign-up that took the same email a moment before makes a write hit
+    // the email's unique index: answered as the check above answers.
+    const signUp = this.prisma.$transaction(async (tx) => {
       // There is one /ana, whatever the case: a new Profile or a rename to
       // the same name at the same moment waits its turn, and the name is
       // checked again under the lock.
@@ -198,7 +218,7 @@ export class AuthService {
       }
       const account = await tx.user.create({
         data: {
-          email: dto.email,
+          email,
           dateOfBirth,
           locale: toSupportedLocale(dto.locale),
           // The texts accepted at sign-up are the ones in force: the notice
@@ -213,7 +233,7 @@ export class AuthService {
       const signIn = await tx.signIn.create({
         data: {
           userId: account.id,
-          email: dto.email,
+          email,
           password: hashedPassword,
           verificationToken,
         },
@@ -228,6 +248,11 @@ export class AuthService {
         },
       });
       return { ...account, profiles: [profile] };
+    });
+    const user = await signUp.catch((error: unknown) => {
+      throw isEmailTaken(error)
+        ? new ConflictException(EMAIL_ALREADY_REGISTERED)
+        : error;
     });
 
     // Send verification email
@@ -318,10 +343,17 @@ export class AuthService {
   // Param dto: Contains the user's email
   // Returns Generic success message
   async requestPasswordReset(dto: RequestResetDto) {
-    const signIn = await this.prisma.signIn.findUnique({
-      where: { email: dto.email },
-      select: { id: true, userId: true, email: true },
-    });
+    // The sign-in with this email in any case; none when two hold it in
+    // different cases (soleEmailMatch): the same answer, and nothing sent.
+    const signIn = soleEmailMatch(
+      await this.prisma.signIn.findMany({
+        where: emailEquals(dto.email),
+        select: { id: true, userId: true, email: true },
+        take: EMAIL_MATCHES_READ,
+      }),
+      this.logger,
+      'Password reset request',
+    );
 
     if (signIn) {
       void this.sendPasswordReset(signIn).catch((error: unknown) => {
@@ -422,10 +454,18 @@ export class AuthService {
       omit: LOGIN_SIGN_IN_OMIT,
       include: { user: true },
     } as const;
-    let signIn = await this.prisma.signIn.findUnique({
-      where: { email: dto.identifier },
-      ...withAccount,
-    });
+    // By email, in any case. Two sign-ins holding it in different cases are
+    // neither taken (soleEmailMatch): the identifier then goes on as one
+    // with no account, through the same queries, to the same answer.
+    let signIn = soleEmailMatch(
+      await this.prisma.signIn.findMany({
+        where: emailEquals(dto.identifier),
+        take: EMAIL_MATCHES_READ,
+        ...withAccount,
+      }),
+      this.logger,
+      'Password sign-in',
+    );
     // Signing in by username opens the session on that Profile.
     let namedProfileId: string | undefined;
 

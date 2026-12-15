@@ -1,3 +1,5 @@
+import { normalizeEmail } from './email.util.js';
+
 // Prisma 7 compiles a case-insensitive `equals`, `contains` or `startsWith`
 // filter to Postgres ILIKE and sends the value as it is, with no ESCAPE
 // clause: in it `_` stands for any one character and `%` for any run of
@@ -33,6 +35,18 @@ export function startsWithIgnoringCase(value: string) {
 // The Profile whose username is this one, whatever the case.
 export function usernameEquals(username: string) {
   return { username: equalsIgnoringCase(username) };
+}
+
+// The account or sign-in whose email is this one, whatever the case either
+// is written in. Prisma compiles a case-insensitive `in` to
+// `LOWER(email) IN (LOWER($1))`: an equality, never ILIKE, so `_` and `%`
+// in an email are themselves and need no escaping. The email is asked for
+// in its one form (normalizeEmail); rows saved with capitals before emails
+// had one form are found too (email-one-form.e2e-spec.ts).
+export function emailEquals(email: string) {
+  return {
+    email: { in: [normalizeEmail(email)], mode: 'insensitive' as const },
+  };
 }
 
 // The row found by usernameEquals, only when its username really is the

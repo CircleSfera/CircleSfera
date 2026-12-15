@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   HttpException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -74,19 +75,21 @@ describe('PasskeyService', () => {
     signIn: {
       findFirst: vi.fn(async (): Promise<typeof SIGN_IN | null> => SIGN_IN),
       findUnique: vi.fn(async (args?: unknown) => {
-        const { where } = args as { where: { id?: string; email?: string } };
-        if (where.email === undefined) {
-          const row = signInRows.get(where.id ?? '');
-          return row ? { id: row.id, userId: row.userId } : null;
-        }
+        const { where } = args as { where: { id?: string } };
+        const row = signInRows.get(where.id ?? '');
+        return row ? { id: row.id, userId: row.userId } : null;
+      }),
+      // The sign-ins an email names, in any case: the one of the account
+      // user.findFirst answers, asked with the email's lookup (emailEquals).
+      findMany: vi.fn(async (args?: unknown) => {
         const account = await mockPrismaService.user.findFirst(args);
-        if (!account) return null;
+        if (!account) return [];
         signInRows.set(SIGN_IN.id, {
           id: SIGN_IN.id,
           userId: account.id,
           passkeys: account.passkeys ?? [],
         });
-        return { id: SIGN_IN.id };
+        return [{ id: SIGN_IN.id }];
       }),
     },
     profile: {
@@ -1330,9 +1333,11 @@ describe('PasskeyService', () => {
 
       await service.generateAuthenticationOptions('test@example.com');
 
-      expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { email: 'test@example.com' } }),
-      );
+      expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith({
+        where: { email: { in: ['test@example.com'], mode: 'insensitive' } },
+        select: { id: true },
+        take: 2,
+      });
       expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
         expect.objectContaining({
           allowCredentials: [expect.objectContaining({ id: 'cred-1' })],
@@ -1342,6 +1347,64 @@ describe('PasskeyService', () => {
         userId: 'user-1',
         signInId: 'sign-in-1',
       });
+    });
+
+    // Saved before emails had one form: found by the lower-case key.
+    it('looks the email up in any case, by the lower-case key of what was typed', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(account);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'by-email-in-caps',
+      } as PublicKeyCredentialRequestOptionsJSON);
+
+      await service.generateAuthenticationOptions('  Test@EXAMPLE.com ');
+
+      expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith({
+        where: { email: { in: ['test@example.com'], mode: 'insensitive' } },
+        select: { id: true },
+        take: 2,
+      });
+      expect(await keptChallenge('by-email-in-caps')).toMatchObject({
+        signInId: 'sign-in-1',
+      });
+    });
+
+    it('takes neither of two sign-ins holding one email in different cases, and warns without the email', async () => {
+      signInRows.set('sign-in-twin', {
+        id: 'sign-in-twin',
+        userId: 'user-twin',
+        passkeys: [{ credentialID: 'cred-twin', transports: [] }],
+      });
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        { id: 'sign-in-twin' },
+        { id: 'sign-in-other-twin' },
+      ]);
+      mockGenerateAuthenticationOptions.mockResolvedValue({
+        challenge: 'twins',
+      } as PublicKeyCredentialRequestOptionsJSON);
+      const warned = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+
+      try {
+        await service.generateAuthenticationOptions('Twin@Example.com');
+
+        // Nobody's decoy and a challenge that names no sign-in.
+        expect(mockGenerateAuthenticationOptions).not.toHaveBeenCalledWith(
+          expect.objectContaining({
+            allowCredentials: [expect.objectContaining({ id: 'cred-twin' })],
+          }),
+        );
+        expect(await keptChallenge('twins')).toEqual({
+          userId: null,
+          signInId: null,
+          scope: 'AUTHENTICATION',
+        });
+        expect(warned).toHaveBeenCalledTimes(1);
+        const message = warned.mock.calls[0].join(' ');
+        expect(message).not.toMatch(/twin@|sign-in-|user-/i);
+      } finally {
+        warned.mockRestore();
+      }
     });
 
     // Ana's Profile, and the sign-in it names.
@@ -1676,8 +1739,8 @@ describe('PasskeyService', () => {
       // The sign-in is stored with this email, and found only by it.
       mockPrismaService.user.findFirst.mockImplementation(
         async (args?: unknown) =>
-          (args as { where: { email?: string } }).where.email ===
-          'test@example.com'
+          (args as { where: { email?: { in?: string[] } } }).where.email
+            ?.in?.[0] === 'test@example.com'
             ? account
             : null,
       );
@@ -1705,6 +1768,7 @@ describe('PasskeyService', () => {
         vi.clearAllMocks();
         await service.generateAuthenticationOptions(identifier);
         return [
+          ...mockPrismaService.signIn.findMany.mock.calls,
           ...mockPrismaService.signIn.findUnique.mock.calls,
           ...mockPrismaService.profile.findUnique.mock.calls,
           ...mockPrismaService.profile.findFirst.mock.calls,
@@ -1804,7 +1868,8 @@ describe('PasskeyService', () => {
       expect(known).toEqual(unknown);
       expect(known).toEqual({
         'user.findFirst': 1, // the mock behind the email lookup
-        'signIn.findUnique': 2, // by email, then by id
+        'signIn.findMany': 1, // by email, in any case
+        'signIn.findUnique': 1, // by id
         'profile.findUnique': 1,
         'profile.findFirst': 1,
         'passkey.findMany': 1,
@@ -1857,7 +1922,8 @@ describe('PasskeyService', () => {
       expect(foreign).toEqual(forged);
       expect(forged).toEqual({
         'user.findFirst': 1,
-        'signIn.findUnique': 2,
+        'signIn.findMany': 1,
+        'signIn.findUnique': 1,
         'profile.findUnique': 1,
         'profile.findFirst': 1,
         'passkey.findMany': 1,

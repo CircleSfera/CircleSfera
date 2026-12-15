@@ -12,10 +12,14 @@ describe('SignInsService', () => {
     signIn: { create: vi.fn(), deleteMany: vi.fn() },
     profile: { update: vi.fn() },
   };
+  // Who holds an email, asked in any case (emailEquals): a sign-in, an
+  // account, or nobody.
+  const emailHeldBy = { signIn: vi.fn(), user: vi.fn() };
+  type Lookup = { where: { email?: unknown } };
   const prisma = {
     profile: { findMany: vi.fn(), findFirst: vi.fn() },
-    signIn: { findFirst: vi.fn(), findUnique: vi.fn() },
-    user: { findUnique: vi.fn() },
+    signIn: { findFirst: vi.fn() },
+    user: { findFirst: vi.fn() },
     $transaction: vi.fn(async (run: (t: typeof tx) => Promise<unknown>) =>
       run(tx),
     ),
@@ -61,9 +65,14 @@ describe('SignInsService', () => {
       email: 'main@example.com',
       password: await argon2.hash(PASSWORD),
     };
-    prisma.signIn.findFirst.mockImplementation(async () => sessionSignIn);
-    prisma.signIn.findUnique.mockResolvedValue(null);
-    prisma.user.findUnique.mockResolvedValue(null);
+    // A read by email asks who holds it; any other read of a sign-in is the
+    // one of the session.
+    prisma.signIn.findFirst.mockImplementation(async (args: Lookup) =>
+      args.where.email === undefined ? sessionSignIn : emailHeldBy.signIn(),
+    );
+    prisma.user.findFirst.mockImplementation(async () => emailHeldBy.user());
+    emailHeldBy.signIn.mockResolvedValue(null);
+    emailHeldBy.user.mockResolvedValue(null);
     prisma.profile.findMany.mockResolvedValue([]);
     // The Profile shares its sign-in with another one.
     prisma.profile.findFirst.mockResolvedValue({
@@ -261,31 +270,54 @@ describe('SignInsService', () => {
       ['a sign-in', 'signIn'],
       ['an account', 'user'],
     ] as const)(
-      'refuses an email that %s already holds, without saying whose',
+      'refuses an email that %s already holds, in any case, without saying whose',
       async (_case, holder) => {
-        prisma[holder].findUnique.mockResolvedValue({ id: 'someone' });
+        emailHeldBy[holder].mockResolvedValue({ id: 'someone' });
 
         const run = service.giveOwn(session, own, proof);
         expect(await codeOf(run)).toBe(`409 ${ErrorCode.SIGN_IN_EMAIL_TAKEN}`);
         await run.catch((error: { details?: unknown }) => {
           expect(error.details).toBeUndefined();
         });
-        expect(prisma.signIn.findUnique.mock.calls[0][0].where).toEqual({
-          email: 'shop@example.com',
-        });
+        // Both tables, by the email in its one form, matched in any case.
+        const byEmail = {
+          where: { email: { in: ['shop@example.com'], mode: 'insensitive' } },
+          select: { id: true },
+        };
+        expect(prisma.signIn.findFirst).toHaveBeenCalledWith(byEmail);
+        expect(prisma.user.findFirst).toHaveBeenCalledWith(byEmail);
         expect(tx.signIn.create).not.toHaveBeenCalled();
         expect(email.sendVerificationEmail).not.toHaveBeenCalled();
       },
     );
 
+    // A unique violation as the Postgres adapter reports it.
+    const uniqueViolation = (index: string) =>
+      Object.assign(new Error('unique'), {
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+          },
+        },
+      });
+
     it('answers email taken when another request took the address a moment before', async () => {
       tx.signIn.create.mockRejectedValueOnce(
-        Object.assign(new Error('unique'), { code: 'P2002' }),
+        uniqueViolation('sign_ins_email_key'),
       );
 
       expect(await codeOf(service.giveOwn(session, own, proof))).toBe(
         `409 ${ErrorCode.SIGN_IN_EMAIL_TAKEN}`,
       );
+      expect(email.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('does not take a unique violation on another column for a taken address', async () => {
+      const clash = uniqueViolation('sign_ins_verificationToken_key');
+      tx.signIn.create.mockRejectedValueOnce(clash);
+
+      await expect(service.giveOwn(session, own, proof)).rejects.toBe(clash);
       expect(email.sendVerificationEmail).not.toHaveBeenCalled();
     });
 
@@ -324,7 +356,7 @@ describe('SignInsService', () => {
     });
 
     it('counts a sign-in per person, and only when it was made', async () => {
-      prisma.signIn.findUnique.mockResolvedValueOnce({ id: 'someone' });
+      emailHeldBy.signIn.mockResolvedValueOnce({ id: 'someone' });
       await service.giveOwn(session, own, proof).catch(() => undefined);
       expect(counters.size).toBe(0);
 

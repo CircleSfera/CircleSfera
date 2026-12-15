@@ -7,6 +7,7 @@ import {
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import type { Locale } from '@prisma/client';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
@@ -20,9 +21,14 @@ import {
 } from 'class-validator';
 import { SUPPORTED_LOCALES } from '../../common/constants/locale.constants.js';
 import { NotReservedUsername } from '../../common/dto/not-reserved-username.js';
+import { normalizeEmail } from '../../common/utils/email.util.js';
 
 export class RegisterDto implements IRegisterDto {
+  // Read in its one form, trimmed and in lower case, as signing in reads it.
   @ApiProperty({ required: true, type: () => String, format: 'email' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? normalizeEmail(value) : value,
+  )
   @IsEmail()
   email!: string;
 
