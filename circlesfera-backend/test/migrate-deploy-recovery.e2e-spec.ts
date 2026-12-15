@@ -105,6 +105,14 @@ describe('Migrations at start: a failure that changed nothing never stays record
          WHERE indexrelid = to_regclass('profiles_username_lower_key')`,
       )
     ).rows;
+  // Which index it is: a dropped and rebuilt index is valid too, but has
+  // another oid.
+  const usernameIndexOid = async () =>
+    (
+      await db.query<{ oid: number | null }>(
+        `SELECT to_regclass('profiles_username_lower_key')::oid AS oid`,
+      )
+    ).rows[0]?.oid;
 
   beforeAll(async () => {
     const admin = new pg.Client({ connectionString: serverUrl.toString() });
@@ -276,6 +284,8 @@ describe('Migrations at start: a failure that changed nothing never stays record
        WHERE migration_name = $1`,
         [INDEX],
       );
+      const before = await usernameIndexOid();
+      expect(before).toBeTruthy();
 
       const start = startNewImage();
 
@@ -284,6 +294,7 @@ describe('Migrations at start: a failure that changed nothing never stays record
         `${INDEX} built its index but was not recorded`,
       );
       expect(await usernameIndex()).toEqual([{ valid: true }]);
+      expect(await usernameIndexOid()).toBe(before);
       expect(await failedRows()).toEqual([]);
     },
     2 * MINUTES,
