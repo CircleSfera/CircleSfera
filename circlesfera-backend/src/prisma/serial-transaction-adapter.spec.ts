@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   runTransactionQueriesInTurn,
   SerialTransactionPrismaPg,
+  TRANSACTION_ENDED_MESSAGE,
 } from './serial-transaction-adapter.js';
 
 type Tx = Parameters<typeof runTransactionQueriesInTurn>[0];
@@ -32,12 +33,22 @@ function fakeTransaction() {
       running -= 1;
     });
   };
+  // What happened, in order: the queries started and the connection given
+  // back to the pool.
+  const events: string[] = [];
   const tx = {
     queryRaw: vi.fn(run),
     executeRaw: vi.fn(run),
+    commit: vi.fn(async () => {
+      events.push(`released (commit), ${running} running`);
+    }),
+    rollback: vi.fn(async () => {
+      events.push(`released (rollback), ${running} running`);
+    }),
   } as unknown as Tx;
   return {
     tx,
+    events,
     started,
     mostAtOnce: () => mostAtOnce,
     finish: (sql: string, value: unknown) => pending.get(sql)?.resolve(value),
@@ -86,6 +97,97 @@ describe('runTransactionQueriesInTurn', () => {
     await flush();
     expect(fake.started).toEqual(['failing', 'next']);
     fake.finish('next', { rows: [] });
+    await expect(next).resolves.toEqual({ rows: [] });
+  });
+
+  // Prisma ends a transaction on its own (time up, disconnect) while an
+  // operation of it is between two queries: its next query must not run
+  // after ROLLBACK, outside the transaction, nor on a connection the pool has
+  // taken back.
+  it.each([
+    'ROLLBACK',
+    'COMMIT',
+    'end;',
+    'ABORT TRANSACTION',
+    'commit work',
+    '/* by hand */ ROLLBACK',
+    '-- by hand\nCOMMIT',
+    '/* one */ -- two\n /* three */ end transaction',
+  ])(
+    'refuses, without sending it, a query that comes after %s',
+    async (end) => {
+      const fake = fakeTransaction();
+      const tx = runTransactionQueriesInTurn(fake.tx);
+
+      const first = tx.executeRaw(query('UPDATE profiles'));
+      const ending = tx.executeRaw(query(end));
+      const late = tx.executeRaw(query('UPDATE users'));
+      await expect(late).rejects.toThrow(TRANSACTION_ENDED_MESSAGE);
+
+      fake.finish('UPDATE profiles', 1);
+      await flush();
+      fake.finish(end, 0);
+      await Promise.all([first, ending]);
+      await flush();
+      expect(fake.started).toEqual(['UPDATE profiles', end]);
+    },
+  );
+
+  it('refuses a query that comes after the connection was given back', async () => {
+    const fake = fakeTransaction();
+    const tx = runTransactionQueriesInTurn(fake.tx);
+
+    await tx.rollback();
+    await expect(tx.queryRaw(query('SELECT 1'))).rejects.toThrow(
+      TRANSACTION_ENDED_MESSAGE,
+    );
+    expect(fake.started).toEqual([]);
+  });
+
+  it.each([
+    ['ROLLBACK', 'rollback'],
+    ['COMMIT', 'commit'],
+  ] as const)(
+    'gives the connection back after %s only once the queries sent before it have finished',
+    async (end, release) => {
+      const fake = fakeTransaction();
+      const tx = runTransactionQueriesInTurn(fake.tx);
+
+      const first = tx.executeRaw(query('UPDATE profiles'));
+      const ending = tx.executeRaw(query(end));
+      const released = tx[release]();
+      await flush();
+      expect(fake.events).toEqual([]);
+
+      fake.finish('UPDATE profiles', 1);
+      await flush();
+      expect(fake.events).toEqual([]);
+      fake.finish(end, 0);
+      await Promise.all([first, ending, released]);
+      expect(fake.events).toEqual([`released (${release}), 0 running`]);
+    },
+  );
+
+  it.each([
+    'ROLLBACK TO SAVEPOINT prisma_sp_0',
+    'COMMIT AND CHAIN',
+    'SELECT commit FROM t',
+    '/* unterminated COMMIT',
+    // Many comments, as a pattern that backtracks would choke on (CodeQL):
+    // read at once, and no end.
+    ['/*', '*//*'.repeat(50_000)].join(''),
+  ])('%#: %s does not end the transaction', async (statement) => {
+    const fake = fakeTransaction();
+    const tx = runTransactionQueriesInTurn(fake.tx);
+
+    const back = tx.executeRaw(query(statement));
+    const next = tx.queryRaw(query('next'));
+    await flush();
+    fake.finish(statement, 0);
+    await flush();
+    fake.finish('next', { rows: [] });
+
+    await expect(back).resolves.toBe(0);
     await expect(next).resolves.toEqual({ rows: [] });
   });
 });
