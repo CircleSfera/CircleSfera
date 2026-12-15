@@ -215,6 +215,27 @@ describe('One form for every email (e2e)', () => {
         }),
       ).resolves.toEqual([{ email: axb.email }]);
     });
+
+    it.each([
+      ['users', 'users_email_lower_idx'],
+      ['sign_ins', 'sign_ins_email_lower_idx'],
+    ])(
+      'looks %s up in any case through an index on lower(email), not by reading every row',
+      async (table, index) => {
+        // Tables this small are read whole whatever the index: with that
+        // way closed, the plan shows the index the lookup can use.
+        const plan = await prisma.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+          return tx.$queryRawUnsafe<{ 'QUERY PLAN': string }[]>(
+            `EXPLAIN SELECT id FROM "${table}" WHERE LOWER("email") IN (LOWER($1))`,
+            axb.email.toUpperCase(),
+          );
+        });
+        const text = plan.map((row) => row['QUERY PLAN']).join('\n');
+        expect(text).toContain(index);
+        expect(text).not.toMatch(/Seq Scan/);
+      },
+    );
   });
 
   describe('two rows of one email in different cases', () => {
@@ -319,6 +340,29 @@ describe('One form for every email (e2e)', () => {
 
     it('takes a_b while only axb exists: _ is not a wildcard', async () => {
       await register(aUnderB).expect(201);
+    });
+
+    it("answers 409 when the database's unique index, not the check before it, refuses the email", async () => {
+      // As if another sign-up took the email between the check and the
+      // insert: the check finds nobody, the insert meets users_email_key.
+      const users = vi.spyOn(prisma.user, 'findFirst').mockResolvedValue(null);
+      const signIns = vi
+        .spyOn(prisma.signIn, 'findFirst')
+        .mockResolvedValue(null);
+      try {
+        const res = await register({
+          ...axb,
+          username: `eof_race_${id}`,
+        }).expect(409);
+        expect(res.body.message).toBe('Email already registered');
+        expect(users).toHaveBeenCalled();
+      } finally {
+        users.mockRestore();
+        signIns.mockRestore();
+      }
+      expect(
+        await prisma.profile.count({ where: { username: `eof_race_${id}` } }),
+      ).toBe(0);
     });
 
     it('answers 409, never 500, to two sign-ups with one email at the same moment', async () => {
