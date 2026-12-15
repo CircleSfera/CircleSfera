@@ -93,7 +93,7 @@ describe('FeedController', () => {
     );
   });
 
-  it('refuses For You without a session (PD-095)', async () => {
+  it('refuses For You without a session', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/feed/foryou')
       .query({ page: 1, limit: 10 })
@@ -132,7 +132,7 @@ describe('FeedController', () => {
   });
 });
 
-describe('withoutPromotionsForMembers (PD-094)', () => {
+describe('withoutPromotionsForMembers', () => {
   const feed = {
     data: [{ id: 'a' }, { id: 'promo', isPromoted: true }, { id: 'b' }],
     meta: { total: 3, page: 1, limit: 10, totalPages: 1 },

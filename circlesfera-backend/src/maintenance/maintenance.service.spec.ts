@@ -158,7 +158,7 @@ describe('MaintenanceService', () => {
       await expect(service.checkExpiredPromotions()).resolves.not.toThrow();
     });
 
-    describe('the unspent budget of a promotion ended by date (PD-021, PD-094)', () => {
+    describe('the unspent budget of a promotion ended by date', () => {
       type Row = {
         id: string;
         userId: string;
@@ -421,7 +421,7 @@ describe('MaintenanceService', () => {
         ).not.toHaveBeenCalled();
       });
 
-      it('refunds also a promotion that ended before 5 Dec 2026 with budget left (owner decision, 5 Dec 2026)', async () => {
+      it('refunds also a promotion that ended long ago with budget left', async () => {
         rows = [
           promo({
             id: 'ended-in-november',
@@ -1140,8 +1140,7 @@ describe('MaintenanceService', () => {
       ).toHaveBeenCalledTimes(3);
     });
 
-    // Owner decision, 8 December 2026 (Privacy Policy 2026-12-05): a draft
-    // goes 30 days after it last changed, a rejected or withdrawn application
+    // As the Privacy Policy says: a draft goes 30 days after it last changed, a rejected or withdrawn application
     // 12 months after its decision or withdrawal; approved and replaced ones
     // stay. The applications are kept in memory and each delete applies the
     // filter the job sends, so what is checked is which rows it picks.

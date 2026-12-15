@@ -3,8 +3,8 @@ import en from './en.json';
 import es from './es.json';
 
 // CircleSfera's promise is "Siempre sabes por qué lo ves" / "You always know
-// why you see it" (BD-037). With advertising chosen by the Pixel or by
-// audiences (PD-084), not everything shown is the person's choice, so no text
+// why you see it". With advertising chosen by the Pixel or by audiences,
+// not everything shown is the person's choice, so no text
 // of the app may promise that the person decides or chooses what they see,
 // nor repeat the promise it replaced ("a social network built to give you
 // more control").
@@ -30,7 +30,7 @@ function claims(node: unknown, path: string[] = []): string[] {
   return [];
 }
 
-describe('the promise of CircleSfera (BD-037)', () => {
+describe('the promise of CircleSfera', () => {
   it('no text in Spanish or English promises that the person decides or chooses what they see', () => {
     expect(claims(es)).toEqual([]);
     expect(claims(en)).toEqual([]);

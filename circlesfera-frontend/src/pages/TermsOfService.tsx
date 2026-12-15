@@ -36,10 +36,9 @@ const SECTIONS = [
 ] as const;
 
 /**
- * Teams on a Business profile, at the end of section 2 (owner decision of
- * 12 December 2026). Before the day it is in force, it is announced: marked
- * apart, under the day it applies from; from that day on, it is part of
- * section 2.
+ * Teams on a Business profile, at the end of section 2. Before the day it is
+ * in force, it is announced: marked apart, under the day it applies from;
+ * from that day on, it is part of section 2.
  */
 function TeamsParagraph() {
   const { t, i18n } = useTranslation();

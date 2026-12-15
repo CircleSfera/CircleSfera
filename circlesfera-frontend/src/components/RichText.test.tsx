@@ -50,7 +50,7 @@ describe('RichText mentions', () => {
     expect(container.textContent).toBe('Escribe a ana@gmail.com o josé@x.es');
   });
 
-  // PD-111, as twitter-text.
+  // As twitter-text does.
   it('links nobody whose name runs on into a letter no username has', () => {
     const { container } = show('@josé');
     expect(links()).toEqual([]);

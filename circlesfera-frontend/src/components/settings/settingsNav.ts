@@ -170,8 +170,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         icon: EyeOff,
       },
       {
-        // How the person's ads are chosen (PD-084): hidden until the legal
-        // review of Ads 0 turns the flag on.
+        // How the person's ads are chosen: hidden until the legal review of
+        // ads turns the flag on.
         id: 'ads',
         labelKey: 'settings.tabs.ads.label',
         icon: Megaphone,

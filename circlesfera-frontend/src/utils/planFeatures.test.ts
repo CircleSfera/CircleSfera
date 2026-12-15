@@ -6,7 +6,7 @@ import { planFeatureLabel } from './planFeatures';
 
 // The features a platform plan can include, as the server lists them
 // (PLAN_FEATURE_KEYS in circlesfera-backend/src/common/constants/
-// plan-features.constants.ts). A plan names only what is built (BD-026).
+// plan-features.constants.ts). A plan names only what is built.
 const PLAN_FEATURE_KEYS = [
   'verified_badge',
   'priority_support',

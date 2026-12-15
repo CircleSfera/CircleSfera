@@ -40,7 +40,7 @@ export function StaffPasswordDialog({
   const firstTime = admin?.ownPassword === false;
   const differ = repeat.length > 0 && next !== repeat;
   // A code of the authenticator is always asked for, an external
-  // reviewer's too (PD-091).
+  // reviewer's too.
   const ready =
     current.length > 0 &&
     next.length >= STAFF_PASSWORD_MIN_LENGTH &&

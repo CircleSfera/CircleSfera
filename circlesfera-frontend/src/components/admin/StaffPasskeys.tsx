@@ -261,7 +261,7 @@ export function StaffPasskeysDialog({
 
 /**
  * Asks a staff identity with no passkey to add one, an external reviewer's
- * too (PD-091). Nothing shows once the identity has a passkey.
+ * too. Nothing shows once the identity has a passkey.
  */
 export function StaffPasskeyNotice() {
   const { t } = useTranslation();

@@ -26,7 +26,7 @@ import { getVisitorId } from '../utils/visitorId';
 
 export default function Register() {
   const navigate = useNavigate();
-  // What the visitor opened before being asked for an account (PD-095).
+  // What the visitor opened before being asked for an account.
   const [searchParams] = useSearchParams();
   const returnTo = searchParams.get(RETURN_PARAM);
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);

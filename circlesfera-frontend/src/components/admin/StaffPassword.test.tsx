@@ -151,7 +151,7 @@ describe('StaffPasswordDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('asks an external reviewer for the code of the authenticator too (PD-091)', async () => {
+  it('asks an external reviewer for the code of the authenticator too', async () => {
     signIn(staff({ externalReviewer: true }));
     vi.mocked(adminAuthApi.changePassword).mockResolvedValue({} as never);
     vi.mocked(adminAuthApi.me).mockResolvedValue({ data: staff() } as never);

@@ -139,7 +139,7 @@ describe('SeoService', () => {
   const page = (path: string) => service.generateOpenGraphPage(path);
   const html = async (path: string) => (await page(path)).html;
 
-  // PD-095: who may be shown, and listed. Fixed at one day: the first on
+  // Who may be shown, and listed. Fixed at one day: the first on
   // which posts may be listed (LEGAL_TEXTS_IN_FORCE_FROM, 27 December 2026).
   const now = new Date('2026-12-27T10:00:00.000Z');
   // The last moment before it, when no post is listed.
@@ -208,8 +208,8 @@ describe('SeoService', () => {
     expect(service).toBeDefined();
   });
 
-  // PD-095: search engines list CircleSfera's own pages, every public
-  // Profile of an adult, and (as amended) the public posts of a Creator or
+  // Search engines list CircleSfera's own pages, every public
+  // Profile of someone 18 or older, and the public posts of a Creator or
   // Business Profile that allows it.
   describe('the site map', () => {
     const locs = (xml: string | null) =>
@@ -375,7 +375,7 @@ describe('SeoService', () => {
       expect(postsSql.window).not.toHaveBeenCalled();
     });
 
-    // Every case PD-095 keeps out of search engines is a condition of the
+    // Every case kept out of search engines is a condition of the
     // one rule the posts parts are read with; the database applies it
     // (test/link-preview.e2e-spec.ts reads it against PostgreSQL).
     // The Profile part of the rule, for the author (pr, u) or a
@@ -401,20 +401,20 @@ describe('SeoService', () => {
         'an archived, deleted or scheduled post',
         `AND p."deletedAt" IS NULL AND p."archivedAt" IS NULL AND p."scheduledStatus" = 'PUBLISHED'`,
       ],
-      // PD-095: only once automatic moderation has passed it; an edited
+      // Only once automatic moderation has passed it; an edited
       // caption or cover clears it until it passes again.
       [
         'a post automatic moderation has not passed',
         `AND p."moderationPassedAt" IS NOT NULL`,
       ],
-      // PD-095: never a post made before its author turned 18. The day and
+      // Never a post made before its author turned 18. The day and
       // month 18 years on, from the first of the month: 29 February 2008
       // gives 1 March 2026, as latestBirthDateOfAge counts it.
       [
         'a post made before its author’s 18th birthday',
         `AND p."createdAt" >= ((date_trunc('month', u."dateOfBirth"::date) + interval '18 years')::date + (extract(day from u."dateOfBirth"::date)::int - 1))`,
       ],
-      // PD-095: never with an accepted collaborator who would not be listed,
+      // Never with an accepted collaborator who would not be listed,
       // nor with one who was under 18 on the day the post was made (the
       // author's birthday arithmetic, on the collaborator's date of birth).
       [
@@ -434,7 +434,7 @@ describe('SeoService', () => {
       }
     });
 
-    it('reads the rule with the day it is asked: suspensions ended by then, adults born before its day, Creator and Business Profiles', async () => {
+    it('reads the rule with the day it is asked: suspensions ended by then, people 18 or older on its day, Creator and Business Profiles', async () => {
       postsSql.count.mockResolvedValueOnce(0);
 
       await service.generateSitemapIndex();
@@ -453,7 +453,7 @@ describe('SeoService', () => {
       ]);
     });
 
-    // PD-095, owner's decision of 15 December 2026: no post is listed before
+    // No post is listed before
     // the Privacy Policy that says so is in force (LEGAL_TEXTS_IN_FORCE_FROM,
     // a UTC day). The day is part of the one rule, so the count, the parts
     // and a post's page all follow it.
@@ -832,11 +832,14 @@ describe('SeoService', () => {
       ['2026-03-01', '2008-03-01'],
       // A leap day: the year of birth has no 29 February.
       ['2028-02-29', '2010-02-28'],
-    ])('on %s, the latest date of birth of an adult is %s', (day, latest) => {
-      expect(
-        latestBirthDateOfAge(18, new Date(`${day}T15:00:00.000Z`)),
-      ).toEqual(new Date(`${latest}T00:00:00.000Z`));
-    });
+    ])(
+      'on %s, the latest date of birth of someone 18 or older is %s',
+      (day, latest) => {
+        expect(
+          latestBirthDateOfAge(18, new Date(`${day}T15:00:00.000Z`)),
+        ).toEqual(new Date(`${latest}T00:00:00.000Z`));
+      },
+    );
 
     it('agrees with ageOn on the days around the birthday', () => {
       const born = new Date('2008-02-29T00:00:00.000Z');
@@ -997,7 +1000,7 @@ describe('SeoService', () => {
       expect(postsSql.one).not.toHaveBeenCalled();
     });
 
-    // PD-095 as amended: the post of a Creator or Business Profile that
+    // The post of a Creator or Business Profile that
     // allows it is listed, at its own address.
     it.each(['CREATOR', 'BUSINESS'])(
       'lists the post page of a %s Profile that allows it, with its own address',
@@ -1196,7 +1199,7 @@ describe('SeoService', () => {
       );
     });
 
-    // PD-095 as amended: every public Profile of an adult is listed, with
+    // Every public Profile of someone 18 or older is listed, with
     // its name, username and bio.
     it('lists the page of a Profile the preview may show, with its name, username and bio', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
@@ -1244,7 +1247,7 @@ describe('SeoService', () => {
 
     // The lookup is by value, never a LIKE, where `_` would match any
     // character: the minor's private `john_doe` must never show, nor list,
-    // the adult `john.doe`.
+    // the public `john.doe` of someone 18 or older.
     it('looks the name up by value, and shows nothing for another name the database returns', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         username: 'john.doe',
@@ -1319,7 +1322,7 @@ describe('SeoService', () => {
         });
       });
 
-      it('reads a Profile page only from a public Profile of an adult', async () => {
+      it('reads a Profile page only from a public Profile of someone 18 or older', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
         await page('/ana');
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
@@ -1466,7 +1469,7 @@ describe('SeoService', () => {
     });
   });
 
-  // The card images (PD-095): a JPEG of 1200×630 drawn from the post's own
+  // The card images: a JPEG of 1200×630 drawn from the post's own
   // picture or the Profile's photo, read from the server's own storage only;
   // the plain card (a PNG naming no one) in every other case.
   describe('the card images', () => {

@@ -3,9 +3,9 @@
  * (its host). The Help Desk knows a host only through these contracts. A
  * contract returns plain data, never a record of the host.
  *
- * Copied from circlesfera-backend/src/helpdesk/helpdesk-host.contracts.ts in
- * step 1 of ADR-0034; the backend keeps its copy until the switch. In step 3
- * each contract becomes a call to an endpoint the organization configures,
+ * A copy of circlesfera-backend/src/helpdesk/helpdesk-host.contracts.ts; the
+ * backend keeps its copy until the Help Desk runs on its own. Then each
+ * contract becomes a call to an endpoint the organization configures,
  * signed with a secret of that organization, with a timeout and a plain
  * fallback (no account card, standard service level).
  */

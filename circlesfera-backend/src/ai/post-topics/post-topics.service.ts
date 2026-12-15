@@ -134,7 +134,7 @@ export function parseVector(text: string): number[] | null {
   return null;
 }
 
-// Gives each post or Frame the topic its embedding is nearest to (PD-084).
+// Gives each post or Frame the topic its embedding is nearest to.
 // The topics are never shown and no public response carries them.
 @Injectable()
 export class PostTopicsService {

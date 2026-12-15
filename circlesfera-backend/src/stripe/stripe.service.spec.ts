@@ -68,7 +68,7 @@ describe('StripeService.listSubscriptionsForCustomer', () => {
   } as unknown as ConfigService;
 
   it('collects every subscription across pages instead of only the first page', () => {
-    // Regression test (CodeRabbit finding on #90): Stripe's subscriptions.list
+    // Regression test: Stripe's subscriptions.list
     // defaults to 10 per page; this must auto-paginate so a customer with
     // 10+ subscriptions doesn't leave some uncanceled after account deletion.
     const service = new StripeService(mockConfigService);

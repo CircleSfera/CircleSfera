@@ -31,8 +31,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     );
   }
 
-  // Content asks for an account (PD-095): sign in, then back to what was
-  // opened.
+  // Content asks for an account: sign in, then back to what was opened.
   if (!isAuthenticated) {
     return <Navigate to={signInPathFor(location)} replace />;
   }

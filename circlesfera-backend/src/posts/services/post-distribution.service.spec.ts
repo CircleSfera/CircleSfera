@@ -221,7 +221,7 @@ describe('PostDistributionService', () => {
     );
   });
 
-  describe('a mention, whatever the case it is written in (PD-110)', () => {
+  describe('a mention, whatever the case it is written in', () => {
     const profiles = [
       { id: 'ana-id', username: 'Ana' },
       { id: 'dot-id', username: 'john.doe' },

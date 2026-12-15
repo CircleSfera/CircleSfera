@@ -136,7 +136,7 @@ describe('PostsController', () => {
     expect(mockWhy.why).toHaveBeenCalledWith('post-1', TEST_USER.profileId);
   });
 
-  // PD-095: nobody reads a post, a list of posts or why one is shown
+  // Nobody reads a post, a list of posts or why one is shown
   // without an account.
   it.each([
     ['/api/v1/posts', mockService.findAll],
@@ -151,7 +151,7 @@ describe('PostsController', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('never gives a team member the "promoted" reason (PD-094)', async () => {
+  it('never gives a team member the "promoted" reason', async () => {
     mockWhy.why.mockResolvedValue({
       reasons: [
         { code: 'promoted', username: 'ana', countries: [] },

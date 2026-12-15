@@ -4,11 +4,11 @@ import en from './en.json';
 import es from './es.json';
 
 // Every answer to the ads consent is stored with AD_CONSENT_TEXT_VERSION as
-// proof of the texts the person saw (PD-084). Each version names one set of
+// proof of the texts the person saw. Each version names one set of
 // texts: when the texts of the screen or of Settings → Ads change, the
 // version changes with them, and its fingerprint is added here.
 const TEXTS_OF_VERSION: Record<string, string> = {
-  // PD-094: no ad at all for anyone under 18 or without a date of birth.
+  // No ad at all for anyone under 18 or without a date of birth.
   '2026-11-29': '5ce8e28c',
 };
 

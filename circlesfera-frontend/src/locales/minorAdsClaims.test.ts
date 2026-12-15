@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import en from './en.json';
 import es from './es.json';
 
-// PD-094: no ad of any kind, contextual included, is shown to anyone under 18
-// or to an account without a date of birth. No text may still say that they
-// get general ads.
+// No ad of any kind, contextual included, is shown to anyone under 18 or to
+// an account without a date of birth. No text may say that they get general
+// ads.
 const GENERAL_ADS_FOR_MINORS =
   /(menor(es)? de 18|under 18|fecha de nacimiento|date of birth)[^.]*(anuncios generales|general ads)|(anuncios generales|general ads)[^.]*(menor(es)? de 18|under 18|fecha de nacimiento|date of birth)/i;
 
@@ -20,7 +20,7 @@ function claims(node: unknown, path: string[] = []): string[] {
   return [];
 }
 
-describe('no ads for minors (PD-094)', () => {
+describe('no ads for minors', () => {
   it('no text in Spanish or English says minors or accounts without a date of birth get general ads', () => {
     expect(claims(es)).toEqual([]);
     expect(claims(en)).toEqual([]);

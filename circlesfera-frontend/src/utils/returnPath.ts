@@ -1,4 +1,4 @@
-// Where a visitor goes back to after signing in (PD-095): content asks for
+// Where a visitor goes back to after signing in: content asks for
 // an account, so a signed-out visitor who opens a link to a post or a
 // Profile is sent to sign in with that address, and returns to it after.
 

@@ -46,7 +46,7 @@ export interface ServerResources {
     memoryBytes: number | null;
     memoryLimitBytes: number | null;
   };
-  // The Node process, with the budgets of ADR-0024.
+  // The Node process, with its resource budgets.
   process: {
     heapUsedBytes: number;
     rssBytes: number;

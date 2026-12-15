@@ -24,7 +24,7 @@ let dummy: Promise<string> | undefined;
 /**
  * The hash of a password nobody knows, made once with the settings every
  * password is stored with. A sign-in that finds no account compares against
- * it, so it takes as long as one that does (TD-010). A failure to make it is
+ * it, so it takes as long as one that does. A failure to make it is
  * not kept: the next call tries again.
  */
 export function dummyPasswordHash(): Promise<string> {

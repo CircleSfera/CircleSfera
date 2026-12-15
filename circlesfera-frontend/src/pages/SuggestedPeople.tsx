@@ -9,7 +9,7 @@ import type { SuggestedUser } from '../types';
 import { asList } from '../utils/asList';
 
 // Every person Suggested for you offers, opened from its "See all", under
-// the same line that says how they are chosen (PD-079).
+// the same line that says how they are chosen.
 export default function SuggestedPeople() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();

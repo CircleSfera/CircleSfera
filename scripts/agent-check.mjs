@@ -54,7 +54,7 @@ const touches = (folder) =>
 const shared = touches('circlesfera-shared');
 const backend = shared || touches('circlesfera-backend');
 const frontend = shared || touches('circlesfera-frontend');
-// The Help Desk is a product of its own (ADR-0034): it does not read shared.
+// The Help Desk is a product of its own: it does not read shared.
 const helpdesk = touches('circlesfera-helpdesk');
 
 if (!all && changed.length === 0) {

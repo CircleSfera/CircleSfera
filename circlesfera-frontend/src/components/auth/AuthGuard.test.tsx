@@ -96,8 +96,8 @@ describe('AuthGuard', () => {
     expect(profileApi.getMyProfile).not.toHaveBeenCalled();
   });
 
-  // PD-095: content asks for an account; the visitor signs in and is back
-  // on what they opened.
+  // Content asks for an account; the visitor signs in and is back on what
+  // they opened.
   it.each([
     ['/p/post-1', '?next=%2Fp%2Fpost-1', 'A post'],
     ['/ana?tab=tagged', '?next=%2Fana%3Ftab%3Dtagged', 'A profile'],

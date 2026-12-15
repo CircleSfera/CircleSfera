@@ -48,7 +48,7 @@ const answered = (choice: 'PERSONALISED' | 'GENERAL') =>
     effectiveChoice: choice,
   });
 
-describe('AdsSettings (Settings → Ads, PD-084)', () => {
+describe('AdsSettings (Settings → Ads)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

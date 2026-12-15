@@ -195,8 +195,8 @@ describe('Login Page Integration', () => {
     });
   });
 
-  // PD-095: a visitor sent to sign in from a post or a Profile goes back
-  // there; an address of another site is never followed.
+  // A visitor sent to sign in from a post or a Profile goes back there; an
+  // address of another site is never followed.
   describe('back to what the visitor opened', () => {
     it.each([
       ['/accounts/login?next=%2Fp%2Fpost-1', '/p/post-1'],

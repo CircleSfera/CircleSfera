@@ -21,7 +21,7 @@ const OBSERVED_QUEUES = [
 class NoSocketModule {}
 
 describe('ObservabilityModule', () => {
-  it('gives the metrics service every queue it watches, so ADR-0024 queue alerts can fire', async () => {
+  it('gives the metrics service every queue it watches, so queue alerts can fire', async () => {
     let builder = Test.createTestingModule({ imports: [ObservabilityModule] })
       .overrideModule(SocketModule)
       .useModule(NoSocketModule);

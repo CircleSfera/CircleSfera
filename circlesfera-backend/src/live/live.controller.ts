@@ -93,7 +93,7 @@ export class LiveController {
     return this.liveService.getActiveStreams(user.profileId);
   }
 
-  // Before going live (PD-092): whether lives are full now, and whether a
+  // Before going live: whether lives are full now, and whether a
   // live started now would be recorded. For who may go live (a verified
   // email, as the start), asked every 30 seconds by the go-live screen: 20 a
   // minute leaves room for reopening it. Before `:streamId`, which would

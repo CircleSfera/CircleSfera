@@ -9,8 +9,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
-// Founding creators are retired (BD-034, owner decision 2026-12-04:
-// CircleSfera never recruits creators). None of their routes is served any
+// Founding creators are retired (CircleSfera never recruits creators). None of their routes is served any
 // more: a signed-in person asking for them, or anyone asking for the staff
 // queue, is told the address does not exist, not that they lack access.
 describe('Founding creators removed (e2e)', () => {

@@ -64,7 +64,7 @@ export class AdminJwtStrategy extends PassportStrategy(
       throw new UnauthorizedException('Invalid admin token audience');
     }
     // Only an access token issued after a verified second factor opens a
-    // staff session, an external reviewer's too (PD-091). The sign-in step
+    // staff session, an external reviewer's too. The sign-in step
     // token (purpose) and the refresh token are signed with the same key and
     // must never be accepted here.
     const reviewerToken =

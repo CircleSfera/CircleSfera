@@ -13,7 +13,7 @@ import AdsConsentChoices from '../ads/AdsConsentChoices';
 import { ErrorState } from '../ErrorEmptyStates';
 
 /**
- * Settings → Ads (PD-084): how ads are chosen, then the interests the person
+ * Settings → Ads: how ads are chosen, then the interests the person
  * chooses for them. Each part loads on its own: one that fails to load does
  * not hide the other.
  */
@@ -29,7 +29,7 @@ export default function AdsSettings() {
 /**
  * The answer in force, and the same two answers as the first screen to
  * change it at any time. Withdrawing is one tap, as giving was. Someone under
- * 18 is shown no ad at all and is not offered either answer (PD-094); an
+ * 18 is shown no ad at all and is not offered either answer; an
  * account with no date of birth is told that is why, and where to add one.
  */
 function AdsConsentSettings() {

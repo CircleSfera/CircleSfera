@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
     # Memory caps: other projects share this VPS, so a runaway service is
     # stopped at its own cap instead of starving the host. Each is several
-    # times what the service uses at rest (Dec 2026). memswap_limit equal to
+    # times what the service uses at rest. memswap_limit equal to
     # mem_limit makes the cap hard: without it a container may also use as
     # much swap as its cap once the host has swap.
     mem_limit: 256m
@@ -244,7 +244,7 @@ services:
     networks:
       - circlesfera-network
 
-  # Analytics warehouse (ADR-0016): the nightly export is loaded here. It
+  # Analytics warehouse: the nightly export is loaded here. It
   # publishes no port: only the backend reaches it, on the internal network,
   # at http://clickhouse:8123 (CLICKHOUSE_URL, written by the deploy). A copy
   # of what Postgres holds, rebuilt from it: no backup.

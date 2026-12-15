@@ -4524,7 +4524,7 @@
       "lives_recording_off": "La grabación está desactivada en este entorno.",
       "lives_limits_hint": "En el límite, un directo nuevo se rechaza y se pide a quien lo emite que lo intente en unos minutos; pasado el límite de grabaciones, los directos siguen sin grabarse y se avisa a quien los emite. Los límites se cambian en Configuración.",
       "resources_title": "Recursos del servidor",
-      "resources_subtitle": "Tal como los ve el contenedor del backend. Las alertas llegan a Slack una vez al día por umbral del ADR-0024.",
+      "resources_subtitle": "Tal como los ve el contenedor del backend. Las alertas llegan a Slack una vez al día por umbral.",
       "disk_root": "Disco del servidor",
       "disk_uploads": "Disco de archivos subidos",
       "disk_hint": "{{free}} libres de {{total}}",

@@ -871,7 +871,7 @@ describe('MediaAuthService', () => {
     });
   });
 
-  describe('Cross-table match precedence (CodeRabbit finding, PR #110)', () => {
+  describe('Cross-table match precedence', () => {
     it('denies when a crafted public post matches the same key as a protected story it does not own', async () => {
       // An attacker could set their own PUBLIC post's client-controlled url
       // field to a string that happens to contain a known/leaked protected

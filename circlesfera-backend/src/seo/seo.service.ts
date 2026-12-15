@@ -16,8 +16,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { OgImageCache } from './og-image-cache.js';
 import {
-  adultBornBefore,
   LINK_PREVIEW_MIN_AGE,
+  ofAgeBornBefore,
   postsInSearchEnginesInForce,
   SEARCH_ENGINE_POST_ACCOUNT_TYPES,
 } from './search-engine-posts.js';
@@ -34,12 +34,12 @@ export {
 } from './search-engine-posts.js';
 
 // A shared link shows the content of a Profile only when anyone with an
-// account could open it and it is fit for a card outside CircleSfera
-// (PD-095): a public Profile of an adult, on an account that is active, not
+// account could open it and it is fit for a card outside CircleSfera: a
+// public Profile of someone 18 or older, on an account that is active, not
 // deactivated, deleted, banned or a Test Account, and not banned or suspended
 // itself. Everything else shows the plain CircleSfera card. The same rule
-// says which Profiles search engines may list (PD-095, amended 2026-11-29,
-// "like Instagram"): name, username, bio and photo of every such Profile.
+// says which Profiles search engines may list, as Instagram does: name,
+// username, bio and photo of every such Profile.
 function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
   return {
     privacyLevel: Visibility.PUBLIC,
@@ -52,9 +52,8 @@ function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
       isRootBanned: false,
       isTestAccount: false,
       // Before midnight after the latest date of birth, so the whole of
-      // that day counts: dates of birth written before they were kept as
-      // a day carry a time.
-      dateOfBirth: { lt: adultBornBefore(now) },
+      // that day counts: some stored dates of birth carry a time.
+      dateOfBirth: { lt: ofAgeBornBefore(now) },
     },
   };
 }
@@ -95,7 +94,7 @@ function listedProfileSql(profile: string, user: string, now: Date) {
     AND ${u}."deactivatedAt" IS NULL
     AND ${u}."isRootBanned" = false
     AND ${u}."isTestAccount" = false
-    AND ${u}."dateOfBirth" < ${adultBornBefore(now)}
+    AND ${u}."dateOfBirth" < ${ofAgeBornBefore(now)}
     AND ${p}."accountType" IN (${kinds})
     AND ${p}."postsInSearchEngines" = true
   ), false)`;
@@ -113,8 +112,8 @@ function eighteenthBirthdaySql(user: string) {
   return Prisma.sql`((date_trunc('month', ${born}) + ${years})::date + (extract(day from ${born})::int - 1))`;
 }
 
-// The posts search engines may list (PD-095, amended 2026-12, as Instagram
-// since 10 July 2025): a post the preview may show, by a Profile whose posts
+// The posts search engines may list, as Instagram does: a post the preview
+// may show, by a Profile whose posts
 // are listed (listedProfileSql), which automatic moderation has passed (an
 // edited caption or cover waits for it again), made on or after its
 // author's 18th birthday, and with no accepted collaborator whose own posts
@@ -155,7 +154,7 @@ export function indexablePostsSql(now: Date): Prisma.Sql {
 }
 
 // The site map lists CircleSfera's own pages, the Profiles search engines
-// may list and the posts they may list (PD-095). Every other post's page
+// may list and the posts they may list. Every other post's page
 // says not to be listed.
 export const SITEMAP_KINDS = ['pages', 'profiles', 'posts'] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
@@ -173,7 +172,7 @@ const SITEMAP_GENERATION_TTL_MS = 24 * SITEMAP_CACHE_TTL_MS;
 
 const SITE = 'https://circlesfera.com';
 
-// The pages search engines may list, with how often they change (PD-095):
+// The pages search engines may list, with how often they change:
 // the landing, pricing, features, principles, the help centre, the legal
 // pages, and where to sign in or up.
 const STATIC_PAGES = [
@@ -595,10 +594,10 @@ Sitemap: ${baseUrl}/sitemap.xml
   }
 
   // The page a crawler or a link preview reads for an address of the site,
-  // and whether search engines may list it. A public post or Profile of an
-  // adult shows its card (image, author and the start of the caption or
-  // bio, and no count); anything else shows the plain CircleSfera card
-  // (PD-095). Listed: CircleSfera's own pages, such a Profile, and such a
+  // and whether search engines may list it. A public post or Profile of
+  // someone 18 or older shows its card (image, author and the start of the caption or
+  // bio, and no count); anything else shows the plain CircleSfera card.
+  // Listed: CircleSfera's own pages, such a Profile, and such a
   // post of a Creator or Business Profile that allows it; every other
   // address carries "noindex".
   async generateOpenGraphPage(
@@ -736,7 +735,7 @@ ${imageType}
     return { html, indexable };
   }
 
-  // The card image of a post (PD-095): its own picture, the first of the
+  // The card image of a post: its own picture, the first of the
   // post, filling the card, as a JPEG; no name, no caption, no count. The
   // plain card for a post that may not be previewed or has no picture that
   // can be read. Never an error: a link preview shows what it is given.

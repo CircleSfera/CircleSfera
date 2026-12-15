@@ -136,7 +136,7 @@ export interface OperationsCspSummary {
   }[];
 }
 
-/** Lives and recordings running against the limits staff set (PD-092). */
+/** Lives and recordings running against the limits staff set. */
 export interface OperationsLives {
   generatedAt: string;
   lives: {

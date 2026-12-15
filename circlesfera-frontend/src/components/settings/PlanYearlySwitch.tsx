@@ -18,7 +18,7 @@ interface PlanYearlySwitchProps {
   currency: string;
 }
 
-// A monthly plan can move to its yearly price (BD-016): what is left of the
+// A monthly plan can move to its yearly price: what is left of the
 // month already paid is credited, the year starts today and the difference
 // is charged now. Two steps: the button, then a dialog that says what
 // happens and asks for the year to start at once, as at checkout. When the

@@ -197,7 +197,7 @@ export class CommentsService {
     }
 
     // Mentions, by the shared rule. A username is one name whatever its case
-    // (PD-110): @ana reaches Ana, once however many cases it is written in.
+    // @ana reaches Ana, once however many cases it is written in.
     // Only the first MENTION_LIMIT_COMMENT names are looked up and told.
     if (dto.content) {
       const uniqueMentions = extractMentionNames(
@@ -739,7 +739,7 @@ export class CommentsService {
         MENTION_LIMIT_COMMENT,
       );
       if (uniqueMentions.length > 0) {
-        // Whatever the case each is written in (PD-110), each Profile once.
+        // Whatever the case each is written in, each Profile once.
         const found = withUsernames(
           await this.prisma.profile.findMany({
             where: {

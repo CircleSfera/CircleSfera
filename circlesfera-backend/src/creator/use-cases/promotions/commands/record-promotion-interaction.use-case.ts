@@ -20,7 +20,7 @@ export class RecordPromotionInteractionUseCase {
   // A view of a promotion by a signed-in person. It costs one cent the first
   // time that person sees it on a day, and nothing after; never more on a day
   // than the budget per day, nor more than what is left. A person under
-  // ADS_MIN_AGE, or without a date of birth, is never shown one (PD-094): a
+  // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged.
   async recordView(promotionId: string, viewerId: string) {
     if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
@@ -115,7 +115,7 @@ export class RecordPromotionInteractionUseCase {
   }
 
   // A click on a promotion, counted as a view is: never for someone who is
-  // never shown one (PD-094).
+  // never shown one.
   async recordClick(promotionId: string, viewerId?: string) {
     if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
       return { success: false };
@@ -153,6 +153,6 @@ export class RecordPromotionInteractionUseCase {
   }
 
   private async mayBeShownAds(userId: string): Promise<boolean> {
-    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).adult;
+    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
 }

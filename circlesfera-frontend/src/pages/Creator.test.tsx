@@ -157,8 +157,7 @@ describe('Creator', () => {
     expect(screen.getByTestId('shell')).toHaveAttribute('data-tab', 'overview');
   });
 
-  // Founding creators are retired (BD-034, 2026-12-04): their old address
-  // is no section any more.
+  // There are no founding creators: their address is no section.
   it('sends the old founding creators address to the overview', async () => {
     visit('/creator/founders');
 

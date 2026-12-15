@@ -79,8 +79,8 @@ export const SYSTEM_SETTING_DEFAULTS: readonly SystemSettingDefault[] = [
       'Sell new promotions. While off nobody can buy one; promotions already bought keep running.',
   },
   {
-    // PD-092: lives run on CircleSfera's own live server, which takes so
-    // many at once. Set from measured load (ADR-0024).
+    // Lives run on CircleSfera's own live server, which takes so
+    // many at once. Set from measured load.
     key: SYSTEM_SETTING_KEYS.MAX_CONCURRENT_LIVES,
     value: '10',
     description:
@@ -88,7 +88,7 @@ export const SYSTEM_SETTING_DEFAULTS: readonly SystemSettingDefault[] = [
     range: { min: 1, max: 500 },
   },
   {
-    // PD-092: each recording is encoded by the recorder on the same server.
+    // Each recording is encoded by the recorder on the same server.
     key: SYSTEM_SETTING_KEYS.MAX_CONCURRENT_RECORDINGS,
     value: '2',
     description:

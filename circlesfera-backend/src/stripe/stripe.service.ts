@@ -78,7 +78,7 @@ export class StripeService implements OnModuleInit {
   // Results" read permissions, and only when it is asked for by name: never
   // to the secret key. It is STRIPE_IDENTITY_KEY, or the main key when that
   // is itself restricted; null when there is none, and then no date of
-  // birth is read and nobody can be shown to be an adult payer.
+  // birth is read and nobody can be shown to be a payer 18 or older.
   private readonly identityReader: Stripe | null;
   private readonly logger = new Logger(StripeService.name);
 
@@ -162,14 +162,14 @@ export class StripeService implements OnModuleInit {
     } else if (!this.identityKey()) {
       // Said, not refused: everything else works without it.
       this.logger.warn(
-        'STRIPE_IDENTITY_KEY is not a restricted key of the same mode as STRIPE_SECRET_KEY: dates of birth are not read from identity documents (an adult pays by the date given at sign-up).',
+        'STRIPE_IDENTITY_KEY is not a restricted key of the same mode as STRIPE_SECRET_KEY: dates of birth are not read from identity documents (someone 18 or older pays by the date given at sign-up).',
       );
     }
   }
 
   // Checkout parameters that limit a one-off payment on CircleSfera's own
   // account (a promotion) to the payment methods of the card-only Payment
-  // Method Configuration set in the Stripe Dashboard (owner decision).
+  // Method Configuration set in the Stripe Dashboard.
   // Production refuses to start without it; elsewhere Checkout falls back to
   // the methods enabled in the Dashboard.
   cardOnlyPaymentMethods(): Pick<
@@ -626,7 +626,7 @@ export class StripeService implements OnModuleInit {
     });
   }
 
-  // Moves a subscription to another price now (BD-016: monthly to yearly).
+  // Moves a subscription to another price now (monthly to yearly).
   // What is left of the period paid is credited, the new period starts
   // today and the difference is invoiced and charged at once. The change
   // applies only once that invoice is paid: while it is not, the

@@ -12,8 +12,8 @@ import { ServerResourcesService } from './server-resources.service.js';
 import { WarehouseReportService } from './warehouse-report.service.js';
 
 /**
- * The Operations page of the Backoffice (ED-016): the read-only reports that
- * were manual workflows. Staff with the system permission only. Each answer
+ * The Operations page of the Backoffice: the read-only reports staff would
+ * otherwise run by hand. Staff with the system permission only. Each answer
  * holds counts, sizes, ratios and dates: never a person's data, an address
  * or a setting.
  */
@@ -57,7 +57,7 @@ export class OperationsController {
     return this.orphans.report();
   }
 
-  // Lives and recordings running against their limits (PD-092).
+  // Lives and recordings running against their limits.
   @Get('lives')
   @ApiResponse({ status: 200 })
   getLives() {

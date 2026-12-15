@@ -132,7 +132,7 @@ describe('Admin Panel sign-in', () => {
     expect(useAdminAuthStore.getState().isAuthenticated).toBe(true);
   });
 
-  it('asks an external reviewer for the authenticator code, then opens their review section (PD-091)', async () => {
+  it('asks an external reviewer for the authenticator code, then opens their review section', async () => {
     vi.mocked(adminAuthApi.me).mockResolvedValue({
       data: {
         ...SUPER_ADMIN,

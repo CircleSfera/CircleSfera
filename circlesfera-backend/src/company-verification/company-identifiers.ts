@@ -105,8 +105,7 @@ export type CompanyIdentifiers = {
   registryDocumentIssuedOn: Date | null;
 };
 
-// What identifies the company in its country, as the application keeps it
-// (owner decision, 5 December 2026):
+// What identifies the company in its country, as the application keeps it:
 // - In a member state of the EU, the VAT number (in Spain the CIF, NIF or
 //   NIE), which VIES is asked about. The registry document's day is kept
 //   when given, never later than today.

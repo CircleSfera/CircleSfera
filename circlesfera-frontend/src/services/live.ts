@@ -30,7 +30,7 @@ export interface ScheduledLive {
 }
 
 /**
- * Before going live (PD-092): whether as many lives are on air as the live
+ * Before going live: whether as many lives are on air as the live
  * server takes, and whether a live started now would be recorded (OFF where
  * the environment records nothing). A guide: the start checks again.
  */

@@ -28,8 +28,7 @@ interface Props {
 }
 
 // What a rule does: it sends what holds its word to the review queue, and
-// nothing else (owner decision). Older rules saved with another action do
-// the same.
+// nothing else. A rule saved with another action does the same.
 function ActionBadge() {
   const { t } = useTranslation();
   return (

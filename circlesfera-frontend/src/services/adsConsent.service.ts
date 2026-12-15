@@ -10,7 +10,7 @@ import {
 import { toAppLocale } from '../utils/appLocale';
 import { apiClient } from './api';
 
-// The person's answer to "How should your ads be chosen?" (PD-084). The
+// The person's answer to "How should your ads be chosen?". The
 // server keeps every answer with the version and language of the texts shown,
 // as proof, and enforces the rules (no one under 18 gets personalised ads).
 export const adsConsentApi = {

@@ -1,10 +1,9 @@
 name: Ops — usernames that differ only in case
 
 # Counts, read-only, the usernames of Profiles that are the same name
-# whatever the case (ana, Ana, ANA). Owner's rule of 14 Dec 2026: there is
-# only one /ana. Before a unique index on lower(username) can be added, the
+# whatever the case (ana, Ana, ANA): there is only one /ana. Before a unique index on lower(username) can be added, the
 # database must hold no such pair: creating the index would fail during the
-# deploy. Renaming or merging existing Profiles is the owner's decision.
+# deploy. This workflow renames or merges nothing.
 #
 # It runs one query in a READ ONLY transaction inside the postgres
 # container. This log is public: it prints two counts, never a username,

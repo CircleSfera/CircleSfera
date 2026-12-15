@@ -38,8 +38,8 @@ describe('creatorNav', () => {
     expect(ids('CREATOR')).toContain('analytics');
   });
 
-  // Founding creators are retired (BD-034, 2026-12-04): no Profile sees the
-  // section, and its address is not a tab.
+  // There are no founding creators: no Profile sees their section, and its
+  // address is not a tab.
   it('has no founding creators section for any Profile', () => {
     expect(isCreatorTab('founders')).toBe(false);
     for (const type of ['CREATOR', 'BUSINESS', 'PERSONAL', undefined]) {

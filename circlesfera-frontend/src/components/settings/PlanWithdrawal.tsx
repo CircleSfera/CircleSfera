@@ -17,7 +17,7 @@ interface PlanWithdrawalProps {
 }
 
 // Within 14 days of buying a plan (or the Edits Studio Pro add-on) the
-// person can withdraw from the contract here (PD-023): it ends now, its
+// person can withdraw from the contract here: it ends now, its
 // features stop now, and the unused part is refunded to the card. Two steps:
 // the link, then a dialog that says what happens.
 export default function PlanWithdrawal({

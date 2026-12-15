@@ -150,7 +150,7 @@ export class ProfilesController {
     return this.profilesService.checkUsernameAvailability(username);
   }
 
-  // Get a profile by username, to a signed-in viewer (PD-095). Hidden from
+  // Get a profile by username, to a signed-in viewer. Hidden from
   // either side of a block.
   @Get(':username')
   @UseGuards(JwtAuthGuard)

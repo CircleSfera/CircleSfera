@@ -41,8 +41,8 @@ describe('support answered first', () => {
   });
 });
 
-describe('the promise of CircleSfera (BD-037)', () => {
-  // Advertising chosen with the Pixel or by audiences (PD-084) is not the
+describe('the promise of CircleSfera', () => {
+  // Advertising chosen with the Pixel or by audiences is not the
   // person's choice, so no text says the person decides what stays in their
   // feed or which recommendations they get, nor that they are in control.
   const CHOOSES_THE_FEED = new RegExp(

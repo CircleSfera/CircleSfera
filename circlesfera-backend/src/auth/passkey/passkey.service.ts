@@ -292,7 +292,7 @@ export class PasskeyService {
 
   // The id of the sign-in with this email, else of the one of the Profile
   // with exactly this username, else of the one of the Profile with it in
-  // other case (PD-110); never one a pattern in the identifier would match.
+  // other case; never one a pattern in the identifier would match.
   // All three are read every time, each a single query.
   // The email is matched in any case, so a sign-in saved with capitals is
   // found by the lower-case key; two sign-ins that hold it in different
@@ -469,7 +469,7 @@ export class PasskeyService {
       sensitivity === 'sensitive' ? 'REGISTRATION:SENSITIVE' : 'REGISTRATION';
 
     // Its own row, the only place it is kept: the account's single slot
-    // (User.currentChallenge) is no longer written nor read.
+    // (User.currentChallenge) is neither written nor read.
     await this.prisma.passkeyChallenge.create({
       data: {
         userId,

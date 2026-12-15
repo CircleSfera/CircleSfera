@@ -63,7 +63,7 @@ const yearly = (amount: number, over: object = {}) =>
   monthly(amount, { id: 'price_y', recurring: { interval: 'year' }, ...over });
 
 describe('the plan catalog', () => {
-  it('sells Verified with the badge only, and Premium with support, no promoted posts and the colour (PD-088)', () => {
+  it('sells Verified with the badge only, and Premium with support, no promoted posts and the colour', () => {
     expect(plan('Verified')).toMatchObject({
       priceCents: 499,
       features: ['verified_badge'],
@@ -257,7 +257,7 @@ describe('priceProblems', () => {
 });
 
 describe('planYearlyPrice', () => {
-  it('sells every plan and the add-on by the year too (BD-016; Edits Studio Pro at €79.90, owner decision 5 Dec 2026)', () => {
+  it('sells every plan and the add-on by the year too (Edits Studio Pro at €79.90)', () => {
     expect(
       PLAN_CATALOG.map((p) => [p.name, p.yearlyPriceCents ?? null]),
     ).toEqual([
@@ -470,7 +470,7 @@ describe('planUpdate', () => {
     });
   });
 
-  it('gives Premium bought before PD-088 the feed without promoted posts and the colour, at the same price', () => {
+  it('gives a stored Premium without them the feed without promoted posts and the colour, at the same price', () => {
     expect(
       planUpdate(
         stored({

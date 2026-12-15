@@ -1,7 +1,7 @@
 /**
  * The features with a page of their own on the marketing site, at
  * /features/:slug. Any other slug sends the reader back to /features, so
- * search engines may list exactly these (PD-095); the backend's preview
+ * search engines may list exactly these; the backend's preview
  * page and the web app's nginx read the same list.
  */
 export const FEATURE_SLUGS = [

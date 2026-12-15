@@ -756,7 +756,7 @@ describe('RolesTab', () => {
       ).toBeDisabled();
     });
 
-    it('shows a reviewer read only, with its second factor and the reset like anyone (PD-091), and extends the access', async () => {
+    it('shows a reviewer read only, with its second factor and the reset like anyone, and extends the access', async () => {
       api.getOperators.mockResolvedValue(list([reviewer()]) as never);
       show();
       const pane = await open('Operator rev');

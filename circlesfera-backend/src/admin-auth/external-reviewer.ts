@@ -3,8 +3,8 @@
 // sign in to the staff panel with a staff identity that holds this one role
 // and nothing else, read the review area only and never change anything.
 //
-// No one signs in to a staff site without a second factor (PD-091, which
-// replaced PD-062's sign-in with the password alone): a reviewer enrols an
+// No one signs in to a staff site without a second factor, the password
+// alone never opens a session: a reviewer enrols an
 // authenticator from the link or a code, and signs in with its code or with
 // a passkey, exactly like any member of staff. One without a second factor
 // cannot sign in until it enrols one. Beyond that, the identity lasts only

@@ -161,7 +161,7 @@ export class CreatorController {
     );
   }
 
-  // Before a promotion is bought, exact figures (PD-089): the people it can
+  // Before a promotion is bought, exact figures: the people it can
   // be shown to in the countries chosen, and the most times its budget can
   // show it.
   @Get('promotions/audience')

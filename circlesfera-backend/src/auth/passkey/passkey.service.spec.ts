@@ -1442,7 +1442,7 @@ describe('PasskeyService', () => {
       });
     });
 
-    it("finds Ana's passkeys for ANA: a username in any case (PD-110)", async () => {
+    it("finds Ana's passkeys for ANA: a username in any case", async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       // Stored as Ana: no Profile is exactly the name read, ana.
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({

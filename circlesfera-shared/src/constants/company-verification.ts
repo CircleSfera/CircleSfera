@@ -1,6 +1,6 @@
 /**
  * Company verification of a Business Profile, in every country where the
- * Business plan can be paid (owner decision, 5 December 2026):
+ * Business plan can be paid:
  *
  * - In a member state of the European Union, the VAT number, which VIES is
  *   asked about, and a company registry document.
@@ -10,11 +10,10 @@
  *   personal identity number.
  * - A sole trader's VAT number is accepted and asked of VIES even where it
  *   is, or contains, the person's identity number (Spain's NIF, Sweden's
- *   personnummer, ...): it is their legal tax number (owner decision, 8
- *   December 2026). It is protected instead: stored encrypted like every
- *   company number, shown to staff with only its last 4 characters, in
- *   every country, until one of them asks to see it (the reading is
- *   recorded), and never shown publicly.
+ *   personnummer, ...): it is their legal tax number. It is protected
+ *   instead: stored encrypted like every company number, shown to staff
+ *   with only its last 4 characters, in every country, until one of them
+ *   asks to see it (the reading is recorded), and never shown publicly.
  */
 
 /** The member states of the European Union, as ISO 3166-1 alpha-2 codes. */

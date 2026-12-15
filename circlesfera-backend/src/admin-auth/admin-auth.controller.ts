@@ -85,7 +85,7 @@ export class AdminAuthController {
   @ApiResponse({ status: HttpStatus.OK })
   async login(@Body() dto: AdminLoginDto, @Req() req: Request) {
     // A password alone never opens a session, an external reviewer's
-    // included (PD-091): the answer asks for the second factor or the
+    // included: the answer asks for the second factor or the
     // proof that lets one be enrolled.
     const result = await this.adminAuthService.login(
       dto.email,

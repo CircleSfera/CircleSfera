@@ -6,8 +6,8 @@ import es from '../locales/es.json';
 import { renderWithProviders } from '../test/test-utils';
 import TermsOfService from './TermsOfService';
 
-// Owner decision of 12 December 2026 (option A), approved word for word: the
-// end of section 2, in force from 27 December 2026.
+// Approved word for word: the end of section 2, in force from 27 December
+// 2026.
 const ES_TEAMS =
   'Equipos en un perfil Business. El propietario de un perfil Business con el plan Business puede invitar hasta 5 personas a trabajar en él. Cada persona usa su propia cuenta, necesita tener activada la verificación en dos pasos para unirse y tiene un rol: un Administrador puede publicar, responder comentarios, ver las estadísticas y editar el perfil; un Editor puede publicar, responder comentarios y ver las estadísticas. Lo que publica un miembro aparece como publicado por el perfil Business, y el propietario puede ver qué persona hizo cada cosa. Solo el propietario lee los mensajes directos, crea promociones, gestiona el plan y el equipo, y puede eliminar el perfil. El propietario es responsable del perfil y de lo que el equipo hace en él. El acceso de un miembro queda en pausa mientras el perfil no tenga el plan Business, y el propietario puede retirar a un miembro en cualquier momento.';
 const EN_TEAMS =
@@ -57,7 +57,7 @@ describe('TermsOfService teams on a Business profile', () => {
   });
 });
 
-// Owner-approved texts of 2026-12-05. The ages come from the rules the
+// The approved texts. The ages come from the rules the
 // backend applies: PAYER_MIN_AGE before every checkout, ADS_MIN_AGE for who
 // may be shown a promotion.
 describe('TermsOfService texts', () => {
@@ -66,7 +66,7 @@ describe('TermsOfService texts', () => {
   const esPromotions = es.legal.terms.sections.s8_content;
   const enPromotions = en.legal.terms.sections.s8_content;
 
-  it('only adults pay, and a plan with a badge needs the identity verified first', () => {
+  it('only people 18 or older pay, and a plan with a badge needs the identity verified first', () => {
     expect(esPlans).toContain(
       `Solo pueden pagar las personas de ${PAYER_MIN_AGE} años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe.`,
     );

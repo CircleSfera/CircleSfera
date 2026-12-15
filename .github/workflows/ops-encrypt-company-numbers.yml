@@ -1,8 +1,7 @@
 name: Ops — encrypt company numbers
 
 # Encrypts the VAT, tax and registration numbers of company verifications
-# stored in plain text before they were encrypted at rest (owner decision
-# ED-017). It runs circlesfera-backend/src/scripts/encrypt-company-numbers.ts,
+# stored in plain text before they were encrypted at rest. It runs circlesfera-backend/src/scripts/encrypt-company-numbers.ts,
 # compiled into the backend image as dist/scripts/encrypt-company-numbers.js,
 # inside the running backend container. Safe to run again: a sealed number is
 # never touched.

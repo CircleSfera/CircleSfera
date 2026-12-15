@@ -1,15 +1,18 @@
 import { LEGAL_TEXTS_IN_FORCE_FROM } from '@circlesfera/shared';
 import { AccountType } from '@prisma/client';
 
-// Who search engines may show, by age and by the kind of Profile (PD-095).
+// Who search engines may show, by age and by the kind of Profile.
 // Only Prisma's enums and shared constants here, so that any module can use the rule (the
 // settings read it as the site map and the post pages do, see
 // indexablePostsSql in seo.service.ts).
 
 // The youngest a person may be for a link to their Profile or post to show
-// their content in its preview card (PD-095): a minor's content shows the
+// their content in its preview card: a minor's content shows the
 // plain CircleSfera card. An account without a date of birth is not known to
-// be an adult, and shows the plain card too, as the ads rule reads it (PD-094).
+// be 18 or older, and shows the plain card too, as the ads rule reads it.
+//
+// Wording: the code and its documents say "18 or older" (or "of age"),
+// never "adult", which reads as adult content.
 export const LINK_PREVIEW_MIN_AGE = 18;
 
 /**
@@ -27,11 +30,11 @@ export function latestBirthDateOfAge(minAge: number, day: Date): Date {
 }
 
 /**
- * A date of birth before this one is an adult's on `now`: midnight after the
- * latest date of birth of an adult, so that the whole of that day counts
- * (dates of birth written before they were kept as a day carry a time).
+ * A date of birth before this one is that of someone 18 or older on `now`:
+ * midnight after the latest such date of birth, so that the whole of that day
+ * counts (some stored dates of birth carry a time).
  */
-export function adultBornBefore(now: Date): Date {
+export function ofAgeBornBefore(now: Date): Date {
   const latest = latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now);
   return new Date(
     Date.UTC(
@@ -44,8 +47,8 @@ export function adultBornBefore(now: Date): Date {
 
 // The Privacy Policy says search engines may show the public posts of
 // Creator and Business Profiles from the version in force on
-// LEGAL_TEXTS_IN_FORCE_FROM (a UTC day; PD-095, owner's decision of 15
-// December 2026). Before midnight UTC of that day no post is listed.
+// LEGAL_TEXTS_IN_FORCE_FROM (a UTC day). Before midnight UTC of that day no
+// post is listed.
 export const POSTS_IN_SEARCH_ENGINES_FROM = new Date(
   `${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00.000Z`,
 );
@@ -56,8 +59,8 @@ export function postsInSearchEnginesInForce(now: Date): boolean {
 }
 
 // The kinds of Profile whose public posts search engines may list, while
-// the Profile allows it (PD-095, amended, as Instagram since 10 July 2025):
-// a Personal Profile's posts never are.
+// the Profile allows it, as Instagram does: a Personal Profile's posts never
+// are.
 export const SEARCH_ENGINE_POST_ACCOUNT_TYPES: readonly AccountType[] = [
   AccountType.CREATOR,
   AccountType.BUSINESS,
@@ -65,7 +68,8 @@ export const SEARCH_ENGINE_POST_ACCOUNT_TYPES: readonly AccountType[] = [
 
 /**
  * Whether a Profile has the setting at all: a Creator or Business Profile of
- * an adult with a date of birth. Any other Profile is not offered it, and
+ * someone 18 or older by their date of birth. Any other Profile is not
+ * offered it, and
  * its posts are never listed.
  */
 export function offersPostsInSearchEngines(
@@ -76,6 +80,6 @@ export function offersPostsInSearchEngines(
   return (
     SEARCH_ENGINE_POST_ACCOUNT_TYPES.includes(accountType) &&
     !!dateOfBirth &&
-    dateOfBirth < adultBornBefore(now)
+    dateOfBirth < ofAgeBornBefore(now)
   );
 }

@@ -64,8 +64,8 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
   });
 
   it('delegates the refund to RefundPromotionUseCase and records the resulting Transaction', async () => {
-    // This is the ledger-consistency fix: previously this path refunded via
-    // Stripe directly and never wrote a Transaction row.
+    // Ledger consistency: the refund goes through RefundPromotionUseCase,
+    // never Stripe directly, so a Transaction row is always written.
     mockPrismaService.promotion.findFirst.mockResolvedValue(basePromo());
     mockRefundPromotionUseCase.execute.mockResolvedValue({
       refunded: true,

@@ -31,7 +31,7 @@ const SECTIONS = [
 
 /**
  * What search engines and shared links show of a public profile and its
- * posts, at the end of section 5 (owner, 15 December 2026, PD-095). Before
+ * posts, at the end of section 5. Before
  * the day it is in force, it is announced: marked apart, under the day it
  * applies from; from that day on, it is part of section 5.
  */

@@ -159,7 +159,7 @@ describe('Profiles (e2e)', () => {
       });
   });
 
-  // PD-095: nobody reads a Profile without an account.
+  // Nobody reads a Profile without an account.
   it('/api/v1/profiles/:username (GET) - refused without a session', () => {
     return request(app.getHttpServer())
       .get(`/api/v1/profiles/${testUser.username}`)

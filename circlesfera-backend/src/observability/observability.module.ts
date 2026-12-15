@@ -8,8 +8,8 @@ import { SocketModule } from '../socket/socket.module.js';
 import { OperationalMetricsService } from './operational-metrics.service.js';
 
 /**
- * The queues OperationalMetricsService watches (ADR-0024's queue and media
- * tier). Each must be registered here: an @Optional @InjectQueue of a queue
+ * The queues OperationalMetricsService watches (the queue and media tier
+ * of the resource budgets). Each must be registered here: an @Optional @InjectQueue of a queue
  * this module does not register resolves to nothing, and the tier watches
  * no queue at all.
  */

@@ -127,7 +127,7 @@ describe('LiveBroadcaster', () => {
     });
   });
 
-  // PD-092: the live server takes so many lives, and the recorder so many
+  // The live server takes so many lives, and the recorder so many
   // recordings, at once.
   describe('when the live server is full', () => {
     it('says lives are full and does not offer to go live', async () => {

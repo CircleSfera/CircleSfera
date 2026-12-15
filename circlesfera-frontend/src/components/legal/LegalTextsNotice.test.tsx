@@ -96,9 +96,8 @@ describe('LegalTextsNotice', () => {
     ).toBeInTheDocument();
   });
 
-  // Owner decision of 12 December 2026: the change to the Terms is announced
-  // in the app 15 days before it is in force, to everyone told of the
-  // texts of 5 December 2026 or earlier.
+  // The change to the Terms is announced in the app 15 days before it is in
+  // force, to everyone told of the texts of 5 December 2026 or earlier.
   it('before the day the texts are in force, says the day both texts change, with the way to both', async () => {
     vi.setSystemTime(new Date('2026-12-26T23:59:00Z'));
     ownProfile({ legalNoticeSeenVersion: '2026-12-05' });
@@ -162,9 +161,9 @@ describe('LegalTextsNotice', () => {
     expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 
-  // The first notice of 27 December 2026 said only that the Terms change; the
-  // Privacy Policy joined that version afterwards (LEGAL_NOTICE_SEEN), so a
-  // person who saw that notice is told once more.
+  // An earlier notice of the texts of 27 December 2026 said only that the
+  // Terms change; a person who saw it, recorded as the version alone and not
+  // as LEGAL_NOTICE_SEEN, is told once more that both texts change.
   it('tells again a person who saw an earlier notice of the same version, that both texts change', async () => {
     vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
     ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION });

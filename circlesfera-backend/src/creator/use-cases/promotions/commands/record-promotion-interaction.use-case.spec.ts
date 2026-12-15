@@ -3,7 +3,7 @@ import { RecordPromotionInteractionUseCase } from './record-promotion-interactio
 
 const TODAY = '2026-10-17';
 // 18 on TODAY, and one day short of it.
-const ADULT = new Date('2008-10-17T00:00:00Z');
+const OF_AGE = new Date('2008-10-17T00:00:00Z');
 const MINOR = new Date('2008-10-18T00:00:00Z');
 
 function promo(over: Record<string, unknown> = {}) {
@@ -43,8 +43,8 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       // Not seen on an earlier day, unless a test says so.
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    // An adult viewer, unless a test says otherwise.
-    user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: ADULT }) };
+    // A viewer 18 or older, unless a test says otherwise.
+    user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }) };
     const prisma = {
       user,
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
@@ -71,7 +71,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     });
   });
 
-  it('counts a person among the people reached on their first view only (PD-089)', async () => {
+  it('counts a person among the people reached on their first view only', async () => {
     answers(promo());
     await useCase.recordView('promo-1', 'viewer');
     expect(tx.promotion.update).toHaveBeenLastCalledWith(
@@ -180,24 +180,21 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     ['under 18', { dateOfBirth: MINOR }],
     ['without a date of birth', { dateOfBirth: null }],
     ['not found', null],
-  ])(
-    'neither counts nor charges a view by someone %s (PD-094)',
-    async (_who, row) => {
-      user.findUnique.mockResolvedValueOnce(row);
-      answers(promo());
+  ])('neither counts nor charges a view by someone %s', async (_who, row) => {
+    user.findUnique.mockResolvedValueOnce(row);
+    answers(promo());
 
-      expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
-        success: false,
-      });
-      expect(user.findUnique).toHaveBeenCalledWith({
-        where: { id: 'viewer' },
-        select: { dateOfBirth: true },
-      });
-      // Not even the promotion is read: nothing is spent nor recorded.
-      expect(tx.$queryRaw).not.toHaveBeenCalled();
-      expect(tx.promotion.update).not.toHaveBeenCalled();
-    },
-  );
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    expect(user.findUnique).toHaveBeenCalledWith({
+      where: { id: 'viewer' },
+      select: { dateOfBirth: true },
+    });
+    // Not even the promotion is read: nothing is spent nor recorded.
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+  });
 
   it('counts and charges the view of someone who turned 18 that day', async () => {
     answers(promo());
@@ -230,7 +227,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     };
     prisma = {
       user: {
-        findUnique: vi.fn().mockResolvedValue({ dateOfBirth: ADULT }),
+        findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }),
       },
       promotion: {
         findUnique: vi.fn().mockResolvedValue({
@@ -247,7 +244,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it("counts an adult's click", async () => {
+  it('counts the click of someone 18 or older', async () => {
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: true,
     });
@@ -263,7 +260,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
   it.each([
     ['under 18', { dateOfBirth: MINOR }],
     ['without a date of birth', { dateOfBirth: null }],
-  ])('counts no click by someone %s (PD-094)', async (_who, row) => {
+  ])('counts no click by someone %s', async (_who, row) => {
     prisma.user.findUnique.mockResolvedValueOnce(row);
 
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({

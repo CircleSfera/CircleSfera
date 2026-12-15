@@ -740,7 +740,7 @@ export default function RolesTab({ onToast }: Props) {
                   </div>
                 </div>
                 {/* A proof only while no authenticator is set up, for an
-                    external reviewer as for anyone (PD-091). */}
+                    external reviewer as for anyone. */}
                 {selected.status === 'ACTIVE' && !selected.totpEnabled && (
                   <section className="py-4 space-y-2.5">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">

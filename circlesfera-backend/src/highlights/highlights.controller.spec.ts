@@ -111,7 +111,7 @@ describe('HighlightsController', () => {
     );
   });
 
-  // PD-095: highlights are read with a session only.
+  // Highlights are read with a session only.
   it.each([
     ['/api/v1/highlights/profile/profile-9', mockService.findAll],
     ['/api/v1/highlights/user/profile-9', mockService.findAll],

@@ -1833,7 +1833,7 @@ describe('AuthService', () => {
   });
 
   describe('generateTokens', () => {
-    // A renewal writes the token inside its transaction (ADR-0032), where a
+    // A renewal writes the token inside its transaction, where a
     // failed write ends the transaction: no second write is tried in it.
     it('lets a failed write inside a transaction fail, with no fallback', async () => {
       const tx = {
@@ -2797,7 +2797,7 @@ describe('AuthService', () => {
     });
   });
 
-  // ADR-0032: a renewal whose answer never arrived leaves the person with
+  // A renewal whose answer never arrived leaves the person with
   // the token it replaced; sending it again soon is that retry, not theft.
   describe('refreshToken retried after a lost answer', () => {
     const operationalUser = {

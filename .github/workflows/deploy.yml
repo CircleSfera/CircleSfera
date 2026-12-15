@@ -235,7 +235,7 @@ jobs:
           ENV_PRODUCTION_B64: ${{ secrets.ENV_PRODUCTION_B64 }}
           ABUSE_HASH_PEPPER: ${{ secrets.ABUSE_HASH_PEPPER }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          # The analytics warehouse's password (ADR-0016): hex, 32+ characters.
+          # The analytics warehouse's password: hex, 32+ characters.
           CLICKHOUSE_PASSWORD: ${{ secrets.CLICKHOUSE_PASSWORD }}
           STRIPE_PAYMENT_METHOD_CONFIGURATION: ${{ secrets.STRIPE_PAYMENT_METHOD_CONFIGURATION }}
           # The restricted key that reads the date of birth of an identity
@@ -346,7 +346,7 @@ jobs:
             # an earlier deploy is removed.
             sed -i '/^TURNSTILE_BYPASS_IPS=/d;/^TURNSTILE_BYPASS_TOKEN=/d' .env.production
 
-            # The analytics warehouse (ADR-0016): its password and the address
+            # The analytics warehouse: its password and the address
             # the backend loads it at, written fresh from the repository secret.
             # The ClickHouse container cannot start without it.
             ch="${CLICKHOUSE_PASSWORD:-}"
@@ -739,7 +739,7 @@ jobs:
 
             # The server's cron (the nightly backup and the weekly restore
             # drill) is installed from the repository on every deploy
-            # (ED-016), so a change to it needs no manual run. Idempotent; a
+            # so a change to it needs no manual run. Idempotent; a
             # failure alerts and never rolls back.
             if ./scripts/install-backup-cron.sh > /dev/null; then
               echo "  OK  backup cron and weekly restore drill installed"
@@ -751,7 +751,7 @@ jobs:
             fi
 
             # What the code declares is applied on every deploy, once the
-            # version is healthy (ED-016), as staging and development already
+            # version is healthy, as staging and development already
             # do: the plan catalog (scripts/plan-catalog.ts, prices and plans
             # decided by the owner before they reach the code) and the help
             # centre articles kept in the code. Both are idempotent and change
@@ -1117,7 +1117,7 @@ jobs:
             fi
 
       # Sentry's uptime checks of the site and their alert are declared in
-      # scripts/sentry-uptime.mjs and set to that on every deploy (ED-016):
+      # scripts/sentry-uptime.mjs and set to that on every deploy:
       # a missing one is added, a listed one is turned on, and an enabled
       # check of an address not listed is turned off, so a check is changed
       # in the script, not in Sentry. A failure here never fails the deploy.

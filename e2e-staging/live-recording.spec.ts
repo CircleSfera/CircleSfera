@@ -3,7 +3,7 @@ import { HOST, signIn } from './session.js';
 
 // A broadcast on this environment is recorded and becomes its host's replay.
 // The recorder writes its file in a folder the backend then reads: a folder
-// the recorder cannot write in leaves every recording FAILED (QF-092).
+// the recorder cannot write in leaves every recording FAILED.
 test('a broadcast is recorded and its replay is ready for its host', async ({
   browser,
 }) => {

@@ -6,17 +6,16 @@
  * differs is shown the notice once, and a new account starts at this version.
  * It changes whenever either text changes.
  *
- * 2026-12-05: retention periods, who data is shared with (Apple, Slack,
- * GIPHY, VIES), the newsletter, identity verification, 18 or over to pay,
- * failed renewals and how promotions work.
- * 2026-12-27: teams on a Business profile (Terms section 2), approved on
- * 12 December 2026 and announced in the app 15 days before it is in force.
- * Privacy section 2 also names the data of a support request sent without an
- * account (approved on 13 December 2026); it changes nothing for account
- * holders, so it joins this version. Privacy section 5 also says what search
- * engines and shared links show of a public profile and its posts (approved
- * on 15 December 2026, PD-095); the posts of creator and business profiles are
- * listed for search engines from the day this version is in force.
+ * LEGAL_TEXTS_PREVIOUS_VERSION: retention periods, who data is shared with
+ * (Apple, Slack, GIPHY, VIES), the newsletter, identity verification, 18 or
+ * older to pay, failed renewals and how promotions work.
+ * This version: teams on a Business profile (Terms section 2), announced in
+ * the app 15 days before it is in force. Privacy section 2 also names the
+ * data of a support request sent without an account; it changes nothing for
+ * account holders, so it joins this version. Privacy section 5 also says what
+ * search engines and shared links show of a public profile and its posts; the
+ * posts of creator and business profiles are listed for search engines from
+ * the day this version is in force.
  */
 export const LEGAL_TEXTS_VERSION = '2026-12-27';
 
@@ -41,9 +40,9 @@ export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';
  * still only announced changed after its notice was first shown, so everyone
  * is told once more.
  *
- * 2026-12-27#2: the Privacy Policy joined the version announced for
- * 27 December 2026 (section 5, approved on 15 December 2026), after the notice
- * had said only that the Terms change; the owner chose to tell everyone again.
+ * Revision 2: the Privacy Policy (section 5) joined the announced version
+ * after its notice had said only that the Terms change, so everyone is told
+ * again.
  */
 export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#2`;
 

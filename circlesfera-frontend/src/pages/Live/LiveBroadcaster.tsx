@@ -178,7 +178,7 @@ export default function LiveBroadcaster() {
   // The title as it is used: the one written, or the default one.
   const liveTitle = titleInput.trim() || t('live.default_title');
 
-  // Before going live (PD-092): whether lives are full now, and whether this
+  // Before going live: whether lives are full now, and whether this
   // live would be recorded. Asked again while the host gets ready; the start
   // checks again on the server.
   const capacity = useQuery({

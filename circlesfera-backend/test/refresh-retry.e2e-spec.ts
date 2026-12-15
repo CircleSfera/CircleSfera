@@ -13,9 +13,9 @@ import { uniqueSuffix } from './utils/unique-id.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
-// ADR-0032 against the real database: the renewal locks the session's tokens
-// (SELECT ... FOR UPDATE), forgives only the retry of a lost answer, and ends
-// the session for anything else.
+// The renewal of a session, against the real database: it locks the
+// session's tokens (SELECT ... FOR UPDATE), forgives only the retry of a lost
+// answer, and ends the session for anything else.
 describe('Refresh retried after a lost answer (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

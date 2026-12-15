@@ -362,7 +362,7 @@ describe('UsersService', () => {
       });
     });
 
-    it('carries the interests the person chose for their ads, and an empty set when none (PD-084)', async () => {
+    it('carries the interests the person chose for their ads, and an empty set when none', async () => {
       const chosen = {
         topics: ['music', 'travel'],
         createdAt: new Date('2026-12-01T10:00:00Z'),
@@ -666,8 +666,8 @@ describe('UsersService', () => {
         heldModels.companyVerification.findMany.mock.calls[0][0].select
           .documents,
       ).toBeUndefined();
-      // Founding creators are retired (BD-034, 2026-12-04): the export reads
-      // no application and no free-year mark on a plan.
+      // The export reads no founding-creator application and no free-year
+      // mark on a plan.
       expect(res).not.toHaveProperty('foundingCreatorApplications');
       expect(
         heldModels.platformSubscription.findMany.mock.calls[0][0].select,
@@ -709,7 +709,7 @@ describe('UsersService', () => {
       }
     });
 
-    it('holds every answer about how ads are chosen, as the proof of consent (PD-084)', async () => {
+    it('holds every answer about how ads are chosen, as the proof of consent', async () => {
       mockPrismaService.user.findUnique
         .mockResolvedValueOnce({ id: 'u_ads', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({
@@ -1384,12 +1384,12 @@ describe('UsersService', () => {
       });
     });
 
-    // PD-095 as amended: a Creator or Business Profile of an adult chooses
+    // A Creator or Business Profile of someone 18 or older chooses
     // whether search engines may list its public posts, on by default; any
     // other Profile does not have the choice.
     describe('posts in search engines', () => {
       const now = new Date('2026-11-29T10:00:00.000Z');
-      const adult = new Date('1990-01-01T00:00:00.000Z');
+      const ofAge = new Date('1990-01-01T00:00:00.000Z');
       // Eighteen the day after.
       const minor = new Date('2008-11-30T00:00:00.000Z');
       const profileOf = (
@@ -1412,17 +1412,17 @@ describe('UsersService', () => {
       });
 
       it.each([AccountType.CREATOR, AccountType.BUSINESS])(
-        'answers it for a %s Profile of an adult, on until turned off',
+        'answers it for a %s Profile of someone 18 or older, on until turned off',
         async (accountType) => {
           mockPrismaService.profile.findFirst.mockResolvedValueOnce(
-            profileOf(accountType, adult),
+            profileOf(accountType, ofAge),
           );
           await expect(
             service.getSettings('u-1', 'p-1'),
           ).resolves.toMatchObject({ postsInSearchEngines: true });
 
           mockPrismaService.profile.findFirst.mockResolvedValueOnce(
-            profileOf(accountType, adult, false),
+            profileOf(accountType, ofAge, false),
           );
           await expect(
             service.getSettings('u-1', 'p-1'),
@@ -1431,7 +1431,7 @@ describe('UsersService', () => {
       );
 
       it.each([
-        ['a Personal Profile', AccountType.PERSONAL, adult],
+        ['a Personal Profile', AccountType.PERSONAL, ofAge],
         ['a Creator Profile of a minor', AccountType.CREATOR, minor],
         [
           'a Business Profile without a date of birth',
@@ -1448,7 +1448,7 @@ describe('UsersService', () => {
 
       it('saves it on the Profile and retires the site map, so its posts leave it at once', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValue(
-          profileOf(AccountType.CREATOR, adult),
+          profileOf(AccountType.CREATOR, ofAge),
         );
         mockPrismaService.profile.findMany.mockResolvedValueOnce([
           { username: 'ana' },
@@ -1469,7 +1469,7 @@ describe('UsersService', () => {
 
       it('retires the site map even when its Profiles cannot be read, and still saves', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValue(
-          profileOf(AccountType.CREATOR, adult),
+          profileOf(AccountType.CREATOR, ofAge),
         );
         mockPrismaService.profile.findMany.mockRejectedValueOnce(
           new Error('connection lost'),
@@ -1490,7 +1490,7 @@ describe('UsersService', () => {
 
       it('saves it when the cache cannot be reached', async () => {
         mockPrismaService.profile.findFirst.mockResolvedValue(
-          profileOf(AccountType.CREATOR, adult),
+          profileOf(AccountType.CREATOR, ofAge),
         );
         mockPrismaService.profile.findMany.mockResolvedValueOnce([]);
         mockCacheManager.del.mockRejectedValueOnce(new Error('cache down'));
@@ -1501,7 +1501,7 @@ describe('UsersService', () => {
       });
 
       it.each([
-        ['a Personal Profile', AccountType.PERSONAL, adult],
+        ['a Personal Profile', AccountType.PERSONAL, ofAge],
         ['a Creator Profile of a minor', AccountType.CREATOR, minor],
         [
           'a Business Profile without a date of birth',
@@ -1959,7 +1959,7 @@ describe('UsersService', () => {
   });
 
   describe('syncUserTier', () => {
-    it('clears the cached public profile on every plan change, the badge kept or not (the colour follows the plan, PD-088)', async () => {
+    it('clears the cached public profile on every plan change, the badge kept or not (the colour follows the plan)', async () => {
       const profile = (verificationLevel: VerificationLevel) => ({
         id: 'p_down',
         username: 'ana',

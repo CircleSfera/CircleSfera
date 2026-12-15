@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FollowsService } from '../../follows/follows.service.js';
 import { PaymentsService } from '../../payments/payments.service.js';
 
-// Whoever pays here is an adult, unless a test says otherwise; the rule is
-// tested on its own (adult-payer.policy.spec.ts).
-const adultPayer = vi.hoisted(() => ({
-  assertAdultPayer: vi.fn().mockResolvedValue(undefined),
+// Whoever pays here is 18 or older, unless a test says otherwise; the rule is
+// tested on its own (payer-age.policy.spec.ts).
+const payerAge = vi.hoisted(() => ({
+  assertPayerOfAge: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../policies/adult-payer.policy.js', () => adultPayer);
+vi.mock('../policies/payer-age.policy.js', () => payerAge);
 
 describe('Transaction Boundaries and Concurrency Invariants', () => {
   describe('Stripe Webhook Concurrency & Idempotency Invariants', () => {

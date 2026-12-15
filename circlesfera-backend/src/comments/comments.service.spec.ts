@@ -1269,7 +1269,7 @@ describe('CommentsService', () => {
     });
   });
 
-  describe('a mention, whatever the case it is written in (PD-110)', () => {
+  describe('a mention, whatever the case it is written in', () => {
     const mentioned = () =>
       mockEventEmitter.emit.mock.calls
         .filter(([, p]) => p.type === 'MENTION')

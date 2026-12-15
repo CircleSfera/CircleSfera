@@ -161,7 +161,7 @@ export class PostDistributionService {
     }
 
     // Mention notifications. A username is one name whatever its case
-    // (PD-110): @ana reaches Ana, once however many cases it is written in.
+    // @ana reaches Ana, once however many cases it is written in.
     const mentions = options.uniqueMentions ?? [];
     if (mentions.length > 0) {
       const found = withUsernames(

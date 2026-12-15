@@ -115,7 +115,7 @@ export default function Login() {
     },
   });
 
-  // Back to what the visitor opened before signing in (PD-095), or home.
+  // Back to what the visitor opened before signing in, or home.
   const returnPath = safeReturnPath(searchParams.get(RETURN_PARAM));
 
   const handleLoginSuccess = () => {

@@ -155,7 +155,7 @@ describe('StoriesController', () => {
     expect(mockService.findAll).toHaveBeenCalledWith(TEST_USER.profileId);
   });
 
-  // PD-095: stories are read with a session only.
+  // Stories are read with a session only.
   it.each([
     ['/api/v1/stories', mockService.findAll],
     ['/api/v1/stories/user/alice', mockService.findByUser],

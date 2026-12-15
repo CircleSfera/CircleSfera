@@ -9,8 +9,8 @@ import {
 } from './factories/index.js';
 import { generateTestSuffix } from './factories/user.factory.js';
 
-// The people a promotion can reach, sold to creators as an exact figure
-// (PD-089), must be the people the feed shows it to. The feed decides per
+// The people a promotion can reach, sold to creators as an exact figure,
+// must be the people the feed shows it to. The feed decides per
 // Profile (FeedService.injectPromotions): a Profile whose plan leaves promoted
 // posts out sees none, the person's other Profiles still do. The figure counts
 // people, as views and peopleReached do (once per person a day), so a person
@@ -37,15 +37,15 @@ describe('Promotion audience by Profile (e2e)', () => {
   let planId: string;
   let byCountry: Record<string, number>;
 
-  const adult = new Date('1990-03-10T00:00:00Z');
+  const ofAge = new Date('1990-03-10T00:00:00Z');
   const tenYearsAgo = new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000);
 
   async function person(
     who: string,
     profiles: Array<'plain' | 'premium' | 'banned' | 'suspended'>,
-    dateOfBirth: Date | null = adult,
+    dateOfBirth: Date | null = ofAge,
   ) {
-    const user = await createUser(prisma, { dateOfBirth: adult });
+    const user = await createUser(prisma, { dateOfBirth: ofAge });
     userIds.push(user.id);
     await prisma.user.update({ where: { id: user.id }, data: { dateOfBirth } });
     await prisma.userSettings.update({
@@ -119,7 +119,7 @@ describe('Promotion audience by Profile (e2e)', () => {
     expect(byCountry[country('suspended-plain-only')]).toBeUndefined();
   });
 
-  it('still counts no minor and no account without a date of birth (PD-094)', () => {
+  it('still counts no minor and no account without a date of birth', () => {
     expect(byCountry[country('minor')]).toBeUndefined();
     expect(byCountry[country('no-birth-date')]).toBeUndefined();
   });

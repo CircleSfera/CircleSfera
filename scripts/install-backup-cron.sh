@@ -71,7 +71,7 @@ ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 EOF
 chmod +x "${WRAPPER}"
 
-# Weekly restore drill (ED-016): proves the latest backups restore, two hours
+# Weekly restore drill: proves the latest backups restore, two hours
 # after Sunday's nightly backup, and alerts when it fails.
 DRILL_MARKER="# circlesfera-restore-drill"
 DRILL_WRAPPER="${ROOT}/scripts/.run-restore-drill.sh"

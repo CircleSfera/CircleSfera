@@ -52,7 +52,7 @@ function flag(on: boolean) {
   });
 }
 
-describe('AdsConsentGate (PD-084)', () => {
+describe('AdsConsentGate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({ isAuthenticated: true });

@@ -9,7 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdInterestsService, isInterestSet } from './ad-interests.service.js';
 
-const ADULT = new Date('1990-01-15T00:00:00Z');
+const OF_AGE = new Date('1990-01-15T00:00:00Z');
 // A date of birth that turns 18 tomorrow: still 17 today.
 const seventeen = () => {
   const d = new Date();
@@ -33,12 +33,12 @@ const refusedWith = (errorCode: ErrorCode) => ({
   response: expect.objectContaining({ errorCode }),
 });
 
-describe('AdInterestsService (PD-084)', () => {
+describe('AdInterestsService', () => {
   let service: AdInterestsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.user.findUnique.mockResolvedValue({ dateOfBirth: ADULT });
+    prisma.user.findUnique.mockResolvedValue({ dateOfBirth: OF_AGE });
     prisma.adInterests.findUnique.mockResolvedValue(null);
     experiments.isFeatureEnabled.mockResolvedValue(true);
     service = new AdInterestsService(prisma as never, experiments as never);
@@ -233,7 +233,7 @@ describe('AdInterestsService (PD-084)', () => {
       });
     });
 
-    it('gives an adult’s chosen interests while the flag is on', async () => {
+    it('gives the chosen interests of someone 18 or older while the flag is on', async () => {
       await expect(service.interestsForAds('u1')).resolves.toEqual([
         'music',
         'travel',

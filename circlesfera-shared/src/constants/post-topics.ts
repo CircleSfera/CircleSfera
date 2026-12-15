@@ -1,6 +1,6 @@
 /**
  * What a post or Frame is about, from a closed list: one topic per post,
- * given in the background from the meaning of its words (PD-084). It is for
+ * given in the background from the meaning of its words. It is for
  * contextual ads and the interests a person chooses (AD_INTEREST_TOPICS);
  * it is never shown on a post and no public response carries it. The names
  * people read are in the app's translations (`adInterests.topics.<key>`).
@@ -54,7 +54,7 @@ export const POST_TOPIC_FALLBACK: PostTopic = 'other';
 export type AdInterestTopic = Exclude<PostTopic, 'other'>;
 
 /**
- * The topics a person may choose as their interests for ads (PD-084; Notion
+ * The topics a person may choose as their interests for ads (Notion
  * → Product → Product Specifications → Advertising: Pixel, Conversions and
  * Audiences, section 2), in the order of POST_TOPICS. `other` is what is
  * left over, not a subject, so nobody chooses it.
@@ -75,7 +75,7 @@ export const AD_INTERESTS_MIN_AGE = 18;
 
 /**
  * The feature flag that shows Settings → Ads, where interests are chosen:
- * the same flag as the ads consent (`ads_consent`, Ads 1). While it is off
+ * the same flag as the ads consent (`ads_consent`). While it is off
  * no interest is taken and none is used.
  */
 export const AD_INTERESTS_FLAG = 'ads_consent';

@@ -1249,7 +1249,7 @@ describe('AdminAuthService', () => {
     const reviewerRoles = [
       { role: { name: 'EXTERNAL_REVIEWER', permissions: [] } },
     ];
-    // A reviewer with an authenticator enrolled (PD-091).
+    // A reviewer with an authenticator enrolled.
     const reviewer = (extra: Record<string, unknown> = {}) => ({
       id: 'rev-1',
       email: 'stripereview@circlesfera.com',
@@ -1514,7 +1514,7 @@ describe('AdminAuthService', () => {
       expect(mockPrisma.adminRefreshToken.create).not.toHaveBeenCalled();
     });
 
-    it('a session opened with the password alone, before PD-091, is not renewed', async () => {
+    it('a session opened with the password alone is not renewed', async () => {
       storedToken();
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer());
 

@@ -28,8 +28,8 @@ describe('adminNav permissions', () => {
     expect(isAdminTab('not-a-tab')).toBe(false);
   });
 
-  // Founding creators are retired (BD-034, 2026-12-04): no staff site has
-  // their queue, and no tab asks for their permission.
+  // There are no founding creators: no staff site has their queue, and no
+  // tab asks for their permission.
   it('has no founding creators queue on either site', () => {
     expect(isAdminTab('founding-creators')).toBe(false);
     expect(Object.values(ADMIN_TAB_PERMISSIONS)).not.toContain(

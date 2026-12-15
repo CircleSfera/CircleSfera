@@ -101,7 +101,7 @@ model User {
   passkeyChallenges     PasskeyChallenge[]
   deviceSignals         DeviceSignal[]
   settings              UserSettings?
-  // The topics the person chose for their ads (PD-084).
+  // The topics the person chose for their ads.
   adInterests           AdInterests?
   nativePushTokens      NativePushToken[]
   promotionViews        PromotionView[]
@@ -117,7 +117,7 @@ model User {
   supportTickets        SupportTicket[]
   appeals               Appeal[]
   userExperiments       UserExperiment[]
-  // Every answer to how ads are chosen, as proof of consent (PD-084).
+  // Every answer to how ads are chosen, as proof of consent.
   adConsents            AdConsent[]
 
   uploadedFiles StoredFile[]
@@ -280,7 +280,7 @@ model UserSettings {
   @@map("user_settings")
 }
 
-// How the person chose their ads to be picked (PD-084). Mirrors AD_CHOICES
+// How the person chose their ads to be picked. Mirrors AD_CHOICES
 // of circlesfera-shared.
 enum AdChoice {
   // With their activity on advertisers' websites and apps, and advertisers'
@@ -413,7 +413,7 @@ model Media {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  // Back-relations, one per owning slot (Phase 1 wiring; not read by app code yet).
+  // Back-relations, one per owning slot (not read by app code yet).
   postMedia      PostMedia[]
   stories        Story[]
   messages       Message[]    @relation("MessageMedia")
@@ -436,7 +436,7 @@ model Media {
 model Profile {
   id                String  @id @default(uuid())
   userId            String
-  // Also unique whatever its case (PD-110): the index profiles_username_lower_key
+  // Also unique whatever its case: the index profiles_username_lower_key
   // on lower(username), which this schema cannot state, is kept in its migration
   // (20270113090100) only.
   username          String  @unique
@@ -498,9 +498,9 @@ model Profile {
   // Whether others may share this Profile's posts and Frames to their
   // stories, as a card of the original. Off stops new shares only.
   allowStoryShares     Boolean             @default(true)
-  // Whether search engines may list the public posts of this Profile
-  // (PD-095, amended): read only while it is a Creator or Business Profile
-  // of an adult; Personal Profiles' posts are never listed.
+  // Whether search engines may list the public posts of this Profile: read
+  // only while it is a Creator or Business Profile of someone 18 or older;
+  // Personal Profiles' posts are never listed.
   postsInSearchEngines Boolean             @default(true)
   // Who may mention this Profile and who may tag it. A mention or tag from
   // someone not allowed is kept out silently: no notice, no tag; nobody is
@@ -539,8 +539,8 @@ model Profile {
   // The people who work on this Profile besides its owner (Business only).
   members                     ProfileMember[]
   companyVerifications        CompanyVerification[]
-  // Retired with founding creators (BD-034, 2026-12-04): not in the client;
-  // dropped with the table by the next migration.
+  // Retired with founding creators: not in the client; dropped with the
+  // table by the next migration.
   foundingCreatorApplications FoundingCreatorApplication[] @ignore
   // What was done on this Profile, and by which person (Business).
   activities                  ProfileActivity[]
@@ -656,7 +656,7 @@ model Post {
   type             PostType        @default(POST)
   /// The shape every item shows in (a post, not a Frame); none before shapes.
   shape            PostShape?
-  /// What it is about, from the closed list (PD-084): given in the background
+  /// What it is about, from the closed list: given in the background
   /// from its embedding; none until then. For contextual ads only: never
   /// shown, and left out of every read by default (PrismaService).
   topic            PostTopic?
@@ -1846,7 +1846,7 @@ model PlatformSubscription {
   currentPeriodEnd           DateTime
   cancelAtPeriodEnd          Boolean            @default(false)
   // How often it is charged, as the provider's price says: "month" or
-  // "year" (BD-016).
+  // "year".
   billingInterval            String             @default("month")
   // What each period costs, as the provider's price says, in cents: what
   // the payer is shown and the recurring income counts, whatever the
@@ -1861,7 +1861,7 @@ model PlatformSubscription {
   // An add-on (Edits Studio Pro) is held beside the Profile's plan: a
   // Profile has at most one active plan and one active add-on.
   addOn                      Boolean            @default(false)
-  // A withdrawal within 14 days of the purchase (PD-023), made in one
+  // A withdrawal within 14 days of the purchase, made in one
   // request once the provider has settled it: when the payer withdrew (the
   // row is CANCELLED from then on), what was refunded to the card, in cents,
   // the provider's refund, and when it was settled.
@@ -1869,7 +1869,7 @@ model PlatformSubscription {
   withdrawalRefundCents      Int?
   // What the card could not take (paid from the customer's balance or a
   // credit, or more than was left of the payment), which staff return by
-  // hand (owner decision, 2026-11-22), in cents.
+  // hand, in cents.
   withdrawalOwedByStaffCents Int?
   withdrawalRefundId         String?
   withdrawalFinishedAt       DateTime?
@@ -1877,8 +1877,7 @@ model PlatformSubscription {
   // while the row is not ended in a plan, so an add-on is refunded by its
   // withdrawal or by its end in a plan, never both at once.
   withdrawalClaimedAt        DateTime?
-  // An add-on ended because a plan that includes it was paid (owner
-  // decision, 5 Dec 2026): when it ended (the row is CANCELLED from then
+  // An add-on ended because a plan that includes it was paid: when it ended (the row is CANCELLED from then
   // on, and the unused part is counted from then), how many tries to refund
   // it failed and, apart, how many tries to end it at the provider failed,
   // and, once settled (ended there and the unused part refunded, or
@@ -1896,8 +1895,7 @@ model PlatformSubscription {
   // When the subscription started at the provider (the purchase): the 14
   // days to withdraw count from it.
   providerStartedAt          DateTime?
-  // Retired with founding creators (BD-034, 2026-12-04): no free year was
-  // ever started. Not in the client, so nothing reads it; dropped by the
+  // Retired with founding creators: no free year was ever started. Not in the client, so nothing reads it; dropped by the
   // next migration.
   foundingCreatorYear        Boolean            @default(false) @ignore
   createdAt                  DateTime           @default(now())
@@ -1906,7 +1904,7 @@ model PlatformSubscription {
   user                       User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
   profile                    Profile?                    @relation(fields: [profileId], references: [id])
   plan                       PlatformPlan                @relation(fields: [planId], references: [id])
-  // Retired with founding creators (BD-034): not in the client.
+  // Retired with founding creators: not in the client.
   foundingCreatorApplication FoundingCreatorApplication? @ignore
 
   @@index([userId])
@@ -1917,7 +1915,7 @@ model PlatformSubscription {
 
 // The bookkeeping of the withdrawals made before withdrawals were made in
 // one request, which a reconcile job used to finish them: kept when its
-// columns left platform_subscriptions (owner decision, 2026-11-24). Never
+// columns left platform_subscriptions. Never
 // written again.
 model PlatformSubscriptionWithdrawalArchive {
   platformSubscriptionId    String    @id
@@ -1987,7 +1985,7 @@ model Promotion {
   startDate   DateTime            @default(now())
   endDate     DateTime
   reach       Int                 @default(0)
-  // The different people it reached (PD-089): a person counts on their
+  // The different people it reached: a person counts on their
   // first view. Kept here because views by person are purged after 7 days.
   peopleReached Int               @default(0)
   clicks      Int                 @default(0)
@@ -3103,8 +3101,8 @@ enum AdminAction {
   COMPANY_DOCUMENT_VIEWED
   COMPANY_IDENTITY_VIEWED
 
-  // Founding creators (BD-034): a decision on an application. Retired on
-  // 2026-12-04; kept so the audit log keeps any row that names them.
+  // Founding creators: a decision on an application. Retired; kept so the
+  // audit log keeps any row that names them.
   FOUNDING_CREATOR_APPROVED
   FOUNDING_CREATOR_DECLINED
 }
@@ -3328,7 +3326,7 @@ enum PostTopic {
   other
 }
 
-// The topics the person chose as their interests for ads (PD-084): of the
+// The topics the person chose as their interests for ads: of the
 // person (User), for every Profile of theirs. Only what they chose, never
 // worked out from what they do. A set of AD_INTEREST_TOPICS of
 // circlesfera-shared (never `other`), at most AD_INTERESTS_MAX, in the order
@@ -3690,7 +3688,7 @@ enum CompanyRejectionReason {
 // the VIES answer, the proof that it controls its domain and, until staff
 // decide, its documents. In every country: in the EU the VAT number, which
 // VIES is asked about; elsewhere a tax or registration number and a recent
-// registry document (owner decision, 5 December 2026). At most one DRAFT or
+// registry document. At most one DRAFT or
 // PENDING application per Profile (a partial unique index in its migration).
 model CompanyVerification {
   id                  String                    @id @default(uuid())
@@ -3749,8 +3747,7 @@ model CompanyVerification {
   rejectionNote       String?
   // When the owner withdrew it. A rejected or withdrawn application is
   // deleted 12 months after its decision (decidedAt) or withdrawal, a draft
-  // 30 days after it last changed (owner decision, 8 December 2026;
-  // MaintenanceService.purgeExpiredRecords).
+  // 30 days after it last changed (MaintenanceService.purgeExpiredRecords).
   withdrawnAt         DateTime?
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
@@ -3797,8 +3794,7 @@ enum FoundingCreatorDeclineReason {
   OTHER
 }
 
-// Retired (BD-034, owner decision 2026-12-04: CircleSfera never recruits
-// creators). No code reads or writes it: ignored, so it is not in the
+// Retired (CircleSfera never recruits creators). No code reads or writes it: ignored, so it is not in the
 // client, and dropped with its enums by the next migration, once this
 // release is in production.
 //

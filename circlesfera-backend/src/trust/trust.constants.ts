@@ -1,4 +1,4 @@
-// Spam and bot protection policy (owner decision). The detector scores and
+// Spam and bot protection policy. The detector scores and
 // proposes; staff decide. Per-Profile caps apply to everyone at all times.
 
 export type LimitedAction = 'follow' | 'message_request' | 'comment';

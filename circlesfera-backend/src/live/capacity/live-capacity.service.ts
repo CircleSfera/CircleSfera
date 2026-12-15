@@ -77,7 +77,7 @@ const livesFull = () =>
 
 /**
  * How many lives and recordings run at once on CircleSfera's own live
- * server, against the limits staff set (PD-092): a live that would pass its
+ * server, against the limits staff set: a live that would pass its
  * limit is refused; one past the recordings' limit goes on unrecorded.
  */
 @Injectable()

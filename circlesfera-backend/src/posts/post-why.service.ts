@@ -240,7 +240,7 @@ export class PostWhyService {
     });
     if (!promotion) return null;
     // A promotion never reaches anyone under ADS_MIN_AGE, an account without
-    // a date of birth, or a signed-out viewer (PD-094): for them the post is
+    // a date of birth, or a signed-out viewer: for them the post is
     // not shown as promoted, so the reason is not "promoted" either.
     if (!viewer) return null;
     const profile = await this.prisma.profile.findUnique({
@@ -255,7 +255,7 @@ export class PostWhyService {
         },
       },
     });
-    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).adult) return null;
+    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).ofAge) return null;
     const viewerCountry = viewerCountryOf(profile?.user);
     if (!promotionReaches(promotion.countries, viewerCountry)) return null;
     return {

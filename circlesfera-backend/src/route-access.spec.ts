@@ -9,7 +9,7 @@ import {
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RouteAccessFixtureModule } from './common/testing/route-access.fixture.js';
 
-// CircleSfera is used with an account (PD-095): every route asks for a
+// CircleSfera is used with an account: every route asks for a
 // session, but the short list below, each with why it is open. A route added
 // without a session guard, or one moved to JwtOptionalGuard, fails here until
 // it is written into that list with its reason. The routes are those the
@@ -19,8 +19,8 @@ import { RouteAccessFixtureModule } from './common/testing/route-access.fixture.
 // The guards that refuse a request without a session (401).
 const SESSION_GUARDS = new Set(['JwtAuthGuard', 'AdminJwtAuthGuard']);
 
-// What anyone may reach without signing in, and why (PD-095, "Public, and
-// why"). Paths are under /api/v1.
+// What anyone may reach without signing in, and why. Paths are under
+// /api/v1.
 const PUBLIC_ROUTES: Record<string, string> = {
   // To enter: sign-up, sign-in, email verification and password reset.
   'POST /auth/register': 'sign-up',
@@ -65,7 +65,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /health/readiness': 'health',
   'GET /health/services': 'status',
   // Shared links and search engines: CircleSfera's own pages, and the
-  // preview card of a public Profile or post, nothing more (PD-095).
+  // preview card of a public Profile or post, nothing more.
   'GET /sitemap.xml': 'search engines',
   'GET /sitemap/:kind/:page': 'search engines',
   'GET /robots.txt': 'search engines',
@@ -94,7 +94,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /security/csp-report': 'reports the browsers send',
 };
 
-// The content routes PD-095 closed: a Profile, post, story, highlight,
+// The content routes closed without a session: a Profile, post, story, highlight,
 // comment, poll or Q&A is read with a session only.
 const CONTENT_ROUTES = [
   'GET /feed/foryou',
@@ -220,7 +220,7 @@ const needsSession = (route: Route) =>
 
 // Loading every controller of the backend takes longer than the default five
 // seconds on a busy machine.
-describe('Who may reach each route (PD-095)', { timeout: 60_000 }, () => {
+describe('Who may reach each route', { timeout: 60_000 }, () => {
   let routes: Route[];
 
   beforeAll(async () => {

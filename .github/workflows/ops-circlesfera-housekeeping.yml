@@ -1,14 +1,14 @@
 name: Ops — CircleSfera housekeeping
 
-# Leftovers of CircleSfera on the VPS, found by the read-only audit of
-# 11 Dec 2026, under /srv/circlesfera only, as the deploy user (no sudo):
+# Leftovers of CircleSfera on the VPS, found by a read-only audit, under
+# /srv/circlesfera only, as the deploy user (no sudo):
 #
 #   (a) circlesfera-backend/.env and circlesfera-backend/.env.production,
 #       copies from before the settings moved to /srv/circlesfera/.env.production,
 #       readable by every user of the VPS (mode 644);
 #   (b) which of their settings still match the live file;
 #   (c) the uncommitted changes of the server's checkout;
-#   (d) the folder of the landing page, removed from the repository (Jul 2026);
+#   (d) the folder of the landing page, no longer in the repository;
 #   (e) CircleSfera images no container uses: the old local build
 #       circlesfera-backend:latest and circlesfera/landing*.
 #
@@ -24,7 +24,7 @@ name: Ops — CircleSfera housekeeping
 # of (e) that no container uses. Fail-safe throughout: a check that cannot
 # run or fails leaves the file, the folder or the image as it is, reported
 # as unknown (grep's exit 1, no match, is the normal answer; 2 is an error).
-# mode=delete-stale-env (owner's decision of 12 Dec 2026), after the same
+# mode=delete-stale-env, after the same
 # report: deletes the two stale files of (a), and nothing else, each only if
 # (a) found nothing reading it and nothing unknown, git does not track it, it
 # is a regular file owned by the deploy user and not a link, its path goes

@@ -12,7 +12,7 @@ import { FeedService } from './feed.service.js';
 /**
  * A team member browses as the Business Profile they work on, so the feed is
  * built, and cached, for that Profile and its owner's date of birth. The
- * member's own age is not the owner's: they see no promoted post (PD-094).
+ * member's own age is not the owner's: they see no promoted post.
  */
 export function withoutPromotionsForMembers<T>(
   user: CurrentUserData | null,

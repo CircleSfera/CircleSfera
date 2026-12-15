@@ -139,7 +139,7 @@ export class RefundPromotionUseCase {
           : 0;
       const refundedAt = new Date();
       // The promotion marked refunded and the refund's ledger row are
-      // written together (ADR-0021), or neither: when the write fails the
+      // written together in one transaction, or neither: when the write fails the
       // claim stays until it is stale, and the try that takes it over gets
       // the same refund back from the provider and records it.
       try {

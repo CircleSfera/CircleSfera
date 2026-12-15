@@ -31,10 +31,9 @@ export type OpenAIFailureClass = 'transient' | 'permanent';
 
 // Classifies an OpenAI SDK error by retryability. AIProcessor's
 // BullMQ retry (attempts: 4, exponential backoff -- see
-// queue-policy.constants.ts) previously applied identically regardless of
-// whether the failure was a genuine transient blip or a permanent 4xx
-// (content-policy rejection, malformed input, bad API key) that will fail
-// the same way every time. Exported so the processor can decide
+// queue-policy.constants.ts) is worth it for a genuine transient blip, not
+// for a permanent 4xx (content-policy rejection, malformed input, bad API
+// key) that will fail the same way every time. Exported so the processor can decide
 // UnrecoverableError vs a normal throw without duplicating the status check.
 export function classifyOpenAIError(error: unknown): OpenAIFailureClass {
   if (!(error instanceof APIError)) {

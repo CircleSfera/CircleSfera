@@ -100,7 +100,7 @@ describe('InteractiveController', () => {
     );
   });
 
-  it('refuses a poll without a session (PD-095)', async () => {
+  it('refuses a poll without a session', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/interactive/poll/poll-1')
       .expect(401);
@@ -139,7 +139,7 @@ describe('InteractiveController', () => {
     });
   });
 
-  it('refuses a Q&A box without a session (PD-095)', async () => {
+  it('refuses a Q&A box without a session', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/interactive/qna/qna-1')
       .expect(401);

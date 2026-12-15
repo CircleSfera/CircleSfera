@@ -111,7 +111,7 @@ describe('CommentsController', () => {
     );
   });
 
-  it('refuses the comments of a post without a session (PD-095)', async () => {
+  it('refuses the comments of a post without a session', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/posts/post-1/comments')
       .query({ page: 1, limit: 10 })

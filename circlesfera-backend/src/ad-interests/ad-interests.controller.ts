@@ -24,7 +24,7 @@ export class ChooseAdInterestsDto {
   topics!: AdInterestTopic[];
 }
 
-// The interests the person chooses for their ads (PD-084). Of the User, for
+// The interests the person chooses for their ads. Of the User, for
 // every Profile of the person; only their own, read and written by the
 // session's account.
 @Controller('users/me/ad-interests')

@@ -20,7 +20,7 @@ export function withdrawalConsentMetadata(): Record<string, string> {
 // A Platform Plan (and the Edits Studio Pro add-on) is a service: the buyer
 // asks for it to start at once and keeps the 14-day right of withdrawal,
 // accepting that a withdrawal within those days pays for the part already
-// used (TRLGDCU Art. 108; owner decision PD-023). Its own wording and version,
+// used (TRLGDCU Art. 108). Its own wording and version,
 // kept apart from the promotion's above. The request field stays
 // `withdrawalConsent`, so the API does not change.
 export const PLAN_START_CONSENT_VERSION = '2026-2';
