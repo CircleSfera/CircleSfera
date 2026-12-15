@@ -3,7 +3,7 @@ import { RecordPromotionInteractionUseCase } from './record-promotion-interactio
 
 const TODAY = '2026-10-17';
 // 18 on TODAY, and one day short of it.
-const ADULT = new Date('2008-10-17T00:00:00Z');
+const OF_AGE = new Date('2008-10-17T00:00:00Z');
 const MINOR = new Date('2008-10-18T00:00:00Z');
 
 function promo(over: Record<string, unknown> = {}) {
@@ -44,7 +44,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
     };
     // A viewer 18 or older, unless a test says otherwise.
-    user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: ADULT }) };
+    user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }) };
     const prisma = {
       user,
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
@@ -227,7 +227,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     };
     prisma = {
       user: {
-        findUnique: vi.fn().mockResolvedValue({ dateOfBirth: ADULT }),
+        findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }),
       },
       promotion: {
         findUnique: vi.fn().mockResolvedValue({
@@ -244,7 +244,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it("counts an adult's click", async () => {
+  it('counts the click of someone 18 or older', async () => {
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: true,
     });

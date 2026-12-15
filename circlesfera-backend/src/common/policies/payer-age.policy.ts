@@ -11,7 +11,7 @@ import { AppException } from '../errors/app.exception.js';
  * identity must also be verified is decided by what is bought: a plan with
  * the verified badge (assertIdentityForBadge).
  */
-export async function assertAdultPayer(
+export async function assertPayerOfAge(
   db: Pick<Prisma.TransactionClient, 'user'>,
   userId: string,
 ): Promise<void> {
@@ -19,8 +19,8 @@ export async function assertAdultPayer(
     where: { id: userId },
     select: { dateOfBirth: true },
   });
-  const adult = !!user?.dateOfBirth && ageOn(user.dateOfBirth) >= PAYER_MIN_AGE;
-  if (!adult) {
+  const ofAge = !!user?.dateOfBirth && ageOn(user.dateOfBirth) >= PAYER_MIN_AGE;
+  if (!ofAge) {
     throw AppException.Forbidden(
       ErrorCode.PAYER_UNDER_AGE,
       `Only people ${PAYER_MIN_AGE} or older can pay.`,

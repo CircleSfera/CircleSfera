@@ -1,9 +1,9 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  assertAdultPayer,
   assertIdentityForBadge,
-} from './adult-payer.policy.js';
+  assertPayerOfAge,
+} from './payer-age.policy.js';
 
 const db = (user: object | null) =>
   ({ user: { findUnique: vi.fn().mockResolvedValue(user) } }) as any;
@@ -16,10 +16,10 @@ const yearsAgo = (years: number) => {
   return d;
 };
 
-describe('assertAdultPayer', () => {
-  it('lets an adult pay by the date of birth given at sign-up, with no document', async () => {
+describe('assertPayerOfAge', () => {
+  it('lets someone 18 or older pay by the date of birth given at sign-up, with no document', async () => {
     const reader = db({ dateOfBirth: yearsAgo(30) });
-    await expect(assertAdultPayer(reader, 'u1')).resolves.toBeUndefined();
+    await expect(assertPayerOfAge(reader, 'u1')).resolves.toBeUndefined();
     expect(reader.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u1' },
       select: { dateOfBirth: true },
@@ -31,7 +31,7 @@ describe('assertAdultPayer', () => {
     ['with no date of birth', { dateOfBirth: null }],
     ['gone', null],
   ])('refuses someone %s, saying the age', async (_case, user) => {
-    await expect(assertAdultPayer(db(user), 'u1')).rejects.toMatchObject({
+    await expect(assertPayerOfAge(db(user), 'u1')).rejects.toMatchObject({
       errorCode: ErrorCode.PAYER_UNDER_AGE,
       response: expect.objectContaining({ details: { minAge: 18 } }),
     });

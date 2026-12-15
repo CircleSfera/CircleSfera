@@ -64,7 +64,7 @@ export class AdInterestsService {
       // An interest that is not on the list any more is not shown.
       interests: inListOrder(row?.topics ?? []),
       maxInterests: AD_INTERESTS_MAX,
-      allowed: age.adult,
+      allowed: age.ofAge,
       dateOfBirthMissing: age.missing,
       updatedAt: row?.updatedAt.toISOString() ?? null,
     };
@@ -99,7 +99,7 @@ export class AdInterestsService {
       );
     }
     const age = await this.age(userId);
-    if (!age.adult) {
+    if (!age.ofAge) {
       // Interests are never used for a minor: none is stored, rather than
       // stored and left unused.
       throw AppException.Forbidden(
@@ -128,7 +128,7 @@ export class AdInterestsService {
       this.age(userId),
       this.stored(userId),
     ]);
-    if (!flagOn || !age.adult) return [];
+    if (!flagOn || !age.ofAge) return [];
     return inListOrder(row?.topics ?? []);
   }
 

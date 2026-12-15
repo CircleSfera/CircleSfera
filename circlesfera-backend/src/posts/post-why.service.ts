@@ -255,7 +255,7 @@ export class PostWhyService {
         },
       },
     });
-    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).adult) return null;
+    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).ofAge) return null;
     const viewerCountry = viewerCountryOf(profile?.user);
     if (!promotionReaches(promotion.countries, viewerCountry)) return null;
     return {

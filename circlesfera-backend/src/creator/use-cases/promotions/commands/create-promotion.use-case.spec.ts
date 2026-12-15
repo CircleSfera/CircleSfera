@@ -9,11 +9,11 @@ import { SystemSettingsService } from '../../../../system-settings/system-settin
 import { CreatePromotionUseCase } from './create-promotion.use-case.js';
 
 // Whoever pays here is 18 or older, unless a test says otherwise; the rule is
-// tested on its own (adult-payer.policy.spec.ts).
-const adultPayer = vi.hoisted(() => ({
-  assertAdultPayer: vi.fn().mockResolvedValue(undefined),
+// tested on its own (payer-age.policy.spec.ts).
+const payerAge = vi.hoisted(() => ({
+  assertPayerOfAge: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../../common/policies/adult-payer.policy.js', () => adultPayer);
+vi.mock('../../../../common/policies/payer-age.policy.js', () => payerAge);
 
 describe('CreatePromotionUseCase', () => {
   let useCase: CreatePromotionUseCase;
@@ -171,14 +171,14 @@ describe('CreatePromotionUseCase', () => {
       }),
     );
     // Whoever pays is 18 or older with a verified identity.
-    expect(adultPayer.assertAdultPayer).toHaveBeenCalledWith(
+    expect(payerAge.assertPayerOfAge).toHaveBeenCalledWith(
       expect.anything(),
       'u-1',
     );
   });
 
-  it('creates no promotion when whoever pays is not an adult', async () => {
-    adultPayer.assertAdultPayer.mockRejectedValueOnce(
+  it('creates no promotion when whoever pays is not 18 or older', async () => {
+    payerAge.assertPayerOfAge.mockRejectedValueOnce(
       Object.assign(new Error('under age'), { errorCode: 'PAYER_UNDER_AGE' }),
     );
     await expect(

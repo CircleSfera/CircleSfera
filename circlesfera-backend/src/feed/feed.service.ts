@@ -901,7 +901,7 @@ export class FeedService {
         },
       },
     });
-    if (!adAgeFrom(viewer?.user?.dateOfBirth, ADS_MIN_AGE).adult) {
+    if (!adAgeFrom(viewer?.user?.dateOfBirth, ADS_MIN_AGE).ofAge) {
       return posts;
     }
     // A Profile whose plan includes it (Premium, Elite Creator, Business)

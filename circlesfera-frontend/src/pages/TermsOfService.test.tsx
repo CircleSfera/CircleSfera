@@ -66,7 +66,7 @@ describe('TermsOfService texts', () => {
   const esPromotions = es.legal.terms.sections.s8_content;
   const enPromotions = en.legal.terms.sections.s8_content;
 
-  it('only adults pay, and a plan with a badge needs the identity verified first', () => {
+  it('only people 18 or older pay, and a plan with a badge needs the identity verified first', () => {
     expect(esPlans).toContain(
       `Solo pueden pagar las personas de ${PAYER_MIN_AGE} años o más, según la fecha de nacimiento de su cuenta; si has verificado tu identidad, cuenta la de tu documento. Para comprar un plan con insignia, antes tienes que verificar tu identidad con tu documento y un selfie, a través de Stripe.`,
     );

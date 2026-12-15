@@ -54,10 +54,10 @@ export function noReaskSince(now: Date): Date {
  */
 export function shouldAsk(
   latest: LatestAnswer | null,
-  adult: boolean,
+  ofAge: boolean,
   now: Date = new Date(),
 ): boolean {
-  if (!adult) return false;
+  if (!ofAge) return false;
   if (!latest) return true;
   if (latest.textVersion === AD_CONSENT_TEXT_VERSION) return false;
   if (latest.choice === 'GENERAL') {
@@ -72,9 +72,9 @@ export function shouldAsk(
  */
 export function effectiveChoice(
   latest: LatestAnswer | null,
-  adult: boolean,
+  ofAge: boolean,
 ): AdChoice {
-  return adult &&
+  return ofAge &&
     latest?.choice === 'PERSONALISED' &&
     latest.textVersion === AD_CONSENT_TEXT_VERSION
     ? 'PERSONALISED'
@@ -116,13 +116,13 @@ export class AdsConsentService {
       decidedAt: latest?.createdAt.toISOString() ?? null,
       textVersion: latest?.textVersion ?? null,
       currentTextVersion: AD_CONSENT_TEXT_VERSION,
-      personalisationAllowed: age.adult,
+      personalisationAllowed: age.ofAge,
       dateOfBirthMissing: age.missing,
-      effectiveChoice: effectiveChoice(latest, age.adult),
+      effectiveChoice: effectiveChoice(latest, age.ofAge),
       askNow:
         flagOn &&
         shownTextVersion === AD_CONSENT_TEXT_VERSION &&
-        shouldAsk(latest, age.adult),
+        shouldAsk(latest, age.ofAge),
     };
   }
 
@@ -150,7 +150,7 @@ export class AdsConsentService {
     }
     if (answer.choice === 'PERSONALISED') {
       const age = await this.age(userId);
-      if (!age.adult) {
+      if (!age.ofAge) {
         throw AppException.Forbidden(
           ErrorCode.AD_PERSONALISATION_UNDER_AGE,
           `Personalised ads are only for people ${AD_PERSONALISATION_MIN_AGE} or older.`,
@@ -184,7 +184,7 @@ export class AdsConsentService {
       this.age(userId),
       this.latest(userId),
     ]);
-    return effectiveChoice(latest, age.adult) === 'PERSONALISED';
+    return effectiveChoice(latest, age.ofAge) === 'PERSONALISED';
   }
 
   private flagOn(userId: string): Promise<boolean> {

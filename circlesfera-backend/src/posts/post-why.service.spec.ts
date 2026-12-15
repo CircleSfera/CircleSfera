@@ -194,12 +194,12 @@ describe('PostWhyService', () => {
     expect(prisma.follow.findUnique).not.toHaveBeenCalled();
   });
 
-  const ADULT = new Date('1990-05-01T00:00:00.000Z');
+  const OF_AGE = new Date('1990-05-01T00:00:00.000Z');
 
   it('explains a promotion that reaches the viewer, with who paid and where', async () => {
     prisma.promotion.findFirst.mockResolvedValue({ countries: 'ES,PT' });
     prisma.profile.findUnique.mockResolvedValue({
-      user: { dateOfBirth: ADULT, signupCountry: 'ES', settings: null },
+      user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
     });
 
     const { reasons } = await service.why('post-1', 'viewer');
@@ -211,10 +211,10 @@ describe('PostWhyService', () => {
     });
   });
 
-  it('leaves out a promotion aimed elsewhere, and says it to any adult when aimed everywhere', async () => {
+  it('leaves out a promotion aimed elsewhere, and says it to anyone 18 or older when aimed everywhere', async () => {
     prisma.promotion.findFirst.mockResolvedValue({ countries: 'FR' });
     prisma.profile.findUnique.mockResolvedValue({
-      user: { dateOfBirth: ADULT, signupCountry: 'ES', settings: null },
+      user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
     });
     expect(await codes('viewer')).not.toContain('promoted');
 

@@ -23,7 +23,7 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 // "Today" is fixed and the clock is held on it (only Date is faked), so a run
 // that crosses midnight cannot turn the minor 18.
 const TODAY = new Date('2026-06-15T12:00:00.000Z');
-const ADULT = (() => {
+const OF_AGE = (() => {
   const [y, m, d] = [
     TODAY.getUTCFullYear() - 18,
     TODAY.getUTCMonth(),
@@ -32,7 +32,7 @@ const ADULT = (() => {
   const born = new Date(Date.UTC(y, m, d));
   return born.getUTCMonth() === m ? born : new Date(Date.UTC(y, m + 1, 0));
 })();
-const MINOR = new Date(ADULT.getTime() + 24 * 60 * 60 * 1000);
+const MINOR = new Date(OF_AGE.getTime() + 24 * 60 * 60 * 1000);
 
 describe('FeedService', () => {
   let service: FeedService;
@@ -524,11 +524,11 @@ describe('FeedService', () => {
 
     // In the Following feed: promoted posts for people 18 or older only.
     it.each([
-      ['an adult', ADULT, true],
+      ['someone 18 or older', OF_AGE, true],
       ['someone under 18', MINOR, false],
       ['an account without a date of birth', null, false],
     ])(
-      'the following feed of %s: promoted posts for adults only',
+      'the following feed of %s: promoted posts for people 18 or older only',
       async (_who, dateOfBirth, shown) => {
         const followed = Array.from({ length: 5 }, (_, i) => ({
           id: `post-${i + 1}`,
@@ -954,11 +954,11 @@ describe('FeedService', () => {
       promoted: boolean,
       promotedPost: Record<string, unknown> = {},
       planFeatures: string[] = [],
-      dateOfBirth: Date | null = ADULT,
+      dateOfBirth: Date | null = OF_AGE,
     ) {
       mockCache.get.mockResolvedValue(null);
       // The plans are read only for someone who may be shown ads at all.
-      if (dateOfBirth === ADULT) {
+      if (dateOfBirth === OF_AGE) {
         mockPrismaService.platformSubscription.findMany.mockResolvedValueOnce(
           planFeatures.length > 0 ? [{ plan: { features: planFeatures } }] : [],
         );
@@ -1075,7 +1075,7 @@ describe('FeedService', () => {
     );
 
     it('shows promoted posts to someone who turned 18 today', async () => {
-      const res = await feedSeenBy('BASIC', true, {}, [], ADULT);
+      const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);
 
       expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
     });
@@ -1134,7 +1134,7 @@ describe('FeedService', () => {
           // network at sign-up when settings name none.
           location: 'Berlin, Germany',
           user: {
-            dateOfBirth: ADULT,
+            dateOfBirth: OF_AGE,
             signupCountry: 'ES',
             settings: { country: null },
           },
@@ -1206,7 +1206,7 @@ describe('FeedService', () => {
           // network at sign-up when settings name none.
           location: 'Berlin, Germany',
           user: {
-            dateOfBirth: ADULT,
+            dateOfBirth: OF_AGE,
             signupCountry: 'ES',
             settings: { country: null },
           },

@@ -10,14 +10,14 @@ import {
   PROMOTION_AUDIENCE_MINIMUM,
   promotionMaxShows,
 } from '../../../../common/promotions/promotion-reach.js';
-import { adultBornBefore } from '../../../../common/utils/ad-age.util.js';
+import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 // The people there are to reach, by country, counted at most every ten
 // minutes for every buyer instead of on each choice. Only people 18 or older,
 // each counted by the Profiles the feed shows promotions on; the key names
 // what is counted, so a count made by another rule is never read.
-const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country:adults-by-profile';
+const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country:of-age-by-profile';
 const AUDIENCE_CACHE_MS = 10 * 60 * 1000;
 
 // People whose country is not known: reached only by a promotion aimed
@@ -63,8 +63,8 @@ export class EstimatePromotionReachQuery {
    * The people a promoted post can be shown to, by country: active in the
    * last days, not a Test Account (a real promotion is never shown to one),
    * ADS_MIN_AGE or older by the date of birth on the account (no ad for a
-   * minor nor for an account without one; adultBornBefore picks the
-   * people the feed's adAgeFrom marks `adult`), and holding at least one
+   * minor nor for an account without one; bornBeforeAge picks the
+   * people the feed's adAgeFrom marks `ofAge`), and holding at least one
    * Profile the feed shows promotions on.
    *
    * The feed decides per Profile (injectPromotions): a Profile whose plan
@@ -86,7 +86,7 @@ export class EstimatePromotionReachQuery {
     const since = new Date(
       now.getTime() - PROMOTION_AUDIENCE_ACTIVE_DAYS * 24 * 60 * 60 * 1000,
     );
-    const bornBefore = adultBornBefore(ADS_MIN_AGE, now);
+    const bornBefore = bornBeforeAge(ADS_MIN_AGE, now);
     const rows = await this.prisma.$queryRaw<
       Array<{ country: string | null; people: number | bigint }>
     >`

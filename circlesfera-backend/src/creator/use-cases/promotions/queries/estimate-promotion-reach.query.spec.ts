@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { adultBornBefore } from '../../../../common/utils/ad-age.util.js';
+import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { EstimatePromotionReachQuery } from './estimate-promotion-reach.query.js';
 
 describe('EstimatePromotionReachQuery', () => {
@@ -29,7 +29,7 @@ describe('EstimatePromotionReachQuery', () => {
       maxShows: 3500,
     });
     expect(cache.set).toHaveBeenCalledWith(
-      'promotions:audience-by-country:adults-by-profile',
+      'promotions:audience-by-country:of-age-by-profile',
       { ES: 3487, MX: 1503, '': 700 },
       600_000,
     );
@@ -55,10 +55,10 @@ describe('EstimatePromotionReachQuery', () => {
       // No date of birth: never counted.
       expect(sql).toContain('u."dateOfBirth" IS NOT NULL');
       // Born before the bound: 18 or older today, the same people adAgeFrom
-      // marks `adult`; someone born on 29 November 2008 turns 18 today.
+      // marks `ofAge`; someone born on 29 November 2008 turns 18 today.
       expect(sql).toMatch(/u\."dateOfBirth" < \?/);
-      expect(values).toContainEqual(adultBornBefore(18));
-      expect(adultBornBefore(18)).toEqual(new Date('2008-11-30T00:00:00Z'));
+      expect(values).toContainEqual(bornBeforeAge(18));
+      expect(bornBeforeAge(18)).toEqual(new Date('2008-11-30T00:00:00Z'));
     } finally {
       vi.useRealTimers();
     }

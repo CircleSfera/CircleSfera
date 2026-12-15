@@ -23,9 +23,9 @@ import {
 } from '../common/consumer/withdrawal-consent.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
-  assertAdultPayer,
   assertIdentityForBadge,
-} from '../common/policies/adult-payer.policy.js';
+  assertPayerOfAge,
+} from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -318,7 +318,7 @@ export class PaymentsService {
     profileId?: string,
   ): Promise<Stripe.Checkout.Session | { url: string }> {
     await assertRealMoneyAllowed(this.prisma, userId);
-    await assertAdultPayer(this.prisma, userId);
+    await assertPayerOfAge(this.prisma, userId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { platformSubscriptions: { include: { plan: true } } },
@@ -1302,7 +1302,7 @@ export class PaymentsService {
       }
       // Resuming means the plan is charged again on its date: whoever pays
       // must be 18 or older, as for a new plan.
-      await assertAdultPayer(this.prisma, userId);
+      await assertPayerOfAge(this.prisma, userId);
       // The add-on is not resumed beside a plan that already includes it.
       if (addOn && (await this.planIncludesStudioPro(profileId))) {
         throw AppException.Conflict(
@@ -1411,7 +1411,7 @@ export class PaymentsService {
     }
     // A new charge: the same checks as a new plan.
     await assertRealMoneyAllowed(this.prisma, userId);
-    await assertAdultPayer(this.prisma, userId);
+    await assertPayerOfAge(this.prisma, userId);
     await this.stripeService.assertPaymentsEnabled();
 
     // One request at a time: the move is claimed on the row for two

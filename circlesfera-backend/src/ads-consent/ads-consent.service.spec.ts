@@ -10,7 +10,7 @@ import {
   shouldAsk,
 } from './ads-consent.service.js';
 
-const ADULT = new Date('1990-01-15T00:00:00Z');
+const OF_AGE = new Date('1990-01-15T00:00:00Z');
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 // A date of birth that turns 18 tomorrow: still 17 today.
 const seventeen = () => {
@@ -38,7 +38,7 @@ describe('AdsConsentService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.user.findUnique.mockResolvedValue({ dateOfBirth: ADULT });
+    prisma.user.findUnique.mockResolvedValue({ dateOfBirth: OF_AGE });
     prisma.adConsent.findFirst.mockResolvedValue(null);
     experiments.isFeatureEnabled.mockResolvedValue(true);
     service = new AdsConsentService(prisma as never, experiments as never);
@@ -47,7 +47,7 @@ describe('AdsConsentService', () => {
   describe('status', () => {
     const shown = AD_CONSENT_TEXT_VERSION;
 
-    it('has no default choice: an adult who never answered is asked, and gets general ads meanwhile', async () => {
+    it('has no default choice: someone 18 or older who never answered is asked, and gets general ads meanwhile', async () => {
       await expect(service.status('u1', shown)).resolves.toEqual({
         choice: null,
         decidedAt: null,
@@ -311,7 +311,7 @@ describe('AdsConsentService', () => {
   });
 
   describe('allowsPersonalisedAds', () => {
-    it('is true only for an adult whose last answer was yes to the texts in force', async () => {
+    it('is true only for someone 18 or older whose last answer was yes to the texts in force', async () => {
       prisma.adConsent.findFirst.mockResolvedValue({
         choice: 'PERSONALISED',
         textVersion: AD_CONSENT_TEXT_VERSION,

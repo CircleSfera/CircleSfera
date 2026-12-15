@@ -153,6 +153,6 @@ export class RecordPromotionInteractionUseCase {
   }
 
   private async mayBeShownAds(userId: string): Promise<boolean> {
-    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).adult;
+    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
 }

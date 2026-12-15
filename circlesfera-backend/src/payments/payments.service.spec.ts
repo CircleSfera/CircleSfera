@@ -13,12 +13,12 @@ import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentsService, unusedPartCents } from './payments.service.js';
 
 // Whoever pays here is 18 or older with a verified identity, unless a test says
-// otherwise; the rules are tested on their own (adult-payer.policy.spec.ts).
-const adultPayer = vi.hoisted(() => ({
-  assertAdultPayer: vi.fn().mockResolvedValue(undefined),
+// otherwise; the rules are tested on their own (payer-age.policy.spec.ts).
+const payerAge = vi.hoisted(() => ({
+  assertPayerOfAge: vi.fn().mockResolvedValue(undefined),
   assertIdentityForBadge: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../common/policies/adult-payer.policy.js', () => adultPayer);
+vi.mock('../common/policies/payer-age.policy.js', () => payerAge);
 
 const sentry = vi.hoisted(() => ({
   captureException: vi.fn(),
@@ -334,8 +334,8 @@ describe('PaymentsService', () => {
   });
 
   describe('createCheckout and ensureStripeCustomer', () => {
-    it('opens no plan checkout when whoever pays is not an adult', async () => {
-      adultPayer.assertAdultPayer.mockRejectedValueOnce(
+    it('opens no plan checkout when whoever pays is not 18 or older', async () => {
+      payerAge.assertPayerOfAge.mockRejectedValueOnce(
         Object.assign(new Error('under age'), { errorCode: 'PAYER_UNDER_AGE' }),
       );
       await expect(
@@ -345,7 +345,7 @@ describe('PaymentsService', () => {
     });
 
     it('opens no checkout of a plan with the badge without a verified identity', async () => {
-      adultPayer.assertIdentityForBadge.mockRejectedValueOnce(
+      payerAge.assertIdentityForBadge.mockRejectedValueOnce(
         Object.assign(new Error('no identity'), {
           errorCode: 'IDENTITY_VERIFICATION_REQUIRED',
         }),
@@ -368,7 +368,7 @@ describe('PaymentsService', () => {
       await expect(
         service.createCheckout('u_1', 'plan_1', 'MONTHLY', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'IDENTITY_VERIFICATION_REQUIRED' });
-      expect(adultPayer.assertIdentityForBadge).toHaveBeenCalledWith(
+      expect(payerAge.assertIdentityForBadge).toHaveBeenCalledWith(
         expect.anything(),
         'u_1',
         ['verified_badge'],
@@ -1034,7 +1034,7 @@ describe('PaymentsService', () => {
         }),
       );
       // Whoever pays is 18 or older.
-      expect(adultPayer.assertAdultPayer).toHaveBeenCalledWith(
+      expect(payerAge.assertPayerOfAge).toHaveBeenCalledWith(
         expect.anything(),
         'u_year',
       );
@@ -2277,9 +2277,9 @@ describe('PaymentsService', () => {
         .mockResolvedValue({ count: 1 });
     });
 
-    it('does not resume a plan for someone who is not an adult', async () => {
+    it('does not resume a plan for someone who is not 18 or older', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(plan());
-      adultPayer.assertAdultPayer.mockRejectedValueOnce(
+      payerAge.assertPayerOfAge.mockRejectedValueOnce(
         Object.assign(new Error('under age'), { errorCode: 'PAYER_UNDER_AGE' }),
       );
       await expect(service.resumePlan('u_1', 'prof_1')).rejects.toMatchObject({
@@ -2883,9 +2883,9 @@ describe('PaymentsService', () => {
       expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
 
-    it('refuses someone who is not an adult before anything is charged', async () => {
+    it('refuses someone who is not 18 or older before anything is charged', async () => {
       prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(row());
-      adultPayer.assertAdultPayer.mockRejectedValueOnce(
+      payerAge.assertPayerOfAge.mockRejectedValueOnce(
         Object.assign(new Error('under age'), { errorCode: 'PAYER_UNDER_AGE' }),
       );
       await expect(

@@ -37,15 +37,15 @@ describe('Promotion audience by Profile (e2e)', () => {
   let planId: string;
   let byCountry: Record<string, number>;
 
-  const adult = new Date('1990-03-10T00:00:00Z');
+  const ofAge = new Date('1990-03-10T00:00:00Z');
   const tenYearsAgo = new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000);
 
   async function person(
     who: string,
     profiles: Array<'plain' | 'premium' | 'banned' | 'suspended'>,
-    dateOfBirth: Date | null = adult,
+    dateOfBirth: Date | null = ofAge,
   ) {
-    const user = await createUser(prisma, { dateOfBirth: adult });
+    const user = await createUser(prisma, { dateOfBirth: ofAge });
     userIds.push(user.id);
     await prisma.user.update({ where: { id: user.id }, data: { dateOfBirth } });
     await prisma.userSettings.update({

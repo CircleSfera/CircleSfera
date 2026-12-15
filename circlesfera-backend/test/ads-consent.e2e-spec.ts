@@ -33,8 +33,8 @@ describe('Ads consent (e2e)', () => {
   )
     .toISOString()
     .slice(0, 10);
-  const adult = {
-    email: `adsc_adult_${id}@example.com`,
+  const ofAge = {
+    email: `adsc_of_age_${id}@example.com`,
     password: 'Password123!',
     username: `adsc_a_${id}`,
     dateOfBirth: '1990-01-15',
@@ -46,7 +46,7 @@ describe('Ads consent (e2e)', () => {
     username: `adsc_m_${id}`,
     dateOfBirth: minorDob,
   };
-  const emails = [adult.email, minor.email];
+  const emails = [ofAge.email, minor.email];
   const cookiesOf: Record<string, string[]> = {};
 
   const sessionCookies = (res: request.Response) =>
@@ -95,7 +95,7 @@ describe('Ads consent (e2e)', () => {
       ) || '';
 
     for (const [who, body] of [
-      ['adult', adult],
+      ['ofAge', ofAge],
       ['minor', minor],
     ] as const) {
       const res = await request(app.getHttpServer())
@@ -123,7 +123,7 @@ describe('Ads consent (e2e)', () => {
   });
 
   it('while the flag is off asks nobody and takes no answer', async () => {
-    const res = await get('adult').expect(200);
+    const res = await get('ofAge').expect(200);
 
     expect(res.body).toMatchObject({
       choice: null,
@@ -132,16 +132,16 @@ describe('Ads consent (e2e)', () => {
       personalisationAllowed: true,
       currentTextVersion: AD_CONSENT_TEXT_VERSION,
     });
-    const refused = await put('adult', { choice: 'GENERAL' }).expect(403);
+    const refused = await put('ofAge', { choice: 'GENERAL' }).expect(403);
     expect(refused.body.errorCode).toBe('FEATURE_DISABLED');
     expect(
       await prisma.adConsent.count({
-        where: { userId: await userId(adult.email) },
+        where: { userId: await userId(ofAge.email) },
       }),
     ).toBe(0);
   });
 
-  it('with the flag on for them, asks the adult and never the minor', async () => {
+  it('with the flag on for them, asks whoever is 18 or older and never the minor', async () => {
     for (const email of emails) {
       await prisma.userExperiment.create({
         data: {
@@ -152,12 +152,12 @@ describe('Ads consent (e2e)', () => {
       });
     }
 
-    const adultStatus = await get('adult').expect(200);
+    const ofAgeStatus = await get('ofAge').expect(200);
     const minorStatus = await get('minor').expect(200);
 
-    expect(adultStatus.body.askNow).toBe(true);
+    expect(ofAgeStatus.body.askNow).toBe(true);
     // An app with other texts (an older bundle) is not asked.
-    const older = await get('adult', 'older-texts').expect(200);
+    const older = await get('ofAge', 'older-texts').expect(200);
     expect(older.body.askNow).toBe(false);
     expect(minorStatus.body).toMatchObject({
       askNow: false,
@@ -210,19 +210,19 @@ describe('Ads consent (e2e)', () => {
   });
 
   it('refuses a choice that is not one of the two, or texts not in force', async () => {
-    await put('adult', { choice: 'EVERYTHING' }).expect(400);
-    await put('adult', { choice: 'GENERAL', textVersion: 'old' }).expect(409);
+    await put('ofAge', { choice: 'EVERYTHING' }).expect(400);
+    await put('ofAge', { choice: 'GENERAL', textVersion: 'old' }).expect(409);
   });
 
   it('stores the answer as proof, stops asking, and withdraws as it gives', async () => {
-    const given = await put('adult', { choice: 'PERSONALISED' }).expect(200);
+    const given = await put('ofAge', { choice: 'PERSONALISED' }).expect(200);
     expect(given.body).toMatchObject({
       choice: 'PERSONALISED',
       effectiveChoice: 'PERSONALISED',
       askNow: false,
     });
 
-    const withdrawn = await put('adult', {
+    const withdrawn = await put('ofAge', {
       choice: 'GENERAL',
       source: 'SETTINGS',
     }).expect(200);
@@ -233,7 +233,7 @@ describe('Ads consent (e2e)', () => {
     });
 
     const rows = await prisma.adConsent.findMany({
-      where: { userId: await userId(adult.email) },
+      where: { userId: await userId(ofAge.email) },
       orderBy: { createdAt: 'asc' },
     });
     expect(rows).toEqual([
@@ -250,7 +250,7 @@ describe('Ads consent (e2e)', () => {
 
   it('is in the data export and erased with the account', async () => {
     const users = app.get(UsersService);
-    const id = await userId(adult.email);
+    const id = await userId(ofAge.email);
 
     const exported = (await users.exportUserData(id)) as {
       adConsents: { choice: string }[];
