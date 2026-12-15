@@ -114,7 +114,8 @@ describe('Link previews and search engines (e2e)', () => {
 
   beforeAll(async () => {
     // A fixed clock, still running: noon UTC of the first day posts may be
-    // listed (LEGAL_TEXTS_IN_FORCE_FROM), whatever day the suite runs on.
+    // listed (POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM), whatever day the suite
+    // runs on.
     // Every date the fixtures take from the clock is taken from it.
     vi.useFakeTimers({
       toFake: ['Date'],
@@ -505,8 +506,8 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   // No post is listed before
-  // the Privacy Policy that says so is in force (LEGAL_TEXTS_IN_FORCE_FROM,
-  // a UTC day), and every listable post is from midnight UTC of it, with
+  // the Privacy Policy that says so is in force
+  // (POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM, a UTC day), and every listable post is from midnight UTC of it, with
   // nothing kept from before standing in the way.
   it('lists no post before the day the Privacy Policy that announces it is in force, and lists them from midnight UTC of it', async () => {
     try {

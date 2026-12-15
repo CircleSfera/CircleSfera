@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_IN_FORCE_FROM } from '@circlesfera/shared';
+import { POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM } from '@circlesfera/shared';
 import { AccountType } from '@prisma/client';
 
 // Who search engines may show, by age and by the kind of Profile.
@@ -46,11 +46,11 @@ export function ofAgeBornBefore(now: Date): Date {
 }
 
 // The Privacy Policy says search engines may show the public posts of
-// Creator and Business Profiles from the version in force on
-// LEGAL_TEXTS_IN_FORCE_FROM (a UTC day). Before midnight UTC of that day no
-// post is listed.
+// Creator and Business Profiles from POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM
+// (a UTC day). Before midnight UTC of that day no post is listed. The day is
+// its own: a later version of the legal texts does not move it.
 export const POSTS_IN_SEARCH_ENGINES_FROM = new Date(
-  `${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00.000Z`,
+  `${POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM}T00:00:00.000Z`,
 );
 
 /** Whether posts may be listed for search engines on `now` at all. */

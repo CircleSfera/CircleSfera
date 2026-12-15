@@ -7,7 +7,12 @@ import { formatDate } from '../../utils/format';
  * announces the change instead of showing it as in force.
  */
 export function legalTextsInForce(now: Date = new Date()): boolean {
-  return now.getTime() >= Date.parse(`${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00Z`);
+  return inForceFrom(LEGAL_TEXTS_IN_FORCE_FROM, now);
+}
+
+/** Whether `now` is on or after 00:00 UTC of `day` (YYYY-MM-DD). */
+export function inForceFrom(day: string, now: Date = new Date()): boolean {
+  return now.getTime() >= Date.parse(`${day}T00:00:00Z`);
 }
 
 /** A day of the legal texts (YYYY-MM-DD), a calendar date in the app language. */

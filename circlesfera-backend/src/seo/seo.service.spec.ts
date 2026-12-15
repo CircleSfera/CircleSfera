@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {
   ageOn,
   FEATURE_SLUGS,
-  LEGAL_TEXTS_IN_FORCE_FROM,
+  POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM,
 } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -140,7 +140,7 @@ describe('SeoService', () => {
   const html = async (path: string) => (await page(path)).html;
 
   // Who may be shown, and listed. Fixed at one day: the first on
-  // which posts may be listed (LEGAL_TEXTS_IN_FORCE_FROM, 27 December 2026).
+  // which posts may be listed (POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM).
   const now = new Date('2026-12-27T10:00:00.000Z');
   // The last moment before it, when no post is listed.
   const beforeInForce = new Date('2026-12-26T23:59:59.999Z');
@@ -454,15 +454,15 @@ describe('SeoService', () => {
     });
 
     // No post is listed before
-    // the Privacy Policy that says so is in force (LEGAL_TEXTS_IN_FORCE_FROM,
+    // the Privacy Policy that says so is in force (POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM,
     // a UTC day). The day is part of the one rule, so the count, the parts
     // and a post's page all follow it.
     describe('before the Privacy Policy that announces it is in force', () => {
       it('takes the day from the shared constant, at midnight UTC', () => {
         expect(POSTS_IN_SEARCH_ENGINES_FROM).toEqual(
-          new Date(`${LEGAL_TEXTS_IN_FORCE_FROM}T00:00:00.000Z`),
+          new Date(`${POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM}T00:00:00.000Z`),
         );
-        expect(LEGAL_TEXTS_IN_FORCE_FROM).toBe('2026-12-27');
+        expect(POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM).toBe('2026-12-27');
       });
 
       it('lists no post the moment before the day, and lists them from midnight UTC of it', async () => {
