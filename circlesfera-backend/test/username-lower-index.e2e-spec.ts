@@ -149,9 +149,11 @@ describe('One username whatever its case, kept and served by an index on lower(u
     }
   });
 
-  // The app is closed first: the work the writes above set going (the
-  // mention's notification, the sign-ups' signals) is then done and cannot
-  // meet the deletion of its rows.
+  // The app is closed before the rows are deleted, so that the work the
+  // writes above set going (the sign-ups' signals) cannot meet the deletion
+  // of its rows. Closing does not wait for that work: the mentions' notices
+  // are waited for in their test, and a transaction still open is rolled back
+  // without its later queries being sent (serial-transaction-adapter.ts).
   afterAll(async () => {
     await app.close();
     const client = new pg.Client({ connectionString: databaseUrl });
@@ -339,6 +341,14 @@ describe('One username whatever its case, kept and served by an index on lower(u
         ana.username.toUpperCase(),
         renamer.username,
       ]);
+      // Each of them is told, after the dispatch has returned.
+      await expect
+        .poll(() =>
+          prisma.notification.count({
+            where: { postId: post.id, type: 'MENTION' },
+          }),
+        )
+        .toBe(2);
     });
   });
 });

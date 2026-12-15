@@ -2,9 +2,19 @@ import { PrismaPg } from '@prisma/adapter-pg';
 
 type PgAdapter = Awaited<ReturnType<PrismaPg['connect']>>;
 type PgTransaction = Awaited<ReturnType<PgAdapter['startTransaction']>>;
+type Query = Parameters<PgTransaction['queryRaw']>[0];
+
+/** The statements Prisma ends a transaction with, on its connection. */
+const ENDS_TRANSACTION = /^\s*(COMMIT|ROLLBACK)\s*;?\s*$/i;
+
+/** Why a query sent to a transaction that has ended fails. */
+export const TRANSACTION_ENDED_MESSAGE =
+  'The transaction has already ended (committed, rolled back or out of time): ' +
+  'the query was not sent.';
 
 /**
- * Makes the queries of one transaction run one after another.
+ * Makes the queries of one transaction run one after another, and none after
+ * the transaction has ended.
  *
  * A transaction holds a single database connection. Prisma sends some queries
  * of a transaction at the same time: a read or write that returns two or more
@@ -13,20 +23,47 @@ type PgTransaction = Awaited<ReturnType<PgAdapter['startTransaction']>>;
  * it does, and stops accepting them in its next major version. Here each query
  * waits for the one before it to finish, which is the order `pg` runs them in
  * today, so the result is the same.
+ *
+ * Prisma also ends a transaction on its own, when its time is up or the
+ * client disconnects, while one operation of it (an update with a nested
+ * update, a create that returns relations) is still running its queries: it
+ * sends ROLLBACK and gives the connection back to the pool. The operation's
+ * next query would then run after ROLLBACK, outside any transaction, so its
+ * write would stay; and on a connection the pool may already have given to
+ * another request. So once COMMIT or ROLLBACK is on its way, every later query
+ * of the transaction fails without being sent, and the connection goes back to
+ * the pool only once the queries sent before have finished.
  */
 export function runTransactionQueriesInTurn(tx: PgTransaction): PgTransaction {
   let previous: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+  let ended = false;
+  const inTurn = <T>(run: () => Promise<T>, ends: boolean): Promise<T> => {
+    if (ended) return Promise.reject(new Error(TRANSACTION_ENDED_MESSAGE));
+    if (ends) ended = true;
     const current = previous.then(run);
     // A failed query fails only its caller; the next one still runs.
     previous = current.catch(() => undefined);
     return current;
   };
+  const endsTransaction = (query: Query) => ENDS_TRANSACTION.test(query.sql);
 
   const queryRaw = tx.queryRaw.bind(tx);
   const executeRaw = tx.executeRaw.bind(tx);
-  tx.queryRaw = (query) => inTurn(() => queryRaw(query));
-  tx.executeRaw = (query) => inTurn(() => executeRaw(query));
+  const commit = tx.commit.bind(tx);
+  const rollback = tx.rollback.bind(tx);
+  tx.queryRaw = (query) =>
+    inTurn(() => queryRaw(query), endsTransaction(query));
+  tx.executeRaw = (query) =>
+    inTurn(() => executeRaw(query), endsTransaction(query));
+  // `commit` and `rollback` give the connection back to the pool.
+  tx.commit = () => {
+    ended = true;
+    return previous.then(commit);
+  };
+  tx.rollback = () => {
+    ended = true;
+    return previous.then(rollback);
+  };
   return tx;
 }
 
