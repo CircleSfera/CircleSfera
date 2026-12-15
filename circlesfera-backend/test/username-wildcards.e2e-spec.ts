@@ -18,6 +18,7 @@ import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { SearchService } from '../src/search/search.service.js';
 import { TeamService } from '../src/team/team.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
+import { retryOnWriteConflict } from './utils/write-conflict.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
@@ -119,7 +120,11 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: { in: emails } } });
+    // Following, inviting and mentioning notify in the background: the
+    // cleanup can meet a notification still being created.
+    await retryOnWriteConflict(() =>
+      prisma.user.deleteMany({ where: { email: { in: emails } } }),
+    );
     await app.close();
   });
 

@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import pg from 'pg';
 import { afterAll, beforeAll, vi } from 'vitest';
 import '../src/auth/passkey/disable-experimental-webcrypto-pqc.js';
@@ -11,6 +12,21 @@ vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
 vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
 vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
 vi.spyOn(Logger.prototype, 'verbose').mockImplementation(() => {});
+
+// The app's scheduled jobs stay registered, so a spec can find one and run
+// it, but none runs on its own clock: a job that wakes in the middle of a
+// spec sends the database queries the spec measures, or races its cleanup.
+// The scheduler starts a job when it builds it, just before registering it,
+// so the job is stopped there before it can tick.
+const addCronJob = SchedulerRegistry.prototype.addCronJob;
+SchedulerRegistry.prototype.addCronJob = function (
+  this: SchedulerRegistry,
+  name: string,
+  job: Parameters<SchedulerRegistry['addCronJob']>[1],
+) {
+  job.stop();
+  return addCronJob.call(this, name, job);
+};
 
 // A spec fails when a `pg` client was sent a query while it was still
 // running another one on the same connection: `pg` queues it today and
