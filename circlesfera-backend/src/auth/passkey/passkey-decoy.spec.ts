@@ -84,10 +84,19 @@ describe('decoyCredentials', () => {
     expect(Math.max(...lengths)).toBeGreaterThan(1000);
   });
 
+  // The first lookup key, of nobody-0, nobody-1, ..., whose decoy has the
+  // account's shape, found once by searching: searching in the test took
+  // up to 166,017 HMACs, past the test timeout on a slow runner. A change
+  // to how decoys are drawn moves these keys; search again then.
   it.each([
-    ['one iCloud Keychain passkey', [[20, ['hybrid', 'internal']]]],
+    [
+      'one iCloud Keychain passkey',
+      'nobody-16',
+      [[20, ['hybrid', 'internal']]],
+    ],
     [
       'a Windows Hello passkey and a USB key',
+      'nobody-8358',
       [
         [32, ['internal']],
         [64, ['usb']],
@@ -95,6 +104,7 @@ describe('decoyCredentials', () => {
     ],
     [
       'three passkeys, one of them a key that reports no transport',
+      'nobody-166016',
       [
         [16, ['hybrid', 'internal']],
         [48, []],
@@ -103,14 +113,10 @@ describe('decoyCredentials', () => {
     ],
   ])(
     'takes, for some lookup key, the shape of an account with %s',
-    (_case, account) => {
-      const wanted = JSON.stringify(account);
-      let found = false;
-      for (let i = 0; i < 600_000 && !found; i++) {
-        found = shapeOf(decoyCredentials(key, `nobody-${i}`)) === wanted;
-      }
-
-      expect(found).toBe(true);
+    (_case, lookupKey, account) => {
+      expect(shapeOf(decoyCredentials(key, lookupKey))).toBe(
+        JSON.stringify(account),
+      );
     },
   );
 });
