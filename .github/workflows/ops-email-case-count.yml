@@ -15,9 +15,12 @@ on:
   workflow_dispatch:
 
 # Shares the deploy-production queue so it never runs during a deploy. GitHub
-# keeps only one *pending* run per queue: if a deploy is triggered (merge to
-# main) while this run waits, the newer deploy replaces it and this run is
-# cancelled. Re-run it if it was cancelled.
+# keeps only one *pending* run per queue, both ways: if a deploy is triggered
+# (merge to main) while this run waits, the newer deploy replaces it and this
+# run is cancelled (re-run it); if this run is dispatched while a deploy is
+# pending, this run replaces that deploy (re-run the deploy). While it waits
+# for the production-ops approval it holds the queue, so deploys wait too:
+# dispatch it when no deploy is pending, and approve or cancel it promptly.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -55,23 +58,43 @@ jobs:
             set -euo pipefail
             cd /srv/circlesfera
             DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
-            # Per table: rows whose email is not as lower-cased and trimmed
-            # (mixed), rows with surrounding spaces (spaced), and groups of
-            # rows sharing one email whatever the case (groups) with how many
-            # rows are in them (rows). Numbers only.
+            # Per table: rows whose email has a capital (mixed), rows whose
+            # email has whitespace around it (spaced: spaces, tabs, line
+            # breaks; the app's trim() also strips a few rarer Unicode
+            # spaces), and groups of rows sharing one email whatever the case
+            # and the whitespace (groups) with how many rows are in them
+            # (rows). Then the same email across both tables held by more
+            # than one account (accounts), as sign-up looks in both. Numbers
+            # only.
             $DC exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -X -q -A -t -F " "' <<'SQL'
             BEGIN TRANSACTION READ ONLY;
             -- Never left running after the session ends.
             SET LOCAL statement_timeout = '60s';
-            SELECT 'users', 'mixed=' || count(*) FILTER (WHERE email <> lower(email)),
-              'spaced=' || count(*) FILTER (WHERE email <> btrim(email))
-            FROM users;
-            SELECT 'users', 'groups=' || count(*), 'rows=' || coalesce(sum(n), 0)
-            FROM (SELECT count(*) AS n FROM users GROUP BY lower(btrim(email)) HAVING count(*) > 1) AS same;
-            SELECT 'sign_ins', 'mixed=' || count(*) FILTER (WHERE email <> lower(email)),
-              'spaced=' || count(*) FILTER (WHERE email <> btrim(email))
-            FROM sign_ins;
-            SELECT 'sign_ins', 'groups=' || count(*), 'rows=' || coalesce(sum(n), 0)
-            FROM (SELECT count(*) AS n FROM sign_ins GROUP BY lower(btrim(email)) HAVING count(*) > 1) AS same;
+            -- A read-only transaction creates nothing, not even a temporary
+            -- view: one statement, the addresses of both tables in a WITH.
+            WITH addresses AS (
+              SELECT 'users' AS t, id AS account, email,
+                lower(regexp_replace(email, '^\s+|\s+$', '', 'g')) AS one_form
+              FROM users
+              UNION ALL
+              SELECT 'sign_ins', "userId", email,
+                lower(regexp_replace(email, '^\s+|\s+$', '', 'g'))
+              FROM sign_ins
+            ),
+            same AS (
+              SELECT t, count(*) AS n FROM addresses GROUP BY t, one_form HAVING count(*) > 1
+            ),
+            shared AS (
+              SELECT one_form FROM addresses GROUP BY one_form
+              HAVING count(DISTINCT account) > 1
+            )
+            SELECT t.name,
+              'mixed=' || (SELECT count(*) FROM addresses a WHERE a.t = t.name AND a.email <> lower(a.email)),
+              'spaced=' || (SELECT count(*) FROM addresses a WHERE a.t = t.name AND a.email ~ '^\s|\s$'),
+              'groups=' || (SELECT count(*) FROM same s WHERE s.t = t.name),
+              'rows=' || (SELECT coalesce(sum(n), 0) FROM same s WHERE s.t = t.name)
+            FROM (VALUES ('users'), ('sign_ins')) AS t(name)
+            UNION ALL
+            SELECT 'both', 'accounts=' || (SELECT count(*) FROM shared), '', '', '';
             COMMIT;
             SQL
