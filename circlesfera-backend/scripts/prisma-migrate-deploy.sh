@@ -46,11 +46,20 @@ deploy() {
 }
 
 # Prints the error of the last deploy into the deploy's log, without the
-# values a row holds: a unique violation names the key's value
-# ("Key (lower(email))=(ana@x.com) is duplicated"), an email or a username,
-# and the log keeps only the key.
+# values a row holds. A unique or foreign key violation names the key and
+# its value ("Key (lower(email))=(ana@x.com) is duplicated"); a value may hold
+# ")", "=" or spaces (a quoted email), so all of it, key included, from
+# "Key (" to Postgres's own ending is redacted; with no ending on the line,
+# the rest of the line. "Failing row contains (...)" names a whole row: the
+# rest of that line too. The index or constraint is named elsewhere in the
+# error. A value broken over lines is beyond a line-by-line redaction.
 print_error() {
-  sed -E 's/(Key \([^=]*\))=\(([^)]|\)[^ ])*\)/\1=(redacted)/g' "$ERR" >&2
+  sed -E \
+    -e 's/Key \(.*\)( is duplicated| already exists| is not present in table| is still referenced from table)/Key (redacted)\1/' \
+    -e 't' \
+    -e 's/Key \(.*/Key (redacted)/' \
+    -e 's/Failing row contains \(.*/Failing row contains (redacted)/' \
+    "$ERR" >&2
 }
 
 # The first of these migrations that the error of the last deploy names, when
@@ -91,6 +100,7 @@ BEGIN
     WHERE i.indexrelid = to_regclass('profiles_username_lower_key')
       AND i.indrelid = to_regclass('profiles')
       AND i.indisvalid AND i.indisunique
+      AND i.indnatts = 1 AND i.indpred IS NULL
       AND pg_get_expr(i.indexprs, i.indrelid) = 'lower(username)'
   ) THEN
     RAISE EXCEPTION 'not built';

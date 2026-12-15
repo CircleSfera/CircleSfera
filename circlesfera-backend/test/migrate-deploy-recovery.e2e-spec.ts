@@ -359,8 +359,8 @@ describe('Migrations at start: a failure that changed nothing never stays record
 
       expect(start.status, start.output).toBe(1);
       expect(start.output).toContain(`${INDEX} failed again`);
-      // The log names the key, never the username the duplicates hold.
-      expect(start.output).toContain('=(redacted) is duplicated');
+      // The log says why, never the username the duplicates hold.
+      expect(start.output).toContain('Key (redacted) is duplicated');
       expect(start.output).not.toMatch(/dupname/i);
       expect(await usernameIndex()).toEqual([]);
       expect(await failedRows()).toEqual([]);
@@ -603,9 +603,9 @@ describe('Migrations at start: the email checks and unique indexes never leave p
       // The users index built before the refusal went with the statement
       // that built it: the DO block failed as a whole.
       expect(await emailIndexes()).toEqual(previousIndexes);
-      // The log names the key, never the email the duplicate holds.
-      expect(start.output).toContain('Key (lower(email))=(redacted)');
-      expect(start.output).not.toContain('dup@example.com');
+      // The log says why, never the email the duplicate holds.
+      expect(start.output).toContain('Key (redacted) is duplicated');
+      expect(start.output).not.toMatch(/example\.com/i);
 
       const previous = startPreviousImage();
 
@@ -767,13 +767,28 @@ describe('Migrations at start: the email checks and unique indexes never leave p
     3 * MINUTES,
   );
 
-  it(
-    'an index of the name that is not the unique one on lower(email) is never dropped: the migration refuses, and is rolled back',
-    async () => {
+  // A plain index on email; a unique one on lower(email) and another
+  // column, which lets one email be held twice; a unique one on
+  // lower(email) for some rows only. None makes emails unique in any case:
+  // the migration must not take it for its own.
+  it.each([
+    [
+      'a plain index on email',
+      'CREATE INDEX "users_email_lower_key" ON "users"("email")',
+    ],
+    [
+      'a unique index on lower(email) and id',
+      'CREATE UNIQUE INDEX "users_email_lower_key" ON "users"(lower("email"), "id")',
+    ],
+    [
+      'a unique index on lower(email) for some rows',
+      `CREATE UNIQUE INDEX "users_email_lower_key" ON "users"(lower("email")) WHERE "email" LIKE 'a%'`,
+    ],
+  ])(
+    '%s under the name is never dropped, nor taken for the unique one: the migration refuses, and is rolled back',
+    async (_case, index) => {
       await db.query('DROP INDEX "users_email_lower_key"');
-      await db.query(
-        'CREATE INDEX "users_email_lower_key" ON "users"("email")',
-      );
+      await db.query(index);
       await forgetIndexMigration();
       const { users } = await uniqueIndexOids();
 

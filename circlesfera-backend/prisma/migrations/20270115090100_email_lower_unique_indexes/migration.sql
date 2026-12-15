@@ -41,6 +41,8 @@ BEGIN
     WHERE i.indexrelid = to_regclass('users_email_lower_key')
       AND i.indrelid = to_regclass('users')
       AND i.indisvalid AND i.indisunique
+      -- On lower(email) alone, and for every row.
+      AND i.indnatts = 1 AND i.indpred IS NULL
       AND pg_get_expr(i.indexprs, i.indrelid) = 'lower(email)'
   ) THEN
     CREATE UNIQUE INDEX "users_email_lower_key" ON "users"(lower("email"));
@@ -51,6 +53,7 @@ BEGIN
     WHERE i.indexrelid = to_regclass('sign_ins_email_lower_key')
       AND i.indrelid = to_regclass('sign_ins')
       AND i.indisvalid AND i.indisunique
+      AND i.indnatts = 1 AND i.indpred IS NULL
       AND pg_get_expr(i.indexprs, i.indrelid) = 'lower(email)'
   ) THEN
     CREATE UNIQUE INDEX "sign_ins_email_lower_key" ON "sign_ins"(lower("email"));
