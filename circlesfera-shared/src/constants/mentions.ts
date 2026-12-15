@@ -4,8 +4,8 @@
  * linked is who is told.
  *
  * - An @ starts a mention at the start of the text, or after a character
- *   that is not a letter, a digit, "_", ".", "/", nor one of !#$%&*@ (PD-111,
- *   as twitter-text): "ana@gmail.com", "ana@@gmail.com" and
+ *   that is not a letter, a digit, "_", ".", "/", nor one of !#$%&*@ (as
+ *   twitter-text): "ana@gmail.com", "ana@@gmail.com" and
  *   "youtube.com/@ana" mention nobody, "(@ana)" mentions ana.
  * - An @ inside a web address (from http://, https:// or www. to the next
  *   space) is no mention.

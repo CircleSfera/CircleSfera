@@ -43,7 +43,7 @@ export class AnswerAdConsentDto {
   source!: AdConsentSource;
 }
 
-// The person's answer to "How should your ads be chosen?" (PD-084). Of the
+// The person's answer to "How should your ads be chosen?". Of the
 // User, for every Profile of the person. No verified email is asked for: the
 // screen comes right after sign-up, and withdrawing must be as easy as giving.
 @Controller('users/me/ads-consent')

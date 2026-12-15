@@ -231,7 +231,7 @@ describe('PostWhyService', () => {
     ['under 18', new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000)],
     ['without a date of birth', null],
   ])(
-    'never says "promoted" to a viewer %s, nor to a visitor (PD-094)',
+    'never says "promoted" to a viewer %s, nor to a visitor',
     async (_label, dateOfBirth) => {
       prisma.promotion.findFirst.mockResolvedValue({ countries: null });
       prisma.profile.findUnique.mockResolvedValue({

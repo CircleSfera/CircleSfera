@@ -123,7 +123,7 @@ describe('Posts (e2e)', () => {
       });
   });
 
-  // PD-095: nobody reads posts without an account.
+  // Nobody reads posts without an account.
   it('/api/v1/posts (GET) - refused without a session', () => {
     return request(app.getHttpServer()).get('/api/v1/posts').expect(401);
   });

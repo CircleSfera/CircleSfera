@@ -13,7 +13,7 @@ import { signIn } from './utils/sign-in.js';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 // Any signed-in account may read a public profile; nobody reads one without
-// a session (PD-095). What they read never tells who the person behind it
+// a session. What they read never tells who the person behind it
 // is, so two Profiles of one person cannot be linked, nor how the Profile was
 // sanctioned or how it is set up. A report names the Profile, and is kept
 // against the person behind it.
@@ -63,7 +63,7 @@ describe('Public profile fields (e2e)', () => {
     await app.close();
   });
 
-  it('reads no Profile without a session (PD-095)', async () => {
+  it('reads no Profile without a session', async () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/profiles/${main.username}`)
       .expect(401);

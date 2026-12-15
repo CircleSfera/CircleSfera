@@ -85,7 +85,7 @@ export class AdminOperatorsService {
 
   // An identity a proof may be issued for: one with no authenticator yet
   // (its access reset, or never set up), an external reviewer as much as a
-  // member of staff (PD-091). Whether it may go by email is decided apart.
+  // member of staff. Whether it may go by email is decided apart.
   private async awaitingEnrolment(id: string) {
     const admin = await this.prisma.adminIdentity.findUnique({
       where: { id },

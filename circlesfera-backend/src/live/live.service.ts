@@ -211,7 +211,7 @@ export class LiveService {
 
     const streamPromise = (async () => {
       try {
-        // What the live counts against (PD-092), read before the
+        // What the live counts against, read before the
         // transaction: it asks the live service for its rooms.
         const placeCheck = await this.capacity.placeCheck();
         // Atomic: terminate previous streams and create the new one in a single transaction.

@@ -75,7 +75,7 @@ export class InteractiveController {
     return this.interactiveService.createQnaBox(user.profileId, dto);
   }
 
-  // Open to every signed-in viewer for the question (PD-095); the answers
+  // Open to every signed-in viewer for the question; the answers
   // only reach the profile that owns the box, which the service decides from
   // the session.
   @Get('qna/:id')

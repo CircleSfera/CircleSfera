@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { safeReturnPath, signInPathFor, withReturnPath } from './returnPath';
 
-describe('the address to return to after signing in (PD-095)', () => {
+describe('the address to return to after signing in', () => {
   it.each([
     ['/p/post-1', '/p/post-1'],
     ['/ana?tab=tagged#top', '/ana?tab=tagged#top'],

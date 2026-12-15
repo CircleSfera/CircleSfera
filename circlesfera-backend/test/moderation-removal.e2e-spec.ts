@@ -110,7 +110,7 @@ describe('Content removed by moderation (e2e)', () => {
       await get(`/posts/${post.id}`, cookie).expect(404);
       await fileCheck(file, cookie).expect(403);
     }
-    // Without a session no post is read at all (PD-095), nor this file.
+    // Without a session no post is read at all, nor this file.
     await get(`/posts/${post.id}`).expect(401);
     await fileCheck(file).expect(403);
     for (const cookie of [author.cookie, viewer.cookie]) {

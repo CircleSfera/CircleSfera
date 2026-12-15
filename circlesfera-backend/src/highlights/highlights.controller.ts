@@ -20,7 +20,7 @@ import { UpdateHighlightDto } from './dto/update-highlight.dto.js';
 import { HighlightsService } from './highlights.service.js';
 
 // REST controller for story highlights. Every route asks for a session,
-// reads included (PD-095).
+// reads included.
 @Controller('highlights')
 export class HighlightsController {
   constructor(

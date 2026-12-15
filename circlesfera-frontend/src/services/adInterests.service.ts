@@ -1,7 +1,7 @@
 import type { AdInterestsStatus, AdInterestTopic } from '@circlesfera/shared';
 import { apiClient } from './api';
 
-// The interests the person chooses for their ads (PD-084). The server checks
+// The interests the person chooses for their ads. The server checks
 // the set (topics of the list, never `other`, at most the most) and stores
 // none for someone under 18 or without a date of birth.
 export const adInterestsApi = {

@@ -77,7 +77,7 @@ describe('SettingsHubIndex', () => {
     ).toBeInTheDocument();
   });
 
-  it('lists Ads only while its flag is on (PD-084)', async () => {
+  it('lists Ads only while its flag is on', async () => {
     useExperimentStore.setState({ flags: {}, isLoaded: true });
     const off = renderWithProviders(<SettingsHubIndex />);
     await screen.findByRole('link', {

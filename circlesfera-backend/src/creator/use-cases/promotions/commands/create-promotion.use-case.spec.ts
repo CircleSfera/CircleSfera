@@ -8,7 +8,7 @@ import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings
 import { SystemSettingsService } from '../../../../system-settings/system-settings.service.js';
 import { CreatePromotionUseCase } from './create-promotion.use-case.js';
 
-// Whoever pays here is an adult, unless a test says otherwise; the rule is
+// Whoever pays here is 18 or older, unless a test says otherwise; the rule is
 // tested on its own (adult-payer.policy.spec.ts).
 const adultPayer = vi.hoisted(() => ({
   assertAdultPayer: vi.fn().mockResolvedValue(undefined),
@@ -170,7 +170,7 @@ describe('CreatePromotionUseCase', () => {
         }),
       }),
     );
-    // Whoever pays is an adult with a verified identity.
+    // Whoever pays is 18 or older with a verified identity.
     expect(adultPayer.assertAdultPayer).toHaveBeenCalledWith(
       expect.anything(),
       'u-1',

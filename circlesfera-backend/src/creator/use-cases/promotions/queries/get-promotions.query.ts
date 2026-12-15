@@ -90,7 +90,7 @@ export class GetPromotionsQuery {
         }
 
         // Wire money as integer cents (budgetCents / dailyBudgetCents).
-        // `peopleReached` is the different people it reached (PD-089);
+        // `peopleReached` is the different people it reached;
         // `reach` counts a person once a day, as charged.
         return {
           ...promo,

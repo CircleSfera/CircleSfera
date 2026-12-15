@@ -11,7 +11,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment */
 
-// The consent to personalised ads (PD-084), against the database: asked of
+// The consent to personalised ads, against the database: asked of
 // nobody while the flag is off, never of someone under 18, stored as proof,
 // withdrawn as it is given, in the data export and erased with the account.
 describe('Ads consent (e2e)', () => {

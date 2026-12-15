@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 
-// There is one /ana, whatever the case (PD-110). The unique index on
-// lower(username) (migration 20270113090100) makes a second one impossible,
+// There is one /ana, whatever the case. The unique index on
+// lower(username) makes a second one impossible,
 // whatever code writes the row. Every write that gives a Profile a name
 // (sign-up, a new Profile, a rename) also takes this lock in its transaction
 // and then checks the name again, so two of them asking for ana and Ana at

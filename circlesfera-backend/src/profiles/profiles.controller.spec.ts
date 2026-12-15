@@ -72,7 +72,7 @@ describe('ProfilesController', () => {
     expect(mockService.getMyProfile).not.toHaveBeenCalled();
   });
 
-  it('refuses a search of profiles without a session (PD-095)', async () => {
+  it('refuses a search of profiles without a session', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/profiles/search')
       .query({ q: 'alice' })
@@ -248,7 +248,7 @@ describe('ProfilesController', () => {
     expect(res.body.profile.id).toBe('profile-2');
   });
 
-  it('checks username availability without a session, but loads no profile without one (PD-095)', async () => {
+  it('checks username availability without a session, but loads no profile without one', async () => {
     mockService.checkUsernameAvailability.mockResolvedValue({
       available: true,
     });

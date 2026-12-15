@@ -133,7 +133,7 @@ describe('Archive (e2e)', () => {
     for (const cookie of [author.cookie, viewer.cookie]) {
       expect(await grid(cookie)).toEqual([newer.id, older.id]);
     }
-    // Without a session nobody reads a profile's posts at all (PD-095).
+    // Without a session nobody reads a profile's posts at all.
     await get(`/posts/user/${author.profile.username}`).expect(401);
     const profile = await get(
       `/profiles/${author.profile.username}`,

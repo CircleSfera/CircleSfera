@@ -118,7 +118,7 @@ export enum ErrorCode {
   PAYMENT_PROVIDER_UNAVAILABLE = 'PAYMENT_PROVIDER_UNAVAILABLE',
   FEATURE_DISABLED = 'FEATURE_DISABLED',
 
-  // Ads consent (PD-084)
+  // Ads consent
   // Personalised advertising is never used for anyone under 18; details
   // carry the minimum age.
   AD_PERSONALISATION_UNDER_AGE = 'AD_PERSONALISATION_UNDER_AGE',
@@ -151,7 +151,7 @@ export enum ErrorCode {
   ALREADY_ON_AIR = 'ALREADY_ON_AIR',
   CANNOT_RECONNECT_GUEST = 'CANNOT_RECONNECT_GUEST',
   LIVE_STREAMS_DISABLED = 'LIVE_STREAMS_DISABLED',
-  // As many lives are on air as the live server takes at once (PD-092):
+  // As many lives are on air as the live server takes at once:
   // details carry nothing; the host tries again in a few minutes.
   LIVES_FULL = 'LIVES_FULL',
   // The broadcast is still on, or its recording is not ready (or gone).
@@ -246,7 +246,7 @@ export enum ErrorCode {
   CAPTCHA_FAILED = 'CAPTCHA_FAILED',
   CAPTCHA_REQUIRED = 'CAPTCHA_REQUIRED',
 
-  // Interests for ads (PD-084)
+  // Interests for ads
   // Interests are never chosen nor used for anyone under 18 or without a
   // date of birth; details carry the minimum age and whether it is missing.
   AD_INTERESTS_UNDER_AGE = 'AD_INTERESTS_UNDER_AGE',

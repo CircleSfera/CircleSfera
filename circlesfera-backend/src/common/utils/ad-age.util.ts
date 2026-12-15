@@ -11,8 +11,8 @@ export interface AdAge {
 
 /**
  * The age rule of the ads features: no ad of any kind, promoted posts
- * included, for anyone under ADS_MIN_AGE (PD-094); personalised ads and
- * interests never for anyone under their own minimum (PD-084). Read by the
+ * included, for anyone under ADS_MIN_AGE; personalised ads and
+ * interests never for anyone under their own minimum. Read by the
  * date of birth on the account, as payments read it; an account without one
  * is treated as under age, and says so.
  */
@@ -28,7 +28,7 @@ export function adAgeFrom(
 }
 
 /**
- * For a query that must pick the same people adAgeFrom calls adult: a person
+ * For a query that must pick the same people adAgeFrom marks `adult`: a person
  * is at least `minAge` on `day` exactly when their date of birth is before
  * this instant (the start of the day after the latest such date of birth).
  * Counted on UTC calendar days, as ageOn counts; someone born on 29 February

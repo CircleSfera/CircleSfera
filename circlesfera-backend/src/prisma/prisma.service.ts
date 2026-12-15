@@ -55,7 +55,7 @@ export const PARTICIPANT_PRIVATE_OMIT = {
   pinnedAt: true,
 } as const;
 
-// What a post is about (PD-084): for contextual ads, never shown to people
+// What a post is about: for contextual ads, never shown to people
 // and in no public response. Every read of a post leaves it out; the code that
 // needs it selects it by name.
 export const POST_INTERNAL_OMIT = {

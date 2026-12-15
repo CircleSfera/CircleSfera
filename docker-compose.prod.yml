@@ -244,7 +244,7 @@ services:
     networks:
       - circlesfera-network
 
-  # Analytics warehouse (ADR-0016): the nightly export is loaded here. It
+  # Analytics warehouse: the nightly export is loaded here. It
   # publishes no port: only the backend reaches it, on the internal network,
   # at http://clickhouse:8123 (CLICKHOUSE_URL, written by the deploy). A copy
   # of what Postgres holds, rebuilt from it: no backup.

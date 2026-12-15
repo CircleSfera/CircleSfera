@@ -18,7 +18,7 @@ import { uniqueSuffix } from './utils/unique-id.js';
 // starts in production. A migration recorded as failed stops every later
 // start, the previous image's too (P3009), so production would stay down.
 // Run here as the image runs it, on a database of its own: a migration that
-// refuses before changing anything (the username duplicates check, PD-110;
+// refuses before changing anything (the username duplicates check;
 // the email duplicates check) is never left recorded as failed, the previous
 // image (without it) starts on that database, and an index build that failed
 // halfway is dropped and built again.

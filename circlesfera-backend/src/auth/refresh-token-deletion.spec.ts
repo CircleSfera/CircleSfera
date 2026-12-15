@@ -52,7 +52,7 @@ describe('retryOnDeadlock', () => {
   });
 });
 
-// Closing sessions waits for any renewal of them in progress (ADR-0032).
+// Closing sessions waits for any renewal of them in progress.
 describe('deleteRefreshTokens', () => {
   function client(rows: { id: string }[]) {
     const tx = {

@@ -780,7 +780,7 @@ export class HelpdeskTicketsService {
     }
 
     // An answer sent this way is a message of the conversation, like any
-    // other; the ticket's own reply field is no longer written.
+    // other; the ticket's own reply field is not written.
     const ticket = await this.change(
       existing,
       changes,

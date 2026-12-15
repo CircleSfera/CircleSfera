@@ -20,14 +20,14 @@ import { uniqueSuffix } from './utils/unique-id.js';
 
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
-// PD-095, against the real database: a link to a public post or Profile of
-// someone 18 or older shows its card (author, the start of the caption); a private
-// Profile, a minor's content, an account without a date of birth, a removed,
-// hidden or mature post, a suspended Profile show the plain CircleSfera card.
-// Search engines may list the public Profiles of people 18 or older (as amended, "like
-// Instagram"), never another Profile; and (as amended again, as Instagram
-// since 10 July 2025) the public posts of a Creator or Business Profile of
-// someone 18 or older that allows it, never another post, whose pages say not to be.
+// Link previews and search engines, against the real database: a link to a
+// public post or Profile of someone 18 or older shows its card (author, the
+// start of the caption); a private Profile, a minor's content, an account
+// without a date of birth, a removed, hidden or mature post, a suspended
+// Profile show the plain CircleSfera card. Search engines may list the public
+// Profiles of people 18 or older, never another Profile; and the public posts
+// of a Creator or Business Profile of someone 18 or older that allows it,
+// never another post, whose pages say not to be.
 describe('Link previews and search engines (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -206,7 +206,7 @@ describe('Link previews and search engines (e2e)', () => {
     await author('ofagejohn', {}, ofAgeJohn);
     await author('ofageann', {}, ofAgeAnn);
 
-    // Posts in search engines (PD-095, amended). Each post below but one
+    // Posts in search engines. Each post below but one
     // has passed automatic moderation, so that each is kept out (or not)
     // for its own reason only.
     const passedPost = async (
@@ -409,8 +409,8 @@ describe('Link previews and search engines (e2e)', () => {
     expect(image.robots).toBe('noindex');
   });
 
-  // PD-095 as amended ("like Instagram"): a public Profile of someone 18 or older is
-  // listed by search engines, with its name, username and bio.
+  // A public Profile of someone 18 or older is listed by search engines, with
+  // its name, username and bio.
   it('shows the card of a public Profile of someone 18 or older, which search engines may list', async () => {
     const res = await og(`/${ofAge.username}`).expect(200);
     expect(res.text).toContain(marker('ofage'));
@@ -492,9 +492,8 @@ describe('Link previews and search engines (e2e)', () => {
     expect(listed).not.toContain('/p/');
   });
 
-  // PD-095 as amended (as Instagram since 10 July 2025): the public posts of
-  // a Creator or Business Profile of someone 18 or older that allows it, and
-  // no other.
+  // The public posts of a Creator or Business Profile of someone 18 or older
+  // that allows it, and no other.
   it('lists the public posts of Creator and Business Profiles of people 18 or older that allow it, and no other post', async () => {
     const { parts, listed } = await sitemapOf('posts');
     expect(parts.length).toBeGreaterThan(0);
@@ -505,7 +504,7 @@ describe('Link previews and search engines (e2e)', () => {
     }
   });
 
-  // PD-095, owner's decision of 15 December 2026: no post is listed before
+  // No post is listed before
   // the Privacy Policy that says so is in force (LEGAL_TEXTS_IN_FORCE_FROM,
   // a UTC day), and every listable post is from midnight UTC of it, with
   // nothing kept from before standing in the way.

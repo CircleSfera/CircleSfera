@@ -41,7 +41,7 @@ describe('EstimatePromotionReachQuery', () => {
     expect(sql).toContain("'no_promoted_content' = ANY");
   });
 
-  it('counts only people 18 or older by their date of birth, as the feed shows promotions (PD-094)', async () => {
+  it('counts only people 18 or older by their date of birth, as the feed shows promotions', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-29T10:00:00Z'));
     try {
@@ -55,7 +55,7 @@ describe('EstimatePromotionReachQuery', () => {
       // No date of birth: never counted.
       expect(sql).toContain('u."dateOfBirth" IS NOT NULL');
       // Born before the bound: 18 or older today, the same people adAgeFrom
-      // calls adult; someone born on 29 November 2008 turns 18 today.
+      // marks `adult`; someone born on 29 November 2008 turns 18 today.
       expect(sql).toMatch(/u\."dateOfBirth" < \?/);
       expect(values).toContainEqual(adultBornBefore(18));
       expect(adultBornBefore(18)).toEqual(new Date('2008-11-30T00:00:00Z'));

@@ -63,7 +63,7 @@ export class PostsController {
   }
 
   // List all posts with optional sort (latest/trending). Every read of
-  // content asks for a session (PD-095).
+  // content asks for a session.
   @Get()
   @MemberAllowed('browse')
   @UseGuards(JwtAuthGuard)
@@ -146,7 +146,7 @@ export class PostsController {
     const answer = await this.postWhyService.why(id, user.profileId);
     // A team member browses as the Business Profile they work on, whose
     // owner's age and country decide a promotion: the member is shown no
-    // promoted post, so the reason is never "promoted" for them (PD-094).
+    // promoted post, so the reason is never "promoted" for them.
     if (!user.memberRole) return answer;
     return {
       ...answer,

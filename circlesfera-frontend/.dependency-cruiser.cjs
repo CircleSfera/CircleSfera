@@ -31,7 +31,7 @@ module.exports = {
       severity: 'error',
       comment:
         'Frontend must never import backend source directly — only the compiled ' +
-        '@circlesfera/shared package crosses this boundary (FE-004).',
+        '@circlesfera/shared package crosses this boundary.',
       from: {},
       to: {
         path: '(^|/)circlesfera-backend/',

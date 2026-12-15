@@ -305,8 +305,8 @@ function verifyTrafficPolicies(content) {
       : 'An /uploads/ location skips the access check or may be kept by a shared cache',
   });
 
-  // Check 13: the site map has parts of pages, Profiles and posts only
-  // (PD-095). Any other part answers 404: otherwise it would reach the app
+  // Check 13: the site map has parts of pages, Profiles and posts only.
+  // Any other part answers 404: otherwise it would reach the app
   // and answer its page with 200. nginx tries regular expressions in order,
   // so the parts come first.
   // The parts reach the backend's own route for them, with the kind and the
@@ -340,7 +340,7 @@ function verifyTrafficPolicies(content) {
 
 // The web app's own nginx (circlesfera-frontend/nginx.conf): which of its
 // pages search engines may list, and which addresses a crawler is sent to
-// the backend's preview page for (PD-095).
+// the backend's preview page for.
 function verifyWebAppPolicies(content, featureSlugs) {
   const findings = [];
 

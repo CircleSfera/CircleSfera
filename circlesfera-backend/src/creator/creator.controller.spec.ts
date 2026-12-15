@@ -394,7 +394,7 @@ describe('CreatorController', () => {
 
   // Creator and Business Profiles promote without a platform plan: the Account
   // Type decides, so no promotion route may carry a plan check.
-  it('gives the exact people and the most shows of a promotion from its budget, length and countries (PD-089)', async () => {
+  it('gives the exact people and the most shows of a promotion from its budget, length and countries', async () => {
     mockEstimatePromotionReachQ.execute.mockResolvedValue({
       people: 4990,
       maxShows: 3500,

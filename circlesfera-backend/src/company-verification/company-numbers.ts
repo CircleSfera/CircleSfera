@@ -12,8 +12,8 @@ type Numbers = {
 const MASK = '••••';
 
 // The VAT, tax or registration number of a company is stored encrypted, in
-// every country, with the key and service that keep the documents (owner
-// decision, 8 December 2026). Only the application uses them: no query
+// every country, with the key and service that keep the documents. Only the
+// application uses them: no query
 // looks a company up by its number.
 export function sealNumbers<T extends Numbers>(crypto: Seal, row: T): T {
   return {

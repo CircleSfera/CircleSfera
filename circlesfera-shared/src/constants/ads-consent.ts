@@ -1,5 +1,5 @@
 /**
- * How a person's ads are chosen (PD-084; Notion → Product → Product
+ * How a person's ads are chosen (Notion → Product → Product
  * Specifications → Advertising: Pixel, Conversions and Audiences, section 3).
  *
  * - PERSONALISED: with their activity on advertisers' websites and apps
@@ -23,8 +23,8 @@ export type AdConsentSource = (typeof AD_CONSENT_SOURCES)[number];
  * changes whenever the texts change, and then the person is asked again
  * (after a "no", not before AD_CONSENT_NO_REASK_MONTHS).
  *
- * 2026-11-29: the "Never" list says no ad at all is shown to anyone under 18
- * or without a date of birth (PD-094), where it said they got general ads.
+ * In this version the "Never" list says no ad at all is shown to anyone
+ * under 18 or without a date of birth.
  */
 export const AD_CONSENT_TEXT_VERSION = '2026-11-29';
 
@@ -39,15 +39,14 @@ export const AD_PERSONALISATION_MIN_AGE = 18;
 
 /**
  * No ad of any kind, contextual ones and promoted posts included, is shown
- * to anyone younger, nor to an account without a date of birth (PD-094,
- * which amends PD-084). Their views are never counted nor charged, and the
+ * to anyone younger, nor to an account without a date of birth. Their views are never counted nor charged, and the
  * audience a promotion is sold on leaves them out.
  */
 export const ADS_MIN_AGE = 18;
 
 /**
  * The feature flag (Admin → Experiments) that shows the screen and
- * Settings → Ads. Off until the legal review (Ads 0) is done; while it is
+ * Settings → Ads. Off until the legal review is done; while it is
  * off nothing is shown to anyone. The server rules apply either way.
  */
 export const ADS_CONSENT_FLAG = 'ads_consent';
@@ -70,7 +69,7 @@ export interface AdConsentStatus {
    */
   dateOfBirthMissing: boolean;
   /**
-   * What applies now: PERSONALISED only for an adult whose last answer was
+   * What applies now: PERSONALISED only for someone 18 or older whose last answer was
    * PERSONALISED to the current texts; GENERAL otherwise.
    */
   effectiveChoice: AdChoice;

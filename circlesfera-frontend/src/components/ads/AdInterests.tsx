@@ -27,7 +27,7 @@ const inListOrder = (topics: readonly string[]) =>
   AD_INTEREST_TOPICS.filter((topic) => topics.includes(topic));
 
 /**
- * Settings → Ads → Your interests (PD-084): the topics the person chooses
+ * Settings → Ads → Your interests: the topics the person chooses
  * for their ads, all of them visible, each one a chip they turn on or off,
  * up to the most. Only what they choose counts: nothing is worked out from
  * what they do. Not there while the ads flag is off, as Settings → Ads is

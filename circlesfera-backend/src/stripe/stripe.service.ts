@@ -78,7 +78,7 @@ export class StripeService implements OnModuleInit {
   // Results" read permissions, and only when it is asked for by name: never
   // to the secret key. It is STRIPE_IDENTITY_KEY, or the main key when that
   // is itself restricted; null when there is none, and then no date of
-  // birth is read and nobody can be shown to be an adult payer.
+  // birth is read and nobody can be shown to be a payer 18 or older.
   private readonly identityReader: Stripe | null;
   private readonly logger = new Logger(StripeService.name);
 
@@ -626,7 +626,7 @@ export class StripeService implements OnModuleInit {
     });
   }
 
-  // Moves a subscription to another price now (BD-016: monthly to yearly).
+  // Moves a subscription to another price now (monthly to yearly).
   // What is left of the period paid is credited, the new period starts
   // today and the difference is invoiced and charged at once. The change
   // applies only once that invoice is paid: while it is not, the

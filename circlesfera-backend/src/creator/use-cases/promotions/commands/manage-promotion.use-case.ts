@@ -148,9 +148,7 @@ export class ManagePromotionUseCase {
     // Delegates the actual Stripe refund + Transaction ledger write to
     // RefundPromotionUseCase (also used by admin promotion rejection) so
     // there is exactly one place that decides how a promotion refund moves
-    // money and records it — previously this block duplicated that logic
-    // inline and, unlike RefundPromotionUseCase, never wrote a Transaction
-    // row for the refund.
+    // money and records it, a Transaction row for the refund included.
     if (wasCharged && !promo.refundedAt && promo.stripePaymentIntentId) {
       try {
         const result = await this.refundPromotionUseCase.execute(

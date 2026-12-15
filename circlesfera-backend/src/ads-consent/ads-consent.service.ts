@@ -46,7 +46,7 @@ export function noReaskSince(now: Date): Date {
 }
 
 /**
- * Whether the screen must be shown, by the rules of PD-084 (Notion →
+ * Whether the screen must be shown, by the rules of advertising consent (Notion →
  * Product → Product Specifications → Advertising: Pixel, Conversions and
  * Audiences, section 3): never under 18; once to whoever never answered;
  * again only when the texts changed, and after a "no" not before
@@ -67,7 +67,7 @@ export function shouldAsk(
 }
 
 /**
- * What applies: PERSONALISED only for an adult whose last answer was
+ * What applies: PERSONALISED only for someone 18 or older whose last answer was
  * PERSONALISED to the texts in force. Everyone else gets general ads.
  */
 export function effectiveChoice(
@@ -82,7 +82,7 @@ export function effectiveChoice(
 }
 
 /**
- * The person's consent to personalised advertising (PD-084). It belongs to
+ * The person's consent to personalised advertising. It belongs to
  * the User, not to a Profile: one answer for every Profile of the person.
  * While the ads_consent flag is off nobody is asked and no answer is taken;
  * the age and text rules apply whatever the flag says.
@@ -177,7 +177,7 @@ export class AdsConsentService {
   /**
    * Whether ads for this person may use their activity on advertisers'
    * websites and apps and advertisers' audiences. For the ad server: false
-   * unless an adult said yes to the texts in force.
+   * unless someone 18 or older said yes to the texts in force.
    */
   async allowsPersonalisedAds(userId: string): Promise<boolean> {
     const [age, latest] = await Promise.all([

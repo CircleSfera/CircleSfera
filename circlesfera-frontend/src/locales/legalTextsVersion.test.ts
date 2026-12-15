@@ -14,11 +14,10 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   '2026-12-05': '93bcfa34',
   // Teams on a Business profile (Terms section 2), in force from this day
   // and announced in the app before it. Privacy section 2 also names the data
-  // of a support request sent without an account (owner, 2026-12-13): it
-  // changes nothing for account holders, so it joins this version and no
-  // notice is shown again. Privacy section 5 also says what search engines
-  // and shared links show of a public profile and its posts (owner,
-  // 2026-12-15, PD-095).
+  // of a support request sent without an account: it changes nothing for
+  // account holders, so it joins this version and no notice is shown again.
+  // Privacy section 5 also says what search engines and shared links show of
+  // a public profile and its posts.
   '2026-12-27': '49288486',
 };
 

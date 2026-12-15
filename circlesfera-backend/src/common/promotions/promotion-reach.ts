@@ -10,7 +10,7 @@ export const PROMOTION_AUDIENCE_MINIMUM = 1000;
 
 /**
  * The most times a promotion can be shown with its budget: a person is
- * charged once a day, one cent each (PD-089). An exact figure, not an
+ * charged once a day, one cent each. An exact figure, not an
  * estimate; what is not delivered is refunded.
  */
 export function promotionMaxShows(

@@ -34,7 +34,7 @@ const status = (over: Partial<AdInterestsStatus> = {}): AdInterestsStatus => ({
 
 const chip = (topic: string) => screen.getByTestId(`ad-interest-${topic}`);
 
-describe('AdInterests (Settings → Ads → Your interests, PD-084)', () => {
+describe('AdInterests (Settings → Ads → Your interests)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     act(() =>

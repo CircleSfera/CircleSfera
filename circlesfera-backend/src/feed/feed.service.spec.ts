@@ -21,7 +21,7 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 // A viewer who turned 18 today (UTC), and one a day short of it. On 29
 // February of a leap year, someone born on 28 February 18 years ago.
 // "Today" is fixed and the clock is held on it (only Date is faked), so a run
-// that crosses midnight cannot turn the minor into an adult.
+// that crosses midnight cannot turn the minor 18.
 const TODAY = new Date('2026-06-15T12:00:00.000Z');
 const ADULT = (() => {
   const [y, m, d] = [
@@ -522,7 +522,7 @@ describe('FeedService', () => {
       });
     });
 
-    // PD-094 in the Following feed: promoted posts for adults only.
+    // In the Following feed: promoted posts for people 18 or older only.
     it.each([
       ['an adult', ADULT, true],
       ['someone under 18', MINOR, false],
@@ -1046,7 +1046,7 @@ describe('FeedService', () => {
       },
     );
 
-    // PD-094: no promoted post, nor any other ad, for anyone under 18 or
+    // No promoted post, nor any other ad, for anyone under 18 or
     // whose account has no date of birth, whatever their plan.
     it.each([
       ['under 18', MINOR],

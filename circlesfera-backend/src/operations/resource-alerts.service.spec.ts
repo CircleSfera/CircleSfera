@@ -108,7 +108,7 @@ const MORNING = new Date('2026-11-25T08:00:00Z');
 const EVENING = new Date('2026-11-25T20:00:00Z');
 const NEXT_DAY = new Date('2026-11-26T08:00:00Z');
 
-describe('the thresholds of ADR-0024', () => {
+describe('the resource alert thresholds', () => {
   it('crosses none within budget', () => {
     expect(crossedThresholds(reading())).toEqual([]);
   });
@@ -145,11 +145,9 @@ describe('the thresholds of ADR-0024', () => {
       'database_unreachable',
       'redis_unreachable',
     ]);
-    expect(alerts[0].message).toBe(
-      'Disk of the server at 92% (ADR-0024 alert at 90%)',
-    );
+    expect(alerts[0].message).toBe('Disk of the server at 92% (alert at 90%)');
     expect(alerts[1].message).toBe(
-      'Backend heap at 1.00 GB (ADR-0024 alert at 1.00 GB)',
+      'Backend heap at 1.00 GB (alert at 1.00 GB)',
     );
   });
 
@@ -234,8 +232,7 @@ describe('ResourceAlertsService', () => {
 
     expect(events.emit).toHaveBeenCalledTimes(1);
     expect(events.emit).toHaveBeenCalledWith('system.incident', {
-      message:
-        '[Resource alert] Disk of the server at 90% (ADR-0024 alert at 90%)',
+      message: '[Resource alert] Disk of the server at 90% (alert at 90%)',
       path: 'operational://resources',
       statusCode: 503,
       timestamp: MORNING.toISOString(),

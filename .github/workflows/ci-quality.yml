@@ -139,7 +139,7 @@ jobs:
           cd circlesfera-backend
           npm run test:e2e
 
-      # The Help Desk is a product of its own with its own database (ADR-0034).
+      # The Help Desk is a product of its own with its own database.
       # It runs after the backend's database steps, and its drift check uses a
       # schema of its own on the same Postgres service: neither sees the
       # other's tables.

@@ -3,8 +3,8 @@
  * so a name equal to the first part of an address of the app, of the API or
  * of a file the site serves would hide that page, or be hidden by it.
  * Refused when a Profile is created or renamed; a Profile that already has
- * one keeps it, and is only left out of what search engines may list
- * (PD-095). The web app's routes are checked against this list by a test
+ * one keeps it, and is only left out of what search engines may list.
+ * The web app's routes are checked against this list by a test
  * (circlesfera-frontend, App.reserved.test).
  */
 export const RESERVED_USERNAMES = [

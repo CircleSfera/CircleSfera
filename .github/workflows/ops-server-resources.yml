@@ -3,7 +3,7 @@ name: Ops — server resources report
 # Reports what only the host can see: what each container takes, Docker's
 # own disk use and the host's filesystems. The server's memory, load, the
 # backend's disk, the database and Redis sizes and the queues are on the
-# Operations page of the Backoffice (ED-016), which reads them from inside
+# Operations page of the Backoffice, which reads them from inside
 # the backend container; a container cannot see the others without the
 # Docker socket, so this part stays here.
 # Read-only: it changes nothing. Actions logs are public, so it prints only

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // Four help articles were seeded saying what is no longer true: that the
-// person chooses what they see (replaced by the promise of BD-037), that
-// creators earn money through CircleSfera (removed by BD-026), and a list of
+// person chooses what they see, that creators earn money through
+// CircleSfera, and a list of
 // badge plans without Verified. A later migration rewrites their Spanish and
 // English texts.
 const migration = readFileSync(
@@ -76,7 +76,7 @@ describe('the help articles say what is true today', () => {
     );
   });
 
-  it('says the promise and no longer that the person chooses what they see (BD-037)', () => {
+  it('says the promise and no longer that the person chooses what they see', () => {
     expect(text('hda_faq_control_es')).toContain(
       'siempre sabes por qué lo ves',
     );
@@ -101,7 +101,7 @@ describe('the help articles say what is true today', () => {
     }
   });
 
-  it('no longer says anyone earns money through CircleSfera (BD-026)', () => {
+  it('no longer says anyone earns money through CircleSfera', () => {
     for (const id of [
       'hda_faq_free_es',
       'hda_faq_free_en',
@@ -112,7 +112,7 @@ describe('the help articles say what is true today', () => {
     }
   });
 
-  it('says that only an adult pays and that a badge plan needs a verified identity (PD-076)', () => {
+  it('says that only someone 18 or older pays and that a badge plan needs a verified identity', () => {
     expect(text('hda_faq_free_es')).toContain('18 años o más');
     expect(text('hda_faq_free_en')).toContain('18 or older');
     for (const plan of ['Verified', 'Premium', 'Elite Creator', 'Business']) {

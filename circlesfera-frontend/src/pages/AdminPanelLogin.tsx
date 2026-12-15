@@ -130,8 +130,8 @@ export default function AdminPanelLogin() {
     mutationFn: () => adminAuthApi.login(email.trim(), password),
     onSuccess: ({ data }) => {
       setError(null);
-      // The password alone opens nothing, for an external reviewer too
-      // (PD-091): the code of the authenticator, or the proof to set it up.
+      // The password alone opens nothing, for an external reviewer too: the
+      // code of the authenticator, or the proof to set it up.
       if (data.status === 'MFA_REQUIRED') {
         setMfaToken(data.mfaToken);
         setStep('mfa');

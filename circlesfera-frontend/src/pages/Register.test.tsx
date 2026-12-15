@@ -111,7 +111,7 @@ describe('Register', () => {
     expect(navigate).not.toHaveBeenCalledWith('/onboarding');
   });
 
-  // PD-095: a visitor asked for an account by a link goes back to it.
+  // A visitor asked for an account by a link goes back to it.
   it('goes back to what the visitor opened while the email is not verified', async () => {
     vi.mocked(authApi.register).mockResolvedValue({} as never);
     vi.mocked(profileApi.getMyProfile).mockResolvedValue({

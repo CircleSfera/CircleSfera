@@ -3,7 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-// The two answers in the order the spec gives them (PD-084, section 3).
+// The two answers in the order the product spec gives them.
 const OPTIONS: { choice: AdChoice; key: 'personalised' | 'general' }[] = [
   { choice: 'PERSONALISED', key: 'personalised' },
   { choice: 'GENERAL', key: 'general' },

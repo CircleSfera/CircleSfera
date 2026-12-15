@@ -11,7 +11,7 @@ import { signIn } from './utils/sign-in.js';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 
 // Whoever wrote a post comes with it, to anyone who may read the post: any
-// other signed-in account (PD-095). What comes of them never tells who the
+// other signed-in account. What comes of them never tells who the
 // person or the sign-in behind the Profile is, nor how it was sanctioned or
 // how it is set up.
 describe('Public author fields (e2e)', () => {
@@ -91,7 +91,7 @@ describe('Public author fields (e2e)', () => {
     }
   });
 
-  it('a post and the posts of a Profile are not read without a session (PD-095)', async () => {
+  it('a post and the posts of a Profile are not read without a session', async () => {
     for (const path of [
       `/api/v1/posts/${postId}`,
       `/api/v1/posts/user/${username}`,

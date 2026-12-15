@@ -476,7 +476,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
       });
     });
 
-    // ADR-0032 forgives only the retry of the last renewal, within 30 seconds
+    // Only the retry of the last renewal is forgiven, within 30 seconds
     // and while the token it issued was never used. Anything else is replay.
     it.each([
       [

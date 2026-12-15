@@ -1,7 +1,7 @@
 name: Production check
 
 # Checks production from outside every 30 minutes, without signing in and
-# without touching the server (QD-010): what a visitor and the apps reach.
+# without touching the server: what a visitor and the apps reach.
 # - the home page and the app's link file answer;
 # - the API answers healthy, with its database, cache and storage up;
 # - the live service answers 401 to a request without a token (its healthy

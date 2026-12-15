@@ -131,6 +131,10 @@ set to BLOCKED with the question, never built; the queue moves on to the next it
   message and the body for them before every commit and every `gh pr create` or `gh pr edit`.
 - **Before pushing:** `npx biome ci <changed files>` from the root (the packages' `npm run lint` does
   not check formatting or import order), plus the package's types, lint and tests.
+- **Code comments** say what the code does and why, in general terms. They never carry an id (a
+  decision, finding, backlog item, pull request or issue), a date or the history of a change: those
+  go in the commit, the pull request and Notion. A date that is test data may stay in the test. Age
+  is said as "18 or older", never "adult".
 - **Stored files:** a column added for a stored file belongs in `MEDIA_COLUMNS`
   (`circlesfera-backend/src/uploads/services/media-references.service.ts`); a spec fails otherwise.
   A stored file belongs to the person who uploaded it (TD-008, being built): never delete a file

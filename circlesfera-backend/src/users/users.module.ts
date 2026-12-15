@@ -50,11 +50,10 @@ export class UsersModule implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap() {
-    // SearchHistory TTL purge consolidated into
-    // MaintenanceService.cleanupOldSearchHistory (the only implementation that
-    // ever actually matched rows, since expiresAt was never populated here).
-    // Remove any pre-existing repeatable registration from before this change
-    // so it doesn't keep firing against a handler that no longer exists.
+    // The SearchHistory TTL purge runs in
+    // MaintenanceService.cleanupOldSearchHistory. Remove any repeatable
+    // registration of a purge job on this queue so it doesn't fire against a
+    // handler that does not exist.
     await removeRecurringJob(this.usersQueue, 'clean-expired-search-history');
     await registerRecurringJob(
       this.usersQueue,

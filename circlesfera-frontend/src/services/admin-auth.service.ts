@@ -21,7 +21,7 @@ export type AdminMe = {
 };
 
 // A password alone never opens a staff session, an external reviewer's
-// included (PD-091): the server asks for the code of the authenticator, or,
+// included: the server asks for the code of the authenticator, or,
 // with none yet, for the proof that lets one be set up (the link sent to the
 // staff email, or a code from an administrator).
 export type AdminLoginResult =

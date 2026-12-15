@@ -10,7 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import { ProfilesService } from '../src/profiles/profiles.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
-// One /ana, whatever the case (PD-110), kept by the database: a unique index
+// One /ana, whatever the case, kept by the database: a unique index
 // on lower(username). Username lookups compare lower(username) with lower()
 // of the name asked for, so that index serves them instead of a read of
 // every Profile (which sign-in's timing and mentions paid for). A mocked

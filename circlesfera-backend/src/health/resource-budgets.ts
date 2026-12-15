@@ -1,5 +1,5 @@
 /**
- * The ALERT thresholds of ADR-0024 for the resources the health check
+ * The ALERT thresholds of the resource budgets the health check
  * watches: the health check fails past them, and the Operations alert job
  * tells the team when one is crossed between deploys.
  */
@@ -18,7 +18,7 @@ export const RSS_ALERT_BYTES = 1024 * 1024 * 1024;
 
 /**
  * Share of Redis's own maxmemory in use past which the Operations alert job
- * tells the team. Not an ADR-0024 threshold and not in the health check:
+ * tells the team. Not a resource budget threshold and not in the health check:
  * with maxmemory and noeviction (docker-compose.prod.yml), a full Redis
  * refuses writes (queues, cache, LiveKit) while still answering PING, so
  * nothing else would show it. No alert when Redis has no maxmemory (0).

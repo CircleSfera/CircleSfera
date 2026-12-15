@@ -56,7 +56,7 @@ describe('AdminAuthService — a staff password of its own', () => {
     _count: { passkeys: 0 },
     ...over,
   });
-  // An external reviewer with an authenticator enrolled, as anyone (PD-091).
+  // An external reviewer with an authenticator enrolled, as anyone.
   const reviewer = (over: Record<string, unknown> = {}) =>
     identity({
       roles: [role('EXTERNAL_REVIEWER')],

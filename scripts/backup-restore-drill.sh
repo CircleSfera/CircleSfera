@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that the latest nightly backups can be restored, without touching the
-# live data (ED-016: run weekly by the server's cron, installed by
+# live data (run weekly by the server's cron, installed by
 # scripts/install-backup-cron.sh on every deploy):
 # - Database: restores the newest daily dump into a temporary database inside
 #   the Postgres container, compares table, migration and row counts with the

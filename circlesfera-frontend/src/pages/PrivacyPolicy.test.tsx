@@ -12,8 +12,7 @@ describe('PrivacyPolicy', () => {
     vi.useRealTimers();
   });
 
-  // Owner-approved wording of 2026-12-15 (PD-095), in force from the legal
-  // texts of 27 December 2026.
+  // The approved wording, in force from the legal texts of 27 December 2026.
   const ES_SEARCH_ENGINES =
     'Lo que es público también puede verse fuera de CircleSfera. Si tu perfil es público y tienes 18 años o más, los buscadores pueden mostrar tu nombre, tu nombre de usuario, tu biografía y tu foto; si es un perfil de creador o de empresa, también tus fotos y vídeos públicos, salvo que lo desactives en Ajustes > Privacidad. Un enlace a tu perfil o a una publicación pública que se comparta fuera de CircleSfera muestra una tarjeta con la imagen, el autor y el comienzo del texto.';
 
@@ -79,11 +78,10 @@ describe('PrivacyPolicy', () => {
     },
   );
 
-  // Founding creators are retired (owner, 2026-12-04): nothing speaks of a
-  // free year, nor of an IP address sent to Stripe for its VAT. The only IP
-  // address section 5 names is the one GIPHY receives when the device loads
-  // a GIF (owner-approved texts, 2026-12-05). What Stripe does not see in its
-  // review (owner-approved, 2026-11-25) stays until PD-091 is built.
+  // There are no founding creators: nothing speaks of a free year, nor of an
+  // IP address sent to Stripe for its VAT. The only IP address section 5
+  // names is the one GIPHY receives when the device loads a GIF. Section 5
+  // also says what Stripe does not see in its review.
   it('says nothing of founding creators, and what Stripe does not see in its review', () => {
     const { s2_content: esData, s5_content: esShared } =
       es.legal.privacy.sections;
@@ -115,8 +113,8 @@ describe('PrivacyPolicy', () => {
     );
   });
 
-  // Owner-approved wording of 2026-12-13: what a support request sent without
-  // an account keeps (PR #1222, PD-109): every field the form stores.
+  // The approved wording of what a support request sent without an account
+  // keeps: every field the form stores.
   it('says what a support request without an account keeps, and why', () => {
     expect(es.legal.privacy.sections.s2_content).toContain(
       '\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das, tu mensaje con su asunto y categoría, y el idioma de la app desde la que escribes, solo para responderte.',
@@ -126,7 +124,7 @@ describe('PrivacyPolicy', () => {
     );
   });
 
-  // Owner-approved texts of 2026-12-05: what the code keeps, for how long
+  // The approved texts: what the code keeps, for how long
   // (stored-files, removed-content erasure, live recordings, maintenance).
   it('says how long deleted and removed content, recordings, story views and read notifications are kept', () => {
     const esKept = es.legal.privacy.sections.s6_content;

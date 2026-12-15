@@ -33,7 +33,7 @@ export async function retryOnDeadlock<T>(
 // of those sessions in progress has finished.
 //
 // A renewal locks its session's tokens while it revokes the token it was sent
-// and writes the next one (ADR-0032). The tokens to delete are locked here
+// and writes the next one. The tokens to delete are locked here
 // first, in id order, so this waits for such a renewal; the delete, a later
 // statement, then also sees the token it wrote. Without the lock, a sign-out,
 // password change or ban that ran while a renewal held its tokens left that

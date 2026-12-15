@@ -36,7 +36,7 @@ describe('extractMentionNames (circlesfera-shared)', () => {
     );
   });
 
-  // PD-111, as twitter-text: what comes right before an @ or right after its
+  // As twitter-text does, what comes right before an @ or right after its
   // name can undo a mention.
   it('reads no mention whose name runs on into a letter no username has, or into an @', () => {
     expect(extractMentionNames('@josé')).toEqual([]);

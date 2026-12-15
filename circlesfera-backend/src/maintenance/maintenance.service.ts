@@ -69,7 +69,7 @@ export class MaintenanceService {
 
   // Promotions that have ended by date are marked COMPLETED, so nothing
   // more is spent, and what each did not spend of its budget is refunded
-  // (PD-021: the refund is always proportional; PD-094). Runs every 30
+  // (the refund is always proportional). Runs every 30
   // minutes.
   @Cron(CronExpression.EVERY_30_MINUTES)
   async checkExpiredPromotions() {
@@ -104,8 +104,7 @@ export class MaintenanceService {
   }
 
   // Refunds what each promotion ended by date did not spend, whenever it
-  // ended (owner decision, 5 Dec 2026: those that ended before the rule are
-  // refunded too), through the refund promotions use when cancelled or
+  // ended, however long ago, through the refund promotions use when cancelled or
   // rejected (RefundPromotionUseCase: claimed first and one key per
   // promotion at the provider, so it is refunded once whoever asks;
   // refundedAt and the refund's own transaction here). One refunded
@@ -632,7 +631,7 @@ export class MaintenanceService {
           }),
       ],
       // Approved and replaced applications are never picked here: they are
-      // the proof of a verification (ED-018).
+      // the proof of a verification.
       [
         'rejected company verifications',
         () =>
@@ -725,7 +724,7 @@ export class MaintenanceService {
 
   // Promotion views by person cap how often one person sees a promotion,
   // make them count once a day, and tell a person new to the promotion from
-  // one seen before (people reached, PD-089). Kept while the promotion runs
+  // one seen before (people reached). Kept while the promotion runs
   // and seven days after it ends (at most 37 days, within the 90 the privacy
   // policy states for activity), then purged.
   @Cron(CronExpression.EVERY_DAY_AT_3AM)

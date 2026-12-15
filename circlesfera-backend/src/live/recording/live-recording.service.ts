@@ -140,7 +140,7 @@ export class LiveRecordingService {
 
   /**
    * How many broadcasts are recorded at once: the setting staff change from
-   * the Backoffice (max_concurrent_recordings, PD-092).
+   * the Backoffice (max_concurrent_recordings).
    */
   recordingsAtOnce(): Promise<number> {
     return this.systemSettings.getNumber(

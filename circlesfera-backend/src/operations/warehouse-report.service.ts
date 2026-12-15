@@ -103,7 +103,7 @@ export async function csvRows(file: string): Promise<number> {
 }
 
 /**
- * What the analytics warehouse holds (ADR-0016), read from the backend: for
+ * What the analytics warehouse holds, read from the backend: for
  * each table its rows, its size and its newest row; and the backend's side
  * of the nightly load. Table names, counts, sizes and dates only: never a
  * row, an id or a setting.

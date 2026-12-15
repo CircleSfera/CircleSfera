@@ -4524,7 +4524,7 @@
       "lives_recording_off": "Recording is off in this environment.",
       "lives_limits_hint": "At the limit, a new live is refused and its host told to try again in a few minutes; past the recordings' limit, lives go on unrecorded and their hosts are told. Change the limits in Settings.",
       "resources_title": "Server resources",
-      "resources_subtitle": "As the backend container sees them. Alerts reach Slack once a day per threshold of ADR-0024.",
+      "resources_subtitle": "As the backend container sees them. Alerts reach Slack once a day per threshold.",
       "disk_root": "Server disk",
       "disk_uploads": "Uploaded files disk",
       "disk_hint": "{{free}} free of {{total}}",

@@ -3,11 +3,11 @@
 // version, followed by '#' and a revision when a version's texts changed
 // after its notice was first shown ('2026-12-27#2').
 //
-// - legalNoticeSeenVersion: the version alone, as app bundles published
-//   before revisions existed compare it (the native apps carry their own,
+// - legalNoticeSeenVersion: the version alone, as older app bundles that
+//   know no revision compare it (the native apps carry their own,
 //   and an installed web app may keep an old one). Given the revision, they
 //   would show the notice at every launch.
-// - legalNoticeSeen: the whole recorded value, which the app compares now.
+// - legalNoticeSeen: the whole recorded value, which the current app compares.
 //
 // A person never told has null in both.
 export function legalNoticeSeenFields(recorded: string | null | undefined): {

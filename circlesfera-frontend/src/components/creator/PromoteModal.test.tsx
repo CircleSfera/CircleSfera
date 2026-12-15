@@ -172,11 +172,11 @@ describe('PromoteModal', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/objective/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/interests/i)).not.toBeInTheDocument();
-    // No price per view or impression is shown (PD-089).
+    // No price per view or impression is shown.
     expect(screen.queryByText(/per 1,000|impression/i)).not.toBeInTheDocument();
   });
 
-  it('shows exact figures, never an estimate: the people who can see it and the most times it is shown, again when the choices change (PD-089)', async () => {
+  it('shows exact figures, never an estimate: the people who can see it and the most times it is shown, again when the choices change', async () => {
     const user = userEvent.setup();
     open(post);
 

@@ -1,4 +1,4 @@
-// Makes the plain CircleSfera card of shared links (PD-095),
+// Makes the plain CircleSfera card of shared links,
 // src/seo/og-plain-card.png: 1200×630, the brand as the app shows it in its
 // top bar and on sign-in: the logo and the wordmark "CircleSfera" in Inter
 // Black with the silver gradient of .brand-wordmark, on the app's background

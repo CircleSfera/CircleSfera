@@ -91,7 +91,7 @@ export const DERIVED_STORES = {
   },
 
   /**
-   * What each post is about, from a closed list (PD-084), for contextual ads.
+   * What each post is about, from a closed list, for contextual ads.
    */
   POST_TOPICS: {
     name: 'Post Topics',

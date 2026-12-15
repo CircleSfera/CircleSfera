@@ -24,7 +24,7 @@ const CLOSES_THE_SCREEN = new Set([
 ]);
 
 /**
- * "How should your ads be chosen?" (PD-084): the step right after the Terms
+ * "How should your ads be chosen?": the step right after the Terms
  * at sign-up, and once, on the next open, for accounts that existed before.
  * Shown only when the server says so (askNow): never to someone under 18,
  * never again for 6 months after a "no", never to an app built with other

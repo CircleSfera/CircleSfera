@@ -3,8 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { AppException } from '../errors/app.exception.js';
 
 /**
- * Only an adult pays on CircleSfera: a person PAYER_MIN_AGE or older by the
- * date of birth on their account (owner decision, 2026-11-23). That is the
+ * Only someone 18 or older pays on CircleSfera: a person PAYER_MIN_AGE or
+ * older by the date of birth on their account. That is the
  * date given at sign-up, or the one read from an identity document, which
  * replaces it once read. Asked before any checkout opens: plans, the add-on
  * and promotions. The app itself is open from a younger age. Whether the
@@ -31,8 +31,7 @@ export async function assertAdultPayer(
 
 /**
  * A plan with the verified badge is bought only with a verified identity:
- * the badge says the person is who they say they are (owner decision,
- * 2026-11-23). What carries no badge (the add-on, promotions) needs none.
+ * the badge says the person is who they say they are. What carries no badge (the add-on, promotions) needs none.
  */
 export async function assertIdentityForBadge(
   db: Pick<Prisma.TransactionClient, 'user'>,

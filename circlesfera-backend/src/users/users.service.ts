@@ -224,7 +224,7 @@ export class UsersService {
               profile: { select: { username: true } },
             },
           },
-          // The topics the person chose for their ads (PD-084).
+          // The topics the person chose for their ads.
           adInterests: {
             select: { topics: true, createdAt: true, updatedAt: true },
           },
@@ -236,7 +236,7 @@ export class UsersService {
           profiles: {
             include: {
               posts: {
-                // What each post is about, inferred for ads (PD-084), is
+                // What each post is about, inferred for ads, is
                 // data about the person too: it is left out of every other
                 // read, never out of their copy.
                 omit: { topic: false },
@@ -656,7 +656,7 @@ export class UsersService {
         where: { userId },
         select: { platform: true, createdAt: true, lastSeenAt: true },
       }),
-      // Every answer to how ads are chosen (PD-084): the choice, when, and
+      // Every answer to how ads are chosen: the choice, when, and
       // which texts were shown in which language.
       this.prisma.adConsent.findMany({
         where: { userId },
@@ -906,8 +906,7 @@ export class UsersService {
       tagsFrom: profile?.tagsFrom ?? 'EVERYONE',
       manualTagApproval: profile?.manualTagApproval ?? false,
       messageRequests: profile?.messageRequests ?? true,
-      // Only a Creator or Business Profile of someone 18 or older has it
-      // (PD-095):
+      // Only a Creator or Business Profile of someone 18 or older has it:
       // for any other the field is not there.
       ...(profile &&
         offersPostsInSearchEngines(
@@ -1370,7 +1369,7 @@ export class UsersService {
       }
       // The public profile is cached with what the plans gave before: the
       // badge, and the colour, which can change while the badge stays
-      // (Premium ending on a Profile that keeps a verified badge, PD-088).
+      // (Premium ending on a Profile that keeps a verified badge).
       await forgetCachedProfiles(this.cacheManager, [profile.username]);
       // The team pauses when the Business plan ends and returns with it.
       await followTeamPlan(this.prisma, profile.id);

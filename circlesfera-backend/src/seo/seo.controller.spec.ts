@@ -61,7 +61,7 @@ describe('SeoController', () => {
     expect(mockService.generateRobotsTxt).toHaveBeenCalledWith();
   });
 
-  it('serves the parts of pages, Profiles and posts, and no other kind (PD-095)', async () => {
+  it('serves the parts of pages, Profiles and posts, and no other kind', async () => {
     mockService.generateSitemapPart.mockResolvedValueOnce('<urlset/>');
     const part = await request(app.getHttpServer())
       .get('/api/v1/sitemap/profiles/2')
@@ -93,7 +93,7 @@ describe('SeoController', () => {
     expect(mockService.generateSitemapPart).toHaveBeenCalledTimes(3);
   });
 
-  it('says not to list a page the service does not list, and nothing for one it lists (PD-095)', async () => {
+  it('says not to list a page the service does not list, and nothing for one it lists', async () => {
     mockService.generateOpenGraphPage.mockResolvedValueOnce({
       html: '<html>post</html>',
       indexable: false,

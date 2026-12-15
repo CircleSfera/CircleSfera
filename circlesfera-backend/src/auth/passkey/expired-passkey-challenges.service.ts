@@ -23,12 +23,11 @@ return 0
 `;
 
 /**
- * Deletes the passkey challenges whose time to be answered is over (owner's
- * decision, 14 December 2026). Nothing can answer one any more: a ceremony
- * that is answered takes its challenge itself, so what is left expired is a
- * ceremony someone started and left, or a sign-in challenge kept before
- * sign-in challenges moved to Redis. It deletes in batches until none is
- * left, so the first run clears what had piled up; it never touches a
+ * Deletes the passkey challenges whose time to be answered is over. Nothing
+ * can answer one any more: a ceremony that is answered takes its challenge
+ * itself, so what is left expired is a ceremony someone started and left, or
+ * a sign-in challenge stored in the table rather than in Redis. It deletes
+ * in batches until none is left, however many there are; it never touches a
  * challenge still running, nor anything outside passkey_challenges.
  */
 @Injectable()

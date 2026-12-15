@@ -723,7 +723,7 @@ export class PaymentsService {
         (subscription.billingInterval === 'year'
           ? (subscription.plan.yearlyPriceCents ?? subscription.plan.priceCents)
           : subscription.plan.priceCents),
-      // The yearly price a monthly plan can move to now (BD-016), or null
+      // The yearly price a monthly plan can move to now, or null
       // when it cannot: an add-on, a plan with no yearly price on sale, or
       // one that is not running, is cancelled or is withdrawn.
       yearlyPriceCents: this.canSwitchToYearly(subscription)
@@ -868,14 +868,13 @@ export class PaymentsService {
   }
 
   // Withdraws from the contract of the plan of the Profile in use (or its
-  // add-on) within 14 days of buying it (PD-023, TRLGDCU Art. 108): the
+  // add-on) within 14 days of buying it (TRLGDCU Art. 108): the
   // plan ends now, its benefits stop now, and the part of what was paid for
   // the period not used is refunded to the card. Only the person who pays
   // it can. After the 14 days it is refused; cancelling at the end of the
   // period still works.
   //
-  // Public contract additions decided by the owner under PD-023: the
-  // endpoints POST plan/withdraw and plan/studio-pro/withdraw, the
+  // Public contract: the endpoints POST plan/withdraw and plan/studio-pro/withdraw, the
   // `withdrawableUntil` field of the billing status and the error code
   // WITHDRAWAL_PERIOD_ENDED.
   //
@@ -1220,8 +1219,8 @@ export class PaymentsService {
       };
     }
     // What the card paid is refunded to it; what was paid from the
-    // customer's balance or a credit is owed by staff (owner decision,
-    // 2026-11-22): the plan ends like any other either way.
+    // customer's balance or a credit is owed by staff: the plan ends like
+    // any other either way.
     const cardCents = invoice.paymentIntentId ? invoice.paidCents : 0;
     const balanceCents = Math.max(0, invoice.totalCents - cardCents);
     // The period paid for, as the invoice says; the row's when the invoice
@@ -1302,7 +1301,7 @@ export class PaymentsService {
         );
       }
       // Resuming means the plan is charged again on its date: whoever pays
-      // must be an adult, as for a new plan.
+      // must be 18 or older, as for a new plan.
       await assertAdultPayer(this.prisma, userId);
       // The add-on is not resumed beside a plan that already includes it.
       if (addOn && (await this.planIncludesStudioPro(profileId))) {
@@ -1347,7 +1346,7 @@ export class PaymentsService {
     return this.getBillingStatus(userId, profileId);
   }
 
-  // Whether a plan can move from monthly to yearly now (BD-016): a running
+  // Whether a plan can move from monthly to yearly now: a running
   // monthly plan, not an add-on, not cancelled nor withdrawn, whose plan has
   // a yearly price on sale.
   private canSwitchToYearly(subscription: {
@@ -1372,8 +1371,8 @@ export class PaymentsService {
     );
   }
 
-  // Moves the monthly plan of the Profile in use to its yearly price
-  // (BD-016): what is left of the month paid is credited, the year starts
+  // Moves the monthly plan of the Profile in use to its yearly price:
+  // what is left of the month paid is credited, the year starts
   // today and the difference is charged now. The change applies once that
   // charge is paid; when the card needs the payer (authentication, a
   // decline), the plan stays monthly and `paymentUrl` is the provider's page
@@ -1381,8 +1380,7 @@ export class PaymentsService {
   // its 14 days to withdraw count from the move. Only the person who pays
   // it can.
   //
-  // Public contract addition decided by the owner under BD-016: the
-  // endpoint POST plan/yearly, and the billing status fields
+  // Public contract: the endpoint POST plan/yearly, and the billing status fields
   // `billingInterval` and `yearlyPriceCents`.
   async switchPlanToYearly(userId: string, profileId: string) {
     const subscription = await this.subscriptionInUse(userId, profileId, false);
@@ -1611,7 +1609,7 @@ export class PaymentsService {
     }
   }
 
-  // A monthly plan moved to the yearly price in the app (BD-016) starts its
+  // A monthly plan moved to the yearly price in the app starts its
   // year, and its 14 days to withdraw, at the move: kept once, while the
   // row is still monthly, before the row takes the yearly interval. Only a
   // subscription the move marked counts, never one bought yearly.
@@ -1703,7 +1701,7 @@ export class PaymentsService {
   }
 
   // A Profile whose plan includes the Studio's Pro features (Elite Creator,
-  // Business) holds no add-on beside it (owner decision, 5 Dec 2026): when
+  // Business) holds no add-on beside it: when
   // such a plan runs beside the add-on (bought while holding it, or two
   // checkouts at once), the add-on ends at once and the unused part of the
   // period paid for it is refunded to the card, monthly or yearly alike. An

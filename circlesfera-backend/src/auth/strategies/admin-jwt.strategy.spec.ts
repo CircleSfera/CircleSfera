@@ -306,7 +306,7 @@ describe('AdminJwtStrategy', () => {
     });
   });
   describe('an external reviewer', () => {
-    // A reviewer with an authenticator enrolled (PD-091).
+    // A reviewer with an authenticator enrolled.
     const reviewer = {
       ...activeAdmin,
       totpEnabled: true,
@@ -346,7 +346,7 @@ describe('AdminJwtStrategy', () => {
       });
     });
 
-    it('a session opened with the password alone, before PD-091, is refused', async () => {
+    it('a session opened with the password alone is refused', async () => {
       mockPrisma.adminIdentity.findUnique.mockResolvedValue(reviewer);
       await expect(
         strategy.validate(reviewerPayload({ mfa: undefined })),

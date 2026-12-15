@@ -12,7 +12,7 @@ import { UsersService } from '../users/users.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentsService, unusedPartCents } from './payments.service.js';
 
-// Whoever pays here is an adult with a verified identity, unless a test says
+// Whoever pays here is 18 or older with a verified identity, unless a test says
 // otherwise; the rules are tested on their own (adult-payer.policy.spec.ts).
 const adultPayer = vi.hoisted(() => ({
   assertAdultPayer: vi.fn().mockResolvedValue(undefined),
@@ -1033,7 +1033,7 @@ describe('PaymentsService', () => {
           ),
         }),
       );
-      // Whoever pays is an adult.
+      // Whoever pays is 18 or older.
       expect(adultPayer.assertAdultPayer).toHaveBeenCalledWith(
         expect.anything(),
         'u_year',
@@ -3762,7 +3762,7 @@ describe('PaymentsService', () => {
       );
     });
 
-    describe('2c. the add-on held when a plan that includes it is paid (owner decision, 5 Dec 2026)', () => {
+    describe('2c. the add-on held when a plan that includes it is paid', () => {
       const DAY = 24 * 60 * 60 * 1000;
       // The add-on's period started on 1 November; today is 11 November.
       const addOnStart = new Date('2026-11-01T00:00:00.000Z');

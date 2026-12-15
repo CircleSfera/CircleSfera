@@ -45,7 +45,7 @@ function computeDaysLeft(endDate: string): number {
   );
 }
 
-// The different people a promotion reached (PD-089); a server that does not
+// The different people a promotion reached; a server that does not
 // send it yet gives the times it was shown.
 function peopleReachedBy(promo: CreatorPromotion): number {
   return promo.peopleReached ?? promo.reach ?? 0;

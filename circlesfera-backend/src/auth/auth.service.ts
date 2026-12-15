@@ -97,7 +97,7 @@ export const PASSWORD_RESET_REQUESTED =
 // closed) leaves the person holding the refresh token it replaced. For this
 // long after that renewal, and only while the token it issued was never used,
 // sending the replaced token again is taken as that retry, not as a stolen
-// token (ADR-0032).
+// token.
 export const REFRESH_RETRY_GRACE_MS = 30_000;
 
 @Injectable()
@@ -239,7 +239,7 @@ export class AuthService {
         },
         select: { id: true },
       });
-      // The database refuses the name too, in any case (PD-110): a writer
+      // The database refuses the name too, in any case: a writer
       // that skipped the lock and took it since gets the same answer.
       const profile = await tx.profile
         .create({
@@ -843,7 +843,7 @@ export class AuthService {
   }
 
   // Whether a revoked refresh token was revoked recently enough to be the
-  // retry of the renewal that revoked it (ADR-0032). Only a token stored with
+  // retry of the renewal that revoked it. Only a token stored with
   // its own family qualifies.
   private withinRetryWindow(token: {
     familyId: string | null;
@@ -960,7 +960,7 @@ export class AuthService {
 
     // Token family reuse / replay attack detection (RFC 6819). A revoked
     // token can only be the retry of a renewal whose answer never arrived
-    // (ADR-0032), decided below with the family locked.
+    // within a short window, decided below with the family locked.
     if (storedToken.isRevoked && !this.withinRetryWindow(storedToken)) {
       await this.endFamilyForReuse(this.prisma, storedToken, payload.familyId);
       throw new UnauthorizedException('Refresh token reuse detected');
@@ -1284,7 +1284,7 @@ export class AuthService {
     profileId?: string,
     signInId?: string,
     // A renewal writes the new token inside the transaction that locks the
-    // session's tokens (ADR-0032).
+    // session's tokens.
     db: Pick<PrismaService, 'signIn' | 'refreshToken'> = this.prisma,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     // The sign-in that opens the session, inside this account: the one

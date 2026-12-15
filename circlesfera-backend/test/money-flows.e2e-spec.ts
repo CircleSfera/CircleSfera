@@ -242,7 +242,7 @@ describe('Money flows (e2e)', () => {
     beforeAll(async () => {
       await prisma.user.update({
         where: { id: userId },
-        // An adult with a verified identity, as a plan with the badge asks.
+        // Someone 18 or older with a verified identity, as a plan with the badge asks.
         data: {
           identityVerifiedAt: new Date(),
           dateOfBirth: new Date('1990-01-15T00:00:00.000Z'),

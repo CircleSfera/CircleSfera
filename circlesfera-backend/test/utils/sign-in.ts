@@ -5,7 +5,7 @@ import { expect } from 'vitest';
 /**
  * Sign in an account made by the factories (password `Password123!`) and
  * return its session cookie, `access_token=...`, for reads that ask for a
- * session (PD-095: content is read with an account only).
+ * session (content is read with an account only).
  */
 export async function signIn(
   app: INestApplication,

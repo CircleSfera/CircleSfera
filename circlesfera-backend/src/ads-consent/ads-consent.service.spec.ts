@@ -33,7 +33,7 @@ const answer = (choice: 'PERSONALISED' | 'GENERAL') => ({
   source: 'PROMPT' as const,
 });
 
-describe('AdsConsentService (PD-084)', () => {
+describe('AdsConsentService', () => {
   let service: AdsConsentService;
 
   beforeEach(() => {

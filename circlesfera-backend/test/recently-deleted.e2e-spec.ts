@@ -130,7 +130,7 @@ describe('Recently deleted (e2e)', () => {
       ).expect(200);
       expect(ids(grid.body.data)).not.toContain(post.id);
     }
-    // Without a session none of it is read at all (PD-095).
+    // Without a session none of it is read at all.
     for (const path of [
       `/posts/${post.id}`,
       `/posts/${post.id}/comments`,

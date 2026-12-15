@@ -90,7 +90,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       ),
   });
 
-  // Exact figures from the server for the choices (PD-089), never an
+  // Exact figures from the server for the choices, never an
   // estimate: the people it can be shown to, and the most times the budget
   // can show it. They change as the choices change.
   const { data: audience, isError: audienceFailed } = useQuery({

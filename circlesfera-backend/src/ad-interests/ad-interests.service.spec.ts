@@ -33,7 +33,7 @@ const refusedWith = (errorCode: ErrorCode) => ({
   response: expect.objectContaining({ errorCode }),
 });
 
-describe('AdInterestsService (PD-084)', () => {
+describe('AdInterestsService', () => {
   let service: AdInterestsService;
 
   beforeEach(() => {

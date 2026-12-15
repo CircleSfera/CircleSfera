@@ -20,8 +20,7 @@ import { WarehouseReportService } from './warehouse-report.service.js';
 
 const QUEUES = Object.values(QUEUE_NAMES);
 
-// The Operations page of the Backoffice and the resource alerts (ED-016,
-// ADR-0024).
+// The Operations page of the Backoffice and the resource alerts.
 @Module({
   imports: [
     BullModule.registerQueue(...QUEUES.map(getRegisterQueueOptions)),

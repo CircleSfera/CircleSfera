@@ -57,7 +57,7 @@ function usernameTaken(): AppException {
   );
 }
 
-// The database refuses the name too, in any case (PD-110): a writer that
+// The database refuses the name too, in any case: a writer that
 // skipped the lock and took it since gets the same answer as the check under
 // the lock gives. Any other error goes on as it is.
 function refuseTakenUsername(error: unknown): never {

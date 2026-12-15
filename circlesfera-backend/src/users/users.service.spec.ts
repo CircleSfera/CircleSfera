@@ -362,7 +362,7 @@ describe('UsersService', () => {
       });
     });
 
-    it('carries the interests the person chose for their ads, and an empty set when none (PD-084)', async () => {
+    it('carries the interests the person chose for their ads, and an empty set when none', async () => {
       const chosen = {
         topics: ['music', 'travel'],
         createdAt: new Date('2026-12-01T10:00:00Z'),
@@ -666,8 +666,8 @@ describe('UsersService', () => {
         heldModels.companyVerification.findMany.mock.calls[0][0].select
           .documents,
       ).toBeUndefined();
-      // Founding creators are retired (BD-034, 2026-12-04): the export reads
-      // no application and no free-year mark on a plan.
+      // The export reads no founding-creator application and no free-year
+      // mark on a plan.
       expect(res).not.toHaveProperty('foundingCreatorApplications');
       expect(
         heldModels.platformSubscription.findMany.mock.calls[0][0].select,
@@ -709,7 +709,7 @@ describe('UsersService', () => {
       }
     });
 
-    it('holds every answer about how ads are chosen, as the proof of consent (PD-084)', async () => {
+    it('holds every answer about how ads are chosen, as the proof of consent', async () => {
       mockPrismaService.user.findUnique
         .mockResolvedValueOnce({ id: 'u_ads', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({
@@ -1384,7 +1384,7 @@ describe('UsersService', () => {
       });
     });
 
-    // PD-095 as amended: a Creator or Business Profile of someone 18 or older chooses
+    // A Creator or Business Profile of someone 18 or older chooses
     // whether search engines may list its public posts, on by default; any
     // other Profile does not have the choice.
     describe('posts in search engines', () => {
@@ -1959,7 +1959,7 @@ describe('UsersService', () => {
   });
 
   describe('syncUserTier', () => {
-    it('clears the cached public profile on every plan change, the badge kept or not (the colour follows the plan, PD-088)', async () => {
+    it('clears the cached public profile on every plan change, the badge kept or not (the colour follows the plan)', async () => {
       const profile = (verificationLevel: VerificationLevel) => ({
         id: 'p_down',
         username: 'ana',

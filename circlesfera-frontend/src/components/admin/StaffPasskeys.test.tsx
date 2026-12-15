@@ -86,7 +86,7 @@ describe('StaffPasskeyNotice', () => {
     ).toBeInTheDocument();
   });
 
-  it('asks an external reviewer with no passkey to add one too (PD-091)', () => {
+  it('asks an external reviewer with no passkey to add one too', () => {
     signIn(
       staff({
         externalReviewer: true,

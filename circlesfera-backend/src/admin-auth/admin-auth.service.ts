@@ -307,7 +307,7 @@ export class AdminAuthService {
     }
 
     // A second factor is mandatory for every staff identity, external
-    // reviewers included (PD-091), with no switch to turn it off. One with no authenticator enrols one only
+    // reviewers included, with no switch to turn it off. One with no authenticator enrols one only
     // with a proof beyond the password: the link sent to its email or a code
     // from an administrator. Nothing of the authenticator is shown yet.
     if (!admin.totpEnabled) {
@@ -819,8 +819,8 @@ export class AdminAuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
     // Only a refresh token issued after a verified second factor renews a
-    // session; tokens from before that rule carry no such mark, nor do the
-    // tokens external reviewers were given before PD-091.
+    // session; a token without that mark, an external reviewer's included,
+    // is refused.
     const reviewerToken =
       payload.rev === true && typeof payload.sst === 'number';
     if (payload.typ !== 'refresh' || payload.mfa !== true) {

@@ -10,7 +10,7 @@ import { SubscriptionStatus } from '@prisma/client';
  *   so it belongs on the Business plan alone.
  * - `studio_pro`: the Edits Studio's Pro features, for the Profile with it.
  * - `no_promoted_content` and `profile_colour` follow the plan's features,
- *   not its badge, so Premium (a verified badge) carries them (PD-088).
+ *   not its badge, so Premium (a verified badge) carries them.
  */
 export const PLAN_FEATURE_KEYS = [
   'verified_badge',

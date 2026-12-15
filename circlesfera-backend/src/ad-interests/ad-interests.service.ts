@@ -37,7 +37,7 @@ function inListOrder(topics: readonly string[]): AdInterestTopic[] {
 }
 
 /**
- * The interests a person chooses for their ads (PD-084; Notion → Product →
+ * The interests a person chooses for their ads (Notion → Product →
  * Product Specifications → Advertising: Pixel, Conversions and Audiences,
  * section 2): chosen by the person, visible and editable by them, never
  * worked out from what they do. Of the User, for every Profile of theirs.

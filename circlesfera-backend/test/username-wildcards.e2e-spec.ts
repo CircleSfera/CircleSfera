@@ -409,7 +409,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
     });
   });
 
-  // A username is one name whatever its case (PD-110): a mention written in
+  // A username is one name whatever its case: a mention written in
   // any case reaches its Profile, once, and `_` in it is an underscore.
   describe('mentioning', () => {
     // ja_ written in three cases, none of them the one it was registered in;

@@ -201,7 +201,7 @@ describe('OperationsTab', () => {
     api.getOperationsLives.mockResolvedValue(lives());
   });
 
-  describe('lives (PD-092)', () => {
+  describe('lives', () => {
     it('shows lives on air and recordings against their limits, and the lives left without a room', async () => {
       renderWithProviders(<OperationsTab />);
 
@@ -298,7 +298,7 @@ describe('OperationsTab', () => {
     ).toBeInTheDocument();
   });
 
-  it('marks in red a resource past its ADR-0024 threshold, or not answering', async () => {
+  it('marks in red a resource past its alert threshold, or not answering', async () => {
     api.getOperationsResources.mockResolvedValue(
       resources({
         disks: {

@@ -29,9 +29,9 @@ const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 const gib = (bytes: number) => `${(bytes / GIB).toFixed(2)} GB`;
 
 /**
- * The ALERT thresholds of ADR-0024 crossed in one reading. Disk, RAM,
- * database and Redis had recurring detection (the health check) but no
- * escalation; these are those thresholds, the same numbers. Plus Redis
+ * The ALERT thresholds of the resource budgets crossed in one reading. The
+ * health check watches disk, RAM, database and Redis but tells no one;
+ * these are its thresholds, the same numbers. Plus Redis
  * near its own maxmemory (REDIS_MEMORY_ALERT_RATIO), which the health
  * check cannot see.
  */
@@ -41,7 +41,7 @@ export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
   if (root && root.usedRatio >= resources.disks.alertRatio) {
     alerts.push({
       key: 'disk',
-      message: `Disk of the server at ${percent(root.usedRatio)} (ADR-0024 alert at ${percent(resources.disks.alertRatio)})`,
+      message: `Disk of the server at ${percent(root.usedRatio)} (alert at ${percent(resources.disks.alertRatio)})`,
     });
   }
   const { heapUsedBytes, heapAlertBytes, rssBytes, rssAlertBytes } =
@@ -49,13 +49,13 @@ export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
   if (heapUsedBytes >= heapAlertBytes) {
     alerts.push({
       key: 'heap',
-      message: `Backend heap at ${gib(heapUsedBytes)} (ADR-0024 alert at ${gib(heapAlertBytes)})`,
+      message: `Backend heap at ${gib(heapUsedBytes)} (alert at ${gib(heapAlertBytes)})`,
     });
   }
   if (rssBytes >= rssAlertBytes) {
     alerts.push({
       key: 'rss',
-      message: `Backend memory (RSS) at ${gib(rssBytes)} (ADR-0024 alert at ${gib(rssAlertBytes)})`,
+      message: `Backend memory (RSS) at ${gib(rssBytes)} (alert at ${gib(rssAlertBytes)})`,
     });
   }
   if (!resources.database.reachable) {
@@ -88,8 +88,8 @@ export function crossedThresholds(resources: ServerResources): ResourceAlert[] {
 }
 
 /**
- * Tells the team, through the incident channel (Slack, ADR-0019's
- * system.incident), when a resource crosses its ADR-0024 ALERT threshold,
+ * Tells the team, through the incident channel (Slack, the
+ * system.incident event), when a resource crosses its ALERT threshold,
  * at most once per threshold per day (UTC).
  */
 @Injectable()

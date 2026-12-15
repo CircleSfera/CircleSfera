@@ -165,10 +165,10 @@ export class FeedService {
 
     const viewerSettings = await this.getViewerContentSettings(profileId);
     // Only fold asOf into the cache key once the client is continuing a
-    // specific session (page > 1) -- page 1 keeps the original, TTL-shared
-    // key so unrelated users hitting page 1 around the same time still
-    // share a cache entry, exactly as before this change. v3: no feed kept
-    // from before PD-094 brings a promoted post to a minor.
+    // specific session (page > 1) -- page 1 keeps a TTL-shared key without
+    // it, so unrelated users hitting page 1 around the same time still
+    // share a cache entry. The key's version (v3) keeps out any feed cached
+    // under an older version, so none brings a promoted post to a minor.
     const cacheKey = pagination.asOf
       ? `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}`;
@@ -776,7 +776,8 @@ export class FeedService {
       currentProfileId ?? null,
     );
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
-    // v3: no feed kept from before PD-094 brings a promoted post to a minor.
+    // The key's version (v3) keeps out any feed cached under an older
+    // version, so none brings a promoted post to a minor.
     const cacheKey = `feed:trending:v3:user_${currentProfileId || 'guest'}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
@@ -885,7 +886,7 @@ export class FeedService {
     if (neededPromotions === 0) return posts;
 
     // No promoted post, nor any other ad, for anyone under ADS_MIN_AGE or
-    // whose account has no date of birth (PD-094). Signed out, there is no
+    // whose account has no date of birth. Signed out, there is no
     // date of birth to read, so there is none either.
     if (!profileId) return posts;
     const viewer = await this.prisma.profile.findUnique({
@@ -904,7 +905,7 @@ export class FeedService {
       return posts;
     }
     // A Profile whose plan includes it (Premium, Elite Creator, Business)
-    // sees no promoted posts (PD-013, PD-088).
+    // sees no promoted posts.
     const features = await profilePlanFeatures(this.prisma, profileId);
     if (features.has('no_promoted_content')) {
       return posts;

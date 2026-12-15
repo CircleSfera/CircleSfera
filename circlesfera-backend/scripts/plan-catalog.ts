@@ -1,5 +1,5 @@
 // The platform plans CircleSfera sells, what each includes, its monthly
-// price and its yearly price (BD-016), taxes included. A benefit is listed
+// price and its yearly price, taxes included. A benefit is listed
 // here once it is built, never before; `verified_badge` is also the key the
 // profile reads to show the badge.
 export type CatalogPlan = {
@@ -7,7 +7,7 @@ export type CatalogPlan = {
   // Names a stored plan had before, told apart by its price.
   formerNames: readonly string[];
   priceCents: number;
-  // The price of a year, when the plan is sold by the year too (BD-016);
+  // The price of a year, when the plan is sold by the year too;
   // it is on sale once the provider has that price.
   yearlyPriceCents?: number;
   description: string;
@@ -36,7 +36,6 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     formerNames: ['Verified'],
     priceCents: 999,
     yearlyPriceCents: 9990,
-    // A feed without promoted posts and the Profile colour since PD-088.
     description:
       'Verified badge, priority support, a feed without promoted posts and a Profile colour.',
     features: [
@@ -85,8 +84,7 @@ export const PLAN_CATALOG: readonly CatalogPlan[] = [
     ],
   },
   {
-    // An add-on, held beside Verified or Premium. Sold by the year too
-    // (owner decision, 5 Dec 2026).
+    // An add-on, held beside Verified or Premium. Sold by the year too.
     name: 'Edits Studio Pro',
     formerNames: [],
     badge: 'BASIC',
@@ -208,7 +206,7 @@ function vatIncluded(
 }
 
 /**
- * The yearly price a plan is sold at (BD-016): the one active yearly price
+ * The yearly price a plan is sold at: the one active yearly price
  * of its product in euros at the catalog's yearly amount, VAT included.
  * None, with a notice, while the provider has no such price or has several
  * (which one is meant is not guessed): the plan is then sold monthly only,

@@ -169,7 +169,7 @@ function ResourcesBody({ data }: { data: OperationsResources }) {
   const lang = i18n.language;
   const size = (bytes: number | null) =>
     bytes == null ? t('admin.operations.unknown') : formatBytes(bytes, lang);
-  // Only the server's disk has a budget (ADR-0024): the alert is said there.
+  // Only the server's disk has an alert threshold: the alert is said there.
   const disk = (
     usage: OperationsResources['disks']['root'],
     budgeted: boolean,

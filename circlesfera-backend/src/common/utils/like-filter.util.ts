@@ -11,7 +11,7 @@ import { normalizeEmail } from './email.util.js';
 // Usernames are stored as typed, upper case included. A case-insensitive
 // `in` is the one filter Prisma compiles to an equality, not a pattern:
 // lower("username") IN (lower($1), ...). The unique index on
-// lower("username") (PD-110, migration 20270113090100) serves it, so a
+// lower("username") serves it, so a
 // lookup by username reads that index instead of every Profile, and `_` and
 // `%` in the name are only themselves.
 

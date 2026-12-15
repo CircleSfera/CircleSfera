@@ -18,7 +18,7 @@ export const PROFILE_LIMIT = 5;
 export const BUSINESS_PROFILE_LIMIT = 10;
 
 // The Profile colour comes with a plan whose features include it (Premium,
-// Elite Creator and Business; PD-013, PD-088).
+// Elite Creator and Business).
 export function canPersonalizeProfile(features: ReadonlySet<string>): boolean {
   return features.has('profile_colour');
 }

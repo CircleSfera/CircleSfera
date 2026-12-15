@@ -145,7 +145,7 @@ describe('SystemSettingsService', () => {
     expect(value).toBe('false');
   });
 
-  describe('the limits of lives and recordings (PD-092)', () => {
+  describe('the limits of lives and recordings', () => {
     it('start at 10 lives and 2 recordings at once', async () => {
       expect(
         await service.getNumber(SYSTEM_SETTING_KEYS.MAX_CONCURRENT_LIVES),
