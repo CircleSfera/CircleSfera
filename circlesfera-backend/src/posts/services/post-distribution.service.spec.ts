@@ -171,10 +171,7 @@ describe('PostDistributionService', () => {
 
     expect(mockPrisma.profile.findMany).toHaveBeenCalledWith({
       where: {
-        OR: [
-          { username: { equals: 'user2', mode: 'insensitive' } },
-          { username: { equals: 'user3', mode: 'insensitive' } },
-        ],
+        username: { in: ['user2', 'user3'], mode: 'insensitive' },
         id: { not: 'user-1' },
       },
       select: { id: true, username: true },
@@ -281,10 +278,8 @@ describe('PostDistributionService', () => {
 
   describe(`a caption tells its first ${MENTION_LIMIT_CAPTION} names`, () => {
     const askedFor = () =>
-      mockPrisma.profile.findMany.mock.calls.map(([args]) =>
-        args.where.OR.map(
-          (w: { username: { equals: string } }) => w.username.equals,
-        ),
+      mockPrisma.profile.findMany.mock.calls.map(
+        ([args]) => args.where.username.in,
       );
     const publish = (caption: string) =>
       service.dispatchPostPublished(
@@ -347,10 +342,7 @@ describe('PostDistributionService', () => {
       expect(mockPrisma.profile.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            OR: [
-              { username: { equals: 'ana', mode: 'insensitive' } },
-              { username: { equals: 'ana.b', mode: 'insensitive' } },
-            ],
+            username: { in: ['ana', 'ana.b'], mode: 'insensitive' },
             id: { not: 'author-1' },
           },
         }),

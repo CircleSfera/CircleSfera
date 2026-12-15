@@ -115,7 +115,7 @@ describe('TeamService', () => {
 
       expect(res).toEqual({ id: 'm-new' });
       expect(prisma.profile.findFirst).toHaveBeenCalledWith({
-        where: { username: { equals: 'Ana', mode: 'insensitive' } },
+        where: { username: { in: ['Ana'], mode: 'insensitive' } },
         select: { userId: true, username: true },
       });
       expect(prisma.$queryRaw).toHaveBeenCalled();

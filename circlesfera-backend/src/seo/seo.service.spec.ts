@@ -744,10 +744,10 @@ describe('SeoService', () => {
       },
     );
 
-    // A case-insensitive lookup is a LIKE, where `_` matches any character:
-    // the minor's private `john_doe` must never show, nor list, the adult
-    // `john.doe`.
-    it('escapes the wildcards of the name, and shows nothing for another name the database returns', async () => {
+    // The lookup is by value, never a LIKE, where `_` would match any
+    // character: the minor's private `john_doe` must never show, nor list,
+    // the adult `john.doe`.
+    it('looks the name up by value, and shows nothing for another name the database returns', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         username: 'john.doe',
         fullName: 'John Doe',
@@ -758,7 +758,7 @@ describe('SeoService', () => {
 
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
         where: {
-          username: { equals: 'john\\_doe', mode: 'insensitive' },
+          username: { in: ['john_doe'], mode: 'insensitive' },
           ...previewProfile,
         },
       });
@@ -826,7 +826,7 @@ describe('SeoService', () => {
         await page('/ana');
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
           where: {
-            username: { equals: 'ana', mode: 'insensitive' },
+            username: { in: ['ana'], mode: 'insensitive' },
             ...previewProfile,
           },
         });
@@ -858,7 +858,7 @@ describe('SeoService', () => {
         });
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
           where: {
-            username: { equals: 'ana', mode: 'insensitive' },
+            username: { in: ['ana'], mode: 'insensitive' },
             ...previewProfile,
           },
         });

@@ -1397,7 +1397,7 @@ describe('PasskeyService', () => {
       );
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { username: { equals: 'ana', mode: 'insensitive' } },
+          where: { username: { in: ['ana'], mode: 'insensitive' } },
         }),
       );
       expect(mockGenerateAuthenticationOptions).toHaveBeenCalledWith(
@@ -1412,7 +1412,7 @@ describe('PasskeyService', () => {
       });
     });
 
-    it('escapes the username: a_a does not find ana', async () => {
+    it('looks the username up by value: a_a does not find ana', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
       // Were the pattern read as one, the database would answer ana.
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(anasProfile);
@@ -1424,7 +1424,7 @@ describe('PasskeyService', () => {
 
       expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { username: { equals: 'a\\_a', mode: 'insensitive' } },
+          where: { username: { in: ['a_a'], mode: 'insensitive' } },
         }),
       );
       expect(mockGenerateAuthenticationOptions).not.toHaveBeenCalledWith(

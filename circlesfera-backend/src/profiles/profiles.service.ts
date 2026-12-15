@@ -45,7 +45,24 @@ import {
   forgetCachedProfilesOf,
   profileCacheKey,
 } from './profile-cache.js';
-import { lockUsername } from './username-lock.js';
+import { isUsernameTaken, lockUsername } from './username-lock.js';
+
+// What a new Profile or a rename is told when its name is another Profile's,
+// in any case.
+function usernameTaken(): AppException {
+  return AppException.BadRequest(
+    ErrorCode.INVALID_INPUT,
+    'This username is already taken',
+  );
+}
+
+// The database refuses the name too, in any case (PD-110): a writer that
+// skipped the lock and took it since gets the same answer as the check under
+// the lock gives. Any other error goes on as it is.
+function refuseTakenUsername(error: unknown): never {
+  if (isUsernameTaken(error)) throw usernameTaken();
+  throw error;
+}
 
 // Service for profile CRUD, username validation, and account lifecycle (deactivate/delete).
 // Uses cache-manager for profile read caching.
@@ -543,40 +560,42 @@ export class ProfilesService {
             })
           : null;
 
-      return tx.profile.update({
-        where: { id: profileId },
-        data: {
-          ...updateData,
-          // An explicit null avatar clears the picture, so the Media link
-          // must be cleared with it — otherwise avatarMediaId keeps
-          // pointing at an image the profile no longer shows. Absent
-          // avatar (not part of this update) leaves the existing link
-          // untouched.
-          ...(avatarMedia
-            ? { avatarMediaId: avatarMedia.id }
-            : profileData.avatar === null
-              ? { avatarMediaId: null }
-              : {}),
-          ...(businessPlaceId !== undefined ? { businessPlaceId } : {}),
-        },
-        include: {
-          businessPlace: { select: BUSINESS_PLACE_SELECT },
-          user: {
-            select: {
-              id: true,
-              email: true,
-              role: true,
-              createdAt: true,
+      return tx.profile
+        .update({
+          where: { id: profileId },
+          data: {
+            ...updateData,
+            // An explicit null avatar clears the picture, so the Media link
+            // must be cleared with it — otherwise avatarMediaId keeps
+            // pointing at an image the profile no longer shows. Absent
+            // avatar (not part of this update) leaves the existing link
+            // untouched.
+            ...(avatarMedia
+              ? { avatarMediaId: avatarMedia.id }
+              : profileData.avatar === null
+                ? { avatarMediaId: null }
+                : {}),
+            ...(businessPlaceId !== undefined ? { businessPlaceId } : {}),
+          },
+          include: {
+            businessPlace: { select: BUSINESS_PLACE_SELECT },
+            user: {
+              select: {
+                id: true,
+                email: true,
+                role: true,
+                createdAt: true,
+              },
+            },
+            _count: {
+              select: {
+                followers: { where: { status: 'ACCEPTED' } },
+                following: { where: { status: 'ACCEPTED' } },
+              },
             },
           },
-          _count: {
-            select: {
-              followers: { where: { status: 'ACCEPTED' } },
-              following: { where: { status: 'ACCEPTED' } },
-            },
-          },
-        },
-      });
+        })
+        .catch(refuseTakenUsername);
     });
 
     // A Profile that stops being a Business Profile pauses its team.
@@ -651,10 +670,7 @@ export class ProfilesService {
       select: { id: true },
     });
     if (taken) {
-      throw AppException.BadRequest(
-        ErrorCode.INVALID_INPUT,
-        'This username is already taken',
-      );
+      throw usernameTaken();
     }
   }
 
@@ -900,18 +916,20 @@ export class ProfilesService {
       // turn: the name is checked again under the lock.
       await lockUsername(tx, dto.username);
       await this.assertUsernameFree(tx, null, dto.username);
-      const created = await tx.profile.create({
-        data: {
-          userId,
-          username: dto.username,
-          fullName: dto.fullName || null,
-          bio: dto.bio || null,
-          avatar: dto.avatar || null,
-          website: dto.website || null,
-          location: dto.location || null,
-          accountType: (dto.accountType as AccountType) || 'PERSONAL',
-        },
-      });
+      const created = await tx.profile
+        .create({
+          data: {
+            userId,
+            username: dto.username,
+            fullName: dto.fullName || null,
+            bio: dto.bio || null,
+            avatar: dto.avatar || null,
+            website: dto.website || null,
+            location: dto.location || null,
+            accountType: (dto.accountType as AccountType) || 'PERSONAL',
+          },
+        })
+        .catch(refuseTakenUsername);
       // The photo becomes the new Profile's: deleting the Profile it was
       // uploaded from must not take it, and deleting this one must.
       if (dto.avatar) {

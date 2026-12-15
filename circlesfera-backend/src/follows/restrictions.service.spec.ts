@@ -17,11 +17,11 @@ describe('RestrictionsService', () => {
     prisma = {
       profile: {
         findFirst: vi.fn(async ({ where }: any) =>
-          where.username.equals === 'nobody'
+          where.username.in[0] === 'nobody'
             ? null
             : {
-                id: `id-${where.username.equals}`,
-                username: where.username.equals,
+                id: `id-${where.username.in[0]}`,
+                username: where.username.in[0],
               },
         ),
       },

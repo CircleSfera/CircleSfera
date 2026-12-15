@@ -11,6 +11,20 @@ import { StoredFilesService } from '../uploads/services/stored-files.service.js'
 import { UsersService } from '../users/users.service.js';
 import { ProfilesService } from './profiles.service.js';
 
+// What Prisma throws, through the Postgres adapter, when a unique index
+// refuses a row.
+function uniqueViolation(index: string) {
+  return Object.assign(new Error(`Unique constraint failed: ${index}`), {
+    code: 'P2002',
+    meta: {
+      modelName: 'Profile',
+      driverAdapterError: {
+        cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+      },
+    },
+  });
+}
+
 // The service that keeps company numbers encrypted, with a test key.
 const crypto = new CryptoService({
   get: (key: string) => (key === 'ENCRYPTION_KEY' ? 'k'.repeat(40) : undefined),
@@ -557,7 +571,7 @@ describe('ProfilesService', () => {
         });
         expect(mockPrismaService.profile.findFirst).toHaveBeenCalledWith({
           where: {
-            username: { equals: 'ANA', mode: 'insensitive' },
+            username: { in: ['ANA'], mode: 'insensitive' },
             id: { not: 'p-1' },
           },
           select: { id: true },
@@ -680,6 +694,45 @@ describe('ProfilesService', () => {
         // /bea may still hold the view of a Profile that had the name.
         expect(mockCacheManager.del).toHaveBeenCalledWith('profile:ana');
         expect(mockCacheManager.del).toHaveBeenCalledWith('profile:bea');
+      });
+
+      // A writer that skipped the lock took BEA after the check: the unique
+      // index on lower(username) refuses the rename, and the answer is the
+      // one the check gives, never a server error.
+      it.each(['profiles_username_lower_key', 'profiles_username_key'])(
+        'answers a rename the index %s refuses as the name being taken',
+        async (index) => {
+          mockPrismaService.profile.findUnique.mockResolvedValue({
+            id: 'p-1',
+            username: 'ana',
+          });
+          mockPrismaService.profile.findFirst.mockResolvedValue(null);
+          mockPrismaService.profile.update.mockRejectedValueOnce(
+            uniqueViolation(index),
+          );
+
+          await expect(
+            service.updateProfile('p-1', { username: 'Bea' }),
+          ).rejects.toMatchObject({
+            errorCode: 'INVALID_INPUT',
+            message: 'This username is already taken',
+          });
+          expect(mockCacheManager.del).not.toHaveBeenCalledWith('profile:bea');
+        },
+      );
+
+      it('lets any other refusal of the database through as it is', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-1',
+          username: 'ana',
+        });
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        const other = uniqueViolation('profiles_businessPlaceId_key');
+        mockPrismaService.profile.update.mockRejectedValueOnce(other);
+
+        await expect(
+          service.updateProfile('p-1', { username: 'Bea' }),
+        ).rejects.toBe(other);
       });
     });
 
@@ -1963,10 +2016,33 @@ describe('ProfilesService', () => {
           ).toContain('pg_advisory_xact_lock');
           // Under the lock, any Profile with the name in any case counts.
           expect(mockPrismaService.profile.findFirst).toHaveBeenLastCalledWith({
-            where: { username: { equals: 'Ana', mode: 'insensitive' } },
+            where: { username: { in: ['Ana'], mode: 'insensitive' } },
             select: { id: true },
           });
           expect(mockPrismaService.profile.create).not.toHaveBeenCalled();
+        } finally {
+          mockPrismaService.profile.findFirst.mockReset();
+        }
+      });
+
+      // A writer that skipped the lock took ana after the check: the unique
+      // index on lower(username) refuses the row, and the answer is the one
+      // the check gives, never a server error.
+      it('answers a new Profile the index refuses as the name being taken', async () => {
+        mockPrismaService.profile.count.mockResolvedValue(1);
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        mockPrismaService.profile.create.mockRejectedValueOnce(
+          uniqueViolation('profiles_username_lower_key'),
+        );
+
+        try {
+          await expect(
+            service.createProfile('u-1', { username: 'Ana' }),
+          ).rejects.toMatchObject({
+            errorCode: 'INVALID_INPUT',
+            message: 'This username is already taken',
+          });
+          expect(mockAiQueue.add).not.toHaveBeenCalled();
         } finally {
           mockPrismaService.profile.findFirst.mockReset();
         }

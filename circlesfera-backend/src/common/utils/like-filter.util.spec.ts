@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   containsIgnoringCase,
-  equalsIgnoringCase,
   escapeLike,
   startsWithIgnoringCase,
   usernameEquals,
@@ -18,11 +17,7 @@ describe('like-filter.util', () => {
     expect(escapeLike('john.doe')).toBe('john.doe');
   });
 
-  it('builds the case-insensitive filters with the value escaped', () => {
-    expect(equalsIgnoringCase('j_n')).toEqual({
-      equals: 'j\\_n',
-      mode: 'insensitive',
-    });
+  it('builds the case-insensitive pattern filters with the value escaped', () => {
     expect(containsIgnoringCase('a%b')).toEqual({
       contains: 'a\\%b',
       mode: 'insensitive',
@@ -31,8 +26,17 @@ describe('like-filter.util', () => {
       startsWith: '\\_a',
       mode: 'insensitive',
     });
+  });
+
+  // A case-insensitive `in` is sent as lower(username) IN (lower($1), ...):
+  // an equality the index on lower(username) serves, never a pattern, so the
+  // name goes as it is, `_` and `%` included.
+  it('looks a username up by value, whatever its case, never as a pattern', () => {
     expect(usernameEquals('Ana')).toEqual({
-      username: { equals: 'Ana', mode: 'insensitive' },
+      username: { in: ['Ana'], mode: 'insensitive' },
+    });
+    expect(usernameEquals('j_n%')).toEqual({
+      username: { in: ['j_n%'], mode: 'insensitive' },
     });
   });
 
@@ -45,14 +49,13 @@ describe('like-filter.util', () => {
     expect(withUsername(null, 'john_doe')).toBeNull();
   });
 
-  it('asks for a list of usernames each once, escaped, whatever the case written', () => {
+  it('asks for a list of usernames each once, by value, whatever the case written', () => {
     expect(usernameIn(['ana', 'ANA', 'Ana', 'john_doe'])).toEqual({
-      OR: [
-        { username: { equals: 'Ana', mode: 'insensitive' } },
-        { username: { equals: 'john\\_doe', mode: 'insensitive' } },
-      ],
+      username: { in: ['Ana', 'john_doe'], mode: 'insensitive' },
     });
-    expect(usernameIn([])).toEqual({ OR: [] });
+    expect(usernameIn([])).toEqual({
+      username: { in: [], mode: 'insensitive' },
+    });
   });
 
   it('keeps of a list only the rows whose username was asked for, each once', () => {

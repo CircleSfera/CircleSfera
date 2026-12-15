@@ -429,6 +429,9 @@ model Media {
 model Profile {
   id                String  @id @default(uuid())
   userId            String
+  // Also unique whatever its case (PD-110): the index profiles_username_lower_key
+  // on lower(username), which this schema cannot state, is kept in its migration
+  // (20270113090100) only.
   username          String  @unique
   fullName          String?
   bio               String?

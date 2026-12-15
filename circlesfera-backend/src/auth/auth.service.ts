@@ -35,7 +35,7 @@ import {
 import { EmailService } from '../email/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { forgetCachedProfilesOf } from '../profiles/profile-cache.js';
-import { lockUsername } from '../profiles/username-lock.js';
+import { isUsernameTaken, lockUsername } from '../profiles/username-lock.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
@@ -219,14 +219,23 @@ export class AuthService {
         },
         select: { id: true },
       });
-      const profile = await tx.profile.create({
-        data: {
-          userId: account.id,
-          signInId: signIn.id,
-          username: dto.username,
-          fullName: dto.fullName || null,
-        },
-      });
+      // The database refuses the name too, in any case (PD-110): a writer
+      // that skipped the lock and took it since gets the same answer.
+      const profile = await tx.profile
+        .create({
+          data: {
+            userId: account.id,
+            signInId: signIn.id,
+            username: dto.username,
+            fullName: dto.fullName || null,
+          },
+        })
+        .catch((error: unknown) => {
+          if (isUsernameTaken(error)) {
+            throw new ConflictException('Username already taken');
+          }
+          throw error;
+        });
       return { ...account, profiles: [profile] };
     });
 
