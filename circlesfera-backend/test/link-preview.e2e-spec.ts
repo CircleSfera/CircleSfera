@@ -349,6 +349,31 @@ describe('Link previews and search engines (e2e)', () => {
         unlisted[what] = postId;
       }
     }
+    // A collaborator listed today who was under 18 when the post was made
+    // keeps it out, by the author's birthday arithmetic: the leap-born
+    // Creator turned 18 on 1 March 2022, the one born with a time on 15
+    // June 2023. The author, born in 1995, was an adult on every one of
+    // these days.
+    for (const [what, collaborator, createdAt] of [
+      ['collabLeapDayBefore', leapBorn.id, '2022-02-28T23:59:59.999Z'],
+      ['collabLeapBirthday', leapBorn.id, '2022-03-01T00:00:00.000Z'],
+      ['collabTimedDayBefore', timedBorn.id, '2023-06-14T23:59:59.999Z'],
+      ['collabTimedBirthday', timedBorn.id, '2023-06-15T00:00:00.000Z'],
+    ] as const) {
+      const postId = await passedPost(
+        creator.id,
+        {},
+        { createdAt: new Date(createdAt) },
+      );
+      await prisma.postCollaborator.create({
+        data: { postId, profileId: collaborator, status: 'ACCEPTED' },
+      });
+      if (what.endsWith('Birthday')) {
+        listedCollab[what] = postId;
+      } else {
+        unlisted[what] = postId;
+      }
+    }
     await forgetSitemap();
   });
 
@@ -541,8 +566,9 @@ describe('Link previews and search engines (e2e)', () => {
   });
 
   // An accepted collaborator whose own posts would not be listed (Personal,
-  // a minor, no date of birth, turned off) keeps the post out of the site
-  // map and its page; a listed one, or one only invited, does not.
+  // a minor, no date of birth, turned off), or who was under 18 on the day
+  // the post was made, keeps the post out of the site map and its page; a
+  // listed one who was 18 by then, or one only invited, does not.
   it('keeps out a post with an accepted collaborator who would not be listed, and only then', async () => {
     const { listed } = await sitemapOf('posts');
     for (const [what, postId] of Object.entries(listedCollab)) {
@@ -555,9 +581,14 @@ describe('Link previews and search engines (e2e)', () => {
       'collabMinor',
       'collabNoBirth',
       'collabTurnedOff',
+      'collabLeapDayBefore',
+      'collabTimedDayBefore',
     ]) {
       expect(listed, what).not.toContain(unlisted[what]);
     }
+    expect(Object.keys(listedCollab)).toEqual(
+      expect.arrayContaining(['collabLeapBirthday', 'collabTimedBirthday']),
+    );
   });
 
   // A post made while its author was under 18 is never listed, even once

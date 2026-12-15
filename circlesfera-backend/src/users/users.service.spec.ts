@@ -31,6 +31,7 @@ import {
   ContentPreferenceDto,
   VisibilityDto,
 } from './dto/update-settings.dto.js';
+import { legalNoticeSeenFields } from './legal-notice-seen.js';
 import { UsersService } from './users.service.js';
 
 const mockUploadsService = {
@@ -315,6 +316,23 @@ describe('UsersService', () => {
           .legalNoticeSeenVersion,
       ).toBe(true);
       expect(data.legalNoticeSeenVersion).toBe('2026-12-05');
+      expect(data.legalNoticeSeen).toBe('2026-12-05');
+    });
+
+    it('carries the notice seen with a revision as its version and as recorded', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({
+          id: 'u1',
+          deviceSignals: [],
+          signIns: [],
+          legalNoticeSeenVersion: '2026-12-27#2',
+        })
+        .mockResolvedValueOnce({ profiles: [] });
+
+      const data = await service.exportUserData('u1');
+
+      expect(data.legalNoticeSeenVersion).toBe('2026-12-27');
+      expect(data.legalNoticeSeen).toBe('2026-12-27#2');
     });
 
     it('carries the topic inferred for each post, which every other read leaves out', async () => {
@@ -1041,13 +1059,20 @@ describe('UsersService', () => {
   });
 
   describe('markLegalNoticeSeen', () => {
-    it('stores the version of the legal texts in force and returns only it', async () => {
+    // The column keeps the notice whole, revision included; the answer says
+    // the version alone in legalNoticeSeenVersion, which app bundles from
+    // before revisions compare with LEGAL_TEXTS_VERSION (given the revision
+    // they would show the notice at every launch), and the whole value in
+    // legalNoticeSeen, which the current app compares.
+    it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
+      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
       mockPrismaService.user.update.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
       await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
-        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27#2',
       });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u_legal' },
@@ -1055,6 +1080,23 @@ describe('UsersService', () => {
         select: { legalNoticeSeenVersion: true },
       });
     });
+  });
+
+  describe('legalNoticeSeenFields', () => {
+    it.each([
+      ['2026-12-27#2', '2026-12-27', '2026-12-27#2'],
+      ['2026-12-05', '2026-12-05', '2026-12-05'],
+      [null, null, null],
+      [undefined, null, null],
+    ])(
+      'says the recorded %s as version %s and seen %s',
+      (recorded, version, seen) => {
+        expect(legalNoticeSeenFields(recorded)).toEqual({
+          legalNoticeSeenVersion: version,
+          legalNoticeSeen: seen,
+        });
+      },
+    );
   });
 
   describe('getSettings and updateSettings', () => {

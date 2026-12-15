@@ -13,15 +13,31 @@ vi.mock('../../services/legalNotice.service', () => ({
   legalNoticeApi: { markSeen: vi.fn() },
 }));
 
-// The own profile as the API returns it, with the version the person was
-// last told about; a team member's session carries no account.
-function ownProfile(account: { legalNoticeSeenVersion: string | null } | null) {
+// The own profile as the API returns it, from what the person last recorded
+// as seen: legalNoticeSeen is that value, legalNoticeSeenVersion its version
+// alone (what app bundles from before the notice's revisions compare); a team
+// member's session carries no account. `server: 'old'` answers as the API did
+// before legalNoticeSeen existed.
+function ownProfile(
+  account: { legalNoticeSeenVersion: string | null } | null,
+  server: 'current' | 'old' = 'current',
+) {
+  const recorded = account?.legalNoticeSeenVersion ?? null;
   vi.spyOn(profileApi, 'getMyProfile').mockResolvedValue({
     data: {
       id: 'p1',
       username: 'ana',
       ...(account && {
-        user: { id: 'u1', createdAt: '2026-01-01', ...account },
+        user: {
+          id: 'u1',
+          createdAt: '2026-01-01',
+          ...(server === 'current'
+            ? {
+                legalNoticeSeen: recorded,
+                legalNoticeSeenVersion: recorded?.split('#')[0] ?? null,
+              }
+            : { legalNoticeSeenVersion: recorded }),
+        },
       }),
     },
   } as never);
@@ -161,6 +177,24 @@ describe('LegalTextsNotice', () => {
     unmount();
 
     vi.setSystemTime(new Date('2026-12-27T00:00:00Z'));
+    renderWithProviders(<LegalTextsNotice />);
+    expect(
+      await screen.findByRole('heading', { name: title }),
+    ).toBeInTheDocument();
+  });
+
+  it('compares what was recorded, not the version alone that older app bundles read', async () => {
+    // Recorded '2026-12-27#2': the version alone ('2026-12-27') is what an
+    // older bundle hides the notice on; this one goes by the whole record.
+    ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_SEEN });
+    const { unmount } = renderWithProviders(<LegalTextsNotice />);
+    await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+    unmount();
+
+    // An API from before the revisions sends the version alone: still told.
+    ownProfile({ legalNoticeSeenVersion: LEGAL_TEXTS_VERSION }, 'old');
     renderWithProviders(<LegalTextsNotice />);
     expect(
       await screen.findByRole('heading', { name: title }),

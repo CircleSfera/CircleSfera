@@ -37,6 +37,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { activeStrikeWhere } from '../strikes/profile-strikes.constants.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
+import { legalNoticeSeenFields } from '../users/legal-notice-seen.js';
 import { UsersService } from '../users/users.service.js';
 import { CreateProfileDto } from './dto/create-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
@@ -776,6 +777,9 @@ export class ProfilesService {
         emailVerified: signedInWith?.emailVerified ?? null,
         // The second step of the sign-in in use, for its settings switch.
         isTwoFactorEnabled: signedInWith?.isTwoFactorEnabled ?? false,
+        // The notice of the legal texts seen: the version for app bundles
+        // that compare it, and the whole recorded value for the current app.
+        ...legalNoticeSeenFields(profile.user.legalNoticeSeenVersion),
       },
     };
   }

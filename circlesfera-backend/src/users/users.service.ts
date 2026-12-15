@@ -48,6 +48,7 @@ import { StripeService } from '../stripe/stripe.service.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
+import { legalNoticeSeenFields } from './legal-notice-seen.js';
 
 // The push switches of a Profile: the pause and the five groups.
 const PROFILE_PUSH_FIELDS = [
@@ -392,8 +393,9 @@ export class UsersService {
       dateOfBirth: account.dateOfBirth,
       identityVerifiedAt: account.identityVerifiedAt,
       // The version of the Privacy Policy and the Terms the person was last
-      // told about in the app.
-      legalNoticeSeenVersion: account.legalNoticeSeenVersion,
+      // told about in the app, and the notice as recorded (with its
+      // revision), as the API says them everywhere (legal-notice-seen.ts).
+      ...legalNoticeSeenFields(account.legalNoticeSeenVersion),
       // As the account's: that of its first sign-in.
       emailVerified: account.signIns?.[0]?.emailVerified ?? null,
       signIns: (account.signIns ?? []).map((signIn) => ({
@@ -1043,14 +1045,16 @@ export class UsersService {
 
   // The person has seen the notice that the Privacy Policy and the Terms
   // changed: it is not shown again until the texts change. Saying so twice
-  // changes nothing.
+  // changes nothing. The column records LEGAL_NOTICE_SEEN whole; the answer
+  // says it as legal-notice-seen.ts does, so an old app bundle reads the
+  // version it compares.
   async markLegalNoticeSeen(userId: string) {
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
       select: { legalNoticeSeenVersion: true },
     });
-    return { legalNoticeSeenVersion: user.legalNoticeSeenVersion };
+    return legalNoticeSeenFields(user.legalNoticeSeenVersion);
   }
 
   // Identity Verification

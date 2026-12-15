@@ -19,7 +19,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // notice is shown again. Privacy section 5 also says what search engines
   // and shared links show of a public profile and its posts (owner,
   // 2026-12-15, PD-095).
-  '2026-12-27': '1f3a99d8',
+  '2026-12-27': '49288486',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

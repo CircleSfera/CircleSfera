@@ -414,10 +414,12 @@ describe('SeoService', () => {
         'a post made before its author’s 18th birthday',
         `AND p."createdAt" >= ((date_trunc('month', u."dateOfBirth"::date) + interval '18 years')::date + (extract(day from u."dateOfBirth"::date)::int - 1))`,
       ],
-      // PD-095: never with an accepted collaborator who would not be listed.
+      // PD-095: never with an accepted collaborator who would not be listed,
+      // nor with one who was under 18 on the day the post was made (the
+      // author's birthday arithmetic, on the collaborator's date of birth).
       [
-        'a post with an accepted collaborator whose own posts would not be listed',
-        `AND NOT EXISTS ( SELECT 1 FROM "post_collaborators" c JOIN "profiles" cp ON cp.id = c."profileId" JOIN "users" cu ON cu.id = cp."userId" WHERE c."postId" = p.id AND c."status" = 'ACCEPTED' AND NOT ${listedProfile('cp', 'cu')} )`,
+        'a post with an accepted collaborator whose own posts would not be listed, or who was under 18 when it was made',
+        `AND NOT EXISTS ( SELECT 1 FROM "post_collaborators" c JOIN "profiles" cp ON cp.id = c."profileId" JOIN "users" cu ON cu.id = cp."userId" WHERE c."postId" = p.id AND c."status" = 'ACCEPTED' AND NOT COALESCE(( ${listedProfile('cp', 'cu')} AND p."createdAt" >= ((date_trunc('month', cu."dateOfBirth"::date) + interval '18 years')::date + (extract(day from cu."dateOfBirth"::date)::int - 1)) ), false) )`,
       ],
     ])('keeps out %s', async (_case, clause) => {
       postsSql.count.mockResolvedValueOnce(1);

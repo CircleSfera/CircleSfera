@@ -1726,6 +1726,48 @@ describe('ProfilesService', () => {
       // Its second step too, for the settings switch.
       expect(res.user?.isTwoFactorEnabled).toBe(true);
     });
+
+    // The column keeps the notice whole; app bundles from before revisions
+    // compare legalNoticeSeenVersion with LEGAL_TEXTS_VERSION, so it carries
+    // the version alone, and legalNoticeSeen the whole recorded value.
+    it.each([
+      ['2026-12-27#2', '2026-12-27', '2026-12-27#2'],
+      ['2026-12-05', '2026-12-05', '2026-12-05'],
+      [null, null, null],
+    ])(
+      'says the notice recorded as %s as version %s and seen %s',
+      async (recorded, version, seen) => {
+        mockPrismaService.profile.findUnique.mockResolvedValue({
+          id: 'p-me',
+          userId: 'u-me',
+          username: 'myuser',
+          verificationLevel: 'BASIC',
+          suspendedUntil: null,
+          user: {
+            id: 'u-me',
+            email: 'me@example.com',
+            isActive: true,
+            legalNoticeSeenVersion: recorded,
+            settings: { isOnboarded: true },
+          },
+          _count: { followers: 0, following: 0, strikes: 0 },
+        });
+        mockPrismaService.platformSubscription = {
+          findMany: vi.fn().mockResolvedValue([]),
+        };
+        mockPrismaService.signIn = {
+          findFirst: vi.fn().mockResolvedValue({
+            email: 'me@example.com',
+            emailVerified: new Date(),
+          }),
+        };
+
+        const res = await service.getMyProfile('p-me');
+
+        expect(res.user?.legalNoticeSeenVersion).toBe(version);
+        expect(res.user?.legalNoticeSeen).toBe(seen);
+      },
+    );
   });
 
   describe('deactivateAccount & deleteAccount', () => {

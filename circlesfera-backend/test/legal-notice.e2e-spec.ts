@@ -74,22 +74,55 @@ describe('Legal texts notice (e2e)', () => {
       .send({ identifier: person.email, password: person.password })
       .expect(200);
     const cookies = [csrfCookie, ...sessionCookies(login)];
-    const seenVersion = async () =>
-      (
+    // What the app reads of the notice seen: the version alone, which app
+    // bundles from before revisions compare, and the value as recorded.
+    const seenNotice = async () => {
+      const { user } = (
         await request(app.getHttpServer())
           .get('/api/v1/profiles/me')
           .set('Cookie', cookies)
           .expect(200)
-      ).body.user.legalNoticeSeenVersion;
+      ).body;
+      return {
+        legalNoticeSeenVersion: user.legalNoticeSeenVersion,
+        legalNoticeSeen: user.legalNoticeSeen,
+      };
+    };
+    const recorded = async () =>
+      (
+        await prisma.user.findUniqueOrThrow({
+          where: { email: person.email },
+          select: { legalNoticeSeenVersion: true },
+        })
+      ).legalNoticeSeenVersion;
+    const inForce = {
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27#2',
+    };
 
-    expect(await seenVersion()).toBe(LEGAL_NOTICE_SEEN);
+    expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+    expect(await seenNotice()).toEqual(inForce);
+
+    // An account told of the version before revisions: both say it.
+    await prisma.user.update({
+      where: { email: person.email },
+      data: { legalNoticeSeenVersion: '2026-12-05' },
+    });
+    expect(await seenNotice()).toEqual({
+      legalNoticeSeenVersion: '2026-12-05',
+      legalNoticeSeen: '2026-12-05',
+    });
 
     // An account from before the notice: never told.
     await prisma.user.update({
       where: { email: person.email },
       data: { legalNoticeSeenVersion: null },
     });
-    expect(await seenVersion()).toBeNull();
+    expect(await seenNotice()).toEqual({
+      legalNoticeSeenVersion: null,
+      legalNoticeSeen: null,
+    });
 
     for (let i = 0; i < 2; i++) {
       const seen = await request(app.getHttpServer())
@@ -97,11 +130,11 @@ describe('Legal texts notice (e2e)', () => {
         .set('Cookie', cookies)
         .set('x-csrf-token', csrfToken)
         .expect(200);
-      expect(seen.body).toEqual({
-        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
-      });
+      expect(seen.body).toEqual(inForce);
     }
-    expect(await seenVersion()).toBe(LEGAL_NOTICE_SEEN);
+    // The column keeps the whole value.
+    expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
+    expect(await seenNotice()).toEqual(inForce);
   });
 
   // The CSRF token is asked in main.ts, which this app does not run: that

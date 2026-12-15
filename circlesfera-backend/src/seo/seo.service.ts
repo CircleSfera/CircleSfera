@@ -118,7 +118,8 @@ function eighteenthBirthdaySql(user: string) {
 // are listed (listedProfileSql), which automatic moderation has passed (an
 // edited caption or cover waits for it again), made on or after its
 // author's 18th birthday, and with no accepted collaborator whose own posts
-// would not be listed. And none at all before the Privacy Policy that says
+// would not be listed or who was under 18 on the day the post was made
+// (the same birthday arithmetic as the author's). And none at all before the Privacy Policy that says
 // so is in force (postsInSearchEnginesInForce, on the `now` given). Never a
 // Personal Profile's post, a story or a comment. One rule, as the FROM and
 // WHERE of a query on `posts p`: the site map counts and reads its parts
@@ -145,7 +146,10 @@ export function indexablePostsSql(now: Date): Prisma.Sql {
         JOIN "users" cu ON cu.id = cp."userId"
         WHERE c."postId" = p.id
           AND c."status" = 'ACCEPTED'
-          AND NOT ${listedProfileSql('cp', 'cu', now)}
+          AND NOT COALESCE((
+            ${listedProfileSql('cp', 'cu', now)}
+            AND p."createdAt" >= ${eighteenthBirthdaySql('cu')}
+          ), false)
       )
       AND ${Prisma.raw(postsInSearchEnginesInForce(now) ? 'TRUE' : 'FALSE')}`;
 }
