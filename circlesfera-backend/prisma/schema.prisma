@@ -18,9 +18,10 @@ datasource db {
 
 model User {
   id        String   @id @default(uuid())
-  // Stored trimmed and in lower case, looked up in any case: the index
-  // users_email_lower_idx on lower(email), which this schema cannot state,
-  // is kept in its migration (20270114090000) only.
+  // Stored trimmed and in lower case, looked up in any case, held by one
+  // account in any case: the unique index users_email_lower_key on
+  // lower(email), which this schema cannot state, is kept in its migration
+  // (20270115090100) only.
   email     String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -141,8 +142,8 @@ model SignIn {
   id     String @id @default(uuid())
   userId String
 
-  // As User.email: sign_ins_email_lower_idx on lower(email) lives in
-  // migration 20270114090000 only.
+  // As User.email: the unique index sign_ins_email_lower_key on lower(email)
+  // lives in migration 20270115090100 only.
   email                   String    @unique
   password                String
   emailVerified           DateTime?

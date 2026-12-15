@@ -13,11 +13,13 @@ export const EMAIL_MATCHES_READ = 2;
 
 // The one row an email names, else nothing.
 //
-// More than one: rows saved before emails had one form, which differ only in
-// case. None of them is taken for the person who typed the address, so no one
-// signs in or resets a password as someone else; the flow goes on as for an
-// email that names nobody. The warning says which flow met them, never the
-// email or whose rows they are: staff find them by grouping lower(email).
+// More than one: rows that differ only in case. The unique indexes on
+// lower(email) (migration 20270115090100) refuse them, so this is a guard
+// that should never fire: if it does, none of them is taken for the person
+// who typed the address, so no one signs in or resets a password as someone
+// else; the flow goes on as for an email that names nobody. The warning says
+// which flow met them, never the email or whose rows they are: staff find
+// them by grouping lower(email).
 export function soleEmailMatch<T>(
   rows: T[],
   logger: { warn(message: string): void },
@@ -32,8 +34,14 @@ export function soleEmailMatch<T>(
   return rows[0] ?? null;
 }
 
-// The unique indexes on email of the accounts and of the sign-ins.
-const EMAIL_UNIQUE_INDEXES = new Set(['users_email_key', 'sign_ins_email_key']);
+// The unique indexes on email of the accounts and of the sign-ins: the ones
+// that tell case apart (Prisma's @unique) and the ones on lower(email).
+const EMAIL_UNIQUE_INDEXES = new Set([
+  'users_email_key',
+  'sign_ins_email_key',
+  'users_email_lower_key',
+  'sign_ins_email_lower_key',
+]);
 
 type UniqueViolation = {
   code?: unknown;
