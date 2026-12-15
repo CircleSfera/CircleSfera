@@ -15,13 +15,15 @@ import { uniqueSuffix } from './utils/unique-id.js';
 // An email has one form: trimmed and in lower case. Sign-up stores it so,
 // and every lookup finds it in any case, rows saved with capitals before
 // this included. The comparison is an equality, never a LIKE: `_` in an
-// email is an underscore. Two rows that hold one email in different cases
-// are neither taken for the person who typed it.
+// email is an underscore. The database holds one account and one sign-in
+// per email whatever its case: unique indexes on lower(email), which also
+// serve the lookups.
 describe('One form for every email (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let csrfToken: string;
   let csrfCookie: string;
+  const databaseUrl = process.env.DATABASE_URL ?? '';
 
   const id = uniqueSuffix();
   const person = (key: string, email: string) => ({
@@ -36,13 +38,14 @@ describe('One form for every email (e2e)', () => {
   // An email an underscore pattern of another would match.
   const axb = person('axb', `axb${id}@example.com`);
   const aUnderB = person('aub', `a_b${id}@example.com`);
-  // Two rows of one email in different cases, from before.
-  const twinLower = person('twl', `twin_${id}@example.com`);
-  const twinUpper = person('twu', `twinu_${id}@example.com`);
-  const twinUpperStored = `Twin_${id}@Example.com`;
   const typedInCaps = person('caps', `  MiXeD_${id}@Example.COM `);
-  const nobody = `eof_nobody_${id}@example.com`;
   const racers = [0, 1, 2].map((n) => `race${n}_${id}@example.com`);
+  // Signing up while a writer that skipped the checks holds the email in
+  // another case: as an account, or as a sign-in of another account.
+  const lateToAccount = person('lta', `late_acc_${id}@example.com`);
+  const lateToSignIn = person('lts', `late_sig_${id}@example.com`);
+  const heldAccount = `Late_Acc_${id}@Example.com`;
+  const heldSignIn = `Late_Sig_${id}@Example.com`;
 
   const passkey = softwarePasskey();
   // The defaults of a server with no WEBAUTHN_* set (passkey.config.ts).
@@ -53,11 +56,11 @@ describe('One form for every email (e2e)', () => {
     anaStored,
     axb.email,
     aUnderB.email,
-    twinLower.email,
-    twinUpper.email,
-    twinUpperStored,
     `mixed_${id}@example.com`,
     ...racers,
+    lateToAccount.email,
+    lateToSignIn.email,
+    heldAccount,
   ];
 
   const post = (path: string, body: object) =>
@@ -114,16 +117,36 @@ describe('One form for every email (e2e)', () => {
       sent.mockRestore();
     }
   };
-  // Of that SQL, the tables each query reads, in order.
-  const tablesReadBy = async (run: () => Promise<unknown>) =>
-    (await sqlSentBy(run))
-      .map((sql) =>
-        [...sql.matchAll(/(?:FROM|JOIN)\s+"public"\."(\w+)"/g)]
-          .map(([, table]) => table)
-          .join(' + '),
-      )
-      .filter((tables) => /sign_ins|profiles|passkeys|users/.test(tables))
-      .sort();
+  // A connection of its own, as another writer's: the app's checks and
+  // Prisma are not in the way of what it writes.
+  const withClient = async <T>(run: (client: pg.Client) => Promise<T>) => {
+    const client = new pg.Client({ connectionString: databaseUrl });
+    await client.connect();
+    try {
+      return await run(client);
+    } finally {
+      await client.end();
+    }
+  };
+  const insertAccount = (client: pg.Client, email: string) =>
+    client.query(
+      `INSERT INTO users (id, email, "updatedAt")
+       VALUES (gen_random_uuid()::text, $1, now())`,
+      [email],
+    );
+  const insertSignIn = (client: pg.Client, userId: string, email: string) =>
+    client.query(
+      `INSERT INTO sign_ins (id, "userId", email, password, "updatedAt")
+       VALUES (gen_random_uuid()::text, $1, $2, 'not-a-hash', now())`,
+      [userId, email],
+    );
+  const accountIdOf = async (email: string) =>
+    (
+      await prisma.user.findUniqueOrThrow({
+        where: { email },
+        select: { id: true },
+      })
+    ).id;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -145,11 +168,10 @@ describe('One form for every email (e2e)', () => {
         c.startsWith('x-csrf-token='),
       ) || '';
 
-    for (const p of [ana, axb, twinLower, twinUpper]) {
+    for (const p of [ana, axb]) {
       await register(p).expect(201);
     }
     const anasSignIn = await storeAsTyped(ana.email, anaStored);
-    await storeAsTyped(twinUpper.email, twinUpperStored);
     // Ana's passkey, as a registration would have stored it.
     await prisma.passkey.create({
       data: {
@@ -217,10 +239,10 @@ describe('One form for every email (e2e)', () => {
     });
 
     it.each([
-      ['users', 'users_email_lower_idx'],
-      ['sign_ins', 'sign_ins_email_lower_idx'],
+      ['users', 'users_email_lower_key'],
+      ['sign_ins', 'sign_ins_email_lower_key'],
     ])(
-      'looks %s up in any case through an index on lower(email), not by reading every row',
+      'looks %s up in any case through the unique index on lower(email), not by reading every row',
       async (table, index) => {
         // Tables this small are read whole whatever the index: with that
         // way closed, the plan shows the index the lookup can use.
@@ -238,55 +260,45 @@ describe('One form for every email (e2e)', () => {
     );
   });
 
-  describe('two rows of one email in different cases', () => {
-    it('signs neither in, with either password, and answers as for nobody', async () => {
-      const unknown = await login(nobody, twinLower.password).expect(401);
-      for (const [typed, password] of [
-        [twinLower.email, twinLower.password],
-        [twinUpperStored, twinUpper.password],
-        [twinLower.email.toUpperCase(), twinUpper.password],
-      ]) {
-        const res = await login(typed, password).expect(401);
-        expect(answerOf(res)).toEqual(answerOf(unknown));
-      }
-    });
+  // Whatever code writes the row, raw SQL included: a second account or
+  // sign-in of one email in another case is refused by the unique index on
+  // lower(email), and nothing is written.
+  describe('the database holds one row per email whatever its case', () => {
+    const axbInCaps = `Axb${id}@Example.com`;
 
-    it('sends the database the same queries as for an email that names nobody', async () => {
-      const forTwins = await tablesReadBy(() =>
-        login(twinLower.email, twinLower.password).expect(401),
-      );
-      const forNobody = await tablesReadBy(() =>
-        login(nobody, twinLower.password).expect(401),
-      );
-      expect(forTwins).toEqual(forNobody);
-    });
-
-    it('offers a passkey sign-in for them only the options it offers nobody', async () => {
-      const options = await loginOptions(twinLower.email).expect(201);
-      const decoy = options.body.allowCredentials[0].id as string;
-      const res = await loginVerify(
-        twinLower.email,
-        softwarePasskey().answer(options.body.challenge, rp, decoy),
-      ).expect(400);
-      expect(res.body.message).toBe('Passkey authentication failed');
-    });
-
-    it('sends neither a reset, and answers as for nobody', async () => {
-      const unknown = await post('request-reset', { email: nobody }).expect(
-        200,
-      );
-      const twins = await post('request-reset', {
-        email: twinLower.email,
-      }).expect(200);
-      expect(answerOf(twins)).toEqual(answerOf(unknown));
-
-      // The token is written after the answer: give it the time it takes.
-      await new Promise((done) => setTimeout(done, 500));
-      const tokens = await prisma.signIn.findMany({
-        where: { email: { in: [twinLower.email, twinUpperStored] } },
-        select: { resetToken: true },
+    it('refuses an account of Axb@… while axb@… has one, and of ana@… while Ana@… has one', async () => {
+      await withClient(async (client) => {
+        for (const email of [axbInCaps, ana.email]) {
+          await expect(insertAccount(client, email)).rejects.toMatchObject({
+            code: '23505',
+            constraint: 'users_email_lower_key',
+          });
+        }
       });
-      expect(tokens).toEqual([{ resetToken: null }, { resetToken: null }]);
+      expect(
+        await prisma.user.count({
+          where: { email: { in: [axbInCaps, ana.email] } },
+        }),
+      ).toBe(0);
+    });
+
+    it('refuses a sign-in of Axb@… while axb@… has one, and of ana@… while Ana@… has one', async () => {
+      const userId = await accountIdOf(axb.email);
+      await withClient(async (client) => {
+        for (const email of [axbInCaps, ana.email]) {
+          await expect(
+            insertSignIn(client, userId, email),
+          ).rejects.toMatchObject({
+            code: '23505',
+            constraint: 'sign_ins_email_lower_key',
+          });
+        }
+      });
+      expect(
+        await prisma.signIn.count({
+          where: { email: { in: [axbInCaps, ana.email] } },
+        }),
+      ).toBe(0);
     });
   });
 
@@ -344,7 +356,8 @@ describe('One form for every email (e2e)', () => {
 
     it("answers 409 when the database's unique index, not the check before it, refuses the email", async () => {
       // As if another sign-up took the email between the check and the
-      // insert: the check finds nobody, the insert meets users_email_key.
+      // insert: the check finds nobody, the insert meets a unique index on
+      // email (users_email_key or users_email_lower_key).
       const users = vi.spyOn(prisma.user, 'findFirst').mockResolvedValue(null);
       const signIns = vi
         .spyOn(prisma.signIn, 'findFirst')
@@ -379,6 +392,80 @@ describe('One form for every email (e2e)', () => {
         const refused = both.find((res) => res.status === 409);
         expect(refused?.body.message).toBe('Email already registered');
       }
+    });
+
+    // A writer that skipped the checks holds the email in another case, not
+    // committed yet, so the sign-up's checks do not see it; the sign-up's
+    // write then waits on that row (the uniqueness check of the index on
+    // lower(email) waits for it), and is refused by that index once the
+    // other commits. The answer must be the check's, never a server error.
+    describe('a write the index on lower(email) refuses gets the answer of a taken email', () => {
+      const raceFor = async (
+        hold: (client: pg.Client) => Promise<unknown>,
+        write: () => request.Test,
+      ): Promise<request.Response> =>
+        withClient(async (other) => {
+          const {
+            rows: [{ pid }],
+          } = await other.query<{ pid: number }>(
+            'SELECT pg_backend_pid() AS pid',
+          );
+          await other.query('BEGIN');
+          await hold(other);
+          const answer = write().then((res) => res);
+          // Only an index on lower(email) makes the held email and the one
+          // signing up the same key, so that the sign-up waits on it.
+          let waiting = false;
+          for (let i = 0; i < 400 && !waiting; i++) {
+            const blocked = await prisma.$queryRaw<unknown[]>`
+              SELECT 1 FROM pg_stat_activity
+              WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+            waiting = blocked.length > 0;
+            if (!waiting) await new Promise((r) => setTimeout(r, 25));
+          }
+          await other.query(waiting ? 'COMMIT' : 'ROLLBACK');
+          const res = await answer;
+          expect(
+            waiting,
+            'the sign-up never waited on the held email: no index on lower(email) makes them one',
+          ).toBe(true);
+          return res;
+        });
+
+      it('held by an account: 409 Email already registered, and nothing is written', async () => {
+        const res = await raceFor(
+          (other) => insertAccount(other, heldAccount),
+          () => register(lateToAccount),
+        );
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('Email already registered');
+        expect(
+          await prisma.profile.count({
+            where: { username: lateToAccount.username },
+          }),
+        ).toBe(0);
+        expect(
+          await prisma.user.count({ where: { email: lateToAccount.email } }),
+        ).toBe(0);
+      });
+
+      it('held by a sign-in of another account: 409 Email already registered, and nothing is written', async () => {
+        const userId = await accountIdOf(axb.email);
+        const res = await raceFor(
+          (other) => insertSignIn(other, userId, heldSignIn),
+          () => register(lateToSignIn),
+        );
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('Email already registered');
+        expect(
+          await prisma.profile.count({
+            where: { username: lateToSignIn.username },
+          }),
+        ).toBe(0);
+        expect(
+          await prisma.user.count({ where: { email: lateToSignIn.email } }),
+        ).toBe(0);
+      });
     });
   });
 });

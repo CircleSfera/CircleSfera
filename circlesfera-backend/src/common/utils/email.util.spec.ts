@@ -63,6 +63,15 @@ describe('email.util', () => {
       expect(isEmailTaken(violation({ fields: ['email'] }))).toBe(true);
     });
 
+    it('sees the unique indexes on lower(email), which refuse an email in another case', () => {
+      expect(isEmailTaken(violation({ index: 'users_email_lower_key' }))).toBe(
+        true,
+      );
+      expect(
+        isEmailTaken(violation({ index: 'sign_ins_email_lower_key' })),
+      ).toBe(true);
+    });
+
     it('takes no other failure for a taken email', () => {
       expect(isEmailTaken(violation({ index: 'profiles_username_key' }))).toBe(
         false,

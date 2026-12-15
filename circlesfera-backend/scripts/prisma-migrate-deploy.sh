@@ -27,7 +27,13 @@ RECOVERABLE_MIGRATIONS="20260827160002_user_profile_ownership_sync 2026122809000
 #     withdrawal is unfinished.
 #   20270113090000_profiles_username_case_duplicates_check: two Profiles hold
 #     one username in different case (PD-110).
-REFUSING_MIGRATIONS="20270101200000_plan_withdrawal_columns_archived 20270113090000_profiles_username_case_duplicates_check"
+#   20270115090000_email_case_duplicates_check: two accounts, or two
+#     sign-ins, hold one email in different case or spacing.
+#   20270115090100_email_lower_unique_indexes: builds its unique indexes and
+#     drops the old ones in one statement, so a failure (a duplicate that
+#     came in after the check, a lock waited for 5 seconds) changes nothing
+#     either.
+REFUSING_MIGRATIONS="20270101200000_plan_withdrawal_columns_archived 20270113090000_profiles_username_case_duplicates_check 20270115090000_email_case_duplicates_check 20270115090100_email_lower_unique_indexes"
 
 # Builds profiles_username_lower_key CONCURRENTLY, outside a transaction: a
 # build that fails or is cut off leaves the index behind, invalid, and the

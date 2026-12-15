@@ -18,19 +18,25 @@ import { uniqueSuffix } from './utils/unique-id.js';
 // starts in production. A migration recorded as failed stops every later
 // start, the previous image's too (P3009), so production would stay down.
 // Run here as the image runs it, on a database of its own: a migration that
-// refuses before changing anything (the username duplicates check, PD-110)
-// is never left recorded as failed, the previous image (without it) starts
-// on that database, and an index build that failed halfway is dropped and
-// built again.
+// refuses before changing anything (the username duplicates check, PD-110;
+// the email duplicates check) is never left recorded as failed, the previous
+// image (without it) starts on that database, and an index build that failed
+// halfway is dropped and built again.
 const backend = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
 );
 const CHECK = '20270113090000_profiles_username_case_duplicates_check';
 const INDEX = '20270113090100_profiles_username_lower_index';
+const EMAIL_CHECK = '20270115090000_email_case_duplicates_check';
+const EMAIL_INDEX = '20270115090100_email_lower_unique_indexes';
 const MINUTES = 60_000;
 
-describe('Migrations at start: a failure that changed nothing never stays recorded (e2e)', () => {
+// A database of its own and the image's files, for the tests of one change:
+// `newMigrations` are the change's, which the previous image does not have.
+// The database is created, and the previous image run on it, before the
+// tests; both are removed after them.
+const ownDatabaseAndImage = (newMigrations: string[]) => {
   const name = `migrate_recovery_${uniqueSuffix()}`.toLowerCase();
   const serverUrl = new URL(process.env.DATABASE_URL ?? '');
   const url = new URL(serverUrl);
@@ -40,7 +46,7 @@ describe('Migrations at start: a failure that changed nothing never stays record
 
   // The image's files: its config, schema, migrations and wrapper, with the
   // backend's installed packages. `withNewMigrations: false` is the previous
-  // image, which does not have this change's two migrations.
+  // image, which does not have the change's migrations.
   const buildImage = (withNewMigrations: boolean) => {
     rmSync(path.join(image, 'prisma', 'migrations'), {
       recursive: true,
@@ -52,7 +58,7 @@ describe('Migrations at start: a failure that changed nothing never stays record
       {
         recursive: true,
         filter: (source) =>
-          withNewMigrations || ![CHECK, INDEX].includes(path.basename(source)),
+          withNewMigrations || !newMigrations.includes(path.basename(source)),
       },
     );
   };
@@ -98,21 +104,6 @@ describe('Migrations at start: a failure that changed nothing never stays record
          WHERE finished_at IS NULL AND rolled_back_at IS NULL`,
       )
     ).rows;
-  const usernameIndex = async () =>
-    (
-      await db.query<{ valid: boolean }>(
-        `SELECT indisvalid AS valid FROM pg_index
-         WHERE indexrelid = to_regclass('profiles_username_lower_key')`,
-      )
-    ).rows;
-  // Which index it is: a dropped and rebuilt index is valid too, but has
-  // another oid.
-  const usernameIndexOid = async () =>
-    (
-      await db.query<{ oid: number | null }>(
-        `SELECT to_regclass('profiles_username_lower_key')::oid AS oid`,
-      )
-    ).rows[0]?.oid;
 
   beforeAll(async () => {
     const admin = new pg.Client({ connectionString: serverUrl.toString() });
@@ -146,16 +137,6 @@ describe('Migrations at start: a failure that changed nothing never stays record
     expect(previous.status, previous.output).toBe(0);
     db = new pg.Client({ connectionString: url.toString() });
     await db.connect();
-    // Two Profiles hold one username in different case.
-    await db.query(
-      `INSERT INTO users (id, email, "updatedAt")
-       VALUES ('u-dup', 'dup@example.com', now())`,
-    );
-    await db.query(
-      `INSERT INTO profiles (id, "userId", username, "updatedAt")
-       VALUES ('p-dup1', 'u-dup', 'DupName', now()),
-              ('p-dup2', 'u-dup', 'dupname', now())`,
-    );
   }, 10 * MINUTES);
 
   afterAll(async () => {
@@ -184,6 +165,64 @@ describe('Migrations at start: a failure that changed nothing never stays record
     } finally {
       await admin.end();
     }
+  });
+
+  return {
+    url,
+    // Connected once the previous image has run.
+    get db() {
+      return db;
+    },
+    buildImage,
+    run,
+    startNewImage,
+    startPreviousImage,
+    rowsOf,
+    failedRows,
+  };
+};
+
+describe('Migrations at start: a failure that changed nothing never stays recorded (e2e)', () => {
+  const own = ownDatabaseAndImage([CHECK, INDEX]);
+  const {
+    url,
+    buildImage,
+    run,
+    startNewImage,
+    startPreviousImage,
+    rowsOf,
+    failedRows,
+  } = own;
+  let db: pg.Client;
+
+  const usernameIndex = async () =>
+    (
+      await db.query<{ valid: boolean }>(
+        `SELECT indisvalid AS valid FROM pg_index
+         WHERE indexrelid = to_regclass('profiles_username_lower_key')`,
+      )
+    ).rows;
+  // Which index it is: a dropped and rebuilt index is valid too, but has
+  // another oid.
+  const usernameIndexOid = async () =>
+    (
+      await db.query<{ oid: number | null }>(
+        `SELECT to_regclass('profiles_username_lower_key')::oid AS oid`,
+      )
+    ).rows[0]?.oid;
+
+  beforeAll(async () => {
+    db = own.db;
+    // Two Profiles hold one username in different case.
+    await db.query(
+      `INSERT INTO users (id, email, "updatedAt")
+       VALUES ('u-dup', 'dup@example.com', now())`,
+    );
+    await db.query(
+      `INSERT INTO profiles (id, "userId", username, "updatedAt")
+       VALUES ('p-dup1', 'u-dup', 'DupName', now()),
+              ('p-dup2', 'u-dup', 'dupname', now())`,
+    );
   });
 
   it(
@@ -416,6 +455,226 @@ describe('Migrations at start: a failure that changed nothing never stays record
       expect((await rowsOf(INDEX)).at(-1)).toEqual({
         finished: true,
         rolledBack: false,
+      });
+    },
+    3 * MINUTES,
+  );
+});
+
+// One account and one sign-in per email whatever its case: a check that
+// refuses while two rows of users or of sign_ins hold one email in another
+// case or spacing, then unique indexes on lower(email) built in their
+// migration's transaction. Neither migration changes a row; a refusal of
+// either is left rolled back, and the previous image starts.
+describe('Migrations at start: the email checks and unique indexes never leave production down (e2e)', () => {
+  const own = ownDatabaseAndImage([EMAIL_CHECK, EMAIL_INDEX]);
+  const { startNewImage, startPreviousImage, rowsOf, failedRows } = own;
+  let db: pg.Client;
+
+  // The indexes on lower(email) there are: the non-unique ones the previous
+  // image built, or the unique ones that replace them.
+  const emailIndexes = async () =>
+    (
+      await db.query<{ name: string; unique: boolean; valid: boolean }>(
+        `SELECT c.relname AS name, i.indisunique AS unique,
+                i.indisvalid AS valid
+         FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+         WHERE c.relname IN ('users_email_lower_idx', 'sign_ins_email_lower_idx',
+                             'users_email_lower_key', 'sign_ins_email_lower_key')
+         ORDER BY c.relname`,
+      )
+    ).rows;
+  const previousIndexes = [
+    { name: 'sign_ins_email_lower_idx', unique: false, valid: true },
+    { name: 'users_email_lower_idx', unique: false, valid: true },
+  ];
+  const emails = async (table: 'users' | 'sign_ins') =>
+    (
+      await db.query<{ email: string }>(
+        `SELECT email FROM ${table} ORDER BY id`,
+      )
+    ).rows.map((row) => row.email);
+
+  beforeAll(async () => {
+    db = own.db;
+    // Two accounts hold one email in different case.
+    await db.query(
+      `INSERT INTO users (id, email, "updatedAt")
+       VALUES ('u-a', 'Dup@Example.com', now()),
+              ('u-b', 'dup@example.com', now())`,
+    );
+  });
+
+  it(
+    'refuses two accounts of one email in different case, changes nothing, exits 1, and is left rolled back',
+    async () => {
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(
+        '1 emails in users and 0 in sign_ins are held by more than one row',
+      );
+      expect(start.output).toContain(`${EMAIL_CHECK} refused to run`);
+      expect(await rowsOf(EMAIL_CHECK)).toEqual([
+        { finished: false, rolledBack: true },
+      ]);
+      expect(await rowsOf(EMAIL_INDEX)).toEqual([]);
+      expect(await failedRows()).toEqual([]);
+      expect(await emailIndexes()).toEqual(previousIndexes);
+      expect(await emails('users')).toEqual([
+        'Dup@Example.com',
+        'dup@example.com',
+      ]);
+    },
+    2 * MINUTES,
+  );
+
+  it(
+    'the previous image, without the email migrations, starts on that database',
+    async () => {
+      const start = startPreviousImage();
+
+      expect(start.status, start.output).toBe(0);
+    },
+    2 * MINUTES,
+  );
+
+  it(
+    'refuses two sign-ins of one email in different spacing, and is left rolled back',
+    async () => {
+      // The accounts are settled; two sign-ins of one of them now hold the
+      // email, one with a space before it.
+      await db.query(`DELETE FROM users WHERE id = 'u-b'`);
+      await db.query(
+        `INSERT INTO sign_ins (id, "userId", email, password, "updatedAt")
+         VALUES ('s-1', 'u-a', 'Dup@Example.com', 'x', now()),
+                ('s-2', 'u-a', ' dup@example.com', 'x', now())`,
+      );
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(
+        '0 emails in users and 1 in sign_ins are held by more than one row',
+      );
+      expect(start.output).toContain(`${EMAIL_CHECK} refused to run`);
+      expect(await failedRows()).toEqual([]);
+      expect((await rowsOf(EMAIL_CHECK)).every((row) => row.rolledBack)).toBe(
+        true,
+      );
+      expect(await emailIndexes()).toEqual(previousIndexes);
+      expect(await emails('sign_ins')).toEqual([
+        'Dup@Example.com',
+        ' dup@example.com',
+      ]);
+    },
+    2 * MINUTES,
+  );
+
+  it(
+    'an index build refused after the check passed leaves no index built, the old ones in place, and the migration rolled back',
+    async () => {
+      // As if the check had passed and a duplicate in case came in after it:
+      // the users index builds, the sign_ins one is refused.
+      await db.query(`UPDATE sign_ins SET email = 'dup@example.com'
+                      WHERE id = 's-2'`);
+      const resolve = own.run(
+        `./node_modules/.bin/prisma migrate resolve --applied ${EMAIL_CHECK}`,
+      );
+      expect(resolve.status, resolve.output).toBe(0);
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(1);
+      expect(start.output).toContain(
+        'could not create unique index "sign_ins_email_lower_key"',
+      );
+      expect(start.output).toContain(`${EMAIL_INDEX} refused to run`);
+      expect(await rowsOf(EMAIL_INDEX)).toEqual([
+        { finished: false, rolledBack: true },
+      ]);
+      expect(await failedRows()).toEqual([]);
+      // The users index built before the refusal went with the transaction.
+      expect(await emailIndexes()).toEqual(previousIndexes);
+
+      const previous = startPreviousImage();
+
+      expect(previous.status, previous.output).toBe(0);
+    },
+    3 * MINUTES,
+  );
+
+  it(
+    'a check that passes and a build that waits on a lock in one run: the build gives up after 5 seconds, is rolled back, and exits 1',
+    async () => {
+      // The emails are one each now.
+      await db.query(`DELETE FROM sign_ins WHERE id = 's-2'`);
+      // The check runs again, as on a database that never ran it.
+      await db.query(
+        `UPDATE _prisma_migrations SET rolled_back_at = now()
+         WHERE migration_name = $1 AND rolled_back_at IS NULL`,
+        [EMAIL_CHECK],
+      );
+      // A transaction of the app that read sign_ins and is still open: the
+      // drop of the old index waits for it.
+      const app = new pg.Client({ connectionString: own.url.toString() });
+      await app.connect();
+      try {
+        await app.query('BEGIN');
+        await app.query('SELECT id FROM sign_ins LIMIT 1');
+
+        const begun = Date.now();
+        const start = startNewImage();
+
+        expect(start.status, start.output).toBe(1);
+        expect(start.output).toContain('lock timeout');
+        expect(start.output).toContain(`${EMAIL_INDEX} refused to run`);
+        expect(Date.now() - begun).toBeLessThan(MINUTES);
+        // The check passed and stays applied; the build is rolled back, and
+        // took nothing with it.
+        expect((await rowsOf(EMAIL_CHECK)).at(-1)).toEqual({
+          finished: true,
+          rolledBack: false,
+        });
+        expect((await rowsOf(EMAIL_INDEX)).at(-1)).toEqual({
+          finished: false,
+          rolledBack: true,
+        });
+        expect(await failedRows()).toEqual([]);
+        expect(await emailIndexes()).toEqual(previousIndexes);
+      } finally {
+        await app.query('ROLLBACK');
+        await app.end();
+      }
+    },
+    3 * MINUTES,
+  );
+
+  it(
+    'once nothing is in the way, the unique indexes replace the old ones',
+    async () => {
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect(await failedRows()).toEqual([]);
+      for (const migration of [EMAIL_CHECK, EMAIL_INDEX]) {
+        expect((await rowsOf(migration)).at(-1)).toEqual({
+          finished: true,
+          rolledBack: false,
+        });
+      }
+      expect(await emailIndexes()).toEqual([
+        { name: 'sign_ins_email_lower_key', unique: true, valid: true },
+        { name: 'users_email_lower_key', unique: true, valid: true },
+      ]);
+      await expect(
+        db.query(
+          `INSERT INTO users (id, email, "updatedAt")
+           VALUES ('u-c', 'DUP@example.com', now())`,
+        ),
+      ).rejects.toMatchObject({
+        code: '23505',
+        constraint: 'users_email_lower_key',
       });
     },
     3 * MINUTES,
