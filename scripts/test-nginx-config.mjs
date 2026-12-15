@@ -305,14 +305,14 @@ function verifyTrafficPolicies(content) {
       : 'An /uploads/ location skips the access check or may be kept by a shared cache',
   });
 
-  // Check 13: the site map has parts of pages and Profiles only (PD-095).
-  // Any other part, the posts parts of before among them, answers 404:
-  // otherwise it would reach the app and answer its page with 200. nginx
-  // tries regular expressions in order, so the parts come first.
+  // Check 13: the site map has parts of pages, Profiles and posts only
+  // (PD-095). Any other part answers 404: otherwise it would reach the app
+  // and answer its page with 200. nginx tries regular expressions in order,
+  // so the parts come first.
   // The parts reach the backend's own route for them, with the kind and the
   // page number the address names.
   const partsMatch =
-    /location ~ \^\/sitemap-\(pages\|profiles\)-\(\[0-9\]\+\)\\\.xml\$ \{([^}]*)\}/.exec(
+    /location ~ \^\/sitemap-\(pages\|profiles\|posts\)-\(\[0-9\]\+\)\\\.xml\$ \{([^}]*)\}/.exec(
       content,
     );
   const partsAt = partsMatch ? partsMatch.index : -1;
@@ -329,7 +329,7 @@ function verifyTrafficPolicies(content) {
     rule: 'Site Map Parts That Exist Only',
     passed: sitemapParts,
     details: sitemapParts
-      ? 'Pages and Profiles parts reach /api/v1/sitemap/<kind>/<page>; any other part is 404'
+      ? 'Pages, Profiles and posts parts reach /api/v1/sitemap/<kind>/<page>; any other part is 404'
       : partsMatch && !partsForwarded
         ? 'The site map parts do not reach /api/v1/sitemap/$1/$2'
         : 'A site map part that does not exist would answer the app page',

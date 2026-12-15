@@ -16,35 +16,21 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { OgImageCache } from './og-image-cache.js';
 import {
+  adultBornBefore,
+  listsPostsInSearchEngines,
+  SEARCH_ENGINE_POSTS_PROFILE_WHERE,
+} from './search-engine-posts.js';
+import {
   SITEMAP_CACHE_PREFIX,
   SITEMAP_GENERATION_KEY,
 } from './sitemap-cache.js';
 
-// The youngest a person may be for a link to their Profile or post to show
-// their content in its preview card (PD-095): a minor's content shows the
-// plain CircleSfera card. An account without a date of birth is not known to
-// be an adult, and shows the plain card too, as the ads rule reads it (PD-094).
-export const LINK_PREVIEW_MIN_AGE = 18;
-
-/**
- * The latest date of birth of someone `minAge` or older on `day`, as
- * `ageOn` counts (calendar dates at midnight UTC). On a day that the year of
- * birth does not have (29 February), the last day of that month.
- */
-export function latestBirthDateOfAge(minAge: number, day: Date): Date {
-  const year = day.getUTCFullYear() - minAge;
-  const month = day.getUTCMonth();
-  const date = new Date(Date.UTC(year, month, day.getUTCDate()));
-  return date.getUTCMonth() === month
-    ? date
-    : new Date(Date.UTC(year, month + 1, 0));
-}
-
-// Midnight UTC of the day after `date`.
-const dayAfter = (date: Date) =>
-  new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1),
-  );
+// The age rule lives with the rule of posts in search engines, which the
+// settings read too.
+export {
+  LINK_PREVIEW_MIN_AGE,
+  latestBirthDateOfAge,
+} from './search-engine-posts.js';
 
 // A shared link shows the content of a Profile only when anyone with an
 // account could open it and it is fit for a card outside CircleSfera
@@ -67,9 +53,7 @@ function previewProfileWhere(now: Date): Prisma.ProfileWhereInput {
       // Before midnight after the latest date of birth, so the whole of
       // that day counts: dates of birth written before they were kept as
       // a day carry a time.
-      dateOfBirth: {
-        lt: dayAfter(latestBirthDateOfAge(LINK_PREVIEW_MIN_AGE, now)),
-      },
+      dateOfBirth: { lt: adultBornBefore(now) },
     },
   };
 }
@@ -88,16 +72,32 @@ function previewPostWhere(now: Date): Prisma.PostWhereInput {
   };
 }
 
-// The site map lists CircleSfera's own pages and the Profiles search engines
-// may list (PD-095). Posts are not listed, and their pages say not to be.
-export const SITEMAP_KINDS = ['pages', 'profiles'] as const;
+// The posts search engines may list (PD-095, amended 2026-12, as Instagram
+// since 10 July 2025): such a post, by a Creator or Business Profile that
+// allows it (postsInSearchEngines, on by default). Never a Personal
+// Profile's post, a story or a comment. The site map reads this rule, and
+// a post's page reads the same (listsPostsInSearchEngines), so they agree.
+export function indexablePostWhere(now: Date): Prisma.PostWhereInput {
+  return {
+    ...previewPostWhere(now),
+    profile: {
+      ...previewProfileWhere(now),
+      ...SEARCH_ENGINE_POSTS_PROFILE_WHERE,
+    },
+  };
+}
+
+// The site map lists CircleSfera's own pages, the Profiles search engines
+// may list and the posts they may list (PD-095). Every other post's page
+// says not to be listed.
+export const SITEMAP_KINDS = ['pages', 'profiles', 'posts'] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 // A sitemap file may hold 50,000 addresses; each part here holds fewer, so
 // that one request to this public route reads a bounded number of rows.
 export const SITEMAP_PART_SIZE = 10_000;
 
-// The index and each part of Profiles are kept in the cache for an hour,
+// The index and each part of Profiles or posts are kept in the cache for an hour,
 // under a generation that a change of who may be listed retires
 // (sitemap-cache.ts). The generation itself outlives them.
 export { SITEMAP_CACHE_PREFIX, SITEMAP_GENERATION_KEY };
@@ -135,8 +135,9 @@ function barePath(requestedPath: string): string {
 // Whether search engines may list one of CircleSfera's own pages: those
 // above and the page of a feature that has one. An article of the help
 // centre is listed when it is published (read from the database, see
-// helpArticleSlug), and a Profile's page when the Profile may be; any other
-// address, a post among them, is marked not to be listed.
+// helpArticleSlug), a Profile's page when the Profile may be, and a post's
+// page when the post may be (indexablePostWhere); any other address is
+// marked not to be listed.
 export function isIndexablePath(requestedPath: string): boolean {
   const path = barePath(requestedPath);
   if (STATIC_PAGES.some((p) => p.path === path)) return true;
@@ -351,31 +352,43 @@ export class SeoService {
     return value;
   }
 
-  // How many Profiles the site map lists. The index and the parts read this
-  // one cached count, so they agree for the same hour, and a part past it is
-  // answered without reading the database or keeping anything.
-  private async listedProfiles(): Promise<number> {
-    const count = await this.cached('count', async () =>
-      String(
-        await this.prisma.profile.count({
-          where: previewProfileWhere(new Date()),
-        }),
-      ),
-    );
+  // How many Profiles, or posts, the site map lists. The index and the parts
+  // read this one cached count, so they agree for the same hour, and a part
+  // past it is answered without reading the database or keeping anything.
+  private async listed(kind: 'profiles' | 'posts'): Promise<number> {
+    const count =
+      kind === 'profiles'
+        ? await this.cached('count', async () =>
+            String(
+              await this.prisma.profile.count({
+                where: previewProfileWhere(new Date()),
+              }),
+            ),
+          )
+        : await this.cached('posts:count', async () =>
+            String(
+              await this.prisma.post.count({
+                where: indexablePostWhere(new Date()),
+              }),
+            ),
+          );
     return Number(count) || 0;
   }
 
   // The site map index: the part of CircleSfera's own pages, then as many
-  // parts of listable Profiles as they fill.
+  // parts of listable Profiles, and of listable posts, as they fill.
   async generateSitemapIndex(): Promise<string> {
-    const profiles = await this.listedProfiles();
-    return this.cached(`index:${profiles}`, async () => {
+    const profiles = await this.listed('profiles');
+    const posts = await this.listed('posts');
+    const partsOf = (kind: SitemapKind, count: number) =>
+      Array.from({ length: Math.ceil(count / SITEMAP_PART_SIZE) }, (_, i) =>
+        sitemapPartUrl(kind, i + 1),
+      );
+    return this.cached(`index:${profiles}:${posts}`, async () => {
       const parts = [
         sitemapPartUrl('pages', 1),
-        ...Array.from(
-          { length: Math.ceil(profiles / SITEMAP_PART_SIZE) },
-          (_, i) => sitemapPartUrl('profiles', i + 1),
-        ),
+        ...partsOf('profiles', profiles),
+        ...partsOf('posts', posts),
       ];
       return `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -384,10 +397,11 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
   }
 
   // One part of the site map, or null when there is no such part. Profiles
-  // are read in a fixed order (oldest first): a new one goes to the last
-  // part, but one that leaves (made private, deleted, sanctioned) moves the
-  // later ones back a place, so a Profile may change parts. A Profile named
-  // like an address of the site is left out (its page is that address).
+  // and posts are read in a fixed order (oldest first): a new one goes to
+  // the last part, but one that leaves (made private, deleted, sanctioned,
+  // turned off) moves the later ones back a place, so one may change parts.
+  // A Profile named like an address of the site is left out (its page is
+  // that address).
   async generateSitemapPart(
     kind: SitemapKind,
     page: number,
@@ -401,12 +415,37 @@ ${parts.map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>\n`).join(
         ),
       );
     }
-    if (kind !== 'profiles') return null;
+    if (kind !== 'profiles' && kind !== 'posts') return null;
 
     // A part past the end is not a part: nothing is read or kept for it, so
     // asking for any page number cannot fill the cache.
-    const profiles = await this.listedProfiles();
-    if (page > Math.ceil(profiles / SITEMAP_PART_SIZE)) return null;
+    const count = await this.listed(kind);
+    if (page > Math.ceil(count / SITEMAP_PART_SIZE)) return null;
+
+    if (kind === 'posts') {
+      const part = await this.cached(`posts:${page}`, async () => {
+        const rows = await this.prisma.post.findMany({
+          where: indexablePostWhere(new Date()),
+          select: { id: true, updatedAt: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          skip: (page - 1) * SITEMAP_PART_SIZE,
+          take: SITEMAP_PART_SIZE,
+        });
+        // Not kept when empty (see cached): this part may fill again.
+        if (rows.length === 0) return '';
+        return urlset(
+          rows.map((r) =>
+            urlEntry(
+              `${SITE}/p/${encodeURIComponent(r.id)}`,
+              'weekly',
+              '0.6',
+              r.updatedAt,
+            ),
+          ),
+        );
+      });
+      return part || null;
+    }
 
     const part = await this.cached(`profiles:${page}`, async () => {
       const rows = await this.prisma.profile.findMany({
@@ -479,8 +518,9 @@ Sitemap: ${baseUrl}/sitemap.xml
   // and whether search engines may list it. A public post or Profile of an
   // adult shows its card (image, author and the start of the caption or
   // bio, and no count); anything else shows the plain CircleSfera card
-  // (PD-095). Listed: CircleSfera's own pages and such a Profile; every
-  // other address, a post among them, carries "noindex".
+  // (PD-095). Listed: CircleSfera's own pages, such a Profile, and such a
+  // post of a Creator or Business Profile that allows it; every other
+  // address carries "noindex".
   async generateOpenGraphPage(
     requestedPath: string,
   ): Promise<{ html: string; indexable: boolean }> {
@@ -521,6 +561,15 @@ Sitemap: ${baseUrl}/sitemap.xml
 
             // Point to dynamic OpenGraph image generator endpoint
             imageUrl = `${baseUrl}/api/v1/og-image/post/${encodeURIComponent(post.id)}`;
+
+            // Listed when its Profile lets search engines list its posts
+            // (the rest of indexablePostWhere is the rule just read), and
+            // only at its own address: /p/<id>, with no query. Read on every
+            // request: turned off, the page says noindex at once.
+            if (listsPostsInSearchEngines(post.profile)) {
+              canonicalUrl = `${baseUrl}/p/${encodeURIComponent(post.id)}`;
+              indexable = path === `/p/${post.id}`;
+            }
           }
         }
       }

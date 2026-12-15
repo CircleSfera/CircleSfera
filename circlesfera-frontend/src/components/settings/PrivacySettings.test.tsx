@@ -171,4 +171,86 @@ describe('PrivacySettings', () => {
       await waitFor(() => expect(shares()).toBeChecked());
     });
   });
+
+  describe('search engines', () => {
+    const label = 'Allow public photos and videos to appear in search engines';
+    const search = () => screen.getByRole('checkbox', { name: label });
+    const answer = (data: object) =>
+      vi.mocked(usersApi.getSettings).mockResolvedValue({ data } as never);
+
+    it('shows the choice when the server gives it, with what turning it off does', async () => {
+      answer({ allowStoryShares: true, postsInSearchEngines: true });
+      await show({ username: 'ana', isPrivate: false });
+
+      await waitFor(() => expect(search()).toBeChecked());
+      expect(
+        screen.getByText(
+          'If you turn this off, results already shown by search engines may take some time to disappear.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('shows it off when the Profile turned it off', async () => {
+      answer({ allowStoryShares: true, postsInSearchEngines: false });
+      await show({ username: 'ana', isPrivate: false });
+
+      await waitFor(() => expect(search()).not.toBeChecked());
+    });
+
+    it('is not offered when the server leaves it out', async () => {
+      answer({ allowStoryShares: true });
+      await show({ username: 'ana', isPrivate: false });
+      // The settings have arrived: the row read from the same answer is ready.
+      await waitFor(() =>
+        expect(
+          screen.getByRole('checkbox', { name: 'Allow sharing to stories' }),
+        ).toBeEnabled(),
+      );
+
+      expect(screen.queryByRole('checkbox', { name: label })).toBeNull();
+    });
+
+    it('is not offered when the settings cannot be read', async () => {
+      vi.mocked(usersApi.getSettings).mockRejectedValue(new Error('down'));
+      await show({ username: 'ana', isPrivate: false });
+      await waitFor(() =>
+        expect(
+          screen.getByRole('checkbox', { name: 'Allow sharing to stories' }),
+        ).toBeEnabled(),
+      );
+
+      expect(screen.queryByRole('checkbox', { name: label })).toBeNull();
+    });
+
+    it('turns off and saves only that', async () => {
+      answer({ allowStoryShares: true, postsInSearchEngines: true });
+      await show({ username: 'ana', isPrivate: false });
+      await waitFor(() => expect(search()).toBeChecked());
+
+      fireEvent.click(search());
+
+      expect(usersApi.updateSettings).toHaveBeenCalledWith({
+        postsInSearchEngines: false,
+      });
+      expect(usersApi.updateSettings).toHaveBeenCalledTimes(1);
+      expect(search()).not.toBeChecked();
+      expect(
+        screen.getByRole('checkbox', { name: 'Allow sharing to stories' }),
+      ).toBeChecked();
+    });
+
+    it('goes back when the change is refused, and leaves story sharing as it is', async () => {
+      answer({ allowStoryShares: false, postsInSearchEngines: true });
+      vi.mocked(usersApi.updateSettings).mockRejectedValue(new Error('down'));
+      await show({ username: 'ana', isPrivate: false });
+      await waitFor(() => expect(search()).toBeChecked());
+
+      fireEvent.click(search());
+
+      await waitFor(() => expect(search()).toBeChecked());
+      expect(
+        screen.getByRole('checkbox', { name: 'Allow sharing to stories' }),
+      ).not.toBeChecked();
+    });
+  });
 });

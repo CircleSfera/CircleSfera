@@ -497,6 +497,10 @@ model Profile {
   // Whether others may share this Profile's posts and Frames to their
   // stories, as a card of the original. Off stops new shares only.
   allowStoryShares     Boolean             @default(true)
+  // Whether search engines may list the public posts of this Profile
+  // (PD-095, amended): read only while it is a Creator or Business Profile
+  // of an adult; Personal Profiles' posts are never listed.
+  postsInSearchEngines Boolean             @default(true)
   // Who may mention this Profile and who may tag it. A mention or tag from
   // someone not allowed is kept out silently: no notice, no tag; nobody is
   // told. FOLLOWING means Profiles this one follows.

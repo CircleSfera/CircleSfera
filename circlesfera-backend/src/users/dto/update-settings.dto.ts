@@ -91,6 +91,14 @@ export class UpdateSettingsDto {
   @IsOptional()
   allowStoryShares?: boolean;
 
+  // Whether search engines may list the Profile's public photos and videos
+  // (PD-095, amended). Only a Creator or Business Profile of an adult has
+  // it; for any other Profile it is refused.
+  @ApiProperty({ required: false, type: () => Boolean })
+  @IsBoolean()
+  @IsOptional()
+  postsInSearchEngines?: boolean;
+
   // Who may mention this Profile, and who may tag it: everyone, the
   // Profiles it follows, or nobody.
   @ApiProperty({ required: false, enum: ['EVERYONE', 'FOLLOWING', 'NOBODY'] })

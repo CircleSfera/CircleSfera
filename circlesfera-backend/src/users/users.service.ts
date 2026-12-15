@@ -5,7 +5,13 @@ import {
 } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AdminAction,
@@ -37,6 +43,7 @@ import {
   forgetCachedProfiles,
   forgetCachedProfilesOf,
 } from '../profiles/profile-cache.js';
+import { offersPostsInSearchEngines } from '../seo/search-engine-posts.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { followTeamPlan } from '../team/team-plan.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -55,6 +62,14 @@ const PROFILE_PUSH_FIELDS = [
 const PROFILE_PUSH_SELECT = Object.fromEntries(
   PROFILE_PUSH_FIELDS.map((f) => [f, true]),
 ) as Record<(typeof PROFILE_PUSH_FIELDS)[number], true>;
+
+// What says whether a Profile is offered the choice of posts in search
+// engines (offersPostsInSearchEngines), and that choice.
+const SEARCH_ENGINE_SETTING_SELECT = {
+  accountType: true,
+  postsInSearchEngines: true,
+  user: { select: { dateOfBirth: true } },
+} as const satisfies Prisma.ProfileSelect;
 
 // Service for user management: follow suggestions, banning, and unbanning.
 // Files of an erased account deleted by one job.
@@ -870,6 +885,7 @@ export class UsersService {
         manualTagApproval: true,
         messageRequests: true,
         ...PROFILE_PUSH_SELECT,
+        ...SEARCH_ENGINE_SETTING_SELECT,
       },
     });
     return {
@@ -887,6 +903,13 @@ export class UsersService {
       tagsFrom: profile?.tagsFrom ?? 'EVERYONE',
       manualTagApproval: profile?.manualTagApproval ?? false,
       messageRequests: profile?.messageRequests ?? true,
+      // Only a Creator or Business Profile of an adult has it (PD-095):
+      // for any other the field is not there.
+      ...(profile &&
+        offersPostsInSearchEngines(
+          profile.accountType,
+          profile.user.dateOfBirth,
+        ) && { postsInSearchEngines: profile.postsInSearchEngines }),
     };
   }
 
@@ -900,9 +923,19 @@ export class UsersService {
   ) {
     const owned = await this.prisma.profile.findFirst({
       where: { id: profileId, userId },
-      select: { id: true },
+      select: { id: true, ...SEARCH_ENGINE_SETTING_SELECT },
     });
     if (!owned) throw new NotFoundException('Profile not found');
+    // A Profile that is not offered the setting cannot set it, and nothing
+    // else of the request is saved.
+    if (
+      dto.postsInSearchEngines !== undefined &&
+      !offersPostsInSearchEngines(owned.accountType, owned.user.dateOfBirth)
+    ) {
+      throw new BadRequestException(
+        'Only a Creator or Business Profile of an adult can choose whether its posts appear in search engines',
+      );
+    }
 
     await this.prisma.$transaction(async (tx) => {
       // What belongs to the person.
@@ -958,6 +991,12 @@ export class UsersService {
           data: { allowStoryShares: dto.allowStoryShares },
         });
       }
+      if (dto.postsInSearchEngines !== undefined) {
+        await tx.profile.update({
+          where: { id: profileId },
+          data: { postsInSearchEngines: dto.postsInSearchEngines },
+        });
+      }
       // Who may mention, tag or message this Profile.
       const interactions = {
         ...(dto.mentionsFrom !== undefined && {
@@ -981,8 +1020,13 @@ export class UsersService {
         await setProfilePrivacy(tx, profileId, dto.privacyLevel as Visibility);
       }
     });
-    if (dto.privacyLevel !== undefined) {
-      // The public view says whether the Profile is private.
+    if (
+      dto.privacyLevel !== undefined ||
+      dto.postsInSearchEngines !== undefined
+    ) {
+      // The public view says whether the Profile is private, and the site
+      // map lists its Profile and posts by both: its cached parts are
+      // retired with it, so posts turned off leave the site map at once.
       await forgetCachedProfilesOf(this.prisma, this.cacheManager, { userId });
     }
     return this.getSettings(userId, profileId);

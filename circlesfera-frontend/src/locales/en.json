@@ -304,7 +304,9 @@
       "export_link": "Export from Account",
       "story_shares": "Allow sharing to stories",
       "story_shares_desc": "Others can add your public posts and Frames to their stories, as a card that opens the original. Turning it off stops new shares.",
-      "story_shares_error": "The change could not be saved"
+      "search_engines": "Allow public photos and videos to appear in search engines",
+      "search_engines_desc": "If you turn this off, results already shown by search engines may take some time to disappear.",
+      "save_error": "The change could not be saved"
     },
     "requests": {
       "title": "Follow Requests",

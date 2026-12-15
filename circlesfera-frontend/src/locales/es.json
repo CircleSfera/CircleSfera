@@ -304,7 +304,9 @@
       "export_link": "Exportar desde Cuenta",
       "story_shares": "Permitir compartir en historias",
       "story_shares_desc": "Otras personas pueden añadir tus publicaciones y Frames públicos a sus historias, como una tarjeta que abre el original. Al desactivarlo, no se pueden compartir más.",
-      "story_shares_error": "No se ha podido guardar el cambio"
+      "search_engines": "Permitir que tus fotos y vídeos públicos aparezcan en los buscadores",
+      "search_engines_desc": "Si lo desactivas, los resultados que los buscadores ya muestran pueden tardar un tiempo en desaparecer.",
+      "save_error": "No se ha podido guardar el cambio"
     },
     "requests": {
       "title": "Solicitudes de Seguimiento",
