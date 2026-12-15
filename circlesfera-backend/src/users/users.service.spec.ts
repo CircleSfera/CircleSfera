@@ -1070,13 +1070,33 @@ describe('UsersService', () => {
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
-      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+      await expect(
+        service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
+      ).resolves.toEqual({
         legalNoticeSeenVersion: '2026-12-27',
         legalNoticeSeen: '2026-12-27#2',
       });
       expect(mockPrismaService.user.update).toHaveBeenCalledWith({
         where: { id: 'u_legal' },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
+        select: { legalNoticeSeenVersion: true },
+      });
+    });
+
+    // An app bundle from before revisions showed the first words of the
+    // notice: recording the revision would leave the person untold of it.
+    it('records the version alone when the app does not say which notice it showed', async () => {
+      mockPrismaService.user.update.mockResolvedValue({
+        legalNoticeSeenVersion: '2026-12-27',
+      });
+
+      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+        legalNoticeSeenVersion: '2026-12-27',
+        legalNoticeSeen: '2026-12-27',
+      });
+      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+        where: { id: 'u_legal' },
+        data: { legalNoticeSeenVersion: '2026-12-27' },
         select: { legalNoticeSeenVersion: true },
       });
     });

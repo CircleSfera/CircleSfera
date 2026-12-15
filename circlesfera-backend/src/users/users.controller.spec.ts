@@ -256,15 +256,40 @@ describe('UsersController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/users/me/legal-notice-seen')
       .set(BEARER)
+      .send({ seen: '2026-12-27#2' })
       .expect(200);
 
     expect(mockUsersService.markLegalNoticeSeen).toHaveBeenCalledWith(
       TEST_USER.userId,
+      '2026-12-27#2',
     );
     expect(res.body).toEqual({
       legalNoticeSeenVersion: '2026-12-27',
       legalNoticeSeen: '2026-12-27#2',
     });
+  });
+
+  // An app bundle from before the notice's revisions sends no body: it
+  // showed the notice in its first words, so nothing of a revision is said.
+  it('passes no revision when the app says nothing, and refuses a notice it does not know', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set(BEARER)
+      .expect(200);
+    expect(mockUsersService.markLegalNoticeSeen).toHaveBeenLastCalledWith(
+      TEST_USER.userId,
+      undefined,
+    );
+
+    mockUsersService.markLegalNoticeSeen.mockClear();
+    for (const seen of ['2026-12-27#3', '2027-01-01', '', null, 2]) {
+      await request(app.getHttpServer())
+        .post('/api/v1/users/me/legal-notice-seen')
+        .set(BEARER)
+        .send({ seen })
+        .expect(400);
+    }
+    expect(mockUsersService.markLegalNoticeSeen).not.toHaveBeenCalled();
   });
 
   it('rejects settings update with a non-whitelisted body field', async () => {

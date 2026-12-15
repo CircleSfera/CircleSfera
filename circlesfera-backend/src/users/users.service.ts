@@ -1,5 +1,5 @@
 import {
-  LEGAL_NOTICE_SEEN,
+  LEGAL_TEXTS_VERSION,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -1045,13 +1045,18 @@ export class UsersService {
 
   // The person has seen the notice that the Privacy Policy and the Terms
   // changed: it is not shown again until the texts change. Saying so twice
-  // changes nothing. The column records LEGAL_NOTICE_SEEN whole; the answer
-  // says it as legal-notice-seen.ts does, so an old app bundle reads the
-  // version it compares.
-  async markLegalNoticeSeen(userId: string) {
+  // changes nothing. The column records what the app showed: LEGAL_NOTICE_SEEN
+  // whole when the app says so, the version alone when an app bundle from
+  // before revisions says nothing (it showed the first words, so the app of
+  // today tells the revision once more). The answer says it as
+  // legal-notice-seen.ts does, so an old app bundle reads the version it
+  // compares.
+  // `seen` is LEGAL_NOTICE_SEEN or nothing: MarkLegalNoticeSeenDto refuses
+  // anything else.
+  async markLegalNoticeSeen(userId: string, seen?: string) {
     const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
+      data: { legalNoticeSeenVersion: seen ?? LEGAL_TEXTS_VERSION },
       select: { legalNoticeSeenVersion: true },
     });
     return legalNoticeSeenFields(user.legalNoticeSeenVersion);

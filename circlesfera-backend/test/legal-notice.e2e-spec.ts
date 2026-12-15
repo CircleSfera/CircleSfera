@@ -124,11 +124,26 @@ describe('Legal texts notice (e2e)', () => {
       legalNoticeSeen: null,
     });
 
+    // An app bundle from before revisions says nothing of which notice it
+    // showed: only the version is recorded, so the app of today still tells
+    // the revision.
+    const firstWords = await request(app.getHttpServer())
+      .post('/api/v1/users/me/legal-notice-seen')
+      .set('Cookie', cookies)
+      .set('x-csrf-token', csrfToken)
+      .expect(200);
+    expect(firstWords.body).toEqual({
+      legalNoticeSeenVersion: '2026-12-27',
+      legalNoticeSeen: '2026-12-27',
+    });
+    expect(await recorded()).toBe('2026-12-27');
+
     for (let i = 0; i < 2; i++) {
       const seen = await request(app.getHttpServer())
         .post('/api/v1/users/me/legal-notice-seen')
         .set('Cookie', cookies)
         .set('x-csrf-token', csrfToken)
+        .send({ seen: LEGAL_NOTICE_SEEN })
         .expect(200);
       expect(seen.body).toEqual(inForce);
     }
