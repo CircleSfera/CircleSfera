@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import {
   AuthService,
+  EMAIL_ALREADY_REGISTERED,
   PASSWORD_RESET_REQUESTED,
   REFRESH_RETRY_GRACE_MS,
   SIGN_IN_REFUSED,
@@ -78,8 +79,7 @@ describe('AuthService', () => {
       // A two-step code is taken once: its step is later than the last.
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findUnique: vi.fn(async (args?: unknown) => {
-        // Signing up asks only whether a sign-in holds the email. No test
-        // account has a sign-in with an email of its own, so none does.
+        // A read of the id alone finds no sign-in with an email of its own.
         const asked = args as { select?: Record<string, boolean> };
         if (asked?.select && Object.keys(asked.select).join() === 'id') {
           return null;
@@ -88,13 +88,26 @@ describe('AuthService', () => {
           (await mockPrismaService.user.findUnique(args)) as AccountDouble,
         );
       }),
+      // Signing in and asking for a reset look the sign-in up by its email,
+      // in any case: the one of the account the test describes.
+      findMany: vi.fn(async (args?: unknown) => {
+        const account = (await mockPrismaService.user.findUnique(
+          args,
+        )) as AccountDouble | null;
+        return account ? [signInOf(account)] : [];
+      }),
       findFirst: vi.fn(async (args?: unknown) => {
         // Opening a session asks only for the id of its sign-in, inside the
         // account: the one named, or the one of the account.
         const asked = args as {
-          where: { userId: string; id?: string };
+          where: { userId: string; id?: string; email?: unknown };
           select?: Record<string, boolean>;
         };
+        // Signing up asks only whether a sign-in holds the email. No test
+        // account has a sign-in with an email of its own, so none does.
+        if (asked?.where?.email !== undefined) {
+          return null;
+        }
         if (asked?.select && Object.keys(asked.select).join() === 'id') {
           return { id: asked.where.id ?? `sign-in-${asked.where.userId}` };
         }
@@ -429,24 +442,122 @@ describe('AuthService', () => {
     });
 
     it('should throw ConflictException if email exists', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({ id: '1' });
+      mockPrismaService.user.findFirst.mockResolvedValueOnce({ id: '1' });
       await expect(service.register(dto)).rejects.toThrow(ConflictException);
     });
 
     it('refuses an email that a sign-in of some Profile already holds', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
-      mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
+      mockPrismaService.signIn.findFirst.mockResolvedValueOnce({
         id: 'sign-in-of-a-profile',
       } as never);
 
       await expect(service.register(dto)).rejects.toThrow(
         new ConflictException('Email already registered'),
       );
-      expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith({
-        where: { email: dto.email },
+      expect(mockPrismaService.signIn.findFirst).toHaveBeenCalledWith({
+        where: { email: { in: [dto.email], mode: 'insensitive' } },
         select: { id: true },
       });
       expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+    });
+
+    // Ana signed up before emails had one form: her rows hold Ana@Example.com.
+    it.each([
+      ['an account', 'user'],
+      ['a sign-in', 'signIn'],
+    ] as const)(
+      'refuses an email %s holds in other case exactly as an exact duplicate',
+      async (_case, holder) => {
+        const refusal = (email: string) => {
+          mockPrismaService[holder].findFirst.mockResolvedValueOnce({
+            id: 'ana',
+          } as never);
+          return service
+            .register({ ...dto, email })
+            .catch((error: unknown) => error);
+        };
+
+        const exact = await refusal('Ana@Example.com');
+        const otherCase = await refusal('ana@example.com');
+
+        expect(otherCase).toEqual(exact);
+        expect(otherCase).toEqual(
+          new ConflictException(EMAIL_ALREADY_REGISTERED),
+        );
+        // Both looked up by the one form, matched in any case.
+        for (const [args] of mockPrismaService[holder].findFirst.mock.calls) {
+          expect(args).toEqual({
+            where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
+            select: { id: true },
+          });
+        }
+        expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('stores the email of the account and of its sign-in trimmed and in lower case', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: 'ana@example.com',
+      });
+
+      await service.register({ ...dto, email: '  Ana@Example.COM ' });
+
+      const account = mockPrismaService.user.create.mock.calls[0][0] as {
+        data: { email: string };
+      };
+      const signIn = mockPrismaService.signIn.create.mock.calls[0][0] as {
+        data: { email: string };
+      };
+      expect(account.data.email).toBe('ana@example.com');
+      expect(signIn.data.email).toBe('ana@example.com');
+    });
+
+    // A unique violation as the Postgres adapter reports it.
+    const uniqueViolation = (index: string) =>
+      Object.assign(new Error('Unique constraint failed'), {
+        code: 'P2002',
+        meta: {
+          driverAdapterError: {
+            cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+          },
+        },
+      });
+
+    it.each([
+      ['the account', 'user', 'users_email_key'],
+      ['the sign-in', 'signIn', 'sign_ins_email_key'],
+    ] as const)(
+      'answers a sign-up that lost the race for its email, on %s, as an exact duplicate: 409, not 500',
+      async (_case, model, index) => {
+        mockPrismaService.profile.findFirst.mockResolvedValue(null);
+        mockPrismaService.user.create.mockResolvedValue({
+          id: '1',
+          email: dto.email,
+        });
+        mockPrismaService[model].create.mockRejectedValueOnce(
+          uniqueViolation(index),
+        );
+
+        await expect(service.register(dto)).rejects.toThrow(
+          new ConflictException(EMAIL_ALREADY_REGISTERED),
+        );
+        expect(mockEmailService.sendVerificationEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets a unique violation on another column through, never as a taken email', async () => {
+      mockPrismaService.profile.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.create.mockResolvedValue({
+        id: '1',
+        email: dto.email,
+      });
+      const clash = uniqueViolation('profiles_username_key');
+      mockPrismaService.profile.create.mockRejectedValueOnce(clash);
+
+      await expect(service.register(dto)).rejects.toBe(clash);
     });
   });
 
@@ -551,6 +662,90 @@ describe('AuthService', () => {
           details: null,
         },
       });
+    });
+
+    // Ana signed up before emails had one form: her sign-in holds
+    // Ana@Example.com.
+    it.each(['ana@example.com', 'ANA@EXAMPLE.COM', ' Ana@Example.com '])(
+      'signs in an account saved with capitals when its email is typed %j',
+      async (identifier) => {
+        mockPrismaService.user.findUnique.mockResolvedValueOnce({
+          id: '1',
+          email: 'Ana@Example.com',
+          password: await argon2.hash(dto.password),
+          isActive: true,
+        });
+
+        await expect(
+          service.login({ ...dto, identifier }),
+        ).resolves.toHaveProperty('accessToken');
+        expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
+            take: 2,
+          }),
+        );
+      },
+    );
+
+    it('signs neither of two sign-ins holding the email in different cases in, and answers as for nobody', async () => {
+      const password = await argon2.hash(dto.password);
+      const twin = (id: string, email: string) => ({
+        id: `sign-in-${id}`,
+        userId: id,
+        email,
+        password,
+        passwordResetRequiredAt: null,
+        isTwoFactorEnabled: false,
+        twoFactorSecret: null,
+        user: { id, email, isActive: true },
+      });
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        twin('a', 'Twin@Example.com'),
+        twin('b', 'twin@example.com'),
+      ] as never);
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+      const warned = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+
+      try {
+        // The right password of both.
+        const twins = await service
+          .login({ ...dto, identifier: 'twin@example.com' })
+          .catch((e: unknown) => e);
+        const twinsReads = {
+          profiles: mockPrismaService.profile.findUnique.mock.calls.length,
+          inAnyCase: mockPrismaService.profile.findFirst.mock.calls.length,
+          checks: vi.mocked(spendPasswordCheck).mock.calls.length,
+        };
+        const sessionsOpened = mockJwtService.sign.mock.calls.length;
+        const warnings = warned.mock.calls.map((call) => call.join(' '));
+
+        vi.clearAllMocks();
+        mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce(null);
+        mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
+        const nobody = await service
+          .login({ ...dto, identifier: 'nobody@example.com' })
+          .catch((e: unknown) => e);
+
+        expect(twins).toEqual(new UnauthorizedException(SIGN_IN_REFUSED));
+        expect(answerTo(twins)).toEqual(answerTo(nobody));
+        // The same reads and one password check spent, as for nobody.
+        expect(twinsReads).toEqual({
+          profiles: mockPrismaService.profile.findUnique.mock.calls.length,
+          inAnyCase: mockPrismaService.profile.findFirst.mock.calls.length,
+          checks: vi.mocked(spendPasswordCheck).mock.calls.length,
+        });
+        expect(twinsReads.checks).toBe(1);
+        expect(sessionsOpened).toBe(0);
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).not.toMatch(/twin|sign-in-/i);
+      } finally {
+        warned.mockRestore();
+      }
     });
 
     // Every refusal costs one argon2 check of the password given: against
@@ -1098,9 +1293,10 @@ describe('AuthService', () => {
       const result = await service.requestPasswordReset({
         email: 'test@example.com',
       });
-      expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith({
-        where: { email: 'test@example.com' },
+      expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith({
+        where: { email: { in: ['test@example.com'], mode: 'insensitive' } },
         select: { id: true, userId: true, email: true },
+        take: 2,
       });
       expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
         where: { id: 'sign-in-1' },
@@ -1195,6 +1391,57 @@ describe('AuthService', () => {
 
       expect(unknown).toEqual(known);
       expect(known).toEqual({ message: PASSWORD_RESET_REQUESTED });
+    });
+
+    it('writes the reset on a sign-in saved with capitals, for its email in any case', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'Ana@Example.com',
+      });
+
+      await service.requestPasswordReset({ email: ' ANA@example.COM ' });
+
+      expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
+        }),
+      );
+      // Sent where the address was saved.
+      await vi.waitFor(() =>
+        expect(mockEmailService.sendPasswordResetEmail).toHaveBeenCalledWith(
+          'Ana@Example.com',
+          expect.any(String),
+        ),
+      );
+    });
+
+    it('writes and sends nothing when two sign-ins hold the email in different cases, answers as for nobody, and warns without the email', async () => {
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        { id: 'sign-in-a', userId: 'u-a', email: 'Twin@Example.com' },
+        { id: 'sign-in-b', userId: 'u-b', email: 'twin@example.com' },
+      ] as never);
+      const warned = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+
+      try {
+        const twins = await service.requestPasswordReset({
+          email: 'twin@example.com',
+        });
+        mockPrismaService.user.findUnique.mockResolvedValueOnce(null);
+        const nobody = await service.requestPasswordReset({
+          email: 'nobody@example.com',
+        });
+
+        expect(twins).toEqual(nobody);
+        await new Promise((done) => setTimeout(done, 20));
+        expect(mockPrismaService.signIn.update).not.toHaveBeenCalled();
+        expect(mockEmailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+        expect(warned).toHaveBeenCalledTimes(1);
+        expect(warned.mock.calls[0].join(' ')).not.toMatch(/twin|sign-in-|u-/i);
+      } finally {
+        warned.mockRestore();
+      }
     });
 
     it('answers the same when the token cannot be written, and logs it without the email', async () => {
@@ -2100,13 +2347,15 @@ describe('AuthService', () => {
     });
 
     it('answers a sign-in whose account is missing like an unknown identifier', async () => {
-      mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
-        id: 'sign-in-1',
-        userId: 'gone',
-        email: 'gone@example.com',
-        password: await argon2.hash('Password123!'),
-        user: null,
-      } as never);
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        {
+          id: 'sign-in-1',
+          userId: 'gone',
+          email: 'gone@example.com',
+          password: await argon2.hash('Password123!'),
+          user: null,
+        },
+      ] as never);
 
       await expect(
         service.login({
@@ -2117,22 +2366,24 @@ describe('AuthService', () => {
     });
 
     it('asks for the two-factor code when the sign-in has it on, whatever the account says', async () => {
-      mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
-        id: 'sign-in-1',
-        userId: 'u-1',
-        email: 'own@example.com',
-        password: await argon2.hash('SignInPassword1!'),
-        passwordResetRequiredAt: null,
-        isTwoFactorEnabled: true,
-        twoFactorSecret: 'secret-of-the-sign-in',
-        user: {
-          id: 'u-1',
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        {
+          id: 'sign-in-1',
+          userId: 'u-1',
           email: 'own@example.com',
-          isActive: true,
-          isTwoFactorEnabled: false,
-          twoFactorSecret: null,
+          password: await argon2.hash('SignInPassword1!'),
+          passwordResetRequiredAt: null,
+          isTwoFactorEnabled: true,
+          twoFactorSecret: 'secret-of-the-sign-in',
+          user: {
+            id: 'u-1',
+            email: 'own@example.com',
+            isActive: true,
+            isTwoFactorEnabled: false,
+            twoFactorSecret: null,
+          },
         },
-      } as never);
+      ] as never);
 
       await expect(
         service.login({
@@ -2147,20 +2398,22 @@ describe('AuthService', () => {
     it('checks the password and the required reset of the sign-in, not those of the account', async () => {
       // The hash the sign-in holds; the account below holds another one.
       const password = await argon2.hash('SignInPassword1!');
-      mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
-        id: 'sign-in-1',
-        userId: 'u-1',
-        email: 'own@example.com',
-        password,
-        passwordResetRequiredAt: null,
-        user: {
-          id: 'u-1',
-          email: 'account@example.com',
-          password: await argon2.hash('AccountPassword1!'),
-          passwordResetRequiredAt: new Date(),
-          isActive: true,
+      mockPrismaService.signIn.findMany.mockResolvedValueOnce([
+        {
+          id: 'sign-in-1',
+          userId: 'u-1',
+          email: 'own@example.com',
+          password,
+          passwordResetRequiredAt: null,
+          user: {
+            id: 'u-1',
+            email: 'account@example.com',
+            password: await argon2.hash('AccountPassword1!'),
+            passwordResetRequiredAt: new Date(),
+            isActive: true,
+          },
         },
-      } as never);
+      ] as never);
 
       await expect(
         service.login({
@@ -2168,9 +2421,9 @@ describe('AuthService', () => {
           password: 'SignInPassword1!',
         }),
       ).resolves.toHaveProperty('accessToken');
-      expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith(
+      expect(mockPrismaService.signIn.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { email: 'own@example.com' },
+          where: { email: { in: ['own@example.com'], mode: 'insensitive' } },
           omit: { password: false, twoFactorSecret: false },
         }),
       );

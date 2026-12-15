@@ -60,6 +60,11 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
                 }
               : null;
           }),
+          // Signing in looks the sign-in up by its email, in any case.
+          findMany: vi.fn(async (args?: unknown) => {
+            const signIn = await mockPrisma.signIn.findUnique(args);
+            return signIn ? [signIn] : [];
+          }),
           findFirst: vi.fn().mockResolvedValue({ id: 'sign-in-1' }),
           update: vi.fn().mockResolvedValue({}),
         },

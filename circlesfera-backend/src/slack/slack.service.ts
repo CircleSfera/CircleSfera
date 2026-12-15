@@ -11,6 +11,7 @@ import { type Report, ReportStatus } from '@prisma/client';
 import axios from 'axios';
 import { ReviewReportUseCase } from '../admin/use-cases/content/commands/review-report.use-case.js';
 import { AIService } from '../ai/ai.service.js';
+import { emailEquals } from '../common/utils/like-filter.util.js';
 import { redactSensitiveText } from '../common/utils/redaction.util.js';
 import { EmailService } from '../email/email.service.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
@@ -528,7 +529,9 @@ export class SlackService {
       const user = await this.prisma.user.findFirst({
         where: {
           OR: [
-            { email: searchTerm },
+            // The email in any case: accounts saved before emails had one
+            // form keep their capitals.
+            emailEquals(searchTerm),
             { profiles: { some: { username: searchTerm } } },
           ],
         },
