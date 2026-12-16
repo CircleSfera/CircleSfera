@@ -16,7 +16,7 @@ describe('EstimatePromotionReachQuery', () => {
     cache.set.mockReset();
   });
 
-  it('counts the people by country exactly, keeps the count ten minutes, and adds the countries chosen', async () => {
+  it('counts the people by country, keeps the count ten minutes, and gives a range for the countries chosen together', async () => {
     cache.get.mockResolvedValue(undefined);
     prisma.$queryRaw.mockResolvedValue([
       { country: 'ES', people: 3487n },
@@ -24,8 +24,11 @@ describe('EstimatePromotionReachQuery', () => {
       { country: null, people: 700 },
     ]);
 
+    // 4,990 people: from 4,200 to 5,000, and the low end for app bundles
+    // that read one figure, so they never say more people than there are.
     await expect(query.execute(5, 7, ['ES', 'MX'])).resolves.toEqual({
-      people: 4990,
+      peopleRange: { from: 4200, to: 5000 },
+      people: 4200,
       maxShows: 3500,
     });
     expect(cache.set).toHaveBeenCalledWith(
@@ -68,25 +71,29 @@ describe('EstimatePromotionReachQuery', () => {
     cache.get.mockResolvedValue({ ES: 3487, MX: 1503, '': 700 });
 
     await expect(query.execute(50, 30)).resolves.toEqual({
-      people: 5690,
+      peopleRange: { from: 4800, to: 5700 },
+      people: 4800,
       maxShows: 150_000,
     });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
-  it('gives no number of people when a chosen country has few people, and still the most shows', async () => {
+  it('gives no range when a chosen country has few people, and still the most shows', async () => {
     cache.get.mockResolvedValue({ ES: 3487, AD: 2 });
 
     await expect(query.execute(5, 7, ['AD'])).resolves.toEqual({
+      peopleRange: null,
       people: null,
       maxShows: 3500,
     });
     await expect(query.execute(5, 7, ['ES', 'AD'])).resolves.toEqual({
+      peopleRange: null,
       people: null,
       maxShows: 3500,
     });
     await expect(query.execute(5, 7, ['ES'])).resolves.toEqual({
-      people: 3487,
+      peopleRange: { from: 2900, to: 3500 },
+      people: 2900,
       maxShows: 3500,
     });
   });

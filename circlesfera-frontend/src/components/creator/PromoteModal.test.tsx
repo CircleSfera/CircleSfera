@@ -50,7 +50,11 @@ describe('PromoteModal', () => {
       data: { data: [post, frame], meta: { total: 2 } },
     } as never);
     vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
-      data: { people: 4990, maxShows: 3500 },
+      data: {
+        peopleRange: { from: 4200, to: 5000 },
+        people: 5000,
+        maxShows: 3500,
+      },
     } as never);
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -176,18 +180,19 @@ describe('PromoteModal', () => {
     expect(screen.queryByText(/per 1,000|impression/i)).not.toBeInTheDocument();
   });
 
-  it('shows exact figures, never an estimate: the people who can see it and the most times it is shown, again when the choices change', async () => {
+  it('shows a range of the people who can see it, said to be an estimate, and the exact most times it is shown, again when the choices change', async () => {
     const user = userEvent.setup();
     open(post);
 
-    expect(await screen.findByText('4,990 people')).toBeInTheDocument();
+    expect(await screen.findByText('4,200–5,000 people')).toBeInTheDocument();
+    // The range is read, not the single figure kept for older app bundles.
+    expect(screen.queryByText('5,000 people')).not.toBeInTheDocument();
     expect(screen.getByText('3,500 times')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'People active in the last 30 days in those countries. Each person counts once a day. What is not shown is refunded to you.',
+        'An estimate of the people active in the last 30 days in those countries; some may not see it because of their own settings. Each person counts once a day. What is not shown is refunded to you, and afterwards you see how many it actually reached.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/estimat|–/i)).not.toBeInTheDocument();
     expect(creatorApi.getPromotionAudience).toHaveBeenLastCalledWith({
       dailyBudget: 5,
       durationDays: 7,
@@ -195,7 +200,11 @@ describe('PromoteModal', () => {
     });
 
     vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
-      data: { people: 4990, maxShows: 7000 },
+      data: {
+        peopleRange: { from: 4200, to: 5000 },
+        people: 5000,
+        maxShows: 7000,
+      },
     } as never);
     await user.click(screen.getByRole('button', { name: '€10' }));
 
@@ -209,7 +218,7 @@ describe('PromoteModal', () => {
 
   it('gives no number of people when too few are there, and still the most times', async () => {
     vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
-      data: { people: null, maxShows: 3500 },
+      data: { peopleRange: null, people: null, maxShows: 3500 },
     } as never);
     open(post);
     expect(
@@ -336,7 +345,14 @@ describe('PromoteModal', () => {
     );
   });
 
-  it('is written in Spanish for a Spanish reader', () => {
+  it('is written in Spanish for a Spanish reader, numbers in the range included', async () => {
+    vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
+      data: {
+        peopleRange: { from: 42000, to: 50000 },
+        people: 50000,
+        maxShows: 3500,
+      },
+    } as never);
     open(post, 'es');
 
     expect(
@@ -344,6 +360,10 @@ describe('PromoteModal', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Presupuesto por día')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '7 días' })).toBeInTheDocument();
+    expect(
+      await screen.findByText('42.000–50.000 personas'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Es una estimación/)).toBeInTheDocument();
   });
 
   it('the pay button waits for the consent to start at once and the acknowledgement of losing the withdrawal right', async () => {

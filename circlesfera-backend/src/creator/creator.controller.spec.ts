@@ -394,11 +394,13 @@ describe('CreatorController', () => {
 
   // Creator and Business Profiles promote without a platform plan: the Account
   // Type decides, so no promotion route may carry a plan check.
-  it('gives the exact people and the most shows of a promotion from its budget, length and countries', async () => {
-    mockEstimatePromotionReachQ.execute.mockResolvedValue({
-      people: 4990,
+  it('gives a range of the people and the exact most shows of a promotion from its budget, length and countries', async () => {
+    const reach = {
+      peopleRange: { from: 4200, to: 5000 },
+      people: 4200,
       maxShows: 3500,
-    });
+    };
+    mockEstimatePromotionReachQ.execute.mockResolvedValue(reach);
 
     const res = await request(app.getHttpServer())
       .get('/api/v1/creator/promotions/audience')
@@ -406,7 +408,7 @@ describe('CreatorController', () => {
       .set(BEARER)
       .expect(200);
 
-    expect(res.body).toEqual({ people: 4990, maxShows: 3500 });
+    expect(res.body).toEqual(reach);
     expect(mockEstimatePromotionReachQ.execute).toHaveBeenCalledWith(5, 7, [
       'ES',
       'MX',

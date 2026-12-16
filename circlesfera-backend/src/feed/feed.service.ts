@@ -965,7 +965,13 @@ export class FeedService {
           },
           blockedBy: { none: { blockerId: profileId } },
           blocking: { none: { blockedId: profileId } },
-          mutedBy: { none: { muterId: profileId } },
+          // A mute that has ended no longer hides the author's promotions.
+          mutedBy: {
+            none: {
+              muterId: profileId,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+            },
+          },
         },
       },
       include: this.postHydrationInclude(profileId),
