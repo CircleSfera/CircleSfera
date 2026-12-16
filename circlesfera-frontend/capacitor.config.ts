@@ -43,6 +43,9 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 2000,
       launchAutoHide: false,
+      // The launch splash fades out over 200 ms on Android and iOS; without
+      // it, it is cut with no fade.
+      launchFadeOutDuration: 200,
       backgroundColor: '#030303',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
