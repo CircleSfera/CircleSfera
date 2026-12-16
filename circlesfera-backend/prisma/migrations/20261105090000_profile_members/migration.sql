@@ -1,5 +1,4 @@
--- The people who work on a Business Profile besides its owner, with a role
--- (ADR-0028). Nothing uses them yet.
+-- The people who work on a Business Profile besides its owner, with a role.
 -- CreateEnum
 CREATE TYPE "ProfileMemberRole" AS ENUM ('ADMINISTRATOR', 'EDITOR');
 

@@ -1,8 +1,7 @@
 -- Data exports people asked for whose outbox event failed for good because
 -- the queue refused the id of its job are put back to be published, once.
--- The publisher has since given every job an id the queue accepts
--- (queueJobId), so this cannot happen again and no scheduled retry is needed
--- (ED-016). Only export-data events can carry this error, and only those
+-- The publisher gives every job an id the queue accepts (queueJobId), so
+-- this cannot happen again and no scheduled retry is needed. Only export-data events can carry this error, and only those
 -- whose request still exists (an account erased since took its request with
 -- it); nothing else is touched, so no file is deleted by this. Safe to apply
 -- again: an event put back is no longer FAILED.

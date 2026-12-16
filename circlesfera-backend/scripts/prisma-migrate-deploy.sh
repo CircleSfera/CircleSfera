@@ -132,6 +132,14 @@ END
 \$\$;"
 }
 
+# Migrations whose comments were rewritten after they were applied keep the
+# checksum of their new file (scripts/realign-migration-checksums.sql), so
+# `migrate deploy` does not warn that they changed. A failure here only
+# leaves that warning: the deploy goes on.
+if ! "$PRISMA" db execute --file ./scripts/realign-migration-checksums.sql > /dev/null; then
+  echo "⚠️  The checksums of migrations with rewritten comments were not updated (the reason is above); migrate deploy may warn that they changed." >&2
+fi
+
 retried=no
 while :; do
   if deploy; then

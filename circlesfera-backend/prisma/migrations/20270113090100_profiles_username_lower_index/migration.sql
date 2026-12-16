@@ -1,4 +1,4 @@
--- One /ana, whatever the case (PD-110): ana, Ana and ANA are one username, and
+-- One /ana, whatever the case: ana, Ana and ANA are one username, and
 -- the database refuses a second Profile with any of them, whatever code writes
 -- the row. Username lookups compare lower("username") with lower() of the name
 -- asked for, so this index also serves them. Prisma's schema cannot state an

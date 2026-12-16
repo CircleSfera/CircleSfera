@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   mkdtempSync,
+  readFileSync,
   rmdirSync,
   rmSync,
   symlinkSync,
@@ -122,10 +124,15 @@ const ownDatabaseAndImage = (newMigrations: string[]) => {
       path.join(backend, 'prisma', 'schema.prisma'),
       path.join(image, 'prisma', 'schema.prisma'),
     );
-    cpSync(
-      path.join(backend, 'scripts', 'prisma-migrate-deploy.sh'),
-      path.join(image, 'scripts', 'prisma-migrate-deploy.sh'),
-    );
+    for (const script of [
+      'prisma-migrate-deploy.sh',
+      'realign-migration-checksums.sql',
+    ]) {
+      cpSync(
+        path.join(backend, 'scripts', script),
+        path.join(image, 'scripts', script),
+      );
+    }
     symlinkSync(
       path.join(backend, 'node_modules'),
       path.join(image, 'node_modules'),
@@ -803,6 +810,85 @@ describe('Migrations at start: the email checks and unique indexes never leave p
         finished: false,
         rolledBack: true,
       });
+    },
+    3 * MINUTES,
+  );
+});
+
+// Migrations whose comments were rewritten after they were applied: the
+// start moves their recorded checksums from the old files to the new ones,
+// so that `migrate deploy` does not warn that they changed.
+describe('Migrations at start: rewritten comments keep their checksums in step (e2e)', () => {
+  const own = ownDatabaseAndImage([]);
+  const { startNewImage } = own;
+
+  const edited = [
+    ...readFileSync(
+      path.join(backend, 'scripts', 'realign-migration-checksums.sql'),
+      'utf8',
+    ).matchAll(/\('(\w+)',\s*'([0-9a-f]{64})',\s*'([0-9a-f]{64})'\)/g),
+  ].map(([, name, oldChecksum, newChecksum]) => ({
+    name,
+    oldChecksum,
+    newChecksum,
+  }));
+  const names = edited.map(({ name }) => name);
+
+  const recorded = async () =>
+    (
+      await own.db.query<{ name: string; checksum: string }>(
+        `SELECT migration_name AS name, checksum FROM _prisma_migrations
+         WHERE migration_name = ANY($1) ORDER BY migration_name`,
+        [names],
+      )
+    ).rows;
+  const byName = (pick: (row: (typeof edited)[number]) => string) =>
+    edited
+      .map((row) => ({ name: row.name, checksum: pick(row) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  it('lists each migration once, with the checksum of its file now', () => {
+    expect(edited.length).toBeGreaterThan(0);
+    expect(new Set(names).size).toBe(names.length);
+    for (const { name, newChecksum } of edited) {
+      const file = readFileSync(
+        path.join(backend, 'prisma', 'migrations', name, 'migration.sql'),
+      );
+      expect(createHash('sha256').update(file).digest('hex'), name).toBe(
+        newChecksum,
+      );
+    }
+  });
+
+  // The previous image applied today's files: Prisma recorded the sha256 of
+  // each file, the checksum the start moves the old ones to.
+  it('Prisma records the sha256 of the file it applied', async () => {
+    expect(await recorded()).toEqual(byName((row) => row.newChecksum));
+  });
+
+  it(
+    'a database that applied the old files gets the new checksums, and a checksum it does not know stays',
+    async () => {
+      for (const { name, oldChecksum } of edited) {
+        await own.db.query(
+          'UPDATE _prisma_migrations SET checksum = $2 WHERE migration_name = $1',
+          [name, oldChecksum],
+        );
+      }
+      const [unknown] = names;
+      await own.db.query(
+        'UPDATE _prisma_migrations SET checksum = $2 WHERE migration_name = $1',
+        [unknown, 'f'.repeat(64)],
+      );
+
+      const start = startNewImage();
+
+      expect(start.status, start.output).toBe(0);
+      expect(await recorded()).toEqual(
+        byName((row) =>
+          row.name === unknown ? 'f'.repeat(64) : row.newChecksum,
+        ),
+      );
     },
     3 * MINUTES,
   );

@@ -1,5 +1,5 @@
 -- The account's old copy of the credentials is dropped: they live on the
--- sign-in only (ADR-0025, step 8c). The previous version names none of
+-- sign-in only. The previous version names none of
 -- these columns, so a deploy that rolls back still works.
 
 -- Stop, changing nothing, unless every account has a sign-in and every

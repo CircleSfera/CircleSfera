@@ -1,4 +1,4 @@
--- The topics each person chose as their interests for ads (PD-084): one row
+-- The topics each person chose as their interests for ads: one row
 -- per person (User) who chose any, none for anyone under 18 or without a date
 -- of birth. A new table only: additive, the image before this one never
 -- names it. Erased with the account.

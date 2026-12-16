@@ -1,5 +1,5 @@
--- Company verification in every country where the Business plan can be paid
--- (owner decision, 5 December 2026): where the company is registered, its
+-- Company verification in every country where the Business plan can be
+-- paid: where the company is registered, its
 -- tax or registration number outside the EU, and the day its registry
 -- document was issued. Additive: new nullable columns, and the tax ID may be
 -- empty (outside the EU, or a sole trader outside Spain who gives none).

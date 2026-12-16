@@ -1,4 +1,4 @@
--- Founding creators (BD-034): a Creator Profile applies with links to its
+-- Founding creators: a Creator Profile applies with links to its
 -- work, its city and a note; staff approve or decline it in the Backoffice,
 -- and an approved Profile gets the Verified plan free for a year, marked on
 -- its subscription. The audit actions of a decision and the staff

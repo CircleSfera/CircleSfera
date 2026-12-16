@@ -19,7 +19,7 @@ const prisma = path.join(
   'index.js',
 );
 
-const run = spawnSync(process.execPath, [prisma, 'migrate', 'deploy'], {
+const options = {
   cwd: backend,
   stdio: 'inherit',
   env: {
@@ -28,7 +28,24 @@ const run = spawnSync(process.execPath, [prisma, 'migrate', 'deploy'], {
       process.env.E2E_DATABASE_URL ||
       'postgresql://prisma:prisma@localhost:5433/circlesfera_e2e?schema=public',
   },
-});
+};
+
+// Migrations whose comments were rewritten after they were applied keep the
+// checksum of their new file, as the production start does; a failure here
+// only leaves Prisma's warning that they changed.
+spawnSync(
+  process.execPath,
+  [
+    prisma,
+    'db',
+    'execute',
+    '--file',
+    'scripts/realign-migration-checksums.sql',
+  ],
+  options,
+);
+
+const run = spawnSync(process.execPath, [prisma, 'migrate', 'deploy'], options);
 if (run.error) {
   console.error(`Prisma could not start: ${run.error.message}`);
   process.exit(1);

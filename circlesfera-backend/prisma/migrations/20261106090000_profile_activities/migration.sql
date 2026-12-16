@@ -1,4 +1,4 @@
--- What was done on a Business Profile and which person did it (ADR-0028).
+-- What was done on a Business Profile and which person did it.
 -- CreateEnum
 CREATE TYPE "ProfileActivityAction" AS ENUM ('POST_PUBLISHED', 'POST_EDITED', 'POST_DELETED', 'STORY_PUBLISHED', 'STORY_DELETED', 'COMMENT_WRITTEN', 'COMMENT_EDITED', 'COMMENT_DELETED');
 

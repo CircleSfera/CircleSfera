@@ -31,6 +31,6 @@ BEGIN
   END IF;
 
   DROP INDEX IF EXISTS "users_stripeConnectAccountId_key";
-  -- safe-contract-phase: no code reads or writes this column since #917.
+  -- safe-contract-phase: no code reads or writes this column.
   ALTER TABLE "users" DROP COLUMN IF EXISTS "stripeConnectAccountId";
 END $$;
