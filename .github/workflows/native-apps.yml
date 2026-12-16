@@ -1,0 +1,139 @@
+name: Native apps
+
+# Builds the Android and iOS apps from the web app, as a release would, when a
+# pull request changes what they are made of: their native projects, the
+# Capacitor configuration, or a Capacitor package. Nothing is signed or
+# published. A macOS runner costs more than a Linux one, so a pull request
+# that changes none of these builds neither app.
+on:
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: native-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: What the apps are made of changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.diff.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The native projects, the Capacitor configuration, this workflow, or a
+      # line of the web app's package.json that names a Capacitor package.
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          native=false
+          if git diff --name-only "$BASE...$HEAD" | grep -qE '^(circlesfera-frontend/(android|ios)/|circlesfera-frontend/capacitor\.config\.ts$|\.github/workflows/native-apps\.yml$)'; then
+            native=true
+          elif git diff "$BASE...$HEAD" -- circlesfera-frontend/package.json | grep -qE '^[-+][^-+].*"@(capacitor|capgo)/'; then
+            native=true
+          fi
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          echo "Native apps to build: $native"
+
+  android:
+    name: Android app builds
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: |
+            circlesfera-shared/package-lock.json
+            circlesfera-frontend/package-lock.json
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Web app, built and copied into the Android project
+        run: |
+          (cd circlesfera-shared && npm ci && npm run build)
+          cd circlesfera-frontend
+          npm ci
+          npx vite build
+          npx cap sync android
+
+      # Debug, and release with the code shrinking a release uses (unsigned).
+      - name: Gradle build
+        working-directory: circlesfera-frontend/android
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
+
+  ios:
+    name: iOS app builds
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: |
+            circlesfera-shared/package-lock.json
+            circlesfera-frontend/package-lock.json
+
+      # Capacitor 9 asks for Xcode 27 or later: the newest stable one the
+      # runner has, never a beta or a release candidate.
+      - name: Xcode 27 or later
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
+          if [ "$major" -lt 27 ]; then
+            echo "Capacitor 9 needs Xcode 27 or later; the runner's newest is $major." >&2
+            exit 1
+          fi
+
+      - name: Web app, built and copied into the iOS project
+        run: |
+          (cd circlesfera-shared && npm ci && npm run build)
+          cd circlesfera-frontend
+          npm ci
+          npx vite build
+          npx cap sync ios
+
+      # For the simulator, so that no signing identity is needed.
+      - name: Xcode build
+        working-directory: circlesfera-frontend/ios/App
+        run: |
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
