@@ -129,26 +129,29 @@ export const creatorApi = {
   getPromotionsOnSale: () =>
     apiClient.get<{ onSale: boolean }>('creator/promotions/on-sale'),
 
-  // Before a promotion is bought, exact figures: the people it can be shown
-  // to in the countries chosen (null when a country has too few to say), and
-  // the most times its budget can show it.
+  // Before a promotion is bought: an estimate of the people it can be shown
+  // to in the countries chosen, as a rounded range (null when a country has
+  // too few to say), and the exact most times its budget can show it.
+  // `people` is the low end of the range, kept for older app bundles; the
+  // app reads `peopleRange`. What is delivered is counted exactly afterwards.
   getPromotionAudience: (params: {
     dailyBudget: number;
     durationDays: number;
     countries: string[];
   }) =>
-    apiClient.get<{ people: number | null; maxShows: number }>(
-      'creator/promotions/audience',
-      {
-        params: {
-          dailyBudget: params.dailyBudget,
-          durationDays: params.durationDays,
-          ...(params.countries.length
-            ? { countries: params.countries.join(',') }
-            : {}),
-        },
+    apiClient.get<{
+      peopleRange: { from: number; to: number } | null;
+      people: number | null;
+      maxShows: number;
+    }>('creator/promotions/audience', {
+      params: {
+        dailyBudget: params.dailyBudget,
+        durationDays: params.durationDays,
+        ...(params.countries.length
+          ? { countries: params.countries.join(',') }
+          : {}),
       },
-    ),
+    }),
 
   recordPromotionView: (promotionId: string) =>
     apiClient.post<{ success: boolean }>(

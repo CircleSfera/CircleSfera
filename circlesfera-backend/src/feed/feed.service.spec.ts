@@ -1247,7 +1247,15 @@ describe('FeedService', () => {
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },
               blocking: { none: { blockedId: 'viewer-prof' } },
-              mutedBy: { none: { muterId: 'viewer-prof' } },
+              mutedBy: {
+                none: {
+                  muterId: 'viewer-prof',
+                  OR: [
+                    { expiresAt: null },
+                    { expiresAt: { gt: expect.any(Date) } },
+                  ],
+                },
+              },
             }),
           }),
         }),

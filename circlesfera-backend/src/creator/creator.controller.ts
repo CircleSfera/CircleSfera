@@ -161,9 +161,8 @@ export class CreatorController {
     );
   }
 
-  // Before a promotion is bought, exact figures: the people it can
-  // be shown to in the countries chosen, and the most times its budget can
-  // show it.
+  // Before a promotion is bought: a range of the people it can be shown to
+  // in the countries chosen, and the exact most times its budget can show it.
   @Get('promotions/audience')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 200 })

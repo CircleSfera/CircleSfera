@@ -90,9 +90,10 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       ),
   });
 
-  // Exact figures from the server for the choices, never an
-  // estimate: the people it can be shown to, and the most times the budget
-  // can show it. They change as the choices change.
+  // What the server works out for the choices: a range of the people it can
+  // be shown to, an estimate as social networks give before buying, and the
+  // exact most times the budget can show it. The people actually reached are
+  // counted afterwards, in the promotions list. Both change with the choices.
   const { data: audience, isError: audienceFailed } = useQuery({
     queryKey: [
       'creator',
@@ -205,14 +206,21 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
               <span className="text-sm text-white/70">
                 {t('creator.promote.audience')}
               </span>
-              <span className="text-base font-semibold text-white tabular-nums text-right">
+              {/* A range is read whole, so it keeps to one line and the label
+                  beside it wraps instead; the longer messages wrap. */}
+              <span
+                className={`text-base font-semibold text-white tabular-nums text-right${
+                  audience?.peopleRange ? ' whitespace-nowrap' : ''
+                }`}
+              >
                 {audience
-                  ? audience.people === null
-                    ? t('creator.promote.audience_few')
-                    : t('creator.promote.people', {
-                        count: audience.people,
-                        formatted: formatNumber(audience.people, language),
+                  ? audience.peopleRange
+                    ? t('creator.promote.people_range', {
+                        count: audience.peopleRange.to,
+                        from: formatNumber(audience.peopleRange.from, language),
+                        to: formatNumber(audience.peopleRange.to, language),
                       })
+                    : t('creator.promote.audience_few')
                   : audienceFailed
                     ? t('creator.promote.audience_unknown')
                     : '…'}

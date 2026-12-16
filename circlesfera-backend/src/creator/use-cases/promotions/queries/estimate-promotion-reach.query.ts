@@ -8,6 +8,7 @@ import { eurosToCents } from '../../../../common/constants/promotion.constants.j
 import {
   PROMOTION_AUDIENCE_ACTIVE_DAYS,
   PROMOTION_AUDIENCE_MINIMUM,
+  promotionAudienceRange,
   promotionMaxShows,
 } from '../../../../common/promotions/promotion-reach.js';
 import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
@@ -25,12 +26,21 @@ const AUDIENCE_CACHE_MS = 10 * 60 * 1000;
 const NO_COUNTRY = '';
 
 /**
- * What a promotion can reach, shown before it is bought (exact figures,
- * never an estimate): the people the feed would
- * show it to in the countries chosen, counted exactly, and the most times
- * its budget can show it. When a chosen country has fewer people than the
- * minimum, no number of people is given.
+ * What a promotion can reach, shown before it is bought, as social networks
+ * show it: a range of the people it can be shown to in the countries chosen
+ * (an estimate, rounded), and the exact most times its budget can show it.
+ * The range comes from the people there are to reach, the same for every
+ * buyer, so it tells no one anything about who blocked or muted them. What
+ * is delivered is counted exactly afterwards, and what is not is refunded.
+ * When a chosen country has fewer people than the minimum, no range is given.
  */
+export interface PromotionReach {
+  peopleRange: { from: number; to: number } | null;
+  people: number | null;
+  maxShows: number;
+}
+
+/** Counts the audience a promotion can reach, by country. */
 @Injectable()
 export class EstimatePromotionReachQuery {
   constructor(
@@ -42,21 +52,22 @@ export class EstimatePromotionReachQuery {
     dailyBudget: number,
     durationDays: number,
     countries: string[] = [],
-  ): Promise<{ people: number | null; maxShows: number }> {
+  ): Promise<PromotionReach> {
     const maxShows = promotionMaxShows(eurosToCents(dailyBudget), durationDays);
     const byCountry = await this.audienceByCountry();
-    if (countries.length === 0) {
-      const people = Object.values(byCountry).reduce((sum, n) => sum + n, 0);
-      return {
-        people: people >= PROMOTION_AUDIENCE_MINIMUM ? people : null,
-        maxShows,
-      };
+    const counts =
+      countries.length === 0
+        ? [Object.values(byCountry).reduce((sum, n) => sum + n, 0)]
+        : countries.map((code) => byCountry[code] ?? 0);
+    if (counts.some((n) => n < PROMOTION_AUDIENCE_MINIMUM)) {
+      return { peopleRange: null, people: null, maxShows };
     }
-    const counts = countries.map((code) => byCountry[code] ?? 0);
-    const people = counts.every((n) => n >= PROMOTION_AUDIENCE_MINIMUM)
-      ? counts.reduce((sum, n) => sum + n, 0)
-      : null;
-    return { people, maxShows };
+    const peopleRange = promotionAudienceRange(
+      counts.reduce((sum, n) => sum + n, 0),
+    );
+    // `people` is the low end, for app bundles that read one figure and
+    // show it as it is: it never says more people than there are.
+    return { peopleRange, people: peopleRange.from, maxShows };
   }
 
   /**
