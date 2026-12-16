@@ -1,4 +1,4 @@
--- The different people a promotion reached (PD-089), counted on each
+-- The different people a promotion reached, counted on each
 -- person's first view. Views by person are purged after 7 days, so the count
 -- is kept on the promotion.
 -- AlterTable

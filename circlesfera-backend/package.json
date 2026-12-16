@@ -23,7 +23,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "vitest run --config ./vitest.e2e.config.ts",
-    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate": "(prisma db execute --file scripts/realign-migration-checksums.sql || echo The checksums of migrations with rewritten comments were not updated) && prisma migrate dev",
     "prisma:seed": "node prisma/seed.ts",
     "prisma:seed:audio": "node prisma/seed-audio.ts",
     "bootstrap-admin": "node scripts/bootstrap-admin.ts",

@@ -1,4 +1,4 @@
--- What a post or Frame is about, from a closed list (PD-084), given in the
+-- What a post or Frame is about, from a closed list, given in the
 -- background from its embedding. A new type and a nullable column: additive
 -- only, the image before this one never names them.
 

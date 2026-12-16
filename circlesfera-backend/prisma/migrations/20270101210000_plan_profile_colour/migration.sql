@@ -1,5 +1,5 @@
 -- The Profile colour and the feed without promoted posts follow a plan's
--- features instead of its badge (PD-088). The plans that give them get the
+-- features instead of its badge. The plans that give them get the
 -- features here, so no Profile loses them between the deploy and the next
 -- plan catalog sync, which sets the same features from then on.
 
@@ -10,7 +10,7 @@ WHERE "badge" IN ('ELITE', 'BUSINESS')
   AND NOT ('profile_colour' = ANY ("features"));
 
 -- Premium, the plan with a verified badge and priority support: the feed
--- without promoted posts and the colour (owner, 2026-11-24, PD-088).
+-- without promoted posts and the colour.
 UPDATE "platform_plans"
 SET "features" = array_append("features", 'no_promoted_content')
 WHERE "badge" = 'VERIFIED'

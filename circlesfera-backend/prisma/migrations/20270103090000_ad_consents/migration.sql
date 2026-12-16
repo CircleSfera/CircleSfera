@@ -1,4 +1,4 @@
--- How each person chose their ads to be picked (PD-084): every answer is a
+-- How each person chose their ads to be picked: every answer is a
 -- row, never changed, kept as the proof of consent (the choice, its date, the
 -- version of the texts shown and their language). Erased with the account.
 
@@ -30,8 +30,8 @@ CREATE INDEX "ad_consents_userId_seq_idx" ON "ad_consents"("userId", "seq");
 -- AddForeignKey
 ALTER TABLE "ad_consents" ADD CONSTRAINT "ad_consents_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- The screen and Settings → Ads stay hidden until the legal review (Ads 0)
--- is done: a flag, off, that staff turn on from Admin → Experiments.
+-- The screen and Settings → Ads stay hidden until the legal review is
+-- done: a flag, off, that staff turn on from Admin → Experiments.
 INSERT INTO "feature_flags" (
   "id",
   "key",

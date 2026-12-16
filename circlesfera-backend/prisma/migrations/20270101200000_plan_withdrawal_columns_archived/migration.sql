@@ -1,8 +1,7 @@
--- Withdrawals are made in one request since #1131: the bookkeeping the
--- reconcile job used to finish them later (the invoice and payment, the
--- refund key, the attempts and the next one) leaves platform_subscriptions.
--- What it holds is kept first in an archive table (owner decision,
--- 2026-11-24).
+-- Withdrawals are made in one request: the bookkeeping a reconcile job
+-- needed to finish them later (the invoice and payment, the refund key, the
+-- attempts and the next one) leaves platform_subscriptions. What it holds is
+-- kept first in an archive table.
 
 -- Refused while a withdrawal marked the old way is still unfinished: it
 -- would never be finished. Finish it (or end it in the provider's

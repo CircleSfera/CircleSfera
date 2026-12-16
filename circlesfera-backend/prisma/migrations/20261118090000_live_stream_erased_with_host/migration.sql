@@ -1,6 +1,5 @@
--- A host's live streams are erased with the host (TD-009). Until now the
--- foreign key refused the deletion, so the account of anyone who ever hosted
--- a live could not be erased. The gifts sent during those streams are
+-- A host's live streams are erased with the host, so that the account of
+-- anyone who ever hosted a live can be erased. The gifts sent during those streams are
 -- financial records kept for seven years whoever is erased: they lose their
 -- stream instead of going with it. No data moves.
 
