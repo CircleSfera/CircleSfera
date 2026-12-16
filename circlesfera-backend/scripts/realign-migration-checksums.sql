@@ -1,7 +1,9 @@
 -- Migrations whose comments were rewritten after they were applied: the SQL
 -- they run is the same, only their comments changed. Prisma keeps the
--- checksum of each applied migration file and warns on every deploy when the
--- file no longer matches it. Each row here is a migration, the checksum of
+-- checksum of each applied migration file, and `migrate dev` offers to reset
+-- a database whose recorded checksum no longer matches the file; a copy of
+-- one, such as a restored backup, inherits its record. The record is kept
+-- matching the files everywhere. Each row here is a migration, the checksum of
 -- its file as it was applied, and the checksum of its file now; a recorded
 -- checksum moves to the new one only while it is still the old one, so a run
 -- on a database that already has it, or that applied the migration from

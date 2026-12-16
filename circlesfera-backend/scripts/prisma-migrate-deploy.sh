@@ -134,10 +134,11 @@ END
 
 # Migrations whose comments were rewritten after they were applied keep the
 # checksum of their new file (scripts/realign-migration-checksums.sql), so
-# `migrate deploy` does not warn that they changed. A failure here only
-# leaves that warning: the deploy goes on.
+# the database's record matches the files: `migrate dev` would offer to reset
+# a copy of it otherwise. Once moved, a run changes nothing. A failure here
+# leaves the old checksums, which the deploy does not need: it goes on.
 if ! "$PRISMA" db execute --file ./scripts/realign-migration-checksums.sql > /dev/null; then
-  echo "⚠️  The checksums of migrations with rewritten comments were not updated (the reason is above); migrate deploy may warn that they changed." >&2
+  echo "⚠️  The checksums of migrations with rewritten comments were not updated (the reason is above); the deploy goes on." >&2
 fi
 
 retried=no

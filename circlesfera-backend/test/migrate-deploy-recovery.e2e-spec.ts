@@ -817,7 +817,7 @@ describe('Migrations at start: the email checks and unique indexes never leave p
 
 // Migrations whose comments were rewritten after they were applied: the
 // start moves their recorded checksums from the old files to the new ones,
-// so that `migrate deploy` does not warn that they changed.
+// so that the database's record matches the files.
 describe('Migrations at start: rewritten comments keep their checksums in step (e2e)', () => {
   const own = ownDatabaseAndImage([]);
   const { startNewImage } = own;
@@ -889,6 +889,55 @@ describe('Migrations at start: rewritten comments keep their checksums in step (
           row.name === unknown ? 'f'.repeat(64) : row.newChecksum,
         ),
       );
+    },
+    3 * MINUTES,
+  );
+
+  // A new database has no migrations table until the first deploy: the step
+  // runs on it, changes nothing, and leaves the table to `migrate deploy`.
+  it(
+    'runs on a database without the migrations table, and creates nothing',
+    async () => {
+      const serverUrl = new URL(process.env.DATABASE_URL ?? '');
+      const empty = `migrate_empty_${uniqueSuffix()}`.toLowerCase();
+      const emptyUrl = new URL(serverUrl);
+      emptyUrl.pathname = `/${empty}`;
+      const admin = new pg.Client({ connectionString: serverUrl.toString() });
+      await admin.connect();
+      try {
+        await admin.query(`CREATE DATABASE "${empty}"`);
+        const result = spawnSync(
+          process.execPath,
+          [
+            path.join(backend, 'node_modules', 'prisma', 'build', 'index.js'),
+            'db',
+            'execute',
+            '--file',
+            'scripts/realign-migration-checksums.sql',
+          ],
+          {
+            cwd: backend,
+            env: { ...process.env, DATABASE_URL: emptyUrl.toString() },
+            encoding: 'utf8',
+            timeout: 2 * MINUTES,
+          },
+        );
+        expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+
+        const db = new pg.Client({ connectionString: emptyUrl.toString() });
+        await db.connect();
+        try {
+          const { rows } = await db.query<{ table: string | null }>(
+            `SELECT to_regclass('_prisma_migrations')::text AS table`,
+          );
+          expect(rows).toEqual([{ table: null }]);
+        } finally {
+          await db.end();
+        }
+      } finally {
+        await admin.query(`DROP DATABASE IF EXISTS "${empty}" WITH (FORCE)`);
+        await admin.end();
+      }
     },
     3 * MINUTES,
   );

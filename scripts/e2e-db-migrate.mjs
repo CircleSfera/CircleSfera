@@ -31,8 +31,9 @@ const options = {
 };
 
 // Migrations whose comments were rewritten after they were applied keep the
-// checksum of their new file, as the production start does; a failure here
-// only leaves Prisma's warning that they changed.
+// checksum of their new file, as the production start does, so that
+// `migrate dev` never offers to reset this database; a failure here leaves
+// the old checksums, which `migrate deploy` does not need.
 spawnSync(
   process.execPath,
   [
