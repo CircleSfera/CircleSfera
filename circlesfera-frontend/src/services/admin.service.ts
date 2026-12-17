@@ -943,11 +943,7 @@ export interface AdminSystemSetting {
 
 export type RiskCaseStatus = 'OPEN' | 'DISMISSED' | 'ACTIONED';
 export type RiskCaseDecision =
-  | 'DISMISSED'
-  | 'BOT_LABEL'
-  | 'RESTRICTED'
-  | 'SUSPENDED'
-  | 'BANNED';
+  'DISMISSED' | 'BOT_LABEL' | 'RESTRICTED' | 'SUSPENDED' | 'BANNED';
 export type RiskSignalKey =
   | 'velocity'
   | 'repeatedText'

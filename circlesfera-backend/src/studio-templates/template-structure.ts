@@ -196,8 +196,7 @@ const CURVE_PRESETS = [
   'elastic',
 ] as const;
 type KeyCurve =
-  | (typeof CURVE_PRESETS)[number]
-  | { bezier: [number, number, number, number] };
+  (typeof CURVE_PRESETS)[number] | { bezier: [number, number, number, number] };
 
 function curveOf(v: unknown): KeyCurve {
   if (typeof v === 'string') return oneOf(v, CURVE_PRESETS, 'a curve');

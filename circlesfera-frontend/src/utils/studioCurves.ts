@@ -7,13 +7,7 @@
  */
 
 export type CurvePreset =
-  | 'smooth'
-  | 'linear'
-  | 'in'
-  | 'out'
-  | 'back'
-  | 'bounce'
-  | 'elastic';
+  'smooth' | 'linear' | 'in' | 'out' | 'back' | 'bounce' | 'elastic';
 
 /** A curve of one's own: the two control points of a cubic Bézier. */
 export interface BezierCurve {

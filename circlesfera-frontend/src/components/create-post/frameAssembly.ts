@@ -9,8 +9,7 @@ import type { FrameClip } from './frameClips';
 
 /** Where the putting together of a Frame is, to show it. */
 export type FrameAssemblyStep =
-  | { kind: 'uploading'; done: number; total: number }
-  | { kind: 'assembling' };
+  { kind: 'uploading'; done: number; total: number } | { kind: 'assembling' };
 
 export class FrameAssemblyError extends Error {
   readonly reason: 'failed' | 'timeout';

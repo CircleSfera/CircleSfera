@@ -1,12 +1,7 @@
 // Content presentation shells: pathname → chrome / scroll / gesture regime
 
 export type ContentShell =
-  | 'create'
-  | 'broadcast'
-  | 'playback'
-  | 'vertical'
-  | 'map'
-  | 'stream';
+  'create' | 'broadcast' | 'playback' | 'vertical' | 'map' | 'stream';
 
 // Resolve the content shell for a location pathname (no search or hash)
 export function getContentShell(pathname: string): ContentShell {

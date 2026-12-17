@@ -90,9 +90,7 @@ const toMutedKeyword = (k: { keyword: string; createdAt: Date }) => ({
 });
 
 export type PreferenceList =
-  | 'hidden-posts'
-  | 'hidden-authors'
-  | 'muted-keywords';
+  'hidden-posts' | 'hidden-authors' | 'muted-keywords';
 
 @Injectable()
 export class FeedPreferencesService {

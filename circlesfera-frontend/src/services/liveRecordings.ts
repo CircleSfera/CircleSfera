@@ -2,12 +2,7 @@ import { apiClient as api } from './api';
 
 /** Where the recording of a broadcast is. */
 export type LiveRecordingStatus =
-  | 'NONE'
-  | 'RECORDING'
-  | 'PROCESSING'
-  | 'READY'
-  | 'FAILED'
-  | 'SKIPPED_LIMIT';
+  'NONE' | 'RECORDING' | 'PROCESSING' | 'READY' | 'FAILED' | 'SKIPPED_LIMIT';
 
 export interface LiveRecording {
   id: string;

@@ -7,11 +7,7 @@ import { Button, Input, Textarea } from '../ui';
 import { Dialog } from '../ui/Dialog';
 
 export type ReportTargetType =
-  | 'USER'
-  | 'POST'
-  | 'COMMENT'
-  | 'STORY'
-  | 'MESSAGE';
+  'USER' | 'POST' | 'COMMENT' | 'STORY' | 'MESSAGE';
 
 interface ReportModalProps {
   isOpen: boolean;

@@ -1,22 +1,11 @@
 import type { KeyCurve } from '../utils/studioCurves';
 export type MediaType =
-  | 'video'
-  | 'image'
-  | 'audio'
-  | 'text'
-  | 'overlay'
-  | 'effect';
+  'video' | 'image' | 'audio' | 'text' | 'overlay' | 'effect';
 
 export type AspectRatioType = '9:16' | '16:9' | '1:1' | '4:5';
 
 export type StudioTab =
-  | 'media'
-  | 'text'
-  | 'audio'
-  | 'voice'
-  | 'filters'
-  | 'effects'
-  | 'subtitles';
+  'media' | 'text' | 'audio' | 'voice' | 'filters' | 'effects' | 'subtitles';
 
 /**
  * What the panel of the editor shows: a tool of the project, a tool of the
@@ -150,12 +139,7 @@ export interface TextClip extends BaseClip {
 }
 
 export type BlendMode =
-  | 'normal'
-  | 'screen'
-  | 'multiply'
-  | 'overlay'
-  | 'lighten'
-  | 'darken';
+  'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'darken';
 
 export type ClipShape = 'none' | 'circle' | 'rounded' | 'heart';
 

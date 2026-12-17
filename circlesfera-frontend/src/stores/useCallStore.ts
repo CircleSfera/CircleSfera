@@ -3,12 +3,7 @@ import { useSocketStore } from './socketStore';
 
 export type CallType = 'audio' | 'video';
 export type CallStatus =
-  | 'idle'
-  | 'ringing'
-  | 'incoming'
-  | 'active'
-  | 'ended'
-  | 'declined';
+  'idle' | 'ringing' | 'incoming' | 'active' | 'ended' | 'declined';
 
 export interface CallUser {
   id: string;

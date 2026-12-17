@@ -1,9 +1,5 @@
 export type ExportTableName =
-  | 'reports'
-  | 'appeals'
-  | 'support_tickets'
-  | 'transactions'
-  | 'feature_flags';
+  'reports' | 'appeals' | 'support_tickets' | 'transactions' | 'feature_flags';
 
 export type ExportRowCounts = Record<ExportTableName, number>;
 

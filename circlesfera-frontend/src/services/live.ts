@@ -41,10 +41,7 @@ export interface LiveCapacity {
 
 /** What became of the recording of a live just started. */
 export type LiveRecordingStart =
-  | 'OFF'
-  | 'RECORDING'
-  | 'SKIPPED_LIMIT'
-  | 'FAILED';
+  'OFF' | 'RECORDING' | 'SKIPPED_LIMIT' | 'FAILED';
 
 export const liveApi = {
   getCapacity: async (): Promise<LiveCapacity> => {

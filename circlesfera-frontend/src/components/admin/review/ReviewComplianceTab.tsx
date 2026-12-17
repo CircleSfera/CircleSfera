@@ -286,10 +286,7 @@ export default function ReviewComplianceTab() {
 }
 
 type ReviewEnforcementRow =
-  | ReviewReport
-  | ReviewStrike
-  | ReviewAppeal
-  | ReviewNotice;
+  ReviewReport | ReviewStrike | ReviewAppeal | ReviewNotice;
 
 function stateLabel(t: TFunction, state: string) {
   return t(`admin.review.state.${state}`, { defaultValue: state });
