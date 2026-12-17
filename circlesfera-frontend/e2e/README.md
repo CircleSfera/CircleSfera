@@ -15,6 +15,7 @@ slice, not the repo-root `e2e/` suite (that one hits Postgres).
 | `search.spec.ts` | Explore grid pin + people search (`es` placeholder). |
 | `messages.spec.ts` | Inbox thread → send text. |
 | `restrict.spec.ts` | Restrict from a profile's menu, restrict from a comment, approve a comment waiting for approval, unrestrict in Settings, at 390×844 and 1280×800 (`RESTRICT_SHOTS=dir` saves captures). |
+| `change-password.spec.ts` | Change the password in Settings → Security: fields 48–52 px and buttons 44–48 px, a wrong current password said next to its field without ending the session, and a change that says the other sessions were signed out and reads the sessions again, at 390×844 and 1280×800 (`CHANGE_PASSWORD_SHOTS=dir` saves captures). |
 | `mention-tag-message-controls.spec.ts` | Choose who can mention, tag or message you in Settings → Privacy, approve a waiting tag and remove yourself from a post in Settings → Tags, and the notice when an account takes no message requests, at 390×844 and 1280×800 (`MENTION_TAG_SHOTS=dir` saves captures). |
 
 Locale is `es` (`i18nextLng`). Viewport for feed/composer is **390×844**; other specs use the

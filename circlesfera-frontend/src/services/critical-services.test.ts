@@ -74,6 +74,19 @@ const cases: Case[] = [
     'post',
     ['/auth/reset-password', { token: 't', newPassword: 'n' }],
   ],
+  [
+    'auth.changePassword',
+    () =>
+      authApi.changePassword({
+        currentPassword: 'old password',
+        newPassword: 'new password',
+      }),
+    'post',
+    [
+      '/auth/change-password',
+      { currentPassword: 'old password', newPassword: 'new password' },
+    ],
+  ],
   ['auth.generate2fa', () => authApi.generate2fa(), 'post', ['/2fa/generate']],
   [
     'auth.enable2fa',

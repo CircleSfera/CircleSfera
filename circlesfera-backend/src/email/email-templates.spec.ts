@@ -37,6 +37,23 @@ describe('EmailTemplates', () => {
     expect(esMail.html).toContain('caduca en 24 horas');
   });
 
+  it('the password changed email says what to do if it was not the person, in each language', () => {
+    const resetUrl = 'https://circlesfera.com/forgot-password';
+    const enMail = EmailTemplates.passwordChanged(en, resetUrl);
+    const esMail = EmailTemplates.passwordChanged(es, resetUrl);
+
+    expect(enMail.subject).toBe('Your CircleSfera password was changed');
+    expect(enMail.html).toContain('<html lang="en">');
+    expect(enMail.html).toContain('Reset my password');
+    expect(enMail.html).toContain(`href="${resetUrl}"`);
+    expect(enMail.html).toContain('support@circlesfera.com');
+    expect(esMail.subject).toBe('Se ha cambiado tu contraseña de CircleSfera');
+    expect(esMail.html).toContain('<html lang="es">');
+    expect(esMail.html).toContain('Restablecer mi contraseña');
+    expect(esMail.html).toContain(`href="${resetUrl}"`);
+    expect(esMail.html).toContain('support@circlesfera.com');
+  });
+
   it('the company code email shows the digits only, in each language', () => {
     const enMail = EmailTemplates.companyDomainCode(en, '<b>123456</b>');
     const esMail = EmailTemplates.companyDomainCode(es, '654321');

@@ -50,6 +50,7 @@ describe('isCsrfExempt', () => {
     expect(isCsrfExempt('/api/v1/posts')).toBe(false);
     expect(isCsrfExempt('/api/v1/payments/checkout')).toBe(false);
     expect(isCsrfExempt('/api/v1/users/me/legal-notice-seen')).toBe(false);
+    expect(isCsrfExempt('/api/v1/auth/change-password')).toBe(false);
     // The forms anyone may send without a session still send the token they
     // get from /csrf-token first.
     expect(isCsrfExempt('/api/v1/illegal-content-notices')).toBe(false);

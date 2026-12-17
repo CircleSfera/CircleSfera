@@ -260,6 +260,51 @@ describe('apiClient', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('does not renew the session nor send it again when the current password is refused', async () => {
+    csrf('t-5b');
+    const post = vi.spyOn(axios, 'post');
+    location.pathname = '/accounts/security';
+    const sent = serve([
+      { status: 401, data: { errorCode: 'CURRENT_PASSWORD_INCORRECT' } },
+    ]);
+
+    await expect(
+      apiClient.post('/auth/change-password', {
+        currentPassword: 'wrong one',
+        newPassword: 'a new password',
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
+      data: { errorCode: 'CURRENT_PASSWORD_INCORRECT' },
+    });
+    expect(post).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+    // The person stays on the page, signed in.
+    expect(location.href).toBe('/');
+  });
+
+  it('still renews a session that expired while the password form was open', async () => {
+    csrf('t-5c');
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    const sent = serve([
+      { status: 401, data: { errorCode: 'UNAUTHORIZED' } },
+      { status: 200, data: { message: 'Password changed' } },
+    ]);
+
+    const res = await apiClient.post('/auth/change-password', {
+      currentPassword: 'old password',
+      newPassword: 'a new password',
+    });
+
+    expect(post).toHaveBeenCalledWith(
+      expect.stringMatching(/\/auth\/refresh$/),
+      {},
+      { withCredentials: true },
+    );
+    expect(res.data).toEqual({ message: 'Password changed' });
+    expect(sent).toHaveLength(2);
+  });
+
   it('sends the participant to sign in when the session cannot be renewed', async () => {
     csrf('t-6');
     vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));

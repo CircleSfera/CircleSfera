@@ -155,11 +155,18 @@ class ApiClient {
         const asksToConfirm =
           error.response?.data?.message === 'ADMIN_STEP_UP_REQUIRED';
 
+        // A wrong current password (changing the password) is refused with
+        // a 401 too, by a session that is still valid: renewing it and
+        // sending the same password again would only be refused twice.
+        const wrongPassword =
+          error.response?.data?.errorCode === 'CURRENT_PASSWORD_INCORRECT';
+
         if (
           error.response?.status === 401 &&
           !originalRequest._retry &&
           !isAuthRequest &&
-          !asksToConfirm
+          !asksToConfirm &&
+          !wrongPassword
         ) {
           originalRequest._retry = true;
 

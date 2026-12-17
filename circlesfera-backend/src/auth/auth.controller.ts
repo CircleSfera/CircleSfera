@@ -30,6 +30,7 @@ import {
   type CurrentUserData,
 } from './decorators/current-user.decorator.js';
 import {
+  ChangePasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
@@ -38,6 +39,15 @@ import {
   VerifyEmailDto,
 } from './dto/index.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+
+// How many password changes one address may try a minute: fewer than
+// sign-ins, since each one checks the current password of a session that is
+// already open.
+export function changePasswordPerMinute(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return env.NODE_ENV !== 'production' ? 100 : 5;
+}
 
 // Handles authentication endpoints: register, login, token refresh, logout, email verification, and password reset.
 @ApiTags('Authentication')
@@ -225,6 +235,23 @@ export class AuthController {
   @ApiResponse({ status: HttpStatus.OK })
   async resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
+  }
+
+  // Change the password of the session's sign-in, given the current one.
+  // Closed to a session acting as a Profile the person works on as a team
+  // member: the account's credentials stay with its own sessions. Each try
+  // checks a password, so few are allowed from one address; the service
+  // also counts wrong ones per sign-in.
+  @Post('change-password')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ short: { limit: changePasswordPerMinute(), ttl: 60_000 } })
+  @ApiResponse({ status: HttpStatus.OK })
+  async changePassword(
+    @CurrentUser() user: CurrentUserData,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.changePassword(user, dto);
   }
 
   // Get all active sessions for the current user.

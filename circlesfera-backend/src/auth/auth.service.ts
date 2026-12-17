@@ -1,6 +1,10 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import { ApiErrorCode, LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
+import {
+  ApiErrorCode,
+  ErrorCode,
+  LEGAL_NOTICE_SEEN,
+} from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -27,6 +31,7 @@ import {
   sessionSignInWhere,
 } from '../common/auth/sign-in-lookup.js';
 import { toSupportedLocale } from '../common/constants/locale.constants.js';
+import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import {
   EMAIL_MATCHES_READ,
@@ -47,6 +52,7 @@ import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constant
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
 import { resolveSessionProfile } from '../team/member-session.js';
 import type {
+  ChangePasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
@@ -56,6 +62,7 @@ import type {
 } from './dto/index.js';
 import { assertNotLeakedPassword } from './leaked-passwords/leaked-password.js';
 import { hashPassword, spendPasswordCheck } from './password.util.js';
+import { PasswordChangeLimit } from './password-change-limit.js';
 import {
   deleteRefreshTokens,
   retryOnDeadlock,
@@ -119,6 +126,8 @@ export class AuthService {
     @Inject(CryptoService) private readonly cryptoService: CryptoService,
     @Inject(AccountStateService)
     private readonly accountStateService: AccountStateService,
+    @Inject(PasswordChangeLimit)
+    private readonly passwordChangeLimit: PasswordChangeLimit,
   ) {}
 
   // Register a new user with email, username, and password.
@@ -516,42 +525,11 @@ export class AuthService {
     };
 
     // Verify password
-    let isPasswordValid = false;
-    let isLegacyHash = false;
-
-    try {
-      // Check if it's an argon2 hash (modern) or bcrypt (legacy)
-      if (user.password.startsWith('$argon2')) {
-        isPasswordValid = await argon2.verify(user.password, dto.password);
-      } else if (BCRYPT_HASH.test(user.password)) {
-        // Legacy bcrypt support
-        isPasswordValid = await bcrypt.compare(dto.password, user.password);
-        isLegacyHash = true;
-      } else if (/^\$2[aby]\$/.test(user.password)) {
-        // A bcrypt hash that cannot be read: bcrypt refuses it without
-        // hashing anything, so the refusal spends a check of its own and
-        // takes as long as a wrong password.
-        this.logger.warn(
-          `Authentication rejected for user ${user.id}: Stored bcrypt hash is malformed (fail closed).`,
-        );
-        await spendPasswordCheck(dto.password);
-        isPasswordValid = false;
-      } else {
-        // Reject unknown/plaintext password formats; fail closed
-        this.logger.warn(
-          `Authentication rejected for user ${user.id}: Stored password hash format is unrecognized (fail closed).`,
-        );
-        // As long as a password check takes, so the time does not tell
-        // this account from a wrong password.
-        await spendPasswordCheck(dto.password);
-        isPasswordValid = false;
-      }
-    } catch {
-      // If verify or compare throws (e.g., malformed hash string), fail
-      // securely without 500, after as long as a password check takes.
-      await spendPasswordCheck(dto.password);
-      isPasswordValid = false;
-    }
+    const { isPasswordValid, isLegacyHash } = await this.checkStoredPassword(
+      user.id,
+      user.password,
+      dto.password,
+    );
 
     if (!isPasswordValid) {
       throw new UnauthorizedException(SIGN_IN_REFUSED);
@@ -724,6 +702,211 @@ export class AuthService {
       loginProfile?.id,
       signIn.id,
     );
+  }
+
+  // Whether a password is the one behind a sign-in's stored hash. Signing in
+  // and changing the password both check it here, so both accept the same
+  // formats at the same cost. argon2 is the format of today; a bcrypt hash
+  // is from before (legacy) and is stored again as argon2 once its password
+  // is proven. Any other format, and a hash that cannot be read, is a no
+  // after as long as a real check takes, so the time does not tell such a
+  // sign-in from a wrong password.
+  private async checkStoredPassword(
+    userId: string,
+    storedHash: string,
+    password: string,
+  ): Promise<{ isPasswordValid: boolean; isLegacyHash: boolean }> {
+    try {
+      if (storedHash.startsWith('$argon2')) {
+        return {
+          isPasswordValid: await argon2.verify(storedHash, password),
+          isLegacyHash: false,
+        };
+      }
+      if (BCRYPT_HASH.test(storedHash)) {
+        return {
+          isPasswordValid: await bcrypt.compare(password, storedHash),
+          isLegacyHash: true,
+        };
+      }
+      if (/^\$2[aby]\$/.test(storedHash)) {
+        // A bcrypt hash that cannot be read: bcrypt refuses it without
+        // hashing anything, so the refusal spends a check of its own.
+        this.logger.warn(
+          `Authentication rejected for user ${userId}: Stored bcrypt hash is malformed (fail closed).`,
+        );
+      } else {
+        // Unknown or plain-text formats are never compared.
+        this.logger.warn(
+          `Authentication rejected for user ${userId}: Stored password hash format is unrecognized (fail closed).`,
+        );
+      }
+    } catch {
+      // verify or compare threw on a malformed hash: refused, not a 500.
+    }
+    await spendPasswordCheck(password);
+    return { isPasswordValid: false, isLegacyHash: false };
+  }
+
+  // Change the password of the session's sign-in, proven with its current
+  // one. The other sessions of that sign-in are closed, the one that asks
+  // stays open, and the sign-in's email is told. The sessions of the
+  // person's other sign-ins are not touched: their password did not change.
+  async changePassword(
+    session: { userId: string; signInId?: string; sessionId?: string },
+    dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    const { userId, signInId, sessionId } = session;
+    // A request that does not say which session it belongs to changes
+    // nothing: without it, the session that asks could not be kept open
+    // while the others are closed. Neither does a closed session: its access
+    // token outlives it for a few minutes, and must not be enough to change
+    // the password. The session strategy always names a sign-in (the
+    // account's first for a token that names none); the check on it only
+    // guards a caller that does not.
+    if (
+      !signInId ||
+      !sessionId ||
+      !(await this.isSessionOpen(userId, sessionId))
+    ) {
+      throw AppException.Conflict(
+        ErrorCode.SESSION_NOT_KNOWN,
+        'The current session is not known',
+      );
+    }
+
+    const signIn = await this.prisma.signIn.findFirst({
+      where: { id: signInId, userId },
+      select: {
+        id: true,
+        email: true,
+        password: true,
+        passwordResetRequiredAt: true,
+        user: { select: { locale: true } },
+      },
+    });
+    if (!signIn) {
+      throw AppException.Conflict(
+        ErrorCode.SESSION_NOT_KNOWN,
+        'The current session is not known',
+      );
+    }
+    // A password marked as exposed proves nothing, not even to replace
+    // itself: only the reset link sent to the sign-in's email does.
+    if (signIn.passwordResetRequiredAt) {
+      throw AppException.Conflict(
+        ErrorCode.PASSWORD_RESET_REQUIRED,
+        'Reset the password with the link sent by email',
+      );
+    }
+
+    // Every try takes its place on the sign-in's counter before the current
+    // password is checked, whatever the address it comes from, so a session
+    // in other hands cannot keep guessing, not even with tries sent
+    // together. Only a changed password gives the places back.
+    await this.passwordChangeLimit.take(signIn.id);
+
+    const current = await this.checkStoredPassword(
+      userId,
+      signIn.password,
+      dto.currentPassword,
+    );
+    if (!current.isPasswordValid) {
+      throw this.currentPasswordIncorrect();
+    }
+
+    // Checked against the stored hash, not the text sent: an old bcrypt
+    // hash also matches a password that only differs past its 72nd byte.
+    const unchanged = await this.checkStoredPassword(
+      userId,
+      signIn.password,
+      dto.newPassword,
+    );
+    if (unchanged.isPasswordValid) {
+      throw AppException.BadRequest(
+        ErrorCode.PASSWORD_UNCHANGED,
+        'The new password is the current one',
+      );
+    }
+    assertNotLeakedPassword(dto.newPassword);
+    const hashedPassword = await hashPassword(dto.newPassword);
+
+    // The new password and the end of the other sessions are written
+    // together: never a new password with the old sessions still open.
+    // Run again if PostgreSQL ends it to break a deadlock with a renewal.
+    const changed = await retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        // Written only over the password just checked, while it may still
+        // be used: a change, a reset or a mark as exposed that ran
+        // meanwhile wins, and this one is refused.
+        const { count } = await tx.signIn.updateMany({
+          where: {
+            id: signIn.id,
+            password: signIn.password,
+            passwordResetRequiredAt: null,
+          },
+          data: { password: hashedPassword, passwordResetRequiredAt: null },
+        });
+        if (count === 0) return false;
+        // The sessions of this sign-in but the one that asks. A stored token
+        // that names no sign-in is closed too, never spared.
+        await deleteRefreshTokens(
+          this.prisma,
+          {
+            userId,
+            AND: [
+              { OR: [{ signInId: signIn.id }, { signInId: null }] },
+              { OR: [{ familyId: null }, { familyId: { not: sessionId } }] },
+            ],
+          },
+          tx,
+        );
+        return true;
+      }),
+    );
+    if (!changed) {
+      throw this.currentPasswordIncorrect();
+    }
+
+    await this.passwordChangeLimit.clear(signIn.id);
+    try {
+      await this.emailService.sendPasswordChangedEmail(
+        signIn.email,
+        toSupportedLocale(signIn.user.locale),
+      );
+    } catch (error: unknown) {
+      // The password is changed either way; the notice is not worth
+      // undoing it. Named, never its message: it may hold the address.
+      this.logger.error(
+        `Password change notice for sign-in ${signIn.id} was not sent: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
+
+    return { message: 'Password changed' };
+  }
+
+  private currentPasswordIncorrect() {
+    return AppException.Unauthorized(
+      ErrorCode.CURRENT_PASSWORD_INCORRECT,
+      'The current password is not correct',
+    );
+  }
+
+  // Whether the session still has a live refresh token: one that was
+  // closed (signed out, revoked, its password changed) has none.
+  private async isSessionOpen(
+    userId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    const live = await this.prisma.refreshToken.count({
+      where: {
+        userId,
+        familyId: sessionId,
+        isRevoked: false,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    return live > 0;
   }
 
   // Login a user directly by ID (used for Passkey authentication).

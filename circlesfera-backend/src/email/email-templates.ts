@@ -244,6 +244,21 @@ export const EmailTemplates = {
     };
   },
 
+  // The password was changed: a button to reset it, and support, for when
+  // it was not the person. It carries no password and no token.
+  passwordChanged: (ctx: EmailContext, resetUrl: string): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: copy.passwordChanged.subject,
+      html: layout(ctx, copy, {
+        title: copy.passwordChanged.title,
+        content: copy.passwordChanged.body,
+        button: { text: copy.passwordChanged.button, url: resetUrl },
+        note: copy.passwordChanged.footer,
+      }),
+    };
+  },
+
   // Staff-written broadcast: subject, title and content are used as written
   // (the content may contain basic HTML by design).
   // A newsletter also carries the link that unsubscribes its reader.
