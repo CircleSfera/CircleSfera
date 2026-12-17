@@ -14,6 +14,9 @@
 // its agent; the auth events keep it directly. Tickets still name their agent
 // by the host's reference (assignedAgentRef); linking them to HelpdeskAgent
 // comes with a later step.
+//
+// An organization keeps where its own product (its host) is called, and the
+// secrets the calls to it are signed with.
 
 generator client {
   provider = "prisma-client-js"
@@ -34,6 +37,19 @@ model HelpdeskOrganization {
   name      String
   locales   String[]
   timeZone  String   @default("Europe/Madrid")
+  // Where the Help Desk calls the organization's own product (its host):
+  // an HTTPS origin and an optional path. Null while it has none; the Help
+  // Desk then answers with the plain fallback of each contract.
+  hostBaseUrl       String?
+  // The secret every call to the host is signed with, AES-256-GCM with a
+  // key derived from HELPDESK_HOST_SECRETS_KEY. Set and cleared with
+  // hostBaseUrl.
+  hostSigningSecret String?
+  // The secret it replaced, sealed the same way. Calls carry a second
+  // signature with it until hostSigningSecretPreviousUntil, so the host can
+  // take the new secret without a cut-off; after that it is ignored.
+  hostSigningSecretPrevious      String?
+  hostSigningSecretPreviousUntil DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

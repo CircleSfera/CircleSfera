@@ -21,6 +21,7 @@
     "prisma:check-migrations": "../scripts/check-prisma-schema-migrations.sh circlesfera-helpdesk HELPDESK_DATABASE_URL",
     "organization:create": "node dist/cli.js organization:create",
     "agent:invite": "node dist/cli.js agent:invite",
+    "organization:host": "node dist/cli.js organization:host",
     "postinstall": "prisma generate"
   },
   "overrides": {

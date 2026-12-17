@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp, trustedProxyHops } from '../app.setup.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -136,6 +136,10 @@ describe('the proxies to trust', () => {
 });
 
 describe('the start of the app', () => {
+  beforeEach(() => {
+    vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
