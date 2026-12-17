@@ -1,5 +1,4 @@
 import type { INestApplication } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import {
   afterAll,
@@ -57,10 +56,7 @@ describe('AdminAuthController', () => {
     app = await createControllerApp({
       controllers: [AdminAuthController],
       providers: [{ provide: AdminAuthService, useValue: mockService }],
-      guards: [
-        { guard: AdminJwtAuthGuard, mode: 'admin' },
-        { guard: ThrottlerGuard, mode: 'allow' },
-      ],
+      guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
     });
   });
 

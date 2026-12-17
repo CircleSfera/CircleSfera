@@ -1,6 +1,5 @@
 import { NEW_USERNAME_RULE_MESSAGE } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import {
   afterAll,
@@ -67,10 +66,7 @@ describe('AuthController', () => {
     app = await createControllerApp({
       controllers: [AuthController],
       providers: [{ provide: AuthService, useValue: mockService }],
-      guards: [
-        { guard: ThrottlerGuard, mode: 'allow' },
-        { guard: JwtAuthGuard, mode: 'session' },
-      ],
+      guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
 

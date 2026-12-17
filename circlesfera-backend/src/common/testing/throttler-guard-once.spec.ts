@@ -26,6 +26,17 @@ function guardsOf(target: object): unknown[] {
   return (Reflect.getMetadata(GUARDS_METADATA, target) as unknown[]) ?? [];
 }
 
+/** The throttler guard, or a guard built on it, given as a class or an instance. */
+function throttles(guards: unknown[]): boolean {
+  return guards.some(
+    (guard) =>
+      guard instanceof ThrottlerGuard ||
+      (typeof guard === 'function' &&
+        (guard === ThrottlerGuard ||
+          guard.prototype instanceof ThrottlerGuard)),
+  );
+}
+
 @Controller('once')
 class OnceController {
   @Get()
@@ -94,18 +105,18 @@ describe('throttler guard', () => {
       for (const [name, value] of Object.entries(exported)) {
         if (typeof value !== 'function') continue;
         const where = `${relative(SRC, file).replaceAll('\\', '/')} ${name}`;
-        if (guardsOf(value).includes(ThrottlerGuard)) twice.push(where);
-        const proto = (value as { prototype?: object }).prototype;
-        if (!proto) continue;
-        for (const method of Object.getOwnPropertyNames(proto)) {
-          if (method === 'constructor') continue;
-          const handler = (proto as Record<string, unknown>)[method];
-          if (
-            typeof handler === 'function' &&
-            guardsOf(handler).includes(ThrottlerGuard)
-          ) {
-            twice.push(`${where}.${method}`);
+        if (throttles(guardsOf(value))) twice.push(where);
+        // Routes defined on the class and on any class it extends.
+        let proto = (value as { prototype?: object }).prototype;
+        while (proto && proto !== Object.prototype) {
+          for (const method of Object.getOwnPropertyNames(proto)) {
+            if (method === 'constructor') continue;
+            const handler = (proto as Record<string, unknown>)[method];
+            if (typeof handler === 'function' && throttles(guardsOf(handler))) {
+              twice.push(`${where}.${method}`);
+            }
           }
+          proto = Object.getPrototypeOf(proto);
         }
       }
     }
