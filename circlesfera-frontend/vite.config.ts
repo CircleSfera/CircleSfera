@@ -60,12 +60,12 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // Keep FFmpeg wasm out of the SW precache (large binary)
+      injectManifest: {
+        // The video editor's FFmpeg files (over 30 MB) and the export fonts
+        // load only when used, so the service worker does not download them
+        // for every visitor.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         globIgnores: ['**/ffmpeg/**', '**/fonts/Roboto-*.ttf'],
-      },
-      injectManifest: {
         maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
       },
     }),
