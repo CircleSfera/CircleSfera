@@ -18,13 +18,9 @@
  */
 
 export type RetentionClass =
-  | 'FINANCIAL_AUDIT'
-  | 'OPERATIONAL'
-  | 'SOCIAL_CONTENT';
+  'FINANCIAL_AUDIT' | 'OPERATIONAL' | 'SOCIAL_CONTENT';
 export type DisposalMethod =
-  | 'SET_NULL_ON_USER_DELETE'
-  | 'CASCADE_DELETE'
-  | 'ANONYMIZE';
+  'SET_NULL_ON_USER_DELETE' | 'CASCADE_DELETE' | 'ANONYMIZE';
 
 export interface RetentionPolicy {
   /** Human-readable label for the record class. */

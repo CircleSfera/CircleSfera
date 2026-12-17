@@ -10,9 +10,7 @@ import type { ConfigService } from '@nestjs/config';
 export type PasskeySensitivity = 'standard' | 'sensitive';
 
 export type PasskeyUserVerificationRequirement =
-  | 'preferred'
-  | 'required'
-  | 'discouraged';
+  'preferred' | 'required' | 'discouraged';
 
 export interface WebAuthnAssurancePolicy {
   userVerification: PasskeyUserVerificationRequirement;

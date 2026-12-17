@@ -104,9 +104,7 @@ export const SWIPE_MIN_SPEED = 0.4;
 export const SWIPE_MAX_SLOPE = 0.5;
 
 export type PhotoRelease =
-  | { kind: 'tap' }
-  | { kind: 'drag' }
-  | { kind: 'swipe'; direction: 1 | -1 };
+  { kind: 'tap' } | { kind: 'drag' } | { kind: 'swipe'; direction: 1 | -1 };
 
 export function classifyPhotoRelease(r: {
   /** Whether any finger moved past the tap slop. */

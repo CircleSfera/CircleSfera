@@ -18,11 +18,7 @@ export interface ProfileAccountStateInput {
 }
 
 export type AccountStandingStatus =
-  | 'ACTIVE'
-  | 'BANNED'
-  | 'SUSPENDED'
-  | 'SCHEDULED_DELETION'
-  | 'DEACTIVATED';
+  'ACTIVE' | 'BANNED' | 'SUSPENDED' | 'SCHEDULED_DELETION' | 'DEACTIVATED';
 
 export interface AccountStateEvaluation {
   status: AccountStandingStatus;

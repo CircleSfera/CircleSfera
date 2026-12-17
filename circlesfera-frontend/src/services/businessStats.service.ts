@@ -1,11 +1,7 @@
 import { apiClient } from './api';
 
 export type BusinessStatKind =
-  | 'visit'
-  | 'email'
-  | 'call'
-  | 'address'
-  | 'website';
+  'visit' | 'email' | 'call' | 'address' | 'website';
 
 export interface BusinessStatTotals {
   visits: number;

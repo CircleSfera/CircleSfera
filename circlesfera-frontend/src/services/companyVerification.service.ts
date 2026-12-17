@@ -2,12 +2,7 @@ import { apiClient } from './api';
 
 export type CompanyKind = 'COMPANY' | 'SOLE_TRADER';
 export type CompanyVerificationStatus =
-  | 'DRAFT'
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'WITHDRAWN'
-  | 'REPLACED';
+  'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'REPLACED';
 export type CompanyRejectionReason =
   | 'DOCUMENTS_UNREADABLE'
   | 'DOCUMENTS_NOT_ACCEPTED'

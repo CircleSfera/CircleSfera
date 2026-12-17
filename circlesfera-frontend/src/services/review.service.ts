@@ -59,10 +59,7 @@ export interface ReviewNotice {
 }
 
 export type ReviewEnforcementKind =
-  | 'reports'
-  | 'strikes'
-  | 'appeals'
-  | 'notices';
+  'reports' | 'strikes' | 'appeals' | 'notices';
 
 export type ReviewEnforcementRow = {
   reports: ReviewReport;
