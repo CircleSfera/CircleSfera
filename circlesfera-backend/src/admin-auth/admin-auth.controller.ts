@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
   CurrentAdmin,
@@ -39,7 +39,6 @@ import {
 
 @ApiTags('Admin Authentication')
 @Controller('admin-auth')
-@UseGuards(ThrottlerGuard)
 export class AdminAuthController {
   constructor(
     @Inject(AdminAuthService)

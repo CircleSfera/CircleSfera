@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { requestAbuseMeta } from '../abuse/device-signal.service.js';
 import {
@@ -50,9 +50,9 @@ export function changePasswordPerMinute(
 }
 
 // Handles authentication endpoints: register, login, token refresh, logout, email verification, and password reset.
+// The application-wide throttler guard applies each route's limit once per request.
 @ApiTags('Authentication')
 @Controller('auth')
-@UseGuards(ThrottlerGuard)
 export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 

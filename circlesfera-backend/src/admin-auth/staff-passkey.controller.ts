@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
@@ -52,7 +52,6 @@ function assertSteppedUp(admin: CurrentAdminData): void {
 
 @ApiTags('Admin Authentication')
 @Controller('admin-auth/passkeys')
-@UseGuards(ThrottlerGuard)
 export class StaffPasskeyController {
   constructor(
     @Inject(StaffPasskeyService)

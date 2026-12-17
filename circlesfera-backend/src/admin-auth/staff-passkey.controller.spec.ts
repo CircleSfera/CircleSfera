@@ -1,5 +1,4 @@
 import type { INestApplication } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import {
   afterAll,
@@ -47,10 +46,7 @@ describe('StaffPasskeyController', () => {
         { provide: StaffPasskeyService, useValue: passkeys },
         { provide: AdminAuthService, useValue: auth },
       ],
-      guards: [
-        { guard: AdminJwtAuthGuard, mode: 'admin' },
-        { guard: ThrottlerGuard, mode: 'allow' },
-      ],
+      guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
     });
   });
 
