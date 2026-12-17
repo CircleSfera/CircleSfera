@@ -221,6 +221,8 @@ describe('EmailService', () => {
         expect.objectContaining({
           to: 'own-sign-in@example.com',
           subject: 'Your CircleSfera password was changed',
+          // Reset requests filling the recipient's ceiling never hold it back.
+          outsideRecipientQuota: true,
         }),
       );
       const queued = mockEmailQueue.add.mock.calls.at(-1)?.[1] as

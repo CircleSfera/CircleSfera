@@ -49,6 +49,18 @@ describe('PasswordChangeLimit', () => {
     });
   });
 
+  it('waits one second, not the whole window, when the window is about to end', async () => {
+    for (let i = 0; i < PASSWORD_CHANGE_TRIES_PER_WINDOW; i++) {
+      await limit.take('sign-in-a');
+    }
+    vi.spyOn(redis, 'ttl').mockResolvedValueOnce(0);
+
+    await expect(limit.take('sign-in-a')).rejects.toMatchObject({
+      errorCode: ErrorCode.PASSWORD_CHANGE_LIMIT_REACHED,
+      details: { retryAfterSeconds: 1 },
+    });
+  });
+
   it('gives the tries back, and only logs when it cannot', async () => {
     await limit.take('sign-in-a');
     await limit.clear('sign-in-a');

@@ -70,6 +70,22 @@ describe('ChangePasswordSettings', () => {
     expect(submit(i18n)).toBeDisabled();
   });
 
+  it('takes the current password whole, however long, and limits only the new one', () => {
+    const { i18n } = show();
+
+    expect(screen.getByLabelText(i18n.t(k('current')))).not.toHaveAttribute(
+      'maxlength',
+    );
+    expect(screen.getByLabelText(i18n.t(k('new')))).toHaveAttribute(
+      'maxlength',
+      '128',
+    );
+    expect(screen.getByLabelText(i18n.t(k('confirm')))).toHaveAttribute(
+      'maxlength',
+      '128',
+    );
+  });
+
   it('shows and hides what was typed in each field', () => {
     const { i18n } = show();
     const current = screen.getByLabelText(i18n.t(k('current')));

@@ -34,16 +34,17 @@ export class PasswordChangeLimit {
     const tries = await this.count(key);
     if (tries <= PASSWORD_CHANGE_TRIES_PER_WINDOW) return;
 
-    // The wait is what is left of the window; the whole window when Redis
-    // cannot say.
+    // The wait is what is left of the window: a second when it is about to
+    // end (Redis rounds under half a second to 0), the whole window when
+    // Redis cannot say.
     const left = await this.redis.ttl(key).catch(() => -1);
+    const retryAfterSeconds =
+      left > 0 ? left : left === 0 ? 1 : PASSWORD_CHANGE_WINDOW_SECONDS;
     throw new AppException(
       ErrorCode.PASSWORD_CHANGE_LIMIT_REACHED,
       HttpStatus.TOO_MANY_REQUESTS,
       undefined,
-      {
-        retryAfterSeconds: left > 0 ? left : PASSWORD_CHANGE_WINDOW_SECONDS,
-      },
+      { retryAfterSeconds },
     );
   }
 

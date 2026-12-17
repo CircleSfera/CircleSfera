@@ -18,7 +18,7 @@ import { Input } from '../ui/Input';
 
 // The same minimum as registration and the reset from the email.
 const PASSWORD_MIN = 8;
-// The longest password the other password forms accept.
+// The longest new password the other password forms accept.
 const PASSWORD_MAX = 128;
 
 type Field = 'current' | 'next' | 'form';
@@ -73,7 +73,9 @@ function PasswordField({
         autoComplete={autoComplete}
         autoCapitalize="none"
         spellCheck={false}
-        maxLength={PASSWORD_MAX}
+        // The current password is taken whole, whatever its length: the
+        // limit is only for a new one.
+        maxLength={autoComplete === 'new-password' ? PASSWORD_MAX : undefined}
         required
         error={error}
         aria-describedby={error ? `${id}-error` : hint ? hintId : undefined}

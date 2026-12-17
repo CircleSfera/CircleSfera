@@ -33,8 +33,9 @@ export interface SendMailOptions {
   replyTo?: string;
   // Extra message headers (the unsubscribe headers of a newsletter).
   headers?: Record<string, string>;
-  // An answer staff wrote by hand to someone reached only by email: never
-  // held back by the per-recipient ceiling, which receipts and reminders
+  // An answer staff wrote by hand to someone reached only by email, or the
+  // notice that a password was changed: never held back by the
+  // per-recipient ceiling, which receipts, reminders and reset requests
   // anyone can trigger may have filled. Not sent on to the provider.
   outsideRecipientQuota?: boolean;
 }
@@ -166,7 +167,9 @@ export class EmailService {
   // The password of a sign-in was changed in the settings. Sent to the
   // email of that sign-in, which may not be the account's, so the language
   // of the account is given. It links to the page that asks for a reset
-  // link, never to a reset token.
+  // link, never to a reset token. It goes out even when reset requests have
+  // filled the recipient's ceiling: someone who changed the password with a
+  // stolen session could otherwise keep the owner from hearing of it.
   async sendPasswordChangedEmail(
     email: string,
     locale: EmailContext['locale'],
@@ -175,6 +178,9 @@ export class EmailService {
     await this.send(
       email,
       EmailTemplates.passwordChanged(ctx, `${ctx.frontendUrl}/forgot-password`),
+      undefined,
+      undefined,
+      true,
     );
   }
 
