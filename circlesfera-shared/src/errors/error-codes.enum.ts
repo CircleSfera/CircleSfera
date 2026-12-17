@@ -190,6 +190,20 @@ export enum ErrorCode {
   STAFF_PASSWORD_IS_ACCOUNT_PASSWORD = 'STAFF_PASSWORD_IS_ACCOUNT_PASSWORD',
   // Too many new sign-ins in a short time; details carry when to try again.
   SIGN_IN_LIMIT_REACHED = 'SIGN_IN_LIMIT_REACHED',
+  // Changing the password: the current password sent is not the one of the
+  // session's sign-in.
+  CURRENT_PASSWORD_INCORRECT = 'CURRENT_PASSWORD_INCORRECT',
+  // Changing the password: the new password is the current one.
+  PASSWORD_UNCHANGED = 'PASSWORD_UNCHANGED',
+  // The sign-in's password may no longer be used, not even to change it:
+  // only the email password reset sets a new one.
+  PASSWORD_RESET_REQUIRED = 'PASSWORD_RESET_REQUIRED',
+  // Changing the password: too many attempts for the sign-in in a short
+  // time; details carry when to try again.
+  PASSWORD_CHANGE_LIMIT_REACHED = 'PASSWORD_CHANGE_LIMIT_REACHED',
+  // The request does not say which open session it comes from, or that
+  // session is already closed.
+  SESSION_NOT_KNOWN = 'SESSION_NOT_KNOWN',
 
   // System
   MAINTENANCE_MODE = 'MAINTENANCE_MODE',

@@ -28,6 +28,7 @@ import {
   SIGN_IN_REFUSED,
 } from './auth.service.js';
 import { spendPasswordCheck } from './password.util.js';
+import { PasswordChangeLimit } from './password-change-limit.js';
 import { AccountStateService } from './services/account-state.service.js';
 
 // Watched, to see when a refusal spends a password check of its own.
@@ -229,6 +230,10 @@ describe('AuthService', () => {
           useValue: mockCryptoService,
         },
         AccountStateService,
+        {
+          provide: PasswordChangeLimit,
+          useValue: { take: vi.fn(), clear: vi.fn() },
+        },
       ],
     }).compile();
 

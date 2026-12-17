@@ -16,7 +16,8 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
-import { AuthController } from './auth.controller.js';
+import { MEMBER_ALLOWED } from '../team/member-allowed.decorator.js';
+import { AuthController, changePasswordPerMinute } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
@@ -61,6 +62,7 @@ describe('AuthController', () => {
     getUserSessions: vi.fn(),
     revokeOtherSessions: vi.fn(),
     revokeSession: vi.fn(),
+    changePassword: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -355,5 +357,91 @@ describe('AuthController', () => {
       TEST_USER.userId,
       'session-1',
     );
+  });
+
+  describe('change-password', () => {
+    const body = { currentPassword: 'OldPassword1!', newPassword: 'NewPass1!' };
+
+    it('changes the password of the session that asks and answers 200', async () => {
+      mockService.changePassword.mockResolvedValue({
+        message: 'Password changed',
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set(BEARER)
+        .send(body)
+        .expect(200);
+
+      expect(res.body).toEqual({ message: 'Password changed' });
+      // The whole session goes to the service: its sign-in and which
+      // session it is decide what is changed and what stays open.
+      expect(mockService.changePassword).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: TEST_USER.userId,
+          signInId: TEST_USER.signInId,
+          sessionId: TEST_USER.sessionId,
+        }),
+        body,
+      );
+    });
+
+    it('refuses a request without a session', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .send(body)
+        .expect(401);
+
+      expect(mockService.changePassword).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'a new password under 8 characters',
+        { ...body, newPassword: 'short12' },
+      ],
+      ['no current password', { newPassword: body.newPassword }],
+      ['an empty current password', { ...body, currentPassword: '' }],
+      ['no new password', { currentPassword: body.currentPassword }],
+      ['a field it does not take', { ...body, userId: 'someone-else' }],
+    ])('refuses %s', async (_case, sent) => {
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set(BEARER)
+        .send(sent)
+        .expect(400);
+
+      expect(mockService.changePassword).not.toHaveBeenCalled();
+    });
+
+    it('takes a short current password: one stored before the minimum still proves the sign-in', async () => {
+      mockService.changePassword.mockResolvedValue({
+        message: 'Password changed',
+      });
+
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/change-password')
+        .set(BEARER)
+        .send({ ...body, currentPassword: 'old' })
+        .expect(200);
+    });
+
+    it('is behind the session guard and closed to team member sessions', () => {
+      const method = AuthController.prototype.changePassword;
+
+      expect(Reflect.getMetadata('__guards__', method)).toContain(JwtAuthGuard);
+      expect(Reflect.getMetadata(MEMBER_ALLOWED, method)).toBeUndefined();
+    });
+
+    it('allows 5 tries a minute from one address in production, 100 elsewhere', () => {
+      const method = AuthController.prototype.changePassword;
+
+      expect(Reflect.getMetadata('THROTTLER:LIMITshort', method)).toBe(
+        changePasswordPerMinute(),
+      );
+      expect(Reflect.getMetadata('THROTTLER:TTLshort', method)).toBe(60_000);
+      expect(changePasswordPerMinute({ NODE_ENV: 'production' })).toBe(5);
+      expect(changePasswordPerMinute({ NODE_ENV: 'test' })).toBe(100);
+    });
   });
 });

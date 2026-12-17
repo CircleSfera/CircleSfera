@@ -11,6 +11,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasskeyModule } from './passkey/passkey.module.js';
+import { PasswordChangeLimit } from './password-change-limit.js';
 import { SignInsController } from './sign-ins/sign-ins.controller.js';
 import { SignInsService } from './sign-ins/sign-ins.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
@@ -29,7 +30,7 @@ import { TwoFactorModule } from './two-factor/two-factor.module.js';
     ),
   ],
   controllers: [AuthController, SignInsController],
-  providers: [AuthService, JwtStrategy, SignInsService],
+  providers: [AuthService, JwtStrategy, SignInsService, PasswordChangeLimit],
   exports: [AuthService],
 })
 export class AuthModule {}

@@ -211,6 +211,26 @@ describe('EmailService', () => {
       );
     });
 
+    it('queues the password changed notice in the language it is given, linking to the reset request page and never to a token', async () => {
+      await service.sendPasswordChangedEmail('own-sign-in@example.com', 'en');
+
+      // The address may be a sign-in's own: the language is not looked up by it.
+      expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+      expect(mockEmailQueue.add).toHaveBeenCalledWith(
+        'send-transactional-email',
+        expect.objectContaining({
+          to: 'own-sign-in@example.com',
+          subject: 'Your CircleSfera password was changed',
+        }),
+      );
+      const queued = mockEmailQueue.add.mock.calls.at(-1)?.[1] as
+        | { html: string }
+        | undefined;
+      const html = queued?.html ?? '';
+      expect(html).toContain('/forgot-password"');
+      expect(html).not.toContain('token=');
+    });
+
     it('sends the company code to the address on the domain, in the language of the person who applies', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({ locale: 'en' });
       await service.sendCompanyDomainCode(

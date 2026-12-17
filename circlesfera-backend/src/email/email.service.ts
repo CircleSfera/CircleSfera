@@ -163,6 +163,21 @@ export class EmailService {
     await this.send(email, EmailTemplates.passwordReset(ctx, url));
   }
 
+  // The password of a sign-in was changed in the settings. Sent to the
+  // email of that sign-in, which may not be the account's, so the language
+  // of the account is given. It links to the page that asks for a reset
+  // link, never to a reset token.
+  async sendPasswordChangedEmail(
+    email: string,
+    locale: EmailContext['locale'],
+  ) {
+    const ctx = { locale, frontendUrl: this.frontendUrl() };
+    await this.send(
+      email,
+      EmailTemplates.passwordChanged(ctx, `${ctx.frontendUrl}/forgot-password`),
+    );
+  }
+
   // The one-time link that lets a member of staff enrol the authenticator
   // of their staff access (it expires in 24 hours). The link is never logged.
   async sendStaffEnrolmentEmail(email: string, url: string) {

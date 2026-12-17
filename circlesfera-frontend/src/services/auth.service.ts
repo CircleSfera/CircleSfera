@@ -26,6 +26,12 @@ export const authApi = {
   resetPassword: (data: { token: string; newPassword: string }) =>
     apiClient.post('/auth/reset-password', data),
 
+  // A signed-in person changes the password of the sign-in they are using.
+  // The server signs out the other sessions of that sign-in and keeps this
+  // one.
+  changePassword: (data: { currentPassword: string; newPassword: string }) =>
+    apiClient.post<{ message: string }>('/auth/change-password', data),
+
   generate2fa: () => apiClient.post<{ qrCodeDataUrl: string }>('/2fa/generate'),
 
   // Turning two-factor on or off takes a current code of the authenticator

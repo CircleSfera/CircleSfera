@@ -29,6 +29,15 @@ export interface EmailCopy {
     button: string;
     footer: string;
   };
+  // The password of a sign-in was changed from the settings, and what to do
+  // if it was not the person.
+  passwordChanged: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+    footer: string;
+  };
   // A link that lets a member of staff enrol the authenticator of their
   // staff access.
   staffEnrolment: {
@@ -192,6 +201,14 @@ const en: EmailCopy = {
     button: 'Reset password',
     footer:
       'This link expires in 1 hour for security reasons. If you did not ask for this change, ignore this email.',
+  },
+  passwordChanged: {
+    subject: 'Your CircleSfera password was changed',
+    title: 'Your password was changed',
+    body: 'The password you use with this email to sign in to CircleSfera was just changed in the settings. Your other sessions with this email were signed out.<br><br>If it was you, there is nothing else to do.',
+    button: 'Reset my password',
+    footer:
+      'If it was not you, reset your password now with the button above: the link to reset it goes only to this email. Then write to support@circlesfera.com so we can help you secure your account.',
   },
   noticeReceived: {
     subject: 'We received your notice of illegal content',
@@ -368,6 +385,14 @@ const es: EmailCopy = {
     button: 'Restablecer contraseña',
     footer:
       'Este enlace caduca en 1 hora por motivos de seguridad. Si no has solicitado este cambio, ignora este mensaje.',
+  },
+  passwordChanged: {
+    subject: 'Se ha cambiado tu contraseña de CircleSfera',
+    title: 'Se ha cambiado tu contraseña',
+    body: 'Se acaba de cambiar en los ajustes la contraseña con la que entras en CircleSfera con este correo. Se han cerrado tus otras sesiones abiertas con este correo.<br><br>Si has sido tú, no tienes que hacer nada más.',
+    button: 'Restablecer mi contraseña',
+    footer:
+      'Si no has sido tú, restablece tu contraseña ahora con el botón de arriba: el enlace para restablecerla llega solo a este correo. Después escribe a support@circlesfera.com para que te ayudemos a proteger tu cuenta.',
   },
   noticeReceived: {
     subject: 'Hemos recibido tu aviso de contenido ilegal',
