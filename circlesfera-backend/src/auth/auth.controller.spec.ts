@@ -266,6 +266,7 @@ describe('AuthController', () => {
 
     expect(cookieHeader(res)).toContain('access_token=');
     expect(cookieHeader(res)).toContain('refresh_token=');
+    expect(res.headers['clear-site-data']).toBe('"cache"');
     expect(mockService.logout).toHaveBeenCalledWith(
       TEST_USER.userId,
       'cookie-refresh',

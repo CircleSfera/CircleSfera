@@ -5,11 +5,7 @@ import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
-import {
-  markSessionRenewed,
-  msUntilRenewalDue,
-  type RenewalPath,
-} from './sessionFreshness';
+import { markSessionRenewed, type RenewalPath } from './sessionFreshness';
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -36,19 +32,19 @@ const renewals = new Map<RenewalPath, Promise<void>>();
 // A renewed session gets a new CSRF token on the next write.
 let forgetCsrfToken: () => void = () => {};
 
-// With `onlyIfDue`, a renewal that finds, once its turn comes, that another
-// tab has just renewed the session does nothing: kept fresh ahead of time,
-// the session needs no second renewal. A request the server refused always
-// renews.
+// With `onlyIf`, a renewal ahead of time is checked again once its turn
+// comes, inside the lock: it does nothing when the check no longer holds
+// (another tab has just renewed the session, or the one that asked no longer
+// wants it). A request the server refused always renews.
 export function renewSession(
   path: RenewalPath,
-  { onlyIfDue = false }: { onlyIfDue?: boolean } = {},
+  { onlyIf }: { onlyIf?: () => boolean } = {},
 ): Promise<void> {
   const pending = renewals.get(path);
   if (pending) return pending;
 
   const renew = async () => {
-    if (onlyIfDue && msUntilRenewalDue(path) > 0) return;
+    if (onlyIf && !onlyIf()) return;
     await axios.post(`${API_URL}${path}`, {}, { withCredentials: true });
     markSessionRenewed(path);
     forgetCsrfToken();

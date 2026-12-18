@@ -43,8 +43,11 @@ export function keepSessionFresh(
     }
     try {
       // The same renewal the requests share, never a second one beside it;
-      // checked again once its turn comes, as another tab may renew first.
-      await renewSession(path, { onlyIfDue: true });
+      // checked again once its turn comes, as another tab may renew first,
+      // or this tab be hidden or stopped while it waited.
+      await renewSession(path, {
+        onlyIf: () => !stopped && inView() && msUntilRenewalDue(path) === 0,
+      });
     } catch (error) {
       if (stopped) return;
       const status = (error as { response?: { status?: number } })?.response
@@ -61,12 +64,13 @@ export function keepSessionFresh(
   };
 
   const wake = () => schedule();
-  // A record removed by another tab means it signed out: renewing then could
-  // set a session cookie again after the sign-out cleared it.
+  // A record removed by another tab means it signed out: this tab stops
+  // keeping the session fresh, as renewing could set a session cookie again
+  // after the sign-out cleared it.
   const renewedElsewhere = (event: StorageEvent) => {
-    if (event.key === renewalStorageKey(path) && event.newValue !== null) {
-      schedule();
-    }
+    if (event.key !== renewalStorageKey(path)) return;
+    if (event.newValue === null) stop();
+    else schedule();
   };
 
   document.addEventListener('visibilitychange', wake);

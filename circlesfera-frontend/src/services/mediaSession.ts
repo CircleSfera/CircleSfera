@@ -56,10 +56,23 @@ export async function renewSessionForMedia(): Promise<boolean> {
 
 type MediaElement = HTMLImageElement | HTMLMediaElement;
 
-// The address each element was last asked for again. One more try per
-// failure: a file refused again after it is not asked for a third time, and
-// a file that loads clears the mark, so a later failure gets its own try.
-const retried = new WeakMap<Element, string>();
+// The elements already asked for again. One more try per element until it
+// loads: a file refused again after it is not asked for a third time, an
+// element with several sources that all fail is not tried in turn for each,
+// and a load clears the mark, so a later failure gets its own try.
+const retried = new WeakSet<Element>();
+
+// What an element is set to show: compared across the renewal, so a failure
+// of what it showed before never reloads what it shows now.
+function sourcesOf(element: MediaElement): string {
+  if (element instanceof HTMLImageElement) {
+    return `${element.getAttribute('src')}\n${element.getAttribute('srcset')}`;
+  }
+  const sources = Array.from(element.querySelectorAll('source'), (source) =>
+    source.getAttribute('src'),
+  );
+  return [element.getAttribute('src'), ...sources].join('\n');
+}
 
 function failedMedia(
   target: EventTarget | null,
@@ -107,11 +120,14 @@ function loadAgain(element: MediaElement): void {
 function onMediaError(event: Event): void {
   const failed = failedMedia(event.target);
   if (!failed || !isUploadsAddress(failed.src)) return;
-  const { element, src } = failed;
-  if (retried.get(element) === src) return;
-  retried.set(element, src);
+  const { element } = failed;
+  if (retried.has(element)) return;
+  retried.add(element);
+  const shown = sourcesOf(element);
   void renewSessionForMedia().then((renew) => {
-    if (renew && element.isConnected) loadAgain(element);
+    if (renew && element.isConnected && sourcesOf(element) === shown) {
+      loadAgain(element);
+    }
   });
 }
 

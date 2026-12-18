@@ -19,6 +19,7 @@ import { requestAbuseMeta } from '../abuse/device-signal.service.js';
 import {
   ACCESS_TOKEN_COOKIE,
   accessTokenCookieOptions,
+  CLEAR_CACHED_FILES,
   clearCookieOptions,
   REFRESH_TOKEN_COOKIE,
   refreshTokenCookieOptions,
@@ -178,6 +179,9 @@ export class AuthController {
     await this.authService.logout(user.userId, refreshToken);
     res.clearCookie(ACCESS_TOKEN_COOKIE, clearCookieOptions);
     res.clearCookie(REFRESH_TOKEN_COOKIE, clearCookieOptions);
+    // The browser keeps the files it was shown; signed out, they must not
+    // open from its cache without the session check.
+    res.setHeader('Clear-Site-Data', CLEAR_CACHED_FILES);
   }
 
   // Verify user's email with a one-time token.

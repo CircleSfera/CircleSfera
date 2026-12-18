@@ -16,8 +16,15 @@ async function openPostWith(page: Page, refuseUntilRenewed: boolean) {
   await prepareComposerSession(page);
   let renewals = 0;
   let asked = 0;
+  // The renewal answers only once the photo was first asked for, so the
+  // photo is always asked for with the cookie that ran out, however slowly
+  // the page loads.
+  let photoAsked = () => {};
+  const firstPhotoRequest = new Promise<void>((done) => {
+    photoAsked = done;
+  });
   await page.route('**/auth/refresh', async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
+    await firstPhotoRequest;
     renewals += 1;
     await route.fulfill({
       status: 200,
@@ -27,6 +34,7 @@ async function openPostWith(page: Page, refuseUntilRenewed: boolean) {
   // On the app's own address, as in production.
   await page.route('**/uploads/session-photo.jpg', (route) => {
     asked += 1;
+    photoAsked();
     if (refuseUntilRenewed && renewals > 0) {
       return route.fulfill({
         status: 200,

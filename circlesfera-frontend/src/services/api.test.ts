@@ -281,19 +281,39 @@ describe('apiClient', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
-  it('a renewal ahead of time does nothing once another tab has renewed first', async () => {
+  it('a renewal ahead of time checks again once its turn comes, inside the lock', async () => {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({});
-    forgetSessionRenewals();
-    await renewSession('/auth/refresh', { onlyIfDue: true });
+    let wanted = true;
+    let turn = () => {};
+    const request = vi.fn(
+      (_name: string, run: () => Promise<void>) =>
+        new Promise<void>((done) => {
+          turn = () => void run().then(done);
+        }),
+    );
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request },
+    });
+
+    const renewal = renewSession('/auth/refresh', { onlyIf: () => wanted });
+    // While it waited for its turn, it stopped being wanted.
+    wanted = false;
+    turn();
+    await renewal;
+    expect(post).not.toHaveBeenCalled();
+
+    const wantedRenewal = renewSession('/auth/refresh', { onlyIf: () => true });
+    turn();
+    await wantedRenewal;
     expect(post).toHaveBeenCalledTimes(1);
 
-    // Recorded as just renewed: the next one ahead of time is not due.
-    await renewSession('/auth/refresh', { onlyIfDue: true });
-    expect(post).toHaveBeenCalledTimes(1);
-
-    // A refused request renews whatever the record says.
-    await renewSession('/auth/refresh');
+    // A refused request renews with no check.
+    const forced = renewSession('/auth/refresh');
+    turn();
+    await forced;
     expect(post).toHaveBeenCalledTimes(2);
+    Reflect.deleteProperty(navigator, 'locks');
     forgetSessionRenewals();
   });
 

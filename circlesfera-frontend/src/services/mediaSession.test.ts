@@ -181,6 +181,45 @@ describe('media of a session that ran out', () => {
     expect(video.currentTime).toBe(42);
   });
 
+  it('loads a video with several failing sources again once, not once for each', async () => {
+    const video = document.createElement('video');
+    const sources = ['a.mp4', 'b.webm'].map((name) => {
+      const source = document.createElement('source');
+      source.setAttribute('src', `${window.location.origin}/uploads/${name}`);
+      video.append(source);
+      return source;
+    });
+    document.body.append(video);
+    const load = vi.spyOn(video, 'load').mockImplementation(() => {});
+
+    for (const round of [1, 2, 3]) {
+      for (const source of sources) fail(source);
+      await settle();
+      expect(load, `round ${round}`).toHaveBeenCalledTimes(1);
+    }
+    expect(renewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load again an element that was given another file meanwhile', async () => {
+    let finish = () => {};
+    vi.mocked(renewSession).mockReturnValue(
+      new Promise<void>((done) => {
+        finish = done;
+      }),
+    );
+    const img = image();
+    fail(img);
+
+    const next = `${window.location.origin}/uploads/posts/b.jpg`;
+    img.setAttribute('src', next);
+    const setAttribute = vi.spyOn(img, 'setAttribute');
+    finish();
+    await settle();
+
+    expect(setAttribute).not.toHaveBeenCalled();
+    expect(img.getAttribute('src')).toBe(next);
+  });
+
   it('renews the staff session on a staff site', async () => {
     staffHost.value = true;
     useAuthStore.setState({ isAuthenticated: false });

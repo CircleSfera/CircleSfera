@@ -47,3 +47,7 @@ export const adminRefreshTokenCookieOptions: CookieOptions = {
 export const clearCookieOptions: CookieOptions = {
   ...baseCookieOptions,
 };
+
+// Sent with a sign-out: the browser drops what its cache keeps for the site
+// (the stored files each needed a session), and keeps everything else.
+export const CLEAR_CACHED_FILES = '"cache"';

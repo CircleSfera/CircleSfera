@@ -59,7 +59,9 @@ describe('keepSessionFresh', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(renewSession).toHaveBeenCalledTimes(1);
-    expect(renewSession).toHaveBeenCalledWith(PATH, { onlyIfDue: true });
+    expect(renewSession).toHaveBeenCalledWith(PATH, {
+      onlyIf: expect.any(Function),
+    });
 
     await vi.advanceTimersByTimeAsync(12 * MINUTE);
     expect(renewSession).toHaveBeenCalledTimes(2);
@@ -136,23 +138,46 @@ describe('keepSessionFresh', () => {
     expect(renewSession).not.toHaveBeenCalled();
   });
 
-  it('renews nothing when another tab signs out and removes the record', async () => {
+  it('stops when another tab signs out and removes the record', async () => {
     renewsFine();
     stop = keepSessionFresh(PATH, vi.fn());
     await vi.advanceTimersByTimeAsync(0);
     expect(renewSession).toHaveBeenCalledTimes(1);
 
+    // Only the shared record goes: this tab still remembers its renewal.
+    await vi.advanceTimersByTimeAsync(MINUTE);
     window.localStorage.removeItem(renewalStorageKey(PATH));
-    forgetSessionRenewals();
     window.dispatchEvent(
       new StorageEvent('storage', {
         key: renewalStorageKey(PATH),
         newValue: null,
       }),
     );
-    await vi.advanceTimersByTimeAsync(MINUTE);
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    window.dispatchEvent(new Event('focus'));
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
 
     expect(renewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('renews nothing that became unwanted while it waited for its turn', async () => {
+    let check: (() => boolean) | undefined;
+    vi.mocked(renewSession).mockImplementation(async (_path, options) => {
+      check = options?.onlyIf;
+    });
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(check?.()).toBe(true);
+
+    setVisibility('hidden');
+    expect(check?.()).toBe(false);
+    setVisibility('visible');
+    markSessionRenewed(PATH);
+    expect(check?.()).toBe(false);
+    forgetSessionRenewals();
+    stop();
+    expect(check?.()).toBe(false);
   });
 
   it('signs out once and stops when the server ends the session', async () => {
