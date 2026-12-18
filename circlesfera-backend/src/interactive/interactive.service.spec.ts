@@ -616,7 +616,7 @@ describe('InteractiveService', () => {
         moderationStatus: 'VISIBLE',
       });
 
-      const res = await service.getPoll('poll-empty');
+      const res = await service.getPoll('poll-empty', 'viewer');
       expect(res.totalVotes).toBe(0);
       expect(res.options[0].percentage).toBe(0);
       expect(res.userVoteIndex).toBeNull();
@@ -639,7 +639,9 @@ describe('InteractiveService', () => {
 
     it('throws NotFound when poll is missing', async () => {
       mockPrismaService.poll.findUnique.mockResolvedValueOnce(null);
-      await expect(service.getPoll('poll-none')).rejects.toThrow(AppException);
+      await expect(service.getPoll('poll-none', 'viewer')).rejects.toThrow(
+        AppException,
+      );
     });
   });
 
@@ -708,28 +710,24 @@ describe('InteractiveService', () => {
 
     it('throws NotFound if Q&A box does not exist', async () => {
       mockPrismaService.qnaBox.findUnique.mockResolvedValueOnce(null);
-      await expect(service.getQnaBox('qna-none')).rejects.toThrow(AppException);
+      await expect(service.getQnaBox('qna-none', 'viewer')).rejects.toThrow(
+        AppException,
+      );
     });
 
-    it.each([
-      ['someone not signed in', undefined],
-      ['another profile', 'viewer-profile'],
-    ])(
-      'gives %s the question and no answer, without reading the answers',
-      async (_who, viewer) => {
-        mockPrismaService.qnaBox.findUnique.mockResolvedValue(boxOnPost);
+    it('gives another profile the question and no answer, without reading the answers', async () => {
+      mockPrismaService.qnaBox.findUnique.mockResolvedValue(boxOnPost);
 
-        const res = await service.getQnaBox('qna-1', viewer);
+      const res = await service.getQnaBox('qna-1', 'viewer-profile');
 
-        expect(res).toEqual({
-          id: 'qna-1',
-          prompt: 'Ask me anything',
-          totalAnswers: 0,
-          answers: [],
-        });
-        expect(mockPrismaService.qnaAnswer.findMany).not.toHaveBeenCalled();
-      },
-    );
+      expect(res).toEqual({
+        id: 'qna-1',
+        prompt: 'Ask me anything',
+        totalAnswers: 0,
+        answers: [],
+      });
+      expect(mockPrismaService.qnaAnswer.findMany).not.toHaveBeenCalled();
+    });
 
     it('gives no answer when the box has no owner to compare with', async () => {
       mockPrismaService.qnaBox.findUnique.mockResolvedValue({

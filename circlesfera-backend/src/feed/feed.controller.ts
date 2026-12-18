@@ -58,15 +58,9 @@ export class FeedController {
   @UseGuards(JwtAuthGuard)
   @ApiResponse({ status: 200 })
   async getFollowing(
-    @CurrentUser() user: CurrentUserData | null,
+    @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    if (!user) {
-      return {
-        data: [],
-        meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
-      };
-    }
     return withoutPromotionsForMembers(
       user,
       await this.feedService.getFollowingFeed(user.profileId, pagination),

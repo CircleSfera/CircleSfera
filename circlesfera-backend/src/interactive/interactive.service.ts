@@ -52,7 +52,7 @@ function pollShape(
     storyId: string | null;
   },
   votes: { profileId: string; optionIndex: number }[],
-  profileId?: string,
+  profileId: string,
 ) {
   const totalVotes = votes.length;
   const optionCounts = new Array(poll.options.length).fill(0);
@@ -61,7 +61,7 @@ function pollShape(
     if (vote.optionIndex >= 0 && vote.optionIndex < poll.options.length) {
       optionCounts[vote.optionIndex] += 1;
     }
-    if (profileId && vote.profileId === profileId) {
+    if (vote.profileId === profileId) {
       userVoteIndex = vote.optionIndex;
     }
   }
@@ -364,7 +364,7 @@ export class InteractiveService {
   }
 
   // Get poll details with vote count and breakdown.
-  async getPoll(pollId: string, profileId?: string) {
+  async getPoll(pollId: string, profileId: string) {
     const sticker = await this.storySticker(pollId, 'POLL');
     if (sticker) {
       if (
@@ -475,14 +475,13 @@ export class InteractiveService {
   // The question of a Q&A box, for anyone, and its answers, for the profile
   // that owns the post or story it sits on. People answer a creator, not
   // each other: the answers and who gave them go to nobody else.
-  async getQnaBox(qnaBoxId: string, viewerProfileId?: string) {
+  async getQnaBox(qnaBoxId: string, viewerProfileId: string) {
     const sticker = await this.storySticker(qnaBoxId, 'QUESTION');
     if (sticker) {
       const prompt = String(
         (sticker.settings as Record<string, unknown>).prompt ?? '',
       );
-      const isOwner =
-        !!viewerProfileId && viewerProfileId === sticker.story.profileId;
+      const isOwner = viewerProfileId === sticker.story.profileId;
       if (!isOwner) {
         return { id: qnaBoxId, prompt, totalAnswers: 0, answers: [] };
       }
@@ -518,7 +517,7 @@ export class InteractiveService {
     }
 
     const ownerProfileId = qnaBox.post?.profileId;
-    const isOwner = !!viewerProfileId && viewerProfileId === ownerProfileId;
+    const isOwner = viewerProfileId === ownerProfileId;
     if (!isOwner) {
       return {
         id: qnaBox.id,

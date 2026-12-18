@@ -100,7 +100,7 @@ export class StudioTemplatesService {
    * The template offered from a Frame, for someone who can see the Frame:
    * the Frame's own rules of who can see it apply.
    */
-  async forPost(postId: string, viewerProfileId?: string | null) {
+  async forPost(postId: string, viewerProfileId: string) {
     await assertCanAccessPost(this.prisma, postId, viewerProfileId);
     const template = await this.prisma.studioTemplate.findUnique({
       where: { postId },

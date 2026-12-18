@@ -56,7 +56,8 @@ export class HighlightsService {
 
   // List all highlights for a profile, ordered by creation date descending.
   // Param profileId: The owner's profile ID
-  async findAll(profileId: string, viewerProfileId?: string) {
+  // Param viewerProfileId: The viewer's Profile
+  async findAll(profileId: string, viewerProfileId: string) {
     const access = await this.resolveViewerAccess(profileId, viewerProfileId);
     if (!access.canView) return [];
 
@@ -85,7 +86,7 @@ export class HighlightsService {
   // Get a single highlight by ID, with its stories.
   // Param id: The highlight ID
   // Throws NotFoundException if highlight not found
-  async findOne(id: string, viewerProfileId?: string) {
+  async findOne(id: string, viewerProfileId: string) {
     const highlight = await this.prisma.highlight.findUnique({
       where: { id },
       include: {
@@ -125,7 +126,7 @@ export class HighlightsService {
   // stories only for the owner's close friends.
   private async resolveViewerAccess(
     ownerProfileId: string,
-    viewerProfileId?: string,
+    viewerProfileId: string,
   ): Promise<{ canView: boolean; seesCloseFriends: boolean }> {
     if (viewerProfileId === ownerProfileId) {
       return { canView: true, seesCloseFriends: true };
@@ -142,28 +143,26 @@ export class HighlightsService {
     });
     const isPrivate = owner?.privacyLevel === 'PRIVATE';
 
-    const [follow, closeFriend] = viewerProfileId
-      ? await Promise.all([
-          this.prisma.follow.findUnique({
-            where: {
-              followerId_followingId: {
-                followerId: viewerProfileId,
-                followingId: ownerProfileId,
-              },
-            },
-            select: { status: true },
-          }),
-          this.prisma.closeFriend.findUnique({
-            where: {
-              profileId_friendId: {
-                profileId: ownerProfileId,
-                friendId: viewerProfileId,
-              },
-            },
-            select: { id: true },
-          }),
-        ])
-      : [null, null];
+    const [follow, closeFriend] = await Promise.all([
+      this.prisma.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: viewerProfileId,
+            followingId: ownerProfileId,
+          },
+        },
+        select: { status: true },
+      }),
+      this.prisma.closeFriend.findUnique({
+        where: {
+          profileId_friendId: {
+            profileId: ownerProfileId,
+            friendId: viewerProfileId,
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
 
     if (isPrivate && follow?.status !== 'ACCEPTED') {
       return { canView: false, seesCloseFriends: false };

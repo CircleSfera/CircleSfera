@@ -217,7 +217,8 @@ export class ProfilesService {
 
   // Get a public profile by username. Cached for 10 minutes.
   // Param username: The profile username
-  // Param viewerProfileId: The authenticated viewer's profile, if any (route allows anonymous access)
+  // Param viewerProfileId: The viewer's Profile; absent when a team member
+  // reads the Profile they work on (getMemberProfile)
   // Throws NotFoundException if profile does not exist or either side has blocked the other
   async getProfile(username: string, viewerProfileId?: string) {
     const cacheKey = profileCacheKey(username);
@@ -340,9 +341,9 @@ export class ProfilesService {
   // never findable, and Profiles in a block
   // relation with the viewer are hidden in both directions.
   // Param query: Search term
-  // Param viewerProfileId: The searching Profile, when authenticated
+  // Param viewerProfileId: The searching Profile
   // Returns Up to 10 matching profiles
-  async searchProfiles(query: string, viewerProfileId?: string) {
+  async searchProfiles(query: string, viewerProfileId: string) {
     if (!query) return [];
 
     return this.prisma.profile.findMany({

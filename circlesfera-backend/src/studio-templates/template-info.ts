@@ -83,7 +83,7 @@ export interface TemplateCredit {
 export async function withTemplateInfo<P extends WithTemplates>(
   db: BlockReader,
   posts: P[],
-  viewerProfileId?: string | null,
+  viewerProfileId: string,
 ): Promise<
   (Omit<P, 'studioTemplate' | 'madeWithTemplate' | 'templateId'> & {
     studioTemplate: TemplateOffer | null;

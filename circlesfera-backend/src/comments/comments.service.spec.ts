@@ -450,14 +450,6 @@ describe('CommentsService', () => {
       )[0].where;
       expect(countWhere.AND).toEqual([notHidden]);
       expect(countWhere.OR[1].parent.AND).toEqual([notHidden]);
-
-      await service.findByPost('post-1', { page: 1, limit: 10 });
-      const guestWhere = (
-        mockPrismaService.comment.findMany.mock.calls.at(-1) as any
-      )[0];
-      expect(guestWhere.where.AND).toEqual([
-        { hiddenByWords: false, awaitingApproval: false },
-      ]);
     });
 
     it('lists the hidden comments of a post to its author only', async () => {
@@ -663,7 +655,11 @@ describe('CommentsService', () => {
         .mockResolvedValueOnce([{ id: 'newest' }]);
       mockPrismaService.comment.count.mockResolvedValue(2);
 
-      const result = await service.findByPost('post-1', { page: 1, limit: 10 });
+      const result = await service.findByPost(
+        'post-1',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
 
       expect((result.data as any[]).map((c) => c.id)).toEqual([
         'pinned',
@@ -682,7 +678,7 @@ describe('CommentsService', () => {
       mockPrismaService.comment.findMany.mockResolvedValue([{ id: 'older' }]);
       mockPrismaService.comment.count.mockResolvedValue(12);
 
-      await service.findByPost('post-1', { page: 2, limit: 10 });
+      await service.findByPost('post-1', { page: 2, limit: 10 }, 'viewer-1');
 
       expect(mockPrismaService.comment.findMany).toHaveBeenCalledTimes(1);
       expect(
@@ -735,10 +731,11 @@ describe('CommentsService', () => {
       ]);
       mockPrismaService.comment.count.mockResolvedValue(1);
 
-      const result = await service.findByPost('post-1', {
-        page: 1,
-        limit: 10,
-      });
+      const result = await service.findByPost(
+        'post-1',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
 
       const [comment] = result.data as any[];
       expect(comment.url).toBe('https://cdn/resolved.mp4');
@@ -758,7 +755,11 @@ describe('CommentsService', () => {
         .mockResolvedValueOnce([{ id: '1' }]);
       mockPrismaService.comment.count.mockResolvedValue(1);
 
-      const result = await service.findByPost('post-1', { page: 1, limit: 10 });
+      const result = await service.findByPost(
+        'post-1',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
       expect(result.data).toHaveLength(1);
       expect(result.meta.total).toBe(1);
     });
@@ -814,12 +815,12 @@ describe('CommentsService', () => {
       mockPrismaService.comment.findMany.mockResolvedValue([{ id: '1' }]);
       mockPrismaService.comment.count.mockResolvedValue(1);
 
-      const result = await service.findByPost('post-1', {} as any);
+      const result = await service.findByPost('post-1', {} as any, 'viewer-1');
       expect(result.meta.page).toBe(1);
       expect(result.meta.limit).toBe(10);
     });
 
-    it('should include like state when currentProfileId is provided', async () => {
+    it("should include the viewer's like state", async () => {
       mockPrismaService.comment.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: '1', likes: [{ id: 'like-1' }] }]);
@@ -852,10 +853,11 @@ describe('CommentsService', () => {
         id: 'c5',
       });
 
-      const result = await service.findByPost('post-1', {
-        limit: 10,
-        cursor,
-      } as any);
+      const result = await service.findByPost(
+        'post-1',
+        { limit: 10, cursor } as any,
+        'viewer-1',
+      );
 
       expect(mockPrismaService.comment.findUnique).not.toHaveBeenCalled();
       expect(mockPrismaService.comment.findMany).toHaveBeenCalledWith(
@@ -883,10 +885,11 @@ describe('CommentsService', () => {
       mockPrismaService.comment.findMany.mockResolvedValue(rows);
       mockPrismaService.comment.count.mockResolvedValue(100);
 
-      const result = await service.findByPost('post-1', {
-        limit: 10,
-        cursor: 'not-a-valid-cursor',
-      } as any);
+      const result = await service.findByPost(
+        'post-1',
+        { limit: 10, cursor: 'not-a-valid-cursor' } as any,
+        'viewer-1',
+      );
 
       expect(mockPrismaService.comment.findUnique).not.toHaveBeenCalled();
       expect(result.data).toHaveLength(10);
@@ -903,10 +906,11 @@ describe('CommentsService', () => {
       mockPrismaService.comment.findMany.mockResolvedValue(rows);
       mockPrismaService.comment.count.mockResolvedValue(30);
 
-      const result = await service.findByPost('post-1', {
-        page: 1,
-        limit: 10,
-      });
+      const result = await service.findByPost(
+        'post-1',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
 
       expect(result.meta.nextCursor).toBe(
         encodeKeysetCursor({ createdAt: new Date(2026, 0, 1), id: 'c9' }),

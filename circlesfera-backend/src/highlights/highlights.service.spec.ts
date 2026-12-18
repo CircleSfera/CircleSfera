@@ -103,7 +103,7 @@ describe('HighlightsService', () => {
     it('should return user highlights', async () => {
       mockPrismaService.highlight.findMany.mockResolvedValue([highlight]);
 
-      const highlights = await service.findAll('user-1');
+      const highlights = await service.findAll('user-1', 'viewer');
       expect(highlights).toHaveLength(1);
     });
 
@@ -144,7 +144,9 @@ describe('HighlightsService', () => {
     it('should throw NotFoundException if highlight does not exist', async () => {
       mockPrismaService.highlight.findUnique.mockResolvedValue(null);
 
-      await expect(service.findOne('invalid-id')).rejects.toThrow(AppException);
+      await expect(service.findOne('invalid-id', 'viewer')).rejects.toThrow(
+        AppException,
+      );
     });
 
     it('should return highlight if exists', async () => {
@@ -155,7 +157,7 @@ describe('HighlightsService', () => {
         stories: [],
       });
 
-      const result = await service.findOne('hl-1');
+      const result = await service.findOne('hl-1', 'viewer');
       expect(result).toHaveProperty('id', 'hl-1');
     });
 
