@@ -51,17 +51,25 @@ import {
   HELPDESK_HOST_THROTTLE,
   HelpdeskIntegrationController,
 } from './helpdesk-integration.controller.js';
+import { HelpdeskHostFailure } from './host-failure-report.js';
 import {
   HostNoticeOnce,
   NOTICE_DONE,
   noticeKey,
   RELEASE_NOTICE_HOLD_SCRIPT,
 } from './host-notice-once.js';
+import { HostRefusalLog } from './host-refusal-log.js';
 import {
   HelpdeskHostSignatureGuard,
   SEEN_NONCE_SECONDS,
   seenNonceKey,
 } from './host-signature.guard.js';
+
+const mockSentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock('@sentry/nestjs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/nestjs')>()),
+  captureException: mockSentry.captureException,
+}));
 
 const SECRET = 'circlesfera-host-signing-secret-for-tests-01';
 const ORGANIZATION = 'circlesfera';
@@ -73,6 +81,7 @@ const TICKET = {
   subject: 'Cannot upload a video',
   email: 'ana@example.com',
   requesterRef: 'user-1',
+  locale: null,
   replyTo: 'reply+abc@help.example.com',
 };
 
@@ -180,6 +189,7 @@ async function bootApp(
     providers: [
       HelpdeskHostSignatureGuard,
       HostNoticeOnce,
+      HostRefusalLog,
       { provide: REDIS_CLIENT, useValue: redis },
       { provide: ConfigService, useValue: { get: (k: string) => settings[k] } },
       { provide: REQUESTER_DIRECTORY, useValue: impl.requesters },
@@ -280,8 +290,12 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       .flatMap((group) => Object.values(group))
       .filter((fn) => fn.mock.calls.length > 0);
 
-  const warnLines = () =>
-    vi.mocked(Logger.prototype.warn).mock.calls.map((c) => String(c[0]));
+  // The refusals counted so far are written first, as the end of their
+  // minute would write them.
+  const warnLines = () => {
+    app.get(HostRefusalLog).flush();
+    return vi.mocked(Logger.prototype.warn).mock.calls.map((c) => String(c[0]));
+  };
 
   beforeAll(async () => {
     app = await bootApp(settings, redis, impl);
@@ -292,12 +306,13 @@ describe('CircleSfera answering the Help Desk as its host', () => {
   });
 
   beforeEach(async () => {
+    // Each test counts its own refusals.
+    app.get(HostRefusalLog).flush();
     vi.clearAllMocks();
     for (const fn of Object.values(impl).flatMap((g) => Object.values(g))) {
       fn.mockReset();
     }
-    // Two calls with the same body signed in the same second carry the
-    // same signature; each test starts with none taken.
+    // Each test starts with no nonce taken.
     for (const key of redis.keys()) await redis.del(key);
     redis.failing = false;
     settings.HELPDESK_HOST_SIGNING_SECRET = SECRET;
@@ -569,6 +584,37 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       expect(await redis.get(noticeKey(NOTICE_ID))).toBe(NOTICE_DONE);
     });
 
+    it.each([
+      ['en', 'en'],
+      ['es', 'es'],
+      ['en-GB', 'en'],
+      ['ES_419', 'es'],
+      // A language CircleSfera does not write in: its default one.
+      ['fr', 'es'],
+      [null, null],
+      [undefined, null],
+    ])(
+      'passes the language %s of a request sent without an account to the notifier as %s',
+      async (sent, passed) => {
+        const guest = { ...TICKET, requesterRef: null, locale: sent };
+
+        await call('requester-notifier/answer', {
+          noticeId: NOTICE_ID,
+          ticket: guest,
+          body: 'Done.',
+        }).expect(204);
+        await call('requester-notifier/remind', {
+          noticeId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+          ticket: guest,
+          solvedInDays: 3,
+        }).expect(204);
+
+        const expected = { ...guest, locale: passed };
+        expect(impl.notifier.answer).toHaveBeenCalledWith(expected, 'Done.');
+        expect(impl.notifier.remind).toHaveBeenCalledWith(expected, 3);
+      },
+    );
+
     it('team-channel/ticket-opened: takes an id and a number that are unknown', async () => {
       await call('team-channel/ticket-opened', {
         noticeId: NOTICE_ID,
@@ -593,6 +639,57 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       expect(warnLines()).toEqual([
         'Help Desk call to service-level/level-of failed: Error',
       ]);
+    });
+
+    it('sends a failure to the error tracker with the contract and the kind of error, nothing the error said', async () => {
+      impl.accountCards.accountCard.mockRejectedValue(
+        new RangeError('card of user-1 ana@example.com failed'),
+      );
+
+      await call('account-card', { requesterRef: 'user-1' }).expect(503);
+
+      expect(mockSentry.captureException).toHaveBeenCalledTimes(1);
+      const [reported, context] = mockSentry.captureException.mock.calls[0];
+      expect(reported).toBeInstanceOf(HelpdeskHostFailure);
+      expect(reported).toMatchObject({
+        message: 'Help Desk call account-card failed: RangeError',
+        what: 'call',
+        contract: 'account-card',
+        errorName: 'RangeError',
+      });
+      expect(context).toEqual({
+        tags: { area: 'helpdesk-host', contract: 'account-card' },
+        fingerprint: [
+          'helpdesk-host-failure',
+          'call',
+          'account-card',
+          'RangeError',
+        ],
+      });
+      expect(JSON.stringify([reported, context, reported.stack])).not.toMatch(
+        /ana@example\.com|user-1/,
+      );
+    });
+
+    it('sends to the error tracker a failed notice, and nothing for a refused, invalid or answered call', async () => {
+      await call('service-level/level-of', { requesterRef: 'user-1' }).expect(
+        200,
+      );
+      await call('service-level/level-of', { requesterRef: '' }).expect(400);
+      await call('service-level/level-of', {}, { header: '' }).expect(401);
+      expect(mockSentry.captureException).not.toHaveBeenCalled();
+
+      impl.notifier.answer.mockRejectedValue(new Error('down for ana'));
+      await call(HOST_NOTICE_CONTRACT.answer, {
+        noticeId: NOTICE_ID,
+        ticket: TICKET,
+        body: 'x',
+      }).expect(503);
+
+      expect(mockSentry.captureException).toHaveBeenCalledTimes(1);
+      expect(mockSentry.captureException.mock.calls[0][0]).toMatchObject({
+        message: 'Help Desk notice requester-notifier/answer failed: Error',
+      });
     });
   });
 
@@ -638,6 +735,17 @@ describe('CircleSfera answering the Help Desk as its host', () => {
         { noticeId: NOTICE_ID, ticket: TICKET, solvedInDays: 1.5 },
       ],
       ['requester-notifier/unmatched-sender', { noticeId: NOTICE_ID }],
+      ...[7, '', 'english', 'en GB', '<b>', `en-${'a'.repeat(9)}`].map(
+        (locale) =>
+          [
+            'requester-notifier/remind',
+            {
+              noticeId: NOTICE_ID,
+              ticket: { ...TICKET, locale },
+              solvedInDays: 3,
+            },
+          ] as [string, object],
+      ),
       [
         'team-channel/ticket-opened',
         { noticeId: NOTICE_ID, ticket: { id: 'x' } },
@@ -750,9 +858,7 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       expect(impl.serviceLevel.levelOf).toHaveBeenCalledTimes(1);
       expect(await redis.ttl(seenNonceKey(NONCE))).toBe(SEEN_NONCE_SECONDS);
       expect(SEEN_NONCE_SECONDS).toBeGreaterThan(600);
-      expect(warnLines()).toEqual([
-        'Help Desk call to service-level/level-of refused: replay',
-      ]);
+      expect(warnLines()).toEqual(['Help Desk calls refused as replay: 1']);
     });
 
     it('takes two calls alike signed in the same second, each with its own nonce', async () => {
@@ -795,9 +901,7 @@ describe('CircleSfera answering the Help Desk as its host', () => {
         }).expect(401);
 
         expect(calledImplementations()).toHaveLength(1);
-        expect(warnLines()).toEqual([
-          `Help Desk call to ${again.contract ?? contract} refused: replay`,
-        ]);
+        expect(warnLines()).toEqual(['Help Desk calls refused as replay: 1']);
       },
     );
 
@@ -816,6 +920,34 @@ describe('CircleSfera answering the Help Desk as its host', () => {
 
       await call(contract, body).expect(503);
       expect(calledImplementations()).toEqual([]);
+    });
+
+    it('writes no line per refusal: a burst of unsigned calls to every route is one line with its count', async () => {
+      // An application of its own, so the burst counts against no other
+      // test's throttle.
+      const own = await bootApp(settings, new FakeRedis(), implementations());
+      try {
+        for (const route of HOST_CONTRACT_PATHS) {
+          for (let i = 0; i < 3; i += 1) {
+            await request(own.getHttpServer())
+              .post(`/api/v1/helpdesk-host/${route}`)
+              .set('content-type', 'application/json')
+              .set('X-Helpdesk-Organization', ORGANIZATION)
+              .send('{}')
+              .expect(401);
+          }
+        }
+        const written = () =>
+          vi.mocked(Logger.prototype.warn).mock.calls.map((c) => String(c[0]));
+
+        expect(written()).toEqual([]);
+        own.get(HostRefusalLog).flush();
+        expect(written()).toEqual([
+          `Help Desk calls refused as no-signature: ${HOST_CONTRACT_PATHS.length * 3}`,
+        ]);
+      } finally {
+        await own.close();
+      }
     });
 
     it('logs only the kind of each refusal: never the header, the body or the secret', async () => {
@@ -838,15 +970,16 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       );
       await call(contract, body, { organization: 'acme' }).expect(401);
       await call(contract, body, { offset: -302 }).expect(401);
+      app.get(HostRefusalLog).flush();
 
       const logged = (['log', 'error', 'warn', 'debug', 'verbose'] as const)
         .flatMap((level) => vi.mocked(Logger.prototype[level]).mock.calls)
         .map((args) => args.map(String).join(' '))
         .join('\n');
       expect(warnLines()).toEqual([
-        'Help Desk call to requester-notifier/answer refused: mismatch',
-        'Help Desk call to service-level/level-of refused: organization',
-        'Help Desk call to service-level/level-of refused: stale',
+        'Help Desk calls refused as mismatch: 1',
+        'Help Desk calls refused as organization: 1',
+        'Help Desk calls refused as stale: 1',
       ]);
       for (const secretOrContent of [
         header,

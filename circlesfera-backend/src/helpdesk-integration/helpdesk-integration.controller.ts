@@ -51,6 +51,7 @@ import {
   HOST_NOTICE_CONTRACT as NOTICE,
   HOST_QUERY_CONTRACT as QUERY,
 } from './helpdesk-host-paths.js';
+import { reportHostFailure } from './host-failure-report.js';
 import { HostNoticeOnce } from './host-notice-once.js';
 import {
   HelpdeskHostSignatureGuard,
@@ -94,6 +95,8 @@ function ticketOf(ticket: TicketNoticeDto): TicketNotice {
     subject: ticket.subject,
     email: ticket.email,
     requesterRef: ticket.requesterRef,
+    // Left out by a Help Desk that does not send it: the default language.
+    locale: ticket.locale ?? null,
     replyTo: ticket.replyTo,
   };
 }
@@ -126,16 +129,16 @@ export class HelpdeskIntegrationController {
   ) {}
 
   /**
-   * Runs a contract. A failure is answered 503, logged by the contract and
-   * the kind of error only: an error of the database or of a provider can
-   * quote what the call carried.
+   * Runs a contract. A failure is answered 503, logged and sent to the error
+   * tracker by the contract and the kind of error only: an error of the
+   * database or of a provider can quote what the call carried.
    */
   private async answer<T>(contract: string, run: () => Promise<T>) {
     try {
       return await run();
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      const kind = error instanceof Error ? error.name : 'unknown';
+      const kind = reportHostFailure('call', contract, error);
       this.logger.warn(`Help Desk call to ${contract} failed: ${kind}`);
       throw new ServiceUnavailableException();
     }

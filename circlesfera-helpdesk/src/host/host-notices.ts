@@ -303,6 +303,7 @@ function ticketOf(ticket: TicketNotice): Prisma.InputJsonObject {
     subject: ticket.subject,
     email: ticket.email,
     requesterRef: ticket.requesterRef,
+    locale: ticket.locale ?? null,
     replyTo: ticket.replyTo ?? '',
   };
 }

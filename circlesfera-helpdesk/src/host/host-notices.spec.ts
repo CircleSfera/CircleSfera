@@ -129,6 +129,7 @@ const TICKET: TicketNotice = {
   subject: 'My account',
   email: 'ada@example.com',
   requesterRef: 'user-1',
+  locale: 'en-GB',
   replyTo: 'reply+abc@help.example.test',
 };
 
@@ -244,8 +245,22 @@ describe('the notices to the host', () => {
     ],
     [
       NOTICE_CONTRACT.remind,
-      (tx) => notifier.remind({ ...TICKET, replyTo: undefined }, 3, tx),
-      { ticket: { ...TICKET, replyTo: '' }, solvedInDays: 3 },
+      (tx) =>
+        notifier.remind(
+          { ...TICKET, requesterRef: null, replyTo: undefined },
+          3,
+          tx,
+        ),
+      {
+        ticket: { ...TICKET, requesterRef: null, replyTo: '' },
+        solvedInDays: 3,
+      },
+    ],
+    [
+      NOTICE_CONTRACT.answer,
+      // A ticket that gave no language says so, as null.
+      (tx) => notifier.answer({ ...TICKET, locale: undefined }, 'Hi.', tx),
+      { ticket: { ...TICKET, locale: null }, body: 'Hi.' },
     ],
     [
       NOTICE_CONTRACT.unmatchedSender,
@@ -316,7 +331,11 @@ describe('the notices to the host', () => {
     ],
   ];
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+  it('runs every notice case below', () => {
+    expect(cases()).toHaveLength(9);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])(
     "notice %i is written with the caller's transaction when given one, never on its own",
     async (index) => {
       const [contract, give, body] = cases()[index];
@@ -333,7 +352,7 @@ describe('the notices to the host', () => {
     },
   );
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])(
     'notice %i is kept, then sent signed with its notice id, and delivered',
     async (index) => {
       const [contract, give, body] = cases()[index];

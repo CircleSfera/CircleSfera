@@ -113,7 +113,13 @@ export class EnvironmentVariables {
   @IsOptional()
   HELPDESK_HOST_SIGNING_SECRET?: string;
 
-  // The slug of CircleSfera's organization in the Help Desk.
+  // The slug of CircleSfera's organization in the Help Desk. Blank, it is
+  // the default, as the routes the Help Desk calls take it.
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === ''
+      ? DEFAULT_HELPDESK_HOST_ORGANIZATION
+      : value,
+  )
   @Matches(HELPDESK_ORGANIZATION_SLUG)
   @IsOptional()
   HELPDESK_HOST_ORGANIZATION = DEFAULT_HELPDESK_HOST_ORGANIZATION;

@@ -103,6 +103,15 @@ describe('validateEnv', () => {
       ).toBeUndefined();
     });
 
+    it('takes a blank organization slug as the default, as the routes do', () => {
+      for (const blank of ['', '   ']) {
+        expect(
+          validateEnv({ HELPDESK_HOST_ORGANIZATION: blank })
+            .HELPDESK_HOST_ORGANIZATION,
+        ).toBe('circlesfera');
+      }
+    });
+
     it('takes a signing secret the Help Desk could have made', () => {
       expect(
         validateEnv({ HELPDESK_HOST_SIGNING_SECRET: secret })

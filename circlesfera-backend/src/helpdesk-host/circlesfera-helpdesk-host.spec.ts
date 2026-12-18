@@ -7,6 +7,7 @@ import {
   CircleSferaRequesterDirectory,
   CircleSferaRequesterNotifier,
   CircleSferaTeamChannel,
+  HANDOVER_LOCK,
   ModerationHandover,
   PlanServiceLevel,
   StaffAgentDirectory,
@@ -18,7 +19,14 @@ describe('CircleSfera as the host of the Help Desk', () => {
     user: { findMany: vi.fn(), findUnique: vi.fn() },
     profile: { findFirst: vi.fn(), count: vi.fn() },
     platformSubscription: { count: vi.fn() },
-    report: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
+    report: {
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+    },
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
     adminAuditLog: { create: vi.fn() },
     adminIdentity: { findMany: vi.fn() },
   };
@@ -126,6 +134,112 @@ describe('CircleSfera as the host of the Help Desk', () => {
       message: 'It keeps happening.',
     };
 
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation(
+        (fn: (tx: typeof prisma) => unknown) => fn(prisma),
+      );
+    });
+
+    /**
+     * Reports kept in memory, and transactions that wait for each other at
+     * the advisory lock as Postgres makes them wait: a transaction that
+     * takes it holds it until it ends. Every read and write yields first, so
+     * two calls without the lock would both look before either files.
+     */
+    function reportsWithLock() {
+      const reports: { id: string; targetId: string; status: string }[] = [];
+      const locks: unknown[][] = [];
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
+      let held: Promise<void> = Promise.resolve();
+      prisma.report.findFirst.mockImplementation(
+        async ({
+          where,
+        }: {
+          where: { targetId: string; status: { in: string[] } };
+        }) => {
+          await tick();
+          return (
+            reports.find(
+              (r) =>
+                r.targetId === where.targetId &&
+                where.status.in.includes(r.status),
+            ) ?? null
+          );
+        },
+      );
+      prisma.report.create.mockImplementation(
+        async ({ data }: { data: { targetId: string } }) => {
+          await tick();
+          const report = {
+            id: `r-${reports.length + 1}`,
+            targetId: data.targetId,
+            status: 'PENDING',
+          };
+          reports.push(report);
+          return { id: report.id };
+        },
+      );
+      prisma.$transaction.mockImplementation(
+        async (fn: (tx: unknown) => Promise<unknown>) => {
+          let release = () => {};
+          const tx = {
+            ...prisma,
+            $executeRaw: async (_sql: unknown, ...values: unknown[]) => {
+              locks.push(values);
+              const before = held;
+              held = new Promise<void>((resolve) => {
+                release = resolve;
+              });
+              await before;
+            },
+          };
+          try {
+            return await fn(tx);
+          } finally {
+            release();
+          }
+        },
+      );
+      return { reports, locks };
+    }
+
+    it('files one case for a ticket asked twice at once, and answers both with it', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports, locks } = reportsWithLock();
+
+      const answers = await Promise.all([
+        handover.open(ticket),
+        handover.open(ticket),
+      ]);
+
+      expect(answers).toEqual([{ caseRef: 'r-1' }, { caseRef: 'r-1' }]);
+      expect(reports).toHaveLength(1);
+      // Locked on the ticket's own id, so other tickets do not wait.
+      expect(locks).toEqual([
+        [HANDOVER_LOCK, 't-1'],
+        [HANDOVER_LOCK, 't-1'],
+      ]);
+    });
+
+    it('answers a call sent again with the case still open, and files a new one once it is closed', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports } = reportsWithLock();
+
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      reports[0].status = 'REVIEWING';
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      // Another ticket gets its own case.
+      expect(await handover.open({ ...ticket, id: 't-2' })).toEqual({
+        caseRef: 'r-2',
+      });
+      for (const closed of ['RESOLVED', 'REJECTED']) {
+        reports[0].status = closed;
+        reports.splice(2);
+        expect(await handover.open(ticket)).toEqual({ caseRef: 'r-3' });
+      }
+    });
+
     it('files a report for the trust queues by the first Profile of the requester', async () => {
       prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
       prisma.report.create.mockResolvedValue({ id: 'r-1' });
@@ -152,11 +266,18 @@ describe('CircleSfera as the host of the Help Desk', () => {
       expect(prisma.report.create).not.toHaveBeenCalled();
     });
 
-    it('takes back only a report of a ticket that nobody has started to review', async () => {
+    it('takes back only a report of a ticket that nobody has started to review, and no ticket points at', async () => {
       await handover.withdraw('r-1');
 
+      // The agent who lost the race to link a shared case never takes away
+      // the case the winner linked.
       expect(prisma.report.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'r-1', targetType: 'SYSTEM', status: 'PENDING' },
+        where: {
+          id: 'r-1',
+          targetType: 'SYSTEM',
+          status: 'PENDING',
+          supportTicket: { is: null },
+        },
       });
     });
 

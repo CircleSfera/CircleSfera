@@ -20,6 +20,7 @@ import type { Redis } from 'ioredis';
 import { DEFAULT_HELPDESK_HOST_ORGANIZATION } from '../common/config/env.validation.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import type { HostContractPath } from './helpdesk-host-paths.js';
+import { type HostRefusal, HostRefusalLog } from './host-refusal-log.js';
 import {
   checkHostSignature,
   ORGANIZATION_HEADER,
@@ -56,23 +57,14 @@ export function HostContractRoute(
   );
 }
 
-/** Why a call was refused, as the log names it: never what it carried. */
-type Refusal =
-  | 'organization'
-  | 'no-signature'
-  | 'no-body'
-  | 'malformed'
-  | 'stale'
-  | 'mismatch'
-  | 'replay';
-
 /**
  * Lets in only the Help Desk, for CircleSfera's organization: the call must
  * name that organization, carry a signature of its exact bytes for the
  * route's own contract, made within five minutes of now with CircleSfera's
- * signing secret, over a nonce not already taken. Every refusal is the same 401;
- * the log says only which kind it was, never a header or the body. While
- * the signing secret is not set, the routes do not exist.
+ * signing secret, over a nonce not already taken. Every refusal is the same
+ * 401; the log counts the refusals of each kind (HostRefusalLog), never a
+ * header or the body. While the signing secret is not set, the routes do
+ * not exist.
  */
 @Injectable()
 export class HelpdeskHostSignatureGuard implements CanActivate {
@@ -82,6 +74,7 @@ export class HelpdeskHostSignatureGuard implements CanActivate {
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(HostRefusalLog) private readonly refusals: HostRefusalLog,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -102,8 +95,8 @@ export class HelpdeskHostSignatureGuard implements CanActivate {
       headers: Record<string, string | string[] | undefined>;
       rawBody?: Buffer;
     }>();
-    const refuse = (kind: Refusal) => {
-      this.logger.warn(`Help Desk call to ${contract} refused: ${kind}`);
+    const refuse = (kind: HostRefusal) => {
+      this.refusals.note(kind);
       return new UnauthorizedException();
     };
 

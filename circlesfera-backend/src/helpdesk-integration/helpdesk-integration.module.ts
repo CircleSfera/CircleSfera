@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CircleSferaHelpdeskHostModule } from '../helpdesk-host/circlesfera-helpdesk-host.module.js';
 import { HelpdeskIntegrationController } from './helpdesk-integration.controller.js';
 import { HostNoticeOnce } from './host-notice-once.js';
+import { HostRefusalLog } from './host-refusal-log.js';
 import { HelpdeskHostSignatureGuard } from './host-signature.guard.js';
 
 /**
@@ -14,6 +15,6 @@ import { HelpdeskHostSignatureGuard } from './host-signature.guard.js';
 @Module({
   imports: [ConfigModule, CircleSferaHelpdeskHostModule],
   controllers: [HelpdeskIntegrationController],
-  providers: [HelpdeskHostSignatureGuard, HostNoticeOnce],
+  providers: [HelpdeskHostSignatureGuard, HostNoticeOnce, HostRefusalLog],
 })
 export class HelpdeskIntegrationModule {}

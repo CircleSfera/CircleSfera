@@ -200,6 +200,13 @@ Each contract is `POST {url}/{contract}` with a JSON body:
 | `handover/withdraw` | `{caseRef}` | any JSON object |
 | `handover/cases` | `{caseRefs}` | `{cases: {[ref]: {id, status, pending}}}` |
 
+`handover/open` keeps one open case per ticket: asked again for a ticket
+whose case is still open (a call that timed out and was sent again, two
+agents at once), the host answers with that case instead of opening
+another. So the Help Desk never withdraws a case its ticket points at: of two
+agents handing one ticket over, the one that could not link the case leaves
+it to the one that did.
+
 A reference the host does not know is left out of a map. Every call carries
 `X-Helpdesk-Organization: <slug>` and
 `X-Helpdesk-Signature: t=<unix seconds>,n=<nonce>,v1=<hex HMAC-SHA256(secret, "<t>.<nonce>.<slug>.<contract>.<body>")>`,
@@ -248,10 +255,14 @@ instance that stopped mid-send): the host does what a notice says once per
 | `staff-action-log/record` | `{noticeId, agentRef, targetId, details, target: 'ticket' \| 'article'}`: what an agent did, for the host's staff audit log |
 
 where `ticket` is
-`{id, reference, subject, email, requesterRef: string | null, replyTo}`,
+`{id, reference, subject, email, requesterRef: string | null, locale: string | null, replyTo}`,
 `reference` the number shown to requester and agent, `email` the requester's
-address, and `replyTo` the address their mail app answers to, `''` while
-email in is off (the email then cannot be answered). Any 2xx status in time
+address, `locale` the language a request sent without an account gave, as a
+language tag such as `en` or `es-419` (`null` when it gave none; the host
+writes to that requester in the nearest language it has, and a host that
+does not know the field may leave it), and `replyTo` the address their mail
+app answers to, `''` while email in is off (the email then cannot be
+answered). Any 2xx status in time
 takes a notice; its body is not read but dropped at once, so a large or slow
 body does not make a delivered notice a failure. For a notice, the 3 seconds
 are for the answer's status.

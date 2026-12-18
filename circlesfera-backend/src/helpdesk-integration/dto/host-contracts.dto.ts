@@ -1,11 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import type { Locale } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
   IsIn,
   IsInt,
   IsObject,
+  IsOptional,
   IsString,
   IsUUID,
   Length,
@@ -14,6 +16,10 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import {
+  SUPPORTED_LOCALES,
+  toSupportedLocale,
+} from '../../common/constants/locale.constants.js';
 
 // The bodies the Help Desk sends to each contract, as its README writes
 // them. Only these fields are taken (the application's ValidationPipe
@@ -27,6 +33,9 @@ const ADDRESS_MAX = 320;
 const SUBJECT_MAX = 1000;
 const TEXT_MAX = 50_000;
 const DETAILS_MAX = 10_000;
+/** A language tag: a language, then optional parts such as a region. */
+const LOCALE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{1,8}){0,3}$/;
+const LOCALE_TAG_MAX = 35;
 
 /** A value that may be null, but is never left out. */
 const nullable = ValidateIf((_dto, value) => value !== null);
@@ -170,6 +179,29 @@ export class TicketNoticeDto {
   @IsString()
   @MaxLength(ADDRESS_MAX)
   replyTo!: string;
+
+  @ApiProperty({
+    description:
+      'The language of a request sent without an account, when it gave one: a language tag, taken as the nearest language CircleSfera writes in',
+    type: () => String,
+    enum: SUPPORTED_LOCALES,
+    maxLength: LOCALE_TAG_MAX,
+    nullable: true,
+    required: false,
+  })
+  // Any well-formed tag (en-GB, es-419) becomes a language CircleSfera
+  // writes in, as the email of a request without an account takes it; what
+  // is not a tag stays as sent and is refused.
+  @Transform(({ value }) =>
+    typeof value === 'string' &&
+    value.length <= LOCALE_TAG_MAX &&
+    LOCALE_TAG.test(value)
+      ? toSupportedLocale(value)
+      : value,
+  )
+  @IsOptional()
+  @IsIn(SUPPORTED_LOCALES)
+  locale?: Locale | null;
 }
 
 export class AnswerNoticeDto extends NoticeDto {

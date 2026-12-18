@@ -6,6 +6,7 @@ import {
 import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeRedis } from '../common/testing/fake-redis.js';
+import { HelpdeskHostFailure } from './host-failure-report.js';
 import {
   HostNoticeOnce,
   NOTICE_DONE,
@@ -14,6 +15,12 @@ import {
   noticeKey,
   RELEASE_NOTICE_HOLD_SCRIPT,
 } from './host-notice-once.js';
+
+const mockSentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+vi.mock('@sentry/nestjs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/nestjs')>()),
+  captureException: mockSentry.captureException,
+}));
 
 const NOTICE_ID = '0b9a4c1e-6f1d-4a2b-9c3d-5e6f7a8b9c0d';
 const CONTRACT = 'requester-notifier/answer';
@@ -33,6 +40,7 @@ describe('Acting on each Help Desk notice once', () => {
     once = new HostNoticeOnce(redis as unknown as Redis);
     // Silenced by test/setup.ts; read here.
     warn.mockClear();
+    mockSentry.captureException.mockClear();
   });
 
   afterEach(() => {
@@ -186,5 +194,41 @@ describe('Acting on each Help Desk notice once', () => {
     expect(lines).toEqual([
       'Help Desk notice requester-notifier/answer failed: Error',
     ]);
+  });
+
+  it('sends each failure to the error tracker by its contract and the kind of error, with nothing the error said', async () => {
+    const act = vi
+      .fn()
+      .mockRejectedValue(new TypeError('could not send to ana@example.com'));
+
+    await expect(once.run(CONTRACT, NOTICE_ID, act)).rejects.toThrow();
+
+    expect(mockSentry.captureException).toHaveBeenCalledTimes(1);
+    const [reported, context] = mockSentry.captureException.mock.calls[0];
+    expect(reported).toBeInstanceOf(HelpdeskHostFailure);
+    expect(reported).toMatchObject({
+      name: 'HelpdeskHostFailure',
+      message: 'Help Desk notice requester-notifier/answer failed: TypeError',
+      what: 'notice',
+      contract: CONTRACT,
+      errorName: 'TypeError',
+    });
+    expect(reported.cause).toBeUndefined();
+    expect(context).toEqual({
+      tags: { area: 'helpdesk-host', contract: CONTRACT },
+      fingerprint: ['helpdesk-host-failure', 'notice', CONTRACT, 'TypeError'],
+    });
+    expect(JSON.stringify([reported, context, reported.stack])).not.toContain(
+      'ana@example.com',
+    );
+  });
+
+  it('sends nothing to the error tracker for a notice acted on, a repeat or a copy in flight', async () => {
+    const act = vi.fn().mockResolvedValue(undefined);
+
+    await once.run(CONTRACT, NOTICE_ID, act);
+    await once.run(CONTRACT, NOTICE_ID, act);
+
+    expect(mockSentry.captureException).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
+import { reportHostFailure } from './host-failure-report.js';
 
 /**
  * How long a notice is held while it is acted on. Acting is sending an
@@ -87,7 +88,8 @@ export class HostNoticeOnce {
     try {
       await act();
     } catch (error) {
-      const kind = error instanceof Error ? error.name : 'unknown';
+      // Sent to the error tracker too: the 503 it is answered with is not.
+      const kind = reportHostFailure('notice', contract, error);
       this.logger.warn(`Help Desk notice ${contract} failed: ${kind}`);
       await this.redis
         .eval(RELEASE_NOTICE_HOLD_SCRIPT, 1, key, hold)
