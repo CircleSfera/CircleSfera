@@ -263,16 +263,23 @@ aborted the transaction, and PostgreSQL would turn the commit into a silent
 rollback.
 
 A worker in the Help Desk process looks at the outbox every 5 seconds. It
-first gives up, in the database, every due notice that is 24 hours old: it
-becomes `FAILED` with the failure kind `expired`, unsent, and one line per
-contract and organization is logged with their count. The claim then takes
-up to 20 due notices made less than 24 hours ago, earliest due first, with
-`FOR UPDATE SKIP LOCKED` (several instances never take the same one; none
-takes a notice 24 hours old by its own clock), and holds each for 5
+first gives up, in the database, every due notice that is 24 hours old or
+has had 24 attempts already (left pending when the outcome of its last
+attempt could not be written): it becomes `FAILED`, unsent. A notice with 24
+attempts keeps the kind of the last failure it kept (`out-of-attempts` when
+it kept none), whatever its age; any other gets the failure kind `expired`.
+One line per contract, organization and failure kind is logged with their
+count. The claim then takes up to 20 due notices made less than 24 hours ago
+with fewer than 24 attempts, earliest due first, with `FOR UPDATE SKIP
+LOCKED` (several instances never take the same one; none takes a notice 24
+hours old by its own clock, or one with 24 attempts), and holds each for 5
 minutes while it is sent, so one whose instance stopped is taken again after
-that. A notice an attempt holds is left to it, and given up once its lease
-ends if it is that old by then. After a host outage of more than a day, the
-notices older than a day are therefore given up, not sent. Then:
+that. The claim's statement returns everything the attempt sends, the
+payload included: nothing is read after it, so an instance that stalls never
+sends what a newer attempt left. A notice an attempt holds is left to it, and
+given up once its lease ends if it is that old, or has had that many
+attempts, by then. After a host outage of more than a day, the notices older
+than a day are therefore given up, not sent. Then:
 
 - **2xx**: delivered.
 - **Anything else** (timeout, network error, non-2xx, an endpoint or secret

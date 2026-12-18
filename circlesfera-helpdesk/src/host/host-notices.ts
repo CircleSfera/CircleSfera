@@ -34,6 +34,11 @@ export const UNSENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The failure kind kept on a notice given up for its age, before a send. */
 export const EXPIRED = 'expired';
+/**
+ * The failure kind kept on a notice given up, before a send, for its attempts
+ * when none of them left a failure kind of its own.
+ */
+export const OUT_OF_ATTEMPTS = 'out-of-attempts';
 
 /**
  * What a notice no longer sent keeps of what it said: nothing. Its contract,
@@ -58,17 +63,22 @@ export interface ClaimedNotice {
   createdAt: Date;
 }
 
-/** The notices of one contract and organization given up for their age. */
-export interface ExpiredNotices {
+/**
+ * The notices of one contract, organization and failure kind given up before
+ * a send.
+ */
+export interface GivenUpNotices {
   contract: string;
   /** The organization's slug, as the logs name it. */
   organization: string;
+  /** The failure kind each was given up with. */
+  failure: string;
   count: number;
 }
 
-/** The outbox table, in the schema the address names. */
-export function noticesTable(schema: string | undefined): Prisma.Sql {
-  const table = '"helpdesk_host_notices"';
+/** A table, quoted, in the schema the address names. */
+export function tableIn(schema: string | undefined, name: string): Prisma.Sql {
+  const table = `"${name.replaceAll('"', '""')}"`;
   return Prisma.raw(
     schema === undefined ? table : `"${schema.replaceAll('"', '""')}".${table}`,
   );
@@ -100,40 +110,52 @@ export class HostNoticeOutbox {
   }
 
   /**
-   * Gives up, unsent, the due notices made at or before `oldest`: FAILED as
-   * EXPIRED, their payload cleared. A notice an attempt holds is left to
-   * that attempt; it is given up here once its lease ends. One statement,
-   * skipping rows another instance is taking, as `claim` does.
+   * Gives up, unsent, the due notices that can no longer be sent: those made
+   * at or before `oldest`, and those whose attempts reached `maxAttempts`
+   * (left pending when the outcome of their last attempt could not be
+   * written). Each becomes FAILED, its payload cleared, with as failure
+   * kind: for one whose attempts reached `maxAttempts`, the kind of the last
+   * failure it kept, or OUT_OF_ATTEMPTS when it kept none, whatever its age;
+   * for any other, EXPIRED. A notice an attempt holds is left to that
+   * attempt; it is given up here once its lease ends. One statement,
+   * skipping rows another instance is taking, as `claim` does, and naming
+   * each notice's organization by its slug.
    */
-  async expire(now: Date, oldest: Date): Promise<ExpiredNotices[]> {
-    const table = noticesTable(this.prisma.schema);
-    const expired = await this.prisma.$queryRaw<
-      { contract: string; organizationId: string }[]
+  async giveUp(
+    now: Date,
+    oldest: Date,
+    maxAttempts: number,
+  ): Promise<GivenUpNotices[]> {
+    const notices = tableIn(this.prisma.schema, 'helpdesk_host_notices');
+    const organizations = tableIn(this.prisma.schema, 'helpdesk_organizations');
+    const givenUp = await this.prisma.$queryRaw<
+      { contract: string; organization: string; failure: string }[]
     >(Prisma.sql`
-      UPDATE ${table}
-      SET "status" = 'FAILED', "lastFailure" = ${EXPIRED}, "payload" = '{}'::jsonb
-      WHERE "id" IN (
-        SELECT "id" FROM ${table}
-        WHERE "status" = 'PENDING' AND "nextAttemptAt" <= ${now}
-          AND "createdAt" <= ${oldest}
-        FOR UPDATE SKIP LOCKED
-      )
-      RETURNING "contract", "organizationId"`);
-    if (expired.length === 0) return [];
-    const organizations = await this.prisma.helpdeskOrganization.findMany({
-      where: {
-        id: { in: [...new Set(expired.map((row) => row.organizationId))] },
-      },
-      select: { id: true, slug: true },
-    });
-    const slugOf = new Map(organizations.map(({ id, slug }) => [id, slug]));
-    const counts = new Map<string, ExpiredNotices>();
-    for (const { contract, organizationId } of expired) {
-      const key = `${organizationId} ${contract}`;
+      UPDATE ${notices} AS "notice"
+      SET "status" = 'FAILED', "payload" = '{}'::jsonb,
+        "lastFailure" = CASE
+          WHEN "notice"."attempts" >= CAST(${maxAttempts} AS INTEGER)
+            THEN COALESCE("notice"."lastFailure", CAST(${OUT_OF_ATTEMPTS} AS TEXT))
+          ELSE CAST(${EXPIRED} AS TEXT)
+        END
+      FROM ${organizations} AS "organization"
+      WHERE "organization"."id" = "notice"."organizationId"
+        AND "notice"."id" IN (
+          SELECT "id" FROM ${notices}
+          WHERE "status" = 'PENDING' AND "nextAttemptAt" <= ${now}
+            AND ("createdAt" <= ${oldest}
+              OR "attempts" >= CAST(${maxAttempts} AS INTEGER))
+          FOR UPDATE SKIP LOCKED
+        )
+      RETURNING "notice"."contract", "organization"."slug" AS "organization",
+        "notice"."lastFailure" AS "failure"`);
+    const counts = new Map<string, GivenUpNotices>();
+    for (const { contract, organization, failure } of givenUp) {
+      const key = `${organization} ${contract} ${failure}`;
       const entry = counts.get(key) ?? {
         contract,
-        // The organization cannot be deleted while it has notices.
-        organization: slugOf.get(organizationId) as string,
+        organization,
+        failure,
         count: 0,
       };
       entry.count += 1;
@@ -143,51 +165,43 @@ export class HostNoticeOutbox {
   }
 
   /**
-   * Takes up to `limit` notices that are due and were made after `oldest`,
-   * earliest due first, counts an attempt on each and holds them until
-   * `leaseUntil`: by then the attempt is over, or taken to have died and
-   * begun again. One statement, and rows another instance is taking at the
-   * same moment are skipped, never waited for: two instances never take the
-   * same notice, and none takes a notice past its age.
+   * Takes up to `limit` notices that are due, were made after `oldest` and
+   * have had fewer than `maxAttempts` attempts, earliest due first, counts an
+   * attempt on each and holds them until `leaseUntil`: by then the attempt
+   * is over, or taken to have died and begun again. One statement, and rows
+   * another instance is taking at the same moment are skipped, never waited
+   * for: two instances never take the same notice, and none takes a notice
+   * past its age or its attempts. The statement itself returns everything
+   * the attempt needs, as it took the notice: nothing is read after it, so
+   * an attempt that stalls never sends what a newer attempt left, such as a
+   * payload it has since cleared.
    */
   async claim(
     now: Date,
     limit: number,
     leaseUntil: Date,
     oldest: Date,
+    maxAttempts: number,
   ): Promise<ClaimedNotice[]> {
-    const table = noticesTable(this.prisma.schema);
-    const claimed = await this.prisma.$queryRaw<
-      { id: string; attempts: number }[]
-    >(Prisma.sql`
-      UPDATE ${table}
-      SET "attempts" = "attempts" + 1, "nextAttemptAt" = ${leaseUntil}
-      WHERE "id" IN (
-        SELECT "id" FROM ${table}
-        WHERE "status" = 'PENDING' AND "nextAttemptAt" <= ${now}
-          AND "createdAt" > ${oldest}
-        ORDER BY "nextAttemptAt"
-        LIMIT CAST(${limit} AS INTEGER)
-        FOR UPDATE SKIP LOCKED
-      )
-      RETURNING "id", "attempts"`);
-    if (claimed.length === 0) return [];
-    const attemptOf = new Map(
-      claimed.map(({ id, attempts }) => [id, attempts]),
-    );
-    const notices = await this.prisma.helpdeskHostNotice.findMany({
-      where: { id: { in: [...attemptOf.keys()] } },
-      include: { organization: { select: { slug: true } } },
-    });
-    return notices.map((notice) => ({
-      id: notice.id,
-      organizationId: notice.organizationId,
-      organization: notice.organization.slug,
-      contract: notice.contract,
-      payload: notice.payload as Prisma.JsonObject,
-      attempts: attemptOf.get(notice.id) as number,
-      createdAt: notice.createdAt,
-    }));
+    const notices = tableIn(this.prisma.schema, 'helpdesk_host_notices');
+    const organizations = tableIn(this.prisma.schema, 'helpdesk_organizations');
+    return this.prisma.$queryRaw<ClaimedNotice[]>(Prisma.sql`
+      UPDATE ${notices} AS "notice"
+      SET "attempts" = "notice"."attempts" + 1, "nextAttemptAt" = ${leaseUntil}
+      FROM ${organizations} AS "organization"
+      WHERE "organization"."id" = "notice"."organizationId"
+        AND "notice"."id" IN (
+          SELECT "id" FROM ${notices}
+          WHERE "status" = 'PENDING' AND "nextAttemptAt" <= ${now}
+            AND "createdAt" > ${oldest}
+            AND "attempts" < CAST(${maxAttempts} AS INTEGER)
+          ORDER BY "nextAttemptAt"
+          LIMIT CAST(${limit} AS INTEGER)
+          FOR UPDATE SKIP LOCKED
+        )
+      RETURNING "notice"."id", "notice"."organizationId",
+        "organization"."slug" AS "organization", "notice"."contract",
+        "notice"."payload", "notice"."attempts", "notice"."createdAt"`);
   }
 
   /**

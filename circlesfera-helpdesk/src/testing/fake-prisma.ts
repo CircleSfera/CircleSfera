@@ -220,57 +220,95 @@ export class FakePrisma {
 
   /**
    * The health check's SELECT 1, and the outbox's two statements, each in
-   * one step as the single statement is:
+   * one step as the single statement is. Both join each notice to its
+   * organization, for its slug, and return copies of the rows as the
+   * statement left them, so a later write does not change what was returned:
    *
-   * - the expiry (it sets "lastFailure"; values: the failure kind, the time
-   *   now, the oldest time of making kept): the due PENDING notices made at
-   *   or before that time become FAILED with that kind and an empty payload;
-   * - the claim (values: the lease, the time now, the oldest time of making
-   *   kept, the limit): the due PENDING notices made after that time,
-   *   earliest due first, up to the limit, each with one more attempt and
-   *   held until the lease.
+   * - giving up (it sets "status" to FAILED; values: the most attempts, the
+   *   kind for a notice out of attempts that kept none, the kind for a
+   *   notice too old, the time now, the oldest time of making kept, the most
+   *   attempts): the due PENDING notices made at or before that time, or
+   *   with the most attempts or more, become FAILED with an empty payload;
+   *   their failure kind is, for those with the most attempts or more, the
+   *   one they kept or else the kind for none, and for the others the kind
+   *   for a notice too old. Returns the contract, the slug and the kind;
+   * - the claim (it sets "attempts"; values: the lease, the time now, the
+   *   oldest time of making kept, the most attempts, the limit): the due
+   *   PENDING notices made after that time with fewer than the most
+   *   attempts, earliest due first, up to the limit, each with one more
+   *   attempt and held until the lease. Returns what the attempt needs.
    */
   async $queryRaw(query?: unknown): Promise<unknown[]> {
     if (!isRawQuery(query)) return [{ '?column?': 1 }];
     this.rawQueries.push(query);
+    const slugOf = (row: Row): string | undefined =>
+      this.tables.helpdeskOrganization.find(
+        (organization) => organization.id === row.organizationId,
+      )?.slug;
     const due = (now: Date) =>
       this.tables.helpdeskHostNotice.filter(
         (row) =>
           row.status === 'PENDING' &&
-          row.nextAttemptAt.getTime() <= now.getTime(),
+          row.nextAttemptAt.getTime() <= now.getTime() &&
+          slugOf(row) !== undefined,
       );
-    if (query.sql.includes('"lastFailure"')) {
-      const [failure, now, oldest] = query.values as [string, Date, Date];
-      const expired = due(now).filter(
-        (row) => row.createdAt.getTime() <= oldest.getTime(),
+    if (query.sql.includes(`SET "status" = 'FAILED'`)) {
+      const [maxAttempts, outOfAttempts, expired, now, oldest] =
+        query.values as [number, string, string, Date, Date, number];
+      const givenUp = due(now).filter(
+        (row) =>
+          row.createdAt.getTime() <= oldest.getTime() ||
+          row.attempts >= maxAttempts,
       );
-      for (const row of expired) {
+      for (const row of givenUp) {
         Object.assign(row, {
           status: 'FAILED',
-          lastFailure: failure,
           payload: {},
+          lastFailure:
+            row.attempts >= maxAttempts
+              ? (row.lastFailure ?? outOfAttempts)
+              : expired,
         });
       }
-      return expired.map(({ contract, organizationId }) => ({
-        contract,
-        organizationId,
+      return givenUp.map((row) => ({
+        contract: row.contract,
+        organization: slugOf(row),
+        failure: row.lastFailure,
       }));
     }
-    const [leaseUntil, now, oldest, limit] = query.values as [
-      Date,
-      Date,
-      Date,
-      number,
-    ];
-    const taken = due(now)
-      .filter((row) => row.createdAt.getTime() > oldest.getTime())
-      .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
-      .slice(0, limit);
-    for (const row of taken) {
-      row.attempts += 1;
-      row.nextAttemptAt = new Date(leaseUntil);
+    if (query.sql.includes('SET "attempts"')) {
+      const [leaseUntil, now, oldest, maxAttempts, limit] = query.values as [
+        Date,
+        Date,
+        Date,
+        number,
+        number,
+      ];
+      const taken = due(now)
+        .filter(
+          (row) =>
+            row.createdAt.getTime() > oldest.getTime() &&
+            row.attempts < maxAttempts,
+        )
+        .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
+        .slice(0, limit);
+      for (const row of taken) {
+        row.attempts += 1;
+        row.nextAttemptAt = new Date(leaseUntil);
+      }
+      return taken.map((row) =>
+        structuredClone({
+          id: row.id,
+          organizationId: row.organizationId,
+          organization: slugOf(row),
+          contract: row.contract,
+          payload: row.payload,
+          attempts: row.attempts,
+          createdAt: row.createdAt,
+        }),
+      );
     }
-    return taken.map(({ id, attempts }) => ({ id, attempts }));
+    throw new Error(`The fake does not run this statement: ${query.sql}`);
   }
 
   async $connect(): Promise<void> {}

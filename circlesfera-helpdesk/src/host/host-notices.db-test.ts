@@ -10,6 +10,7 @@ import {
   HostNoticeWorker,
   NOTICE_LEASE_MS,
   NOTICE_MAX_AGE_MS,
+  NOTICE_MAX_ATTEMPTS,
 } from './host-notice-worker.js';
 import {
   type ClaimedNotice,
@@ -21,6 +22,7 @@ import {
   HttpStaffActionLog,
   HttpTeamChannel,
   NOTICE_CONTRACT,
+  OUT_OF_ATTEMPTS,
 } from './host-notices.js';
 import { verifyHostSignature } from './host-signature.js';
 import { HostEndpoints } from './http-host-contracts.js';
@@ -40,6 +42,7 @@ const NOTICES = 40;
 /** A host that takes a while to answer, so that sends overlap. */
 function slowHost(slug: string, secret: string) {
   const received: string[] = [];
+  const bodies: unknown[] = [];
   let status = 204;
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const headers = init.headers as Record<string, string>;
@@ -54,11 +57,13 @@ function slowHost(slug: string, secret: string) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     if (!signed) return new Response(null, { status: 401 });
     received.push(JSON.parse(body).noticeId);
+    bodies.push(JSON.parse(body));
     return new Response(null, { status });
   });
   return {
     fetch: fetch as unknown as typeof globalThis.fetch,
     received,
+    bodies,
     answerWith(code: number) {
       status = code;
     },
@@ -69,6 +74,7 @@ describe('the notice outbox on PostgreSQL', () => {
   let prismas: PrismaService[];
   let config: HostConfig;
   let organizationId: string;
+  let slug: string;
   let host: ReturnType<typeof slowHost>;
 
   /**
@@ -102,6 +108,7 @@ describe('the notice outbox on PostgreSQL', () => {
       limit,
       new Date(now.getTime() + NOTICE_LEASE_MS),
       new Date(now.getTime() - NOTICE_MAX_AGE_MS),
+      NOTICE_MAX_ATTEMPTS,
     );
 
   /** The notices of this test's organization among those claimed. */
@@ -115,7 +122,7 @@ describe('the notice outbox on PostgreSQL', () => {
       { length: INSTANCES },
       () => new PrismaService(helpdeskDatabaseUrl()),
     );
-    const slug = `notices-${randomUUID().slice(0, 8)}`;
+    slug = `notices-${randomUUID().slice(0, 8)}`;
     const db = prismas[0] as unknown as Db;
     organizationId = (await createOrganization(db, { slug, name: 'Notices' }))
       .id;
@@ -280,6 +287,153 @@ describe('the notice outbox on PostgreSQL', () => {
     });
     expect(byId.get(young)).toMatchObject({ status: 'DELIVERED' });
     expect(host.received).toEqual([young]);
+  });
+
+  it('never takes a notice whose attempts reached the most, and gives it up unsent with the failure kind it kept', async () => {
+    const { outbox, worker } = instance(prismas[0]);
+    const now = Date.now();
+    const [spent, spentBare, spentOld, spentHeld, last] = await Promise.all(
+      ['spent', 'spent-bare', 'spent-old', 'spent-held', 'last'].map((body) =>
+        outbox.add(organizationId, NOTICE_CONTRACT.answer, { body }),
+      ),
+    );
+    const set = (
+      id: string,
+      data: {
+        attempts: number;
+        lastFailure: string | null;
+        createdAt?: Date;
+        nextAttemptAt?: Date;
+      },
+    ) =>
+      prismas[0].helpdeskHostNotice.update({
+        where: { id },
+        data: { nextAttemptAt: new Date(now), ...data },
+      });
+    await set(spent, { attempts: NOTICE_MAX_ATTEMPTS, lastFailure: 'timeout' });
+    await set(spentBare, { attempts: NOTICE_MAX_ATTEMPTS, lastFailure: null });
+    await set(spentOld, {
+      attempts: NOTICE_MAX_ATTEMPTS,
+      lastFailure: 'status',
+      createdAt: new Date(now - NOTICE_MAX_AGE_MS - 1_000),
+    });
+    // Its last attempt still holds it.
+    await set(spentHeld, {
+      attempts: NOTICE_MAX_ATTEMPTS,
+      lastFailure: 'status',
+      nextAttemptAt: new Date(now + NOTICE_LEASE_MS),
+    });
+    await set(last, {
+      attempts: NOTICE_MAX_ATTEMPTS - 1,
+      lastFailure: 'status',
+    });
+
+    // The claim alone takes only the one with an attempt left.
+    expect(
+      ours(await claimAt(outbox, new Date(now))).map((notice) => [
+        notice.id,
+        notice.attempts,
+      ]),
+    ).toEqual([[last, NOTICE_MAX_ATTEMPTS]]);
+    await set(last, {
+      attempts: NOTICE_MAX_ATTEMPTS - 1,
+      lastFailure: 'status',
+    });
+
+    const givenUp = await outbox.giveUp(
+      new Date(now),
+      new Date(now - NOTICE_MAX_AGE_MS),
+      NOTICE_MAX_ATTEMPTS,
+    );
+    expect(
+      givenUp
+        .filter((entry) => entry.organization === slug)
+        .sort((a, b) => a.failure.localeCompare(b.failure)),
+    ).toEqual(
+      [OUT_OF_ATTEMPTS, 'status', 'timeout'].map((failure) => ({
+        contract: NOTICE_CONTRACT.answer,
+        organization: slug,
+        failure,
+        count: 1,
+      })),
+    );
+    await worker.runOnce();
+
+    const byId = new Map((await rows()).map((row) => [row.id, row]));
+    for (const [id, failure] of [
+      [spent, 'timeout'],
+      [spentBare, OUT_OF_ATTEMPTS],
+      [spentOld, 'status'],
+    ]) {
+      expect(byId.get(id)).toMatchObject({
+        status: 'FAILED',
+        attempts: NOTICE_MAX_ATTEMPTS,
+        lastFailure: failure,
+        deliveredAt: null,
+      });
+      expect(byId.get(id)?.payload).toEqual({});
+    }
+    expect(byId.get(spentHeld)).toMatchObject({
+      status: 'PENDING',
+      payload: { body: 'spent-held' },
+    });
+    expect(byId.get(last)).toMatchObject({
+      status: 'DELIVERED',
+      attempts: NOTICE_MAX_ATTEMPTS,
+    });
+    expect(host.received).toEqual([last]);
+  });
+
+  it('sends what a notice said when its attempt took it, even after a newer attempt cleared it', async () => {
+    const stale = instance(prismas[0]);
+    const newer = instance(prismas[1]);
+    const id = await stale.outbox.add(organizationId, NOTICE_CONTRACT.answer, {
+      body: 'personal words',
+    });
+    const [kept] = await rows();
+    const run = prismas[0].$queryRaw.bind(prismas[0]);
+    let claimed: ClaimedNotice[] = [];
+    vi.spyOn(prismas[0], '$queryRaw').mockImplementation((async (query: {
+      sql: string;
+    }) => {
+      const result = await run(query as never);
+      if (claimed.length === 0 && query.sql.includes('SET "attempts"')) {
+        claimed = ours(result as ClaimedNotice[]);
+        // Right after its claim the attempt stalls past its lease, and
+        // another instance takes the notice again and gives it up.
+        const [taken] = ours(
+          await claimAt(
+            newer.outbox,
+            new Date(Date.now() + NOTICE_LEASE_MS + 1_000),
+          ),
+        );
+        await newer.outbox.stop(taken.id, taken.attempts, 'FAILED', 'status');
+      }
+      return result;
+    }) as never);
+
+    await stale.worker.runOnce();
+
+    // The claim returned all the attempt needs, as it took the notice.
+    expect(claimed).toEqual([
+      {
+        id,
+        organizationId,
+        organization: slug,
+        contract: NOTICE_CONTRACT.answer,
+        payload: { body: 'personal words' },
+        attempts: 1,
+        createdAt: kept.createdAt,
+      },
+    ]);
+    expect(host.bodies).toEqual([{ noticeId: id, body: 'personal words' }]);
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      status: 'FAILED',
+      attempts: 2,
+      lastFailure: 'status',
+    });
+    expect(row.payload).toEqual({});
   });
 
   it("writes an outcome only for the attempt that is still the latest, and clears a stopped notice's payload", async () => {

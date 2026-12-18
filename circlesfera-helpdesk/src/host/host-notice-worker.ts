@@ -10,11 +10,7 @@ import {
   type HostFailure,
   HostUnavailableError,
 } from './host-client.js';
-import {
-  type ClaimedNotice,
-  EXPIRED,
-  HostNoticeOutbox,
-} from './host-notices.js';
+import { type ClaimedNotice, HostNoticeOutbox } from './host-notices.js';
 import { HostEndpoints } from './http-host-contracts.js';
 
 /** How often the outbox is looked at for notices that are due. */
@@ -64,10 +60,12 @@ export function retryDelayMs(
  * client. A 2xx answer delivers it; any other outcome sends it again later.
  * It stays as FAILED, no longer sent, after NOTICE_MAX_ATTEMPTS attempts, or
  * when an attempt fails once it is NOTICE_MAX_AGE_MS old. A due notice that
- * old is never taken for an attempt: the database gives it up before the
- * claim, unsent, as FAILED with the failure kind EXPIRED, whichever instance
- * looks. A notice for an organization without a host is SKIPPED, never
- * sent. FAILED and SKIPPED notices keep no payload.
+ * old, or with NOTICE_MAX_ATTEMPTS attempts already (its last outcome could
+ * not be written), is never taken for an attempt: the database gives it up
+ * before the claim, unsent, as FAILED, whichever instance looks (see
+ * HostNoticeOutbox.giveUp for the failure kind it keeps). A notice for an
+ * organization without a host is SKIPPED, never sent. FAILED and SKIPPED
+ * notices keep no payload.
  *
  * Several instances can run side by side: a notice is taken by one at a
  * time. Each write of a failed attempt's outcome names that attempt, so an
@@ -128,8 +126,9 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * One look at the outbox: the notices too old to send given up, the due
-   * ones sent, the ones past their retention deleted.
+   * One look at the outbox: the notices too old or with too many attempts
+   * to send given up, the due ones sent, the ones past their retention
+   * deleted.
    */
   async runOnce(): Promise<void> {
     const now = this.client.now();
@@ -138,10 +137,14 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
       await this.outbox.purge(now);
     }
     const oldest = new Date(now - NOTICE_MAX_AGE_MS);
-    const expired = await this.outbox.expire(new Date(now), oldest);
-    for (const { contract, organization, count } of expired) {
+    const givenUp = await this.outbox.giveUp(
+      new Date(now),
+      oldest,
+      NOTICE_MAX_ATTEMPTS,
+    );
+    for (const { contract, organization, failure, count } of givenUp) {
       this.logger.warn(
-        `Host notice ${contract} for organization ${organization} given up: ${EXPIRED} (${count})`,
+        `Host notice ${contract} for organization ${organization} given up: ${failure} (${count})`,
       );
     }
     const notices = await this.outbox.claim(
@@ -149,6 +152,7 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
       NOTICE_BATCH,
       new Date(now + NOTICE_LEASE_MS),
       oldest,
+      NOTICE_MAX_ATTEMPTS,
     );
     const outcomes = await Promise.allSettled(
       notices.map((notice) => this.deliver(notice)),

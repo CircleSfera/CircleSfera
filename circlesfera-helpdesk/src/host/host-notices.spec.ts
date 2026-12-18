@@ -43,7 +43,8 @@ import {
   HttpStaffActionLog,
   HttpTeamChannel,
   NOTICE_CONTRACT,
-  noticesTable,
+  OUT_OF_ATTEMPTS,
+  tableIn,
   UNSENT_RETENTION_MS,
 } from './host-notices.js';
 import { verifyHostSignature } from './host-signature.js';
@@ -169,6 +170,7 @@ describe('the notices to the host', () => {
       limit,
       new Date(now + NOTICE_LEASE_MS),
       new Date(now - NOTICE_MAX_AGE_MS),
+      NOTICE_MAX_ATTEMPTS,
     );
   };
 
@@ -665,9 +667,10 @@ describe('the notices to the host', () => {
 
       clock.advance(1);
       expect(
-        await outbox.expire(
+        await outbox.giveUp(
           new Date(Date.now()),
           new Date(Date.now() - NOTICE_MAX_AGE_MS),
+          NOTICE_MAX_ATTEMPTS,
         ),
       ).toEqual([]);
       expect(only().status).toBe('PENDING');
@@ -683,14 +686,152 @@ describe('the notices to the host', () => {
     });
   });
 
+  describe('a notice whose attempts reached the most', () => {
+    it.each([
+      ['the failure kind it kept', 'timeout', 'timeout'],
+      ['out of attempts, having kept none', null, OUT_OF_ATTEMPTS],
+    ])(
+      'is never sent again when its last outcome could not be written: given up unsent, with %s, once its lease ends',
+      async (_label, kept, failure) => {
+        hosts.answerWith(acme.baseUrl, 503);
+        await notifier.answer(TICKET, 'We fixed it.');
+        Object.assign(only(), {
+          attempts: NOTICE_MAX_ATTEMPTS - 1,
+          lastFailure: kept,
+        });
+        // The last attempt fails, and its outcome cannot be written.
+        vi.spyOn(outbox, 'stop').mockRejectedValueOnce(
+          Object.assign(new Error('x'), {
+            name: 'PrismaClientKnownRequestError',
+          }),
+        );
+
+        await worker.runOnce();
+        expect(hosts.calls).toHaveLength(1);
+        expect(only()).toMatchObject({
+          status: 'PENDING',
+          attempts: NOTICE_MAX_ATTEMPTS,
+          lastFailure: kept,
+        });
+
+        // Left to that attempt while its lease lasts.
+        clock.advance(NOTICE_LEASE_MS - 1);
+        await worker.runOnce();
+        expect(only().status).toBe('PENDING');
+        clock.advance(1);
+        await worker.runOnce();
+
+        expect(hosts.calls).toHaveLength(1);
+        expect(only()).toMatchObject({
+          status: 'FAILED',
+          attempts: NOTICE_MAX_ATTEMPTS,
+          lastFailure: failure,
+          deliveredAt: null,
+        });
+        expect(only().payload).toEqual({});
+        expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+          `Host notice requester-notifier/answer for organization acme given up: ${failure} (1)`,
+        ]);
+      },
+    );
+
+    it('is never taken by a claim, and one with an attempt left still is', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      only().attempts = NOTICE_MAX_ATTEMPTS;
+
+      expect(await claimNow()).toEqual([]);
+      expect(only()).toMatchObject({
+        status: 'PENDING',
+        attempts: NOTICE_MAX_ATTEMPTS,
+      });
+
+      only().attempts = NOTICE_MAX_ATTEMPTS - 1;
+      expect(await claimNow()).toMatchObject([
+        { attempts: NOTICE_MAX_ATTEMPTS },
+      ]);
+    });
+
+    it('keeps the failure kind it kept even when it is also 24 hours old, and is logged once per kind', async () => {
+      await notifier.answer(TICKET, 'Out of attempts and old');
+      await notifier.answer(TICKET, 'Old');
+      clock.advance(NOTICE_MAX_AGE_MS);
+      await notifier.answer(TICKET, 'Out of attempts');
+      const [spentAndOld, old, spent] = notices();
+      Object.assign(spentAndOld, {
+        attempts: NOTICE_MAX_ATTEMPTS,
+        lastFailure: 'status',
+      });
+      Object.assign(old, { attempts: 3, lastFailure: 'timeout' });
+      Object.assign(spent, {
+        attempts: NOTICE_MAX_ATTEMPTS,
+        lastFailure: 'status',
+      });
+
+      await worker.runOnce();
+
+      expect(hosts.fetch).not.toHaveBeenCalled();
+      expect(notices().map((row) => [row.status, row.lastFailure])).toEqual([
+        ['FAILED', 'status'],
+        ['FAILED', EXPIRED],
+        ['FAILED', 'status'],
+      ]);
+      expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+        'Host notice requester-notifier/answer for organization acme given up: status (2)',
+        'Host notice requester-notifier/answer for organization acme given up: expired (1)',
+      ]);
+    });
+  });
+
   describe('an attempt that outlives its lease', () => {
-    /** While this attempt runs, another instance takes the notice again. */
-    const takenAgainDuringTheAttempt = () => {
+    it('sends what the notice said when it took it, even when a newer attempt has cleared it since', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      const run = prisma.$queryRaw.bind(prisma);
+      let stalled = false;
+      vi.spyOn(prisma, '$queryRaw').mockImplementation(async (query) => {
+        const rows = await run(query);
+        if (
+          !stalled &&
+          rows.length > 0 &&
+          (query as { sql: string }).sql.includes('SET "attempts"')
+        ) {
+          stalled = true;
+          // Right after its claim the attempt stalls past its lease, and
+          // another instance takes the notice again and gives it up.
+          clock.advance(NOTICE_LEASE_MS);
+          const [newer] = await claimNow();
+          await outbox.stop(newer.id, newer.attempts, 'FAILED', 'status');
+        }
+        return rows;
+      });
+
+      await worker.runOnce();
+
+      expect(hosts.calls).toHaveLength(1);
+      expect(hosts.calls[0].body).toEqual({
+        noticeId: only().id,
+        ticket: TICKET,
+        body: 'We fixed it.',
+      });
+      // Its delivery is not written over the newer attempt's outcome.
+      expect(only()).toMatchObject({
+        status: 'FAILED',
+        attempts: 2,
+        lastFailure: 'status',
+      });
+      expect(only().payload).toEqual({});
+    });
+
+    /**
+     * While this attempt runs, another instance takes the notice again; the
+     * attempt then goes on for `lateMs` more.
+     */
+    const takenAgainDuringTheAttempt = (lateMs = 0) => {
       const endpointOf = endpoints.endpointOf.bind(endpoints);
       vi.spyOn(endpoints, 'endpointOf').mockImplementationOnce(
         async (...args) => {
           clock.advance(NOTICE_LEASE_MS);
           await claimNow();
+          clock.advance(lateMs);
           return endpointOf(...args);
         },
       );
@@ -699,23 +840,26 @@ describe('the notices to the host', () => {
       "Host notice requester-notifier/answer for organization acme: a stale attempt's outcome was dropped";
 
     it.each([
-      ['a failure', 1],
-      ['a last failure', NOTICE_MAX_ATTEMPTS],
-    ])(
+      ['a failure', 0, 0, 'retryAt'],
+      // Its failure comes once the notice is 24 hours old: it would stop it.
+      ['a last failure', NOTICE_MAX_AGE_MS - NOTICE_LEASE_MS - 1, 1, 'stop'],
+    ] as const)(
       'changes nothing with %s, and logs it by contract and organization only',
-      async (_label, attempt) => {
+      async (_label, ageMs, lateMs, outcome) => {
         hosts.answerWith(acme.baseUrl, 503);
         await notifier.answer(TICKET, 'We fixed it.');
-        notices()[0].attempts = attempt - 1;
-        takenAgainDuringTheAttempt();
+        clock.advance(ageMs);
+        takenAgainDuringTheAttempt(lateMs);
+        const written = vi.spyOn(outbox, outcome);
 
         await worker.runOnce();
 
+        expect(written).toHaveBeenCalledOnce();
         // As the newer attempt left it: taken, held, its payload kept.
         expect(only()).toMatchObject({
           status: 'PENDING',
-          attempts: attempt + 1,
-          nextAttemptAt: new Date(Date.now() + NOTICE_LEASE_MS),
+          attempts: 2,
+          nextAttemptAt: new Date(Date.now() - lateMs + NOTICE_LEASE_MS),
           lastFailure: null,
           payload: { ticket: TICKET, body: 'We fixed it.' },
         });
@@ -806,11 +950,14 @@ describe('the notices to the host', () => {
     expect(await claimNow()).toEqual([]);
     clock.advance(1);
     const [again] = await claimNow();
-    expect(again).toMatchObject({
+    expect(again).toEqual({
+      id: only().id,
       organizationId: acme.id,
       organization: 'acme',
       contract: 'requester-notifier/answer',
+      payload: { ticket: TICKET, body: 'We fixed it.' },
       attempts: 2,
+      createdAt: only().createdAt,
     });
   });
 
@@ -1133,14 +1280,14 @@ describe('the notices to the host', () => {
   });
 });
 
-describe('the outbox table', () => {
-  it('is named in the schema the address names, quoted', () => {
-    expect(noticesTable(undefined).sql).toBe('"helpdesk_host_notices"');
-    expect(noticesTable('helpdesk').sql).toBe(
-      '"helpdesk"."helpdesk_host_notices"',
+describe('the tables of the raw statements', () => {
+  it('are named in the schema the address names, quoted', () => {
+    expect(tableIn(undefined, 'helpdesk_host_notices').sql).toBe(
+      '"helpdesk_host_notices"',
     );
-    expect(noticesTable('we"ird').sql).toBe(
-      '"we""ird"."helpdesk_host_notices"',
+    expect(tableIn('helpdesk', 'helpdesk_organizations').sql).toBe(
+      '"helpdesk"."helpdesk_organizations"',
     );
+    expect(tableIn('we"ird', 'a"b').sql).toBe('"we""ird"."a""b"');
   });
 });

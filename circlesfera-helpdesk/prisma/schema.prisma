@@ -93,7 +93,8 @@ model HelpdeskHostNotice {
   nextAttemptAt  DateTime                 @default(now())
   deliveredAt    DateTime?
   // Why the last attempt failed, as a failure kind only, never the answer;
-  // 'expired' for a notice given up unsent for its age
+  // 'expired' for a notice given up unsent for its age, 'out-of-attempts'
+  // for one given up unsent for its attempts that kept no failure kind
   lastFailure    String?                  @db.VarChar(32)
   createdAt      DateTime                 @default(now())
 
