@@ -255,10 +255,12 @@ notifier, the team channel and the staff action log takes, last, the
 transaction to write the notice with: a service passes the transaction that
 saves the change the notice is about, so a change that rolls back sends no
 notice (an answer that was never saved emails no one). Without one, the
-notice is written on its own. The team channel's `ticketOpened` never
-rejects (a notice it cannot write is logged): a caller with no transaction
-need not wait for it, and one that passes its transaction waits for it
-before the transaction ends.
+notice is written on its own. Without a transaction, the team channel's
+`ticketOpened` never rejects (a notice it cannot write is logged) and the
+caller need not wait for it. A caller that passes its transaction waits for
+it before the transaction ends, and a failed write then rejects: it has
+aborted the transaction, and PostgreSQL would turn the commit into a silent
+rollback.
 
 A worker in the Help Desk process looks at the outbox every 5 seconds. It
 first gives up, in the database, every due notice that is 24 hours old: it
@@ -266,7 +268,7 @@ becomes `FAILED` with the failure kind `expired`, unsent, and one line per
 contract and organization is logged with their count. The claim then takes
 up to 20 due notices made less than 24 hours ago, earliest due first, with
 `FOR UPDATE SKIP LOCKED` (several instances never take the same one; none
-takes a notice 24 hours old, whichever instance looks), and holds each for 5
+takes a notice 24 hours old by its own clock), and holds each for 5
 minutes while it is sent, so one whose instance stopped is taken again after
 that. A notice an attempt holds is left to it, and given up once its lease
 ends if it is that old by then. After a host outage of more than a day, the

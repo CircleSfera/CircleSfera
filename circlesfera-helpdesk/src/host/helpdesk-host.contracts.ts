@@ -3,8 +3,9 @@
  * (its host). The Help Desk knows a host only through these contracts. A
  * contract returns plain data, never a record of the host.
  *
- * A copy of circlesfera-backend/src/helpdesk/helpdesk-host.contracts.ts; the
- * backend keeps its copy until the Help Desk runs on its own. Over the
+ * Started as a copy of circlesfera-backend/src/helpdesk/helpdesk-host.contracts.ts,
+ * which the backend keeps until the Help Desk runs on its own; this one has
+ * since grown a transaction parameter on each notice method. Over the
  * network each contract is a signed call to an endpoint the organization
  * configures, with a timeout and a plain fallback (no account card,
  * standard service level): see http-host-contracts.ts.
@@ -143,10 +144,11 @@ export interface RequesterNotifier {
 /** Its notice methods take the caller's transaction, as RequesterNotifier's do. */
 export interface TeamChannel {
   /**
-   * Tells the team a ticket was opened. Never rejects: a notice that cannot
-   * be written is logged. A caller without a transaction need not wait for
-   * it; one that passes its transaction waits for it before the transaction
-   * ends, so the notice is written in it.
+   * Tells the team a ticket was opened. Without a transaction it never
+   * rejects (a notice that cannot be written is logged) and the caller need
+   * not wait for it. A caller that passes its transaction waits for it
+   * before the transaction ends, and a failed write rejects, since it has
+   * aborted that transaction.
    */
   ticketOpened(ticket: object, tx?: NoticeTransaction): Promise<void>;
   /** Tells the team the requester answered in a ticket. */

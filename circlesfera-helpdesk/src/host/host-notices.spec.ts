@@ -419,6 +419,20 @@ describe('the notices to the host', () => {
       },
     );
 
+    it("rejects when the write fails inside the caller's transaction", async () => {
+      const failure = new Error('statement timeout');
+      const create = vi.fn().mockRejectedValue(failure);
+
+      await expect(
+        team.ticketOpened({ id: 'ticket-1', reference: 1 }, {
+          helpdeskHostNotice: { create },
+        } as never),
+      ).rejects.toBe(failure);
+
+      expect(create).toHaveBeenCalledOnce();
+      expect(logged()).toEqual([]);
+    });
+
     it('logs it too when no organization is in scope', async () => {
       const current = vi.spyOn(scope, 'current').mockImplementation(() => {
         throw new Error('no organization');

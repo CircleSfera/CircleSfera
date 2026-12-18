@@ -329,9 +329,12 @@ export class HttpTeamChannel implements TeamChannel {
   constructor(@Inject(HostNotices) private readonly notices: HostNotices) {}
 
   /**
-   * Never rejects, as the contract has it: a notice that cannot be kept is
-   * logged, never thrown at the caller. Only the ticket's id and number are
-   * sent; the team reads the rest in the Help Desk.
+   * Without a transaction it never rejects: a notice that cannot be kept is
+   * logged, never thrown at the caller. With one, a failed write rejects:
+   * PostgreSQL has aborted the transaction, and a commit after it rolls back
+   * without an error, so swallowing it would lose the caller's change in
+   * silence. Only the ticket's id and number are sent; the team reads the
+   * rest in the Help Desk.
    */
   async ticketOpened(ticket: object, tx?: NoticeTransaction): Promise<void> {
     const { id, reference } = ticket as { id?: unknown; reference?: unknown };
@@ -347,6 +350,7 @@ export class HttpTeamChannel implements TeamChannel {
         tx,
       );
     } catch (error) {
+      if (tx) throw error;
       // The error's name only: a database error can quote the values.
       const kind = error instanceof Error ? error.name : 'unknown';
       this.logger.warn(
