@@ -61,7 +61,7 @@ describe('PrismaService', () => {
     await service.onModuleInit();
     expect(mockConnect).toHaveBeenCalled();
 
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
     expect(mockDisconnect).toHaveBeenCalled();
   });
 

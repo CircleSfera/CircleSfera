@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createRedisClient,
+  REDIS_QUIT_TIMEOUT_MS,
   RedisModule,
   redisConnectionOptions,
   redisRetryStrategy,
@@ -90,5 +91,25 @@ describe('RedisModule', () => {
       new RedisModule(redis as never).onApplicationShutdown(),
     ).resolves.toBeUndefined();
     expect(redis.disconnect).toHaveBeenCalled();
+  });
+
+  it('drops the connection if Redis does not answer the quit in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const redis = {
+        quit: vi.fn(() => new Promise<'OK'>(() => {})),
+        disconnect: vi.fn(),
+      };
+      const closing = new RedisModule(redis as never).onApplicationShutdown();
+
+      await vi.advanceTimersByTimeAsync(REDIS_QUIT_TIMEOUT_MS - 1);
+      expect(redis.disconnect).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(closing).resolves.toBeUndefined();
+      expect(redis.disconnect).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
