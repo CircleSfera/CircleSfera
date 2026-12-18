@@ -1,6 +1,8 @@
 # ADR-0034: Help Desk — a product of its own, in its own package of this repository, with CircleSfera as its first customer
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0035](./0035-help-desk-host-contracts-no-shared-package.md):
+  the Help Desk and its hosts share no package for the host contracts; each side keeps its own
+  signature code and types, held together by a fixed test vector)
 - **Date:** 2026-11-24
 - **Deciders:** CircleSfera owner, engineering
 - **Scope:** repository structure | backend | data | frontend | deployment

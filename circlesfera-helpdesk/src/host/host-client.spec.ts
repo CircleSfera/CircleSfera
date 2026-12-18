@@ -322,6 +322,93 @@ describe('the client of a host', () => {
     expect(answer).toHaveLength(HOST_RESPONSE_MAX_BYTES - 2);
   });
 
+  describe('sending a notice', () => {
+    /** A body that the test watches: dropped or not. */
+    function watchedBody(source: UnderlyingDefaultSource<Uint8Array>) {
+      const seen = { cancelled: false };
+      const body = new ReadableStream<Uint8Array>({
+        ...source,
+        cancel(reason) {
+          seen.cancelled = true;
+          return source.cancel?.(reason);
+        },
+      });
+      return { body, seen };
+    }
+
+    it('takes a 2xx without reading its body, however large, and drops it', async () => {
+      const piece = new Uint8Array(64 * 1024);
+      const { body, seen } = watchedBody({
+        // Endless: read to its end, it would pass any cap.
+        pull(controller) {
+          controller.enqueue(piece);
+        },
+      });
+      const fetch = fakeFetch(() => new Response(body));
+
+      await expect(
+        client(fetch).notify(endpoint, 'staff-action-log/record', PAYLOAD),
+      ).resolves.toBeUndefined();
+
+      await vi.waitFor(() => expect(seen.cancelled).toBe(true));
+      expect(warnings).toEqual([]);
+    });
+
+    it('takes a 2xx whose body never comes: the time it has is for the status', async () => {
+      const { body, seen } = watchedBody({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"ok":'));
+        },
+      });
+      const fetch = fakeFetch(() => new Response(body));
+      const host = client(fetch, 20);
+
+      await host.notify(endpoint, 'staff-action-log/record', PAYLOAD);
+      // Past the time the call had: nothing is failed after it was taken.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      expect(seen.cancelled).toBe(true);
+      expect(warnings).toEqual([]);
+    });
+
+    it('takes a 2xx whose body cannot be dropped', async () => {
+      const { body } = watchedBody({
+        cancel() {
+          throw new Error('cannot drop');
+        },
+      });
+      const fetch = fakeFetch(() => new Response(body));
+
+      await expect(
+        client(fetch).notify(endpoint, 'staff-action-log/record', PAYLOAD),
+      ).resolves.toBeUndefined();
+      expect(warnings).toEqual([]);
+    });
+
+    it('fails on a non-2xx, or on no status in time', async () => {
+      const refused = await failureOf(
+        client(fakeFetch(() => json({}, { status: 503 }))).notify(
+          endpoint,
+          'staff-action-log/record',
+          PAYLOAD,
+        ),
+      );
+      const late = await failureOf(
+        client(hangingFetch(), 20).notify(
+          endpoint,
+          'staff-action-log/record',
+          PAYLOAD,
+        ),
+      );
+
+      expect(refused.reason).toBe('status');
+      expect(late.reason).toBe('timeout');
+      expect(warnings).toEqual([
+        'Host call staff-action-log/record for organization acme failed: timeout',
+      ]);
+    });
+  });
+
   it('logs a failure with the contract, the organization and the reason only', async () => {
     const fetch = fakeFetch(() =>
       json({ secret: 'host-side detail' }, { status: 500 }),

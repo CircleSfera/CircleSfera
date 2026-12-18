@@ -27,10 +27,10 @@ switch and contract, one change per step:
    to an endpoint the organization configures, signed with a secret of that
    organization, with a timeout and a plain fallback. CircleSfera implements
    them in one integration module of `circlesfera-backend`. Built so far: the
-   contracts that ask the host something and the handover, in
-   `src/host/host.module.ts`, for the ticket services of step 4 to use; the
-   notices to requesters, the team and the staff log, and CircleSfera's side,
-   come next. See "Calling the host" below.
+   contracts that ask the host something, the handover, and the notices to
+   requesters, the team and the staff log (through an outbox), in
+   `src/host/host.module.ts`, for the ticket services of step 4 to use;
+   CircleSfera's side comes next. See "Calling the host" below.
 4. **The tickets copied and the app switched.** CircleSfera's tickets are
    copied row for row (the `reference` sequence moved past the highest one),
    checked, and the app uses the Help Desk's public API with CircleSfera's
@@ -51,7 +51,7 @@ npm run test:db            # needs HELPDESK_DATABASE_URL to a migrated test data
 
 `test:cov` needs no database (an in-memory stand-in). `test:db` runs the
 tests that need a real PostgreSQL, such as the lockout under requests sent
-side by side; CI runs it after the drift check, on the `helpdesk` schema of
+side by side and the notice outbox taken by instances side by side; CI runs it after the drift check, on the `helpdesk` schema of
 its Postgres. It writes rows: point it at a database for tests only.
 
 The server reads (names only; the values are set where it runs):
@@ -219,3 +219,93 @@ reason only. A failure, or an organization without a host, gets the plain
 answer: no requesters or agents, the standard service level, no account card,
 no case. Opening or withdrawing a handover is never answered as if it had
 worked: it fails with `HostUnavailableError`, whose message an agent can see.
+
+### Notices
+
+The notices tell the host something and ask nothing back: answer a
+requester, remind them, tell the team, write the staff log. They are signed
+and sent as the calls above, `POST {url}/{contract}`, and every body carries
+`noticeId`, a UUID the Help Desk gives each notice. A notice can arrive more
+than once (a retry after a host that took it but answered too late, or an
+instance that stopped mid-send): the host does what a notice says once per
+`noticeId` and answers 2xx to the repeats.
+
+| Contract | Body |
+| --- | --- |
+| `requester-notifier/answer` | `{noticeId, ticket, body}`: the team answered; tell the requester by email, and in the product when `ticket.requesterRef` still exists there |
+| `requester-notifier/remind` | `{noticeId, ticket, solvedInDays}`: the team waits for the requester; the ticket is solved in that many days without an answer |
+| `requester-notifier/unmatched-sender` | `{noticeId, address}`: an email to the reply address matched no request; tell the sender it only receives answers to requests, and where a request is opened |
+| `team-channel/ticket-opened` | `{noticeId, ticket: {id, reference}}`: a ticket was opened; either may be null |
+| `team-channel/requester-replied` | `{noticeId, ticket}`: the requester answered in a ticket |
+| `team-channel/email-in-trouble` | `{noticeId, trouble: {noTicket, senderMismatch, stuck}}`: counts only (last hour: sent to no ticket, sent by someone who is not the requester; kept unread for over 15 minutes) |
+| `staff-action-log/record` | `{noticeId, agentRef, targetId, details, target: 'ticket' \| 'article'}`: what an agent did, for the host's staff audit log |
+
+where `ticket` is
+`{id, reference, subject, email, requesterRef: string | null, replyTo}`,
+`reference` the number shown to requester and agent, `email` the requester's
+address, and `replyTo` the address their mail app answers to, `''` while
+email in is off (the email then cannot be answered). Any 2xx status in time
+takes a notice; its body is not read but dropped at once, so a large or slow
+body does not make a delivered notice a failure. For a notice, the 3 seconds
+are for the answer's status.
+
+A notice is written to the outbox (`HelpdeskHostNotice`) and returns at once:
+the caller never waits for the host. Every notice method of the requester
+notifier, the team channel and the staff action log takes, last, the
+transaction to write the notice with: a service passes the transaction that
+saves the change the notice is about, so a change that rolls back sends no
+notice (an answer that was never saved emails no one). Without one, the
+notice is written on its own. Without a transaction, the team channel's
+`ticketOpened` never rejects (a notice it cannot write is logged) and the
+caller need not wait for it. A caller that passes its transaction waits for
+it before the transaction ends, and a failed write then rejects: it has
+aborted the transaction, and PostgreSQL would turn the commit into a silent
+rollback.
+
+A worker in the Help Desk process looks at the outbox every 5 seconds. It
+first gives up, in the database, every due notice that is 24 hours old or
+has had 24 attempts already (left pending when the outcome of its last
+attempt could not be written): it becomes `FAILED`, unsent. A notice with 24
+attempts keeps the kind of the last failure it kept (`out-of-attempts` when
+it kept none), whatever its age; any other gets the failure kind `expired`.
+One line per contract, organization and failure kind is logged with their
+count. The claim then takes up to 20 due notices made less than 24 hours ago
+with fewer than 24 attempts, earliest due first, with `FOR UPDATE SKIP
+LOCKED` (several instances never take the same one; none takes a notice 24
+hours old by its own clock, or one with 24 attempts), and holds each for 5
+minutes while it is sent, so one whose instance stopped is taken again after
+that. The claim's statement returns everything the attempt sends, the
+payload included: nothing is read after it, so an instance that stalls never
+sends what a newer attempt left. A notice an attempt holds is left to it, and
+given up once its lease ends if it is that old, or has had that many
+attempts, by then. After a host outage of more than a day, the notices older
+than a day are therefore given up, not sent. Then:
+
+- **2xx**: delivered.
+- **Anything else** (timeout, network error, non-2xx, an endpoint or secret
+  that cannot be used): sent again after a wait that doubles from 30 seconds,
+  of which half is kept and a random part of the other half added, capped
+  at 1 hour (the first wait is 15 to 30 seconds; 24 attempts span 16 to 17
+  hours).
+  After 24 attempts, or when an attempt fails once the notice is 24 hours
+  old, it is no longer sent: it stays as `FAILED` with the kind of the last
+  failure, and one line is logged with the contract, the organization and
+  that kind.
+- **No host** (the organization has no endpoint when the notice is due):
+  `SKIPPED` at once, never sent, nothing logged. A notice is not kept waiting
+  for a host that may never be set.
+
+Each attempt's outcome is written only if that attempt is still the latest
+of a pending notice. An instance that stalls past its 5-minute lease while
+another takes the notice again changes nothing with a late failure, and logs
+one line with the contract and the organization. Its late 2xx still marks
+the notice delivered: the host has that `noticeId` and does what it says
+once, so the newer attempt, whatever its outcome, then changes nothing.
+
+Nothing a notice says is ever logged, and only the kind of a failure is kept,
+never what the host answered. A notice that becomes `FAILED` or `SKIPPED`
+keeps no payload: what it said (answer bodies, addresses) is cleared at that
+moment, and only its contract, organization, status, attempts, failure kind
+and times stay, for counting. Delivered notices are deleted 7 days after
+they were made; failed and skipped ones after 30. Pending ones are never
+deleted.
