@@ -2174,10 +2174,10 @@ describe('ProfilesService', () => {
       });
 
       it('shows a team member a Profile of a test account they work on', async () => {
-        mockPrismaService.profile.findUnique.mockResolvedValue({
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
           username: 'qa_shop',
         });
-        mockCacheManager.get.mockResolvedValue({
+        mockCacheManager.get.mockResolvedValueOnce({
           id: 'p-qa',
           username: 'qa_shop',
         });
