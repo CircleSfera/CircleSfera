@@ -22,6 +22,7 @@ describe('GET /api/v1/health', () => {
 
   beforeAll(async () => {
     vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
+    vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
     // The whole app as it starts, with the database replaced.
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
@@ -100,6 +101,7 @@ describe('GET /api/v1/health with a database that drops packets', () => {
       throw new Error('the test server has no port');
     }
     vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
+    vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
     // The real client, with a connection timeout short enough for a test.
     prisma = new PrismaService(
       `postgresql://nobody@127.0.0.1:${address.port}/none`,

@@ -43,6 +43,7 @@ export class FakePacer implements Pacer {
  */
 export async function startHelpdesk(env: Record<string, string> = {}) {
   vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
+  vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
   vi.stubEnv('HELPDESK_WEB_ORIGIN', WEB_ORIGIN);
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const prisma = new FakePrisma();

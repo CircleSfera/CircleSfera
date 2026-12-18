@@ -20,6 +20,11 @@ export const AUTH_CONFIG = Symbol('AUTH_CONFIG');
 // Everywhere else, an unset NODE_ENV included, is treated as production.
 const RELAXED_ENVIRONMENTS = new Set(['development', 'test']);
 
+/** Whether NODE_ENV is development or test, where some settings are relaxed. */
+export function isRelaxedEnvironment(env: NodeJS.ProcessEnv): boolean {
+  return RELAXED_ENVIRONMENTS.has(env.NODE_ENV ?? '');
+}
+
 // One secret, one key per use: HKDF-SHA256 with a label for each, so the
 // TOTP box and the recovery-code HMAC never share a key.
 export const TOTP_KEY_INFO = 'circlesfera-helpdesk/totp-secret-box/v1';
@@ -36,8 +41,8 @@ export function deriveKey(authKey: Buffer, info: string): Buffer {
  * never its value.
  */
 export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env) {
-  const relaxed = RELAXED_ENVIRONMENTS.has(env.NODE_ENV ?? '');
-  const authKey = authKeyOf(env.HELPDESK_AUTH_KEY);
+  const relaxed = isRelaxedEnvironment(env);
+  const authKey = keyOf('HELPDESK_AUTH_KEY', env.HELPDESK_AUTH_KEY);
   const config: AuthConfig = {
     totpKey: deriveKey(authKey, TOTP_KEY_INFO),
     recoveryCodeKey: deriveKey(authKey, RECOVERY_CODE_KEY_INFO),
@@ -47,15 +52,19 @@ export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env) {
   return config;
 }
 
-function authKeyOf(value: string | undefined): Buffer {
+/**
+ * A key setting: 32 random bytes in base64. The messages name the variable,
+ * never its value.
+ */
+export function keyOf(name: string, value: string | undefined): Buffer {
   if (!value) {
-    throw new Error('HELPDESK_AUTH_KEY is not defined');
+    throw new Error(`${name} is not defined`);
   }
   const key = Buffer.from(value, 'base64');
   // Buffer.from skips what is not base64: the value must be exactly the
   // encoding of 32 bytes.
   if (key.length !== 32 || key.toString('base64') !== value) {
-    throw new Error('HELPDESK_AUTH_KEY must be 32 random bytes in base64');
+    throw new Error(`${name} must be 32 random bytes in base64`);
   }
   return key;
 }

@@ -30,7 +30,14 @@ interface ModelSpec {
 
 const MODELS: Record<ModelName, ModelSpec> = {
   helpdeskOrganization: {
-    defaults: { locales: [], timeZone: 'Europe/Madrid' },
+    defaults: {
+      locales: [],
+      timeZone: 'Europe/Madrid',
+      hostBaseUrl: null,
+      hostSigningSecret: null,
+      hostSigningSecretsPrevious: [],
+      hostSigningSecretPreviousUntil: null,
+    },
     unique: [['slug']],
     relations: {},
   },

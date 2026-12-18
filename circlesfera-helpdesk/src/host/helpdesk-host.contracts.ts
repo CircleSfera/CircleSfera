@@ -4,10 +4,10 @@
  * contract returns plain data, never a record of the host.
  *
  * A copy of circlesfera-backend/src/helpdesk/helpdesk-host.contracts.ts; the
- * backend keeps its copy until the Help Desk runs on its own. Then each
- * contract becomes a call to an endpoint the organization configures,
- * signed with a secret of that organization, with a timeout and a plain
- * fallback (no account card, standard service level).
+ * backend keeps its copy until the Help Desk runs on its own. Over the
+ * network each contract is a signed call to an endpoint the organization
+ * configures, with a timeout and a plain fallback (no account card,
+ * standard service level): see http-host-contracts.ts.
  */
 
 /** Who a requester is, as far as a list of tickets needs to show. */

@@ -45,6 +45,7 @@ describe('the lockout on PostgreSQL', () => {
 
   beforeEach(async () => {
     vi.stubEnv('HELPDESK_AUTH_KEY', newAuthKey());
+    vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
     prisma = new PrismaService(helpdeskDatabaseUrl());
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)

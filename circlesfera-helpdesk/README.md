@@ -6,7 +6,7 @@ It never imports from `circlesfera-backend/` or `circlesfera-frontend/`: the
 `no-circlesfera-app-import` rule in `.dependency-cruiser.cjs` fails
 `npm run check:deps` when it does.
 
-## Where the move stands: step 2 of 5
+## Where the move stands: step 3 of 5
 
 ADR-0034 moves the Help Desk out of the CircleSfera monolith by expand, copy,
 switch and contract, one change per step:
@@ -20,13 +20,17 @@ switch and contract, one change per step:
    contracts are copied to `src/host/helpdesk-host.contracts.ts`. Nothing is
    deployed, nothing is removed from `circlesfera-backend`, no ticket is moved,
    and the backend keeps serving support as it does today.
-2. **Its own sign-in (this step).** Agents of every organization sign in to
+2. **Its own sign-in.** Agents of every organization sign in to
    the Help Desk with their own accounts and a mandatory second factor. API
    only: the agent web app comes later. See "Agents' sign-in" below.
-3. **The host contracts over HTTP.** Each contract becomes a call to an
-   endpoint the organization configures, signed with a secret of that
+3. **The host contracts over HTTP (this step).** Each contract becomes a call
+   to an endpoint the organization configures, signed with a secret of that
    organization, with a timeout and a plain fallback. CircleSfera implements
-   them in one integration module of `circlesfera-backend`.
+   them in one integration module of `circlesfera-backend`. Built so far: the
+   contracts that ask the host something and the handover, in
+   `src/host/host.module.ts`, for the ticket services of step 4 to use; the
+   notices to requesters, the team and the staff log, and CircleSfera's side,
+   come next. See "Calling the host" below.
 4. **The tickets copied and the app switched.** CircleSfera's tickets are
    copied row for row (the `reference` sequence moved past the highest one),
    checked, and the app uses the Help Desk's public API with CircleSfera's
@@ -56,6 +60,7 @@ The server reads (names only; the values are set where it runs):
 | --- | --- | --- |
 | `HELPDESK_DATABASE_URL` | always | The Help Desk database, never CircleSfera's `DATABASE_URL` |
 | `HELPDESK_AUTH_KEY` | always | Secret. 32 random bytes in base64 (`openssl rand -base64 32`). Two keys are derived from it with HKDF-SHA256: the AES-256-GCM key of the agents' TOTP secrets and the HMAC-SHA256 key of their recovery codes. Changing it makes every enrolled second factor and every recovery code unusable |
+| `HELPDESK_HOST_SECRETS_KEY` | always | Secret, apart from `HELPDESK_AUTH_KEY`. 32 random bytes in base64 (`openssl rand -base64 32`). The AES-256-GCM key of each organization's host signing secret is derived from it with HKDF-SHA256. Changing it makes every kept signing secret unusable: each host is then set again with `organization:host`. `organization:host` reads it too |
 | `HELPDESK_WEB_ORIGIN` | outside development and test | The agent web app's origin, such as `https://helpdesk.example.com`; a state-changing request from any other origin is refused |
 | `HELPDESK_TRUST_PROXY` | no | Not a secret. How many proxies in front of the server to trust, a whole number, default 0. With 0 the address of a request is the socket's and `X-Forwarded-For` is ignored; behind proxies, set it to their number so the per-address throttle sees each client, not the proxy |
 | `HELPDESK_PORT` | no | Default 3010 |
@@ -141,3 +146,76 @@ npm run agent:invite -- --organization circlesfera --email ada@example.com --nam
 
 Roles are `ADMIN` and `AGENT`; what an admin may do beyond an agent comes with
 the steps that use it.
+
+## Calling the host
+
+Each organization's own product (its host) answers the host contracts of
+`src/host/helpdesk-host.contracts.ts` at an endpoint the organization
+configures. The operator sets it, with `HELPDESK_HOST_SECRETS_KEY` set too:
+
+```bash
+npm run organization:host -- --organization circlesfera --url https://api.example.com/helpdesk-host
+npm run organization:host -- --organization circlesfera --clear
+```
+
+The URL is HTTPS, an origin and an optional path, with no query, fragment or
+credentials. A host that points inward is refused: `localhost` and names
+under it, and IP literals that are loopback, private (10/8, 172.16/12,
+192.168/16), shared (100.64/10), link-local (169.254/16, fe80::/10),
+unique-local (fc00::/7), site-local (fec0::/10), unspecified, multicast,
+reserved (240/4 and broadcast), 192.0.0.0/24, benchmarking (198.18/15) or
+documentation ranges, the IPv6 forms that carry an IPv4 address (NAT64
+64:ff9b::/96 and 64:ff9b:1::/48, all of 6to4 2002::/16, IPv4-translated
+::ffff:0:0:0/96), and IPv4-mapped forms of the IPv4 ranges. Only in development and test,
+this machine (`localhost`, `127.0.0.1`, `[::1]`) is taken, over HTTP too. The
+rule is checked when the URL is set and again on every call. Names are not
+resolved: before anyone but the operator can set a host's URL, the
+destination must also be checked when the connection is made.
+
+The command makes a new 32-byte signing secret, keeps it encrypted and prints
+it once, for the operator to set at the host as they hand over an invitation
+token. Running it again for the same origin (another path included) makes a
+new secret and keeps the one it replaces for 24 hours: until then every call
+is signed with both, so the host can take the new one without a cut-off.
+After that the old one is ignored. Running it again while those 24 hours run
+keeps every secret printed since they started, because any of them may be the
+one the host has: each still signs, newest first, and the 24 hours do not
+move. A call carries 4 signatures at most, so a run that would pass that is
+refused, changing nothing: wait until the 24 hours end, or use `--clear`.
+Moving to another origin keeps no previous secret:
+the old host is no longer called, and the new host never receives a
+signature made with the old secret. `--clear` removes the URL and every
+secret.
+
+Each contract is `POST {url}/{contract}` with a JSON body:
+
+| Contract | Body | Answer |
+| --- | --- | --- |
+| `requester-directory/describe` | `{requesterRefs}` | `{requesters: {[ref]: {id, email, profile: {username, avatar, fullName?} \| null}}}` |
+| `agent-directory/describe` | `{agentRefs}` | `{agents: {[ref]: name}}` |
+| `agent-directory/assignable` | `{}` | `{agents: [{ref, name}]}` |
+| `service-level/level-of` | `{requesterRef}` | `{level: 'STANDARD' \| 'PRIORITY'}` |
+| `account-card` | `{requesterRef}` | `{card: object \| null}` |
+| `handover/open` | `{ticket: {id, requesterRef, subject, message}}` | `{caseRef: string \| null}` |
+| `handover/withdraw` | `{caseRef}` | any JSON object |
+| `handover/cases` | `{caseRefs}` | `{cases: {[ref]: {id, status, pending}}}` |
+
+A reference the host does not know is left out of a map. Every call carries
+`X-Helpdesk-Organization: <slug>` and
+`X-Helpdesk-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<slug>.<contract>.<body>")>`,
+where the contract is its path (such as `service-level/level-of`) and the
+body is the exact JSON string sent, so a call cannot be replayed to another
+contract or for another organization. While a previous secret is still valid
+the header carries one `v1` per secret, the new one first
+(`t=..,v1=<new>,v1=<old>`, 4 at most). The host checks the slug and the
+contract it expects, accepts the call when any `v1` matches its secret, and
+refuses a timestamp more than 5 minutes from its clock
+(`src/host/host-signature.ts`).
+
+A call has 3 seconds, follows no redirect and reads 1 MiB at most. A timeout,
+a non-2xx answer, a network error, invalid JSON or an answer of the wrong
+shape is a failure, logged with the contract, the organization and the
+reason only. A failure, or an organization without a host, gets the plain
+answer: no requesters or agents, the standard service level, no account card,
+no case. Opening or withdrawing a handover is never answered as if it had
+worked: it fails with `HostUnavailableError`, whose message an agent can see.
