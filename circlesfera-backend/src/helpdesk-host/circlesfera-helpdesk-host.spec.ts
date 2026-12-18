@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AdminAuditStaffActionLog,
   CIRCLESFERA_HELPDESK_ORGANIZATION_ID,
@@ -7,9 +7,11 @@ import {
   CircleSferaRequesterDirectory,
   CircleSferaRequesterNotifier,
   CircleSferaTeamChannel,
+  HANDOVER_LOCK,
   ModerationHandover,
   PlanServiceLevel,
   StaffAgentDirectory,
+  TeamAlertNotDelivered,
 } from './circlesfera-helpdesk-host.js';
 
 // CircleSfera's answers to what the Help Desk asks of its host.
@@ -18,7 +20,14 @@ describe('CircleSfera as the host of the Help Desk', () => {
     user: { findMany: vi.fn(), findUnique: vi.fn() },
     profile: { findFirst: vi.fn(), count: vi.fn() },
     platformSubscription: { count: vi.fn() },
-    report: { create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn() },
+    report: {
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+    },
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
     adminAuditLog: { create: vi.fn() },
     adminIdentity: { findMany: vi.fn() },
   };
@@ -126,6 +135,158 @@ describe('CircleSfera as the host of the Help Desk', () => {
       message: 'It keeps happening.',
     };
 
+    beforeEach(() => {
+      prisma.$transaction.mockImplementation(
+        (fn: (tx: typeof prisma) => unknown) => fn(prisma),
+      );
+    });
+
+    /**
+     * Reports kept in memory, and transactions that wait for each other at
+     * the advisory lock as Postgres makes them wait: a transaction that
+     * takes it holds it until it ends. Every read and write yields first, so
+     * two calls without the lock would both look before either files.
+     */
+    function reportsWithLock() {
+      type StoredReport = Record<string, unknown> & {
+        id: string;
+        status: string;
+      };
+      const reports: StoredReport[] = [];
+      const locks: unknown[][] = [];
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
+      let held: Promise<void> = Promise.resolve();
+      // Every field the lookup names must match, as Prisma's `where` does.
+      prisma.report.findFirst.mockImplementation(
+        async ({
+          where: { status, ...fields },
+        }: {
+          where: Record<string, unknown> & { status: { in: string[] } };
+        }) => {
+          await tick();
+          return (
+            reports.find(
+              (r) =>
+                status.in.includes(r.status) &&
+                Object.entries(fields).every(
+                  ([field, value]) => (r[field] ?? null) === value,
+                ),
+            ) ?? null
+          );
+        },
+      );
+      prisma.report.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => {
+          await tick();
+          const report: StoredReport = {
+            urgent: false,
+            ...data,
+            id: `r-${reports.length + 1}`,
+            status: 'PENDING',
+          };
+          reports.push(report);
+          return { id: report.id };
+        },
+      );
+      prisma.$transaction.mockImplementation(
+        async (fn: (tx: unknown) => Promise<unknown>) => {
+          let release = () => {};
+          const tx = {
+            ...prisma,
+            $executeRaw: async (_sql: unknown, ...values: unknown[]) => {
+              locks.push(values);
+              const before = held;
+              held = new Promise<void>((resolve) => {
+                release = resolve;
+              });
+              await before;
+            },
+          };
+          try {
+            return await fn(tx);
+          } finally {
+            release();
+          }
+        },
+      );
+      return { reports, locks };
+    }
+
+    it('files one case for a ticket asked twice at once, and answers both with it', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports, locks } = reportsWithLock();
+
+      const answers = await Promise.all([
+        handover.open(ticket),
+        handover.open(ticket),
+      ]);
+
+      expect(answers).toEqual([{ caseRef: 'r-1' }, { caseRef: 'r-1' }]);
+      expect(reports).toHaveLength(1);
+      // Locked on the ticket's own id, so other tickets do not wait.
+      expect(locks).toEqual([
+        [HANDOVER_LOCK, 't-1'],
+        [HANDOVER_LOCK, 't-1'],
+      ]);
+    });
+
+    it('answers a call sent again with the case still open, and files a new one once it is closed', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports } = reportsWithLock();
+
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      reports[0].status = 'REVIEWING';
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-1' });
+      // Another ticket gets its own case.
+      expect(await handover.open({ ...ticket, id: 't-2' })).toEqual({
+        caseRef: 'r-2',
+      });
+      for (const closed of ['RESOLVED', 'REJECTED']) {
+        reports[0].status = closed;
+        reports.splice(2);
+        expect(await handover.open(ticket)).toEqual({ caseRef: 'r-3' });
+      }
+    });
+
+    it('never takes for the case a report someone filed about the service with the ticket as its target', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports } = reportsWithLock();
+      const handedOver = {
+        reporterId: 'p-1',
+        reason: 'OTHER',
+        targetType: 'SYSTEM',
+        targetId: 't-1',
+        details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
+        urgent: false,
+        status: 'PENDING',
+      };
+      // What a requester could file through the reports of the app; the
+      // first is the case as the handover files it, in every field a
+      // report's author can set, and is still not the case.
+      const planted = [
+        { ...handedOver, rightsHolder: null, workConcerned: null },
+        { ...handedOver, reason: 'CSAM', urgent: true },
+        { ...handedOver, details: 'Look at this first' },
+        { ...handedOver, reporterId: 'p-other' },
+        { ...handedOver, urgent: true },
+        {
+          ...handedOver,
+          reason: 'INTELLECTUAL_PROPERTY',
+          rightsHolder: 'Someone',
+          workConcerned: 'A work',
+        },
+      ];
+      reports.push(
+        ...planted.map((report, index) => ({ ...report, id: `x-${index}` })),
+      );
+
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-7' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-7' });
+      expect(reports.at(-1)).toMatchObject({ ...handedOver, id: 'r-7' });
+      expect(reports.at(-1)?.handoverTicketId).toBe('t-1');
+    });
+
     it('files a report for the trust queues by the first Profile of the requester', async () => {
       prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
       prisma.report.create.mockResolvedValue({ id: 'r-1' });
@@ -139,6 +300,7 @@ describe('CircleSfera as the host of the Help Desk', () => {
             targetType: 'SYSTEM',
             targetId: 't-1',
             details: expect.stringContaining(ticket.subject),
+            handoverTicketId: 't-1',
           }),
         }),
       );
@@ -152,11 +314,18 @@ describe('CircleSfera as the host of the Help Desk', () => {
       expect(prisma.report.create).not.toHaveBeenCalled();
     });
 
-    it('takes back only a report of a ticket that nobody has started to review', async () => {
+    it('takes back only a report of a ticket that nobody has started to review, and no ticket points at', async () => {
       await handover.withdraw('r-1');
 
+      // The agent who lost the race to link a shared case never takes away
+      // the case the winner linked.
       expect(prisma.report.deleteMany).toHaveBeenCalledWith({
-        where: { id: 'r-1', targetType: 'SYSTEM', status: 'PENDING' },
+        where: {
+          id: 'r-1',
+          targetType: 'SYSTEM',
+          status: 'PENDING',
+          supportTicket: { is: null },
+        },
       });
     });
 
@@ -185,8 +354,24 @@ describe('CircleSfera as the host of the Help Desk', () => {
       sendSupportGuestReceivedEmail: vi.fn(),
       sendSupportGuestReplyEmail: vi.fn(),
       sendSupportGuestReminderEmail: vi.fn(),
+      // Records whether what it runs runs as usual, outside a caller that
+      // must know its emails were queued.
+      asUsual: vi.fn((act: () => unknown) => {
+        asUsual = true;
+        try {
+          return act();
+        } finally {
+          asUsual = false;
+        }
+      }),
     };
-    const eventEmitter = { emit: vi.fn() };
+    let asUsual = false;
+    const emittedAsUsual: boolean[] = [];
+    const eventEmitter = {
+      emit: vi.fn(() => {
+        emittedAsUsual.push(asUsual);
+      }),
+    };
     const notifier = new CircleSferaRequesterNotifier(
       email as never,
       prisma as never,
@@ -265,6 +450,8 @@ describe('CircleSfera as the host of the Help Desk', () => {
         targetType: 'support_ticket',
         targetId: 't-1',
       });
+      // Its listeners' emails are never the answer's to fail for.
+      expect(emittedAsUsual.at(-1)).toBe(true);
     });
 
     // With no account behind the ticket (sent without signing in, or the
@@ -359,9 +546,11 @@ describe('CircleSfera as the host of the Help Desk', () => {
   describe('telling the team', () => {
     const eventEmitter = { emit: vi.fn() };
     const slack = {
+      sendSupportAlert: vi.fn(),
       sendSupportReplyAlert: vi.fn(),
       sendSupportEmailInAlert: vi.fn(),
       sendSupportGuestCeilingAlert: vi.fn(),
+      supportAlertsConfigured: true,
     };
     const channel = new CircleSferaTeamChannel(
       eventEmitter as never,
@@ -418,6 +607,75 @@ describe('CircleSfera as the host of the Help Desk', () => {
       slack.sendSupportGuestCeilingAlert.mockResolvedValueOnce(false);
       await expect(channel.guestCeilingReached({ perHour: 60 })).resolves.toBe(
         false,
+      );
+    });
+
+    describe('for a caller that sends again what was not delivered', () => {
+      const ticket = {
+        id: 't-1',
+        reference: 42,
+        subject: 'Help',
+        email: 'ana@example.com',
+        requesterRef: 'u-1',
+      };
+      const trouble = { noTicket: 7, senderMismatch: 4, stuck: 2 };
+      const alerts = [
+        [
+          'a new ticket',
+          slack.sendSupportAlert,
+          () => channel.ticketOpenedDelivered({ id: 't-1', reference: 42 }),
+          { id: 't-1', reference: 42 },
+        ],
+        [
+          'a reply of the requester',
+          slack.sendSupportReplyAlert,
+          () => channel.requesterRepliedDelivered(ticket),
+          ticket,
+        ],
+        [
+          'email in trouble',
+          slack.sendSupportEmailInAlert,
+          () => channel.emailInTroubleDelivered(trouble),
+          trouble,
+        ],
+      ] as const;
+
+      afterEach(() => {
+        slack.supportAlertsConfigured = true;
+      });
+
+      it.each(alerts)(
+        'waits for Slack to take %s, not for an event',
+        async (_label, send, deliver, sent) => {
+          send.mockResolvedValueOnce(true);
+
+          await expect(deliver()).resolves.toBeUndefined();
+
+          expect(send).toHaveBeenCalledWith(sent);
+          expect(eventEmitter.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(alerts)(
+        'fails when %s did not reach Slack, saying nothing of it',
+        async (_label, send, deliver) => {
+          send.mockResolvedValueOnce(false);
+
+          const failure = await deliver().catch((error: unknown) => error);
+
+          expect(failure).toBeInstanceOf(TeamAlertNotDelivered);
+          expect(String(failure)).not.toMatch(/ana@example|Help|t-1/);
+        },
+      );
+
+      it.each(alerts)(
+        'takes %s as done when there is no support channel to send it to',
+        async (_label, send, deliver) => {
+          slack.supportAlertsConfigured = false;
+          send.mockResolvedValueOnce(false);
+
+          await expect(deliver()).resolves.toBeUndefined();
+        },
       );
     });
   });

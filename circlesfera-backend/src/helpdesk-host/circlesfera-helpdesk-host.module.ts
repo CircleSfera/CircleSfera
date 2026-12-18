@@ -37,7 +37,7 @@ const contracts = [
   { provide: ACCOUNT_CARD_PROVIDER, useClass: CircleSferaAccountCard },
   { provide: HANDOVER_GATEWAY, useClass: ModerationHandover },
   { provide: REQUESTER_NOTIFIER, useClass: CircleSferaRequesterNotifier },
-  { provide: TEAM_CHANNEL, useClass: CircleSferaTeamChannel },
+  { provide: TEAM_CHANNEL, useExisting: CircleSferaTeamChannel },
   { provide: STAFF_ACTION_LOG, useClass: AdminAuditStaffActionLog },
   { provide: AGENT_DIRECTORY, useClass: StaffAgentDirectory },
   { provide: SERVICE_LEVEL_PROVIDER, useClass: PlanServiceLevel },
@@ -47,7 +47,12 @@ const contracts = [
 @Module({
   imports: [PrismaModule, EmailModule, SlackModule, ConfigModule],
   controllers: [BrevoInboundController, GuestSupportController],
-  providers: [...contracts, InboundTokenGuard],
-  exports: contracts.map((contract) => contract.provide),
+  providers: [...contracts, CircleSferaTeamChannel, InboundTokenGuard],
+  // The team channel by its class too: the Help Desk's routes over HTTP use
+  // its alerts that wait for delivery.
+  exports: [
+    ...contracts.map((contract) => contract.provide),
+    CircleSferaTeamChannel,
+  ],
 })
 export class CircleSferaHelpdeskHostModule {}

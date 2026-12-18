@@ -134,11 +134,22 @@ export class CircleSferaAccountCard implements AccountCardProvider {
   }
 }
 
+// The class of the locks that open one case per ticket at a time; the second
+// key is the hash of the ticket's id, so different tickets do not wait for
+// each other. A two-key lock never meets the one-key locks used elsewhere.
+export const HANDOVER_LOCK = 7_340_011;
+
+/** The statuses of a case the trust team still has before it. */
+const OPEN_CASE_STATUSES = ['PENDING', 'REVIEWING'] as const;
+
 // Handing a ticket over opens a report in the trust queues.
 @Injectable()
 export class ModerationHandover implements HandoverGateway {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  // One open case per ticket: asked again for a ticket whose case is still
+  // open (a call that timed out and was sent again, two agents at once), it
+  // answers with that case instead of filing a second one.
   async open(ticket: {
     id: string;
     requesterRef: string | null;
@@ -155,22 +166,50 @@ export class ModerationHandover implements HandoverGateway {
       : null;
     if (!reporter) return null;
 
-    const report = await this.prisma.report.create({
-      data: {
-        reporterId: reporter.id,
-        reason: 'OTHER',
-        targetType: 'SYSTEM',
-        targetId: ticket.id,
-        details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
-      },
-      select: { id: true },
+    const handover = {
+      reporterId: reporter.id,
+      reason: 'OTHER',
+      targetType: 'SYSTEM',
+      targetId: ticket.id,
+      details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
+    } as const;
+    const report = await this.prisma.$transaction(async (tx) => {
+      // Held until the transaction ends: of two calls for the same ticket,
+      // the second waits, then finds the case the first filed.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${HANDOVER_LOCK}::int4, hashtext(${ticket.id}::text))`;
+      // Only a case a handover filed for this ticket: anyone can report the
+      // service with a ticket's id and words, and only the handover sets
+      // the ticket a report was filed for.
+      const open = await tx.report.findFirst({
+        where: {
+          handoverTicketId: ticket.id,
+          status: { in: [...OPEN_CASE_STATUSES] },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      return (
+        open ??
+        tx.report.create({
+          data: { ...handover, handoverTicketId: ticket.id },
+          select: { id: true },
+        })
+      );
     });
     return { caseRef: report.id };
   }
 
+  // Never a case a ticket points at: since a ticket's open case is shared by
+  // every call that opens it, the agent who lost the race to link it must
+  // not take away the case the winner linked.
   async withdraw(caseRef: string) {
     await this.prisma.report.deleteMany({
-      where: { id: caseRef, targetType: 'SYSTEM', status: 'PENDING' },
+      where: {
+        id: caseRef,
+        targetType: 'SYSTEM',
+        status: 'PENDING',
+        supportTicket: { is: null },
+      },
     });
   }
 
@@ -236,13 +275,17 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
         ? await primaryProfileIdForUser(this.prisma, ticket.requesterRef)
         : null;
       if (!recipientId) return;
-      this.eventEmitter.emit('notification.create', {
-        recipientId,
-        type: 'SYSTEM',
-        notice: { key: 'support_answered', subject: ticket.subject },
-        targetType: 'support_ticket',
-        targetId: ticket.id,
-      });
+      // Its listeners go on on their own: an email they send is never the
+      // answer's to fail for.
+      this.email.asUsual(() =>
+        this.eventEmitter.emit('notification.create', {
+          recipientId,
+          type: 'SYSTEM',
+          notice: { key: 'support_answered', subject: ticket.subject },
+          targetType: 'support_ticket',
+          targetId: ticket.id,
+        }),
+      );
     } catch (error) {
       this.logger.error(
         `No in-app notice for the answer to ticket ${ticket.id}`,
@@ -375,6 +418,40 @@ export class CircleSferaTeamChannel implements TeamChannel {
 
   async guestCeilingReached(ceiling: GuestCeiling): Promise<boolean> {
     return this.slack.sendSupportGuestCeilingAlert(ceiling);
+  }
+
+  // The same alerts for a caller that sends again what was not delivered:
+  // the Help Desk over HTTP, which takes an answer as delivered. Each waits
+  // for Slack and fails when the alert did not reach it. Without a support
+  // channel there is nothing to deliver it to, and nothing fails.
+  async ticketOpenedDelivered(ticket: object): Promise<void> {
+    this.delivered(
+      await this.slack.sendSupportAlert(
+        ticket as SupportTicketCreatedEvent['payload'],
+      ),
+    );
+  }
+
+  async requesterRepliedDelivered(ticket: TicketNotice): Promise<void> {
+    this.delivered(await this.slack.sendSupportReplyAlert(ticket));
+  }
+
+  async emailInTroubleDelivered(trouble: EmailInTrouble): Promise<void> {
+    this.delivered(await this.slack.sendSupportEmailInAlert(trouble));
+  }
+
+  private delivered(sent: boolean): void {
+    if (!sent && this.slack.supportAlertsConfigured) {
+      throw new TeamAlertNotDelivered();
+    }
+  }
+}
+
+/** A team alert that did not reach Slack. Says nothing of the alert. */
+export class TeamAlertNotDelivered extends Error {
+  constructor() {
+    super('The team alert did not reach Slack');
+    this.name = 'TeamAlertNotDelivered';
   }
 }
 

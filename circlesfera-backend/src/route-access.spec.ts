@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common/constants';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RouteAccessFixtureModule } from './common/testing/route-access.fixture.js';
+import { HOST_CONTRACT_PATHS } from './helpdesk-integration/helpdesk-host-paths.js';
 
 // CircleSfera is used with an account: every route asks for a
 // session, but the short list below, each with why it is open. A route added
@@ -91,6 +92,12 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /slack/commands': 'signed by Slack (SlackGuard)',
   'POST /slack/interactions': 'signed by Slack (SlackGuard)',
   'POST /helpdesk/inbound/email': 'inbound email, by its token',
+  ...Object.fromEntries(
+    HOST_CONTRACT_PATHS.map((contract) => [
+      `POST /helpdesk-host/${contract}`,
+      'signed by the Help Desk (HelpdeskHostSignatureGuard)',
+    ]),
+  ),
   'POST /security/csp-report': 'reports the browsers send',
 };
 

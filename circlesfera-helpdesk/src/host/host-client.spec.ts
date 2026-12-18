@@ -109,7 +109,7 @@ describe('the client of a host', () => {
     expect(headers['content-type']).toBe('application/json');
     expect(headers['X-Helpdesk-Organization']).toBe('acme');
     const signature = headers['X-Helpdesk-Signature'];
-    expect(signature).toMatch(/^t=1797580800,v1=[0-9a-f]{64}$/);
+    expect(signature).toMatch(/^t=1797580800,n=[0-9a-f]{32},v1=[0-9a-f]{64}$/);
     // The host verifies it with the secret, over the organization, the
     // contract and the exact body sent.
     const signed = {
@@ -148,7 +148,9 @@ describe('the client of a host', () => {
     const signature = (init.headers as Record<string, string>)[
       'X-Helpdesk-Signature'
     ];
-    expect(signature).toMatch(/^t=1797580800,v1=[0-9a-f]{64},v1=[0-9a-f]{64}$/);
+    expect(signature).toMatch(
+      /^t=1797580800,n=[0-9a-f]{32},v1=[0-9a-f]{64},v1=[0-9a-f]{64}$/,
+    );
     const signed = {
       organization: 'acme',
       contract: 'account-card',
@@ -159,6 +161,26 @@ describe('the client of a host', () => {
         verifyHostSignature(secret, signature, signed, NOW_MS / 1000),
       ).toBe(true);
     }
+  });
+
+  it('signs each call over a new nonce, so two calls alike in the same second differ', async () => {
+    const fetch = fakeFetch(() => json({ ok: true }));
+    const host = client(fetch);
+
+    await host.call(endpoint, 'account-card', PAYLOAD, readObject);
+    await host.call(endpoint, 'account-card', PAYLOAD, readObject);
+    await host.notify(endpoint, 'account-card', PAYLOAD);
+    await host.notify(endpoint, 'account-card', PAYLOAD);
+
+    const nonces = fetch.mock.calls.map(([, init]) => {
+      const signature = (
+        (init as RequestInit).headers as Record<string, string>
+      )['X-Helpdesk-Signature'];
+      return /^t=1797580800,n=([0-9a-f]{32}),/.exec(signature)?.[1];
+    });
+    expect(nonces).toHaveLength(4);
+    expect(nonces.every((nonce) => nonce !== undefined)).toBe(true);
+    expect(new Set(nonces).size).toBe(4);
   });
 
   it.each([

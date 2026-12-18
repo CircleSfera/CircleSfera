@@ -711,10 +711,14 @@ describe('the host contracts over HTTP', () => {
         body: call.rawBody,
       };
       const values = call.signature.split(',v1=').slice(1);
+      // Every value of the call is made over its one nonce.
+      const nonce = /,n=([0-9a-f]{32}),/.exec(call.signature)?.[1];
       expect(
         [c, b, a].map((secret) =>
           values.indexOf(
-            signHostRequest(secret, signed, NOW_MS / 1000).split(',v1=')[1],
+            signHostRequest(secret, signed, NOW_MS / 1000, nonce).split(
+              ',v1=',
+            )[1],
           ),
         ),
       ).toEqual([0, 1, 2]);

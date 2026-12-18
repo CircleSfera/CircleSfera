@@ -85,4 +85,75 @@ describe('validateEnv', () => {
       expect(() => validateEnv(config)).toThrow(/Missing CSRF_SECRET/);
     });
   });
+
+  describe('the Help Desk host settings', () => {
+    // As the Help Desk makes one: 32 random bytes in base64url.
+    const secret = 'Zk9yX3Rlc3RzX29ubHlfX19fX19fX19fX19fX19fX18';
+
+    it('starts without a signing secret, and names the organization circlesfera', () => {
+      const validated = validateEnv({});
+      expect(validated.HELPDESK_HOST_SIGNING_SECRET).toBeUndefined();
+      expect(validated.HELPDESK_HOST_ORGANIZATION).toBe('circlesfera');
+    });
+
+    it('takes a blank signing secret as none', () => {
+      expect(
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: '   ' })
+          .HELPDESK_HOST_SIGNING_SECRET,
+      ).toBeUndefined();
+    });
+
+    it('takes a blank organization slug as the default, as the routes do', () => {
+      for (const blank of ['', '   ']) {
+        expect(
+          validateEnv({ HELPDESK_HOST_ORGANIZATION: blank })
+            .HELPDESK_HOST_ORGANIZATION,
+        ).toBe('circlesfera');
+      }
+    });
+
+    it('counts the characters of the signing secret without the spaces around it', () => {
+      expect(() =>
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: `a${' '.repeat(31)}` }),
+      ).toThrow(/HELPDESK_HOST_SIGNING_SECRET/);
+      expect(() =>
+        validateEnv({
+          HELPDESK_HOST_SIGNING_SECRET: ` ${'a'.repeat(31)}\n`,
+        }),
+      ).toThrow(/HELPDESK_HOST_SIGNING_SECRET/);
+      expect(
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: `  ${secret}\n` })
+          .HELPDESK_HOST_SIGNING_SECRET,
+      ).toBe(secret);
+    });
+
+    it('takes a signing secret the Help Desk could have made', () => {
+      expect(
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: secret })
+          .HELPDESK_HOST_SIGNING_SECRET,
+      ).toBe(secret);
+    });
+
+    it('refuses to start with a signing secret shorter than 32 characters', () => {
+      expect(() =>
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: 'a'.repeat(31) }),
+      ).toThrow(/HELPDESK_HOST_SIGNING_SECRET/);
+      expect(
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: 'a'.repeat(32) })
+          .HELPDESK_HOST_SIGNING_SECRET,
+      ).toHaveLength(32);
+    });
+
+    it('takes another organization slug, and refuses one the Help Desk would not', () => {
+      expect(
+        validateEnv({ HELPDESK_HOST_ORGANIZATION: 'acme-2' })
+          .HELPDESK_HOST_ORGANIZATION,
+      ).toBe('acme-2');
+      for (const slug of ['Acme', 'acme.x', '-acme', 'acme-', 'a b']) {
+        expect(() => validateEnv({ HELPDESK_HOST_ORGANIZATION: slug })).toThrow(
+          /HELPDESK_HOST_ORGANIZATION/,
+        );
+      }
+    });
+  });
 });

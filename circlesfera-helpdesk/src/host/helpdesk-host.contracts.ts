@@ -102,6 +102,12 @@ export interface TicketNotice {
   email: string;
   requesterRef: string | null;
   /**
+   * The language of a request sent without an account, when it gave one, as
+   * a language tag (such as `en` or `es-419`). The host writes to such a
+   * requester in it, since there is no account to take it from.
+   */
+  locale?: string | null;
+  /**
    * The address the requester answers to from their mail app. Empty while
    * email in is off: the email then cannot be answered.
    */

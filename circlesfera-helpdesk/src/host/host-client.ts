@@ -211,6 +211,8 @@ export class HostClient {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          // Signed afresh for every send, over a new nonce: a notice sent
+          // again is a new call to the host, which refuses a nonce it saw.
           [SIGNATURE_HEADER]: signHostRequest(
             endpoint.secrets,
             { organization: endpoint.organization, contract, body },

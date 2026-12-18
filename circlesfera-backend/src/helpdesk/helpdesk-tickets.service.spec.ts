@@ -1051,7 +1051,7 @@ describe('HelpdeskTicketsService', () => {
       );
     });
 
-    it('takes the case back when the ticket could not be linked to it', async () => {
+    it('leaves the case for the next handover when the ticket could not be linked to it', async () => {
       store.findTicket.mockResolvedValue(ticket);
       handover.open.mockResolvedValue({ caseRef: 'r-1' });
       store.updateTicket.mockRejectedValue(new Error('db down'));
@@ -1059,7 +1059,9 @@ describe('HelpdeskTicketsService', () => {
       await expect(service.handOver('admin-1', 't-1')).rejects.toThrow(
         'db down',
       );
-      expect(handover.withdraw).toHaveBeenCalledWith('r-1');
+      // Another agent may be linking the same case at this moment; handing
+      // the ticket over again finds it.
+      expect(handover.withdraw).not.toHaveBeenCalled();
       expect(staffLog.record).not.toHaveBeenCalled();
     });
 

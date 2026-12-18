@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isCsrfExempt } from './csrf.config.js';
+import {
+  HELPDESK_HOST_CSRF_EXEMPT_PATHS,
+  isCsrfExempt,
+} from './csrf.config.js';
 
 describe('isCsrfExempt', () => {
   it("lets Slack's commands and button clicks in without a CSRF token", () => {
@@ -14,6 +17,46 @@ describe('isCsrfExempt', () => {
     expect(isCsrfExempt('/api/v1/posts/api/v1/live/livekit/webhook')).toBe(
       false,
     );
+  });
+
+  it('lets the Help Desk call each host contract without a CSRF token, and no route around them', () => {
+    const contracts = [
+      'requester-directory/describe',
+      'agent-directory/describe',
+      'agent-directory/assignable',
+      'service-level/level-of',
+      'account-card',
+      'handover/open',
+      'handover/withdraw',
+      'handover/cases',
+      'requester-notifier/answer',
+      'requester-notifier/remind',
+      'requester-notifier/unmatched-sender',
+      'team-channel/ticket-opened',
+      'team-channel/requester-replied',
+      'team-channel/email-in-trouble',
+      'staff-action-log/record',
+    ];
+    for (const contract of contracts) {
+      expect(isCsrfExempt(`/api/v1/helpdesk-host/${contract}`)).toBe(true);
+    }
+    // Exactly these paths: the contracts of the Help Desk's README.
+    expect([...HELPDESK_HOST_CSRF_EXEMPT_PATHS].sort()).toEqual(
+      contracts.map((contract) => `/api/v1/helpdesk-host/${contract}`).sort(),
+    );
+
+    for (const path of [
+      '/api/v1/helpdesk-host',
+      '/api/v1/helpdesk-host/other',
+      '/api/v1/helpdesk-host/handover',
+      '/api/v1/helpdesk-host/handover/open/more',
+      '/api/v1/helpdesk-host/account-card/x',
+      '/api/v1/posts/api/v1/helpdesk-host/account-card',
+      '/api/v1/helpdesk/tickets',
+      '/helpdesk-host/account-card',
+    ]) {
+      expect(isCsrfExempt(path)).toBe(false);
+    }
   });
 
   it('exempts no other Slack route, nor one that only contains their path', () => {

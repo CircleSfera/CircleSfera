@@ -13,6 +13,8 @@ import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { HelpdeskGuestLimit } from '../helpdesk/helpdesk-guest-limit.js';
 import { HelpdeskRequesterController } from '../helpdesk/helpdesk-requester.controller.js';
 import { HelpdeskTicketsService } from '../helpdesk/helpdesk-tickets.service.js';
+import { HelpdeskIntegrationController } from '../helpdesk-integration/helpdesk-integration.controller.js';
+import { HelpdeskIntegrationModule } from '../helpdesk-integration/helpdesk-integration.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SlackModule } from '../slack/slack.module.js';
 import { SlackService } from '../slack/slack.service.js';
@@ -49,6 +51,7 @@ describe('Help Desk wired to its CircleSfera host', () => {
         EventEmitterModule.forRoot(),
         QuietGlobalsModule,
         helpdeskFor(CircleSferaHelpdeskHostModule),
+        HelpdeskIntegrationModule,
       ],
     })
       .overrideModule(SlackModule)
@@ -79,6 +82,11 @@ describe('Help Desk wired to its CircleSfera host', () => {
     expect(moduleRef.get(HelpdeskGuestLimit)).toBeInstanceOf(
       HelpdeskGuestLimit,
     );
+    // The routes the Help Desk calls as a product of its own reach the same
+    // implementations of the contracts.
+    expect(
+      moduleRef.get(HelpdeskIntegrationController, { strict: false }),
+    ).toBeInstanceOf(HelpdeskIntegrationController);
     // No settings here: email in is off.
     expect(
       moduleRef.get(HelpdeskDataPort, { strict: false }).emailInEnabled(),

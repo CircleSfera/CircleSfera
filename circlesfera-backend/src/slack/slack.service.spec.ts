@@ -465,6 +465,61 @@ describe('SlackService', () => {
     });
   });
 
+  describe('whether a support alert was delivered', () => {
+    const alerts = (): [string, () => Promise<boolean>][] => [
+      [
+        'a ticket opened',
+        () => service.sendSupportAlert({ id: 't-1' } as never),
+      ],
+      [
+        'a requester replied',
+        () =>
+          service.sendSupportReplyAlert({
+            id: 't-1',
+            reference: 42,
+            subject: 's',
+          }),
+      ],
+      [
+        'email in trouble',
+        () =>
+          service.sendSupportEmailInAlert({
+            noTicket: 1,
+            senderMismatch: 0,
+            stuck: 0,
+          }),
+      ],
+    ];
+
+    it.each([0, 1, 2])(
+      'alert %i says it was delivered, or that it was not',
+      async (index) => {
+        const [, send] = alerts()[index];
+
+        await expect(send()).resolves.toBe(true);
+        (axios.post as any).mockRejectedValue(axiosErrorWithStatus(400));
+        (axios.isAxiosError as any).mockReturnValue(true);
+        await expect(send()).resolves.toBe(false);
+      },
+    );
+
+    it('says whether the support alerts have a channel to go to', async () => {
+      expect(service.supportAlertsConfigured).toBe(true);
+      const unset = await Test.createTestingModule({
+        providers: [
+          SlackService,
+          { provide: PrismaService, useValue: mockPrismaService },
+          { provide: EmailService, useValue: mockEmailService },
+          { provide: AIService, useValue: mockAIService },
+          { provide: ConfigService, useValue: { get: () => null } },
+          { provide: SlackStaff, useValue: mockSlackStaff },
+          { provide: ReviewReportUseCase, useValue: mockReviews },
+        ],
+      }).compile();
+      expect(unset.get(SlackService).supportAlertsConfigured).toBe(false);
+    });
+  });
+
   describe('sendSupportAlert', () => {
     it('sends support alert with ticket details and reply button', async () => {
       const ticket: any = {
@@ -494,6 +549,20 @@ describe('SlackService', () => {
       expect(sent).not.toContain('user@example.com');
       expect(sent).not.toContain('Cannot login');
       expect(sent).not.toContain('Passkey error');
+      expect(sent).toContain('support_reply');
+    });
+
+    it('sends the alert without a reply button for a ticket with no id', async () => {
+      await service.sendSupportAlert({ id: null } as never);
+
+      const sent = vi.mocked(axios.post).mock.calls.at(-1)?.[1] as {
+        blocks: { type: string }[];
+      };
+      expect(sent.blocks.map((block) => block.type)).toEqual([
+        'header',
+        'section',
+      ]);
+      expect(JSON.stringify(sent)).not.toContain('null');
     });
   });
 
