@@ -22,6 +22,30 @@ map $uri $web_app_csp {
     default "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval' https://challenges.cloudflare.com https://connect-js.stripe.com https://js.stripe.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' blob: data: wss://circlesfera.com wss://staging.circlesfera.com wss://dev.circlesfera.com https://*.livekit.cloud wss://*.livekit.cloud https://*.ingest.de.sentry.io https://api.mapbox.com https://events.mapbox.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com https://connect-js.stripe.com https://js.stripe.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri /api/v1/security/csp-report";
 }
 
+# The origins of the native apps (iOS and Android), the only pages that may
+# read a stored file with a grant in its address from a script: on Android
+# the video player fetches a video's playlists and segments with XHR, from
+# the app's own origin. A picture or a video element needs no CORS. Any
+# other origin gets no CORS header, so no other site reads the file.
+map $http_origin $media_grant_origin {
+    default "";
+    "capacitor://localhost" "capacitor://localhost";
+    "https://localhost" "https://localhost";
+}
+
+# The access log of stored files: the image's own format, with the address
+# written without a grant. A grant is longer than any name a stored file
+# has, so the first segment of 100 characters or more is written as "-",
+# whatever comes before it: the address as sent may spell /uploads/ in
+# other ways (percent-encoded, doubled slashes) and still reach the file.
+map $request_uri $stored_file_logged_uri {
+    default $request_uri;
+    "~^(?<stored_file_log_head>(?:[^/]{0,99}/)*)[^/]{100,}(?<stored_file_log_tail>.*)$" "${stored_file_log_head}-${stored_file_log_tail}";
+}
+log_format stored_file '$remote_addr - $remote_user [$time_local] "$request_method $stored_file_logged_uri $server_protocol" '
+                       '$status $body_bytes_sent "$http_referer" '
+                       '"$http_user_agent" "$http_x_forwarded_for"';
+
 # 1. Unified Proxy (Landing & API)
 server {
     listen 80;
@@ -186,10 +210,38 @@ server {
         proxy_request_buffering on;
     }
 
+    # A stored file with a grant in its address, /uploads/g/<grant>/<path>,
+    # for the native apps: they load files from another origin, so the
+    # session cookie does not come with them. The check reads the grant from
+    # the address it is passed and decides for the session that asked for
+    # it; the file served is the path after the grant. A regular expression
+    # location is chosen over the /uploads/ prefix below. The pattern ends at
+    # \z, the very end: $ also matches before a final line break, so a path
+    # ending in one would serve the file named without it. The access log
+    # writes the address without the grant.
+    location ~ ^/uploads/g/[A-Za-z0-9_-]+/(?<granted_file>.+)\z {
+        auth_request /internal/media-auth;
+        auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
+        # The error log writes the request line as it came, grant included:
+        # a file that is not there is left to the access log's 404.
+        log_not_found off;
+
+        alias /usr/share/nginx/html/uploads/$granted_file;
+        # Each file passes a per-viewer check: a browser may keep it, a
+        # shared cache must not serve it to someone else.
+        expires 30d;
+        add_header Cache-Control "private, no-transform";
+        # Readable from a script by the native apps' origins only.
+        add_header Access-Control-Allow-Origin $media_grant_origin;
+        add_header Vary Origin;
+    }
+
     # Media delivery with per-file authorization via auth_request.
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -402,6 +454,21 @@ server {
         proxy_request_buffering on;
     }
 
+    # A stored file with a grant in its address, as on the named sites, so a
+    # local stand serves the addresses the API answers with.
+    location ~ ^/uploads/g/[A-Za-z0-9_-]+/(?<granted_file>.+)\z {
+        auth_request /internal/media-auth;
+        auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
+        log_not_found off;
+
+        alias /usr/share/nginx/html/uploads/$granted_file;
+        expires 30d;
+        add_header Cache-Control "private, no-transform";
+        add_header Access-Control-Allow-Origin $media_grant_origin;
+        add_header Vary Origin;
+    }
+
     # Media delivery with per-file authorization via auth_request, as on the
     # named sites: this server is the default one, so any request whose
     # address names no other site lands here, and must not get files the
@@ -409,6 +476,7 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -574,6 +642,7 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -740,6 +809,7 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
+        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a

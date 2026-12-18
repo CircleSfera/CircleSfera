@@ -1,19 +1,37 @@
 import {
+  Body,
   Controller,
   ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
   Logger,
+  Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import type { CurrentAdminData } from '../auth/decorators/current-admin.decorator.js';
+import {
+  CurrentUser,
+  type CurrentUserData,
+} from '../auth/decorators/current-user.decorator.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { JwtOptionalGuard } from '../auth/guards/jwt-optional.guard.js';
-import { MediaAuthService } from './media-auth.service.js';
+import {
+  CreateMediaGrantsDto,
+  MediaGrantsDto,
+} from './dto/media-grants.dto.js';
+import {
+  canonicalUploadPath,
+  GRANT_PREFIX,
+  loggableUploadUri,
+  MediaAuthService,
+} from './media-auth.service.js';
+import { MediaGrantService } from './media-grant.service.js';
 import { MediaStaffViewerService } from './media-staff-viewer.service.js';
 
 @ApiTags('Media')
@@ -24,6 +42,7 @@ export class MediaController {
   constructor(
     private readonly mediaAuthService: MediaAuthService,
     private readonly staffViewer: MediaStaffViewerService,
+    private readonly mediaGrants: MediaGrantService,
   ) {}
 
   /**
@@ -39,6 +58,11 @@ export class MediaController {
    * before any file is looked up. With one, the file's own rules decide
    * (MediaAuthService). The JwtOptionalGuard never throws; it leaves
    * `req.user` empty when there is no person's session.
+   *
+   * An address of the grant form (/uploads/g/<grant>/<path>) is decided by
+   * the grant alone, whatever cookie comes with it: the grant stands for
+   * the session that asked for it (MediaGrantService), and the file's own
+   * rules decide for that session's viewer.
    */
   @ApiExcludeEndpoint()
   @UseGuards(JwtOptionalGuard)
@@ -52,6 +76,11 @@ export class MediaController {
   ): Promise<void> {
     const originalUri =
       (req.headers['x-original-uri'] as string | undefined) ?? '';
+
+    const canonical = canonicalUploadPath(originalUri);
+    if (canonical?.startsWith(`${GRANT_PREFIX}/`)) {
+      return this.grantCheck(canonical);
+    }
 
     const viewerUserId = req.user?.userId ?? null;
     const viewerProfileId = req.user?.profileId ?? null;
@@ -79,8 +108,77 @@ export class MediaController {
 
     if (!allowed) {
       this.logger.debug(
-        `auth-check denied — uri=${originalUri} user=${viewerUserId ?? 'staff'}`,
+        `auth-check denied — uri=${loggableUploadUri(originalUri)} user=${viewerUserId ?? 'staff'}`,
       );
+      throw new ForbiddenException();
+    }
+  }
+
+  /**
+   * Grants to read stored files, for a client that cannot send the session
+   * cookie with a file request (the native apps load files from another
+   * origin). Each address answered carries a short-lived grant for this
+   * session; the file's own rules still run on every use, so nothing is
+   * checked here. A file that cannot be granted (an address not written
+   * canonically, a grant address, an export) is left out of the answer.
+   */
+  @Post('grants')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ short: { limit: 120, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiResponse({ status: HttpStatus.OK, type: MediaGrantsDto })
+  createGrants(
+    @CurrentUser() user: CurrentUserData,
+    @Body() body: CreateMediaGrantsDto,
+  ): MediaGrantsDto {
+    if (!user.profileId || !user.signInId) {
+      throw new ForbiddenException();
+    }
+    const viewer = {
+      userId: user.userId,
+      profileId: user.profileId,
+      signInId: user.signInId,
+    };
+    const now = Date.now();
+    const urls: Record<string, string> = {};
+    for (const asked of body.paths) {
+      if (!asked.startsWith('/uploads/')) continue;
+      const path = canonicalUploadPath(asked);
+      if (
+        path === null ||
+        path.split('/', 1)[0] === GRANT_PREFIX ||
+        path.startsWith('exports/')
+      ) {
+        continue;
+      }
+      const token = this.mediaGrants.issue(viewer, path, now);
+      const address = path.split('/').map(encodeURIComponent).join('/');
+      urls[asked] = `/uploads/${GRANT_PREFIX}/${token}/${address}`;
+    }
+    return {
+      expiresAt: new Date(this.mediaGrants.expiresAt(now)).toISOString(),
+      urls,
+    };
+  }
+
+  // The grant form of the check: the grant names the viewer, who must still
+  // be able to come in, and the file's own rules decide for them. A staff
+  // session plays no part.
+  private async grantCheck(canonical: string): Promise<void> {
+    const [, token, ...rest] = canonical.split('/');
+    const path = rest.join('/');
+    const viewer = path
+      ? await this.mediaGrants.grantedViewer(token, path)
+      : null;
+    if (
+      !viewer ||
+      !(await this.mediaAuthService.isPathAllowed(
+        path,
+        viewer.userId,
+        viewer.profileId,
+      ))
+    ) {
+      this.logger.debug(`auth-check denied — granted address of ${path}`);
       throw new ForbiddenException();
     }
   }

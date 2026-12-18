@@ -16,7 +16,10 @@
  *    - WebSockets (/socket.io/): proxy_buffering off, extended keepalive timeout (>= 3600s).
  *    - GDPR downloads (/api/v1/users/gdpr/exports/:id/download): proxy_buffering off.
  * 4. The web app's page policy is not added to API answers.
- * 5. Stored files (/uploads/) are checked per viewer and cached privately.
+ * 5. Stored files (/uploads/, and /uploads/g/<grant>/ for the native apps)
+ *    are checked per viewer and cached privately; a granted file is readable
+ *    from a script by named origins only, and its pattern ends at \z. No
+ *    grant in a stored file's address is written to a log.
  * 6. The site map parts that exist reach /api/v1/sitemap/<kind>/<page>.
  * 7. The web app's nginx (circlesfera-frontend/nginx.conf) lists only the
  *    feature pages of FEATURE_SLUGS, and sends crawlers to the preview page
@@ -284,25 +287,113 @@ function verifyTrafficPolicies(content) {
   });
 
   // Check 12: a stored file passes a per-viewer check, so no shared cache may
-  // keep it and serve it to someone else: every /uploads/ location asks the
-  // check and marks its answer private.
+  // keep it and serve it to someone else: every /uploads/ location, and
+  // every location of a file with a grant in its address, asks the check
+  // and marks its answer private. A granted file is readable from a script
+  // by the native apps' origins only, never by any origin.
+  const checkedPrivately = (block) =>
+    /auth_request \/internal\/media-auth;/.test(block) &&
+    /add_header Cache-Control "private\b/.test(block) &&
+    !/\bpublic\b/.test(block);
   const uploadBlocks = [
     ...content.matchAll(/location \/uploads\/ \{([^}]*)\}/g),
   ].map((m) => m[1]);
+  const grantedLocations = [
+    ...content.matchAll(
+      /location ~\*? (\^\/uploads\/g\/[^{]*?)\s*\{([^}]*)\}/g,
+    ),
+  ];
+  const grantedBlocks = grantedLocations.map((m) => m[2]);
+  // The pattern ends at \z: $ also matches before a final line break, so an
+  // address ending in one would serve the file named without it.
+  const grantedPatternsEnd = grantedLocations.every((m) =>
+    m[1].endsWith('\\z'),
+  );
+  const grantOrigins =
+    /map \$http_origin \$media_grant_origin \{([^}]*)\}/.exec(content)?.[1];
+  const grantOriginValues = (grantOrigins ?? '')
+    .split(';')
+    .map((entry) => entry.trim().split(/\s+/).at(-1)?.replace(/"/g, ''))
+    .filter((value) => value !== undefined && value !== '');
+  const grantCorsNarrow =
+    grantedBlocks.every(
+      (block) =>
+        !/Access-Control-Allow-Origin\s+(?!\$media_grant_origin;)/.test(
+          block,
+        ) && !/Access-Control-Allow-Credentials/.test(block),
+    ) &&
+    (grantedBlocks.length === 0 ||
+      (grantOrigins !== undefined &&
+        grantOriginValues.every(
+          (value) => value !== '*' && !value.startsWith('$'),
+        )));
   const uploadsPrivate =
     uploadBlocks.length > 0 &&
-    uploadBlocks.every(
-      (block) =>
-        /auth_request \/internal\/media-auth;/.test(block) &&
-        /add_header Cache-Control "private\b/.test(block) &&
-        !/\bpublic\b/.test(block),
-    );
+    uploadBlocks.every(checkedPrivately) &&
+    grantedBlocks.every(checkedPrivately) &&
+    grantedPatternsEnd &&
+    grantCorsNarrow;
   findings.push({
     rule: 'Stored Files Cached Privately',
     passed: uploadsPrivate,
     details: uploadsPrivate
-      ? `All ${uploadBlocks.length} /uploads/ locations check access and send Cache-Control private`
-      : 'An /uploads/ location skips the access check or may be kept by a shared cache',
+      ? `All ${uploadBlocks.length} /uploads/ and ${grantedBlocks.length} granted-file locations check access and send Cache-Control private; granted files match to \\z and allow named origins only`
+      : 'An /uploads/ or granted-file location skips the access check, may be kept by a shared cache, matches before a final line break, or lets any origin read it',
+  });
+
+  // Check 14: a grant in the address of a stored file is never written to a
+  // log. Every stored-file location writes its access log in the
+  // stored_file format, whose address is the one with the grant written as
+  // "-"; a granted-file location leaves a missing file out of the error
+  // log, which writes the request line as it came.
+  const storedFileFormat =
+    /log_format stored_file ([^;]*);/.exec(content)?.[1] ?? '';
+  // The map's own rule, run on addresses that carry a grant however the
+  // way to it is spelled, and on one that carries none, which is written
+  // as it came.
+  const logMap =
+    /map \$request_uri \$stored_file_logged_uri \{([\s\S]*?)\n\}/.exec(
+      content,
+    )?.[1] ?? '';
+  const maskRule = /"~([^"]+)"\s+"([^"]+)";/.exec(logMap);
+  const logged = (uri) => {
+    if (!maskRule) return uri;
+    const match = new RegExp(maskRule[1]).exec(uri);
+    if (!match) return uri;
+    return maskRule[2].replace(
+      /\$\{(\w+)\}/g,
+      (_, name) => match.groups?.[name] ?? '',
+    );
+  };
+  const sampleGrant = 'A'.repeat(108);
+  const maskHidesGrant =
+    [
+      `/uploads/g/${sampleGrant}/posts/a.jpg`,
+      `/uploads/%67/${sampleGrant}/posts/a.jpg`,
+      `/uploads/g%2F${sampleGrant}/posts/a.jpg`,
+      `/%75ploads/g/${sampleGrant}/posts/a.jpg`,
+      `//uploads/g/${sampleGrant}/posts/a.jpg`,
+    ].every((uri) => !logged(uri).includes(sampleGrant.slice(0, 100))) &&
+    logged('/uploads/posts/a.jpg?x=1') === '/uploads/posts/a.jpg?x=1' &&
+    /^\s*default \$request_uri;\s*$/m.test(logMap);
+  const formatHidesGrant =
+    storedFileFormat.includes('$stored_file_logged_uri') &&
+    !/\$request(?![_a-z])|\$request_uri|\$uri\b|\$document_uri|\$args/.test(
+      storedFileFormat,
+    ) &&
+    maskHidesGrant;
+  const logsWithoutGrant =
+    formatHidesGrant &&
+    [...uploadBlocks, ...grantedBlocks].every((block) =>
+      /^\s*access_log \S+ stored_file;\s*$/m.test(block),
+    ) &&
+    grantedBlocks.every((block) => /^\s*log_not_found off;\s*$/m.test(block));
+  findings.push({
+    rule: 'Stored File Addresses Logged Without Grants',
+    passed: logsWithoutGrant,
+    details: logsWithoutGrant
+      ? 'Stored-file locations log the address with any grant written as "-"'
+      : 'A stored-file location may write a grant to a log',
   });
 
   // Check 13: the site map has parts of pages, Profiles and posts only.

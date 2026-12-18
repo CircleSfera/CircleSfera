@@ -1,29 +1,12 @@
 import * as Sentry from '@sentry/nestjs';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import {
+  SENTRY_DENIED_FIELDS,
   scrubSentryBreadcrumb,
   scrubSentryEvent,
 } from './common/utils/redaction.util.js';
 
 const isProd = process.env.NODE_ENV === 'production';
-
-// Header and query-string names (matched as substrings) never sent to Sentry.
-const SENTRY_DENIED_FIELDS = [
-  'forwarded',
-  '-ip',
-  'remote-',
-  'via',
-  '-user',
-  'authorization',
-  'cookie',
-  'csrf',
-  'token',
-  'session',
-  'password',
-  'secret',
-  'key',
-  'code',
-];
 
 Sentry.init({
   dsn: process.env.SENTRY_DSN,
