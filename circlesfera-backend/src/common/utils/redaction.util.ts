@@ -41,6 +41,9 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'stripe_signature',
   'stripesignature',
   'x-helpdesk-signature',
+  // The address of a stored file the proxy asks about: it may carry a grant
+  // to read the file in its path.
+  'x-original-uri',
   'authorization',
   'auth',
   'cookie',
@@ -76,6 +79,27 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'privatekey',
   'credentials',
   'credential',
+];
+
+// Header and query-string names (matched as substrings) never sent to Sentry.
+export const SENTRY_DENIED_FIELDS = [
+  'forwarded',
+  '-ip',
+  'remote-',
+  'via',
+  '-user',
+  'authorization',
+  'cookie',
+  'csrf',
+  'token',
+  'session',
+  'password',
+  'secret',
+  'key',
+  'code',
+  // The address of a stored file the proxy asks about, which may carry a
+  // grant to read the file.
+  'original-uri',
 ];
 
 export const SENSITIVE_KEY_NAMES: ReadonlySet<string> = new Set([
@@ -265,6 +289,9 @@ export function createPinoRedactPaths(): string[] {
     'req.headers["x-turnstile-bypass"]',
     // The Help Desk's signature of a call to CircleSfera as its host.
     'req.headers["x-helpdesk-signature"]',
+    // The address of a stored file the proxy asks about: it may carry a
+    // grant to read the file in its path.
+    'req.headers["x-original-uri"]',
 
     // HTTP Response Headers
     'res.headers["set-cookie"]',

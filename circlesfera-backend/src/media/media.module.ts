@@ -5,8 +5,11 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { MediaController } from './media.controller.js';
 import { MediaAuthService } from './media-auth.service.js';
+import { MediaGrantService } from './media-grant.service.js';
 import { MediaStaffViewerService } from './media-staff-viewer.service.js';
 
+// AccountStateService, which MediaGrantService reads a viewer's standing
+// with, comes from the global AccountStateModule, as for the session guards.
 @Module({
   imports: [
     PrismaModule,
@@ -15,6 +18,6 @@ import { MediaStaffViewerService } from './media-staff-viewer.service.js';
     JwtModule.register({}),
   ],
   controllers: [MediaController],
-  providers: [MediaAuthService, MediaStaffViewerService],
+  providers: [MediaAuthService, MediaStaffViewerService, MediaGrantService],
 })
 export class MediaModule {}

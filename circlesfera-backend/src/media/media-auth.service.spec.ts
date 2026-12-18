@@ -1,8 +1,13 @@
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StoredFilesService } from '../uploads/services/stored-files.service.js';
-import { MediaAuthService } from './media-auth.service.js';
+import {
+  canonicalUploadPath,
+  loggableUploadUri,
+  MediaAuthService,
+} from './media-auth.service.js';
 
 // No file is detached unless a test says so.
 const mockStoredFiles = {
@@ -305,6 +310,81 @@ describe('MediaAuthService', () => {
         await service.isAccessAllowed('/uploads/posts/%E0.jpg', null, null),
       ).toBe(false);
       expect(mockPrismaService.postMedia.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      '/uploads/g/a-grant/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.jpg',
+      '/uploads/%67/a-grant/3f2b8c1e-9a4d-4c7b-8e21-5d6f7a8b9c0d.jpg',
+      '/uploads/g',
+    ])(
+      'refuses %s, an address of the grant form, which only the grant check decides',
+      async (uploadPath) => {
+        await expect(
+          service.isAccessAllowed(uploadPath, 'user-1', 'profile-1'),
+        ).resolves.toBe(false);
+        await expect(
+          service.isPathAllowed('g/a-grant/posts/a.jpg', 'user-1', 'profile-1'),
+        ).resolves.toBe(false);
+        expect(mockStoredFiles.areReadableBy).not.toHaveBeenCalled();
+        expect(mockPrismaService.postMedia.findMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['an encoded line break at the end', '/uploads/posts/a.jpg%0A'],
+      ['an encoded line break inside', '/uploads/posts/a%0A.jpg'],
+      ['an encoded carriage return', '/uploads/posts/a.jpg%0D'],
+      ['an encoded NUL', '/uploads/posts/a.jpg%00'],
+      ['an encoded DEL', '/uploads/posts/a.jpg%7F'],
+      ['a lone surrogate', '/uploads/posts/\ud800.jpg'],
+      ['a lone trailing surrogate', '/uploads/posts/a\udc00.jpg'],
+    ])(
+      'refuses a path with %s, which names no stored file and which Nginx may read as another',
+      async (_kind, uploadPath) => {
+        await expect(
+          service.isAccessAllowed(uploadPath, 'user-1', 'profile-1'),
+        ).resolves.toBe(false);
+        expect(canonicalUploadPath(uploadPath)).toBeNull();
+        expect(mockStoredFiles.areReadableBy).not.toHaveBeenCalled();
+        expect(mockPrismaService.postMedia.findMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps a name with characters beyond ASCII, a surrogate pair included', () => {
+      expect(canonicalUploadPath('/uploads/posts/caf%C3%A9.jpg')).toBe(
+        'posts/café.jpg',
+      );
+      expect(canonicalUploadPath('/uploads/posts/%F0%9F%98%80.jpg')).toBe(
+        'posts/😀.jpg',
+      );
+    });
+
+    it('writes no grant to the log of a refused address', async () => {
+      const grant = 'A'.repeat(108);
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      try {
+        for (const uploadPath of [
+          `/uploads/g/${grant}/posts/a.jpg%0A`,
+          `/uploads/g/${grant}/posts/%E0.jpg`,
+          `/uploads/%67/${grant}/./posts/a.jpg`,
+          `/uploads/g%2F${grant}/posts/a.jpg%00`,
+          '/uploads/g',
+        ]) {
+          await service.isAccessAllowed(uploadPath, 'user-1', 'profile-1');
+        }
+        await service.isPathAllowed(`g/${grant}/posts/a.jpg`, null, null);
+        expect(warn).toHaveBeenCalledTimes(6);
+        for (const [message] of warn.mock.calls) {
+          expect(String(message)).not.toContain(grant);
+        }
+        expect(loggableUploadUri(`/uploads/g/${grant}/posts/a.jpg`)).toBe(
+          '/uploads/g/-/posts/a.jpg',
+        );
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('denies a decoded path traversal marker without touching the database', async () => {
@@ -978,6 +1058,16 @@ describe('MediaAuthService', () => {
       expect(
         await service.isAccessAllowed('/uploads/x.jpg', null, null, notStaff),
       ).toBe(true);
+    });
+
+    it('counts a canonical path asked with no staff check as no staff', async () => {
+      mockPrismaService.postMedia.findMany.mockResolvedValueOnce([
+        { postId: 'post-1', post: publicPost('REMOVED') },
+      ]);
+
+      await expect(
+        service.isPathAllowed('a.jpg', 'u-1', 'author-1'),
+      ).resolves.toBe(false);
     });
 
     it('refuses a removed post, story or comment to everyone but staff, its author included', async () => {

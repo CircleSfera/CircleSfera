@@ -10,6 +10,7 @@ import {
   REDACTED_CENSOR,
   redactSensitiveData,
   redactSensitiveText,
+  SENTRY_DENIED_FIELDS,
   scrubSentryBreadcrumb,
   scrubSentryEvent,
 } from '../utils/redaction.util.js';
@@ -32,6 +33,8 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(isSensitiveKey('set-cookie')).toBe(true);
       expect(isSensitiveKey('x-csrf-token')).toBe(true);
       expect(isSensitiveKey('X-Helpdesk-Signature')).toBe(true);
+      // The file address the proxy asks about, which may carry a grant.
+      expect(isSensitiveKey('X-Original-URI')).toBe(true);
       expect(isSensitiveKey('csrf_token')).toBe(true);
       expect(isSensitiveKey('totpSecret')).toBe(true);
       expect(isSensitiveKey('totpCode')).toBe(true);
@@ -225,6 +228,8 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(paths).toContain('req.headers["x-turnstile-bypass"]');
       // The Help Desk's signature of a call to CircleSfera as its host.
       expect(paths).toContain('req.headers["x-helpdesk-signature"]');
+      // The file address the proxy asks about, which may carry a grant.
+      expect(paths).toContain('req.headers["x-original-uri"]');
       expect(paths).toContain('res.headers["set-cookie"]');
       expect(paths).toContain('req.body.password');
       expect(paths).toContain('req.body.refreshToken');
@@ -253,6 +258,19 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(scrubbed.message).toContain('[REDACTED_JWT]');
       expect(scrubbed.data.password).toBe(REDACTED_CENSOR);
       expect(scrubbed.data.url).toContain('token=%5BREDACTED%5D');
+    });
+
+    it('keeps the file address the proxy asks about out of what Sentry collects', () => {
+      // Sentry matches the names as substrings of each header's name.
+      expect(
+        SENTRY_DENIED_FIELDS.some((field) => 'x-original-uri'.includes(field)),
+      ).toBe(true);
+      const scrubbed = scrubSentryEvent({
+        request: {
+          headers: { 'x-original-uri': '/uploads/g/a-grant/posts/a.jpg' },
+        },
+      });
+      expect(JSON.stringify(scrubbed)).not.toContain('a-grant');
     });
 
     it('scrubs full Sentry event data, request, exception, and stack variables', () => {
