@@ -104,7 +104,7 @@
     "@capacitor/cli": "9.2.0",
     "@capacitor/ios": "9.2.0",
     "@napi-rs/canvas": "1.2.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@swc/core": "1.16.31",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
