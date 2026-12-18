@@ -6,7 +6,7 @@ import {
   RENEWAL_CHECK_MS,
   watchStoredMedia,
 } from './mediaGrantRewriter';
-import { BATCH_WINDOW_MS, clearGrants } from './mediaGrants';
+import { BATCH_WINDOW_MS, clearGrants, MAX_GRANT_RETRIES } from './mediaGrants';
 import { retryMediaAfterRenewal } from './mediaSession';
 
 vi.mock('./api', () => ({ apiClient: { post: vi.fn() } }));
@@ -16,6 +16,9 @@ vi.mock('./mediaSession', () => ({
 
 const API = 'https://api.test';
 const MINUTE = 60_000;
+const FAKED: Array<
+  'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval' | 'Date'
+> = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'];
 const post = vi.mocked(apiClient.post);
 
 // How many times the server has been asked; each answer names its grants
@@ -30,6 +33,7 @@ function grantAsked() {
     const { paths } = body as { paths: string[] };
     const serverNow = Math.floor(Date.now() / 1000) * 1000;
     return {
+      status: 200,
       data: {
         expiresAt: new Date(serverNow + 15 * MINUTE).toISOString(),
         urls: Object.fromEntries(
@@ -355,6 +359,130 @@ describe('stored files in the native apps', () => {
     video.dispatchEvent(new Event('loadedmetadata'));
     expect(video.currentTime).toBe(42);
     expect(video.play).toHaveBeenCalled();
+  });
+
+  it('keeps an image waiting through a 429, and gives it its grant when the server answers', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    post.mockResolvedValueOnce({
+      status: 429,
+      data: {},
+      headers: { 'retry-after': '2' },
+    } as never);
+    const img = document.createElement('img');
+    document.body.append(img);
+    const history = historyOf(img, 'src');
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(img.hasAttribute('src')).toBe(false);
+    expect(img.getAttribute('data-grant-src')).toBe('/uploads/posts/a.jpg');
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
+    // Never the address with no grant, which would only be refused.
+    expect(history()).toEqual([granted('/uploads/posts/a.jpg')]);
+  });
+
+  it('keeps an image waiting while the server cannot be reached, and asks again when the app comes back', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    post.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { isNetworkError: true }),
+    );
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+
+    // A few tries, then no more by itself.
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1 + MAX_GRANT_RETRIES);
+    expect(img.hasAttribute('src')).toBe(false);
+    expect(img.getAttribute('data-grant-src')).toBe('/uploads/posts/a.jpg');
+
+    post.mockReset();
+    grantAsked();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
+  });
+
+  it('asks again for an image left waiting once the server answers another request', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    post.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { isNetworkError: true }),
+    );
+    const first = document.createElement('img');
+    first.setAttribute('src', '/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(first.hasAttribute('src')).toBe(false);
+
+    post.mockReset();
+    grantAsked();
+    // The next row of the list is built.
+    const next = document.createElement('img');
+    next.setAttribute('src', '/uploads/posts/b.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    expect(next.getAttribute('src')).toBe(granted('/uploads/posts/b.jpg'));
+    expect(first.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg', 2));
+  });
+
+  it('gives a picture not loaded yet a new grant when the app comes back, before it is scrolled to', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    // Below the fold, waiting to be scrolled to; and one already shown.
+    const lazy = document.createElement('img');
+    lazy.loading = 'lazy';
+    Object.defineProperty(lazy, 'complete', {
+      configurable: true,
+      value: false,
+    });
+    const shown = document.createElement('img');
+    Object.defineProperty(shown, 'complete', {
+      configurable: true,
+      value: true,
+    });
+    document.body.append(lazy, shown);
+    lazy.setAttribute('src', '/uploads/posts/below.jpg');
+    shown.setAttribute('src', '/uploads/posts/top.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(lazy.getAttribute('src')).toBe(granted('/uploads/posts/below.jpg'));
+
+    // Longer in the background than a grant lasts: no timer ran meanwhile.
+    vi.setSystemTime(Date.now() + 25 * MINUTE);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1][1]).toEqual({
+      paths: ['/uploads/posts/below.jpg'],
+    });
+    // Scrolled to now, it loads on a grant that works.
+    expect(lazy.getAttribute('src')).toBe(
+      granted('/uploads/posts/below.jpg', 2),
+    );
+    expect(shown.getAttribute('src')).toBe(granted('/uploads/posts/top.jpg'));
+  });
+
+  it('gives a picture not loaded yet a new grant before its grant expires, with the app open', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const lazy = document.createElement('img');
+    Object.defineProperty(lazy, 'complete', {
+      configurable: true,
+      value: false,
+    });
+    document.body.append(lazy);
+    lazy.setAttribute('src', '/uploads/posts/below.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    await vi.advanceTimersByTimeAsync(14 * MINUTE);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(lazy.getAttribute('src')).toBe(
+      granted('/uploads/posts/below.jpg', 2),
+    );
   });
 
   it('gives an image refused on its grant one new grant and one more try', async () => {

@@ -1,5 +1,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { grantStoredMedia } from '../../services/mediaGrantRewriter';
+import { useAuthStore } from '../../stores/authStore';
 import HlsVideoPlayer from './HlsVideoPlayer';
 
 const hls = vi.hoisted(() => {
@@ -53,12 +55,24 @@ vi.mock('../../services/mediaSession', () => ({
 const grants = vi.hoisted(() => ({
   native: false,
   requestGrant: vi.fn(),
+  askGrant: vi.fn(),
 }));
 vi.mock('../../services/mediaGrants', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/mediaGrants')>()),
   isNativeApp: () => grants.native,
   requestGrant: grants.requestGrant,
+  askGrant: grants.askGrant,
 }));
+
+// By default the server answers as requestGrant does: no grant is a refusal.
+function askAsRequested() {
+  grants.askGrant
+    .mockReset()
+    .mockImplementation(async (path: string, options?: object) => {
+      const grant = await grants.requestGrant(path, options);
+      return { grant, refused: grant === null };
+    });
+}
 
 const video = (container: HTMLElement) =>
   container.querySelector('video') as HTMLVideoElement;
@@ -319,6 +333,7 @@ describe('HlsVideoPlayer in the native apps', () => {
     grants.requestGrant
       .mockReset()
       .mockImplementation(async () => grantOf('G1'));
+    askAsRequested();
     bridge.CapacitorWebXMLHttpRequest = { open: vi.fn() };
   });
 
@@ -415,6 +430,90 @@ describe('HlsVideoPlayer in the native apps', () => {
       );
     },
   );
+
+  it('goes on with the stream when a part gets no answer and no new grant can be asked for (no connection)', async () => {
+    const { container, stream, fail } = await playStream();
+    // With no connection, the new grant cannot be asked for either.
+    grants.requestGrant.mockImplementation(
+      async (_path: string, options?: { renew?: boolean }) =>
+        options?.renew ? null : grantOf('G1'),
+    );
+    grants.askGrant.mockImplementation(async () => ({
+      grant: null,
+      refused: false,
+    }));
+
+    fail({
+      fatal: true,
+      type: 'networkError',
+      details: 'fragLoadError',
+      response: { code: 0 },
+    });
+
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(1));
+    expect(stream.destroy).not.toHaveBeenCalled();
+    expect(video(container).getAttribute('src')).not.toBe(CLIP);
+
+    // Still none: the library's own recovery, as for any lost connection.
+    fail({
+      fatal: true,
+      type: 'networkError',
+      details: 'fragLoadError',
+      response: { code: 0 },
+    });
+    expect(stream.startLoad).toHaveBeenCalledTimes(2);
+    expect(stream.destroy).not.toHaveBeenCalled();
+  });
+
+  it('plays the plain video when the server refuses the stream a new grant', async () => {
+    const { container, stream, fail } = await playStream();
+    grants.askGrant.mockImplementation(async () => ({
+      grant: null,
+      refused: true,
+    }));
+
+    fail({
+      fatal: true,
+      type: 'networkError',
+      details: 'fragLoadError',
+      response: { code: 0 },
+    });
+
+    await waitFor(() => expect(stream.destroy).toHaveBeenCalled());
+    expect(video(container).getAttribute('src')).toBe(CLIP);
+  });
+
+  it('keeps a plain video it preloaded when it becomes the current one', async () => {
+    // The page's addresses are granted as in the app: the element reads its
+    // granted address back, never the one the player gave it.
+    const granted = 'http://localhost:3000/uploads/g/G1/clip.mp4';
+    grants.requestGrant.mockImplementation(async () => ({
+      url: granted,
+      expiresAt: Date.now() + 15 * MINUTE,
+    }));
+    useAuthStore.setState({ isAuthenticated: true });
+    const stop = grantStoredMedia();
+    try {
+      const { container, rerender } = render(
+        <HlsVideoPlayer src={CLIP} isNext />,
+      );
+      await waitFor(() =>
+        expect(video(container).getAttribute('src')).toBe(granted),
+      );
+      const loads = vi.mocked(HTMLMediaElement.prototype.load).mock.calls
+        .length;
+
+      rerender(<HlsVideoPlayer src={CLIP} isNext={false} />);
+      await Promise.resolve();
+
+      expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(loads);
+      expect(video(container).getAttribute('src')).toBe(granted);
+      expect(grants.requestGrant).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      useAuthStore.setState({ isAuthenticated: false });
+    }
+  });
 
   it('plays the plain video when the stream gets no grant', async () => {
     grants.requestGrant.mockResolvedValue(null);

@@ -1,5 +1,7 @@
+import { App } from '@capacitor/app';
 import { useAuthStore } from '../stores/authStore';
 import {
+  askGrant,
   freshGrant,
   grantedAddress,
   isNativeApp,
@@ -27,8 +29,9 @@ import { retryMediaAfterRenewal } from './mediaSession';
 // none until the grant comes: an element with no address loads nothing and
 // reports no error (an empty one would report one, and a component would
 // show its fallback), and the held address says why the element is empty.
-// When no grant comes, the address it was given is written as it is: the
-// element shows the error it would have shown before.
+// When the server gives no grant, the address it was given is written as it
+// is: the element shows the error it would have shown before. When the grant
+// could not be asked for, the element waits and is asked for again later.
 
 type MediaAttribute = 'src' | 'srcset' | 'poster';
 
@@ -198,20 +201,52 @@ function keepingPlace(media: HTMLMediaElement, change: () => void): void {
   if (playing) void media.play()?.catch(() => {});
 }
 
-// The videos and sounds playing granted addresses, kept to renew their
-// grants before they expire.
+// What is kept to be given new grants before the old ones expire: the videos
+// and sounds playing granted addresses, and the pictures on grants that have
+// not loaded yet (one further down the page loads only when scrolled to).
+// Elements waiting for a grant that could not be asked for are asked for
+// again. All are looked at regularly and as soon as the app is back in the
+// foreground: its timers do not run in the background, for longer than a
+// grant lasts.
 const playingOnGrants = new Set<WeakRef<HTMLMediaElement>>();
+const picturesOnGrants = new Set<WeakRef<HTMLImageElement>>();
+const keptPictures = new WeakSet<HTMLImageElement>();
+interface Waiting {
+  element: WeakRef<Element>;
+  attribute: MediaAttribute;
+  record: Written;
+}
+const waiting = new Set<Waiting>();
 let renewalTimer: ReturnType<typeof setInterval> | null = null;
+
+function keepChecking(): void {
+  renewalTimer ??= setInterval(checkGrants, RENEWAL_CHECK_MS);
+}
 
 function track(element: Element, attribute: MediaAttribute): void {
   if (attribute === 'poster') return;
+  if (element instanceof HTMLImageElement) {
+    if (keptPictures.has(element)) return;
+    keptPictures.add(element);
+    picturesOnGrants.add(new WeakRef(element));
+    keepChecking();
+    return;
+  }
   const media = mediaOf(element);
   if (!media) return;
   for (const ref of playingOnGrants) {
     if (ref.deref() === media) return;
   }
   playingOnGrants.add(new WeakRef(media));
-  renewalTimer ??= setInterval(renewExpiring, RENEWAL_CHECK_MS);
+  keepChecking();
+}
+
+// An element whose grant could not be asked for waits, with no timer: it is
+// asked for again when the app comes back to the foreground or online, or
+// once the server answers another request, so a server that keeps failing
+// is not asked again and again.
+function wait(element: Element, attribute: MediaAttribute, record: Written) {
+  waiting.add({ element: new WeakRef(element), attribute, record });
 }
 
 // Writes the value an attribute was given, granted when it can be.
@@ -260,10 +295,18 @@ function assign(
   remember(element, attribute, record);
   removeAttributeOf.call(element, attribute);
   setAttributeOf.call(element, heldAttribute(attribute), given);
-  void Promise.all(paths.map((path) => requestGrant(path))).then((found) => {
+  void Promise.all(paths.map((path) => askGrant(path))).then((outcomes) => {
     // Written again or taken away meanwhile: that write stands.
     if (recordOf(element, attribute) !== record) return;
-    const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+    // A grant that could not be asked for (no connection, a busy server) is
+    // asked for again later; the element waits with nothing to load.
+    if (outcomes.some(({ grant, refused }) => grant === null && !refused)) {
+      wait(element, attribute, record);
+      return;
+    }
+    // The server answers again: what waited is asked for now.
+    if (waiting.size > 0) askAgainForWaiting();
+    const byPath = new Map(paths.map((path, at) => [path, outcomes[at].grant]));
     const granted = grantedValue(
       attribute,
       given,
@@ -286,6 +329,23 @@ function assign(
     if (media && asked) void media.play()?.catch(() => {});
     if (record.granted) track(element, attribute);
   });
+}
+
+/**
+ * The address an element's attribute was given, when what it holds now is
+ * that address granted, awaiting its grant, or written back as given; null
+ * when the attribute is not this file's to rewrite. An element on a grant
+ * reads its granted address back, or none while it waits.
+ */
+export function givenAddress(
+  element: Element,
+  attribute: MediaAttribute,
+): string | null {
+  const record = recordOf(element, attribute);
+  if (!record || element.getAttribute(attribute) !== record.written) {
+    return null;
+  }
+  return record.given;
 }
 
 function forget(element: Element, attribute: MediaAttribute): void {
@@ -366,10 +426,92 @@ async function renewMedia(
   });
 }
 
-const renewing = new WeakSet<HTMLMediaElement>();
+const renewing = new WeakSet<Element>();
 
-function renewExpiring(): void {
+// Whether a granted attribute of `element` names a file whose grant is no
+// longer good for long.
+function expiring(
+  element: Element,
+  attributes: readonly MediaAttribute[],
+  now: number,
+): boolean {
+  return attributes.some((attribute) => {
+    const record = recordOf(element, attribute);
+    return (
+      record?.granted === true &&
+      record.paths.some((path) => !freshGrant(path, now))
+    );
+  });
+}
+
+// Gives a picture that has not loaded yet new grants for what it shows.
+async function renewPicture(picture: HTMLImageElement): Promise<void> {
+  const attributes = (['src', 'srcset'] as const).filter(
+    (attribute) => recordOf(picture, attribute)?.granted,
+  );
+  const paths = [
+    ...new Set(
+      attributes.flatMap(
+        (attribute) => recordOf(picture, attribute)?.paths ?? [],
+      ),
+    ),
+  ];
+  const found = await Promise.all(paths.map((path) => requestGrant(path)));
+  const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+  rewrite(picture, attributes, (path) => byPath.get(path) ?? null);
+}
+
+function renewPictures(now: number): void {
+  for (const ref of picturesOnGrants) {
+    const picture = ref.deref();
+    // A picture that loaded (or failed, and has its own retry) is done.
+    if (!picture || picture.complete) {
+      picturesOnGrants.delete(ref);
+      if (picture) keptPictures.delete(picture);
+      continue;
+    }
+    if (renewing.has(picture)) continue;
+    if (!expiring(picture, ['src', 'srcset'], now)) continue;
+    renewing.add(picture);
+    void renewPicture(picture).finally(() => renewing.delete(picture));
+  }
+}
+
+function askAgainForWaiting(): void {
+  for (const entry of waiting) {
+    waiting.delete(entry);
+    const element = entry.element.deref();
+    // Written again or taken away meanwhile: nothing waits any more.
+    if (!element || recordOf(element, entry.attribute) !== entry.record) {
+      continue;
+    }
+    assign(element, entry.attribute, entry.record.given);
+  }
+}
+
+function checkGrants(): void {
   const now = Date.now();
+  renewExpiring(now);
+  renewPictures(now);
+  if (
+    playingOnGrants.size === 0 &&
+    picturesOnGrants.size === 0 &&
+    renewalTimer !== null
+  ) {
+    clearInterval(renewalTimer);
+    renewalTimer = null;
+  }
+}
+
+// Back in the foreground, or back online: the grants given before may have
+// expired, and a grant that could not be asked for may be asked for now.
+function onReturn(): void {
+  if (document.visibilityState === 'hidden') return;
+  checkGrants();
+  askAgainForWaiting();
+}
+
+function renewExpiring(now: number): void {
   for (const ref of playingOnGrants) {
     const media = ref.deref();
     const parts = media ? grantedParts(media) : [];
@@ -380,20 +522,15 @@ function renewExpiring(): void {
     // A video in the page, or a sound playing out of it.
     if (!media.isConnected && media.paused) continue;
     if (renewing.has(media)) continue;
-    const expiring = parts.some(({ element, attributes }) =>
-      attributes.some((attribute) =>
-        recordOf(element, attribute)?.paths.some(
-          (path) => !freshGrant(path, now),
-        ),
-      ),
-    );
-    if (!expiring) continue;
+    if (
+      !parts.some(({ element, attributes }) =>
+        expiring(element, attributes, now),
+      )
+    ) {
+      continue;
+    }
     renewing.add(media);
     void renewMedia(media, false).finally(() => renewing.delete(media));
-  }
-  if (playingOnGrants.size === 0 && renewalTimer !== null) {
-    clearInterval(renewalTimer);
-    renewalTimer = null;
   }
 }
 
@@ -591,12 +728,23 @@ export function grantStoredMedia(root: Document = document): () => void {
   root.addEventListener('error', onError, true);
   root.addEventListener('load', onLoad, true);
   root.addEventListener('loadeddata', onLoad, true);
+  // Back from the background, the grants given before may have expired.
+  root.addEventListener('visibilitychange', onReturn);
+  window.addEventListener('online', onReturn);
+  const appState = isNativeApp()
+    ? App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) onReturn();
+      }).catch(() => null)
+    : null;
 
   return () => {
     observer.disconnect();
     root.removeEventListener('error', onError, true);
     root.removeEventListener('load', onLoad, true);
     root.removeEventListener('loadeddata', onLoad, true);
+    root.removeEventListener('visibilitychange', onReturn);
+    window.removeEventListener('online', onReturn);
+    void appState?.then((listener) => listener?.remove());
     for (const { target, key, descriptor } of undo.reverse()) {
       if (descriptor) Object.defineProperty(target, key, descriptor);
       else delete (target as Record<string, unknown>)[key];
@@ -604,6 +752,8 @@ export function grantStoredMedia(root: Document = document): () => void {
     if (renewalTimer !== null) clearInterval(renewalTimer);
     renewalTimer = null;
     playingOnGrants.clear();
+    picturesOnGrants.clear();
+    waiting.clear();
   };
 }
 

@@ -1,6 +1,8 @@
 import type Hls from 'hls.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { givenAddress } from '../../services/mediaGrantRewriter';
 import {
+  askGrant,
   grantedAddress,
   grantOf,
   isNativeApp,
@@ -59,6 +61,10 @@ interface HlsVideoPlayerProps
   isNext?: boolean; // If true, only prefetch metadata
 }
 
+// What came of renewing what a refused stream needs (its grant or the
+// session): renewed, refused for good, or not asked (no connection).
+type Renewal = 'renewed' | 'refused' | 'failed';
+
 function resolveMediaUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
   return sanitizeUrl(url) || url;
@@ -83,7 +89,12 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
         : undefined;
 
       const loadDirectSource = () => {
-        if (video.src !== directSrc) {
+        // In the native apps the element reads back its granted address,
+        // or none while the grant is on its way: compared with the address
+        // it was given, a video preloaded as the next one is not loaded
+        // again, losing what it buffered, when it becomes the current one.
+        const current = givenAddress(video, 'src') ?? video.src;
+        if (current !== directSrc) {
           video.src = directSrc;
           video.load();
         }
@@ -118,12 +129,17 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
         );
       };
       // A refused grant may have run out: a new one, said to have come.
-      const renewGrant = async () => {
-        const renewed = streamPath
-          ? await requestGrant(streamPath, { renew: true })
-          : null;
+      // Whether none came because the server refused it, or because it
+      // could not be asked for (no connection), matters: only a refusal
+      // gives the stream up.
+      const renewGrant = async (): Promise<Renewal> => {
+        if (!streamPath) return 'refused';
+        const { grant: renewed, refused } = await askGrant(streamPath, {
+          renew: true,
+        });
         if (renewed && !cancelled) adoptGrant(renewed);
-        return renewed !== null;
+        if (renewed) return 'renewed';
+        return refused ? 'refused' : 'failed';
       };
 
       if (streamUrl) {
@@ -204,11 +220,22 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
                   triedAfterRenewal = true;
                   // In the native apps a new grant, not a new session: the
                   // session does not come with a granted address.
-                  const renewal = grant ? renewGrant() : renewSessionForMedia();
-                  void renewal.then((renewed) => {
+                  const renewal: Promise<Renewal> = grant
+                    ? renewGrant()
+                    : renewSessionForMedia().then((renewed) =>
+                        renewed ? 'renewed' : 'refused',
+                      );
+                  void renewal.then((outcome) => {
                     if (cancelled || hls !== stream) return;
-                    if (!renewed) {
+                    if (outcome === 'refused') {
                       fallBack();
+                    } else if (outcome === 'failed') {
+                      // No connection: recovered as any lost connection is.
+                      logger.error(
+                        'HLS network error, trying to recover',
+                        data,
+                      );
+                      stream.startLoad();
                     } else if (
                       data.details ===
                       HlsLibrary.ErrorDetails.MANIFEST_LOAD_ERROR

@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../stores/authStore';
 import { apiClient } from './api';
 import {
+  askGrant,
   BATCH_WINDOW_MS,
   clearGrants,
   freshGrant,
   grantedAddress,
   grantOf,
+  MAX_GRANT_RETRIES,
   MAX_PATHS_PER_REQUEST,
   RENEW_BEFORE_MS,
   requestGrant,
@@ -22,13 +24,15 @@ const NOW = Date.parse('2026-12-18T12:00:00Z');
 const post = vi.mocked(apiClient.post);
 
 // The server's answer: each path asked for, granted, expiring in
-// `minutes`, as the server's clock says.
-function grantEverything(minutes = 15) {
+// `minutes`, as the server's clock says, after `latency` milliseconds.
+function grantEverything(minutes = 15, latency = 0) {
   post.mockImplementation(async (_url, body) => {
     const { paths } = body as { paths: string[] };
+    if (latency > 0) await new Promise((done) => setTimeout(done, latency));
     // The Date header counts whole seconds.
     const serverNow = Math.floor(Date.now() / 1000) * 1000;
     return {
+      status: 200,
       data: {
         expiresAt: new Date(serverNow + minutes * MINUTE).toISOString(),
         urls: Object.fromEntries(
@@ -181,6 +185,7 @@ describe('the grants of the native apps', () => {
     post.mockImplementation(
       async () =>
         ({
+          status: 200,
           data: {
             expiresAt: new Date(NOW + 60 * MINUTE + 12 * MINUTE).toISOString(),
             urls: { '/uploads/a.jpg': '/uploads/g/T/a.jpg' },
@@ -198,6 +203,7 @@ describe('the grants of the native apps', () => {
     post.mockImplementation(
       async () =>
         ({
+          status: 200,
           data: {
             expiresAt: new Date(NOW + 60 * MINUTE).toISOString(),
             urls: { '/uploads/a.jpg': '/uploads/g/T/a.jpg' },
@@ -221,22 +227,88 @@ describe('the grants of the native apps', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('gives no grant for a path the server leaves out, or when the request fails, and does not ask again by itself', async () => {
+  it('takes a path the server leaves out, or a request it refuses, as refused, and does not ask again by itself', async () => {
     post.mockResolvedValueOnce({
+      status: 200,
       data: { expiresAt: new Date(NOW + 15 * MINUTE).toISOString(), urls: {} },
       headers: {},
     } as never);
-    const left = requestGrant('/uploads/exports/a.zip');
+    const left = askGrant('/uploads/exports/a.zip');
     await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
-    expect(await left).toBeNull();
+    expect(await left).toEqual({ grant: null, refused: true });
 
-    post.mockRejectedValueOnce(new Error('429'));
-    const failed = requestGrant('/uploads/posts/b.jpg');
+    post.mockRejectedValueOnce(
+      Object.assign(new Error('Bad Request'), { status: 400 }),
+    );
+    const refusedRequest = askGrant('/uploads/posts/b.jpg');
     await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
-    expect(await failed).toBeNull();
+    expect(await refusedRequest).toEqual({ grant: null, refused: true });
 
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('gathers the paths asked for while a request is on its way, so a list built over many frames sends few requests', async () => {
+    grantEverything(15, 200);
+    const answers: Array<Promise<unknown>> = [];
+    // One row a frame, for about a second.
+    for (let frame = 0; frame < 60; frame += 1) {
+      answers.push(requestGrant(`/uploads/posts/${frame}.jpg`));
+      await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(post.mock.calls.length).toBeLessThanOrEqual(6);
+    expect((await Promise.all(answers)).every(Boolean)).toBe(true);
+    const asked = post.mock.calls.flatMap((_call, at) => askedPaths(at));
+    expect(new Set(asked).size).toBe(60);
+    expect(asked).toHaveLength(60);
+  });
+
+  it('waits as long as the server asks after a 429, with what was asked meanwhile, and then grants', async () => {
+    post.mockResolvedValueOnce({
+      status: 429,
+      data: {},
+      headers: { 'retry-after': '3' },
+    } as never);
+    const first = requestGrant('/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(post).toHaveBeenCalledTimes(1);
+    const meanwhile = requestGrant('/uploads/posts/b.jpg');
+
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(askedPaths(1).sort()).toEqual([
+      '/uploads/posts/a.jpg',
+      '/uploads/posts/b.jpg',
+    ]);
+    expect((await first)?.url).toContain('/uploads/g/');
+    expect((await meanwhile)?.url).toContain('/uploads/g/');
+  });
+
+  it('tries a request that keeps failing a bounded number of times, then waits to be asked again', async () => {
+    post.mockResolvedValue({ status: 503, data: {}, headers: {} } as never);
+    const answer = askGrant('/uploads/posts/a.jpg');
+
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+
+    expect(post).toHaveBeenCalledTimes(1 + MAX_GRANT_RETRIES);
+    expect(await answer).toEqual({ grant: null, refused: false });
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1 + MAX_GRANT_RETRIES);
+
+    // With no connection at all, the same.
+    post.mockReset();
+    post.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { isNetworkError: true }),
+    );
+    const offline = askGrant('/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1 + MAX_GRANT_RETRIES);
+    expect(await offline).toEqual({ grant: null, refused: false });
   });
 
   it.each([
@@ -270,6 +342,7 @@ describe('the grants of the native apps', () => {
 
       useAuthStore.setState(change as never);
       answer({
+        status: 200,
         data: {
           expiresAt: new Date(NOW + 15 * MINUTE).toISOString(),
           urls: { '/uploads/posts/b.jpg': '/uploads/g/OLD/posts/b.jpg' },
