@@ -18,6 +18,22 @@ async function openNewProfileForm(page: Page, username: string) {
   await expect(page.getByText(`@${username} está disponible.`)).toBeVisible();
 }
 
+/** The username the API answers for the session's own Profile, as the app asks for it. */
+async function ownProfileUsername(page: Page): Promise<string> {
+  const own = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname.endsWith('/profiles/me') &&
+      res.request().method() === 'GET' &&
+      res.ok(),
+  );
+  await page.reload();
+  const body = (await (await own).json()) as {
+    username?: string;
+    data?: { username?: string };
+  };
+  return body.data?.username ?? body.username ?? '';
+}
+
 async function createAndSwitch(page: Page) {
   const created = page.waitForResponse(
     (res) =>
@@ -101,8 +117,18 @@ test.describe('Profiles', () => {
     await expect(page.getByLabel('Tu contraseña actual')).toHaveCount(0);
     await createAndSwitch(page);
 
+    // The server now acts as the new Profile, not only the screens.
+    expect(await ownProfileUsername(page)).toBe(shared);
+
     await page.goto('/accounts/profiles');
     await expect(currentProfile(page)).toContainText(`@${shared}`);
+
+    // Switching back makes the server act as the first Profile again.
+    await page
+      .getByRole('button', { name: `Cambiar a @${account.username}` })
+      .click();
+    await page.waitForURL((url) => url.pathname === '/');
+    expect(await ownProfileUsername(page)).toBe(account.username);
 
     // The same email and password reach both Profiles: one opens, the other
     // is a switch away.
