@@ -1,6 +1,6 @@
 import {
   Injectable,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
@@ -72,7 +72,7 @@ export const CLIENT_OMIT = {
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationShutdown
 {
   constructor(dbUrl: string) {
     const pool = new Pool(databasePoolConfig(dbUrl));
@@ -85,7 +85,10 @@ export class PrismaService
     await this.$connect();
   }
 
-  async onModuleDestroy() {
+  // Last on a stop, after the server and its sockets have closed: queue
+  // workers finishing their jobs and requests still being answered keep the
+  // database until then.
+  async onApplicationShutdown() {
     await this.$disconnect();
   }
 }

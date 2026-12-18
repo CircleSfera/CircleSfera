@@ -82,6 +82,7 @@ import {
   deriveWebSocketOrigins,
   parseAllowedOrigins,
 } from './common/config/origin.config.js';
+import { useShutdownHooks } from './common/config/shutdown.config.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, {
@@ -215,6 +216,8 @@ async function bootstrap(): Promise<void> {
   const redisIoAdapter = new RedisIoAdapter(app, configService);
   await redisIoAdapter.connectToRedis();
   app.useWebSocketAdapter(redisIoAdapter);
+
+  useShutdownHooks(app);
 
   // Swagger Documentation
   const swaggerConfig = new DocumentBuilder()

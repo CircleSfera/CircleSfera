@@ -9,12 +9,14 @@ import {
   parseAllowedOrigins,
 } from '../config/origin.config.js';
 import {
+  closeRedis,
   redisConnectionOptions,
   redisRetryStrategy,
 } from '../redis/redis.module.js';
 
 export class RedisIoAdapter extends IoAdapter {
   private adapterConstructor!: ReturnType<typeof createAdapter>;
+  private clients: Redis[] = [];
   protected override readonly logger = new Logger(RedisIoAdapter.name);
 
   constructor(
@@ -39,6 +41,7 @@ export class RedisIoAdapter extends IoAdapter {
     });
 
     const subClient = pubClient.duplicate();
+    this.clients = [pubClient, subClient];
 
     try {
       await Promise.all([pubClient.connect(), subClient.connect()]);
@@ -52,6 +55,14 @@ export class RedisIoAdapter extends IoAdapter {
         'Scaling capabilities for WebSockets will be limited until Redis is available.',
       );
     }
+  }
+
+  // Runs when the application closes, after the socket servers.
+  override async dispose(): Promise<void> {
+    await super.dispose();
+    const clients = this.clients;
+    this.clients = [];
+    await Promise.all(clients.map(closeRedis));
   }
 
   createIOServer(port: number, options?: ServerOptions): Server {

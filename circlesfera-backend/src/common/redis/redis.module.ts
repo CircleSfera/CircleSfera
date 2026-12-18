@@ -30,6 +30,28 @@ export function redisRetryStrategy(times: number): number {
   return Math.min(times * 50, 2000);
 }
 
+// How long a stop waits for Redis to answer a QUIT.
+export const REDIS_QUIT_TIMEOUT_MS = 2000;
+
+// Closes a connection on a stop: QUIT, so Redis finishes what was sent, and
+// the connection is dropped if Redis refuses or does not answer in time.
+export async function closeRedis(
+  client: Pick<Redis, 'quit' | 'disconnect'>,
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), REDIS_QUIT_TIMEOUT_MS);
+  });
+  try {
+    const answer = await Promise.race([client.quit(), timedOut]);
+    if (answer === 'timeout') client.disconnect();
+  } catch {
+    client.disconnect();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createRedisClient(config: ConfigService): Redis {
   const logger = new Logger('Redis');
   const client = new Redis({
@@ -59,6 +81,6 @@ export class RedisModule implements OnApplicationShutdown {
 
   // After every module's onModuleDestroy, so no service still needs it.
   async onApplicationShutdown(): Promise<void> {
-    await this.redis.quit().catch(() => this.redis.disconnect());
+    await closeRedis(this.redis);
   }
 }
