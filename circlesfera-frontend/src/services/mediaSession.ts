@@ -10,12 +10,19 @@ const JUST_RENEWED_MS = 30_000;
 
 // A stored file: under /uploads/, on the app's own address or the API's
 // (the same one in production; another port in development). Every such
-// file needs a session; files anywhere else (a CDN) are not this app's.
+// file needs a session; files anywhere else (a CDN) are not this app's. A
+// granted address (/uploads/g/..., the native apps') needs none: it carries
+// its own grant, and a session renewal does nothing for it.
 export function isUploadsAddress(url: string | undefined | null): boolean {
   if (!url) return false;
   try {
     const parsed = new URL(url, window.location.href);
-    if (!parsed.pathname.startsWith('/uploads/')) return false;
+    if (
+      !parsed.pathname.startsWith('/uploads/') ||
+      parsed.pathname.startsWith('/uploads/g/')
+    ) {
+      return false;
+    }
     const api = new URL(
       import.meta.env.VITE_API_URL || 'http://localhost:3000',
       window.location.href,

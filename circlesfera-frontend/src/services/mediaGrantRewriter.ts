@@ -1,0 +1,619 @@
+import { useAuthStore } from '../stores/authStore';
+import {
+  freshGrant,
+  grantedAddress,
+  isNativeApp,
+  type MediaGrant,
+  requestGrant,
+  storedFilePath,
+} from './mediaGrants';
+import { retryMediaAfterRenewal } from './mediaSession';
+
+// Every image, video, sound and poster of the native apps that names a
+// stored file is given its granted address (mediaGrants), from one place:
+// most components pass the server's /uploads/... address straight through.
+//
+// The address is replaced where it is written, before the element has it:
+// setAttribute, removeAttribute and the src, srcset and poster properties of
+// images, videos, sounds and sources, and the Audio constructor. React
+// writes an element's attributes before it is in the page, and an image or a
+// video starts loading as soon as it has an address, in the page or not; a
+// MutationObserver would only see the address after that. A MutationObserver
+// is still kept for what no setter sees (markup parsed into the page, a
+// clone, an attribute set by another route).
+//
+// With a grant on hand the granted address is written at once. Otherwise the
+// address is held in a data-grant-<attribute> attribute, and the element has
+// none until the grant comes: an element with no address loads nothing and
+// reports no error (an empty one would report one, and a component would
+// show its fallback), and the held address says why the element is empty.
+// When no grant comes, the address it was given is written as it is: the
+// element shows the error it would have shown before.
+
+type MediaAttribute = 'src' | 'srcset' | 'poster';
+
+const ATTRIBUTES: Record<string, readonly MediaAttribute[]> = {
+  IMG: ['src', 'srcset'],
+  VIDEO: ['src', 'poster'],
+  AUDIO: ['src'],
+  SOURCE: ['src', 'srcset'],
+};
+const OBSERVED: MediaAttribute[] = ['src', 'srcset', 'poster'];
+const SELECTOR = 'img, video, audio, source';
+
+/** How often the videos and sounds on grants are checked for renewal. */
+export const RENEWAL_CHECK_MS = 30_000;
+
+/** What was written for an attribute, for the address it was given. */
+interface Written {
+  /** The address the element was given. */
+  given: string;
+  /** What is in the attribute now: null while its grant is awaited. */
+  written: string | null;
+  /** The stored files it names. */
+  paths: string[];
+  /** Whether `written` is granted (rather than the given address, refused). */
+  granted: boolean;
+}
+
+const records = new WeakMap<
+  Element,
+  Partial<Record<MediaAttribute, Written>>
+>();
+
+// The DOM's own methods, which write without passing through here.
+const setAttributeOf = Element.prototype.setAttribute;
+const removeAttributeOf = Element.prototype.removeAttribute;
+
+const heldAttribute = (attribute: MediaAttribute) => `data-grant-${attribute}`;
+
+function attributeOf(
+  element: Element,
+  name: string,
+): MediaAttribute | undefined {
+  const attribute = name.toLowerCase() as MediaAttribute;
+  return ATTRIBUTES[element.tagName]?.includes(attribute)
+    ? attribute
+    : undefined;
+}
+
+interface Candidate {
+  url: string;
+  descriptor: string;
+}
+
+// The image candidates of a srcset: an address, then what describes it up to
+// the next comma. An address may hold commas itself; one at its end ends it.
+function candidatesOf(srcset: string): Candidate[] {
+  const candidates: Candidate[] = [];
+  let at = 0;
+  while (at < srcset.length) {
+    while (at < srcset.length && /[\s,]/.test(srcset[at])) at += 1;
+    if (at >= srcset.length) break;
+    const start = at;
+    while (at < srcset.length && !/\s/.test(srcset[at])) at += 1;
+    let url = srcset.slice(start, at);
+    let descriptor = '';
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      const from = at;
+      let depth = 0;
+      while (at < srcset.length && (depth > 0 || srcset[at] !== ',')) {
+        if (srcset[at] === '(') depth += 1;
+        if (srcset[at] === ')') depth = Math.max(0, depth - 1);
+        at += 1;
+      }
+      descriptor = srcset.slice(from, at).trim();
+    }
+    candidates.push({ url, descriptor });
+  }
+  return candidates;
+}
+
+function pathsIn(attribute: MediaAttribute, value: string): string[] {
+  const urls =
+    attribute === 'srcset'
+      ? candidatesOf(value).map(({ url }) => url)
+      : [value];
+  const paths = urls
+    .map((url) => storedFilePath(url))
+    .filter((path): path is string => path !== null);
+  return [...new Set(paths)];
+}
+
+// The value with every stored file at its granted address; a candidate of a
+// srcset with no grant is left out. Null when nothing could be granted.
+function grantedValue(
+  attribute: MediaAttribute,
+  value: string,
+  grantFor: (path: string) => MediaGrant | null,
+): string | null {
+  if (attribute !== 'srcset') {
+    const path = storedFilePath(value);
+    const grant = path ? grantFor(path) : null;
+    return grant ? grantedAddress(value, grant) : null;
+  }
+  let granted = false;
+  const candidates = candidatesOf(value).flatMap(({ url, descriptor }) => {
+    const path = storedFilePath(url);
+    if (!path) return [{ url, descriptor }];
+    const grant = grantFor(path);
+    if (!grant) return [];
+    granted = true;
+    return [{ url: grantedAddress(url, grant), descriptor }];
+  });
+  if (!granted) return null;
+  return candidates
+    .map(({ url, descriptor }) => (descriptor ? `${url} ${descriptor}` : url))
+    .join(', ');
+}
+
+function recordOf(
+  element: Element,
+  attribute: MediaAttribute,
+): Written | undefined {
+  return records.get(element)?.[attribute];
+}
+
+function remember(
+  element: Element,
+  attribute: MediaAttribute,
+  written: Written | undefined,
+): void {
+  const byAttribute = records.get(element) ?? {};
+  if (written) byAttribute[attribute] = written;
+  else delete byAttribute[attribute];
+  records.set(element, byAttribute);
+}
+
+// The media element an element's address plays in: itself, or the video or
+// sound of a source.
+function mediaOf(element: Element): HTMLMediaElement | null {
+  if (element instanceof HTMLMediaElement) return element;
+  if (
+    element instanceof HTMLSourceElement &&
+    element.parentElement instanceof HTMLMediaElement
+  ) {
+    return element.parentElement;
+  }
+  return null;
+}
+
+// Changes what a video or a sound plays and goes on from where it was: at
+// the same moment, playing if it was playing or asked to play.
+function keepingPlace(media: HTMLMediaElement, change: () => void): void {
+  const time = media.currentTime;
+  const playing = !media.paused;
+  change();
+  if (time > 0) {
+    media.addEventListener(
+      'loadedmetadata',
+      () => {
+        media.currentTime = time;
+      },
+      { once: true },
+    );
+  }
+  if (playing) void media.play()?.catch(() => {});
+}
+
+// The videos and sounds playing granted addresses, kept to renew their
+// grants before they expire.
+const playingOnGrants = new Set<WeakRef<HTMLMediaElement>>();
+let renewalTimer: ReturnType<typeof setInterval> | null = null;
+
+function track(element: Element, attribute: MediaAttribute): void {
+  if (attribute === 'poster') return;
+  const media = mediaOf(element);
+  if (!media) return;
+  for (const ref of playingOnGrants) {
+    if (ref.deref() === media) return;
+  }
+  playingOnGrants.add(new WeakRef(media));
+  renewalTimer ??= setInterval(renewExpiring, RENEWAL_CHECK_MS);
+}
+
+// Writes the value an attribute was given, granted when it can be.
+function assign(
+  element: Element,
+  attribute: MediaAttribute,
+  given: string,
+): void {
+  removeAttributeOf.call(element, heldAttribute(attribute));
+  const paths = pathsIn(attribute, given);
+  if (paths.length === 0) {
+    remember(element, attribute, undefined);
+    setAttributeOf.call(element, attribute, given);
+    return;
+  }
+  // Signed out there is no grant to ask for: written as given, and marked
+  // as written here, so the observer does not take it up again.
+  if (!useAuthStore.getState().isAuthenticated) {
+    remember(element, attribute, {
+      given,
+      written: given,
+      paths,
+      granted: false,
+    });
+    setAttributeOf.call(element, attribute, given);
+    return;
+  }
+
+  const now = Date.now();
+  const atOnce = grantedValue(attribute, given, (path) =>
+    freshGrant(path, now),
+  );
+  if (atOnce !== null && paths.every((path) => freshGrant(path, now))) {
+    remember(element, attribute, {
+      given,
+      written: atOnce,
+      paths,
+      granted: true,
+    });
+    setAttributeOf.call(element, attribute, atOnce);
+    track(element, attribute);
+    return;
+  }
+
+  const record: Written = { given, written: null, paths, granted: false };
+  remember(element, attribute, record);
+  removeAttributeOf.call(element, attribute);
+  setAttributeOf.call(element, heldAttribute(attribute), given);
+  void Promise.all(paths.map((path) => requestGrant(path))).then((found) => {
+    // Written again or taken away meanwhile: that write stands.
+    if (recordOf(element, attribute) !== record) return;
+    const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+    const granted = grantedValue(
+      attribute,
+      given,
+      (path) => byPath.get(path) ?? null,
+    );
+    removeAttributeOf.call(element, heldAttribute(attribute));
+    record.written = granted ?? given;
+    record.granted = granted !== null;
+    // A video or a sound with nothing to play: asked to play meanwhile, it
+    // plays what it now has. A source written after its video looked for
+    // one is only read when the video loads again.
+    const media = attribute === 'poster' ? null : mediaOf(element);
+    const empty =
+      media !== null &&
+      (media.networkState === HTMLMediaElement.NETWORK_EMPTY ||
+        media.networkState === HTMLMediaElement.NETWORK_NO_SOURCE);
+    const asked = media !== null && empty && !media.paused;
+    setAttributeOf.call(element, attribute, record.written);
+    if (media && empty && element !== media) media.load();
+    if (media && asked) void media.play()?.catch(() => {});
+    if (record.granted) track(element, attribute);
+  });
+}
+
+function forget(element: Element, attribute: MediaAttribute): void {
+  remember(element, attribute, undefined);
+  removeAttributeOf.call(element, heldAttribute(attribute));
+}
+
+// Writes new grants for the attributes of `element` named, when they still
+// show what was written for them: true when anything changed.
+function rewrite(
+  element: Element,
+  attributes: MediaAttribute[],
+  grantFor: (path: string) => MediaGrant | null,
+): boolean {
+  let changed = false;
+  for (const attribute of attributes) {
+    const record = recordOf(element, attribute);
+    if (
+      !record?.granted ||
+      element.getAttribute(attribute) !== record.written
+    ) {
+      continue;
+    }
+    const next = grantedValue(attribute, record.given, grantFor);
+    if (next === null || next === record.written) continue;
+    record.written = next;
+    setAttributeOf.call(element, attribute, next);
+    changed = true;
+  }
+  return changed;
+}
+
+// What of a video or a sound plays on grants: itself and its sources.
+function grantedParts(
+  media: HTMLMediaElement,
+): Array<{ element: Element; attributes: MediaAttribute[] }> {
+  return [media, ...Array.from(media.querySelectorAll('source'))]
+    .map((element) => ({
+      element,
+      attributes: (['src', 'srcset'] as const).filter(
+        (attribute) => recordOf(element, attribute)?.granted,
+      ),
+    }))
+    .filter(({ attributes }) => attributes.length > 0);
+}
+
+// Gives the parts of a video or a sound new grants and plays on from the same
+// moment. `renew` asks the server even for grants that look good (a file
+// refused with one).
+async function renewMedia(
+  media: HTMLMediaElement,
+  renew: boolean,
+): Promise<void> {
+  const parts = grantedParts(media);
+  const paths = [
+    ...new Set(
+      parts.flatMap(({ element, attributes }) =>
+        attributes.flatMap(
+          (attribute) => recordOf(element, attribute)?.paths ?? [],
+        ),
+      ),
+    ),
+  ];
+  if (paths.length === 0) return;
+  const found = await Promise.all(
+    paths.map((path) => requestGrant(path, { renew })),
+  );
+  const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+  const grantFor = (path: string) => byPath.get(path) ?? null;
+  keepingPlace(media, () => {
+    let sources = false;
+    for (const { element, attributes } of parts) {
+      if (rewrite(element, attributes, grantFor) && element !== media) {
+        sources = true;
+      }
+    }
+    if (sources) media.load();
+  });
+}
+
+const renewing = new WeakSet<HTMLMediaElement>();
+
+function renewExpiring(): void {
+  const now = Date.now();
+  for (const ref of playingOnGrants) {
+    const media = ref.deref();
+    const parts = media ? grantedParts(media) : [];
+    if (!media || parts.length === 0) {
+      playingOnGrants.delete(ref);
+      continue;
+    }
+    // A video in the page, or a sound playing out of it.
+    if (!media.isConnected && media.paused) continue;
+    if (renewing.has(media)) continue;
+    const expiring = parts.some(({ element, attributes }) =>
+      attributes.some((attribute) =>
+        recordOf(element, attribute)?.paths.some(
+          (path) => !freshGrant(path, now),
+        ),
+      ),
+    );
+    if (!expiring) continue;
+    renewing.add(media);
+    void renewMedia(media, false).finally(() => renewing.delete(media));
+  }
+  if (playingOnGrants.size === 0 && renewalTimer !== null) {
+    clearInterval(renewalTimer);
+    renewalTimer = null;
+  }
+}
+
+// An element refused on its granted address (a grant that ran out on an
+// image loaded late) gets one new grant and one more try, until it loads.
+const retried = new WeakSet<Element>();
+
+function onError(event: Event): void {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const media = mediaOf(target);
+  if (media) {
+    if (retried.has(media) || grantedParts(media).length === 0) return;
+    retried.add(media);
+    void renewMedia(media, true);
+    return;
+  }
+  if (!(target instanceof HTMLImageElement) || retried.has(target)) return;
+  const attributes = (['src', 'srcset'] as const).filter(
+    (attribute) => recordOf(target, attribute)?.granted,
+  );
+  if (attributes.length === 0) return;
+  retried.add(target);
+  const paths = [
+    ...new Set(
+      attributes.flatMap(
+        (attribute) => recordOf(target, attribute)?.paths ?? [],
+      ),
+    ),
+  ];
+  void Promise.all(
+    paths.map((path) => requestGrant(path, { renew: true })),
+  ).then((found) => {
+    const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+    rewrite(target, attributes, (path) => byPath.get(path) ?? null);
+  });
+}
+
+function onLoad(event: Event): void {
+  if (event.target instanceof Element) retried.delete(event.target);
+}
+
+// An element written by another route than the setters (parsed markup, a
+// clone): its address, or the one it holds, is given again.
+function review(element: Element, attribute: MediaAttribute): void {
+  const value = element.getAttribute(attribute);
+  const record = recordOf(element, attribute);
+  if (value === null) {
+    const held = element.getAttribute(heldAttribute(attribute));
+    if (held !== null && !record) assign(element, attribute, held);
+    return;
+  }
+  if (record && record.written === value) return;
+  if (pathsIn(attribute, value).length > 0) assign(element, attribute, value);
+}
+
+function reviewTree(node: Node): void {
+  if (!(node instanceof Element)) return;
+  const elements = node.matches(SELECTOR)
+    ? [node, ...Array.from(node.querySelectorAll(SELECTOR))]
+    : Array.from(node.querySelectorAll(SELECTOR));
+  for (const element of elements) {
+    for (const attribute of ATTRIBUTES[element.tagName] ?? []) {
+      review(element, attribute);
+    }
+  }
+}
+
+function onMutations(mutations: MutationRecord[]): void {
+  for (const mutation of mutations) {
+    if (mutation.type === 'attributes') {
+      const attribute =
+        mutation.target instanceof Element && mutation.attributeName
+          ? attributeOf(mutation.target, mutation.attributeName)
+          : undefined;
+      if (attribute) review(mutation.target as Element, attribute);
+    } else {
+      mutation.addedNodes.forEach(reviewTree);
+    }
+  }
+}
+
+interface Patched {
+  target: object;
+  key: string;
+  descriptor: PropertyDescriptor | undefined;
+}
+
+function patch(
+  target: object,
+  key: string,
+  descriptor: PropertyDescriptor,
+  undo: Patched[],
+): void {
+  undo.push({
+    target,
+    key,
+    descriptor: Object.getOwnPropertyDescriptor(target, key),
+  });
+  Object.defineProperty(target, key, { configurable: true, ...descriptor });
+}
+
+/**
+ * Gives every stored file of the page its granted address, for the native
+ * apps; see the top of this file. Returns the function that stops it and
+ * puts the DOM's own methods back.
+ */
+export function grantStoredMedia(root: Document = document): () => void {
+  const undo: Patched[] = [];
+  const prototypes = [
+    HTMLImageElement.prototype,
+    HTMLMediaElement.prototype,
+    HTMLSourceElement.prototype,
+  ];
+  for (const prototype of prototypes) {
+    patch(
+      prototype,
+      'setAttribute',
+      {
+        writable: true,
+        value(this: Element, name: string, value: string) {
+          const attribute = attributeOf(this, name);
+          if (attribute) assign(this, attribute, String(value));
+          else setAttributeOf.call(this, name, value);
+        },
+      },
+      undo,
+    );
+    patch(
+      prototype,
+      'removeAttribute',
+      {
+        writable: true,
+        value(this: Element, name: string) {
+          const attribute = attributeOf(this, name);
+          if (attribute) forget(this, attribute);
+          removeAttributeOf.call(this, name);
+        },
+      },
+      undo,
+    );
+  }
+
+  const properties: Array<[object, string, MediaAttribute]> = [
+    [HTMLImageElement.prototype, 'src', 'src'],
+    [HTMLImageElement.prototype, 'srcset', 'srcset'],
+    [HTMLMediaElement.prototype, 'src', 'src'],
+    [HTMLVideoElement.prototype, 'poster', 'poster'],
+    [HTMLSourceElement.prototype, 'src', 'src'],
+    [HTMLSourceElement.prototype, 'srcset', 'srcset'],
+  ];
+  for (const [prototype, key, attribute] of properties) {
+    const own = Object.getOwnPropertyDescriptor(prototype, key);
+    if (!own?.get) continue;
+    patch(
+      prototype,
+      key,
+      {
+        enumerable: own.enumerable,
+        get: own.get,
+        set(this: Element, value: string) {
+          assign(this, attribute, String(value));
+        },
+      },
+      undo,
+    );
+  }
+
+  // new Audio(address) sets the address without the setters: the sound is
+  // made with none, then given it through them. Called with new, a function
+  // that returns an object gives that object.
+  const NativeAudio = window.Audio;
+  function audioWithGrant(src?: string): HTMLAudioElement {
+    const audio = new NativeAudio();
+    if (src !== undefined) audio.src = src;
+    return audio;
+  }
+  audioWithGrant.prototype = NativeAudio.prototype;
+  patch(
+    window,
+    'Audio',
+    { writable: true, value: audioWithGrant as unknown as typeof Audio },
+    undo,
+  );
+
+  const observer = new MutationObserver(onMutations);
+  observer.observe(root, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: OBSERVED,
+  });
+  reviewTree(root.documentElement);
+
+  root.addEventListener('error', onError, true);
+  root.addEventListener('load', onLoad, true);
+  root.addEventListener('loadeddata', onLoad, true);
+
+  return () => {
+    observer.disconnect();
+    root.removeEventListener('error', onError, true);
+    root.removeEventListener('load', onLoad, true);
+    root.removeEventListener('loadeddata', onLoad, true);
+    for (const { target, key, descriptor } of undo.reverse()) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else delete (target as Record<string, unknown>)[key];
+    }
+    if (renewalTimer !== null) clearInterval(renewalTimer);
+    renewalTimer = null;
+    playingOnGrants.clear();
+  };
+}
+
+/**
+ * Watches the stored files of the page: in the native apps each gets its
+ * grant (grantStoredMedia); on the web, where files come with the session
+ * cookie, a file refused after the session ran out is asked for again once
+ * it is renewed (retryMediaAfterRenewal). Never both: renewing the cookie
+ * does nothing for a granted address.
+ */
+export function watchStoredMedia(native: boolean = isNativeApp()): () => void {
+  return native ? grantStoredMedia() : retryMediaAfterRenewal();
+}
