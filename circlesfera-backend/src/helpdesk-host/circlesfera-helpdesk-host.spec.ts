@@ -147,32 +147,40 @@ describe('CircleSfera as the host of the Help Desk', () => {
      * two calls without the lock would both look before either files.
      */
     function reportsWithLock() {
-      const reports: { id: string; targetId: string; status: string }[] = [];
+      type StoredReport = Record<string, unknown> & {
+        id: string;
+        status: string;
+      };
+      const reports: StoredReport[] = [];
       const locks: unknown[][] = [];
       const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
       let held: Promise<void> = Promise.resolve();
+      // Every field the lookup names must match, as Prisma's `where` does.
       prisma.report.findFirst.mockImplementation(
         async ({
-          where,
+          where: { status, ...fields },
         }: {
-          where: { targetId: string; status: { in: string[] } };
+          where: Record<string, unknown> & { status: { in: string[] } };
         }) => {
           await tick();
           return (
             reports.find(
               (r) =>
-                r.targetId === where.targetId &&
-                where.status.in.includes(r.status),
+                status.in.includes(r.status) &&
+                Object.entries(fields).every(
+                  ([field, value]) => (r[field] ?? null) === value,
+                ),
             ) ?? null
           );
         },
       );
       prisma.report.create.mockImplementation(
-        async ({ data }: { data: { targetId: string } }) => {
+        async ({ data }: { data: Record<string, unknown> }) => {
           await tick();
-          const report = {
+          const report: StoredReport = {
+            urgent: false,
+            ...data,
             id: `r-${reports.length + 1}`,
-            targetId: data.targetId,
             status: 'PENDING',
           };
           reports.push(report);
@@ -238,6 +246,39 @@ describe('CircleSfera as the host of the Help Desk', () => {
         reports.splice(2);
         expect(await handover.open(ticket)).toEqual({ caseRef: 'r-3' });
       }
+    });
+
+    it('never takes for the case a report someone filed about the service with the ticket as its target', async () => {
+      prisma.profile.findFirst.mockResolvedValue({ id: 'p-1' });
+      const { reports } = reportsWithLock();
+      const handedOver = {
+        reporterId: 'p-1',
+        reason: 'OTHER',
+        targetType: 'SYSTEM',
+        targetId: 't-1',
+        details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
+        urgent: false,
+        status: 'PENDING',
+      };
+      // What a requester could file through the reports of the app.
+      const planted = [
+        { ...handedOver, reason: 'CSAM', urgent: true },
+        { ...handedOver, details: 'Look at this first' },
+        { ...handedOver, reporterId: 'p-other' },
+        { ...handedOver, urgent: true },
+        {
+          ...handedOver,
+          reason: 'INTELLECTUAL_PROPERTY',
+          rightsHolder: 'Someone',
+          workConcerned: 'A work',
+        },
+      ];
+      reports.push(
+        ...planted.map((report, index) => ({ ...report, id: `x-${index}` })),
+      );
+
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-6' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-6' });
     });
 
     it('files a report for the trust queues by the first Profile of the requester', async () => {

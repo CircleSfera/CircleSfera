@@ -593,6 +593,15 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       ['fr', 'es'],
       [null, null],
       [undefined, null],
+      // No tag it can read: the default language, never a refusal that
+      // would leave the requester without the answer.
+      ['', null],
+      ['english', null],
+      ['en GB', null],
+      ['<b>', null],
+      [`en-${'a'.repeat(9)}`, null],
+      ['en-US-u-ca-gregory', null],
+      ['e'.repeat(200), null],
     ])(
       'passes the language %s of a request sent without an account to the notifier as %s',
       async (sent, passed) => {
@@ -735,7 +744,7 @@ describe('CircleSfera answering the Help Desk as its host', () => {
         { noticeId: NOTICE_ID, ticket: TICKET, solvedInDays: 1.5 },
       ],
       ['requester-notifier/unmatched-sender', { noticeId: NOTICE_ID }],
-      ...[7, '', 'english', 'en GB', '<b>', `en-${'a'.repeat(9)}`].map(
+      ...[7, true, ['es'], { tag: 'es' }].map(
         (locale) =>
           [
             'requester-notifier/remind',

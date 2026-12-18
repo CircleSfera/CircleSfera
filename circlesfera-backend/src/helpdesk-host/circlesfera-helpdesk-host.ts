@@ -166,32 +166,32 @@ export class ModerationHandover implements HandoverGateway {
       : null;
     if (!reporter) return null;
 
+    const handover = {
+      reporterId: reporter.id,
+      reason: 'OTHER',
+      targetType: 'SYSTEM',
+      targetId: ticket.id,
+      details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
+    } as const;
     const report = await this.prisma.$transaction(async (tx) => {
       // Held until the transaction ends: of two calls for the same ticket,
       // the second waits, then finds the case the first filed.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${HANDOVER_LOCK}::int4, hashtext(${ticket.id}::text))`;
+      // Only a case exactly as a handover files it: anyone can report the
+      // service with a ticket's id as the target, and such a report, with
+      // its own reason, words or urgency, must never stand in for the case.
       const open = await tx.report.findFirst({
         where: {
-          targetType: 'SYSTEM',
-          targetId: ticket.id,
+          ...handover,
+          urgent: false,
+          rightsHolder: null,
+          workConcerned: null,
           status: { in: [...OPEN_CASE_STATUSES] },
         },
         orderBy: { createdAt: 'asc' },
         select: { id: true },
       });
-      return (
-        open ??
-        tx.report.create({
-          data: {
-            reporterId: reporter.id,
-            reason: 'OTHER',
-            targetType: 'SYSTEM',
-            targetId: ticket.id,
-            details: `Support ticket: ${ticket.subject}\n\n${ticket.message}`,
-          },
-          select: { id: true },
-        })
-      );
+      return open ?? tx.report.create({ data: handover, select: { id: true } });
     });
     return { caseRef: report.id };
   }

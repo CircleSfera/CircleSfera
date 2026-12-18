@@ -190,15 +190,17 @@ export class TicketNoticeDto {
     required: false,
   })
   // Any well-formed tag (en-GB, es-419) becomes a language CircleSfera
-  // writes in, as the email of a request without an account takes it; what
-  // is not a tag stays as sent and is refused.
-  @Transform(({ value }) =>
-    typeof value === 'string' &&
-    value.length <= LOCALE_TAG_MAX &&
-    LOCALE_TAG.test(value)
+  // writes in, as the email of a request without an account takes it. Text
+  // that is no tag CircleSfera can read becomes no language (the default
+  // one): refusing it would have the notice sent again until it is given
+  // up, and the requester would never get the answer. What is not text at
+  // all stays as sent and is refused.
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') return value;
+    return value.length <= LOCALE_TAG_MAX && LOCALE_TAG.test(value)
       ? toSupportedLocale(value)
-      : value,
-  )
+      : null;
+  })
   @IsOptional()
   @IsIn(SUPPORTED_LOCALES)
   locale?: Locale | null;
