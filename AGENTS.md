@@ -137,8 +137,8 @@ set to BLOCKED with the question, never built; the queue moves on to the next it
   is said as "18 or older", never "adult".
 - **Stored files:** a column added for a stored file belongs in `MEDIA_COLUMNS`
   (`circlesfera-backend/src/uploads/services/media-references.service.ts`); a spec fails otherwise.
-  A stored file belongs to the person who uploaded it (TD-008, being built): never delete a file
-  because a row a person wrote names it.
+  A stored file belongs to the Profile it was uploaded for (TD-008; `StoredFile.profileId`): never
+  delete a file because a row a person wrote names it.
 - **Production:** verified after every deploy (health and the error tracker at least); a check that
   was not run is reported as not run. Production logs and environment files are not read.
 
