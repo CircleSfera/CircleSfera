@@ -23,7 +23,7 @@ const keyMode = (key: string) => /^(?:sk|rk)_(live|test)_/.exec(key)?.[1];
 // The API version every request names: the one the installed library is
 // typed for, so moving the library to a new version fails the type check
 // until this moves with it.
-const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-11-18.endive';
+const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-12-16.endive';
 
 // A payment already holds a refund made some other way (by hand in the
 // provider's dashboard, for instance) than the one asked for: nothing is
