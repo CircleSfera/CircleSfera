@@ -237,4 +237,16 @@ describe('media of a session that ran out', () => {
     expect(isUploadsAddress('/api/v1/og-image/plain')).toBe(false);
     expect(isUploadsAddress(undefined)).toBe(false);
   });
+
+  it('does not take a granted address for one that needs the session', async () => {
+    const granted = `${window.location.origin}/uploads/g/GRANT/posts/a.jpg`;
+    expect(isUploadsAddress(granted)).toBe(false);
+
+    // A granted address refused renews nothing: a new session does nothing
+    // for it.
+    const img = image(granted);
+    fail(img);
+    await settle();
+    expect(renewSession).not.toHaveBeenCalled();
+  });
 });
