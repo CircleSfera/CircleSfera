@@ -425,6 +425,7 @@ export class PostsService {
               comments: SHOWN_COMMENTS_COUNT,
             },
           },
+          likes: { where: { profileId: currentProfileId }, take: 1 },
         },
       }),
       this.prisma.post.count({
@@ -869,6 +870,7 @@ export class PostsService {
               comments: SHOWN_COMMENTS_COUNT,
             },
           },
+          likes: { where: { profileId: currentProfileId }, take: 1 },
         },
       }),
       this.prisma.post.count({

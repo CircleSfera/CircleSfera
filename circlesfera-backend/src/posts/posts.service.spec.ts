@@ -922,14 +922,19 @@ describe('PostsService', () => {
 
   describe('getByTag', () => {
     it('retrieves posts by hashtag with cursor pagination and injects isLiked', async () => {
-      // The query reads no likes: the post is not shown as liked.
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         {
           id: 'post-tag-1',
           caption: '#nature',
+          likes: [{ profileId: 'viewer-1' }],
+        },
+        {
+          id: 'post-tag-2',
+          caption: '#nature',
+          likes: [],
         },
       ]);
-      mockPrismaService.post.count.mockResolvedValueOnce(1);
+      mockPrismaService.post.count.mockResolvedValueOnce(2);
 
       const result = await service.getByTag(
         'nature',
@@ -937,13 +942,19 @@ describe('PostsService', () => {
         'viewer-1',
       );
 
-      expect(result.data).toHaveLength(1);
-      expect(result.data[0].isLiked).toBe(false);
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0].isLiked).toBe(true);
+      expect(result.data[1].isLiked).toBe(false);
+      expect(result.data[0]).not.toHaveProperty('likes');
+      // Only the viewer's own like is read, to mark the posts they liked.
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           skip: 1,
           take: 5,
           cursor: { id: 'post-cursor' },
+          include: expect.objectContaining({
+            likes: { where: { profileId: 'viewer-1' }, take: 1 },
+          }),
         }),
       );
     });
@@ -1988,10 +1999,15 @@ describe('PostsService', () => {
         {
           id: 'post-tag-1',
           tags: [{ profileId: 'prof-tagged' }],
+          likes: [{ profileId: 'viewer-1' }],
+        },
+        {
+          id: 'post-tag-2',
+          tags: [{ profileId: 'prof-tagged' }],
           likes: [],
         },
       ]);
-      mockPrismaService.post.count.mockResolvedValueOnce(1);
+      mockPrismaService.post.count.mockResolvedValueOnce(2);
 
       const result = await service.getTaggedPosts(
         'alice',
@@ -1999,12 +2015,17 @@ describe('PostsService', () => {
         'viewer-1',
       );
 
-      expect(result.data).toHaveLength(1);
-      expect(result.data[0].isLiked).toBe(false);
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0].isLiked).toBe(true);
+      expect(result.data[1].isLiked).toBe(false);
+      // Only the viewer's own like is read, to mark the posts they liked.
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           skip: 1,
           cursor: { id: 'c-tag' },
+          include: expect.objectContaining({
+            likes: { where: { profileId: 'viewer-1' }, take: 1 },
+          }),
         }),
       );
     });

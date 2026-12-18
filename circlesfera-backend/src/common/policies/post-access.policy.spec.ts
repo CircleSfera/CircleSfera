@@ -3,9 +3,9 @@ import { Visibility } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { assertCanAccessPost } from './post-access.policy.js';
 
-// The rule is shared, and some of its callers may reach it with no viewer:
-// with no viewer there is no follow to read, so a private account's post and
-// a followers-only post stay closed.
+// The rule is shared and takes an optional viewer. With no viewer there is
+// no follow to read, so a private account's post and a followers-only post
+// stay closed.
 describe('assertCanAccessPost with no viewer', () => {
   const post = {
     id: 'p-1',
