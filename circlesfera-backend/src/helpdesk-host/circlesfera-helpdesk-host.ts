@@ -177,21 +177,24 @@ export class ModerationHandover implements HandoverGateway {
       // Held until the transaction ends: of two calls for the same ticket,
       // the second waits, then finds the case the first filed.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${HANDOVER_LOCK}::int4, hashtext(${ticket.id}::text))`;
-      // Only a case exactly as a handover files it: anyone can report the
-      // service with a ticket's id as the target, and such a report, with
-      // its own reason, words or urgency, must never stand in for the case.
+      // Only a case a handover filed for this ticket: anyone can report the
+      // service with a ticket's id and words, and only the handover sets
+      // the ticket a report was filed for.
       const open = await tx.report.findFirst({
         where: {
-          ...handover,
-          urgent: false,
-          rightsHolder: null,
-          workConcerned: null,
+          handoverTicketId: ticket.id,
           status: { in: [...OPEN_CASE_STATUSES] },
         },
         orderBy: { createdAt: 'asc' },
         select: { id: true },
       });
-      return open ?? tx.report.create({ data: handover, select: { id: true } });
+      return (
+        open ??
+        tx.report.create({
+          data: { ...handover, handoverTicketId: ticket.id },
+          select: { id: true },
+        })
+      );
     });
     return { caseRef: report.id };
   }
@@ -411,6 +414,40 @@ export class CircleSferaTeamChannel implements TeamChannel {
 
   async guestCeilingReached(ceiling: GuestCeiling): Promise<boolean> {
     return this.slack.sendSupportGuestCeilingAlert(ceiling);
+  }
+
+  // The same alerts for a caller that sends again what was not delivered:
+  // the Help Desk over HTTP, which takes an answer as delivered. Each waits
+  // for Slack and fails when the alert did not reach it. Without a support
+  // channel there is nothing to deliver it to, and nothing fails.
+  async ticketOpenedDelivered(ticket: object): Promise<void> {
+    this.delivered(
+      await this.slack.sendSupportAlert(
+        ticket as SupportTicketCreatedEvent['payload'],
+      ),
+    );
+  }
+
+  async requesterRepliedDelivered(ticket: TicketNotice): Promise<void> {
+    this.delivered(await this.slack.sendSupportReplyAlert(ticket));
+  }
+
+  async emailInTroubleDelivered(trouble: EmailInTrouble): Promise<void> {
+    this.delivered(await this.slack.sendSupportEmailInAlert(trouble));
+  }
+
+  private delivered(sent: boolean): void {
+    if (!sent && this.slack.supportAlertsConfigured) {
+      throw new TeamAlertNotDelivered();
+    }
+  }
+}
+
+/** A team alert that did not reach Slack. Says nothing of the alert. */
+export class TeamAlertNotDelivered extends Error {
+  constructor() {
+    super('The team alert did not reach Slack');
+    this.name = 'TeamAlertNotDelivered';
   }
 }
 

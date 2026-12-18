@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import {
   Controller,
   type INestApplication,
@@ -29,9 +31,11 @@ import {
   HELPDESK_HOST_CSRF_EXEMPT_PATHS,
   isCsrfExempt,
 } from '../common/config/csrf.config.js';
+import { useHelpdeskHostGate } from '../common/config/helpdesk-host-gate.js';
 import { REDIS_CLIENT } from '../common/redis/redis.module.js';
 import { FakeRedis } from '../common/testing/fake-redis.js';
 import { signAsHelpdesk } from '../common/testing/helpdesk-host-signing.js';
+import { EmailService } from '../email/email.service.js';
 import {
   ACCOUNT_CARD_PROVIDER,
   AGENT_DIRECTORY,
@@ -40,8 +44,11 @@ import {
   REQUESTER_NOTIFIER,
   SERVICE_LEVEL_PROVIDER,
   STAFF_ACTION_LOG,
-  TEAM_CHANNEL,
 } from '../helpdesk/helpdesk-host.contracts.js';
+import {
+  CircleSferaTeamChannel,
+  TeamAlertNotDelivered,
+} from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import {
   HELPDESK_HOST_PATHS,
   HOST_CONTRACT_PATHS,
@@ -155,14 +162,33 @@ const implementations = () => ({
     unmatchedSender: vi.fn(),
     guestReceived: vi.fn(),
   },
+  // The team's alerts that wait for Slack, as the routes use them.
   team: {
-    ticketOpened: vi.fn(),
-    requesterReplied: vi.fn(),
-    emailInTrouble: vi.fn(),
-    guestCeilingReached: vi.fn(),
+    ticketOpenedDelivered: vi.fn(),
+    requesterRepliedDelivered: vi.fn(),
+    emailInTroubleDelivered: vi.fn(),
   },
   staffLog: { record: vi.fn() },
 });
+
+/**
+ * The emails' scope in which a send that cannot be queued fails; `inside`
+ * says whether the code running now runs in it.
+ */
+function emailScope() {
+  const scope = {
+    inside: false,
+    failingWhenUnqueued: vi.fn(async (act: () => Promise<unknown>) => {
+      scope.inside = true;
+      try {
+        return await act();
+      } finally {
+        scope.inside = false;
+      }
+    }),
+  };
+  return scope;
+}
 
 /**
  * The controller in an application booted as main.ts boots the server:
@@ -174,6 +200,9 @@ async function bootApp(
   settings: Record<string, string | undefined>,
   redis: FakeRedis,
   impl: ReturnType<typeof implementations>,
+  email: ReturnType<typeof emailScope> = emailScope(),
+  // Off only to show the routes' guard keeps its own check.
+  gate = true,
 ): Promise<INestApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [
@@ -198,7 +227,8 @@ async function bootApp(
       { provide: ACCOUNT_CARD_PROVIDER, useValue: impl.accountCards },
       { provide: HANDOVER_GATEWAY, useValue: impl.handover },
       { provide: REQUESTER_NOTIFIER, useValue: impl.notifier },
-      { provide: TEAM_CHANNEL, useValue: impl.team },
+      { provide: CircleSferaTeamChannel, useValue: impl.team },
+      { provide: EmailService, useValue: email },
       { provide: STAFF_ACTION_LOG, useValue: impl.staffLog },
       {
         provide: APP_PIPE,
@@ -223,6 +253,9 @@ async function bootApp(
     if (isCsrfExempt(normalized)) next();
     else doubleCsrfProtection(req, res, next);
   });
+  if (gate) {
+    useHelpdeskHostGate(app, { get: (key: string) => settings[key] } as never);
+  }
   useBodyParsers(app);
   await app.init();
   return app;
@@ -237,6 +270,7 @@ describe('CircleSfera answering the Help Desk as its host', () => {
     (await redis.get(key)) === hold ? redis.del(key) : 0,
   );
   const impl = implementations();
+  const email = emailScope();
   let app: INestApplication;
   const now = () => Date.now() / 1000;
 
@@ -298,7 +332,7 @@ describe('CircleSfera answering the Help Desk as its host', () => {
   };
 
   beforeAll(async () => {
-    app = await bootApp(settings, redis, impl);
+    app = await bootApp(settings, redis, impl, email);
   });
 
   afterAll(async () => {
@@ -328,8 +362,9 @@ describe('CircleSfera answering the Help Desk as its host', () => {
     impl.notifier.answer.mockResolvedValue(undefined);
     impl.notifier.remind.mockResolvedValue(undefined);
     impl.notifier.unmatchedSender.mockResolvedValue(undefined);
-    impl.team.requesterReplied.mockResolvedValue(undefined);
-    impl.team.emailInTrouble.mockResolvedValue(undefined);
+    impl.team.ticketOpenedDelivered.mockResolvedValue(undefined);
+    impl.team.requesterRepliedDelivered.mockResolvedValue(undefined);
+    impl.team.emailInTroubleDelivered.mockResolvedValue(undefined);
     impl.staffLog.record.mockResolvedValue(undefined);
   });
 
@@ -374,6 +409,94 @@ describe('CircleSfera answering the Help Desk as its host', () => {
     it('answers 404 before it reads the body: a bad body is not a 400', async () => {
       settings.HELPDESK_HOST_SIGNING_SECRET = undefined;
       await call('service-level/level-of', { wrong: true }).expect(404);
+    });
+
+    it('answers 404 before any parser reads the body: broken JSON is not a 400', async () => {
+      settings.HELPDESK_HOST_SIGNING_SECRET = undefined;
+      const post = (path: string, body: string) =>
+        request(app.getHttpServer())
+          .post(path)
+          .set('content-type', 'application/json')
+          .send(body);
+
+      for (const route of HOST_CONTRACT_PATHS) {
+        const path = `/api/v1/helpdesk-host/${route}`;
+        await post(path, '{"not json').expect(404);
+        // Written the way the paths are normalized for the write protection.
+        await post(`/api/v1//helpdesk-host/${route}/`, '{"x').expect(404);
+      }
+    });
+
+    it('answers 404 while the body is still on its way: a large body is never waited for', async () => {
+      const own = await bootApp({}, new FakeRedis(), implementations());
+      const server = own.getHttpServer() as Server;
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        // 3 MiB announced, over the parsers' 2 MiB, and only a few bytes
+        // sent: a parser would wait for the rest, or answer 413.
+        const status = await new Promise<number>((resolve, reject) => {
+          const req = httpRequest(
+            {
+              port,
+              method: 'POST',
+              path: '/api/v1/helpdesk-host/service-level/level-of',
+              headers: {
+                'content-type': 'application/json',
+                'content-length': String(3 * 1024 * 1024),
+              },
+            },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode ?? 0);
+              req.destroy();
+            },
+          );
+          req.on('error', reject);
+          req.write('{"padding":"');
+        });
+
+        expect(status).toBe(404);
+      } finally {
+        await own.close();
+      }
+    });
+
+    it('leaves every other path, and the routes once the secret is set, to what comes next', async () => {
+      const post = (path: string) =>
+        request(app.getHttpServer())
+          .post(path)
+          .set('content-type', 'application/json')
+          .send('{"not json');
+
+      settings.HELPDESK_HOST_SIGNING_SECRET = undefined;
+      // Not one of the routes: the write protection answers, not the gate.
+      await post('/api/v1/helpdesk-host/service-level/level-of-x').expect(403);
+      await post('/api/v1/other').expect(403);
+
+      // The secret set: the parser reads the body and refuses it.
+      settings.HELPDESK_HOST_SIGNING_SECRET = SECRET;
+      await post('/api/v1/helpdesk-host/service-level/level-of').expect(400);
+    });
+
+    it('keeps the routes guard check without it: 404, and nothing runs', async () => {
+      const bare = await bootApp(
+        { HELPDESK_HOST_SIGNING_SECRET: undefined },
+        new FakeRedis(),
+        impl,
+        emailScope(),
+        false,
+      );
+      try {
+        await request(bare.getHttpServer())
+          .post('/api/v1/helpdesk-host/service-level/level-of')
+          .set('content-type', 'application/json')
+          .send(JSON.stringify(BODIES['service-level/level-of']))
+          .expect(404);
+        expect(calledImplementations()).toEqual([]);
+      } finally {
+        await bare.close();
+      }
     });
   });
 
@@ -556,17 +679,17 @@ describe('CircleSfera answering the Help Desk as its host', () => {
       ],
       [
         'team-channel/ticket-opened',
-        () => impl.team.ticketOpened,
+        () => impl.team.ticketOpenedDelivered,
         [{ id: 'ticket-1', reference: 1042 }],
       ],
       [
         'team-channel/requester-replied',
-        () => impl.team.requesterReplied,
+        () => impl.team.requesterRepliedDelivered,
         [TICKET],
       ],
       [
         'team-channel/email-in-trouble',
-        () => impl.team.emailInTrouble,
+        () => impl.team.emailInTroubleDelivered,
         [{ noTicket: 2, senderMismatch: 1, stuck: 0 }],
       ],
       [
@@ -630,11 +753,62 @@ describe('CircleSfera answering the Help Desk as its host', () => {
         ticket: { id: null, reference: null },
       }).expect(204);
 
-      expect(impl.team.ticketOpened).toHaveBeenCalledWith({
+      expect(impl.team.ticketOpenedDelivered).toHaveBeenCalledWith({
         id: null,
         reference: null,
       });
     });
+
+    it.each([
+      ['requester-notifier/answer', () => impl.notifier.answer],
+      ['requester-notifier/remind', () => impl.notifier.remind],
+      [
+        'requester-notifier/unmatched-sender',
+        () => impl.notifier.unmatchedSender,
+      ],
+    ])(
+      '%s: sends its email where a failure to queue it fails the notice: 503, not recorded, acted on when sent again',
+      async (contract, target) => {
+        // The notifier's email could not be queued, and in the scope the
+        // routes give it, that is a failure.
+        target().mockImplementationOnce(async () => {
+          if (email.inside) throw new Error('Redis unreachable');
+        });
+
+        await call(contract, BODIES[contract]).expect(503);
+        expect(await redis.get(noticeKey(NOTICE_ID))).toBeNull();
+        await call(contract, BODIES[contract], { offset: -30 }).expect(204);
+
+        expect(target()).toHaveBeenCalledTimes(2);
+        expect(email.failingWhenUnqueued).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each([
+      ['team-channel/ticket-opened', () => impl.team.ticketOpenedDelivered],
+      [
+        'team-channel/requester-replied',
+        () => impl.team.requesterRepliedDelivered,
+      ],
+      [
+        'team-channel/email-in-trouble',
+        () => impl.team.emailInTroubleDelivered,
+      ],
+    ])(
+      '%s: an alert that did not reach Slack fails the notice: 503, not recorded, sent when it comes again',
+      async (contract, target) => {
+        target().mockRejectedValueOnce(new TeamAlertNotDelivered());
+
+        await call(contract, BODIES[contract]).expect(503);
+        expect(await redis.get(noticeKey(NOTICE_ID))).toBeNull();
+        expect(mockSentry.captureException.mock.calls[0][0]).toMatchObject({
+          errorName: 'TeamAlertNotDelivered',
+        });
+        await call(contract, BODIES[contract], { offset: -30 }).expect(204);
+
+        expect(target()).toHaveBeenCalledTimes(2);
+      },
+    );
 
     it('answers 503 when an implementation fails, and logs the contract and the kind of error only', async () => {
       impl.serviceLevel.levelOf.mockRejectedValue(

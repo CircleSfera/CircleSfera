@@ -24,6 +24,12 @@ export const NOTICE_HOLD_SECONDS = 5 * 60;
  */
 export const NOTICE_DONE_SECONDS = 48 * 60 * 60;
 
+/**
+ * The waits, in milliseconds, before each new try to remember a notice
+ * acted on: a short blip of the store is ridden out within the request.
+ */
+export const NOTICE_DONE_RETRY_MS = [100, 300, 900] as const;
+
 /** What a remembered notice holds once it has been acted on. */
 export const NOTICE_DONE = 'done';
 
@@ -99,15 +105,37 @@ export class HostNoticeOnce {
       throw new ServiceUnavailableException();
     }
 
-    try {
-      await this.redis.set(key, NOTICE_DONE, 'EX', NOTICE_DONE_SECONDS);
-    } catch {
-      // Acted on, so it is answered as taken: the hold still keeps a copy
-      // out for its few minutes.
-      this.logger.warn(
-        `Help Desk notice ${contract} acted on but not remembered: notice store unavailable`,
-      );
-    }
+    await this.rememberDone(contract, key);
     return 'acted';
+  }
+
+  /**
+   * Remembers a notice acted on, trying again a few times a moment apart.
+   * Should every try fail, the notice is still answered as taken (it was
+   * acted on, and a 5xx would only have it acted on again at once), and the
+   * failure goes to the error tracker. What remains open then: the hold
+   * keeps copies out for its five minutes only, so a copy the Help Desk
+   * sends after it ends (its answer lost on the way, or the Help Desk unable
+   * to record the notice as delivered) is acted on a second time.
+   */
+  private async rememberDone(contract: string, key: string): Promise<void> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await this.redis.set(key, NOTICE_DONE, 'EX', NOTICE_DONE_SECONDS);
+        return;
+      } catch (error) {
+        if (attempt < NOTICE_DONE_RETRY_MS.length) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, NOTICE_DONE_RETRY_MS[attempt]),
+          );
+          continue;
+        }
+        const kind = reportHostFailure('notice record', contract, error);
+        this.logger.warn(
+          `Help Desk notice ${contract} acted on but not remembered: ${kind}`,
+        );
+        return;
+      }
+    }
   }
 }

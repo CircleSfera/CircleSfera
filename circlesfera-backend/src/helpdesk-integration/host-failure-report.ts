@@ -1,14 +1,21 @@
 import * as Sentry from '@sentry/nestjs';
 
 /**
- * A Help Desk call or notice CircleSfera failed to carry out. It stands in
- * for the error that failed it, which is never sent: a message of the
- * database or of a provider can quote what the call carried (an address, a
- * ticket's text). It carries the contract and the name of that error only.
+ * What failed: a call, a notice, or the record that a notice was acted on
+ * (the notice itself was carried out).
+ */
+export type HostFailureKind = 'call' | 'notice' | 'notice record';
+
+/**
+ * A Help Desk call or notice CircleSfera failed to carry out, or a notice it
+ * carried out and failed to remember. It stands in for the error that
+ * failed it, which is never sent: a message of the database or of a
+ * provider can quote what the call carried (an address, a ticket's text).
+ * It carries the contract and the name of that error only.
  */
 export class HelpdeskHostFailure extends Error {
   constructor(
-    readonly what: 'call' | 'notice',
+    readonly what: HostFailureKind,
     readonly contract: string,
     readonly errorName: string,
   ) {
@@ -23,13 +30,14 @@ export function errorNameOf(error: unknown): string {
 }
 
 /**
- * Sends a failure the Help Desk is answered 503 for to the error tracker:
- * the application's filter leaves out HTTP errors, so without this a
- * failure that keeps happening would be seen in the logs only. One issue
- * per contract and kind of error.
+ * Sends a failure to the error tracker: the application's filter leaves out
+ * HTTP errors (a failed call or notice is answered 503), and a notice not
+ * remembered is answered as taken, so without this a failure that keeps
+ * happening would be seen in the logs only. One issue per contract and kind
+ * of error.
  */
 export function reportHostFailure(
-  what: 'call' | 'notice',
+  what: HostFailureKind,
   contract: string,
   error: unknown,
 ): string {

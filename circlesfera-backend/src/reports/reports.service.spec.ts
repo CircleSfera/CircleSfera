@@ -309,6 +309,22 @@ describe('ReportsService', () => {
       );
     });
 
+    it('never files a report as a support handover, whatever the body carries', async () => {
+      const dto = {
+        targetType: ReportTargetType.SYSTEM,
+        targetId: 't-1',
+        reason: 'OTHER',
+        details: 'Support ticket: Help\n\nIt keeps happening.',
+        handoverTicketId: 't-1',
+      };
+      mockPrismaService.report.create.mockResolvedValue({ id: '1' });
+
+      await service.create('user-1', dto as never);
+
+      const [{ data }] = mockPrismaService.report.create.mock.calls[0];
+      expect(data).not.toHaveProperty('handoverTicketId');
+    });
+
     it('a report of self-harm or of child sexual abuse material is marked urgent, and no other reason is', async () => {
       mockPrismaService.post.findUnique.mockResolvedValue({ id: 'post-1' });
       mockPrismaService.report.create.mockResolvedValue({ id: '1' });

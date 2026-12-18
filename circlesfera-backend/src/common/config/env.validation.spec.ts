@@ -112,6 +112,21 @@ describe('validateEnv', () => {
       }
     });
 
+    it('counts the characters of the signing secret without the spaces around it', () => {
+      expect(() =>
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: `a${' '.repeat(31)}` }),
+      ).toThrow(/HELPDESK_HOST_SIGNING_SECRET/);
+      expect(() =>
+        validateEnv({
+          HELPDESK_HOST_SIGNING_SECRET: ` ${'a'.repeat(31)}\n`,
+        }),
+      ).toThrow(/HELPDESK_HOST_SIGNING_SECRET/);
+      expect(
+        validateEnv({ HELPDESK_HOST_SIGNING_SECRET: `  ${secret}\n` })
+          .HELPDESK_HOST_SIGNING_SECRET,
+      ).toBe(secret);
+    });
+
     it('takes a signing secret the Help Desk could have made', () => {
       expect(
         validateEnv({ HELPDESK_HOST_SIGNING_SECRET: secret })

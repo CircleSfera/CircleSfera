@@ -76,6 +76,7 @@ import {
   doubleCsrfProtection,
   isCsrfExempt,
 } from './common/config/csrf.config.js';
+import { useHelpdeskHostGate } from './common/config/helpdesk-host-gate.js';
 import {
   createCspDirectives,
   deriveWebSocketOrigins,
@@ -205,6 +206,9 @@ async function bootstrap(): Promise<void> {
   // Exception filter is registered via APP_FILTER in AppModule (with SlackService DI).
   // Do not register a second instance here.
 
+  // Before the parsers: the Help Desk's routes answer 404 without reading a
+  // body while its signing secret is not set.
+  useHelpdeskHostGate(app, configService);
   useBodyParsers(app);
 
   // WebSocket Redis Adapter

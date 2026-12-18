@@ -10,6 +10,7 @@ import { HelpdeskHostFailure } from './host-failure-report.js';
 import {
   HostNoticeOnce,
   NOTICE_DONE,
+  NOTICE_DONE_RETRY_MS,
   NOTICE_DONE_SECONDS,
   NOTICE_HOLD_SECONDS,
   noticeKey,
@@ -174,13 +175,73 @@ describe('Acting on each Help Desk notice once', () => {
     expect(act).not.toHaveBeenCalled();
   });
 
-  it('answers a notice it acted on as taken, even when it cannot remember it', async () => {
-    const act = vi.fn(async () => {
-      redis.failing = true;
-    });
+  /** Fails the next `count` writes of the done marker, then lets them by. */
+  const failDoneWrites = (count: number) => {
+    const set = redis.set.bind(redis);
+    let left = count;
+    return vi
+      .spyOn(redis, 'set')
+      .mockImplementation(async (...args: Parameters<FakeRedis['set']>) => {
+        if (args[1] === NOTICE_DONE && left > 0) {
+          left -= 1;
+          throw new Error('store down for ana@example.com');
+        }
+        return set(...args);
+      });
+  };
+  const doneWrites = (spy: ReturnType<typeof failDoneWrites>) =>
+    spy.mock.calls.filter((args) => args[1] === NOTICE_DONE).length;
 
-    await expect(once.run(CONTRACT, NOTICE_ID, act)).resolves.toBe('acted');
+  it('tries again to remember a notice acted on, a moment apart, and then remembers it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const spy = failDoneWrites(NOTICE_DONE_RETRY_MS.length);
+    const act = vi.fn().mockResolvedValue(undefined);
+
+    const run = once.run(CONTRACT, NOTICE_ID, act);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(doneWrites(spy)).toBe(1);
+    for (const [index, wait] of NOTICE_DONE_RETRY_MS.entries()) {
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(doneWrites(spy)).toBe(index + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(doneWrites(spy)).toBe(index + 2);
+    }
+
+    await expect(run).resolves.toBe('acted');
+    expect(await redis.get(noticeKey(NOTICE_ID))).toBe(NOTICE_DONE);
+    expect(await redis.ttl(noticeKey(NOTICE_ID))).toBe(NOTICE_DONE_SECONDS);
+    await expect(once.run(CONTRACT, NOTICE_ID, act)).resolves.toBe('repeat');
     expect(act).toHaveBeenCalledTimes(1);
+    expect(mockSentry.captureException).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('answers a notice it acted on as taken when it cannot remember it at all, and tells the error tracker the contract and the kind of error only', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const spy = failDoneWrites(Number.POSITIVE_INFINITY);
+    const act = vi.fn().mockResolvedValue(undefined);
+
+    const run = once.run(CONTRACT, NOTICE_ID, act);
+    await vi.advanceTimersByTimeAsync(
+      NOTICE_DONE_RETRY_MS.reduce((sum, wait) => sum + wait, 0),
+    );
+
+    await expect(run).resolves.toBe('acted');
+    expect(act).toHaveBeenCalledTimes(1);
+    expect(doneWrites(spy)).toBe(NOTICE_DONE_RETRY_MS.length + 1);
+    expect(mockSentry.captureException).toHaveBeenCalledTimes(1);
+    const [reported, context] = mockSentry.captureException.mock.calls[0];
+    expect(reported).toMatchObject({
+      message:
+        'Help Desk notice record requester-notifier/answer failed: Error',
+      what: 'notice record',
+    });
+    expect(JSON.stringify([reported, context])).not.toContain('ana@');
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      'Help Desk notice requester-notifier/answer acted on but not remembered: Error',
+    ]);
+    // Only the hold keeps a copy out now, for its five minutes.
+    expect(await redis.ttl(noticeKey(NOTICE_ID))).toBe(NOTICE_HOLD_SECONDS);
   });
 
   it('logs the contract and the kind of error only, never what the notice or the error says', async () => {

@@ -14,6 +14,23 @@ const check = async (body: Record<string, unknown>) =>
     )
   ).map((e) => e.property);
 
+describe('CreateReportDto: what its author can set', () => {
+  it('has no field for the ticket a handover filed a report for', async () => {
+    // With the application's whitelist, a body naming it is refused.
+    expect(
+      await validate(
+        plainToInstance(CreateReportDto, {
+          targetType: 'SYSTEM',
+          targetId: 't-1',
+          reason: 'OTHER',
+          handoverTicketId: 't-1',
+        }),
+        { whitelist: true, forbidNonWhitelisted: true },
+      ).then((errors) => errors.map((e) => e.property)),
+    ).toEqual(['handoverTicketId']);
+  });
+});
+
 describe('CreateReportDto: intellectual property', () => {
   it('asks who holds the right and the work concerned', async () => {
     expect(await check({ reason: 'INTELLECTUAL_PROPERTY' })).toEqual([

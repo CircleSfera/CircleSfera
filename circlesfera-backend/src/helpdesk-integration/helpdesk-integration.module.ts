@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { EmailModule } from '../email/email.module.js';
 import { CircleSferaHelpdeskHostModule } from '../helpdesk-host/circlesfera-helpdesk-host.module.js';
 import { HelpdeskIntegrationController } from './helpdesk-integration.controller.js';
 import { HostNoticeOnce } from './host-notice-once.js';
@@ -13,7 +14,7 @@ import { HelpdeskHostSignatureGuard } from './host-signature.guard.js';
  * (HELPDESK_HOST_SIGNING_SECRET) every route answers 404.
  */
 @Module({
-  imports: [ConfigModule, CircleSferaHelpdeskHostModule],
+  imports: [ConfigModule, EmailModule, CircleSferaHelpdeskHostModule],
   controllers: [HelpdeskIntegrationController],
   providers: [HelpdeskHostSignatureGuard, HostNoticeOnce, HostRefusalLog],
 })

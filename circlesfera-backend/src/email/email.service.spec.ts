@@ -137,6 +137,44 @@ describe('EmailService', () => {
         service.sendVerificationEmail('test@example.com', 'token'),
       ).resolves.toBeUndefined();
     });
+
+    it('fails a caller that asked to know, when an email it sends cannot be queued', async () => {
+      const unreachable = new Error('Redis unreachable');
+      mockEmailQueue.add.mockRejectedValue(unreachable);
+
+      await expect(
+        service.failingWhenUnqueued(() =>
+          service.sendSupportGuestReplyEmail(
+            'guest@example.com',
+            'en',
+            42,
+            'Done.',
+            '',
+          ),
+        ),
+      ).rejects.toBe(unreachable);
+      await expect(
+        service.failingWhenUnqueued(async () => {
+          // Across the awaits of the caller's own work too.
+          await Promise.resolve();
+          await service.sendSupportUnmatchedEmail('someone@example.com');
+        }),
+      ).rejects.toBe(unreachable);
+      // Outside it, and once it has ended, the failure is logged as before.
+      await expect(
+        service.sendSupportUnmatchedEmail('someone@example.com'),
+      ).resolves.toBeUndefined();
+    });
+
+    it('answers a caller that asked to know as usual when its email is queued', async () => {
+      await expect(
+        service.failingWhenUnqueued(async () => {
+          await service.sendSupportUnmatchedEmail('someone@example.com');
+          return 'answered';
+        }),
+      ).resolves.toBe('answered');
+      expect(mockEmailQueue.add).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('isTransientBrevoFailure', () => {

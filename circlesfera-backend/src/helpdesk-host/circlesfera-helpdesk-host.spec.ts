@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AdminAuditStaffActionLog,
   CIRCLESFERA_HELPDESK_ORGANIZATION_ID,
@@ -11,6 +11,7 @@ import {
   ModerationHandover,
   PlanServiceLevel,
   StaffAgentDirectory,
+  TeamAlertNotDelivered,
 } from './circlesfera-helpdesk-host.js';
 
 // CircleSfera's answers to what the Help Desk asks of its host.
@@ -260,8 +261,11 @@ describe('CircleSfera as the host of the Help Desk', () => {
         urgent: false,
         status: 'PENDING',
       };
-      // What a requester could file through the reports of the app.
+      // What a requester could file through the reports of the app; the
+      // first is the case as the handover files it, in every field a
+      // report's author can set, and is still not the case.
       const planted = [
+        { ...handedOver, rightsHolder: null, workConcerned: null },
         { ...handedOver, reason: 'CSAM', urgent: true },
         { ...handedOver, details: 'Look at this first' },
         { ...handedOver, reporterId: 'p-other' },
@@ -277,8 +281,10 @@ describe('CircleSfera as the host of the Help Desk', () => {
         ...planted.map((report, index) => ({ ...report, id: `x-${index}` })),
       );
 
-      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-6' });
-      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-6' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-7' });
+      expect(await handover.open(ticket)).toEqual({ caseRef: 'r-7' });
+      expect(reports.at(-1)).toMatchObject({ ...handedOver, id: 'r-7' });
+      expect(reports.at(-1)?.handoverTicketId).toBe('t-1');
     });
 
     it('files a report for the trust queues by the first Profile of the requester', async () => {
@@ -294,6 +300,7 @@ describe('CircleSfera as the host of the Help Desk', () => {
             targetType: 'SYSTEM',
             targetId: 't-1',
             details: expect.stringContaining(ticket.subject),
+            handoverTicketId: 't-1',
           }),
         }),
       );
@@ -521,9 +528,11 @@ describe('CircleSfera as the host of the Help Desk', () => {
   describe('telling the team', () => {
     const eventEmitter = { emit: vi.fn() };
     const slack = {
+      sendSupportAlert: vi.fn(),
       sendSupportReplyAlert: vi.fn(),
       sendSupportEmailInAlert: vi.fn(),
       sendSupportGuestCeilingAlert: vi.fn(),
+      supportAlertsConfigured: true,
     };
     const channel = new CircleSferaTeamChannel(
       eventEmitter as never,
@@ -580,6 +589,75 @@ describe('CircleSfera as the host of the Help Desk', () => {
       slack.sendSupportGuestCeilingAlert.mockResolvedValueOnce(false);
       await expect(channel.guestCeilingReached({ perHour: 60 })).resolves.toBe(
         false,
+      );
+    });
+
+    describe('for a caller that sends again what was not delivered', () => {
+      const ticket = {
+        id: 't-1',
+        reference: 42,
+        subject: 'Help',
+        email: 'ana@example.com',
+        requesterRef: 'u-1',
+      };
+      const trouble = { noTicket: 7, senderMismatch: 4, stuck: 2 };
+      const alerts = [
+        [
+          'a new ticket',
+          slack.sendSupportAlert,
+          () => channel.ticketOpenedDelivered({ id: 't-1', reference: 42 }),
+          { id: 't-1', reference: 42 },
+        ],
+        [
+          'a reply of the requester',
+          slack.sendSupportReplyAlert,
+          () => channel.requesterRepliedDelivered(ticket),
+          ticket,
+        ],
+        [
+          'email in trouble',
+          slack.sendSupportEmailInAlert,
+          () => channel.emailInTroubleDelivered(trouble),
+          trouble,
+        ],
+      ] as const;
+
+      afterEach(() => {
+        slack.supportAlertsConfigured = true;
+      });
+
+      it.each(alerts)(
+        'waits for Slack to take %s, not for an event',
+        async (_label, send, deliver, sent) => {
+          send.mockResolvedValueOnce(true);
+
+          await expect(deliver()).resolves.toBeUndefined();
+
+          expect(send).toHaveBeenCalledWith(sent);
+          expect(eventEmitter.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(alerts)(
+        'fails when %s did not reach Slack, saying nothing of it',
+        async (_label, send, deliver) => {
+          send.mockResolvedValueOnce(false);
+
+          const failure = await deliver().catch((error: unknown) => error);
+
+          expect(failure).toBeInstanceOf(TeamAlertNotDelivered);
+          expect(String(failure)).not.toMatch(/ana@example|Help|t-1/);
+        },
+      );
+
+      it.each(alerts)(
+        'takes %s as done when there is no support channel to send it to',
+        async (_label, send, deliver) => {
+          slack.supportAlertsConfigured = false;
+          send.mockResolvedValueOnce(false);
+
+          await expect(deliver()).resolves.toBeUndefined();
+        },
       );
     });
   });

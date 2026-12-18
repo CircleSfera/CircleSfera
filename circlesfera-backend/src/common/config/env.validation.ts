@@ -104,9 +104,10 @@ export class EnvironmentVariables {
 
   // CircleSfera as the host of the Help Desk: the secret the Help Desk signs
   // its calls with for CircleSfera's organization. Unset or blank, the
-  // routes the Help Desk calls do not exist.
+  // routes the Help Desk calls do not exist. Trimmed before its length is
+  // checked, as the routes trim it before signing with it.
   @Transform(({ value }) =>
-    typeof value === 'string' && value.trim() === '' ? undefined : value,
+    typeof value === 'string' ? value.trim() || undefined : value,
   )
   @IsString()
   @MinLength(HELPDESK_HOST_SIGNING_SECRET_MIN_LENGTH)

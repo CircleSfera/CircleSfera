@@ -85,6 +85,15 @@ export class SlackService {
       this.defaultWebhookUrl;
   }
 
+  /**
+   * Whether the support alerts have a channel to go to. Without one they are
+   * skipped, never delivered: a caller that sends again what was not
+   * delivered must not take that for a failure.
+   */
+  get supportAlertsConfigured(): boolean {
+    return !!this.supportWebhookUrl;
+  }
+
   // Every Slack notification (incidents, moderation, payments, support)
   // funnels through here. Previously a single failed POST was logged and
   // dropped with no retry -- for handleSystemIncident specifically, that
@@ -345,7 +354,7 @@ export class SlackService {
   @OnEvent('support.ticket_created', { async: true })
   async sendSupportAlert(
     ticket: SupportTicketCreatedEvent['payload'],
-  ): Promise<void> {
+  ): Promise<boolean> {
     const payload = {
       blocks: [
         {
@@ -372,7 +381,7 @@ export class SlackService {
         },
       ],
     };
-    await this.sendMessage(this.supportWebhookUrl, payload);
+    return this.sendMessage(this.supportWebhookUrl, payload);
   }
 
   // A requester answered in their ticket: the team hears of it. Only the
@@ -381,8 +390,8 @@ export class SlackService {
     id: string;
     reference: number;
     subject: string;
-  }): Promise<void> {
-    await this.sendMessage(this.supportWebhookUrl, {
+  }): Promise<boolean> {
+    return this.sendMessage(this.supportWebhookUrl, {
       blocks: [
         {
           type: 'header',
@@ -405,8 +414,8 @@ export class SlackService {
     noTicket: number;
     senderMismatch: number;
     stuck: number;
-  }): Promise<void> {
-    await this.sendMessage(this.supportWebhookUrl, {
+  }): Promise<boolean> {
+    return this.sendMessage(this.supportWebhookUrl, {
       blocks: [
         {
           type: 'header',

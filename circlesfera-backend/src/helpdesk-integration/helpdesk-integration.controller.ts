@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { EmailService } from '../email/email.service.js';
 import {
   ACCOUNT_CARD_PROVIDER,
   type AccountCardProvider,
@@ -25,10 +26,9 @@ import {
   type ServiceLevelProvider,
   STAFF_ACTION_LOG,
   type StaffActionLog,
-  TEAM_CHANNEL,
-  type TeamChannel,
   type TicketNotice,
 } from '../helpdesk/helpdesk-host.contracts.js';
+import { CircleSferaTeamChannel } from '../helpdesk-host/circlesfera-helpdesk-host.js';
 import {
   AnswerNoticeDto,
   AssignableAgentsDto,
@@ -69,6 +69,17 @@ export const HELPDESK_HOST_THROTTLE = {
   medium: { limit: 1200, ttl: 60_000 },
   long: { limit: 30_000, ttl: 3_600_000 },
 };
+
+/** The team's alerts that wait for Slack and fail when it did not get them. */
+type HostTeamAlerts = Pick<
+  CircleSferaTeamChannel,
+  | 'ticketOpenedDelivered'
+  | 'requesterRepliedDelivered'
+  | 'emailInTroubleDelivered'
+>;
+
+/** Of the emails, only the scope that fails a send it could not queue. */
+type HostEmail = Pick<EmailService, 'failingWhenUnqueued'>;
 
 /** A requester as the contract describes one: these fields, no more. */
 function requesterOf(requester: RequesterSummary): RequesterSummary {
@@ -123,10 +134,17 @@ export class HelpdeskIntegrationController {
     private readonly accountCards: AccountCardProvider,
     @Inject(HANDOVER_GATEWAY) private readonly handover: HandoverGateway,
     @Inject(REQUESTER_NOTIFIER) private readonly notifier: RequesterNotifier,
-    @Inject(TEAM_CHANNEL) private readonly team: TeamChannel,
+    @Inject(CircleSferaTeamChannel) private readonly team: HostTeamAlerts,
     @Inject(STAFF_ACTION_LOG) private readonly staffLog: StaffActionLog,
     @Inject(HostNoticeOnce) private readonly notices: HostNoticeOnce,
+    @Inject(EmailService) private readonly email: HostEmail,
   ) {}
+
+  // A notice is taken (2xx) only once its email is queued: a failure to
+  // queue fails the notice, and the Help Desk sends it again.
+  private emailed(act: () => Promise<void>): Promise<void> {
+    return this.email.failingWhenUnqueued(act);
+  }
 
   /**
    * Runs a contract. A failure is answered 503, logged and sent to the error
@@ -229,14 +247,16 @@ export class HelpdeskIntegrationController {
   @HostContractRoute(NOTICE.answer, HttpStatus.NO_CONTENT)
   async answerNotice(@Body() dto: AnswerNoticeDto): Promise<void> {
     await this.notices.run(NOTICE.answer, dto.noticeId, () =>
-      this.notifier.answer(ticketOf(dto.ticket), dto.body),
+      this.emailed(() => this.notifier.answer(ticketOf(dto.ticket), dto.body)),
     );
   }
 
   @HostContractRoute(NOTICE.remind, HttpStatus.NO_CONTENT)
   async remindNotice(@Body() dto: RemindNoticeDto): Promise<void> {
     await this.notices.run(NOTICE.remind, dto.noticeId, () =>
-      this.notifier.remind(ticketOf(dto.ticket), dto.solvedInDays),
+      this.emailed(() =>
+        this.notifier.remind(ticketOf(dto.ticket), dto.solvedInDays),
+      ),
     );
   }
 
@@ -245,14 +265,17 @@ export class HelpdeskIntegrationController {
     @Body() dto: UnmatchedSenderNoticeDto,
   ): Promise<void> {
     await this.notices.run(NOTICE.unmatchedSender, dto.noticeId, () =>
-      this.notifier.unmatchedSender(dto.address),
+      this.emailed(() => this.notifier.unmatchedSender(dto.address)),
     );
   }
+
+  // The team's alerts are taken only once Slack has them: an alert that did
+  // not reach it fails the notice, and the Help Desk sends it again.
 
   @HostContractRoute(NOTICE.ticketOpened, HttpStatus.NO_CONTENT)
   async ticketOpenedNotice(@Body() dto: TicketOpenedNoticeDto): Promise<void> {
     await this.notices.run(NOTICE.ticketOpened, dto.noticeId, () =>
-      this.team.ticketOpened({
+      this.team.ticketOpenedDelivered({
         id: dto.ticket.id,
         reference: dto.ticket.reference,
       }),
@@ -264,7 +287,7 @@ export class HelpdeskIntegrationController {
     @Body() dto: RequesterRepliedNoticeDto,
   ): Promise<void> {
     await this.notices.run(NOTICE.requesterReplied, dto.noticeId, () =>
-      this.team.requesterReplied(ticketOf(dto.ticket)),
+      this.team.requesterRepliedDelivered(ticketOf(dto.ticket)),
     );
   }
 
@@ -273,7 +296,7 @@ export class HelpdeskIntegrationController {
     @Body() dto: EmailInTroubleNoticeDto,
   ): Promise<void> {
     await this.notices.run(NOTICE.emailInTrouble, dto.noticeId, () =>
-      this.team.emailInTrouble({
+      this.team.emailInTroubleDelivered({
         noTicket: dto.trouble.noTicket,
         senderMismatch: dto.trouble.senderMismatch,
         stuck: dto.trouble.stuck,

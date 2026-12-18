@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { BrevoClient, BrevoError } from '@getbrevo/brevo';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -74,6 +75,18 @@ export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private brevo: BrevoClient | null = null;
   private readonly recipientSendTimestamps = new Map<string, number[]>();
+  // Set while a caller runs that must know an email it sends was queued.
+  private readonly mustQueue = new AsyncLocalStorage<true>();
+
+  /**
+   * Runs `act`, and fails it when an email it sends cannot be queued, where
+   * every other caller has the failure logged and goes on. For a caller that
+   * answers someone who sends again what failed: the Help Desk, which
+   * otherwise takes the email as sent and the requester never gets it.
+   */
+  failingWhenUnqueued<T>(act: () => Promise<T>): Promise<T> {
+    return this.mustQueue.run(true, act);
+  }
 
   constructor(
     @Inject(ConfigService) private configService: ConfigService,
@@ -589,6 +602,7 @@ export class EmailService {
         `Failed to queue email to ${maskEmail(options.to)}`,
         error,
       );
+      if (this.mustQueue.getStore()) throw error;
     }
   }
 

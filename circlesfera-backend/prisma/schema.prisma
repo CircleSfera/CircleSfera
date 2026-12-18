@@ -2736,6 +2736,12 @@ model Report {
   // An intellectual-property report: who holds the right, and the work.
   rightsHolder    String?
   workConcerned   String?
+  /// Set only when a support ticket is handed to moderation: the id of the
+  /// Help Desk ticket the report was filed for. Asked again for that ticket,
+  /// the handover reuses an open report only when this names it, so a report
+  /// someone filed with the same words never stands in for the case. Nobody
+  /// filing a report can set it.
+  handoverTicketId String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2752,6 +2758,7 @@ model Report {
   @@index([status, urgent, createdAt])
   @@index([assignedAdminId])
   @@index([resolvedAt])
+  @@index([handoverTicketId, status])
   @@map("reports")
 }
 

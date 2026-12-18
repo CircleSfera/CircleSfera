@@ -886,11 +886,15 @@ export class HelpdeskTicketsService {
         'OPEN',
       );
     } catch (error) {
-      // The case must not stay open with no ticket pointing at it.
-      await this.handover.withdraw(opened.caseRef);
       if (error instanceof TicketStateChangedError) {
+        // The ticket changed meanwhile: a case no ticket points at is taken
+        // back (one another agent linked is never deleted by withdraw).
+        await this.handover.withdraw(opened.caseRef);
         throw new ConflictException('Only an open ticket can be handed over');
       }
+      // Any other failure leaves the case: the ticket is still open, so
+      // another agent handing it over at this moment may be about to link
+      // the same case, and handing it over again finds and links it.
       throw error;
     }
 
