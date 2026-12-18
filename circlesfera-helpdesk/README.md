@@ -178,8 +178,11 @@ token. Running it again for the same origin (another path included) makes a
 new secret and keeps the one it replaces for 24 hours: until then every call
 is signed with both, so the host can take the new one without a cut-off.
 After that the old one is ignored. Running it again while those 24 hours run
-replaces only the new secret: the kept one is still the one the host has, and
-its time does not move. Moving to another origin keeps no previous secret:
+keeps every secret printed since they started, because any of them may be the
+one the host has: each still signs, newest first, and the 24 hours do not
+move. A call carries 4 signatures at most, so a run that would pass that is
+refused, changing nothing: wait until the 24 hours end, or use `--clear`.
+Moving to another origin keeps no previous secret:
 the old host is no longer called, and the new host never receives a
 signature made with the old secret. `--clear` removes the URL and every
 secret.

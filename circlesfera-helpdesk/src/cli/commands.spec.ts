@@ -3,6 +3,7 @@ import { openSecret } from '../auth/secret-box.js';
 import { tokenHash } from '../auth/tokens.js';
 import { loadHostConfig } from '../host/host.config.js';
 import { PREVIOUS_SECRET_MS } from '../host/host-endpoint.js';
+import { MAX_SIGNATURES } from '../host/host-signature.js';
 import { FakePrisma } from '../testing/fake-prisma.js';
 import { newAuthKey, useClock } from '../testing/helpdesk-app.js';
 import {
@@ -211,6 +212,10 @@ describe("the operator's commands", () => {
       );
     const acme = () => prisma.rows('helpdeskOrganization')[0];
     const printedSecret = (line: string) => line.split('\n')[2].trim();
+    const previousSecrets = () =>
+      (acme().hostSigningSecretsPrevious as string[]).map((sealed) =>
+        openSecret(signingKey, sealed),
+      );
 
     beforeEach(async () => {
       await createOrganization(db, { slug: 'acme', name: 'Acme' });
@@ -232,10 +237,10 @@ describe("the operator's commands", () => {
       expect(JSON.stringify(prisma.tables)).not.toContain(secret);
       // A first secret replaces none.
       expect(acme()).toMatchObject({
-        hostSigningSecretPrevious: null,
+        hostSigningSecretsPrevious: [],
         hostSigningSecretPreviousUntil: null,
       });
-      expect(out[0]).not.toContain('previous secret');
+      expect(out[0]).not.toContain('still sign');
     });
 
     it('makes a new secret every time it runs, and keeps the one it replaces for 24 hours at the same origin', async () => {
@@ -249,50 +254,66 @@ describe("the operator's commands", () => {
       expect(first).not.toBe(second);
       expect(acme().hostBaseUrl).toBe('https://acme.example.com/v2');
       expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(second);
-      expect(openSecret(signingKey, acme().hostSigningSecretPrevious)).toBe(
-        first,
-      );
+      expect(previousSecrets()).toEqual([first]);
       expect(acme().hostSigningSecretPreviousUntil).toEqual(
         new Date('2026-12-19T10:01:00Z'),
       );
       expect(PREVIOUS_SECRET_MS).toBe(24 * 60 * 60 * 1000);
       expect(out[1]).toContain(
-        'The secret the host has now stays valid until 2026-12-19T10:01:00.000Z',
+        'The secret the host has now still signs until 2026-12-19T10:01:00.000Z',
       );
       expect(out[1]).not.toContain('another origin');
       expect(JSON.stringify(prisma.tables)).not.toContain(first);
     });
 
-    it('run again within the window, replaces only the new secret: the host keeps the one it has, until the same time', async () => {
+    it('run again within the window, keeps every secret printed since it opened, newest first, until the same time', async () => {
       const clock = useClock(new Date('2026-12-18T10:00:00Z'));
       await host(['--url', 'https://acme.example.com']);
       await host(['--url', 'https://acme.example.com']);
       clock.advance(2 * 60 * 60 * 1000);
       await host(['--url', 'https://acme.example.com']);
 
-      const [held, , third] = out.map(printedSecret);
-      expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(third);
-      expect(openSecret(signingKey, acme().hostSigningSecretPrevious)).toBe(
-        held,
-      );
+      // A, then B, then C: the host may hold A or B.
+      const [a, b, c] = out.map(printedSecret);
+      expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(c);
+      expect(previousSecrets()).toEqual([b, a]);
       expect(acme().hostSigningSecretPreviousUntil).toEqual(
         new Date('2026-12-19T10:00:00Z'),
       );
-      expect(out[2]).toContain('stays valid until 2026-12-19T10:00:00.000Z');
+      expect(out[2]).toContain(
+        '2 earlier secrets still sign until 2026-12-19T10:00:00.000Z',
+      );
+      expect(JSON.stringify(prisma.tables)).not.toContain(b);
     });
 
-    it('run again after the window, keeps the secret it replaces for a new 24 hours', async () => {
+    it(`refuses a run that would pass ${MAX_SIGNATURES} signatures a call, and changes nothing`, async () => {
+      useClock(new Date('2026-12-18T10:00:00Z'));
+      for (let run = 0; run < MAX_SIGNATURES; run += 1) {
+        expect(await host(['--url', 'https://acme.example.com'])).toBe(0);
+      }
+      const before = structuredClone(acme());
+
+      const code = await host(['--url', 'https://acme.example.com']);
+
+      expect(code).toBe(1);
+      expect(err).toEqual([
+        'Calls already carry 4 signatures, the most a call takes: the current secret and 3 earlier ones, which sign until 2026-12-19T10:00:00.000Z. Wait until then, or use --clear. Nothing was changed.',
+      ]);
+      expect(out).toHaveLength(MAX_SIGNATURES);
+      expect(acme()).toEqual(before);
+    });
+
+    it('run again after the window, drops every earlier secret and keeps only the one it replaces, for a new 24 hours', async () => {
       const clock = useClock(new Date('2026-12-18T10:00:00Z'));
+      await host(['--url', 'https://acme.example.com']);
       await host(['--url', 'https://acme.example.com']);
       await host(['--url', 'https://acme.example.com']);
       clock.advance(PREVIOUS_SECRET_MS);
       await host(['--url', 'https://acme.example.com']);
 
-      const [, second, third] = out.map(printedSecret);
-      expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(third);
-      expect(openSecret(signingKey, acme().hostSigningSecretPrevious)).toBe(
-        second,
-      );
+      const [, , third, fourth] = out.map(printedSecret);
+      expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(fourth);
+      expect(previousSecrets()).toEqual([third]);
       expect(acme().hostSigningSecretPreviousUntil).toEqual(
         new Date('2026-12-20T10:00:00Z'),
       );
@@ -307,20 +328,21 @@ describe("the operator's commands", () => {
         useClock(new Date('2026-12-18T10:00:00Z'));
         await host(['--url', 'https://acme.example.com']);
         await host(['--url', 'https://acme.example.com']);
+        await host(['--url', 'https://acme.example.com']);
 
         await host(['--url', url]);
 
         expect(acme()).toMatchObject({
-          hostSigningSecretPrevious: null,
+          hostSigningSecretsPrevious: [],
           hostSigningSecretPreviousUntil: null,
         });
         expect(openSecret(signingKey, acme().hostSigningSecret)).toBe(
-          printedSecret(out[2]),
+          printedSecret(out[3]),
         );
-        expect(out[2]).toContain(
+        expect(out[3]).toContain(
           'The host is at another origin now: calls are signed with the new secret only',
         );
-        expect(out[2]).not.toContain('stays valid');
+        expect(out[3]).not.toContain('still sign');
       },
     );
 
@@ -330,7 +352,7 @@ describe("the operator's commands", () => {
 
       await host(['--url', 'https://acme.example.com']);
 
-      expect(acme().hostSigningSecretPrevious).toBeNull();
+      expect(acme().hostSigningSecretsPrevious).toEqual([]);
       expect(out[1]).toContain('another origin');
     });
 
@@ -347,7 +369,7 @@ describe("the operator's commands", () => {
       expect(acme()).toMatchObject({
         hostBaseUrl: null,
         hostSigningSecret: null,
-        hostSigningSecretPrevious: null,
+        hostSigningSecretsPrevious: [],
         hostSigningSecretPreviousUntil: null,
       });
     });

@@ -45,10 +45,11 @@ model HelpdeskOrganization {
   // key derived from HELPDESK_HOST_SECRETS_KEY. Set and cleared with
   // hostBaseUrl.
   hostSigningSecret String?
-  // The secret it replaced, sealed the same way. Calls carry a second
-  // signature with it until hostSigningSecretPreviousUntil, so the host can
-  // take the new secret without a cut-off; after that it is ignored.
-  hostSigningSecretPrevious      String?
+  // The secrets it replaced while the host may still hold one of them,
+  // newest first, sealed the same way. Calls carry a signature with each
+  // until hostSigningSecretPreviousUntil, so the host can take the new
+  // secret without a cut-off; after that they are ignored.
+  hostSigningSecretsPrevious     String[]  @default([])
   hostSigningSecretPreviousUntil DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

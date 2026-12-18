@@ -27,7 +27,7 @@ import {
 import { loadHostConfig } from './host.config.js';
 import { hostModule } from './host.module.js';
 import { HostClient, HostUnavailableError } from './host-client.js';
-import { verifyHostSignature } from './host-signature.js';
+import { signHostRequest, verifyHostSignature } from './host-signature.js';
 import {
   HttpAccountCardProvider,
   HttpAgentDirectory,
@@ -683,14 +683,56 @@ describe('the host contracts over HTTP', () => {
       expect(warnings).toEqual([]);
     });
 
-    it('signs with the new secret only once the old one has expired', async () => {
+    /** A third secret, C, printed while the window A to B opened is still open. */
+    async function rotateAgain() {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW_MS + 60_000);
+      const third = await setOrganizationHost(db, config(), {
+        organization: 'acme',
+        url: acme.baseUrl,
+      });
+      vi.useRealTimers();
+      return third.secret;
+    }
+
+    it('run again within the window, A then B then C: a host holding any of them is answered', async () => {
+      const [a, b, c] = [acme.secret, rotated.secret, await rotateAgain()];
+
+      for (const held of [a, b, c]) {
+        hosts.setSecret(acme.baseUrl, held);
+        expect(await serviceLevel.levelOf('user-1')).toBe('PRIORITY');
+        // Newest first: C, then B, then A.
+        expect(signatureCount()).toBe(3);
+      }
+      const call = hosts.calls.at(-1) as (typeof hosts.calls)[number];
+      const signed = {
+        organization: 'acme',
+        contract: 'service-level/level-of',
+        body: call.rawBody,
+      };
+      const values = call.signature.split(',v1=').slice(1);
+      expect(
+        [c, b, a].map((secret) =>
+          values.indexOf(
+            signHostRequest(secret, signed, NOW_MS / 1000).split(',v1=')[1],
+          ),
+        ),
+      ).toEqual([0, 1, 2]);
+      expect(warnings).toEqual([]);
+    });
+
+    it('signs with the new secret only once the window has closed: every earlier secret is dropped', async () => {
+      const [a, b, c] = [acme.secret, rotated.secret, await rotateAgain()];
       prisma.rows('helpdeskOrganization')[0].hostSigningSecretPreviousUntil =
         new Date(NOW_MS);
 
-      // A host that never took the new secret is now refused.
-      expect(await serviceLevel.levelOf('user-1')).toBe('STANDARD');
-      expect(signatureCount()).toBe(1);
-      hosts.setSecret(acme.baseUrl, rotated.secret);
+      // A host that never took the newest secret is now refused.
+      for (const held of [a, b]) {
+        hosts.setSecret(acme.baseUrl, held);
+        expect(await serviceLevel.levelOf('user-1')).toBe('STANDARD');
+        expect(signatureCount()).toBe(1);
+      }
+      hosts.setSecret(acme.baseUrl, c);
       expect(await serviceLevel.levelOf('user-1')).toBe('PRIORITY');
     });
 
@@ -722,13 +764,22 @@ describe('the host contracts over HTTP', () => {
       }
     });
 
-    it('leaves out a previous secret it cannot open, and signs with the current one', async () => {
-      prisma.rows('helpdeskOrganization')[0].hostSigningSecretPrevious =
-        sealSecret(Buffer.alloc(32, 7), acme.secret);
-      hosts.setSecret(acme.baseUrl, rotated.secret);
+    it('leaves out an earlier secret it cannot open, and signs with the others', async () => {
+      const [a, b, c] = [acme.secret, rotated.secret, await rotateAgain()];
+      // B, the newest earlier secret, was sealed with another key.
+      const row = prisma.rows('helpdeskOrganization')[0];
+      row.hostSigningSecretsPrevious = [
+        sealSecret(Buffer.alloc(32, 7), b),
+        row.hostSigningSecretsPrevious[1],
+      ];
 
-      expect(await serviceLevel.levelOf('user-1')).toBe('PRIORITY');
-      expect(signatureCount()).toBe(1);
+      for (const held of [a, c]) {
+        hosts.setSecret(acme.baseUrl, held);
+        expect(await serviceLevel.levelOf('user-1')).toBe('PRIORITY');
+        expect(signatureCount()).toBe(2);
+      }
+      hosts.setSecret(acme.baseUrl, b);
+      expect(await serviceLevel.levelOf('user-1')).toBe('STANDARD');
     });
   });
 

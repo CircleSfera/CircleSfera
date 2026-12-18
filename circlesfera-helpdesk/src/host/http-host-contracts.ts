@@ -71,7 +71,7 @@ export class HostCaller {
         slug: true,
         hostBaseUrl: true,
         hostSigningSecret: true,
-        hostSigningSecretPrevious: true,
+        hostSigningSecretsPrevious: true,
         hostSigningSecretPreviousUntil: true,
       },
     });
@@ -104,14 +104,15 @@ export class HostCaller {
       );
     }
     const secrets = [secret];
-    const previous = organization.hostSigningSecretPrevious;
     const until = organization.hostSigningSecretPreviousUntil;
-    if (previous && until && until.getTime() > this.client.now()) {
-      // The previous secret only eases the change at the host: one that
-      // cannot be opened is left out, the current one still signs.
-      try {
-        secrets.push(openSecret(this.config.signingSecretKey, previous));
-      } catch {}
+    if (until && until.getTime() > this.client.now()) {
+      // The earlier secrets, newest first, only ease the change at the
+      // host: one that cannot be opened is left out, the others still sign.
+      for (const previous of organization.hostSigningSecretsPrevious) {
+        try {
+          secrets.push(openSecret(this.config.signingSecretKey, previous));
+        } catch {}
+      }
     }
     return { organization: organization.slug, baseUrl, secrets };
   }

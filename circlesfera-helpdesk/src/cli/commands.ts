@@ -10,6 +10,7 @@ import {
   newHostSigningSecret,
   PREVIOUS_SECRET_MS,
 } from '../host/host-endpoint.js';
+import { MAX_SIGNATURES } from '../host/host-signature.js';
 
 /** How long an invitation can be accepted. */
 export const INVITATION_MS = 24 * 60 * 60 * 1000;
@@ -114,13 +115,16 @@ export async function inviteAgent(
  * The secret is returned once, for the operator to set at the host; only its
  * sealed form is kept.
  *
- * Run again for the same origin, the secret the host has is kept as the
+ * Run again for the same origin, the secret it replaces is kept as a
  * previous one: calls carry a signature with each until `previousUntil`, so
  * the host can move to the new secret without a cut-off. Run again while
- * that window is open, only the new secret is replaced: the previous one is
- * still the one the host has, and its window does not move. Moved to another
- * origin, no previous secret is kept: the old host is no longer called, and
- * the new one must never receive a signature made with the old secret.
+ * that window is open, the secret it replaces joins the previous ones and
+ * the window does not move: any secret printed since it opened may be the
+ * one the host has, so each still signs until it closes. A call carries
+ * MAX_SIGNATURES at most: a run that would pass it is refused, and nothing
+ * is changed. Moved to another origin, no previous secret is kept: the old
+ * host is no longer called, and the new one must never receive a signature
+ * made with an old secret.
  */
 export async function setOrganizationHost(
   db: Db,
@@ -129,6 +133,8 @@ export async function setOrganizationHost(
 ): Promise<{
   baseUrl: string;
   secret: string;
+  /** How many earlier secrets still sign, until `previousUntil`. */
+  previousCount: number;
   previousUntil: Date | null;
   movedOrigin: boolean;
 }> {
@@ -139,41 +145,48 @@ export async function setOrganizationHost(
     );
   }
   const organization = await organizationOf(db, input.organization);
-  const secret = newHostSigningSecret();
   const now = Date.now();
   const current = organization.hostSigningSecret;
   // A kept URL it cannot read counts as another origin.
   const sameOrigin =
     URL.parse(organization.hostBaseUrl ?? '')?.origin ===
     new URL(baseUrl).origin;
-  let previous: string | null = null;
+  // Newest first, as the calls are signed.
+  let previous: string[] = [];
   let previousUntil: Date | null = null;
   if (current !== null && sameOrigin) {
     const openUntil = organization.hostSigningSecretPreviousUntil;
     if (
-      organization.hostSigningSecretPrevious !== null &&
+      organization.hostSigningSecretsPrevious.length > 0 &&
       openUntil !== null &&
       openUntil.getTime() > now
     ) {
-      previous = organization.hostSigningSecretPrevious;
+      previous = [current, ...organization.hostSigningSecretsPrevious];
       previousUntil = openUntil;
     } else {
-      previous = current;
+      previous = [current];
       previousUntil = new Date(now + PREVIOUS_SECRET_MS);
     }
+    if (previous.length + 1 > MAX_SIGNATURES) {
+      throw new CliError(
+        `Calls already carry ${MAX_SIGNATURES} signatures, the most a call takes: the current secret and ${previous.length - 1} earlier ones, which sign until ${previousUntil.toISOString()}. Wait until then, or use --clear. Nothing was changed.`,
+      );
+    }
   }
+  const secret = newHostSigningSecret();
   await db.helpdeskOrganization.update({
     where: { id: organization.id },
     data: {
       hostBaseUrl: baseUrl,
       hostSigningSecret: sealSecret(config.signingSecretKey, secret),
-      hostSigningSecretPrevious: previous,
+      hostSigningSecretsPrevious: previous,
       hostSigningSecretPreviousUntil: previousUntil,
     },
   });
   return {
     baseUrl,
     secret,
+    previousCount: previous.length,
     previousUntil,
     movedOrigin: current !== null && !sameOrigin,
   };
@@ -190,7 +203,7 @@ export async function clearOrganizationHost(
     data: {
       hostBaseUrl: null,
       hostSigningSecret: null,
-      hostSigningSecretPrevious: null,
+      hostSigningSecretsPrevious: [],
       hostSigningSecretPreviousUntil: null,
     },
   });
@@ -291,11 +304,13 @@ export async function runCli(
           ...(host.previousUntil === null
             ? []
             : [
-                `The secret the host has now stays valid until ${host.previousUntil.toISOString()}: calls carry a signature with it and one with the new secret until then. Set the new one at the host before that.`,
+                host.previousCount === 1
+                  ? `The secret the host has now still signs until ${host.previousUntil.toISOString()}: calls carry a signature with it and one with the new secret until then. Set the new one at the host before that.`
+                  : `${host.previousCount} earlier secrets still sign until ${host.previousUntil.toISOString()}, each with a signature of its own beside the new one: the host is answered whichever of them it has. Set the new one at the host before that.`,
               ]),
           ...(host.movedOrigin
             ? [
-                'The host is at another origin now: calls are signed with the new secret only, and the previous secret is no longer sent.',
+                'The host is at another origin now: calls are signed with the new secret only, and no earlier secret is sent.',
               ]
             : []),
           'Hand it over directly: never paste it into a chat, a ticket or an email.',

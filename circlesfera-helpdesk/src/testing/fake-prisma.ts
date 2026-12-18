@@ -35,7 +35,7 @@ const MODELS: Record<ModelName, ModelSpec> = {
       timeZone: 'Europe/Madrid',
       hostBaseUrl: null,
       hostSigningSecret: null,
-      hostSigningSecretPrevious: null,
+      hostSigningSecretsPrevious: [],
       hostSigningSecretPreviousUntil: null,
     },
     unique: [['slug']],
