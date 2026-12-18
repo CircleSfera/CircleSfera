@@ -48,7 +48,7 @@ describe('PostWhyService', () => {
     prisma.$queryRaw.mockResolvedValue([]);
   });
 
-  const codes = async (viewer?: string | null) =>
+  const codes = async (viewer: string) =>
     (await service.why('post-1', viewer)).reasons.map((r) => r.code);
 
   it.each([
@@ -185,13 +185,12 @@ describe('PostWhyService', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
-  it('says popular and new from the post itself, also to a visitor', async () => {
+  it('says popular and new from the post itself', async () => {
     prisma.post.findUnique.mockResolvedValue(
       post({ performanceScore: 21, createdAt: new Date() }),
     );
 
-    expect(await codes(null)).toEqual(['popular', 'new']);
-    expect(prisma.follow.findUnique).not.toHaveBeenCalled();
+    expect(await codes('viewer')).toEqual(['popular', 'new']);
   });
 
   const OF_AGE = new Date('1990-05-01T00:00:00.000Z');
@@ -230,15 +229,11 @@ describe('PostWhyService', () => {
   it.each([
     ['under 18', new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000)],
     ['without a date of birth', null],
-  ])(
-    'never says "promoted" to a viewer %s, nor to a visitor',
-    async (_label, dateOfBirth) => {
-      prisma.promotion.findFirst.mockResolvedValue({ countries: null });
-      prisma.profile.findUnique.mockResolvedValue({
-        user: { dateOfBirth, signupCountry: 'ES', settings: null },
-      });
-      expect(await codes('viewer')).not.toContain('promoted');
-      expect(await codes(null)).not.toContain('promoted');
-    },
-  );
+  ])('never says "promoted" to a viewer %s', async (_label, dateOfBirth) => {
+    prisma.promotion.findFirst.mockResolvedValue({ countries: null });
+    prisma.profile.findUnique.mockResolvedValue({
+      user: { dateOfBirth, signupCountry: 'ES', settings: null },
+    });
+    expect(await codes('viewer')).not.toContain('promoted');
+  });
 });

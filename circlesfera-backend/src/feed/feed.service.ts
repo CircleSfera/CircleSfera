@@ -61,7 +61,7 @@ export class FeedService {
     private readonly experiments: ExperimentsService,
   ) {}
 
-  private postHydrationInclude(profileId?: string | null) {
+  private postHydrationInclude(profileId: string) {
     return {
       profile: { select: PUBLIC_PROFILE_SELECT },
       media: { include: { media: true } },
@@ -69,13 +69,13 @@ export class FeedService {
       qnaBox: { select: { id: true } },
       collaborator: ACCEPTED_COLLABORATOR_INCLUDE,
       _count: { select: { likes: true, comments: SHOWN_COMMENTS_COUNT } },
-      likes: profileId ? { where: { profileId }, take: 1 } : false,
+      likes: { where: { profileId }, take: 1 },
     };
   }
 
   // What the viewer asked to see of sensitive content, read the same way
   // everywhere posts are listed.
-  private getViewerContentSettings(profileId: string | null) {
+  private getViewerContentSettings(profileId: string) {
     return loadViewerContent(this.prisma, profileId);
   }
 
@@ -135,7 +135,7 @@ export class FeedService {
   // Generates a hybrid "For You" feed using an advanced mathematical algorithm.
   // Score = (AI_Similarity * 0.4) + (Relationship_Weight * 0.3) + (Popularity * 0.3) * Time_Decay
   async getHybridFeed(
-    profileId: string | null,
+    profileId: string,
     pagination: PaginationDto,
     accountUserId?: string | null,
   ) {
@@ -147,11 +147,6 @@ export class FeedService {
     // inserted into an already-fetched page. See the SQL below for where
     // this replaces NOW().
     const asOf = pagination.asOf ? new Date(pagination.asOf) : new Date();
-
-    // 1. If not logged in, return a trending chronological feed
-    if (!profileId) {
-      return this.getTrendingFeed(page, limit, skip);
-    }
 
     if (accountUserId) {
       const followingFirst = await this.experiments.isFeatureEnabled(
@@ -177,7 +172,7 @@ export class FeedService {
       return cachedFeed;
     }
 
-    // 2. Logged in: Build Hybrid Feed
+    // Build the hybrid feed
     try {
       // Step A: Calculate the User's Average Vector Preference based on recent likes
       const lastLikes = await this.prisma.like.findMany({
@@ -769,32 +764,28 @@ export class FeedService {
     page: number,
     limit: number,
     skip: number,
-    currentProfileId?: string | null,
+    currentProfileId: string,
     asOf?: Date,
   ) {
-    const viewerSettings = await this.getViewerContentSettings(
-      currentProfileId ?? null,
-    );
+    const viewerSettings =
+      await this.getViewerContentSettings(currentProfileId);
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
     // The key's version (v3) keeps out any feed cached under an older
     // version, so none brings a promoted post to a minor.
-    const cacheKey = `feed:trending:v3:user_${currentProfileId || 'guest'}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
+    const cacheKey = `feed:trending:v3:user_${currentProfileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
       return cachedFeed;
     }
 
-    let mutedIds: string[] = [];
-    if (currentProfileId) {
-      const mutes = await this.prisma.mute.findMany({
-        where: {
-          muterId: currentProfileId,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        },
-        select: { mutedId: true },
-      });
-      mutedIds = mutes.map((m) => m.mutedId);
-    }
+    const mutes = await this.prisma.mute.findMany({
+      where: {
+        muterId: currentProfileId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      select: { mutedId: true },
+    });
+    const mutedIds = mutes.map((m) => m.mutedId);
 
     // Same exclusions as the ranked feed: muted and blocked authors, and
     // posts from private accounts.
@@ -840,8 +831,7 @@ export class FeedService {
       const { likes, ...rest } = post;
       rest.media = rest.media?.map(resolveMediaFields);
       rest.collaborator = shownCollaborator(rest.collaborator);
-      const isLiked =
-        currentProfileId && Array.isArray(likes) ? likes.length > 0 : false;
+      const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
       const recommendationMeta = this.buildRecommendationMeta(
         null,
         post.performanceScore || 0,
@@ -878,7 +868,7 @@ export class FeedService {
   }
 
   // Helper to inject active promotions into a feed
-  private async injectPromotions(posts: any[], profileId?: string | null) {
+  private async injectPromotions(posts: any[], profileId: string) {
     if (posts.length === 0) return posts;
 
     // We want to inject 1 promotion every 5 posts.
@@ -886,9 +876,7 @@ export class FeedService {
     if (neededPromotions === 0) return posts;
 
     // No promoted post, nor any other ad, for anyone under ADS_MIN_AGE or
-    // whose account has no date of birth. Signed out, there is no
-    // date of birth to read, so there is none either.
-    if (!profileId) return posts;
+    // whose account has no date of birth.
     const viewer = await this.prisma.profile.findUnique({
       where: { id: profileId },
       include: {

@@ -268,7 +268,7 @@ export class CommentsService {
   // Retrieve top-level comments for a post with nested replies, paginated.
   // Param postId: The post ID
   // Param pagination: Page and limit parameters
-  // Param currentProfileId: Optional viewer profile for isLiked hydration
+  // Param currentProfileId: The viewer's Profile, for access and isLiked
   // Lists top-level comments on a post, newest first. Supports two modes:
   //  - `pagination.cursor` set: keyset pagination, stable under concurrent
   //    inserts (a comment posted ahead of the cursor never shifts an
@@ -281,7 +281,7 @@ export class CommentsService {
   async findByPost(
     postId: string,
     pagination: PaginationDto,
-    currentProfileId?: string,
+    currentProfileId: string,
   ) {
     const post = await assertCanAccessPost(
       this.prisma,
@@ -305,13 +305,11 @@ export class CommentsService {
       };
     }
 
-    const likeInclude = currentProfileId
-      ? {
-          where: { profileId: currentProfileId },
-          take: 1,
-          select: { id: true, profileId: true },
-        }
-      : false;
+    const likeInclude = {
+      where: { profileId: currentProfileId },
+      take: 1,
+      select: { id: true, profileId: true },
+    };
 
     const profileSelect = {
       id: true,
@@ -328,9 +326,7 @@ export class CommentsService {
     // A comment hidden by the author's words, or waiting for the author's
     // approval, is shown only to its writer.
     const shownToAll = { hiddenByWords: false, awaitingApproval: false };
-    const notHidden = currentProfileId
-      ? { OR: [shownToAll, { profileId: currentProfileId }] }
-      : shownToAll;
+    const notHidden = { OR: [shownToAll, { profileId: currentProfileId }] };
     const shownTopLevel = {
       postId,
       parentId: null,

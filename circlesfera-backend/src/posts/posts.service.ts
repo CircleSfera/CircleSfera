@@ -392,7 +392,7 @@ export class PostsService {
   async getByTag(
     tag: string,
     pagination: PaginationDto,
-    currentProfileId?: string,
+    currentProfileId: string,
   ) {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
@@ -460,11 +460,11 @@ export class PostsService {
   // Enriches each post with `isLiked` and `isBookmarked` flags for the current user.
   // Param pagination: Page and limit parameters
   // Param sort: Sort order: 'latest' (default) or 'trending' (by like count)
-  // Param currentProfileId: Optional current user for engagement flags
+  // Param currentProfileId: The viewer, for engagement flags
   async findAll(
     pagination: PaginationDto,
     sort: 'latest' | 'trending' = 'latest',
-    currentProfileId?: string,
+    currentProfileId: string,
   ) {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
@@ -496,9 +496,7 @@ export class PostsService {
               comments: SHOWN_COMMENTS_COUNT,
             },
           },
-          likes: currentProfileId
-            ? { where: { profileId: currentProfileId }, take: 1 }
-            : false,
+          likes: { where: { profileId: currentProfileId }, take: 1 },
         },
       }),
       this.prisma.post.count({
@@ -528,8 +526,8 @@ export class PostsService {
 
   // Retrieve a video-only feed (Frames/Reels) with pagination.
   // Param pagination: Page and limit parameters
-  // Param currentProfileId: Optional current user for engagement flags
-  async getFramesFeed(pagination: PaginationDto, currentProfileId?: string) {
+  // Param currentProfileId: The viewer, for engagement flags
+  async getFramesFeed(pagination: PaginationDto, currentProfileId: string) {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
@@ -557,9 +555,7 @@ export class PostsService {
               comments: SHOWN_COMMENTS_COUNT,
             },
           },
-          likes: currentProfileId
-            ? { where: { profileId: currentProfileId }, take: 1 }
-            : false,
+          likes: { where: { profileId: currentProfileId }, take: 1 },
         },
       }),
       this.prisma.post.count({
@@ -582,9 +578,9 @@ export class PostsService {
 
   // Retrieve a single post by ID with full relations and engagement flags.
   // Param id: The post's unique identifier
-  // Param currentProfileId: Optional current user for isLiked/isBookmarked
+  // Param currentProfileId: The viewer, for isLiked/isBookmarked
   // Throws NotFoundException if the post does not exist
-  async findOne(id: string, currentProfileId?: string) {
+  async findOne(id: string, currentProfileId: string) {
     const post = await this.prisma.post.findUnique({
       where: { id },
       include: {
@@ -595,9 +591,7 @@ export class PostsService {
             comments: SHOWN_COMMENTS_COUNT,
           },
         },
-        likes: currentProfileId
-          ? { where: { profileId: currentProfileId }, take: 1 }
-          : false,
+        likes: { where: { profileId: currentProfileId }, take: 1 },
         media: { include: { media: true } },
         audio: true,
         place: true,
@@ -639,12 +633,12 @@ export class PostsService {
   // Param username: The profile username to look up
   // Param pagination: Page and limit parameters
   // Param type: Optional filter by PostType (post, reel, frame)
-  // Param currentProfileId: Optional current user for engagement flags
+  // Param currentProfileId: The viewer, for access and engagement flags
   async findByUser(
     username: string,
     pagination: PaginationDto,
-    type?: PostType,
-    currentProfileId?: string,
+    type: PostType | undefined,
+    currentProfileId: string,
   ) {
     const { page = 1, limit = 10, cursor } = pagination;
 
@@ -666,16 +660,14 @@ export class PostsService {
     // Authorization check for private accounts
     const isProfilePrivate = profile.privacyLevel === Visibility.PRIVATE;
     if (isProfilePrivate && profile.id !== currentProfileId) {
-      const follow = currentProfileId
-        ? await this.prisma.follow.findUnique({
-            where: {
-              followerId_followingId: {
-                followerId: currentProfileId,
-                followingId: profile.id,
-              },
-            },
-          })
-        : null;
+      const follow = await this.prisma.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: currentProfileId,
+            followingId: profile.id,
+          },
+        },
+      });
 
       if (follow?.status !== 'ACCEPTED') {
         throw new ForbiddenException('This account is private');
@@ -755,9 +747,7 @@ export class PostsService {
           comments: SHOWN_COMMENTS_COUNT,
         },
       },
-      likes: currentProfileId
-        ? { where: { profileId: currentProfileId }, take: 1 }
-        : false,
+      likes: { where: { profileId: currentProfileId }, take: 1 },
     } satisfies Prisma.PostInclude;
 
     const [pinnedRows, total] = await Promise.all([
@@ -837,7 +827,7 @@ export class PostsService {
   async getTaggedPosts(
     username: string,
     pagination: PaginationDto,
-    currentProfileId?: string,
+    currentProfileId: string,
   ) {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
@@ -1098,7 +1088,7 @@ export class PostsService {
   // Returns a Prisma filter for global/discovery feeds.
   // Shows only PUBLIC posts from non-private profiles, plus user's own posts.
   private async getGlobalVisibilityFilter(
-    currentProfileId?: string,
+    currentProfileId: string,
   ): Promise<Prisma.PostWhereInput> {
     // Mature posts only for who allows them; the viewer's own always.
     const content = await loadViewerContent(this.prisma, currentProfileId);
@@ -1116,8 +1106,6 @@ export class PostsService {
       },
     };
 
-    if (!currentProfileId) return baseFilter;
-
     return {
       OR: [baseFilter, { profileId: currentProfileId, ...LISTED_POST }],
     };
@@ -1127,7 +1115,7 @@ export class PostsService {
   // Adjusts visibility based on whether the viewer is the author or a follower.
   private getUserProfileVisibilityFilter(
     authorId: string,
-    currentProfileId: string | undefined,
+    currentProfileId: string,
     content: ViewerContent,
   ): Prisma.PostWhereInput {
     // The author sees all of theirs but what moderation removed and what
@@ -1137,18 +1125,6 @@ export class PostsService {
     const publicFilter: Prisma.PostWhereInput = {
       visibility: Visibility.PUBLIC,
     };
-
-    // If not logged in, only see public posts that moderation has not
-    // hidden or removed, and no mature ones.
-    if (!currentProfileId) {
-      return {
-        ...publicFilter,
-        moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
-        deletedAt: null,
-        archivedAt: null,
-        ...matureWhere(content),
-      };
-    }
 
     return {
       moderationStatus: { in: ['VISIBLE', 'FLAGGED'] }, // Still show flagged but not hidden
@@ -1174,7 +1150,7 @@ export class PostsService {
 
   private injectIsLiked<T extends Record<string, any>>(
     post: T,
-    currentProfileId?: string,
+    currentProfileId: string,
     content?: ViewerContent,
   ): T & { isLiked: boolean; shouldBlurSensitive?: boolean } {
     // The template a post was made with shows only as its credit.
@@ -1190,10 +1166,9 @@ export class PostsService {
       hideLikes?: boolean;
       profileId?: string;
     };
-    const isLiked =
-      currentProfileId && Array.isArray(likes) ? likes.length > 0 : false;
+    const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
 
-    const isAuthor = currentProfileId && currentProfileId === post.profileId;
+    const isAuthor = currentProfileId === post.profileId;
     const hideLikes = Boolean(post.hideLikes);
 
     const count = rest._count

@@ -775,28 +775,13 @@ describe('StoriesService', () => {
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe('cf-own');
     });
-
-    it('returns public stories for guest viewers and filters close-friends', async () => {
-      mockPrismaService.story.findMany.mockResolvedValue([
-        { id: 'pub-story', profileId: 'author-1', isCloseFriendsOnly: false },
-        { id: 'cf-story', profileId: 'author-1', isCloseFriendsOnly: true },
-      ]);
-
-      const result = await service.findAll(undefined);
-      expect(result).toHaveLength(1);
-      expect(result[0].id).toBe('pub-story');
-      expect(mockPrismaService.story.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            isCloseFriendsOnly: false,
-          }),
-        }),
-      );
-    });
   });
 
   describe('a story that was once priced', () => {
-    it('is shown whole to a guest, with all its addresses', async () => {
+    it('is shown whole, with all its addresses', async () => {
+      mockPrismaService.follow.findMany.mockResolvedValue([
+        { followingId: 'author-1' },
+      ]);
       mockPrismaService.story.findMany.mockResolvedValue([
         {
           id: 'once-priced',
@@ -808,7 +793,7 @@ describe('StoriesService', () => {
         },
       ]);
 
-      const [story] = await service.findAll(undefined);
+      const [story] = await service.findAll('viewer-1');
       expect(story).not.toHaveProperty('isLocked');
       expect(story.url).toBe('https://cdn.example.com/full.jpg');
       expect(story.standardUrl).toBe('https://cdn.example.com/full-std.jpg');
@@ -993,7 +978,7 @@ describe('StoriesService', () => {
   describe('findByUser', () => {
     it('should return empty if user not found', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
-      const result = await service.findByUser('unknown');
+      const result = await service.findByUser('unknown', 'viewer-1');
       expect(result).toEqual([]);
     });
 
@@ -1008,7 +993,7 @@ describe('StoriesService', () => {
         { id: 's1', views: [] },
       ]);
 
-      const result = await service.findByUser('user1');
+      const result = await service.findByUser('user1', 'viewer-1');
       expect(result).toHaveLength(1);
     });
 

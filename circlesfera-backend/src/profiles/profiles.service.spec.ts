@@ -1560,7 +1560,7 @@ describe('ProfilesService', () => {
 
   describe('searchProfiles', () => {
     it('returns empty array when query is empty', async () => {
-      const res = await service.searchProfiles('');
+      const res = await service.searchProfiles('', 'viewer-1');
       expect(res).toEqual([]);
     });
 
@@ -1571,7 +1571,7 @@ describe('ProfilesService', () => {
           { id: 'p-1', username: 'alice', fullName: 'Alice Wonderland' },
         ]);
 
-      const res = await service.searchProfiles('alice');
+      const res = await service.searchProfiles('alice', 'viewer-1');
       expect(res).toHaveLength(1);
       expect(mockPrismaService.profile.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1580,15 +1580,13 @@ describe('ProfilesService', () => {
       );
     });
 
-    it('never returns deactivated accounts, even to anonymous viewers', async () => {
+    it('never returns deactivated accounts', async () => {
       mockPrismaService.profile.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.searchProfiles('alice');
+      await service.searchProfiles('alice', 'viewer-1');
 
       const { where } = mockPrismaService.profile.findMany.mock.calls[0][0];
       expect(where.user).toEqual({ deactivatedAt: null, isActive: true });
-      expect(where).not.toHaveProperty('blocking');
-      expect(where).not.toHaveProperty('blockedBy');
     });
 
     it('hides Profiles in a block relation with the viewer, in both directions', async () => {
@@ -1608,7 +1606,7 @@ describe('ProfilesService', () => {
     it('never returns banned or suspended Profiles, as the people search', async () => {
       mockPrismaService.profile.findMany = vi.fn().mockResolvedValue([]);
 
-      await service.searchProfiles('alice');
+      await service.searchProfiles('alice', 'viewer-1');
 
       const { where } = mockPrismaService.profile.findMany.mock.calls[0][0];
       expect(where.isAccountBanned).toBe(false);

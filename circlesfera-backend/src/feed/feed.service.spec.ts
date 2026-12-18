@@ -130,22 +130,6 @@ describe('FeedService', () => {
   });
 
   describe('getHybridFeed', () => {
-    it('should fallback to trending feed if user is not logged in', async () => {
-      mockPrismaService.post.findMany.mockResolvedValue([
-        { id: '1', type: 'POST', profile: { profile: {} }, likes: [] },
-      ]);
-
-      const result = (await service.getHybridFeed(null, {
-        page: 1,
-        limit: 10,
-      })) as any;
-      expect(result.data).toHaveLength(1);
-      expect(result.data[0].id).toBe('1');
-      // Anonymous browsing was never part of the asOf-session semantics —
-      // no scroll session to freeze.
-      expect(result.asOf).toBeUndefined();
-    });
-
     it('uses following feed when feed_home_following_first is on', async () => {
       mockExperiments.isFeatureEnabled.mockResolvedValueOnce(true);
       mockFeedInboxService.getInbox.mockResolvedValueOnce(['p1']);
@@ -935,15 +919,22 @@ describe('FeedService', () => {
 
   describe('getTrendingFeed and injectPromotions', () => {
     it('returns cached trending feed if present', async () => {
-      mockCache.get.mockResolvedValueOnce({
-        data: [{ id: 'trending-cached' }],
-      });
+      // Nothing ranked for the viewer: the trending feed, cached for them.
+      mockCache.get
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ data: [{ id: 'trending-cached' }] });
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
 
-      const res = (await service.getHybridFeed(null, {
+      const res = (await service.getHybridFeed('viewer-prof', {
         page: 1,
         limit: 10,
       })) as any;
       expect(res.data[0].id).toBe('trending-cached');
+      expect(mockCache.get).toHaveBeenLastCalledWith(
+        expect.stringMatching(/^feed:trending:v3:user_viewer-prof:/),
+      );
+      expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });
 
     // A feed of five posts, seen by a Profile on the given plan level.
@@ -1078,28 +1069,6 @@ describe('FeedService', () => {
       const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);
 
       expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
-    });
-
-    it('shows no promoted post signed out, and looks for none', async () => {
-      mockCache.get.mockResolvedValue(null);
-      mockPrismaService.post.findMany.mockResolvedValueOnce(
-        Array.from({ length: 5 }, (_, i) => ({
-          id: `post-${i + 1}`,
-          type: 'POST',
-          likes: [],
-          media: [],
-          contentRating: 'GENERAL',
-        })),
-      );
-      mockPrismaService.post.count.mockResolvedValueOnce(5);
-
-      const res = (await service.getHybridFeed(null, {
-        page: 1,
-        limit: 10,
-      })) as any;
-
-      expect(res.data).toHaveLength(5);
-      expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
     });
 
     it('leaves out a promotion seen enough today or whose day is spent', async () => {

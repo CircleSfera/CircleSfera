@@ -367,10 +367,10 @@ export class StoriesService {
     }
   }
 
-  // Retrieve all active (non-expired) stories, optionally filtered to followed users.
-  // Respects close-friends visibility permissions.
-  // Param profileId: Optional current user ID for personalized filtering
-  async findAll(profileId?: string) {
+  // Retrieve all active (non-expired) stories of the viewer and the Profiles
+  // it follows. Respects close-friends visibility permissions.
+  // Param profileId: The viewer's Profile
+  async findAll(profileId: string) {
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     // Build where clause
@@ -382,23 +382,17 @@ export class StoriesService {
       scheduledStatus: 'PUBLISHED',
     };
 
-    // If profileId is provided, filter to show only stories from followed users
-    if (profileId) {
-      const following = await this.prisma.follow.findMany({
-        where: { followerId: profileId, status: 'ACCEPTED' },
-        select: { followingId: true },
-      });
-      const followingIds = following.map(
-        (f: { followingId: string }) => f.followingId,
-      );
-      // Include the user's own stories as well
-      followingIds.push(profileId);
-      whereClause.profileId = { in: followingIds };
-    } else {
-      // If no profileId (guest), only public user stories
-      whereClause.profile = { privacyLevel: Visibility.PUBLIC };
-      whereClause.isCloseFriendsOnly = false;
-    }
+    // Only stories from followed users
+    const following = await this.prisma.follow.findMany({
+      where: { followerId: profileId, status: 'ACCEPTED' },
+      select: { followingId: true },
+    });
+    const followingIds = following.map(
+      (f: { followingId: string }) => f.followingId,
+    );
+    // Include the user's own stories as well
+    followingIds.push(profileId);
+    whereClause.profileId = { in: followingIds };
     // Never stories from the other audience, even through a follow.
     whereClause.AND = [
       { profile: await viewerAudienceWhere(this.prisma, profileId) },
@@ -425,13 +419,9 @@ export class StoriesService {
         _count: {
           select: { views: true },
         },
-        ...(profileId
-          ? {
-              views: {
-                where: { viewerId: profileId },
-              },
-            }
-          : {}),
+        views: {
+          where: { viewerId: profileId },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -492,43 +482,37 @@ export class StoriesService {
         standardUrl: media?.standardUrl ?? storyData.standardUrl ?? null,
         thumbnailUrl: media?.thumbnailUrl ?? storyData.thumbnailUrl ?? null,
         status: media?.status ?? 'READY',
-        isViewed: profileId ? (views as unknown[])?.length > 0 : false,
+        isViewed: (views as unknown[])?.length > 0,
       };
     });
 
     // Check Close Friends permission
-    if (profileId) {
-      const allowedStories = await Promise.all(
-        mappedStories.map(async (story) => {
-          if (!story.isCloseFriendsOnly) return story;
-          if (story.profileId === profileId) return story; // Own story
+    const allowedStories = await Promise.all(
+      mappedStories.map(async (story) => {
+        if (!story.isCloseFriendsOnly) return story;
+        if (story.profileId === profileId) return story; // Own story
 
-          // Check if viewer is in story owner's close friends
-          const isCloseFriend = await this.prisma.closeFriend.findUnique({
-            where: {
-              profileId_friendId: {
-                profileId: story.profileId,
-                friendId: profileId,
-              },
+        // Check if viewer is in story owner's close friends
+        const isCloseFriend = await this.prisma.closeFriend.findUnique({
+          where: {
+            profileId_friendId: {
+              profileId: story.profileId,
+              friendId: profileId,
             },
-          });
-          return isCloseFriend ? story : null;
-        }),
-      );
+          },
+        });
+        return isCloseFriend ? story : null;
+      }),
+    );
 
-      const visible = allowedStories.filter((s) => s !== null);
-      return visible;
-    }
-
-    // Guest cannot view close friends
-    return mappedStories.filter((s) => !s.isCloseFriendsOnly);
+    return allowedStories.filter((s) => s !== null);
   }
 
   // Retrieve active stories by a specific user's username.
   // Param username: The profile username to look up
-  // Param currentProfileId: Optional current user for authorization check
+  // Param currentProfileId: The viewer's Profile, for the authorization check
   // Returns Array of active stories or empty array if user not found
-  async findByUser(username: string, currentProfileId?: string) {
+  async findByUser(username: string, currentProfileId: string) {
     const profile = withUsername(
       await this.prisma.profile.findFirst({
         where: usernameEquals(username),
@@ -547,16 +531,14 @@ export class StoriesService {
     // Authorization check for private accounts
     const isProfilePrivate = profile.privacyLevel === Visibility.PRIVATE;
     if (isProfilePrivate && profile.id !== currentProfileId) {
-      const follow = currentProfileId
-        ? await this.prisma.follow.findUnique({
-            where: {
-              followerId_followingId: {
-                followerId: currentProfileId,
-                followingId: profile.id,
-              },
-            },
-          })
-        : null;
+      const follow = await this.prisma.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: currentProfileId,
+            followingId: profile.id,
+          },
+        },
+      });
 
       if (follow?.status !== 'ACCEPTED') {
         return []; // Return empty or throw Forbidden? Let's return empty to match findByUser style
@@ -580,13 +562,9 @@ export class StoriesService {
         _count: {
           select: { views: true },
         },
-        ...(currentProfileId
-          ? {
-              views: {
-                where: { viewerId: currentProfileId },
-              },
-            }
-          : {}),
+        views: {
+          where: { viewerId: currentProfileId },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -601,7 +579,7 @@ export class StoriesService {
         standardUrl: media?.standardUrl ?? storyData.standardUrl ?? null,
         thumbnailUrl: media?.thumbnailUrl ?? storyData.thumbnailUrl ?? null,
         status: media?.status ?? 'READY',
-        isViewed: currentProfileId ? (views as unknown[]).length > 0 : false,
+        isViewed: (views as unknown[]).length > 0,
       };
     });
     return mapped;

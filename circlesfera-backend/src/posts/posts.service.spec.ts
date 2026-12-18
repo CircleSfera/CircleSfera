@@ -922,20 +922,20 @@ describe('PostsService', () => {
 
   describe('getByTag', () => {
     it('retrieves posts by hashtag with cursor pagination and injects isLiked', async () => {
+      // The query reads no likes: the post is not shown as liked.
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         {
           id: 'post-tag-1',
           caption: '#nature',
-          likes: [{ profileId: 'user-1' }],
         },
       ]);
       mockPrismaService.post.count.mockResolvedValueOnce(1);
 
-      const result = await service.getByTag('nature', {
-        page: 2,
-        limit: 5,
-        cursor: 'post-cursor',
-      });
+      const result = await service.getByTag(
+        'nature',
+        { page: 2, limit: 5, cursor: 'post-cursor' },
+        'viewer-1',
+      );
 
       expect(result.data).toHaveLength(1);
       expect(result.data[0].isLiked).toBe(false);
@@ -952,10 +952,11 @@ describe('PostsService', () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(0);
 
-      const result = await service.getByTag('travel', {
-        page: 1,
-        limit: 10,
-      });
+      const result = await service.getByTag(
+        'travel',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
 
       expect(result.data).toHaveLength(0);
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
@@ -970,7 +971,7 @@ describe('PostsService', () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(0);
 
-      await service.getByTag('Spam', { page: 1, limit: 10 });
+      await service.getByTag('Spam', { page: 1, limit: 10 }, 'viewer-1');
 
       const visible = { hashtag: { tag: 'spam', isHidden: false } };
       expect(
@@ -1012,11 +1013,15 @@ describe('PostsService', () => {
       );
     });
 
-    it('handles posts when currentProfileId is undefined and sort is latest', async () => {
+    it('sorts by latest when no sort is given', async () => {
       mockPrismaService.post.findMany.mockResolvedValue([]);
       mockPrismaService.post.count.mockResolvedValue(0);
 
-      const result = await service.findAll({ page: 1, limit: 10 });
+      const result = await service.findAll(
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
       expect(result.data).toHaveLength(0);
       expect(result.meta.nextCursor).toBeUndefined();
       expect(mockPrismaService.post.findMany).toHaveBeenCalledWith(
@@ -1043,7 +1048,6 @@ describe('PostsService', () => {
       for (const [viewer, likes] of [
         ['viewer-1', null],
         ['author-1', 7],
-        [undefined, null],
       ] as const) {
         mockPrismaService.post.findMany.mockResolvedValueOnce([
           hidden('p1', 'POST'),
@@ -1124,20 +1128,12 @@ describe('PostsService', () => {
         }),
       );
     });
-
-    it('returns frames feed when currentProfileId is omitted', async () => {
-      mockPrismaService.post.findMany.mockResolvedValueOnce([]);
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
-
-      const result = await service.getFramesFeed({ page: 1, limit: 10 });
-      expect(result.data).toHaveLength(0);
-    });
   });
 
   describe('findOne', () => {
     it('throws NotFoundException if post is not found', async () => {
       mockPrismaService.post.findUnique.mockResolvedValueOnce(null);
-      await expect(service.findOne('missing-id')).rejects.toThrow(
+      await expect(service.findOne('missing-id', 'viewer-1')).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -1192,22 +1188,6 @@ describe('PostsService', () => {
     });
 
     it('throws ForbiddenException if profile is private and viewer is not following', async () => {
-      mockPrismaService.post.findUnique.mockResolvedValueOnce({
-        id: 'p-1',
-        profileId: 'author-1',
-        visibility: Visibility.PUBLIC,
-        profile: {
-          id: 'author-1',
-          privacyLevel: Visibility.PRIVATE,
-          user: {},
-        },
-        likes: [],
-      });
-
-      await expect(service.findOne('p-1', undefined)).rejects.toThrow(
-        'This account is private',
-      );
-
       mockPrismaService.post.findUnique.mockResolvedValueOnce({
         id: 'p-1',
         profileId: 'author-1',
@@ -1276,7 +1256,8 @@ describe('PostsService', () => {
         },
         likes: [],
       });
-      await expect(service.findOne('p-1', undefined)).rejects.toThrow(
+      mockPrismaService.follow.findUnique.mockResolvedValueOnce(null);
+      await expect(service.findOne('p-1', 'viewer-1')).rejects.toThrow(
         'This post is for followers only',
       );
 
@@ -1501,7 +1482,12 @@ describe('PostsService', () => {
         .mockResolvedValueOnce([{ id: 'new' }, { id: 'old' }]);
       mockPrismaService.post.count.mockResolvedValueOnce(4);
 
-      const result = await service.findByUser('user', { page: 1, limit: 10 });
+      const result = await service.findByUser(
+        'user',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
 
       const [pinsQuery, restQuery] = mockPrismaService.post.findMany.mock.calls
         .slice(-2)
@@ -1560,7 +1546,12 @@ describe('PostsService', () => {
         ]);
       mockPrismaService.post.count.mockResolvedValueOnce(3);
 
-      const result = await service.findByUser('user', { page: 1, limit: 10 });
+      const result = await service.findByUser(
+        'user',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
 
       expect(mockPrismaService.postCollaborator.findMany).toHaveBeenCalledWith({
         where: {
@@ -1604,7 +1595,12 @@ describe('PostsService', () => {
         .mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(30);
 
-      await service.findByUser('user', { page: 2, limit: 10 });
+      await service.findByUser(
+        'user',
+        { page: 2, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
 
       const restQuery = mockPrismaService.post.findMany.mock.calls.at(-1)?.[0];
       // Page 2 starts at the 11th: the 2 pins and 8 others came before.
@@ -1624,10 +1620,12 @@ describe('PostsService', () => {
       mockPrismaService.post.findMany
         .mockResolvedValueOnce(pins)
         .mockResolvedValueOnce([{ id: 'p1' }]);
-      const inside = await service.findByUser('user', {
-        limit: 2,
-        cursor: 'pin-a',
-      });
+      const inside = await service.findByUser(
+        'user',
+        { limit: 2, cursor: 'pin-a' },
+        undefined,
+        'viewer-1',
+      );
       expect(inside.data.map((post: { id: string }) => post.id)).toEqual([
         'pin-b',
         'p1',
@@ -1640,7 +1638,12 @@ describe('PostsService', () => {
       mockPrismaService.post.findMany
         .mockResolvedValueOnce(pins)
         .mockResolvedValueOnce([{ id: 'p2' }]);
-      await service.findByUser('user', { limit: 2, cursor: 'p1' });
+      await service.findByUser(
+        'user',
+        { limit: 2, cursor: 'p1' },
+        undefined,
+        'viewer-1',
+      );
       const afterPins = mockPrismaService.post.findMany.mock.calls.at(-1)?.[0];
       expect(afterPins.cursor).toEqual({ id: 'p1' });
       expect(afterPins.skip).toBe(1);
@@ -1666,7 +1669,12 @@ describe('PostsService', () => {
         ]);
       mockPrismaService.post.count.mockResolvedValueOnce(1);
 
-      const result = await service.findByUser('user', { page: 1, limit: 10 });
+      const result = await service.findByUser(
+        'user',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-1',
+      );
 
       const restQuery = mockPrismaService.post.findMany.mock.calls.at(-1)?.[0];
       expect(restQuery.where.AND[0].AND[0]).toEqual({
@@ -1686,21 +1694,11 @@ describe('PostsService', () => {
     it('throws NotFoundException when user is not found', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
       await expect(
-        service.findByUser('unknown', { page: 1, limit: 10 }),
+        service.findByUser('unknown', { page: 1, limit: 10 }, undefined, 'v'),
       ).rejects.toThrow(NotFoundException);
     });
 
     it('throws ForbiddenException when target profile is private and viewer is not following', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        id: 'priv-user',
-        username: 'priv',
-        privacyLevel: Visibility.PRIVATE,
-        user: {},
-      });
-      await expect(
-        service.findByUser('priv', { page: 1, limit: 10 }, undefined),
-      ).rejects.toThrow('This account is private');
-
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'priv-user',
         username: 'priv',
@@ -1777,7 +1775,7 @@ describe('PostsService', () => {
       );
     });
 
-    it('shows a guest no hidden, removed or mature posts on a Profile page', async () => {
+    it('shows a viewer no hidden, removed or mature posts on a Profile page by default', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce({
         id: 'user-public',
         username: 'username',
@@ -1789,13 +1787,19 @@ describe('PostsService', () => {
         .mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(0);
 
-      await service.findByUser('username', { page: 1, limit: 10 });
+      await service.findByUser(
+        'username',
+        { page: 1, limit: 10 },
+        undefined,
+        'viewer-2',
+      );
 
       const query = mockPrismaService.post.findMany.mock.calls.at(-1)?.[0];
       expect(query.where.AND[0].AND[1]).toEqual(
         expect.objectContaining({
-          visibility: Visibility.PUBLIC,
           moderationStatus: { in: ['VISIBLE', 'FLAGGED'] },
+          deletedAt: null,
+          archivedAt: null,
           contentRating: 'GENERAL',
         }),
       );
@@ -1839,32 +1843,6 @@ describe('PostsService', () => {
         mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where;
       expect(where.AND[0].AND[1].contentRating).toBeUndefined();
       expect((result.data[0] as any).shouldBlurSensitive).toBe(true);
-    });
-
-    it('constructs public filter when viewer is not logged in', async () => {
-      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
-        id: 'user-public',
-        username: 'username',
-        privacyLevel: Visibility.PUBLIC,
-        user: {},
-      });
-      mockPrismaService.post.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([]);
-      mockPrismaService.post.count.mockResolvedValueOnce(0);
-
-      const result = await service.findByUser('username', {
-        page: 1,
-        limit: 10,
-      });
-      expect(result.data).toHaveLength(0);
-      expect(result.meta.nextCursor).toBeUndefined();
-      const query = mockPrismaService.post.findMany.mock.calls.at(-1)?.[0];
-      const [own, visibility] = query.where.AND[0].AND;
-      expect(own.OR[0]).toEqual({ profileId: 'user-public' });
-      expect(visibility).toEqual(
-        expect.objectContaining({ visibility: Visibility.PUBLIC }),
-      );
     });
   });
 
@@ -1969,7 +1947,7 @@ describe('PostsService', () => {
     it('throws NotFoundException when profile is not found', async () => {
       mockPrismaService.profile.findFirst.mockResolvedValueOnce(null);
       await expect(
-        service.getTaggedPosts('unknown', { page: 1, limit: 10 }),
+        service.getTaggedPosts('unknown', { page: 1, limit: 10 }, 'viewer-1'),
       ).rejects.toThrow('User not found');
     });
 
@@ -1981,10 +1959,11 @@ describe('PostsService', () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([]);
       mockPrismaService.post.count.mockResolvedValueOnce(0);
 
-      const result = await service.getTaggedPosts('alice', {
-        page: 1,
-        limit: 10,
-      });
+      const result = await service.getTaggedPosts(
+        'alice',
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
 
       expect(result.data).toHaveLength(0);
       expect(result.meta.nextCursor).toBeUndefined();
@@ -2014,11 +1993,11 @@ describe('PostsService', () => {
       ]);
       mockPrismaService.post.count.mockResolvedValueOnce(1);
 
-      const result = await service.getTaggedPosts('alice', {
-        page: 2,
-        limit: 10,
-        cursor: 'c-tag',
-      });
+      const result = await service.getTaggedPosts(
+        'alice',
+        { page: 2, limit: 10, cursor: 'c-tag' },
+        'viewer-1',
+      );
 
       expect(result.data).toHaveLength(1);
       expect(result.data[0].isLiked).toBe(false);

@@ -396,7 +396,11 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
     it('reads a typed underscore as an underscore', async () => {
       const typed = `a_${id}`;
       const profilesService = app.get(ProfilesService);
-      const found = await profilesService.searchProfiles(typed);
+      // Searched by a Profile in no block with ja_.
+      const found = await profilesService.searchProfiles(
+        typed,
+        profiles[ex.username].id,
+      );
       expect(found.map((p) => p.username)).toEqual([under.username]);
 
       const search = app.get(SearchService);
@@ -408,9 +412,9 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
 
     it('reads a typed % as a %', async () => {
       const profilesService = app.get(ProfilesService);
-      await expect(profilesService.searchProfiles(`ja%${id}`)).resolves.toEqual(
-        [],
-      );
+      await expect(
+        profilesService.searchProfiles(`ja%${id}`, profiles[ex.username].id),
+      ).resolves.toEqual([]);
     });
   });
 

@@ -52,7 +52,7 @@ export class PostWhyService {
 
   async why(
     postId: string,
-    viewerProfileId?: string | null,
+    viewerProfileId: string,
   ): Promise<{ reasons: WhyReason[] }> {
     try {
       await assertCanAccessPost(this.prisma, postId, viewerProfileId);
@@ -85,11 +85,11 @@ export class PostWhyService {
     }
     const author = post.profile?.username ?? '';
     const reasons: WhyReason[] = [];
-    const viewer = viewerProfileId ?? null;
+    const viewer = viewerProfileId;
 
-    if (viewer && viewer === post.profileId) {
+    if (viewer === post.profileId) {
       reasons.push({ code: 'own' });
-    } else if (viewer) {
+    } else {
       reasons.push(...(await this.relationshipReasons(viewer, post, author)));
     }
 
@@ -224,7 +224,7 @@ export class PostWhyService {
   // it is aimed, as the promoted post itself says.
   private async promotionReason(
     postId: string,
-    viewer: string | null,
+    viewer: string,
     author: string,
   ): Promise<WhyReason | null> {
     const promotion = await this.prisma.promotion.findFirst({
@@ -239,10 +239,9 @@ export class PostWhyService {
       select: { countries: true },
     });
     if (!promotion) return null;
-    // A promotion never reaches anyone under ADS_MIN_AGE, an account without
-    // a date of birth, or a signed-out viewer: for them the post is
-    // not shown as promoted, so the reason is not "promoted" either.
-    if (!viewer) return null;
+    // A promotion never reaches anyone under ADS_MIN_AGE or an account
+    // without a date of birth: for them the post is not shown as promoted,
+    // so the reason is not "promoted" either.
     const profile = await this.prisma.profile.findUnique({
       where: { id: viewer },
       select: {

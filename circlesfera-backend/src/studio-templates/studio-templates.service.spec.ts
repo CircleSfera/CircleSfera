@@ -272,7 +272,7 @@ describe('StudioTemplatesService', () => {
         id: 't-1',
       });
       prisma.studioTemplate.findUnique.mockResolvedValue(null);
-      await expect(service.forPost('post-1', null)).rejects.toThrow(
+      await expect(service.forPost('post-1', 'viewer')).rejects.toThrow(
         'Template not found',
       );
     });
