@@ -825,7 +825,9 @@ export class ProfilesService {
         'Profile not found',
       );
     }
-    const view = (await this.getProfile(profile.username)) as Record<
+    // The member reads as the Profile they work on, so a Profile of a test
+    // account is found by its own team.
+    const view = (await this.getProfile(profile.username, profileId)) as Record<
       string,
       unknown
     >;
