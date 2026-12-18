@@ -88,6 +88,16 @@ export class EmailService {
     return this.mustQueue.run(true, act);
   }
 
+  /**
+   * Runs `act` as every other caller runs, outside `failingWhenUnqueued`:
+   * for work started from inside it that goes on on its own, such as an
+   * event its listeners handle, whose emails are not the caller's to answer
+   * for.
+   */
+  asUsual<T>(act: () => T): T {
+    return this.mustQueue.exit(act);
+  }
+
   constructor(
     @Inject(ConfigService) private configService: ConfigService,
     @InjectQueue(QUEUE_NAMES.EMAIL_PROCESSING)

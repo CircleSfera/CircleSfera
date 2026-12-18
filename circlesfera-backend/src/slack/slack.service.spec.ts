@@ -549,6 +549,20 @@ describe('SlackService', () => {
       expect(sent).not.toContain('user@example.com');
       expect(sent).not.toContain('Cannot login');
       expect(sent).not.toContain('Passkey error');
+      expect(sent).toContain('support_reply');
+    });
+
+    it('sends the alert without a reply button for a ticket with no id', async () => {
+      await service.sendSupportAlert({ id: null } as never);
+
+      const sent = vi.mocked(axios.post).mock.calls.at(-1)?.[1] as {
+        blocks: { type: string }[];
+      };
+      expect(sent.blocks.map((block) => block.type)).toEqual([
+        'header',
+        'section',
+      ]);
+      expect(JSON.stringify(sent)).not.toContain('null');
     });
   });
 

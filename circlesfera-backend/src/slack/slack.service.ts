@@ -365,20 +365,35 @@ export class SlackService {
           type: 'section',
           // The number only: who wrote and what they wrote are read in the
           // Help Desk, not posted to Slack.
-          fields: [{ type: 'mrkdwn', text: `*ID:*\n\`${ticket.id}\`` }],
-        },
-        {
-          type: 'actions',
-          elements: [
+          fields: [
             {
-              type: 'button',
-              text: { type: 'plain_text', text: '✍️ Responder', emoji: true },
-              style: 'primary',
-              value: ticket.id,
-              action_id: 'support_reply',
+              type: 'mrkdwn',
+              text: `*ID:*\n\`${typeof ticket.id === 'string' ? ticket.id : '—'}\``,
             },
           ],
         },
+        // The button answers a ticket by its id: none without one, as Slack
+        // refuses a button with no value.
+        ...(typeof ticket.id === 'string'
+          ? [
+              {
+                type: 'actions',
+                elements: [
+                  {
+                    type: 'button',
+                    text: {
+                      type: 'plain_text',
+                      text: '✍️ Responder',
+                      emoji: true,
+                    },
+                    style: 'primary',
+                    value: ticket.id,
+                    action_id: 'support_reply',
+                  },
+                ],
+              },
+            ]
+          : []),
       ],
     };
     return this.sendMessage(this.supportWebhookUrl, payload);

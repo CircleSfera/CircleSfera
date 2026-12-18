@@ -166,6 +166,19 @@ describe('EmailService', () => {
       ).resolves.toBeUndefined();
     });
 
+    it('lets work started inside the caller go on as usual when asked to', async () => {
+      const unreachable = new Error('queue unreachable');
+      mockEmailQueue.add.mockRejectedValue(unreachable);
+
+      await expect(
+        service.failingWhenUnqueued(() =>
+          service.asUsual(() =>
+            service.sendSupportUnmatchedEmail('someone@example.com'),
+          ),
+        ),
+      ).resolves.toBeUndefined();
+    });
+
     it('answers a caller that asked to know as usual when its email is queued', async () => {
       await expect(
         service.failingWhenUnqueued(async () => {

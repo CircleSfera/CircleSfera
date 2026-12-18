@@ -275,13 +275,17 @@ export class CircleSferaRequesterNotifier implements RequesterNotifier {
         ? await primaryProfileIdForUser(this.prisma, ticket.requesterRef)
         : null;
       if (!recipientId) return;
-      this.eventEmitter.emit('notification.create', {
-        recipientId,
-        type: 'SYSTEM',
-        notice: { key: 'support_answered', subject: ticket.subject },
-        targetType: 'support_ticket',
-        targetId: ticket.id,
-      });
+      // Its listeners go on on their own: an email they send is never the
+      // answer's to fail for.
+      this.email.asUsual(() =>
+        this.eventEmitter.emit('notification.create', {
+          recipientId,
+          type: 'SYSTEM',
+          notice: { key: 'support_answered', subject: ticket.subject },
+          targetType: 'support_ticket',
+          targetId: ticket.id,
+        }),
+      );
     } catch (error) {
       this.logger.error(
         `No in-app notice for the answer to ticket ${ticket.id}`,

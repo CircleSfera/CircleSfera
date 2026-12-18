@@ -354,8 +354,24 @@ describe('CircleSfera as the host of the Help Desk', () => {
       sendSupportGuestReceivedEmail: vi.fn(),
       sendSupportGuestReplyEmail: vi.fn(),
       sendSupportGuestReminderEmail: vi.fn(),
+      // Records whether what it runs runs as usual, outside a caller that
+      // must know its emails were queued.
+      asUsual: vi.fn((act: () => unknown) => {
+        asUsual = true;
+        try {
+          return act();
+        } finally {
+          asUsual = false;
+        }
+      }),
     };
-    const eventEmitter = { emit: vi.fn() };
+    let asUsual = false;
+    const emittedAsUsual: boolean[] = [];
+    const eventEmitter = {
+      emit: vi.fn(() => {
+        emittedAsUsual.push(asUsual);
+      }),
+    };
     const notifier = new CircleSferaRequesterNotifier(
       email as never,
       prisma as never,
@@ -434,6 +450,8 @@ describe('CircleSfera as the host of the Help Desk', () => {
         targetType: 'support_ticket',
         targetId: 't-1',
       });
+      // Its listeners' emails are never the answer's to fail for.
+      expect(emittedAsUsual.at(-1)).toBe(true);
     });
 
     // With no account behind the ticket (sent without signing in, or the
