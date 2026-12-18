@@ -20,7 +20,8 @@ export type ModelName =
   | 'helpdeskSignInChallenge'
   | 'helpdeskRecoveryCode'
   | 'helpdeskAgentInvitation'
-  | 'helpdeskAgentAuthEvent';
+  | 'helpdeskAgentAuthEvent'
+  | 'helpdeskHostNotice';
 
 interface ModelSpec {
   defaults: Row;
@@ -83,7 +84,29 @@ const MODELS: Record<ModelName, ModelSpec> = {
     unique: [],
     relations: {},
   },
+  helpdeskHostNotice: {
+    defaults: {
+      status: 'PENDING',
+      attempts: 0,
+      deliveredAt: null,
+      lastFailure: null,
+    },
+    unique: [],
+    relations: {
+      organization: { model: 'helpdeskOrganization', key: 'organizationId' },
+    },
+  },
 };
+
+/** A query as Prisma.sql builds it. */
+interface RawQuery {
+  sql: string;
+  values: unknown[];
+}
+
+function isRawQuery(value: unknown): value is RawQuery {
+  return isPlainObject(value) && typeof value.sql === 'string';
+}
 
 const OPERATORS = new Set(['lt', 'lte', 'gt', 'gte', 'in', 'not']);
 
@@ -179,6 +202,9 @@ export class FakePrisma {
   readonly helpdeskRecoveryCode = this.delegate('helpdeskRecoveryCode');
   readonly helpdeskAgentInvitation = this.delegate('helpdeskAgentInvitation');
   readonly helpdeskAgentAuthEvent = this.delegate('helpdeskAgentAuthEvent');
+  readonly helpdeskHostNotice = this.delegate('helpdeskHostNotice');
+  /** The raw queries sent, as Prisma.sql built them. */
+  readonly rawQueries: RawQuery[] = [];
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     const snapshot = structuredClone(this.tables);
@@ -192,8 +218,30 @@ export class FakePrisma {
     }
   }
 
-  async $queryRaw(): Promise<unknown[]> {
-    return [{ '?column?': 1 }];
+  /**
+   * The health check's SELECT 1, and the outbox's claim: the due notices
+   * (PENDING, nextAttemptAt reached), earliest first, up to the limit, each
+   * with one more attempt and held until the lease. Its values are, in
+   * order, the lease, the time now and the limit. In one step, as the
+   * single statement is.
+   */
+  async $queryRaw(query?: unknown): Promise<unknown[]> {
+    if (!isRawQuery(query)) return [{ '?column?': 1 }];
+    this.rawQueries.push(query);
+    const [leaseUntil, now, limit] = query.values as [Date, Date, number];
+    const due = this.tables.helpdeskHostNotice
+      .filter(
+        (row) =>
+          row.status === 'PENDING' &&
+          row.nextAttemptAt.getTime() <= now.getTime(),
+      )
+      .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
+      .slice(0, limit);
+    for (const row of due) {
+      row.attempts += 1;
+      row.nextAttemptAt = new Date(leaseUntil);
+    }
+    return due.map((row) => ({ id: row.id }));
   }
 
   async $connect(): Promise<void> {}
@@ -253,6 +301,7 @@ export class FakePrisma {
         createdAt: now,
         updatedAt: now,
         ...(model === 'helpdeskAgentSession' ? { lastSeenAt: now } : {}),
+        ...(model === 'helpdeskHostNotice' ? { nextAttemptAt: now } : {}),
         ...structuredClone(MODELS[model].defaults),
       };
       applyData(row, data);

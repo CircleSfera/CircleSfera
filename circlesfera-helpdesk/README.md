@@ -27,10 +27,10 @@ switch and contract, one change per step:
    to an endpoint the organization configures, signed with a secret of that
    organization, with a timeout and a plain fallback. CircleSfera implements
    them in one integration module of `circlesfera-backend`. Built so far: the
-   contracts that ask the host something and the handover, in
-   `src/host/host.module.ts`, for the ticket services of step 4 to use; the
-   notices to requesters, the team and the staff log, and CircleSfera's side,
-   come next. See "Calling the host" below.
+   contracts that ask the host something, the handover, and the notices to
+   requesters, the team and the staff log (through an outbox), in
+   `src/host/host.module.ts`, for the ticket services of step 4 to use;
+   CircleSfera's side comes next. See "Calling the host" below.
 4. **The tickets copied and the app switched.** CircleSfera's tickets are
    copied row for row (the `reference` sequence moved past the highest one),
    checked, and the app uses the Help Desk's public API with CircleSfera's
@@ -51,7 +51,7 @@ npm run test:db            # needs HELPDESK_DATABASE_URL to a migrated test data
 
 `test:cov` needs no database (an in-memory stand-in). `test:db` runs the
 tests that need a real PostgreSQL, such as the lockout under requests sent
-side by side; CI runs it after the drift check, on the `helpdesk` schema of
+side by side and the notice outbox taken by instances side by side; CI runs it after the drift check, on the `helpdesk` schema of
 its Postgres. It writes rows: point it at a database for tests only.
 
 The server reads (names only; the values are set where it runs):
@@ -219,3 +219,57 @@ reason only. A failure, or an organization without a host, gets the plain
 answer: no requesters or agents, the standard service level, no account card,
 no case. Opening or withdrawing a handover is never answered as if it had
 worked: it fails with `HostUnavailableError`, whose message an agent can see.
+
+### Notices
+
+The notices tell the host something and ask nothing back: answer a
+requester, remind them, tell the team, write the staff log. They are signed
+and sent as the calls above, `POST {url}/{contract}`, and every body carries
+`noticeId`, a UUID the Help Desk gives each notice. A notice can arrive more
+than once (a retry after a host that took it but answered too late, or an
+instance that stopped mid-send): the host does what a notice says once per
+`noticeId` and answers 2xx to the repeats.
+
+| Contract | Body |
+| --- | --- |
+| `requester-notifier/answer` | `{noticeId, ticket, body}`: the team answered; tell the requester by email, and in the product when `ticket.requesterRef` still exists there |
+| `requester-notifier/remind` | `{noticeId, ticket, solvedInDays}`: the team waits for the requester; the ticket is solved in that many days without an answer |
+| `requester-notifier/unmatched-sender` | `{noticeId, address}`: an email to the reply address matched no request; tell the sender it only receives answers to requests, and where a request is opened |
+| `team-channel/ticket-opened` | `{noticeId, ticket: {id, reference}}`: a ticket was opened; either may be null |
+| `team-channel/requester-replied` | `{noticeId, ticket}`: the requester answered in a ticket |
+| `team-channel/email-in-trouble` | `{noticeId, trouble: {noTicket, senderMismatch, stuck}}`: counts only (last hour: sent to no ticket, sent by someone who is not the requester; kept unread for over 15 minutes) |
+| `staff-action-log/record` | `{noticeId, agentRef, targetId, details, target: 'ticket' \| 'article'}`: what an agent did, for the host's staff audit log |
+
+where `ticket` is
+`{id, reference, subject, email, requesterRef: string | null, replyTo}`,
+`reference` the number shown to requester and agent, `email` the requester's
+address, and `replyTo` the address their mail app answers to, `''` while
+email in is off (the email then cannot be answered). Any 2xx answer takes a
+notice; its body is not read.
+
+A notice is written to the outbox (`HelpdeskHostNotice`) and returns at once:
+the caller never waits for the host. A service that changes something and
+tells the host about it can write the notice with its own transaction
+(`HostNoticeOutbox.add(..., tx)`), so the notice exists only if the change
+does. A worker in the Help Desk process looks at the outbox every 5 seconds,
+takes up to 20 due notices with `FOR UPDATE SKIP LOCKED` (several instances
+never take the same one) and holds each for 5 minutes while it is sent, so
+one whose instance stopped is taken again after that. Then:
+
+- **2xx**: delivered.
+- **Anything else** (timeout, network error, non-2xx, an endpoint or secret
+  that cannot be used): sent again after a wait that doubles from 30 seconds,
+  of which half is kept and a random part of the other half added, capped
+  at 1 hour (the first wait is 15 to 30 seconds; 24 attempts span 16 to 17
+  hours).
+  After 24 attempts, or once the notice is 24 hours old, it is no longer
+  sent: it stays as `FAILED` with the kind of the last failure, and one line
+  is logged with the contract, the organization and that kind.
+- **No host** (the organization has no endpoint when the notice is due):
+  `SKIPPED` at once, never sent, nothing logged. A notice is not kept waiting
+  for a host that may never be set.
+
+Nothing a notice says is ever logged, and only the kind of a failure is kept,
+never what the host answered. Delivered notices are deleted 7 days after
+they were made; failed and skipped ones after 30, so their personal data does
+not stay for good. Pending ones are never deleted.

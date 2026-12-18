@@ -27,6 +27,16 @@ describe('the Help Desk database', () => {
     ).toBeUndefined();
   });
 
+  it('keeps that schema for the raw queries, which the client does not name it in', () => {
+    expect(
+      new PrismaService('postgresql://helpdesk@127.0.0.1:1/hd?schema=helpdesk')
+        .schema,
+    ).toBe('helpdesk');
+    expect(
+      new PrismaService('postgresql://helpdesk@127.0.0.1:1/hd').schema,
+    ).toBeUndefined();
+  });
+
   it('is read from HELPDESK_DATABASE_URL only', () => {
     expect(
       helpdeskDatabaseUrl({

@@ -16,7 +16,8 @@
 // comes with a later step.
 //
 // An organization keeps where its own product (its host) is called, and the
-// secrets the calls to it are signed with.
+// secrets the calls to it are signed with. What the Help Desk tells a host
+// (the notices) waits in an outbox until the host has taken it.
 
 generator client {
   provider = "prisma-client-js"
@@ -62,8 +63,43 @@ model HelpdeskOrganization {
   articles        HelpdeskArticle[]
   agents          HelpdeskAgent[]
   agentAuthEvents HelpdeskAgentAuthEvent[]
+  hostNotices     HelpdeskHostNotice[]
 
   @@map("helpdesk_organizations")
+}
+
+// =============================================================================
+// === Notices to the host
+// =============================================================================
+
+// A notice for the organization's host (to a requester, to the team, to the
+// staff log), kept until the host has taken it so that a host that is down
+// loses none. Its id is the notice id the host is sent, to drop a notice it
+// receives twice. Delivered notices are deleted after 7 days; failed and
+// skipped ones after 30.
+model HelpdeskHostNotice {
+  id             String                   @id @default(uuid())
+  organizationId String
+  // The contract, as the path it is sent to, such as team-channel/ticket-opened
+  contract       String                   @db.VarChar(64)
+  // The body sent, without the notice id
+  payload        Json
+  status         HelpdeskHostNoticeStatus @default(PENDING)
+  // Attempts begun, the one in progress included
+  attempts       Int                      @default(0)
+  // When it may be sent next; while an attempt runs, when that attempt is
+  // taken to have died
+  nextAttemptAt  DateTime                 @default(now())
+  deliveredAt    DateTime?
+  // Why the last attempt failed, as a failure kind only, never the answer
+  lastFailure    String?                  @db.VarChar(32)
+  createdAt      DateTime                 @default(now())
+
+  organization HelpdeskOrganization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@index([status, createdAt])
+  @@map("helpdesk_host_notices")
 }
 
 // =============================================================================
@@ -522,6 +558,18 @@ enum HelpdeskEventKind {
   PRIORITY
   ASSIGNMENT
   HANDOVER
+}
+
+// Where a notice to the host stands.
+enum HelpdeskHostNoticeStatus {
+  // Waiting to be sent, or sent again
+  PENDING
+  // The host answered 2xx
+  DELIVERED
+  // Not taken after the most attempts or the longest wait: no longer sent
+  FAILED
+  // The organization had no host when it was due: never sent
+  SKIPPED
 }
 
 enum HelpdeskAgentRole {

@@ -36,37 +36,28 @@ export const HOST_CONTRACT = {
 
 type HostContract = (typeof HOST_CONTRACT)[keyof typeof HOST_CONTRACT];
 
-/**
- * Calls the host of the organization the current request belongs to. The
- * organization comes from the scope, never from what is asked.
- */
+/** Where and how each organization's host is called, read from its record. */
 @Injectable()
-export class HostCaller {
+export class HostEndpoints {
   constructor(
-    @Inject(ORGANIZATION_SCOPE) private readonly scope: OrganizationScope,
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(HOST_CONFIG) private readonly config: HostConfig,
     @Inject(HostClient) private readonly client: HostClient,
   ) {}
 
   /**
-   * Throws HostUnavailableError when the organization has no usable
-   * endpoint, without calling anything, or when the call fails.
+   * The endpoint of this organization's host, for a call of this contract.
+   * Throws HostUnavailableError when there is none ('not-configured',
+   * nothing logged) or when it cannot be used (logged). Read on every call,
+   * by its key: the operator's command changes it from another process,
+   * which a cache in this one would not hear of.
    */
-  async call<T>(
-    contract: HostContract,
-    payload: object,
-    read: (answer: unknown) => T | undefined,
-  ): Promise<T> {
-    const endpoint = await this.endpoint(contract);
-    return this.client.call(endpoint, contract, payload, read);
-  }
-
-  // Read on every call, by its key: the operator's command changes it from
-  // another process, which a cache in this one would not hear of.
-  private async endpoint(contract: HostContract): Promise<HostEndpoint> {
+  async endpointOf(
+    organizationId: string,
+    contract: string,
+  ): Promise<HostEndpoint> {
     const organization = await this.prisma.helpdeskOrganization.findUnique({
-      where: { id: this.scope.current() },
+      where: { id: organizationId },
       select: {
         slug: true,
         hostBaseUrl: true,
@@ -115,6 +106,35 @@ export class HostCaller {
       }
     }
     return { organization: organization.slug, baseUrl, secrets };
+  }
+}
+
+/**
+ * Calls the host of the organization the current request belongs to. The
+ * organization comes from the scope, never from what is asked.
+ */
+@Injectable()
+export class HostCaller {
+  constructor(
+    @Inject(ORGANIZATION_SCOPE) private readonly scope: OrganizationScope,
+    @Inject(HostEndpoints) private readonly endpoints: HostEndpoints,
+    @Inject(HostClient) private readonly client: HostClient,
+  ) {}
+
+  /**
+   * Throws HostUnavailableError when the organization has no usable
+   * endpoint, without calling anything, or when the call fails.
+   */
+  async call<T>(
+    contract: HostContract,
+    payload: object,
+    read: (answer: unknown) => T | undefined,
+  ): Promise<T> {
+    const endpoint = await this.endpoints.endpointOf(
+      this.scope.current(),
+      contract,
+    );
+    return this.client.call(endpoint, contract, payload, read);
   }
 }
 

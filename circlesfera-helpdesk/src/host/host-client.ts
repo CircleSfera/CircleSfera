@@ -149,6 +149,27 @@ export class HostClient {
     }
   }
 
+  /**
+   * Sends a call whose answer is not read: any timely 2xx is taken. Anything
+   * else throws HostUnavailableError, logged as `call` logs it.
+   */
+  async notify(
+    endpoint: HostEndpoint,
+    contract: string,
+    payload: object,
+  ): Promise<void> {
+    try {
+      await this.send(endpoint, contract, payload);
+    } catch (error) {
+      // send throws HostUnavailableError only.
+      throw this.failure(
+        endpoint.organization,
+        contract,
+        (error as HostUnavailableError).reason,
+      );
+    }
+  }
+
   /** Logs a failed call, by contract, organization and reason only. */
   failure(
     organization: string,

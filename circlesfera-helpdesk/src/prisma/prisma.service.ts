@@ -39,11 +39,17 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  /**
+   * The schema the tables are in, for the raw queries: the client names it
+   * in the queries it writes, but a raw query is sent as it is written.
+   */
+  readonly schema: string | undefined;
+
   constructor(dbUrl: string, connectTimeoutMs?: number) {
     const pool = new Pool(databasePoolConfig(dbUrl, connectTimeoutMs));
-    super({
-      adapter: new PrismaPg(pool, { schema: databaseSchema(dbUrl) }),
-    });
+    const schema = databaseSchema(dbUrl);
+    super({ adapter: new PrismaPg(pool, { schema }) });
+    this.schema = schema;
   }
 
   async onModuleInit() {
