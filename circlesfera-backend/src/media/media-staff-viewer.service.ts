@@ -2,10 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
-import {
-  type StaffPermission,
-  staffHoldsPermission,
-} from '../auth/guards/admin.guard.js';
+import type { CurrentAdminData } from '../auth/decorators/current-admin.decorator.js';
+import { staffHoldsPermission } from '../auth/guards/admin.guard.js';
 import {
   ADMIN_JWT_AUDIENCE,
   type AdminJwtPayload,
@@ -15,12 +13,14 @@ import { getAdminJwtSecret } from '../common/config/admin-jwt.config.js';
 import { ADMIN_ACCESS_TOKEN_COOKIE } from '../common/config/cookie.config.js';
 
 /**
- * Whether a file is asked for by a member of staff who moderates content:
- * the staff session of the Admin Panel, checked as its own routes check it
- * (signed for staff, second factor verified, identity active), holding the
- * content permission. The staff cookie belongs to the staff site only, so a
- * file is recognised as staff's only when asked for there. Never throws: a
- * missing or bad session is simply not staff.
+ * The staff session a request for a file carries: the staff session of the
+ * staff sites, checked as their own routes check it (signed for staff,
+ * second factor verified, identity active). The staff cookie belongs to the
+ * staff site only, so a file is recognised as staff's only when asked for
+ * there. Never throws: a missing or bad session is simply none.
+ *
+ * An external reviewer's session reads the review area only, which shows no
+ * file: it is not a staff session for files.
  */
 @Injectable()
 export class MediaStaffViewerService {
@@ -30,27 +30,31 @@ export class MediaStaffViewerService {
     @Inject(AdminJwtStrategy) private readonly staffSessions: AdminJwtStrategy,
   ) {}
 
-  async isContentStaff(req: Pick<Request, 'cookies'>): Promise<boolean> {
-    return this.holds(req, 'content');
-  }
-
-  private async holds(
+  async session(
     req: Pick<Request, 'cookies'>,
-    permission: StaffPermission,
-  ): Promise<boolean> {
+  ): Promise<CurrentAdminData | null> {
     const token = (req.cookies as Record<string, string> | undefined)?.[
       ADMIN_ACCESS_TOKEN_COOKIE
     ];
-    if (!token) return false;
+    if (!token) return null;
     try {
       const payload = await this.jwt.verifyAsync<AdminJwtPayload>(token, {
         secret: getAdminJwtSecret(this.config),
         audience: ADMIN_JWT_AUDIENCE,
       });
       const staff = await this.staffSessions.validate(payload);
-      return staffHoldsPermission(staff, permission);
+      return staff.externalReviewer ? null : staff;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  // Whether a staff session holds the permission to moderate content.
+  moderatesContent(staff: CurrentAdminData | null): boolean {
+    return !!staff && staffHoldsPermission(staff, 'content');
+  }
+
+  async isContentStaff(req: Pick<Request, 'cookies'>): Promise<boolean> {
+    return this.moderatesContent(await this.session(req));
   }
 }

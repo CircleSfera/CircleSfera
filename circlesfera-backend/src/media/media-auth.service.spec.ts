@@ -9,6 +9,9 @@ const mockStoredFiles = {
   areReadableBy: vi.fn().mockResolvedValue(true),
 };
 
+// The file's own rules, for a request that already has a session (the
+// controller refuses every other): a viewer of null is a staff session with
+// no person's session.
 describe('MediaAuthService', () => {
   let service: MediaAuthService;
 
@@ -248,7 +251,7 @@ describe('MediaAuthService', () => {
       expect(mockPrismaService.postMedia.findMany).not.toHaveBeenCalled();
     });
 
-    it('allows public asset access when no content-owning row matches', async () => {
+    it('allows a file no content-owning row matches to any session, one with no Profile included', async () => {
       expect(
         await service.isAccessAllowed('/uploads/avatars/user.png', null, null),
       ).toBe(true);
@@ -345,7 +348,7 @@ describe('MediaAuthService', () => {
       ).resolves.toBe(true);
     });
 
-    it('allows public free post media access to anyone including anonymous', async () => {
+    it('allows public post media to any session, one with no Profile included', async () => {
       mockPrismaService.postMedia.findMany.mockResolvedValue([
         {
           postId: 'post-1',
@@ -394,7 +397,7 @@ describe('MediaAuthService', () => {
       ).toBe(true);
     });
 
-    it('serves a public post that was once priced to anyone, as any public post', async () => {
+    it('serves a public post that was once priced to any session, as any public post', async () => {
       mockPrismaService.postMedia.findMany.mockResolvedValue([
         {
           postId: 'post-once-priced',

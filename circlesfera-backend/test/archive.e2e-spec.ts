@@ -193,6 +193,8 @@ describe('Archive (e2e)', () => {
     const back = await get(`/posts/${post.id}`, viewer.cookie).expect(200);
     expect(back.body._count).toMatchObject({ likes: 1, comments: 1 });
     await fileCheck(file, viewer.cookie).expect(204);
+    // Public again, and still not for someone signed out.
+    await fileCheck(file).expect(403);
     const empty = await get(
       '/users/me/archive/posts?type=POST',
       author.cookie,

@@ -113,6 +113,57 @@ describe('MediaStaffViewerService', () => {
       service.isContentStaff(request(token({}, platformSecret))),
     ).resolves.toBe(false);
   });
+  it('takes an active staff session without the content permission for a staff session, not for content staff', async () => {
+    prisma.adminIdentity.findUnique.mockResolvedValue(identity(['users']));
+    const staff = await service.session(request(token()));
+    expect(staff).toEqual(
+      expect.objectContaining({ adminId: 'admin-1', permissions: ['users'] }),
+    );
+    expect(service.moderatesContent(staff)).toBe(false);
+    expect(service.moderatesContent(null)).toBe(false);
+  });
+
+  it('reads no staff session from a bad, early or missing staff token', async () => {
+    await expect(service.session(request())).resolves.toBeNull();
+    await expect(
+      service.session(request(token({ mfa: false }))),
+    ).resolves.toBeNull();
+    await expect(
+      service.session(request(token({}, platformSecret))),
+    ).resolves.toBeNull();
+    prisma.adminIdentity.findUnique.mockResolvedValueOnce(
+      identity(['content'], { status: 'DISABLED' }),
+    );
+    await expect(service.session(request(token()))).resolves.toBeNull();
+  });
+
+  it("takes an external reviewer's session for no staff session: the review area shows no file", async () => {
+    const reviewerIdentity = {
+      ...identity([], {
+        accessExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      }),
+      roles: [
+        {
+          role: {
+            name: 'EXTERNAL_REVIEWER',
+            permissions: [{ permission: { key: 'review' } }],
+          },
+        },
+      ],
+    };
+    prisma.adminIdentity.findUnique.mockResolvedValue(reviewerIdentity);
+    // As the sign-in issues it.
+    const reviewer = token({ rev: true, sst: Math.floor(Date.now() / 1000) });
+    // The session itself is real: the staff session rule takes it.
+    await expect(
+      new AdminJwtStrategy(config, prisma as unknown as PrismaService).validate(
+        jwt.decode(reviewer),
+      ),
+    ).resolves.toEqual(expect.objectContaining({ externalReviewer: true }));
+
+    await expect(service.session(request(reviewer))).resolves.toBeNull();
+  });
+
   it('never takes an external reviewer for content staff', async () => {
     prisma.adminIdentity.findUnique.mockResolvedValue({
       ...identity([], {
