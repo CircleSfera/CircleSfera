@@ -33,9 +33,9 @@
     "multer": "2.5.0"
   },
   "dependencies": {
-    "@nestjs/common": "12.7.2",
-    "@nestjs/core": "12.7.2",
-    "@nestjs/platform-express": "12.7.2",
+    "@nestjs/common": "12.7.3",
+    "@nestjs/core": "12.7.3",
+    "@nestjs/platform-express": "12.7.3",
     "@nestjs/throttler": "6.8.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -50,7 +50,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@nestjs/testing": "12.7.2",
+    "@nestjs/testing": "12.7.3",
     "@swc/core": "1.16.31",
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
