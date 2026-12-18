@@ -17,7 +17,8 @@ vi.mock('../utils/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-import { apiClient, renewSession } from './api';
+import { apiClient, isRenewing, renewSession } from './api';
+import { forgetSessionRenewals, msUntilRenewalDue } from './sessionFreshness';
 
 type Reply = { status: number; data?: unknown } | 'network';
 
@@ -230,6 +231,37 @@ describe('apiClient', () => {
     finish();
     await later;
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('records each renewal and each sign-in, so the session is kept fresh from then on', async () => {
+    forgetSessionRenewals();
+    let finish: () => void = () => {};
+    vi.spyOn(axios, 'post').mockImplementation(
+      () =>
+        new Promise((done) => {
+          finish = () => done({});
+        }),
+    );
+
+    const renewal = renewSession('/auth/refresh');
+    expect(isRenewing('/auth/refresh')).toBe(true);
+    expect(msUntilRenewalDue('/auth/refresh')).toBe(0);
+    finish();
+    await renewal;
+    expect(isRenewing('/auth/refresh')).toBe(false);
+    expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(11 * 60_000);
+
+    forgetSessionRenewals();
+    csrf('t-4c');
+    serve([{ status: 200 }, { status: 200 }]);
+    await apiClient.post('/auth/login', {});
+    expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(11 * 60_000);
+    expect(msUntilRenewalDue('/admin-auth/refresh')).toBe(0);
+    await apiClient.post('/admin-auth/mfa/verify', {});
+    expect(msUntilRenewalDue('/admin-auth/refresh')).toBeGreaterThan(
+      6 * 60_000,
+    );
+    forgetSessionRenewals();
   });
 
   it('renews inside a lock other tabs wait on, when the browser has one', async () => {

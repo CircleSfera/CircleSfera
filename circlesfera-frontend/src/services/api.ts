@@ -5,6 +5,7 @@ import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
+import { markSessionRenewed, type RenewalPath } from './sessionFreshness';
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -19,7 +20,7 @@ const SIGN_IN_PAGES = new Set([
   '/accounts/emailsignup',
 ]);
 
-export type RenewalPath = '/auth/refresh' | '/admin-auth/refresh';
+export type { RenewalPath };
 
 // One session renewal at a time. Each renewal replaces the refresh cookie,
 // and the server takes a second use of the old one as theft and ends every
@@ -37,6 +38,7 @@ export function renewSession(path: RenewalPath): Promise<void> {
 
   const renew = async () => {
     await axios.post(`${API_URL}${path}`, {}, { withCredentials: true });
+    markSessionRenewed(path);
     forgetCsrfToken();
   };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -47,6 +49,24 @@ export function renewSession(path: RenewalPath): Promise<void> {
   });
   renewals.set(path, renewal);
   return renewal;
+}
+
+// Whether a renewal of this session is on its way in this tab.
+export function isRenewing(path: RenewalPath): boolean {
+  return renewals.has(path);
+}
+
+// The participant's session cannot be renewed: signed out, then to sign in
+// and back to the page it ran out on (the same rules as AuthGuard). The
+// sign-out the event starts ends on the same address, so whichever
+// navigation wins keeps it. On a sign-in page it sends no one anywhere.
+export function signInAgain(): void {
+  if (SIGN_IN_PAGES.has(window.location.pathname)) return;
+  const returnTo = signInPathFor(window.location);
+  window.dispatchEvent(
+    new CustomEvent('auth:unauthorized', { detail: { returnTo } }),
+  );
+  window.location.href = returnTo;
 }
 
 class ApiClient {
@@ -106,6 +126,20 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => {
         const url = response.config.url || '';
+        // A sign-in sets a new access cookie: it is as fresh as a renewal.
+        if (url.includes('/admin-auth/')) {
+          if (
+            url.includes('/admin-auth/login') ||
+            url.includes('/admin-auth/mfa/verify')
+          ) {
+            markSessionRenewed('/admin-auth/refresh');
+          }
+        } else if (
+          url.includes('/auth/login') ||
+          url.includes('/auth/register')
+        ) {
+          markSessionRenewed('/auth/refresh');
+        }
         if (
           url.includes('/auth/login') ||
           url.includes('/auth/register') ||
@@ -183,18 +217,8 @@ class ApiClient {
               if (!window.location.pathname.includes('/login')) {
                 window.location.href = '/login';
               }
-            } else if (
-              !isAuthRequest &&
-              !SIGN_IN_PAGES.has(window.location.pathname)
-            ) {
-              // Sign in again, then back to where the session ran out (the
-              // same rules as AuthGuard). The sign-out the event starts ends
-              // on the same address, so whichever navigation wins keeps it.
-              const returnTo = signInPathFor(window.location);
-              window.dispatchEvent(
-                new CustomEvent('auth:unauthorized', { detail: { returnTo } }),
-              );
-              window.location.href = returnTo;
+            } else {
+              signInAgain();
             }
             return Promise.reject(refreshError);
           }

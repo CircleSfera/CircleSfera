@@ -1,9 +1,10 @@
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
+import { OG_IMAGE_BASE } from '../../utils/previewImage';
 
 // The plain CircleSfera card the server draws (1200×630 PNG), the preview
 // image of a page that names no picture of its own.
-export const DEFAULT_OG_IMAGE = 'https://circlesfera.com/api/v1/og-image/plain';
+export const DEFAULT_OG_IMAGE = `${OG_IMAGE_BASE}/plain`;
 
 interface SEOProps {
   title?: string;

@@ -20,6 +20,7 @@ import {
 import { useAccountLocaleSync } from './hooks/useAccountLocaleSync';
 import { useNativeApp } from './hooks/useNativeApp';
 import { usePushNotifications } from './hooks/usePushNotifications';
+import { useSessionKeepAlive } from './hooks/useSessionKeepAlive';
 import AppShell from './layouts/AppShell';
 // Page routes
 import ExploreLanding from './pages/ExploreLanding';
@@ -216,6 +217,8 @@ function App() {
   usePushNotifications();
   useNativeApp();
   useAccountLocaleSync();
+  // Every file of the app needs a session: it is kept valid while in use.
+  useSessionKeepAlive(!adminPanel && isAuthenticated && isSessionChecked);
 
   useEffect(() => {
     if (!adminPanel) {

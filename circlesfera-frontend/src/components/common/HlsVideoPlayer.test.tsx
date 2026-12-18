@@ -12,10 +12,14 @@ vi.mock('hls.js', () => {
   hls.state.loads += 1;
   class FakeHls {
     static isSupported = () => hls.state.supported;
-    static Events = { ERROR: 'hlsError' };
+    static Events = { ERROR: 'hlsError', FRAG_LOADED: 'hlsFragLoaded' };
     static ErrorTypes = {
       NETWORK_ERROR: 'networkError',
       MEDIA_ERROR: 'mediaError',
+    };
+    static ErrorDetails = {
+      MANIFEST_LOAD_ERROR: 'manifestLoadError',
+      FRAG_LOAD_ERROR: 'fragLoadError',
     };
     handlers = new Map<string, (event: string, data: unknown) => void>();
     loadSource = vi.fn();
@@ -39,14 +43,50 @@ vi.mock('../../utils/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
+const media = vi.hoisted(() => ({ renewSessionForMedia: vi.fn() }));
+vi.mock('../../services/mediaSession', () => ({
+  renewSessionForMedia: media.renewSessionForMedia,
+  isUploadsAddress: (url: string) => url.includes('/uploads/'),
+}));
+
 const video = (container: HTMLElement) =>
   container.querySelector('video') as HTMLVideoElement;
+
+type FakeStream = {
+  handlers: Map<string, (event: string, data: unknown) => void>;
+  loadSource: ReturnType<typeof vi.fn>;
+  startLoad: ReturnType<typeof vi.fn>;
+  destroy: ReturnType<typeof vi.fn>;
+  options: {
+    xhrSetup: (xhr: { withCredentials: boolean }, url: string) => void;
+  };
+};
+
+// Stored files, at the API's address the player resolves them to.
+const CLIP = 'http://localhost:3000/uploads/clip.mp4';
+const STREAM = 'http://localhost:3000/uploads/clip/master.m3u8';
+
+async function playStream() {
+  const rendered = render(<HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />);
+  await waitFor(() => expect(hls.instances).toHaveLength(1));
+  const stream = hls.instances[0] as never as FakeStream;
+  const fail = (data: unknown) => stream.handlers.get('hlsError')?.('', data);
+  return { ...rendered, stream, fail };
+}
+
+const refused = (details: string) => ({
+  fatal: true,
+  type: 'networkError',
+  details,
+  response: { code: 403, text: 'Forbidden' },
+});
 
 describe('HlsVideoPlayer', () => {
   beforeEach(() => {
     hls.instances.length = 0;
     hls.state.supported = true;
     HTMLMediaElement.prototype.load = vi.fn();
+    media.renewSessionForMedia.mockReset().mockResolvedValue(true);
   });
 
   it('plays a plain video without creating a stream', async () => {
@@ -177,6 +217,62 @@ describe('HlsVideoPlayer', () => {
     expect(video(container).src).toBe('https://cdn.test/clip.mp4');
     await Promise.resolve();
     expect(hls.instances).toHaveLength(0);
+  });
+
+  it('asks for a refused playlist once more after renewing the session, and stops on a second refusal', async () => {
+    const { container, stream, fail } = await playStream();
+    expect(stream.loadSource).toHaveBeenCalledTimes(1);
+
+    fail(refused('manifestLoadError'));
+    await waitFor(() => expect(stream.loadSource).toHaveBeenCalledTimes(2));
+    expect(media.renewSessionForMedia).toHaveBeenCalledTimes(1);
+    expect(stream.loadSource).toHaveBeenLastCalledWith(STREAM);
+    // A refusal is not the network failure the library retries by itself.
+    expect(stream.startLoad).not.toHaveBeenCalled();
+
+    fail(refused('manifestLoadError'));
+    await Promise.resolve();
+    expect(media.renewSessionForMedia).toHaveBeenCalledTimes(1);
+    expect(stream.loadSource).toHaveBeenCalledTimes(2);
+    expect(stream.destroy).toHaveBeenCalled();
+    expect(video(container).getAttribute('src')).toBe(CLIP);
+  });
+
+  it('goes on loading a refused part after renewing, and gives the next failure its own try once a part loads', async () => {
+    const { stream, fail } = await playStream();
+
+    fail(refused('fragLoadError'));
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(1));
+    expect(stream.loadSource).toHaveBeenCalledTimes(1);
+
+    stream.handlers.get('hlsFragLoaded')?.('', {});
+    fail(refused('fragLoadError'));
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(2));
+    expect(media.renewSessionForMedia).toHaveBeenCalledTimes(2);
+    expect(stream.destroy).not.toHaveBeenCalled();
+  });
+
+  it('stops the stream when the session cannot be renewed', async () => {
+    media.renewSessionForMedia.mockResolvedValue(false);
+    const { container, stream, fail } = await playStream();
+
+    fail(refused('fragLoadError'));
+
+    await waitFor(() => expect(stream.destroy).toHaveBeenCalled());
+    expect(stream.startLoad).not.toHaveBeenCalled();
+    expect(video(container).getAttribute('src')).toBe(CLIP);
+  });
+
+  it('sends the session cookie for stored files only', async () => {
+    const { stream } = await playStream();
+    const stored = { withCredentials: false };
+    const elsewhere = { withCredentials: false };
+
+    stream.options.xhrSetup(stored, 'http://localhost:3000/uploads/a.ts');
+    stream.options.xhrSetup(elsewhere, 'https://cdn.test/a.ts');
+
+    expect(stored.withCredentials).toBe(true);
+    expect(elsewhere.withCredentials).toBe(false);
   });
 
   it('plays the plain video when the streaming library cannot be downloaded', async () => {

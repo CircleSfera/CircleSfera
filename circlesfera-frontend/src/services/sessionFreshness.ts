@@ -1,0 +1,80 @@
+// The address that renews each kind of session: a participant's or staff's.
+export type RenewalPath = '/auth/refresh' | '/admin-auth/refresh';
+
+// How long the access cookie of each session lives once the server sets it:
+// the cookie's own lifetime and its token's on the server. The server does
+// not say it in its answers, so the app keeps the same figures.
+export const ACCESS_LIFETIME_MS: Record<RenewalPath, number> = {
+  '/auth/refresh': 15 * 60_000,
+  '/admin-auth/refresh': 10 * 60_000,
+};
+
+// The session is renewed this long before its access cookie runs out, so a
+// file or request on its way at that moment still carries a valid one.
+export const RENEW_AHEAD_MS = 3 * 60_000;
+
+// When the session was last given a new access cookie, kept in this tab and
+// shared with the other tabs of the same browser, which share the cookie.
+// It holds a time only, never a token.
+const renewedAt = new Map<RenewalPath, number>();
+
+export function renewalStorageKey(path: RenewalPath): string {
+  return `circlesfera:session-renewed-at${path}`;
+}
+
+function storage(): Storage | undefined {
+  try {
+    return typeof window === 'undefined' ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export function markSessionRenewed(path: RenewalPath, at = Date.now()): void {
+  renewedAt.set(path, at);
+  try {
+    storage()?.setItem(renewalStorageKey(path), String(at));
+  } catch {
+    // Without storage this tab still knows; other tabs renew on their own.
+  }
+}
+
+export function forgetSessionRenewals(): void {
+  for (const path of Object.keys(ACCESS_LIFETIME_MS) as RenewalPath[]) {
+    renewedAt.delete(path);
+    try {
+      storage()?.removeItem(renewalStorageKey(path));
+    } catch {
+      // Nothing kept to forget.
+    }
+  }
+}
+
+// The latest renewal any tab recorded, or null when none is known. A time
+// ahead of the clock (the clock was moved back) is not trusted.
+export function lastRenewedAt(
+  path: RenewalPath,
+  now = Date.now(),
+): number | null {
+  let stored: number | undefined;
+  try {
+    const raw = storage()?.getItem(renewalStorageKey(path));
+    stored = raw ? Number(raw) : undefined;
+  } catch {
+    stored = undefined;
+  }
+  const known = [renewedAt.get(path), stored].filter(
+    (at): at is number => typeof at === 'number' && Number.isFinite(at),
+  );
+  if (known.length === 0) return null;
+  const latest = Math.max(...known);
+  return latest > now ? null : latest;
+}
+
+// How long until the session should be renewed: 0 when it is due now, or
+// when nothing says how old its access cookie is.
+export function msUntilRenewalDue(path: RenewalPath, now = Date.now()): number {
+  const at = lastRenewedAt(path, now);
+  if (at === null) return 0;
+  return Math.max(0, at + ACCESS_LIFETIME_MS[path] - RENEW_AHEAD_MS - now);
+}

@@ -1,5 +1,9 @@
 import type Hls from 'hls.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import {
+  isUploadsAddress,
+  renewSessionForMedia,
+} from '../../services/mediaSession';
 import { sanitizeUrl } from '../../utils/apiUtils';
 import { logger } from '../../utils/logger';
 
@@ -51,6 +55,12 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
                 enableWorker: true,
                 lowLatencyMode: true,
                 autoStartLoad: !isNext,
+                // A stored file needs the session cookie, also when the API
+                // is on another address (development). Other hosts (a CDN)
+                // get no credentials.
+                xhrSetup: (xhr, url) => {
+                  if (isUploadsAddress(url)) xhr.withCredentials = true;
+                },
               });
               hls = stream;
               (video as HlsVideo).__hls = stream;
@@ -58,8 +68,50 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
               stream.loadSource(streamUrl);
               stream.attachMedia(video);
 
+              const fallBack = () => {
+                stream.destroy();
+                hls = null;
+                (video as HlsVideo).__hls = null;
+                loadDirectSource();
+              };
+
+              // A playlist or a part refused because the session ran out
+              // (a long video, a tab left open) is asked for once more after
+              // the session is renewed. A part that loads allows another try
+              // the next time.
+              let triedAfterRenewal = false;
+              stream.on(HlsLibrary.Events.FRAG_LOADED, () => {
+                triedAfterRenewal = false;
+              });
+
               stream.on(HlsLibrary.Events.ERROR, (_event, data) => {
                 if (!data.fatal) return;
+
+                const refused =
+                  data.type === HlsLibrary.ErrorTypes.NETWORK_ERROR &&
+                  (data.response?.code === 401 || data.response?.code === 403);
+                if (refused) {
+                  if (triedAfterRenewal) {
+                    logger.error('HLS stream refused, stopping', data);
+                    fallBack();
+                    return;
+                  }
+                  triedAfterRenewal = true;
+                  void renewSessionForMedia().then((renewed) => {
+                    if (cancelled || hls !== stream) return;
+                    if (!renewed) {
+                      fallBack();
+                    } else if (
+                      data.details ===
+                      HlsLibrary.ErrorDetails.MANIFEST_LOAD_ERROR
+                    ) {
+                      stream.loadSource(streamUrl);
+                    } else {
+                      stream.startLoad();
+                    }
+                  });
+                  return;
+                }
 
                 switch (data.type) {
                   case HlsLibrary.ErrorTypes.NETWORK_ERROR:
@@ -75,10 +127,7 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
                       'HLS fatal error, falling back to direct source',
                       data,
                     );
-                    stream.destroy();
-                    hls = null;
-                    (video as HlsVideo).__hls = null;
-                    loadDirectSource();
+                    fallBack();
                     break;
                 }
               });

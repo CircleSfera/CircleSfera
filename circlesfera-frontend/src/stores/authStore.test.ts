@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authApi } from '../services/auth.service';
+import {
+  markSessionRenewed,
+  msUntilRenewalDue,
+} from '../services/sessionFreshness';
 import type { Profile } from '../types';
 import { useAuthStore } from './authStore';
 
@@ -81,6 +85,17 @@ describe('authStore', () => {
     expect(state.profile).toBeNull();
     expect(state.isAuthenticated).toBe(false);
     expect(authApi.logout).toHaveBeenCalledTimes(1);
+  });
+
+  // The next person to sign in on this browser starts with no record of how
+  // fresh a session is.
+  it('forgets when the session was last renewed on logout', async () => {
+    markSessionRenewed('/auth/refresh');
+    expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(0);
+
+    await useAuthStore.getState().logout();
+
+    expect(msUntilRenewalDue('/auth/refresh')).toBe(0);
   });
 
   // The query cache and the in-memory stores hold what the person who left
