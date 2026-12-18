@@ -26,7 +26,13 @@ vi.mock('react-hot-toast', () => {
   const t = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: t, toast: t };
 });
-vi.mock('../components/common/SEO', () => ({ default: () => null }));
+const seo = vi.hoisted(() => ({ props: [] as Array<{ ogImage?: string }> }));
+vi.mock('../components/common/SEO', () => ({
+  default: (props: { ogImage?: string }) => {
+    seo.props.push(props);
+    return null;
+  },
+}));
 vi.mock('../components/profile/ProfileHeader', () => ({
   default: (props: {
     handleMessageClick: () => void;
@@ -131,6 +137,24 @@ describe('Profile', () => {
     expect(await screen.findByText('grid:post-1')).toBeInTheDocument();
     expect(screen.getByText('other header')).toBeInTheDocument();
     expect(postsApi.getByUser).toHaveBeenCalledWith('ana', 1, 18, 'POST');
+  });
+
+  // A stored file needs a session, which a link preview never has: the
+  // page names the card the server draws for the Profile, as the server does.
+  it("names the server's preview card of the Profile, never its stored picture", async () => {
+    seo.props.length = 0;
+    vi.mocked(profileApi.getProfile).mockResolvedValue(
+      profileOf({
+        avatar: 'https://circlesfera.com/uploads/avatars/ana.jpg',
+      }) as never,
+    );
+
+    renderAt();
+
+    expect(await screen.findByText('grid:post-1')).toBeInTheDocument();
+    expect(seo.props.at(-1)?.ogImage).toBe(
+      'https://circlesfera.com/api/v1/og-image/profile/ana',
+    );
   });
 
   it.each([

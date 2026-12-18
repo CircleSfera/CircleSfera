@@ -60,6 +60,21 @@ export class AdminJwtStrategy extends PassportStrategy(
   }
 
   async validate(payload: AdminJwtPayload): Promise<CurrentAdminData> {
+    const staff = await this.sessionOf(payload);
+    // Fire-and-forget activity stamp
+    void this.prisma.adminIdentity
+      .update({
+        where: { id: staff.adminId },
+        data: { lastActivityAt: new Date() },
+      })
+      .catch(() => undefined);
+    return staff;
+  }
+
+  // The staff session a token opens, checked exactly as `validate` checks
+  // it, without counting the request as the person's activity: for requests
+  // a page makes by itself, such as each file it shows.
+  async sessionOf(payload: AdminJwtPayload): Promise<CurrentAdminData> {
     if (payload.aud !== ADMIN_JWT_AUDIENCE) {
       throw new UnauthorizedException('Invalid admin token audience');
     }
@@ -129,14 +144,6 @@ export class AdminJwtStrategy extends PassportStrategy(
       payload.stepUp === true &&
       typeof payload.stepUpExp === 'number' &&
       payload.stepUpExp * 1000 > Date.now();
-
-    // Fire-and-forget activity stamp
-    void this.prisma.adminIdentity
-      .update({
-        where: { id: admin.id },
-        data: { lastActivityAt: new Date() },
-      })
-      .catch(() => undefined);
 
     return {
       adminId: admin.id,

@@ -30,24 +30,34 @@ interface MessageAccess {
 }
 
 /**
- * Determines whether a given user (or anonymous visitor) is allowed
- * to access a media file served from `/uploads/`.
+ * Determines whether a request with a session may have a media file served
+ * from `/uploads/`.
+ *
+ * Content needs an account, its files too: a request with neither a
+ * person's session nor a staff session is refused before it gets here
+ * (MediaController), so no file is served to someone signed out, whatever
+ * the rules below say. A viewer of null is a staff session of the staff
+ * sites, which carries no person's session: it gets what any session gets,
+ * and a file of removed content when it moderates content.
  *
  * Every content-owning table that stores user-uploaded media (PostMedia,
  * Story, Message, Comment, Collection) is checked in parallel for a URL
- * match. A file that matches none of them is a public asset
- * (avatar, cover, ...) and is allowed — this is the deliberate default,
- * not an oversight, so keep it that way when adding new content types:
- * add an explicit branch above the fallback, never rely on the fallback
- * to "cover" a new protected content type.
+ * match. A file that matches none of them (an avatar, a cover, ...) is
+ * served to any session — this is the deliberate default, not an
+ * oversight, so keep it that way when adding new content types: add an
+ * explicit branch above the fallback, never rely on the fallback to
+ * "cover" a new protected content type.
  *
- * Decision matrix (Post/Comment, Comment inherits its parent Post's policy):
+ * Decision matrix, for a request with a session (Post/Comment, Comment
+ * inherits its parent Post's policy):
  * ┌─────────────────────────┬───────────────────────────────────────────────┐
  * │ Condition               │ Allowed?                                     │
  * ├─────────────────────────┼───────────────────────────────────────────────┤
- * │ No matching content     │ Yes (avatars, public assets, etc.)           │
- * │ Post is PUBLIC + free   │ Yes                                          │
+ * │ No session at all       │ No, whatever the file (MediaController)      │
+ * │ No matching content     │ Yes (avatars, covers, etc.)                  │
+ * │ Post is PUBLIC          │ Yes, unless its account is private           │
  * │ Post author == viewer   │ Yes                                          │
+ * │ Private account's post  │ Only if viewer follows the author            │
  * │ Post is FOLLOWERS-only  │ Only if viewer follows the author            │
  * │ Post is PRIVATE (CF)    │ Only if viewer is in author's Close Friends  │
  * └─────────────────────────┴───────────────────────────────────────────────┘
@@ -107,8 +117,9 @@ export class MediaAuthService {
   ) {}
 
   /**
-   * Check whether `viewerProfileId` (may be null for anonymous) is allowed
-   * to access the file at the given upload path.
+   * Check whether `viewerProfileId` (null for a staff session with no
+   * person's session) is allowed to access the file at the given upload
+   * path. Called for a request with a session only.
    *
    * @returns `true` if access is granted, `false` if denied.
    */
@@ -371,16 +382,16 @@ export class MediaAuthService {
       return allowed;
     }
 
-    // No content row names the file: a public asset (an avatar, a cover),
-    // unless its only uses are private ones.
+    // No content row names the file (an avatar, a cover): served to any
+    // session, unless its only uses are private ones.
     return this.checkPrivateUses(needles, candidates, viewerProfileId);
   }
 
   /**
-   * A file no content row names is public, unless its uses are only a
-   * group's photo or a clip of a studio draft: then it is the group's
-   * members' or the draft's author's. A Profile's picture or cover, or a
-   * highlight's cover, is a public use and keeps it public.
+   * A file no content row names is served to any session, unless its uses
+   * are only a group's photo or a clip of a studio draft: then it is the
+   * group's members' or the draft's author's. A Profile's picture or cover,
+   * or a highlight's cover, is a use any session sees and keeps it so.
    */
   private async checkPrivateUses(
     needles: string[],

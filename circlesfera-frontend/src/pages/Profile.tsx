@@ -36,6 +36,7 @@ import { useUIStore } from '../stores/uiStore';
 import type { Collection, ProfileWithUser } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { asList } from '../utils/asList';
+import { profilePreviewImage } from '../utils/previewImage';
 import { profileColor, profileColorStyle } from '../utils/profileColors';
 
 const CreateCollectionModal = lazy(
@@ -497,7 +498,7 @@ export default function Profile() {
           profile.data.bio ||
           `See posts and frames from @${profile.data.username} on CircleSfera.`
         }
-        ogImage={profile.data.avatar || undefined}
+        ogImage={profilePreviewImage(profile.data.username)}
       />
       <div
         className="relative isolate max-w-3xl mx-auto px-4 md:px-5"

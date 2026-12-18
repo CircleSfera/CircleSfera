@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -9,6 +11,9 @@ import { DeletePostUseCase } from '../src/admin/use-cases/content/commands/delet
 import { DeleteStoryUseCase } from '../src/admin/use-cases/content/commands/delete-story.use-case.js';
 import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
+import { ADMIN_JWT_AUDIENCE } from '../src/auth/strategies/admin-jwt.strategy.js';
+import { getAdminJwtSecret } from '../src/common/config/admin-jwt.config.js';
+import { ADMIN_ACCESS_TOKEN_COOKIE } from '../src/common/config/cookie.config.js';
 import { RemovedContentErasureService } from '../src/maintenance/removed-content-erasure.service.js';
 import { MediaAuthService } from '../src/media/media-auth.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -28,6 +33,7 @@ describe('Content removed by moderation (e2e)', () => {
   let prisma: PrismaService;
   let adminId: string;
   const userIds: string[] = [];
+  const staffIds: string[] = [];
   const suffix = uniqueSuffix();
   const SEVEN_MONTHS_MS = 7 * 31 * 24 * 60 * 60 * 1000;
 
@@ -77,7 +83,9 @@ describe('Content removed by moderation (e2e)', () => {
     await prisma.appeal.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.adminAuditLog.deleteMany({ where: { adminId } });
-    await prisma.adminIdentity.deleteMany({ where: { id: adminId } });
+    await prisma.adminIdentity.deleteMany({
+      where: { id: { in: [adminId, ...staffIds] } },
+    });
     await app.close();
   });
 
@@ -89,9 +97,11 @@ describe('Content removed by moderation (e2e)', () => {
       media: [{ url: file, type: 'image' }],
     });
 
-    // Before: everyone sees it and its file.
+    // Before: everyone signed in sees it and its file; without a session,
+    // not even this public post's file.
     await get(`/posts/${post.id}`, viewer.cookie).expect(200);
     await fileCheck(file, viewer.cookie).expect(204);
+    await fileCheck(file).expect(403);
 
     await app.get(DeletePostUseCase).execute(adminId, post.id, 'Spam');
 
@@ -150,6 +160,66 @@ describe('Content removed by moderation (e2e)', () => {
     await get(`/posts/${post.id}`, viewer.cookie).expect(200);
     await get(`/posts/${post.id}`, author.cookie).expect(200);
     await fileCheck(file, viewer.cookie).expect(204);
+  });
+
+  it("serves files to a staff site's session as to any session, a removed one to content staff only, and none without a session", async () => {
+    const author = await newAccount();
+    const viewer = await newAccount();
+    const removed = `/uploads/${randomUUID()}.jpg`;
+    const post = await createPost(prisma, author.profile.id, {
+      media: [{ url: removed, type: 'image' }],
+    });
+    await app.get(DeletePostUseCase).execute(adminId, post.id, 'Spam');
+    // A file no content row names, as an avatar.
+    const avatar = `/uploads/${randomUUID()}.jpg`;
+    await prisma.profile.update({
+      where: { id: author.profile.id },
+      data: { avatar },
+    });
+
+    const staffCookie = async (roleId: string) => {
+      const identity = await prisma.adminIdentity.create({
+        data: {
+          email: `removal_staff_${roleId}_${suffix}@circlesfera.test`,
+          passwordHash: 'not-used',
+          displayName: 'Removal e2e staff',
+          totpEnabled: true,
+          roles: { create: { roleId } },
+        },
+      });
+      staffIds.push(identity.id);
+      const token = new JwtService({}).sign(
+        {
+          sub: identity.id,
+          email: identity.email,
+          jti: randomUUID(),
+          typ: 'access',
+          mfa: true,
+        },
+        {
+          secret: getAdminJwtSecret(app.get(ConfigService)),
+          audience: ADMIN_JWT_AUDIENCE,
+          expiresIn: 60,
+        },
+      );
+      return `${ADMIN_ACCESS_TOKEN_COOKIE}=${token}`;
+    };
+    const contentStaff = await staffCookie('arole_content');
+    const supportStaff = await staffCookie('arole_support');
+
+    // Without a session: nothing, an avatar neither.
+    await fileCheck(avatar).expect(403);
+    await fileCheck(removed).expect(403);
+    // A person's session: the avatar, not the removed file.
+    await fileCheck(avatar, viewer.cookie).expect(204);
+    await fileCheck(removed, viewer.cookie).expect(403);
+    // A staff session: the avatar; the removed file to content staff only.
+    await fileCheck(avatar, contentStaff).expect(204);
+    await fileCheck(removed, contentStaff).expect(204);
+    await fileCheck(avatar, supportStaff).expect(204);
+    await fileCheck(removed, supportStaff).expect(403);
+    // A staff cookie that is no staff session lets nothing in.
+    await fileCheck(avatar, `${ADMIN_ACCESS_TOKEN_COOKIE}=forged`).expect(403);
   });
 
   it('erases removed posts, stories and comments once the six months are over, and not before', async () => {

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
+import { forgetSessionRenewals } from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
 import { forgetNativePushToken } from '../utils/nativePush';
 
@@ -147,6 +148,7 @@ export const useAuthStore = create<AuthState>()(
       },
       logout: async (notice, returnTo) => {
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
+        forgetSessionRenewals();
         set({
           profile: null,
           isAuthenticated: false,

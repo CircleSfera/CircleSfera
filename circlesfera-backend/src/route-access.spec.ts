@@ -84,8 +84,11 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /experiments/my-flags': 'experiment flags',
   'POST /business-stats/:profileId/events': 'Business measurement events',
   'GET /push/public-key': 'the public key for push subscriptions',
-  // The proxy asks it for each stored file; it decides by the file itself.
-  'GET /media/auth-check': 'per-file check of the proxy',
+  // The proxy asks it for each stored file. Open to the guards because a
+  // staff site sends a staff session, not a person's: it refuses a request
+  // with neither itself, then decides by the file.
+  'GET /media/auth-check':
+    'per-file check of the proxy: refuses a request without a session itself',
   // Signed by who sends them, not by a session.
   'POST /payments/webhook': 'signed by the payment provider',
   'POST /live/livekit/webhook': 'signed by LiveKit',

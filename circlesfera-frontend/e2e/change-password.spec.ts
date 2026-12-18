@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import es from '../src/locales/es.json' with { type: 'json' };
+import { renewalStorageKey } from '../src/services/sessionFreshness';
 import { undersizedControls } from './helpers/control-sizes';
 import { prepareAuthenticatedSession } from './helpers/session';
 
@@ -35,6 +36,11 @@ async function prepare(page: Page) {
       ],
     });
   });
+  // A session renewed a moment ago: the app keeps it fresh by itself only
+  // later, so any renewal counted here comes from the form's own requests.
+  await page.addInitScript((key) => {
+    window.localStorage.setItem(key, String(Date.now()));
+  }, renewalStorageKey('/auth/refresh'));
   const renewals = { count: 0 };
   await page.route('**/auth/refresh', (route) => {
     renewals.count += 1;

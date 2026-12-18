@@ -25,6 +25,7 @@ import {
   ADMIN_REFRESH_TOKEN_COOKIE,
   adminAccessTokenCookieOptions,
   adminRefreshTokenCookieOptions,
+  CLEAR_CACHED_FILES,
   clearCookieOptions,
 } from '../common/config/cookie.config.js';
 import { AdminAuthService } from './admin-auth.service.js';
@@ -191,6 +192,9 @@ export class AdminAuthController {
       this.clientMeta(req),
     );
     this.clearSessionCookies(res);
+    // The browser keeps the files it was shown; signed out, they must not
+    // open from its cache without the session check.
+    res.setHeader('Clear-Site-Data', CLEAR_CACHED_FILES);
     return { message: 'Logged out' };
   }
 

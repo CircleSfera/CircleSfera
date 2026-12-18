@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renewSession } from './api';
+import {
+  forgetSessionRenewals,
+  markSessionRenewed,
+  renewalStorageKey,
+} from './sessionFreshness';
+import { keepSessionFresh, RETRY_AFTER_FAILURE_MS } from './sessionKeepAlive';
+
+vi.mock('./api', () => ({ renewSession: vi.fn() }));
+
+const MINUTE = 60_000;
+const PATH = '/auth/refresh' as const;
+
+let visibility: DocumentVisibilityState = 'visible';
+const setVisibility = (state: DocumentVisibilityState) => {
+  visibility = state;
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+// The renewal the requests share records itself, as the real one does.
+const renewsFine = () =>
+  vi.mocked(renewSession).mockImplementation(async (path) => {
+    markSessionRenewed(path);
+  });
+
+const refusedWith = (status?: number) =>
+  Object.assign(new Error('refused'), status ? { response: { status } } : {});
+
+describe('keepSessionFresh', () => {
+  let stop: (() => void) | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-18T10:00:00Z'));
+    vi.mocked(renewSession).mockReset();
+    forgetSessionRenewals();
+    visibility = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+  });
+
+  afterEach(() => {
+    stop?.();
+    stop = undefined;
+    forgetSessionRenewals();
+    vi.useRealTimers();
+  });
+
+  it('renews the session three minutes before its access cookie runs out, and again after', async () => {
+    renewsFine();
+    markSessionRenewed(PATH);
+
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(12 * MINUTE - 1);
+    expect(renewSession).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+    expect(renewSession).toHaveBeenCalledWith(PATH, {
+      onlyIf: expect.any(Function),
+    });
+
+    await vi.advanceTimersByTimeAsync(12 * MINUTE);
+    expect(renewSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('renews at once when nothing says how old the session is', async () => {
+    renewsFine();
+
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(renewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('renews nothing while the tab is hidden, and at once when it comes back after the cookie may have run out', async () => {
+    renewsFine();
+    markSessionRenewed(PATH);
+    stop = keepSessionFresh(PATH, vi.fn());
+
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    expect(renewSession).not.toHaveBeenCalled();
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not renew when the tab comes back while the cookie is still valid', async () => {
+    renewsFine();
+    markSessionRenewed(PATH);
+    stop = keepSessionFresh(PATH, vi.fn());
+
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    setVisibility('visible');
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(renewSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['focus', 'online'])(
+    'renews at once on %s when the renewal is due',
+    async (event) => {
+      renewsFine();
+      // The timer did not run (a sleeping device): the renewal is overdue.
+      markSessionRenewed(PATH, Date.now() - 20 * MINUTE);
+      vi.mocked(renewSession).mockRejectedValueOnce(refusedWith());
+      stop = keepSessionFresh(PATH, vi.fn());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(renewSession).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(new Event(event));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(renewSession).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('waits for the renewal another tab made', async () => {
+    renewsFine();
+    markSessionRenewed(PATH);
+    stop = keepSessionFresh(PATH, vi.fn());
+
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    // Another tab renewed it: the time it recorded is shared.
+    window.localStorage.setItem(renewalStorageKey(PATH), String(Date.now()));
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: renewalStorageKey(PATH) }),
+    );
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+
+    expect(renewSession).not.toHaveBeenCalled();
+  });
+
+  it('stops when another tab signs out and removes the record', async () => {
+    renewsFine();
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+
+    // Only the shared record goes: this tab still remembers its renewal.
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    window.localStorage.removeItem(renewalStorageKey(PATH));
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: renewalStorageKey(PATH),
+        newValue: null,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    window.dispatchEvent(new Event('focus'));
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+
+    expect(renewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('renews nothing that became unwanted while it waited for its turn', async () => {
+    let check: (() => boolean) | undefined;
+    vi.mocked(renewSession).mockImplementation(async (_path, options) => {
+      check = options?.onlyIf;
+    });
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(check?.()).toBe(true);
+
+    setVisibility('hidden');
+    expect(check?.()).toBe(false);
+    setVisibility('visible');
+    markSessionRenewed(PATH);
+    expect(check?.()).toBe(false);
+    forgetSessionRenewals();
+    stop();
+    expect(check?.()).toBe(false);
+  });
+
+  it('signs out once and stops when the server ends the session', async () => {
+    vi.mocked(renewSession).mockRejectedValue(refusedWith(401));
+    const onExpired = vi.fn();
+
+    stop = keepSessionFresh(PATH, onExpired);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onExpired).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the person signed in and tries again later when the server cannot be reached', async () => {
+    renewsFine();
+    vi.mocked(renewSession).mockRejectedValueOnce(refusedWith());
+    const onExpired = vi.fn();
+
+    stop = keepSessionFresh(PATH, onExpired);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_FAILURE_MS - 1);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(renewSession).toHaveBeenCalledTimes(2);
+    expect(onExpired).not.toHaveBeenCalled();
+  });
+
+  it('renews nothing once stopped (signed out)', async () => {
+    renewsFine();
+    markSessionRenewed(PATH);
+    stop = keepSessionFresh(PATH, vi.fn());
+
+    stop();
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+
+    expect(renewSession).not.toHaveBeenCalled();
+  });
+});

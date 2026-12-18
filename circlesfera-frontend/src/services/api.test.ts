@@ -17,7 +17,8 @@ vi.mock('../utils/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-import { apiClient, renewSession } from './api';
+import { apiClient, isRenewing, renewSession } from './api';
+import { forgetSessionRenewals, msUntilRenewalDue } from './sessionFreshness';
 
 type Reply = { status: number; data?: unknown } | 'network';
 
@@ -232,6 +233,37 @@ describe('apiClient', () => {
     expect(post).toHaveBeenCalledTimes(2);
   });
 
+  it('records each renewal and each sign-in, so the session is kept fresh from then on', async () => {
+    forgetSessionRenewals();
+    let finish: () => void = () => {};
+    vi.spyOn(axios, 'post').mockImplementation(
+      () =>
+        new Promise((done) => {
+          finish = () => done({});
+        }),
+    );
+
+    const renewal = renewSession('/auth/refresh');
+    expect(isRenewing('/auth/refresh')).toBe(true);
+    expect(msUntilRenewalDue('/auth/refresh')).toBe(0);
+    finish();
+    await renewal;
+    expect(isRenewing('/auth/refresh')).toBe(false);
+    expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(11 * 60_000);
+
+    forgetSessionRenewals();
+    csrf('t-4c');
+    serve([{ status: 200 }, { status: 200 }]);
+    await apiClient.post('/auth/login', {});
+    expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(11 * 60_000);
+    expect(msUntilRenewalDue('/admin-auth/refresh')).toBe(0);
+    await apiClient.post('/admin-auth/mfa/verify', {});
+    expect(msUntilRenewalDue('/admin-auth/refresh')).toBeGreaterThan(
+      6 * 60_000,
+    );
+    forgetSessionRenewals();
+  });
+
   it('renews inside a lock other tabs wait on, when the browser has one', async () => {
     const request = vi.fn((_name: string, run: () => Promise<void>) => run());
     Object.defineProperty(navigator, 'locks', {
@@ -247,6 +279,83 @@ describe('apiClient', () => {
       expect.any(Function),
     );
     Reflect.deleteProperty(navigator, 'locks');
+  });
+
+  it('a renewal ahead of time checks again once its turn comes, inside the lock', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    let wanted = true;
+    let turn = () => {};
+    const request = vi.fn(
+      (_name: string, run: () => Promise<void>) =>
+        new Promise<void>((done) => {
+          turn = () => void run().then(done);
+        }),
+    );
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request },
+    });
+
+    const renewal = renewSession('/auth/refresh', { onlyIf: () => wanted });
+    // While it waited for its turn, it stopped being wanted.
+    wanted = false;
+    turn();
+    await renewal;
+    expect(post).not.toHaveBeenCalled();
+
+    const wantedRenewal = renewSession('/auth/refresh', { onlyIf: () => true });
+    turn();
+    await wantedRenewal;
+    expect(post).toHaveBeenCalledTimes(1);
+
+    // A refused request renews with no check.
+    const forced = renewSession('/auth/refresh');
+    turn();
+    await forced;
+    expect(post).toHaveBeenCalledTimes(2);
+
+    // A refused request that joins a renewal ahead of time while it waits
+    // gets a real renewal, even if its first caller no longer wants one.
+    wanted = true;
+    const ahead = renewSession('/auth/refresh', { onlyIf: () => wanted });
+    const joined = renewSession('/auth/refresh');
+    expect(joined).toBe(ahead);
+    wanted = false;
+    turn();
+    await joined;
+    expect(post).toHaveBeenCalledTimes(3);
+    Reflect.deleteProperty(navigator, 'locks');
+    forgetSessionRenewals();
+  });
+
+  it('a renewal ahead of time that does nothing is not handed to a later caller', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    let turn = () => {};
+    const request = vi.fn(
+      (_name: string, run: () => Promise<void>) =>
+        new Promise<void>((done) => {
+          turn = () => void run().then(done);
+        }),
+    );
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request },
+    });
+
+    const skipped = renewSession('/auth/refresh', { onlyIf: () => false });
+    turn();
+    // Its place is free the moment it decides to do nothing.
+    expect(isRenewing('/auth/refresh')).toBe(false);
+    await skipped;
+    expect(post).not.toHaveBeenCalled();
+
+    const next = renewSession('/auth/refresh');
+    expect(next).not.toBe(skipped);
+    turn();
+    await next;
+    expect(post).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(navigator, 'locks');
+    forgetSessionRenewals();
   });
 
   it('never tries to renew the session for sign-in itself', async () => {

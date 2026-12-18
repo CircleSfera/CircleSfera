@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import PostDetailView from '../components/post/PostDetailView';
 import { commentsApi, postsApi } from '../services';
+import { postPreviewImage } from '../utils/previewImage';
 
 export default function PostDetail() {
   const { id } = useParams<{ id: string }>();
@@ -40,7 +41,7 @@ export default function PostDetail() {
         description={
           post.data.caption || 'Mira esta publicación en CircleSfera'
         }
-        ogImage={post.data.media?.[0]?.url || undefined}
+        ogImage={postPreviewImage(post.data.id)}
         ogType="article"
       />
       <div className="w-full mx-auto px-2 md:px-4 relative z-10">

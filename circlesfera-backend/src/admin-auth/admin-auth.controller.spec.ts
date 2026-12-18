@@ -278,6 +278,7 @@ describe('AdminAuthController', () => {
     const cookies = setCookies(res).join(';');
     expect(cookies).toContain(ADMIN_ACCESS_TOKEN_COOKIE);
     expect(cookies).toContain(ADMIN_REFRESH_TOKEN_COOKIE);
+    expect(res.headers['clear-site-data']).toBe('"cache"');
     expect(mockService.logout).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       'admin-refresh-cookie',

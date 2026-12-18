@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import {
   FeatureShowcase,
@@ -8,6 +8,7 @@ import {
   LandingHero,
   LandingPrinciples,
 } from './components/marketing';
+import { useAuthStore } from './stores/authStore';
 import { renderWithProviders } from './test/test-utils';
 
 vi.mock('./stores/useExperimentStore', () => ({
@@ -26,6 +27,42 @@ vi.mock('./stores/useExperimentStore', () => ({
       setFlags: vi.fn(),
     }),
 }));
+
+const keepAlive = vi.hoisted(() => vi.fn());
+vi.mock('./hooks/useSessionKeepAlive', () => ({
+  useSessionKeepAlive: keepAlive,
+}));
+
+describe('Session kept fresh', () => {
+  afterEach(() => {
+    useAuthStore.setState({
+      isAuthenticated: false,
+      isSessionChecked: false,
+      profile: null,
+    });
+  });
+
+  it('only while a participant is signed in and the session was checked', () => {
+    keepAlive.mockClear();
+    const { unmount } = renderWithProviders(<App />);
+    expect(keepAlive).toHaveBeenCalled();
+    expect(keepAlive).not.toHaveBeenCalledWith(true);
+    unmount();
+
+    keepAlive.mockClear();
+    useAuthStore.setState({ isAuthenticated: true, isSessionChecked: false });
+    const second = renderWithProviders(<App />);
+    expect(keepAlive).not.toHaveBeenCalledWith(true);
+    second.unmount();
+
+    keepAlive.mockClear();
+    useAuthStore.setState({ isAuthenticated: true, isSessionChecked: true });
+    renderWithProviders(<App />, {
+      routerProps: { initialEntries: ['/terms'] },
+    });
+    expect(keepAlive).toHaveBeenLastCalledWith(true);
+  });
+});
 
 describe('App Smoke Test', () => {
   it('renders without crashing', async () => {

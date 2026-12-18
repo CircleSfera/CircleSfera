@@ -10,8 +10,12 @@ vi.mock('../services', () => ({
   commentsApi: { getByPost: vi.fn() },
 }));
 
+const seo = vi.hoisted(() => ({ props: [] as Array<{ ogImage?: string }> }));
 vi.mock('../components/common/SEO', () => ({
-  default: () => null,
+  default: (props: { ogImage?: string }) => {
+    seo.props.push(props);
+    return null;
+  },
 }));
 
 vi.mock('../components/post/PostDetailView', () => ({
@@ -74,5 +78,27 @@ describe('PostDetail', () => {
       expect(screen.getByTestId('post-detail')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('frames-page')).not.toBeInTheDocument();
+  });
+
+  // A stored file needs a session, which a link preview never has: the
+  // page names the card the server draws for the post, as the server does.
+  it("names the server's preview card of the post, never a stored file", async () => {
+    seo.props.length = 0;
+    vi.mocked(postsApi.getById).mockResolvedValue({
+      data: {
+        id: 'post-1',
+        type: 'POST',
+        caption: 'Hello',
+        profile: { username: 'alice' },
+        media: [{ url: 'https://circlesfera.com/uploads/posts/a.jpg' }],
+      },
+    } as never);
+
+    renderPost('post-1');
+
+    await waitFor(() => expect(seo.props.length).toBeGreaterThan(0));
+    expect(seo.props.at(-1)?.ogImage).toBe(
+      'https://circlesfera.com/api/v1/og-image/post/post-1',
+    );
   });
 });

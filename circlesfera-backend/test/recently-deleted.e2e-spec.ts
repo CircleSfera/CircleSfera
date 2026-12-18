@@ -102,9 +102,11 @@ describe('Recently deleted (e2e)', () => {
       data: { postId: post.id, profileId: viewer.profile.id },
     });
 
-    // Before: everyone sees it and its file.
+    // Before: everyone signed in sees it and its file; nobody without a
+    // session.
     await get(`/posts/${post.id}`, viewer.cookie).expect(200);
     await fileCheck(file, viewer.cookie).expect(204);
+    await fileCheck(file).expect(403);
 
     await send('delete', `/posts/${post.id}`, author.cookie).expect(204);
 
