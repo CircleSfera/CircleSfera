@@ -2162,7 +2162,7 @@ describe('ProfilesService', () => {
 
         const view = await service.getMemberProfile('p-shop', 'EDITOR');
 
-        expect(spy).toHaveBeenCalledWith('shop');
+        expect(spy).toHaveBeenCalledWith('shop', 'p-shop');
         expect(view).toEqual({
           id: 'p-shop',
           username: 'shop',
@@ -2171,6 +2171,33 @@ describe('ProfilesService', () => {
           canChooseColour: false,
         });
         spy.mockRestore();
+      });
+
+      it('shows a team member a Profile of a test account they work on', async () => {
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          username: 'qa_shop',
+        });
+        mockCacheManager.get.mockResolvedValueOnce({
+          id: 'p-qa',
+          username: 'qa_shop',
+        });
+        // The Profile's account is a test account: a reader from the real
+        // audience would not find it.
+        mockPrismaService.user.findMany.mockResolvedValue([
+          { isTestAccount: true, profiles: [{ id: 'p-qa' }] },
+        ]);
+
+        try {
+          const view = await service.getMemberProfile('p-qa', 'EDITOR');
+
+          expect(view).toMatchObject({
+            id: 'p-qa',
+            username: 'qa_shop',
+            memberRole: 'EDITOR',
+          });
+        } finally {
+          mockPrismaService.user.findMany.mockResolvedValue([]);
+        }
       });
 
       it('a team Profile that is gone is not found', async () => {

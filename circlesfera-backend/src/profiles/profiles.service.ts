@@ -217,8 +217,9 @@ export class ProfilesService {
 
   // Get a public profile by username. Cached for 10 minutes.
   // Param username: The profile username
-  // Param viewerProfileId: The viewer's Profile; absent when a team member
-  // reads the Profile they work on (getMemberProfile)
+  // Param viewerProfileId: The viewer's Profile; a team member reads as the
+  // Profile they work on (getMemberProfile). With none, the reader counts as
+  // the real audience.
   // Throws NotFoundException if profile does not exist or either side has blocked the other
   async getProfile(username: string, viewerProfileId?: string) {
     const cacheKey = profileCacheKey(username);
@@ -825,7 +826,9 @@ export class ProfilesService {
         'Profile not found',
       );
     }
-    const view = (await this.getProfile(profile.username)) as Record<
+    // The member reads as the Profile they work on, so a Profile of a test
+    // account is found by its own team.
+    const view = (await this.getProfile(profile.username, profileId)) as Record<
       string,
       unknown
     >;
