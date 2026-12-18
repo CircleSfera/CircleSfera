@@ -10,6 +10,17 @@
  * standard service level): see http-host-contracts.ts.
  */
 
+import type { Prisma } from '@prisma/client';
+
+/**
+ * The Help Desk transaction a notice is written with, as far as the notice
+ * needs it: the notice is then kept only if that transaction commits.
+ */
+export type NoticeTransaction = Pick<
+  Prisma.TransactionClient,
+  'helpdeskHostNotice'
+>;
+
 /** Who a requester is, as far as a list of tickets needs to show. */
 export interface RequesterSummary {
   id: string;
@@ -96,31 +107,55 @@ export interface TicketNotice {
   replyTo?: string;
 }
 
+/**
+ * Every notice method of RequesterNotifier, TeamChannel and StaffActionLog
+ * takes, last, the transaction to write the notice with. A caller passes the
+ * transaction that saves the change the notice is about, so a change that
+ * rolls back sends no notice; without one, the notice is written at once on
+ * its own.
+ */
 export interface RequesterNotifier {
   /**
    * Tells the requester the team answered: by email, and inside the host
    * product when the requester still exists there.
    */
-  answer(ticket: TicketNotice, body: string): Promise<void>;
+  answer(
+    ticket: TicketNotice,
+    body: string,
+    tx?: NoticeTransaction,
+  ): Promise<void>;
   /**
    * Reminds the requester that the team is waiting for their answer, and
    * that the ticket will be solved in this many days without one.
    */
-  remind(ticket: TicketNotice, solvedInDays: number): Promise<void>;
+  remind(
+    ticket: TicketNotice,
+    solvedInDays: number,
+    tx?: NoticeTransaction,
+  ): Promise<void>;
   /**
    * Tells someone whose email matched no request that the address only
    * receives answers to requests, and where a request is opened.
    */
-  unmatchedSender(address: string): Promise<void>;
+  unmatchedSender(address: string, tx?: NoticeTransaction): Promise<void>;
 }
 
+/** Its notice methods take the caller's transaction, as RequesterNotifier's do. */
 export interface TeamChannel {
-  /** Tells the team a ticket was opened. */
-  ticketOpened(ticket: object): void;
+  /**
+   * Tells the team a ticket was opened. Never rejects: a notice that cannot
+   * be written is logged. A caller without a transaction need not wait for
+   * it; one that passes its transaction waits for it before the transaction
+   * ends, so the notice is written in it.
+   */
+  ticketOpened(ticket: object, tx?: NoticeTransaction): Promise<void>;
   /** Tells the team the requester answered in a ticket. */
-  requesterReplied(ticket: TicketNotice): Promise<void>;
+  requesterReplied(ticket: TicketNotice, tx?: NoticeTransaction): Promise<void>;
   /** Tells the team that email in needs a look. Counts only. */
-  emailInTrouble(trouble: EmailInTrouble): Promise<void>;
+  emailInTrouble(
+    trouble: EmailInTrouble,
+    tx?: NoticeTransaction,
+  ): Promise<void>;
 }
 
 /** What went wrong with the email that arrived, in numbers. */
@@ -133,6 +168,7 @@ export interface EmailInTrouble {
   stuck: number;
 }
 
+/** Its notice method takes the caller's transaction, as RequesterNotifier's do. */
 export interface StaffActionLog {
   /**
    * Records what someone of the staff did in the host's staff audit log:
@@ -143,6 +179,7 @@ export interface StaffActionLog {
     targetId: string,
     details: string,
     target?: 'ticket' | 'article',
+    tx?: NoticeTransaction,
   ): Promise<void>;
 }
 

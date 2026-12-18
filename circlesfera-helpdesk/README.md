@@ -244,17 +244,33 @@ where `ticket` is
 `{id, reference, subject, email, requesterRef: string | null, replyTo}`,
 `reference` the number shown to requester and agent, `email` the requester's
 address, and `replyTo` the address their mail app answers to, `''` while
-email in is off (the email then cannot be answered). Any 2xx answer takes a
-notice; its body is not read.
+email in is off (the email then cannot be answered). Any 2xx status in time
+takes a notice; its body is not read but dropped at once, so a large or slow
+body does not make a delivered notice a failure. For a notice, the 3 seconds
+are for the answer's status.
 
 A notice is written to the outbox (`HelpdeskHostNotice`) and returns at once:
-the caller never waits for the host. A service that changes something and
-tells the host about it can write the notice with its own transaction
-(`HostNoticeOutbox.add(..., tx)`), so the notice exists only if the change
-does. A worker in the Help Desk process looks at the outbox every 5 seconds,
-takes up to 20 due notices with `FOR UPDATE SKIP LOCKED` (several instances
-never take the same one) and holds each for 5 minutes while it is sent, so
-one whose instance stopped is taken again after that. Then:
+the caller never waits for the host. Every notice method of the requester
+notifier, the team channel and the staff action log takes, last, the
+transaction to write the notice with: a service passes the transaction that
+saves the change the notice is about, so a change that rolls back sends no
+notice (an answer that was never saved emails no one). Without one, the
+notice is written on its own. The team channel's `ticketOpened` never
+rejects (a notice it cannot write is logged): a caller with no transaction
+need not wait for it, and one that passes its transaction waits for it
+before the transaction ends.
+
+A worker in the Help Desk process looks at the outbox every 5 seconds. It
+first gives up, in the database, every due notice that is 24 hours old: it
+becomes `FAILED` with the failure kind `expired`, unsent, and one line per
+contract and organization is logged with their count. The claim then takes
+up to 20 due notices made less than 24 hours ago, earliest due first, with
+`FOR UPDATE SKIP LOCKED` (several instances never take the same one; none
+takes a notice 24 hours old, whichever instance looks), and holds each for 5
+minutes while it is sent, so one whose instance stopped is taken again after
+that. A notice an attempt holds is left to it, and given up once its lease
+ends if it is that old by then. After a host outage of more than a day, the
+notices older than a day are therefore given up, not sent. Then:
 
 - **2xx**: delivered.
 - **Anything else** (timeout, network error, non-2xx, an endpoint or secret
@@ -262,14 +278,25 @@ one whose instance stopped is taken again after that. Then:
   of which half is kept and a random part of the other half added, capped
   at 1 hour (the first wait is 15 to 30 seconds; 24 attempts span 16 to 17
   hours).
-  After 24 attempts, or once the notice is 24 hours old, it is no longer
-  sent: it stays as `FAILED` with the kind of the last failure, and one line
-  is logged with the contract, the organization and that kind.
+  After 24 attempts, or when an attempt fails once the notice is 24 hours
+  old, it is no longer sent: it stays as `FAILED` with the kind of the last
+  failure, and one line is logged with the contract, the organization and
+  that kind.
 - **No host** (the organization has no endpoint when the notice is due):
   `SKIPPED` at once, never sent, nothing logged. A notice is not kept waiting
   for a host that may never be set.
 
+Each attempt's outcome is written only if that attempt is still the latest
+of a pending notice. An instance that stalls past its 5-minute lease while
+another takes the notice again changes nothing with a late failure, and logs
+one line with the contract and the organization. Its late 2xx still marks
+the notice delivered: the host has that `noticeId` and does what it says
+once, so the newer attempt, whatever its outcome, then changes nothing.
+
 Nothing a notice says is ever logged, and only the kind of a failure is kept,
-never what the host answered. Delivered notices are deleted 7 days after
-they were made; failed and skipped ones after 30, so their personal data does
-not stay for good. Pending ones are never deleted.
+never what the host answered. A notice that becomes `FAILED` or `SKIPPED`
+keeps no payload: what it said (answer bodies, addresses) is cleared at that
+moment, and only its contract, organization, status, attempts, failure kind
+and times stay, for counting. Delivered notices are deleted 7 days after
+they were made; failed and skipped ones after 30. Pending ones are never
+deleted.

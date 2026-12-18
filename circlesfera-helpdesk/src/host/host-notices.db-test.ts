@@ -6,10 +6,20 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { newAuthKey } from '../testing/helpdesk-app.js';
 import { type HostConfig, loadHostConfig } from './host.config.js';
 import { HostClient } from './host-client.js';
-import { HostNoticeWorker, NOTICE_LEASE_MS } from './host-notice-worker.js';
 import {
+  HostNoticeWorker,
+  NOTICE_LEASE_MS,
+  NOTICE_MAX_AGE_MS,
+} from './host-notice-worker.js';
+import {
+  type ClaimedNotice,
   DELIVERED_RETENTION_MS,
+  EXPIRED,
   HostNoticeOutbox,
+  HostNotices,
+  HttpRequesterNotifier,
+  HttpStaffActionLog,
+  HttpTeamChannel,
   NOTICE_CONTRACT,
 } from './host-notices.js';
 import { verifyHostSignature } from './host-signature.js';
@@ -61,16 +71,42 @@ describe('the notice outbox on PostgreSQL', () => {
   let organizationId: string;
   let host: ReturnType<typeof slowHost>;
 
-  /** One instance of the Help Desk: its own pool, outbox and worker. */
+  /**
+   * One instance of the Help Desk: its own pool, outbox, worker and notice
+   * contracts, for the organization of the test.
+   */
   const instance = (prisma: PrismaService) => {
     const client = new HostClient({ fetch: host.fetch, warn: () => {} });
     const outbox = new HostNoticeOutbox(prisma);
     const endpoints = new HostEndpoints(prisma, config, client);
-    return { outbox, worker: new HostNoticeWorker(outbox, endpoints, client) };
+    const notices = new HostNotices({ current: () => organizationId }, outbox);
+    return {
+      outbox,
+      worker: new HostNoticeWorker(outbox, endpoints, client),
+      notifier: new HttpRequesterNotifier(notices),
+      team: new HttpTeamChannel(notices),
+      staffLog: new HttpStaffActionLog(notices),
+    };
   };
 
   const rows = () =>
-    prismas[0].helpdeskHostNotice.findMany({ where: { organizationId } });
+    prismas[0].helpdeskHostNotice.findMany({
+      where: { organizationId },
+      orderBy: { createdAt: 'asc' },
+    });
+
+  /** A claim at `now`, as the worker makes it. */
+  const claimAt = (outbox: HostNoticeOutbox, now: Date, limit = NOTICES) =>
+    outbox.claim(
+      now,
+      limit,
+      new Date(now.getTime() + NOTICE_LEASE_MS),
+      new Date(now.getTime() - NOTICE_MAX_AGE_MS),
+    );
+
+  /** The notices of this test's organization among those claimed. */
+  const ours = (claimed: ClaimedNotice[]) =>
+    claimed.filter((notice) => notice.organizationId === organizationId);
 
   beforeEach(async () => {
     vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
@@ -116,13 +152,10 @@ describe('the notice outbox on PostgreSQL', () => {
     const lease = new Date(now.getTime() + NOTICE_LEASE_MS);
 
     const taken = await Promise.all(
-      instances.map(({ outbox }) => outbox.claim(now, NOTICES / 2, lease)),
+      instances.map(({ outbox }) => claimAt(outbox, now, NOTICES / 2)),
     );
 
-    const ids = taken
-      .flat()
-      .filter((notice) => notice.organizationId === organizationId)
-      .map((notice) => notice.id);
+    const ids = ours(taken.flat()).map((notice) => notice.id);
     expect(ids).toHaveLength(NOTICES);
     expect(new Set(ids).size).toBe(NOTICES);
     for (const row of await rows()) {
@@ -176,6 +209,148 @@ describe('the notice outbox on PostgreSQL', () => {
     expect(row.nextAttemptAt.getTime()).toBeGreaterThan(before);
     // Sent once: the second look found it not due yet.
     expect(host.received).toEqual([row.id]);
+  });
+
+  it('takes the earliest due notices first when more are due than it takes', async () => {
+    const { outbox } = instance(prismas[0]);
+    const now = Date.now();
+    // Written latest due first, so that the table's own order is the
+    // opposite of the order they are due in.
+    await prismas[0].helpdeskHostNotice.createMany({
+      data: [1, 2, 3, 4, 5, 6].map((dueMinutesAgo) => ({
+        organizationId,
+        contract: NOTICE_CONTRACT.unmatchedSender,
+        payload: { address: `due-${dueMinutesAgo}-minutes-ago@example.com` },
+        nextAttemptAt: new Date(now - dueMinutesAgo * 60_000),
+      })),
+    });
+
+    const taken = ours(await claimAt(outbox, new Date(now), 3));
+
+    expect(taken.map((notice) => notice.payload.address).sort()).toEqual([
+      'due-4-minutes-ago@example.com',
+      'due-5-minutes-ago@example.com',
+      'due-6-minutes-ago@example.com',
+    ]);
+  });
+
+  it('gives up, unsent, a due notice 24 hours old, and leaves one an attempt holds to it', async () => {
+    const { outbox, worker } = instance(prismas[0]);
+    const now = Date.now();
+    const [old, held, young] = await Promise.all(
+      ['old', 'held', 'young'].map((body) =>
+        outbox.add(organizationId, NOTICE_CONTRACT.answer, { body }),
+      ),
+    );
+    const madeAt = (id: string, at: number, nextAttemptAt = new Date(now)) =>
+      prismas[0].helpdeskHostNotice.update({
+        where: { id },
+        data: { createdAt: new Date(at), nextAttemptAt },
+      });
+    await madeAt(old, now - NOTICE_MAX_AGE_MS - 1_000);
+    // Taken for an attempt by an instance, its lease not over.
+    await madeAt(
+      held,
+      now - NOTICE_MAX_AGE_MS - 1_000,
+      new Date(now + NOTICE_LEASE_MS),
+    );
+    await madeAt(young, now - NOTICE_MAX_AGE_MS + 60_000);
+
+    // The claim alone never takes the old one, given up or not.
+    expect(
+      ours(await claimAt(outbox, new Date(now))).map((notice) => notice.id),
+    ).toEqual([young]);
+    await prismas[0].helpdeskHostNotice.update({
+      where: { id: young },
+      data: { nextAttemptAt: new Date(now), attempts: 0 },
+    });
+    await worker.runOnce();
+
+    const byId = new Map((await rows()).map((row) => [row.id, row]));
+    expect(byId.get(old)).toMatchObject({
+      status: 'FAILED',
+      attempts: 0,
+      lastFailure: EXPIRED,
+      deliveredAt: null,
+    });
+    expect(byId.get(old)?.payload).toEqual({});
+    expect(byId.get(held)).toMatchObject({
+      status: 'PENDING',
+      payload: { body: 'held' },
+    });
+    expect(byId.get(young)).toMatchObject({ status: 'DELIVERED' });
+    expect(host.received).toEqual([young]);
+  });
+
+  it("writes an outcome only for the attempt that is still the latest, and clears a stopped notice's payload", async () => {
+    const { outbox } = instance(prismas[0]);
+    const id = await outbox.add(organizationId, NOTICE_CONTRACT.answer, {
+      body: 'personal words',
+    });
+    const first = new Date();
+    const [stale] = ours(await claimAt(outbox, first));
+    // Its lease ends and another instance takes it again.
+    const later = new Date(first.getTime() + NOTICE_LEASE_MS);
+    const [latest] = ours(await claimAt(outbox, later));
+    expect([stale.attempts, latest.attempts]).toEqual([1, 2]);
+
+    const retryAt = new Date(later.getTime() + 60_000);
+    expect(await outbox.retryAt(id, 1, 'status', retryAt)).toBe(false);
+    expect(await outbox.stop(id, 1, 'FAILED', 'status')).toBe(false);
+    const [kept] = await rows();
+    expect(kept).toMatchObject({
+      status: 'PENDING',
+      attempts: 2,
+      lastFailure: null,
+      payload: { body: 'personal words' },
+    });
+    expect(kept.nextAttemptAt.getTime()).toBe(
+      later.getTime() + NOTICE_LEASE_MS,
+    );
+
+    expect(await outbox.stop(id, 2, 'SKIPPED', 'not-configured')).toBe(true);
+    const [stopped] = await rows();
+    expect(stopped).toMatchObject({
+      status: 'SKIPPED',
+      attempts: 2,
+      lastFailure: 'not-configured',
+      contract: NOTICE_CONTRACT.answer,
+    });
+    expect(stopped.payload).toEqual({});
+  });
+
+  it("keeps a notice given through a contract only if the caller's transaction commits", async () => {
+    const { notifier, team, staffLog } = instance(prismas[0]);
+    const ticket = {
+      id: 'ticket-1',
+      reference: 1,
+      subject: 'My account',
+      email: 'ada@example.com',
+      requesterRef: null,
+    };
+    const giveAll = async (tx: Parameters<typeof notifier.answer>[2]) => {
+      await notifier.answer(ticket, 'An answer', tx);
+      await notifier.remind(ticket, 3, tx);
+      await notifier.unmatchedSender('someone@example.com', tx);
+      await team.ticketOpened(ticket, tx);
+      await team.requesterReplied(ticket, tx);
+      await team.emailInTrouble(
+        { noTicket: 1, senderMismatch: 0, stuck: 0 },
+        tx,
+      );
+      await staffLog.record('agent-1', 'ticket-1', 'Answered', 'ticket', tx);
+    };
+
+    await expect(
+      prismas[0].$transaction(async (tx) => {
+        await giveAll(tx);
+        throw new Error('the answer was not saved');
+      }),
+    ).rejects.toThrow('the answer was not saved');
+    expect(await rows()).toEqual([]);
+
+    await prismas[0].$transaction((tx) => giveAll(tx));
+    expect(await rows()).toHaveLength(7);
   });
 
   it("keeps a notice only if the caller's transaction commits", async () => {

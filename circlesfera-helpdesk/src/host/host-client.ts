@@ -5,7 +5,10 @@ import {
   signHostRequest,
 } from './host-signature.js';
 
-/** How long a host has to answer a call, the reading of its answer included. */
+/**
+ * How long a host has to answer a call, the reading of its answer included.
+ * A notice's answer is not read: for a notice it is the time to its status.
+ */
 export const HOST_CALL_TIMEOUT_MS = 3_000;
 /** The largest answer read from a host; a larger one is a failure. */
 export const HOST_RESPONSE_MAX_BYTES = 1024 * 1024;
@@ -125,7 +128,9 @@ export class HostClient {
     read: (answer: unknown) => T | undefined,
   ): Promise<T> {
     try {
-      const text = await this.send(endpoint, contract, payload);
+      const text = await this.send(endpoint, contract, payload, (response) =>
+        readCapped(response, this.maxBytes, contract),
+      );
       let answer: unknown;
       try {
         answer = JSON.parse(text);
@@ -150,8 +155,11 @@ export class HostClient {
   }
 
   /**
-   * Sends a call whose answer is not read: any timely 2xx is taken. Anything
-   * else throws HostUnavailableError, logged as `call` logs it.
+   * Sends a call whose answer is not read: a 2xx status in time is taken,
+   * whatever body follows it, and that body is dropped unread so the
+   * connection is let go. A large or slow body is no failure: the host has
+   * taken the notice by then. Anything else throws HostUnavailableError,
+   * logged as `call` logs it.
    */
   async notify(
     endpoint: HostEndpoint,
@@ -159,7 +167,10 @@ export class HostClient {
     payload: object,
   ): Promise<void> {
     try {
-      await this.send(endpoint, contract, payload);
+      await this.send(endpoint, contract, payload, async (response) => {
+        // Not waited for, and a body that cannot be dropped changes nothing.
+        response.body?.cancel().catch(() => {});
+      });
     } catch (error) {
       // send throws HostUnavailableError only.
       throw this.failure(
@@ -182,11 +193,17 @@ export class HostClient {
     return new HostUnavailableError(contract, reason);
   }
 
-  private async send(
+  /**
+   * Posts the call and hands a 2xx answer to `take`, inside the time the
+   * call has: a non-2xx answer, a timeout or a network error throws
+   * HostUnavailableError, as does `take`.
+   */
+  private async send<T>(
     endpoint: HostEndpoint,
     contract: string,
     payload: object,
-  ): Promise<string> {
+    take: (response: Response) => Promise<T>,
+  ): Promise<T> {
     const body = JSON.stringify(payload);
     const signal = AbortSignal.timeout(this.timeoutMs);
     try {
@@ -211,7 +228,7 @@ export class HostClient {
         await response.body?.cancel();
         throw new HostUnavailableError(contract, 'status');
       }
-      return await readCapped(response, this.maxBytes, contract);
+      return await take(response);
     } catch (error) {
       if (error instanceof HostUnavailableError) throw error;
       throw new HostUnavailableError(

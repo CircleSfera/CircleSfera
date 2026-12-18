@@ -10,7 +10,11 @@ import {
   type HostFailure,
   HostUnavailableError,
 } from './host-client.js';
-import { type ClaimedNotice, HostNoticeOutbox } from './host-notices.js';
+import {
+  type ClaimedNotice,
+  EXPIRED,
+  HostNoticeOutbox,
+} from './host-notices.js';
 import { HostEndpoints } from './http-host-contracts.js';
 
 /** How often the outbox is looked at for notices that are due. */
@@ -28,7 +32,10 @@ export const NOTICE_RETRY_BASE_MS = 30 * 1000;
 export const NOTICE_RETRY_CAP_MS = 60 * 60 * 1000;
 /** After this many attempts a notice is no longer sent. */
 export const NOTICE_MAX_ATTEMPTS = 24;
-/** A notice this old is no longer sent, however few its attempts. */
+/**
+ * A notice this old is no longer taken for an attempt, however few its
+ * attempts: once due, it is given up unsent.
+ */
 export const NOTICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** How often the notices past their retention are deleted. */
 export const NOTICE_PURGE_EVERY_MS = 60 * 60 * 1000;
@@ -54,10 +61,20 @@ export function retryDelayMs(
 /**
  * Sends the notices of the outbox to the hosts, in this process: every
  * NOTICE_POLL_MS it takes the due ones and sends each with the signed
- * client. A 2xx answer delivers it; any other outcome sends it again later,
- * until NOTICE_MAX_ATTEMPTS or NOTICE_MAX_AGE_MS, after which it stays as
- * FAILED. A notice for an organization without a host is SKIPPED, never
- * sent. Several instances can run side by side: a notice is taken by one.
+ * client. A 2xx answer delivers it; any other outcome sends it again later.
+ * It stays as FAILED, no longer sent, after NOTICE_MAX_ATTEMPTS attempts, or
+ * when an attempt fails once it is NOTICE_MAX_AGE_MS old. A due notice that
+ * old is never taken for an attempt: the database gives it up before the
+ * claim, unsent, as FAILED with the failure kind EXPIRED, whichever instance
+ * looks. A notice for an organization without a host is SKIPPED, never
+ * sent. FAILED and SKIPPED notices keep no payload.
+ *
+ * Several instances can run side by side: a notice is taken by one at a
+ * time. Each write of a failed attempt's outcome names that attempt, so an
+ * instance that stalls past its lease while another takes the notice again
+ * changes nothing with its late outcome, and logs that it was dropped, by
+ * contract and organization only. Its late delivery is kept (see
+ * HostNoticeOutbox.delivered).
  */
 @Injectable()
 export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
@@ -110,17 +127,28 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
     this.logger.error(`${what}: ${kind}`);
   }
 
-  /** One look at the outbox: the due notices sent, old ones deleted. */
+  /**
+   * One look at the outbox: the notices too old to send given up, the due
+   * ones sent, the ones past their retention deleted.
+   */
   async runOnce(): Promise<void> {
     const now = this.client.now();
     if (now >= this.nextPurgeAt) {
       this.nextPurgeAt = now + NOTICE_PURGE_EVERY_MS;
       await this.outbox.purge(now);
     }
+    const oldest = new Date(now - NOTICE_MAX_AGE_MS);
+    const expired = await this.outbox.expire(new Date(now), oldest);
+    for (const { contract, organization, count } of expired) {
+      this.logger.warn(
+        `Host notice ${contract} for organization ${organization} given up: ${EXPIRED} (${count})`,
+      );
+    }
     const notices = await this.outbox.claim(
       new Date(now),
       NOTICE_BATCH,
       new Date(now + NOTICE_LEASE_MS),
+      oldest,
     );
     const outcomes = await Promise.allSettled(
       notices.map((notice) => this.deliver(notice)),
@@ -157,7 +185,13 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
     if (failure === 'not-configured') {
       // No host is a state, not a failure: nothing is logged, and the
       // notice does not wait for a host that may never come.
-      await this.outbox.stop(notice.id, 'SKIPPED', failure);
+      const skipped = await this.outbox.stop(
+        notice.id,
+        notice.attempts,
+        'SKIPPED',
+        failure,
+      );
+      if (!skipped) this.dropped(notice);
       return;
     }
     const now = this.client.now();
@@ -165,16 +199,30 @@ export class HostNoticeWorker implements OnModuleInit, OnModuleDestroy {
       notice.attempts >= NOTICE_MAX_ATTEMPTS ||
       now - notice.createdAt.getTime() >= NOTICE_MAX_AGE_MS
     ) {
-      await this.outbox.stop(notice.id, 'FAILED', failure);
-      this.logger.warn(
-        `Host notice ${notice.contract} for organization ${notice.organization} given up: ${failure}`,
-      );
+      if (
+        await this.outbox.stop(notice.id, notice.attempts, 'FAILED', failure)
+      ) {
+        this.logger.warn(
+          `Host notice ${notice.contract} for organization ${notice.organization} given up: ${failure}`,
+        );
+      } else {
+        this.dropped(notice);
+      }
       return;
     }
-    await this.outbox.retryAt(
+    const retried = await this.outbox.retryAt(
       notice.id,
+      notice.attempts,
       failure,
       new Date(now + retryDelayMs(notice.attempts)),
+    );
+    if (!retried) this.dropped(notice);
+  }
+
+  /** An attempt that ended after its notice was taken again, or settled. */
+  private dropped(notice: ClaimedNotice): void {
+    this.logger.warn(
+      `Host notice ${notice.contract} for organization ${notice.organization}: a stale attempt's outcome was dropped`,
     );
   }
 }

@@ -219,29 +219,58 @@ export class FakePrisma {
   }
 
   /**
-   * The health check's SELECT 1, and the outbox's claim: the due notices
-   * (PENDING, nextAttemptAt reached), earliest first, up to the limit, each
-   * with one more attempt and held until the lease. Its values are, in
-   * order, the lease, the time now and the limit. In one step, as the
-   * single statement is.
+   * The health check's SELECT 1, and the outbox's two statements, each in
+   * one step as the single statement is:
+   *
+   * - the expiry (it sets "lastFailure"; values: the failure kind, the time
+   *   now, the oldest time of making kept): the due PENDING notices made at
+   *   or before that time become FAILED with that kind and an empty payload;
+   * - the claim (values: the lease, the time now, the oldest time of making
+   *   kept, the limit): the due PENDING notices made after that time,
+   *   earliest due first, up to the limit, each with one more attempt and
+   *   held until the lease.
    */
   async $queryRaw(query?: unknown): Promise<unknown[]> {
     if (!isRawQuery(query)) return [{ '?column?': 1 }];
     this.rawQueries.push(query);
-    const [leaseUntil, now, limit] = query.values as [Date, Date, number];
-    const due = this.tables.helpdeskHostNotice
-      .filter(
+    const due = (now: Date) =>
+      this.tables.helpdeskHostNotice.filter(
         (row) =>
           row.status === 'PENDING' &&
           row.nextAttemptAt.getTime() <= now.getTime(),
-      )
+      );
+    if (query.sql.includes('"lastFailure"')) {
+      const [failure, now, oldest] = query.values as [string, Date, Date];
+      const expired = due(now).filter(
+        (row) => row.createdAt.getTime() <= oldest.getTime(),
+      );
+      for (const row of expired) {
+        Object.assign(row, {
+          status: 'FAILED',
+          lastFailure: failure,
+          payload: {},
+        });
+      }
+      return expired.map(({ contract, organizationId }) => ({
+        contract,
+        organizationId,
+      }));
+    }
+    const [leaseUntil, now, oldest, limit] = query.values as [
+      Date,
+      Date,
+      Date,
+      number,
+    ];
+    const taken = due(now)
+      .filter((row) => row.createdAt.getTime() > oldest.getTime())
       .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
       .slice(0, limit);
-    for (const row of due) {
+    for (const row of taken) {
       row.attempts += 1;
       row.nextAttemptAt = new Date(leaseUntil);
     }
-    return due.map((row) => ({ id: row.id }));
+    return taken.map(({ id, attempts }) => ({ id, attempts }));
   }
 
   async $connect(): Promise<void> {}

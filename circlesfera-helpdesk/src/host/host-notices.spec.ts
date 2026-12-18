@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { FakePrisma } from '../testing/fake-prisma.js';
 import { newAuthKey, useClock } from '../testing/helpdesk-app.js';
 import {
+  type NoticeTransaction,
   ORGANIZATION_SCOPE,
   REQUESTER_NOTIFIER,
   type RequesterNotifier,
@@ -36,6 +37,7 @@ import {
 } from './host-notice-worker.js';
 import {
   DELIVERED_RETENTION_MS,
+  EXPIRED,
   HostNoticeOutbox,
   HttpRequesterNotifier,
   HttpStaffActionLog,
@@ -45,6 +47,7 @@ import {
   UNSENT_RETENTION_MS,
 } from './host-notices.js';
 import { verifyHostSignature } from './host-signature.js';
+import { HostEndpoints } from './http-host-contracts.js';
 
 type Db = Parameters<typeof createOrganization>[0];
 type Row = Record<string, any>;
@@ -142,6 +145,7 @@ describe('the notices to the host', () => {
   let staffLog: StaffActionLog;
   let worker: HostNoticeWorker;
   let outbox: HostNoticeOutbox;
+  let endpoints: HostEndpoints;
   let logWarn: ReturnType<typeof vi.spyOn>;
   let logError: ReturnType<typeof vi.spyOn>;
   let acme: { id: string; baseUrl: string; secret: string };
@@ -157,6 +161,16 @@ describe('the notices to the host', () => {
     ...logWarn.mock.calls.map((call: unknown[]) => String(call[0])),
     ...logError.mock.calls.map((call: unknown[]) => String(call[0])),
   ];
+  /** A claim now, as the worker makes it, as another instance would. */
+  const claimNow = (limit = 20) => {
+    const now = Date.now();
+    return outbox.claim(
+      new Date(now),
+      limit,
+      new Date(now + NOTICE_LEASE_MS),
+      new Date(now - NOTICE_MAX_AGE_MS),
+    );
+  };
 
   beforeEach(async () => {
     vi.stubEnv('HELPDESK_HOST_SECRETS_KEY', newAuthKey());
@@ -187,6 +201,7 @@ describe('the notices to the host', () => {
     staffLog = moduleRef.get(STAFF_ACTION_LOG);
     worker = moduleRef.get(HostNoticeWorker);
     outbox = moduleRef.get(HostNoticeOutbox);
+    endpoints = moduleRef.get(HostEndpoints);
 
     const { id } = await createOrganization(db, { slug: 'acme', name: 'Acme' });
     const host = await setOrganizationHost(db, loadHostConfig(), {
@@ -211,54 +226,74 @@ describe('the notices to the host', () => {
     expect(staffLog).toBeInstanceOf(HttpStaffActionLog);
   });
 
-  /** A notice, how it is given, and the body the host receives. */
-  const cases = (): [string, () => unknown, object][] => [
+  /**
+   * A notice, how it is given (with the caller's transaction, when the test
+   * passes one), and the body the host receives.
+   */
+  const cases = (): [
+    string,
+    (tx?: NoticeTransaction) => Promise<unknown>,
+    object,
+  ][] => [
     [
       NOTICE_CONTRACT.answer,
-      () => notifier.answer(TICKET, 'We fixed it.'),
+      (tx) => notifier.answer(TICKET, 'We fixed it.', tx),
       { ticket: TICKET, body: 'We fixed it.' },
     ],
     [
       NOTICE_CONTRACT.remind,
-      () => notifier.remind({ ...TICKET, replyTo: undefined }, 3),
+      (tx) => notifier.remind({ ...TICKET, replyTo: undefined }, 3, tx),
       { ticket: { ...TICKET, replyTo: '' }, solvedInDays: 3 },
     ],
     [
       NOTICE_CONTRACT.unmatchedSender,
-      () => notifier.unmatchedSender('someone@example.com'),
+      (tx) => notifier.unmatchedSender('someone@example.com', tx),
       { address: 'someone@example.com' },
     ],
     [
       NOTICE_CONTRACT.ticketOpened,
-      () =>
-        team.ticketOpened({
-          id: 'ticket-1',
-          reference: 42,
-          subject: 'Not sent',
-          message: 'Not sent either',
-          email: 'ada@example.com',
-        }),
+      (tx) =>
+        team.ticketOpened(
+          {
+            id: 'ticket-1',
+            reference: 42,
+            subject: 'Not sent',
+            message: 'Not sent either',
+            email: 'ada@example.com',
+          },
+          tx,
+        ),
       { ticket: { id: 'ticket-1', reference: 42 } },
     ],
     [
       NOTICE_CONTRACT.requesterReplied,
-      () => team.requesterReplied(TICKET),
+      (tx) => team.requesterReplied(TICKET, tx),
       { ticket: TICKET },
     ],
     [
       NOTICE_CONTRACT.emailInTrouble,
-      () =>
-        team.emailInTrouble({
-          noTicket: 1,
-          senderMismatch: 2,
-          stuck: 3,
-          addresses: ['not sent'],
-        } as never),
+      (tx) =>
+        team.emailInTrouble(
+          {
+            noTicket: 1,
+            senderMismatch: 2,
+            stuck: 3,
+            addresses: ['not sent'],
+          } as never,
+          tx,
+        ),
       { trouble: { noTicket: 1, senderMismatch: 2, stuck: 3 } },
     ],
     [
       NOTICE_CONTRACT.recordStaffAction,
-      () => staffLog.record('agent-1', 'ticket-1', 'Answered the ticket'),
+      (tx) =>
+        staffLog.record(
+          'agent-1',
+          'ticket-1',
+          'Answered the ticket',
+          undefined,
+          tx,
+        ),
       {
         agentRef: 'agent-1',
         targetId: 'ticket-1',
@@ -268,7 +303,8 @@ describe('the notices to the host', () => {
     ],
     [
       NOTICE_CONTRACT.recordStaffAction,
-      () => staffLog.record('agent-1', 'article-1', 'Published', 'article'),
+      (tx) =>
+        staffLog.record('agent-1', 'article-1', 'Published', 'article', tx),
       {
         agentRef: 'agent-1',
         targetId: 'article-1',
@@ -277,6 +313,23 @@ describe('the notices to the host', () => {
       },
     ],
   ];
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    "notice %i is written with the caller's transaction when given one, never on its own",
+    async (index) => {
+      const [contract, give, body] = cases()[index];
+      const create = vi.fn().mockResolvedValue({ id: 'notice-1' });
+
+      await give({ helpdeskHostNotice: { create } } as never);
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledWith({
+        data: { organizationId: acme.id, contract, payload: body },
+        select: { id: true },
+      });
+      expect(notices()).toEqual([]);
+    },
+  );
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7])(
     'notice %i is kept, then sent signed with its notice id, and delivered',
@@ -323,14 +376,14 @@ describe('the notices to the host', () => {
   );
 
   describe('a ticket opened', () => {
-    it('returns at once, even while the notice is still being kept', () => {
+    it('need not be waited for: it returns while the notice is still being kept', () => {
       vi.spyOn(prisma.helpdeskHostNotice, 'create').mockReturnValueOnce(
         new Promise(() => {}) as never,
       );
 
-      expect(team.ticketOpened({ id: 'ticket-1', reference: 1 })).toBe(
-        undefined,
-      );
+      expect(
+        team.ticketOpened({ id: 'ticket-1', reference: 1 }),
+      ).toBeInstanceOf(Promise);
     });
 
     it('sends nulls for an id or a number that is not one', async () => {
@@ -355,10 +408,9 @@ describe('the notices to the host', () => {
           failure,
         );
 
-        expect(() =>
+        await expect(
           team.ticketOpened({ id: 'ticket-1', reference: 1 }),
-        ).not.toThrow();
-        await settle();
+        ).resolves.toBeUndefined();
 
         expect(notices()).toEqual([]);
         expect(logged()).toEqual([
@@ -372,10 +424,9 @@ describe('the notices to the host', () => {
         throw new Error('no organization');
       });
 
-      expect(() =>
+      await expect(
         team.ticketOpened({ id: 'ticket-1', reference: 1 }),
-      ).not.toThrow();
-      await settle();
+      ).resolves.toBeUndefined();
       current.mockRestore();
 
       expect(logged()).toEqual([
@@ -487,11 +538,15 @@ describe('the notices to the host', () => {
       expect(waits.slice(7).every((wait) => wait === NOTICE_RETRY_CAP_MS)).toBe(
         true,
       );
+      // Kept for counting, without what it said.
       expect(only()).toMatchObject({
         status: 'FAILED',
         attempts: NOTICE_MAX_ATTEMPTS,
         lastFailure: 'status',
+        contract: NOTICE_CONTRACT.answer,
+        organizationId: acme.id,
       });
+      expect(only().payload).toEqual({});
       expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
         'Host notice requester-notifier/answer for organization acme given up: status',
       ]);
@@ -503,14 +558,28 @@ describe('the notices to the host', () => {
       expect(only().status).toBe('FAILED');
     });
 
-    it('gives up on a notice older than the longest wait, however few its attempts', async () => {
+    it('gives up on a notice whose attempt fails once it is 24 hours old, however few its attempts', async () => {
       hosts.answerWith(acme.baseUrl, 502);
       await notifier.answer(TICKET, 'We fixed it.');
-      clock.advance(NOTICE_MAX_AGE_MS);
+      clock.advance(NOTICE_MAX_AGE_MS - 1);
+      // The attempt is taken just before that age and fails at it.
+      const endpointOf = endpoints.endpointOf.bind(endpoints);
+      vi.spyOn(endpoints, 'endpointOf').mockImplementationOnce(
+        async (...args) => {
+          clock.advance(1);
+          return endpointOf(...args);
+        },
+      );
 
       await worker.runOnce();
 
-      expect(only()).toMatchObject({ status: 'FAILED', attempts: 1 });
+      expect(hosts.calls).toHaveLength(1);
+      expect(only()).toMatchObject({
+        status: 'FAILED',
+        attempts: 1,
+        lastFailure: 'status',
+      });
+      expect(only().payload).toEqual({});
       expect(logWarn).toHaveBeenCalledWith(
         'Host notice requester-notifier/answer for organization acme given up: status',
       );
@@ -528,6 +597,151 @@ describe('the notices to the host', () => {
         status: 'PENDING',
         lastFailure: 'invalid-endpoint',
       });
+    });
+  });
+
+  describe('a notice 24 hours old', () => {
+    it('is never sent: given up unsent as expired, its payload cleared, even with the host back', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      await staffLog.record('agent-1', 'ticket-1', 'Answered');
+      await notifier.answer(TICKET, 'Another answer.');
+      clock.advance(NOTICE_MAX_AGE_MS);
+
+      await worker.runOnce();
+      await worker.runOnce();
+
+      expect(hosts.fetch).not.toHaveBeenCalled();
+      for (const row of notices()) {
+        expect(row).toMatchObject({
+          status: 'FAILED',
+          attempts: 0,
+          lastFailure: EXPIRED,
+          deliveredAt: null,
+        });
+        expect(row.payload).toEqual({});
+      }
+      expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+        'Host notice requester-notifier/answer for organization acme given up: expired (2)',
+        'Host notice staff-action-log/record for organization acme given up: expired (1)',
+      ]);
+    });
+
+    it('is still sent a moment before', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      clock.advance(NOTICE_MAX_AGE_MS - 1);
+
+      await worker.runOnce();
+
+      expect(hosts.calls).toHaveLength(1);
+      expect(only().status).toBe('DELIVERED');
+    });
+
+    it('is never taken by a claim, whether or not it was given up first', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      clock.advance(NOTICE_MAX_AGE_MS);
+
+      expect(await claimNow()).toEqual([]);
+      expect(only()).toMatchObject({ status: 'PENDING', attempts: 0 });
+    });
+
+    it('is left to the attempt that holds it, and given up once its lease ends', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      clock.advance(NOTICE_MAX_AGE_MS - 1);
+      await claimNow();
+
+      clock.advance(1);
+      expect(
+        await outbox.expire(
+          new Date(Date.now()),
+          new Date(Date.now() - NOTICE_MAX_AGE_MS),
+        ),
+      ).toEqual([]);
+      expect(only().status).toBe('PENDING');
+
+      clock.advance(NOTICE_LEASE_MS);
+      await worker.runOnce();
+      expect(hosts.fetch).not.toHaveBeenCalled();
+      expect(only()).toMatchObject({
+        status: 'FAILED',
+        attempts: 1,
+        lastFailure: EXPIRED,
+      });
+    });
+  });
+
+  describe('an attempt that outlives its lease', () => {
+    /** While this attempt runs, another instance takes the notice again. */
+    const takenAgainDuringTheAttempt = () => {
+      const endpointOf = endpoints.endpointOf.bind(endpoints);
+      vi.spyOn(endpoints, 'endpointOf').mockImplementationOnce(
+        async (...args) => {
+          clock.advance(NOTICE_LEASE_MS);
+          await claimNow();
+          return endpointOf(...args);
+        },
+      );
+    };
+    const droppedLine =
+      "Host notice requester-notifier/answer for organization acme: a stale attempt's outcome was dropped";
+
+    it.each([
+      ['a failure', 1],
+      ['a last failure', NOTICE_MAX_ATTEMPTS],
+    ])(
+      'changes nothing with %s, and logs it by contract and organization only',
+      async (_label, attempt) => {
+        hosts.answerWith(acme.baseUrl, 503);
+        await notifier.answer(TICKET, 'We fixed it.');
+        notices()[0].attempts = attempt - 1;
+        takenAgainDuringTheAttempt();
+
+        await worker.runOnce();
+
+        // As the newer attempt left it: taken, held, its payload kept.
+        expect(only()).toMatchObject({
+          status: 'PENDING',
+          attempts: attempt + 1,
+          nextAttemptAt: new Date(Date.now() + NOTICE_LEASE_MS),
+          lastFailure: null,
+          payload: { ticket: TICKET, body: 'We fixed it.' },
+        });
+        expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+          droppedLine,
+        ]);
+      },
+    );
+
+    it('changes nothing either when the host is gone meanwhile', async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      await clearOrganizationHost(db, { organization: 'acme' });
+      takenAgainDuringTheAttempt();
+
+      await worker.runOnce();
+
+      expect(only()).toMatchObject({ status: 'PENDING', attempts: 2 });
+      expect(logWarn.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+        droppedLine,
+      ]);
+    });
+
+    it("keeps its delivery: the host has the notice's id, and the newer attempt's outcome then changes nothing", async () => {
+      await notifier.answer(TICKET, 'We fixed it.');
+      takenAgainDuringTheAttempt();
+
+      await worker.runOnce();
+
+      const row = only();
+      expect(row).toMatchObject({ status: 'DELIVERED', attempts: 2 });
+      const at = new Date(Date.now() + 1_000);
+      expect(await outbox.retryAt(row.id, 2, 'status', at)).toBe(false);
+      expect(await outbox.stop(row.id, 2, 'FAILED', 'status')).toBe(false);
+      await outbox.delivered(row.id, at);
+      expect(only()).toMatchObject({
+        status: 'DELIVERED',
+        deliveredAt: row.deliveredAt,
+        lastFailure: null,
+      });
+      expect(logged()).toEqual([]);
     });
   });
 
@@ -570,14 +784,14 @@ describe('the notices to the host', () => {
 
   it('holds a notice taken for an attempt until its lease ends, then takes it again', async () => {
     await notifier.answer(TICKET, 'We fixed it.');
-    const now = new Date(Date.now());
-    const lease = new Date(Date.now() + NOTICE_LEASE_MS);
 
-    expect(await outbox.claim(now, 20, lease)).toHaveLength(1);
-    expect(await outbox.claim(now, 20, lease)).toEqual([]);
+    expect(await claimNow()).toHaveLength(1);
+    expect(await claimNow()).toEqual([]);
 
-    clock.advance(NOTICE_LEASE_MS);
-    const [again] = await outbox.claim(new Date(Date.now()), 20, lease);
+    clock.advance(NOTICE_LEASE_MS - 1);
+    expect(await claimNow()).toEqual([]);
+    clock.advance(1);
+    const [again] = await claimNow();
     expect(again).toMatchObject({
       organizationId: acme.id,
       organization: 'acme',
@@ -596,11 +810,7 @@ describe('the notices to the host', () => {
     // The first is due last, as if it had failed once.
     notices()[0].nextAttemptAt = new Date(Date.now());
 
-    const taken = await outbox.claim(
-      new Date(Date.now()),
-      2,
-      new Date(Date.now() + NOTICE_LEASE_MS),
-    );
+    const taken = await claimNow(2);
 
     expect(taken.map((notice) => notice.payload.details)).toEqual([
       'Second',
@@ -622,11 +832,15 @@ describe('the notices to the host', () => {
       await worker.runOnce();
 
       expect(hosts.fetch).not.toHaveBeenCalled();
+      // Kept for counting, without what it said.
       expect(only()).toMatchObject({
         status: 'SKIPPED',
         attempts: 1,
         lastFailure: 'not-configured',
+        contract: NOTICE_CONTRACT.answer,
+        organizationId: acme.id,
       });
+      expect(only().payload).toEqual({});
       expect(logged()).toEqual([]);
     });
   });

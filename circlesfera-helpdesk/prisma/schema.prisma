@@ -82,7 +82,8 @@ model HelpdeskHostNotice {
   organizationId String
   // The contract, as the path it is sent to, such as team-channel/ticket-opened
   contract       String                   @db.VarChar(64)
-  // The body sent, without the notice id
+  // The body sent, without the notice id; emptied ({}) once the notice is
+  // FAILED or SKIPPED, as nothing reads it then
   payload        Json
   status         HelpdeskHostNoticeStatus @default(PENDING)
   // Attempts begun, the one in progress included
@@ -91,7 +92,8 @@ model HelpdeskHostNotice {
   // taken to have died
   nextAttemptAt  DateTime                 @default(now())
   deliveredAt    DateTime?
-  // Why the last attempt failed, as a failure kind only, never the answer
+  // Why the last attempt failed, as a failure kind only, never the answer;
+  // 'expired' for a notice given up unsent for its age
   lastFailure    String?                  @db.VarChar(32)
   createdAt      DateTime                 @default(now())
 
@@ -566,7 +568,7 @@ enum HelpdeskHostNoticeStatus {
   PENDING
   // The host answered 2xx
   DELIVERED
-  // Not taken after the most attempts or the longest wait: no longer sent
+  // Not taken after the most attempts, or too old to send: no longer sent
   FAILED
   // The organization had no host when it was due: never sent
   SKIPPED
