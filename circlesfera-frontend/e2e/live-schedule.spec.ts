@@ -27,10 +27,12 @@ const upcoming = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-// Each picture is taken once the sheets have finished sliding in.
+// Each picture is taken once the sheets have finished sliding in. Nothing
+// comes back from the page: a finished animation resolves to itself, and an
+// animation the library runs on an element cannot be sent back to the test.
 async function settled(page: Page) {
-  await page.evaluate(() =>
-    Promise.all(
+  await page.evaluate(async () => {
+    await Promise.all(
       document
         .getAnimations()
         // A spinner never ends, and an animation taken away never finishes.
@@ -39,8 +41,8 @@ async function settled(page: Page) {
             animation.effect?.getComputedTiming().iterations !== Infinity,
         )
         .map((animation) => animation.finished.catch(() => undefined)),
-    ),
-  );
+    );
+  });
 }
 
 async function shoot(page: Page, path: string) {
