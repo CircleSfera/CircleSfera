@@ -51,6 +51,29 @@ export const {
   },
 });
 
+// Where the Help Desk calls CircleSfera as its host, one path per contract.
+// The routes are in helpdesk-integration/, whose spec keeps this list equal
+// to them.
+export const HELPDESK_HOST_CSRF_EXEMPT_PATHS: ReadonlySet<string> = new Set(
+  [
+    'requester-directory/describe',
+    'agent-directory/describe',
+    'agent-directory/assignable',
+    'service-level/level-of',
+    'account-card',
+    'handover/open',
+    'handover/withdraw',
+    'handover/cases',
+    'requester-notifier/answer',
+    'requester-notifier/remind',
+    'requester-notifier/unmatched-sender',
+    'team-channel/ticket-opened',
+    'team-channel/requester-replied',
+    'team-channel/email-in-trouble',
+    'staff-action-log/record',
+  ].map((contract) => `/api/v1/helpdesk-host/${contract}`),
+);
+
 // Routes that take no CSRF token, given as the request's path with repeated
 // and trailing slashes removed. Each one either sets the session up (sign-in,
 // refresh) or is called by a party without the app's cookies, and then checks
@@ -76,6 +99,10 @@ export function isCsrfExempt(normalizedPath: string): boolean {
     // The mail provider posts received email without cookies. The route
     // has no session and asks for its own secret token instead.
     normalizedPath === '/api/v1/helpdesk/inbound/email' ||
+    // The Help Desk calls CircleSfera as its host without cookies, one path
+    // per contract and no other. Each asks for the Help Desk's signature of
+    // the call (HelpdeskHostSignatureGuard).
+    HELPDESK_HOST_CSRF_EXEMPT_PATHS.has(normalizedPath) ||
     // A mail client's one-click unsubscribe posts without cookies. The
     // route has no session and asks for the signed token of its link.
     normalizedPath === '/api/v1/newsletter/unsubscribe' ||

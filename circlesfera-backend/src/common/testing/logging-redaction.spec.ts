@@ -31,6 +31,7 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(isSensitiveKey('cookie')).toBe(true);
       expect(isSensitiveKey('set-cookie')).toBe(true);
       expect(isSensitiveKey('x-csrf-token')).toBe(true);
+      expect(isSensitiveKey('X-Helpdesk-Signature')).toBe(true);
       expect(isSensitiveKey('csrf_token')).toBe(true);
       expect(isSensitiveKey('totpSecret')).toBe(true);
       expect(isSensitiveKey('totpCode')).toBe(true);
@@ -222,6 +223,8 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(paths).toContain('req.headers["set-cookie"]');
       // The secret that lets the smoke check's sign-in skip Turnstile.
       expect(paths).toContain('req.headers["x-turnstile-bypass"]');
+      // The Help Desk's signature of a call to CircleSfera as its host.
+      expect(paths).toContain('req.headers["x-helpdesk-signature"]');
       expect(paths).toContain('res.headers["set-cookie"]');
       expect(paths).toContain('req.body.password');
       expect(paths).toContain('req.body.refreshToken');

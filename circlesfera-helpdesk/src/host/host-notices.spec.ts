@@ -1158,6 +1158,15 @@ describe('the notices to the host', () => {
       await worker.runOnce();
       expect(hosts.calls).toHaveLength(2);
       expect(hosts.calls[0].body.noticeId).toBe(hosts.calls[1].body.noticeId);
+      // Each attempt is signed over a nonce of its own: the host takes the
+      // second one as a new call and leaves its notice id to tell the repeat.
+      const nonceOf = (signature: string) =>
+        /^t=\d+,n=([0-9a-f]{32}),/.exec(signature)?.[1];
+      expect(nonceOf(hosts.calls[0].signature)).toBeDefined();
+      expect(nonceOf(hosts.calls[1].signature)).toBeDefined();
+      expect(nonceOf(hosts.calls[0].signature)).not.toBe(
+        nonceOf(hosts.calls[1].signature),
+      );
       expect(only().status).toBe('DELIVERED');
     });
   });

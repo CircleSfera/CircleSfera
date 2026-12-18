@@ -68,6 +68,7 @@ import { GifsModule } from './gifs/gifs.module.js';
 import { HealthModule } from './health/health.module.js';
 import { helpdeskFor } from './helpdesk/helpdesk.module.js';
 import { CircleSferaHelpdeskHostModule } from './helpdesk-host/circlesfera-helpdesk-host.module.js';
+import { HelpdeskIntegrationModule } from './helpdesk-integration/helpdesk-integration.module.js';
 import { HiddenWordsModule } from './hidden-words/hidden-words.module.js';
 import { HighlightsModule } from './highlights/highlights.module.js';
 import { IllegalNoticesModule } from './illegal-notices/illegal-notices.module.js';
@@ -231,6 +232,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     StudioTemplatesModule,
     SlackModule,
     helpdeskFor(CircleSferaHelpdeskHostModule),
+    HelpdeskIntegrationModule,
     ExperimentsModule,
     AdsConsentModule,
     MaintenanceModule,

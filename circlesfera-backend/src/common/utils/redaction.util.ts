@@ -40,6 +40,7 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'webhooksecret',
   'stripe_signature',
   'stripesignature',
+  'x-helpdesk-signature',
   'authorization',
   'auth',
   'cookie',
@@ -262,6 +263,8 @@ export function createPinoRedactPaths(): string[] {
     'req.headers["set-cookie"]',
     // The smoke check's Turnstile bypass: a secret, never written to a log.
     'req.headers["x-turnstile-bypass"]',
+    // The Help Desk's signature of a call to CircleSfera as its host.
+    'req.headers["x-helpdesk-signature"]',
 
     // HTTP Response Headers
     'res.headers["set-cookie"]',

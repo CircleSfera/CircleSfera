@@ -202,15 +202,22 @@ Each contract is `POST {url}/{contract}` with a JSON body:
 
 A reference the host does not know is left out of a map. Every call carries
 `X-Helpdesk-Organization: <slug>` and
-`X-Helpdesk-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<slug>.<contract>.<body>")>`,
-where the contract is its path (such as `service-level/level-of`) and the
-body is the exact JSON string sent, so a call cannot be replayed to another
-contract or for another organization. While a previous secret is still valid
-the header carries one `v1` per secret, the new one first
-(`t=..,v1=<new>,v1=<old>`, 4 at most). The host checks the slug and the
+`X-Helpdesk-Signature: t=<unix seconds>,n=<nonce>,v1=<hex HMAC-SHA256(secret, "<t>.<nonce>.<slug>.<contract>.<body>")>`,
+where the nonce is 16 random bytes written as 32 lower-case hex characters,
+new for every call and every attempt of a notice, the contract is its path
+(such as `service-level/level-of`) and the body is the exact JSON string
+sent, so a call cannot be replayed to another contract or for another
+organization. While a previous secret is still valid the header carries one
+`v1` per secret, the new one first, all over the same nonce
+(`t=..,n=..,v1=<new>,v1=<old>`, 4 at most). The host checks the slug and the
 contract it expects, accepts the call when any `v1` matches its secret, and
-refuses a timestamp more than 5 minutes from its clock
-(`src/host/host-signature.ts`).
+refuses a timestamp more than 5 minutes from its clock and a header whose
+nonce is not exactly 32 lower-case hex characters
+(`src/host/host-signature.ts`). The host also refuses a nonce it has already
+accepted, whichever secret signed it: it keeps each accepted nonce for longer
+than the 10 minutes a timestamp can be taken in (CircleSfera keeps it 15
+minutes). Two calls alike made in the same second differ by their nonce, so
+both are taken.
 
 A call has 3 seconds, follows no redirect and reads 1 MiB at most. A timeout,
 a non-2xx answer, a network error, invalid JSON or an answer of the wrong

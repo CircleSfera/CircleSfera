@@ -1,11 +1,24 @@
-import { plainToInstance, Type } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   IsEnum,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
+  MinLength,
   validateSync,
 } from 'class-validator';
+
+/** The organization the Help Desk's own commands create for CircleSfera. */
+export const DEFAULT_HELPDESK_HOST_ORGANIZATION = 'circlesfera';
+/** An organization slug, as the Help Desk accepts one. */
+export const HELPDESK_ORGANIZATION_SLUG =
+  /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+/**
+ * The Help Desk makes each signing secret from 32 random bytes (43
+ * characters in base64url); a shorter one is not one of them.
+ */
+export const HELPDESK_HOST_SIGNING_SECRET_MIN_LENGTH = 32;
 
 export enum Environment {
   Development = 'development',
@@ -88,6 +101,22 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   HELPDESK_INBOUND_TOKEN?: string;
+
+  // CircleSfera as the host of the Help Desk: the secret the Help Desk signs
+  // its calls with for CircleSfera's organization. Unset or blank, the
+  // routes the Help Desk calls do not exist.
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
+  @IsString()
+  @MinLength(HELPDESK_HOST_SIGNING_SECRET_MIN_LENGTH)
+  @IsOptional()
+  HELPDESK_HOST_SIGNING_SECRET?: string;
+
+  // The slug of CircleSfera's organization in the Help Desk.
+  @Matches(HELPDESK_ORGANIZATION_SLUG)
+  @IsOptional()
+  HELPDESK_HOST_ORGANIZATION = DEFAULT_HELPDESK_HOST_ORGANIZATION;
 }
 
 /**
