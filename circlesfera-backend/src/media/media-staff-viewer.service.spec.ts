@@ -76,6 +76,13 @@ describe('MediaStaffViewerService', () => {
     );
   });
 
+  it('does not count a file request as the staff member’s activity', async () => {
+    await expect(service.session(request(token()))).resolves.toMatchObject({
+      adminId: 'admin-1',
+    });
+    expect(prisma.adminIdentity.update).not.toHaveBeenCalled();
+  });
+
   it('refuses a real staff session without the content permission', async () => {
     prisma.adminIdentity.findUnique.mockResolvedValue(identity(['users']));
     await expect(service.isContentStaff(request(token()))).resolves.toBe(false);

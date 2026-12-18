@@ -59,7 +59,7 @@ describe('keepSessionFresh', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(renewSession).toHaveBeenCalledTimes(1);
-    expect(renewSession).toHaveBeenCalledWith(PATH);
+    expect(renewSession).toHaveBeenCalledWith(PATH, { onlyIfDue: true });
 
     await vi.advanceTimersByTimeAsync(12 * MINUTE);
     expect(renewSession).toHaveBeenCalledTimes(2);
@@ -134,6 +134,25 @@ describe('keepSessionFresh', () => {
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
 
     expect(renewSession).not.toHaveBeenCalled();
+  });
+
+  it('renews nothing when another tab signs out and removes the record', async () => {
+    renewsFine();
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renewSession).toHaveBeenCalledTimes(1);
+
+    window.localStorage.removeItem(renewalStorageKey(PATH));
+    forgetSessionRenewals();
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: renewalStorageKey(PATH),
+        newValue: null,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(renewSession).toHaveBeenCalledTimes(1);
   });
 
   it('signs out once and stops when the server ends the session', async () => {

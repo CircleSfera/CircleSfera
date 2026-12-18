@@ -42,7 +42,8 @@ export class MediaStaffViewerService {
         secret: getAdminJwtSecret(this.config),
         audience: ADMIN_JWT_AUDIENCE,
       });
-      const staff = await this.staffSessions.validate(payload);
+      // A file is not the person's activity: the page asks for it by itself.
+      const staff = await this.staffSessions.sessionOf(payload);
       return staff.externalReviewer ? null : staff;
     } catch {
       return null;

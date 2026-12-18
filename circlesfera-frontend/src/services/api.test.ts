@@ -281,6 +281,22 @@ describe('apiClient', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
+  it('a renewal ahead of time does nothing once another tab has renewed first', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    forgetSessionRenewals();
+    await renewSession('/auth/refresh', { onlyIfDue: true });
+    expect(post).toHaveBeenCalledTimes(1);
+
+    // Recorded as just renewed: the next one ahead of time is not due.
+    await renewSession('/auth/refresh', { onlyIfDue: true });
+    expect(post).toHaveBeenCalledTimes(1);
+
+    // A refused request renews whatever the record says.
+    await renewSession('/auth/refresh');
+    expect(post).toHaveBeenCalledTimes(2);
+    forgetSessionRenewals();
+  });
+
   it('never tries to renew the session for sign-in itself', async () => {
     csrf('t-5');
     const post = vi.spyOn(axios, 'post');
