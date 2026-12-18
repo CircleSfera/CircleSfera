@@ -70,7 +70,7 @@
     "axios": "1.22.0",
     "clsx": "2.1.1",
     "fabric": "7.4.0",
-    "framer-motion": "14.14.0",
+    "framer-motion": "15.0.3",
     "hls.js": "1.7.5",
     "html-to-image": "1.11.13",
     "i18next": "27.2.13",
