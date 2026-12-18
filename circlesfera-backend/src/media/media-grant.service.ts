@@ -83,8 +83,10 @@ export class MediaGrantService {
 
   /** When a grant issued at `now` (milliseconds) stops working. */
   expiresAt(now: number = Date.now()): number {
-    const seconds = Math.floor(now / 1000) + BUCKET_SECONDS;
-    return Math.ceil(seconds / BUCKET_SECONDS) * BUCKET_SECONDS * 1000;
+    // Counted in milliseconds: a grant issued late in a second still lasts
+    // its ten minutes at least. A boundary is a whole number of seconds.
+    const bucket = BUCKET_SECONDS * 1000;
+    return Math.ceil((now + bucket) / bucket) * bucket;
   }
 
   /**

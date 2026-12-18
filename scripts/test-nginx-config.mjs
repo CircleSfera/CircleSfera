@@ -355,15 +355,20 @@ function verifyTrafficPolicies(content) {
     /map \$request_uri \$stored_file_logged_uri \{([\s\S]*?)\n\}/.exec(
       content,
     )?.[1] ?? '';
-  const maskRule = /"~([^"]+)"\s+"([^"]+)";/.exec(logMap);
+  // nginx tries a map's regular expressions in order; PCRE's \z is the
+  // end of the address, which JavaScript writes as $ without the m flag.
+  const maskRules = [...logMap.matchAll(/"~([^"]+)"\s+"([^"]*)";/g)];
   const logged = (uri) => {
-    if (!maskRule) return uri;
-    const match = new RegExp(maskRule[1]).exec(uri);
-    if (!match) return uri;
-    return maskRule[2].replace(
-      /\$\{(\w+)\}/g,
-      (_, name) => match.groups?.[name] ?? '',
-    );
+    for (const [, pattern, value] of maskRules) {
+      const match = new RegExp(pattern.replace(/\\z$/, '$')).exec(uri);
+      if (match) {
+        return value.replace(
+          /\$\{(\w+)\}/g,
+          (_, name) => match.groups?.[name] ?? '',
+        );
+      }
+    }
+    return uri;
   };
   const sampleGrant = 'A'.repeat(108);
   const maskHidesGrant =
@@ -373,7 +378,10 @@ function verifyTrafficPolicies(content) {
       `/uploads/g%2F${sampleGrant}/posts/a.jpg`,
       `/%75ploads/g/${sampleGrant}/posts/a.jpg`,
       `//uploads/g/${sampleGrant}/posts/a.jpg`,
+      `/uploads/${'X'.repeat(100)}/../g/${sampleGrant}/posts/a.jpg`,
     ].every((uri) => !logged(uri).includes(sampleGrant.slice(0, 100))) &&
+    logged(`/uploads/g/${sampleGrant}/posts/a.jpg`) ===
+      '/uploads/g/-/posts/a.jpg' &&
     logged('/uploads/posts/a.jpg?x=1') === '/uploads/posts/a.jpg?x=1' &&
     /^\s*default \$request_uri;\s*$/m.test(logMap);
   const formatHidesGrant =

@@ -72,6 +72,22 @@ describe('MediaGrantService', () => {
     expect(grants.read(token, 'posts/a.jpg', NOW + 30 * MINUTE)).toBeNull();
   });
 
+  it.each([
+    ['late in a second', Date.parse('2026-12-18T12:00:00.999Z')],
+    ['on a boundary', Date.parse('2026-12-18T12:00:00.000Z')],
+    ['just after a boundary', Date.parse('2026-12-18T12:00:00.001Z')],
+  ])('lasts at least ten minutes when issued %s', (_, issuedAt) => {
+    const expiresAt = grants.expiresAt(issuedAt);
+
+    expect(expiresAt - issuedAt).toBeGreaterThanOrEqual(10 * MINUTE);
+    expect(expiresAt - issuedAt).toBeLessThan(20 * MINUTE);
+    expect(expiresAt % 1000).toBe(0);
+    const token = grants.issue(VIEWER, 'posts/a.jpg', issuedAt);
+    expect(
+      grants.read(token, 'posts/a.jpg', issuedAt + 10 * MINUTE - 1),
+    ).toEqual(VIEWER);
+  });
+
   it('refuses a grant with any one byte changed', () => {
     const token = grants.issue(VIEWER, 'posts/a.jpg', NOW);
     const raw = Buffer.from(token, 'base64url');
