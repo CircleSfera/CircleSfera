@@ -313,6 +313,47 @@ describe('apiClient', () => {
     turn();
     await forced;
     expect(post).toHaveBeenCalledTimes(2);
+
+    // A refused request that joins a renewal ahead of time while it waits
+    // gets a real renewal, even if its first caller no longer wants one.
+    wanted = true;
+    const ahead = renewSession('/auth/refresh', { onlyIf: () => wanted });
+    const joined = renewSession('/auth/refresh');
+    expect(joined).toBe(ahead);
+    wanted = false;
+    turn();
+    await joined;
+    expect(post).toHaveBeenCalledTimes(3);
+    Reflect.deleteProperty(navigator, 'locks');
+    forgetSessionRenewals();
+  });
+
+  it('a renewal ahead of time that does nothing is not handed to a later caller', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    let turn = () => {};
+    const request = vi.fn(
+      (_name: string, run: () => Promise<void>) =>
+        new Promise<void>((done) => {
+          turn = () => void run().then(done);
+        }),
+    );
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request },
+    });
+
+    const skipped = renewSession('/auth/refresh', { onlyIf: () => false });
+    turn();
+    // Its place is free the moment it decides to do nothing.
+    expect(isRenewing('/auth/refresh')).toBe(false);
+    await skipped;
+    expect(post).not.toHaveBeenCalled();
+
+    const next = renewSession('/auth/refresh');
+    expect(next).not.toBe(skipped);
+    turn();
+    await next;
+    expect(post).toHaveBeenCalledTimes(1);
     Reflect.deleteProperty(navigator, 'locks');
     forgetSessionRenewals();
   });

@@ -27,7 +27,13 @@ export type { RenewalPath };
 // session of that sign-in (auth.service refresh, "reuse detected"). So the
 // requests that fail together and the live connection share one renewal, and
 // other tabs wait for it (Web Locks), then renew with the cookie it set.
-const renewals = new Map<RenewalPath, Promise<void>>();
+// `forced` is set once a caller that must have a renewal (a refused request)
+// joins: the renewal then happens whatever its first caller's check says.
+interface Renewal {
+  promise: Promise<void>;
+  forced: boolean;
+}
+const renewals = new Map<RenewalPath, Renewal>();
 
 // A renewed session gets a new CSRF token on the next write.
 let forgetCsrfToken: () => void = () => {};
@@ -35,28 +41,37 @@ let forgetCsrfToken: () => void = () => {};
 // With `onlyIf`, a renewal ahead of time is checked again once its turn
 // comes, inside the lock: it does nothing when the check no longer holds
 // (another tab has just renewed the session, or the one that asked no longer
-// wants it). A request the server refused always renews.
+// wants it), unless a caller without a check joined it meanwhile. A request
+// the server refused always renews. A renewal that does nothing hands its
+// place over at once, so no later caller takes it as done.
 export function renewSession(
   path: RenewalPath,
   { onlyIf }: { onlyIf?: () => boolean } = {},
 ): Promise<void> {
   const pending = renewals.get(path);
-  if (pending) return pending;
+  if (pending) {
+    if (!onlyIf) pending.forced = true;
+    return pending.promise;
+  }
 
+  const entry: Renewal = { promise: Promise.resolve(), forced: !onlyIf };
   const renew = async () => {
-    if (onlyIf && !onlyIf()) return;
+    if (!entry.forced && onlyIf && !onlyIf()) {
+      if (renewals.get(path) === entry) renewals.delete(path);
+      return;
+    }
     await axios.post(`${API_URL}${path}`, {}, { withCredentials: true });
     markSessionRenewed(path);
     forgetCsrfToken();
   };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-  const renewal = (
+  renewals.set(path, entry);
+  entry.promise = (
     locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : renew()
   ).finally(() => {
-    renewals.delete(path);
+    if (renewals.get(path) === entry) renewals.delete(path);
   });
-  renewals.set(path, renewal);
-  return renewal;
+  return entry.promise;
 }
 
 // Whether a renewal of this session is on its way in this tab.
