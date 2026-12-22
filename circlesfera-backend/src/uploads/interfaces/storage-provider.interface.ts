@@ -40,6 +40,14 @@ export interface StorageProvider {
     outputDir: string;
   }): Promise<HlsArtifactsResult>;
 
+  // (Optional) The addresses of a video's stream and cover once
+  // storeHlsArtifacts has stored both whole; null while it has not. Once
+  // `signal` is aborted no one waits for the answer.
+  findHlsArtifacts?(
+    baseName: string,
+    signal?: AbortSignal,
+  ): Promise<HlsArtifactsResult | null>;
+
   // (Optional) Retrieves a stored media artifact by base folder and relative path.
   // Returns null when the artifact does not exist in the provider.
   getMediaArtifact?(params: {

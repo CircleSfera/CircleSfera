@@ -1,7 +1,9 @@
+import * as path from 'node:path';
 import { ErrorCode } from '@circlesfera/shared';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { AppException } from '../../common/errors/app.exception.js';
+import { withTimeout } from '../../common/media/ffmpeg-runner.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   STORAGE_PROVIDER,
@@ -30,6 +32,25 @@ export const DELETION_TRANSACTION = { timeout: 30_000, maxWait: 5_000 };
 // The database, or the transaction that deletes a piece of content.
 type ReleaseClient = Prisma.TransactionClient;
 
+// The class of the locks that order the publishing of a video and the making
+// of its stream; the second key is the hash of the video's address.
+const VIDEO_STREAM_LOCK = 7_340_012;
+
+// How long a publishing waits for the storage to say whether the streams of
+// its videos are made: well under the 5 seconds a transaction may last.
+const STREAM_LOOKUP_TIME_LIMIT_MS = 1_500;
+
+/** The extension of an address, in lower case and without its dot. */
+function extensionOf(address: string): string {
+  return path.extname(address).slice(1).toLowerCase();
+}
+
+/** The stream and cover made of a stored video, as the rows name them. */
+export interface VideoStream {
+  standardUrl: string;
+  thumbnailUrl: string;
+}
+
 /** Who a stored file is recorded for. */
 export interface StoredFileOwner {
   // The Profile the file belongs to; null when it is not known.
@@ -52,6 +73,8 @@ export interface ClaimedFile {
 // another), never from an address a person sends.
 @Injectable()
 export class StoredFilesService {
+  private readonly logger = new Logger(StoredFilesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly references: MediaReferencesService,
@@ -353,6 +376,86 @@ export class StoredFilesService {
     });
   }
 
+  /**
+   * The stream and cover the server has already made of the videos among
+   * these files, by the video's address, for the rows about to name them.
+   * To be asked in the transaction that writes those rows. The stream of a
+   * video may be ready before the video is published or after: a video whose
+   * stream is not ready yet is held until the transaction ends, and what
+   * makes the stream waits for it (`waitForPublishers`) before it looks for
+   * rows, so the rows get the stream either here or there.
+   */
+  async streamsOf(
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+    addresses: Array<string | null | undefined>,
+  ): Promise<Map<string, VideoStream>> {
+    const streams = new Map<string, VideoStream>();
+    // In one order for everyone, so that two transactions naming the same
+    // videos never wait for each other.
+    const videos = [
+      ...new Set(
+        addresses.filter(
+          (address): address is string =>
+            !!address &&
+            VIDEO_EXTENSIONS.includes(extensionOf(address)) &&
+            (this.storage?.ownsUrl?.(address) ?? false),
+        ),
+      ),
+    ].sort();
+    for (const video of videos) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(${VIDEO_STREAM_LOCK}::int4, hashtext(${video}::text))`;
+    }
+    // All at once and with one time for all: the transaction waits meanwhile.
+    const made = await Promise.all(
+      videos.map((video) => this.madeStreamOf(video)),
+    );
+    for (const [index, stream] of made.entries()) {
+      if (stream) streams.set(videos[index], stream);
+    }
+    return streams;
+  }
+
+  // A storage that does not answer, or not in time, does not stop the
+  // publishing: the video plays from its own file, as while its stream is
+  // being made.
+  private async madeStreamOf(video: string): Promise<VideoStream | null> {
+    const { storage } = this;
+    if (!storage?.findHlsArtifacts) return null;
+    try {
+      const made = await withTimeout(
+        STREAM_LOOKUP_TIME_LIMIT_MS,
+        'the storage did not answer in time',
+        async (signal) =>
+          storage.findHlsArtifacts?.(
+            path.basename(video, path.extname(video)),
+            signal,
+          ),
+      );
+      return made
+        ? {
+            standardUrl: made.masterPlaylistUrl,
+            thumbnailUrl: made.thumbnailUrl,
+          }
+        : null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not tell whether the stream of ${video} is made: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Waits for the transactions that are writing rows with this video and did
+   * not find its stream (`streamsOf`): once it answers, those rows can be
+   * read. To be called when the stream is stored, before looking for the
+   * rows to give it to; whoever publishes the video later finds it stored.
+   */
+  async waitForPublishers(video: string): Promise<void> {
+    await this.prisma
+      .$executeRaw`SELECT pg_advisory_xact_lock(${VIDEO_STREAM_LOCK}::int4, hashtext(${video}::text))`;
+  }
+
   /** The recorded owner of each of the files that has one. */
   async ownersOf(keys: string[]): Promise<Map<string, string>> {
     if (keys.length === 0) return new Map();
@@ -363,6 +466,15 @@ export class StoredFilesService {
     return new Map(
       rows.flatMap((row) => (row.profileId ? [[row.key, row.profileId]] : [])),
     );
+  }
+
+  /** The person whose Profile a file belongs to; null when it is not known. */
+  async personOwning(key: string): Promise<string | null> {
+    const file = await this.prisma.storedFile.findUnique({
+      where: { key },
+      select: { profile: { select: { userId: true } } },
+    });
+    return file?.profile?.userId ?? null;
   }
 
   /** Forgets the files the storage has just deleted. */

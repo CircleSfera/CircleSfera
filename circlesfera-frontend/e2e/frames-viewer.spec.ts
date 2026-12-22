@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { undersizedControls } from './helpers/control-sizes';
 import {
@@ -6,19 +8,32 @@ import {
   testProfile,
 } from './helpers/session';
 
+const FRAME_VIDEO = readFileSync(
+  path.join(import.meta.dirname, 'fixtures', 'frame-20s.mp4'),
+);
+
 /**
  * The frames viewer: the frame keeps its 9:16 shape on a phone, text is at
  * least 12 px and the controls over the video are at size.
  */
-async function openFrames(page: Page) {
+async function openFrames(
+  page: Page,
+  followStatus: 'NONE' | 'PENDING' | 'ACCEPTED' = 'NONE',
+) {
   await prepareAuthenticatedSession(page);
-  const ana = { ...testProfile(), id: 'profile-ana', username: 'ana' };
+  const ana = {
+    ...testProfile(),
+    id: 'profile-ana',
+    userId: 'user-ana',
+    username: 'ana',
+  };
   const frames = [0, 1].map((index) =>
     testPost({
       id: `frame-${index}`,
       type: 'FRAME',
       profileId: 'profile-ana',
       profile: ana,
+      followStatus,
       caption:
         'Atardecer en la costa con @bea, una tarde larga para recordar, de las que no se olvidan nunca jamás. #verano',
       location: 'Cádiz, España',
@@ -43,10 +58,12 @@ async function openFrames(page: Page) {
       },
     }),
   );
-  await page.route('**/cdn.example.com/**', (route) => route.abort());
+  await page.route('**/cdn.example.com/**', (route) =>
+    route.fulfill({ body: FRAME_VIDEO, contentType: 'video/mp4' }),
+  );
   await page.goto('/frames');
   await expect(
-    page.getByRole('button', { name: 'Seguir' }).first(),
+    page.getByRole('link', { name: 'ana', exact: true }).first(),
   ).toBeVisible();
 }
 
@@ -120,3 +137,82 @@ test.describe('on desktop', () => {
     await expectInOrder(page);
   });
 });
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test.describe(`following from a Frame, at ${viewport.width} px`, () => {
+    test.use({ viewport });
+
+    test('says who is followed and who was asked, with no request for each', async ({
+      page,
+    }, info) => {
+      const checks: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('/follow/')) checks.push(request.url());
+      });
+      const button = page.locator('[data-index="0"]').getByRole('button', {
+        name: /^(Seguir|Solicitado)$/,
+      });
+
+      await openFrames(page, 'ACCEPTED');
+      await expect(button).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath('followed.png') });
+
+      await openFrames(page, 'PENDING');
+      await expect(button).toHaveText('Solicitado');
+      await expect(button).toBeDisabled();
+      await page.screenshot({ path: info.outputPath('requested.png') });
+
+      await openFrames(page, 'NONE');
+      await expect(button).toHaveText('Seguir');
+      await page.screenshot({ path: info.outputPath('not-followed.png') });
+      expect(checks).toEqual([]);
+    });
+
+    test('a tap asks a private account once, and says so', async ({ page }) => {
+      await openFrames(page);
+      let asked = 0;
+      await page.route('**/api/v1/users/ana/follow', (route) => {
+        asked++;
+        return route.fulfill({
+          status: 201,
+          json: { following: false, status: 'PENDING' },
+        });
+      });
+      const frame = page.locator('[data-index="0"]');
+
+      await frame.getByRole('button', { name: 'Seguir' }).click();
+
+      await expect(
+        frame.getByRole('button', { name: 'Solicitado' }),
+      ).toBeDisabled();
+      expect(asked).toBe(1);
+    });
+
+    test('a follow that fails says why, and can be tried again', async ({
+      page,
+    }, info) => {
+      await openFrames(page);
+      await page.route('**/api/v1/users/ana/follow', (route) =>
+        route.fulfill({
+          status: 403,
+          json: { statusCode: 403, message: 'EMAIL_NOT_VERIFIED' },
+        }),
+      );
+      const button = page
+        .locator('[data-index="0"]')
+        .getByRole('button', { name: 'Seguir' });
+
+      await button.click();
+
+      await expect(
+        page.getByText('Verifica tu email para hacer esto.'),
+      ).toBeVisible();
+      await expect(button).toBeEnabled();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: info.outputPath('follow-failed.png') });
+    });
+  });
+}

@@ -2437,6 +2437,8 @@
       "add_countdown": "Añadir cuenta atrás",
       "discard_title": "¿Descartar esta historia?",
       "discard_message": "Si sales ahora, perderás lo que le has añadido.",
+      "discard_changes_title": "¿Descartar los cambios?",
+      "discard_changes_message": "Si sales ahora, se quedará como estaba antes de entrar.",
       "tool_link": "Enlace",
       "link_create_hint": "Quien lo vea sabrá que sale de CircleSfera antes de abrirlo.",
       "link_url": "Dirección del enlace",
@@ -6189,10 +6191,16 @@
       "next": "Clip siguiente",
       "filters": "Filtros",
       "filter_strength": "Intensidad",
-      "filters_done": "Hecho"
+      "filters_done": "Hecho",
+      "discard_title": "¿Descartar los clips?",
+      "discard_message": "Si sales ahora, perderás los clips grabados y lo que les has añadido."
     },
     "assembly": {
       "uploading": "Subiendo los clips ({{done}} de {{total}})…",
+      "stop_title": "¿Dejar de montar tu Frame?",
+      "stop_message": "Vuelves a tus clips, tal como estaban.",
+      "stop": "Dejar de montarlo",
+      "keep": "Seguir montando",
       "assembling": "Montando tu Frame…",
       "hint": "Puede tardar un par de minutos. No cierres esta pantalla.",
       "failed": "No se pudo montar el Frame. Inténtalo de nuevo."

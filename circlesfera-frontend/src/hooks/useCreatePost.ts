@@ -5,6 +5,7 @@ import {
   probeVideoDuration,
 } from '../constants/uploadLimits';
 import { defaultFrameWindow } from '../utils/frameClip';
+import { stepOffBackGuard } from './useBackGuard';
 import { useCreatePostMedia } from './useCreatePostMedia';
 import { useCreatePostMutation } from './useCreatePostMutation';
 import { type MediaFile, useCreatePostState } from './useCreatePostState';
@@ -169,6 +170,9 @@ export function useCreatePost() {
     state.setStep('caption');
   };
 
+  // Back to where the composer was opened from, past the step a guard adds.
+  const goOut = () => void stepOffBackGuard().then(() => navigate(-1));
+
   const reset = () => {
     if (state.step === 'edit') {
       if (state.mode === 'STORY' && state.isComposed) {
@@ -183,7 +187,7 @@ export function useCreatePost() {
       if (media.mediaFiles.length > 0 || state.caption.length > 0) {
         state.setShowDiscardConfirm(true);
       } else {
-        navigate(-1);
+        goOut();
       }
     }
   };
@@ -207,7 +211,7 @@ export function useCreatePost() {
 
   const confirmDiscard = () => {
     state.setShowDiscardConfirm(false);
-    navigate(-1);
+    goOut();
   };
 
   // We need to return the exact same interface as the old hook

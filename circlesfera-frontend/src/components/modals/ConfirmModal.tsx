@@ -53,7 +53,7 @@ export default function ConfirmModal({
     (!showInput || !inputRequired || inputValue.trim().length > 0);
 
   return (
-    <Dialog isOpen={isOpen} onClose={onClose} maxWidth="sm">
+    <Dialog isOpen={isOpen} onClose={onClose} maxWidth="sm" ariaLabel={title}>
       <div className="relative pt-4 pb-4 px-2 text-center">
         <div className="flex flex-col items-center text-center gap-4">
           <div

@@ -643,6 +643,73 @@ describe('StoryComposer', () => {
     );
   });
 
+  it('takes the picture with nothing selected: no mark, and each piece in its own place', async () => {
+    let marks = -1;
+    let order: string[] = [];
+    // What is on screen at the moment the picture is asked for.
+    vi.mocked(exportStoryCanvas).mockImplementation(async () => {
+      marks = screen.queryAllByTestId('story-element-selected').length;
+      order = screen
+        .getAllByTestId('story-element')
+        .map((piece) => piece.style.zIndex);
+    });
+    renderComposer();
+    fireEvent.click(tool('Stickers'));
+    fireEvent.click(screen.getByRole('button', { name: '🔥' }));
+    // The mark is for whoever edits: the export leaves it out by itself too.
+    expect(await screen.findByTestId('story-element-selected')).toHaveAttribute(
+      'data-export-ignore',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
+
+    await waitFor(() => expect(exportStoryCanvas).toHaveBeenCalledTimes(1));
+    expect(marks).toBe(0);
+    expect(order).toEqual(['100']);
+  });
+
+  describe('closing it over a Frame or a post, which keep what they had', () => {
+    const kept = [
+      {
+        id: 'k',
+        type: 'sticker',
+        content: '🌊',
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+      },
+    ] as StoryElement[];
+    // The editor's own X comes first; the panel of a piece has another.
+    const close = () =>
+      fireEvent.click(screen.getAllByRole('button', { name: 'Cerrar' })[0]);
+
+    it('asks nothing when nothing changed on this visit', () => {
+      const { onClose } = renderComposer({ elements: kept, paintOnly: true });
+      close();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks once something did, and says it stays as it was', async () => {
+      const { onClose, lastElements } = renderComposer({
+        elements: kept,
+        paintOnly: true,
+      });
+      fireEvent.click(tool('Stickers'));
+      fireEvent.click(screen.getByRole('button', { name: '🔥' }));
+      await waitFor(() => expect(lastElements()).toHaveLength(2));
+
+      close();
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        '¿Descartar los cambios?',
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('sharing from the editor', () => {
     const share = (over = {}) => ({
       closeFriendsCount: 2,
@@ -672,6 +739,7 @@ describe('StoryComposer', () => {
           { width: 360, height: 640 },
           'everyone',
           null,
+          [],
         ),
       );
 
@@ -682,6 +750,7 @@ describe('StoryComposer', () => {
           { width: 360, height: 640 },
           'close_friends',
           null,
+          [],
         ),
       );
     });
@@ -694,6 +763,30 @@ describe('StoryComposer', () => {
 
       expect(options.onManageCloseFriends).toHaveBeenCalled();
       expect(onPost).not.toHaveBeenCalled();
+    });
+
+    it('asks before closing a story with anything on it: all of it goes', () => {
+      const { onClose } = renderComposer({
+        share: share(),
+        elements: [
+          {
+            id: 'k',
+            type: 'sticker',
+            content: '🌊',
+            x: 0,
+            y: 0,
+            scale: 1,
+            rotation: 0,
+          } as StoryElement,
+        ],
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+      expect(screen.getByRole('dialog')).toHaveTextContent(
+        '¿Descartar esta historia?',
+      );
+      expect(onClose).not.toHaveBeenCalled();
     });
 
     it('keeps both buttons busy while the story is being shared', () => {

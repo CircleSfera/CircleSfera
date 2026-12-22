@@ -11,7 +11,11 @@ import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../types';
 import { logger } from '../../utils/logger';
 import DraggableStoryElement from './DraggableStoryElement';
-import { StoryCanvas, type StoryCanvasRef } from './Editor/StoryCanvas';
+import {
+  StoryCanvas,
+  type StoryCanvasRef,
+  type StoryStroke,
+} from './Editor/StoryCanvas';
 import StoryBin from './StoryBin';
 import StorySafeGuides from './StorySafeGuides';
 import StoryTextTakeoverEditor from './StoryTextTakeoverEditor';
@@ -35,6 +39,8 @@ export interface StoryComposerStageProps {
   textTakeover: 'create' | 'edit' | null;
   containerRef: RefObject<HTMLDivElement | null>;
   storyCanvasRef: RefObject<StoryCanvasRef | null>;
+  /** The drawing the editor opens with. */
+  initialStrokes?: StoryStroke[];
   bgStyle: string;
   backgroundUrl: string | null;
   background: File | null;
@@ -304,6 +310,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
             brushColor={p.brushColor}
             brushWidth={p.brushWidth}
             brush={p.brush}
+            initialStrokes={p.initialStrokes}
           />
 
           {p.bgDarken > 0 && !p.backgroundUrl && (

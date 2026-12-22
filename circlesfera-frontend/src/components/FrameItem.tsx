@@ -13,15 +13,10 @@ import {
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { useFrameFollow } from '../hooks/useFrameFollow';
 import { usePromotionsOnSale } from '../hooks/usePromotionsOnSale';
 import { useSyncedLibraryAudio } from '../hooks/useSyncedLibraryAudio';
-import {
-  archiveApi,
-  bookmarksApi,
-  followsApi,
-  likesApi,
-  postsApi,
-} from '../services';
+import { archiveApi, bookmarksApi, likesApi, postsApi } from '../services';
 import { creatorApi } from '../services/creator.service';
 import { studioTemplatesApi } from '../services/studioTemplates.service';
 import { useAuthStore } from '../stores/authStore';
@@ -396,13 +391,6 @@ export default function FrameItem({
     setProgress(Number(e.target.value));
   };
 
-  const followMutation = useMutation({
-    mutationFn: () => followsApi.toggle(post.profile.username || ''),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['frames'] });
-    },
-  });
-
   // Kept across renders: the player reports its position several times a
   // second, and each report redraws the frame between one tap and the next.
   const clickTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -476,7 +464,7 @@ export default function FrameItem({
     }
   };
 
-  const isOwner = profile?.id === post.profileId;
+  const follow = useFrameFollow(post, profile?.id === post.profileId);
   const videoMedia = post.media?.find((m) => m.type === 'video') ||
     post.media?.[0] || { url: '' };
   const chosenCoverMs =
@@ -549,10 +537,9 @@ export default function FrameItem({
 
       <FrameOverlayInfo
         post={post}
-        isOwner={isOwner}
+        follow={follow}
         isCaptionExpanded={isCaptionExpanded}
         onCaptionExpandedChange={setIsCaptionExpanded}
-        onFollow={() => followMutation.mutate()}
       />
 
       <FrameActionRail

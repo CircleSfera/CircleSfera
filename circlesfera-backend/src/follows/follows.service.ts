@@ -28,7 +28,6 @@ import {
   muteExpiresAtFromDuration,
 } from './mute.util.js';
 
-type NotificationType = $Enums.NotificationType;
 const NotificationType = $Enums.NotificationType;
 
 // Type definitions for return values
@@ -42,6 +41,14 @@ export type MutedUserEntry = {
   expiresAt: Date | null;
   profile: ProfileWithUser;
 };
+
+function followAnswer(status: FollowStatus): FollowStatusResponse {
+  return { following: status === 'ACCEPTED', status };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === 'P2002';
+}
 
 // Service for follow/unfollow, blocking, and follow request management.
 // Supports private accounts (pending follow requests) and user blocking.
@@ -77,15 +84,56 @@ export class FollowsService {
     followerId: string,
     userId: string,
   ): Promise<FollowStatusResponse> {
+    const profile = await this.followable(followingUsername, followerId);
+    const existingFollow = await this.followBetween(followerId, profile.id);
+
+    if (existingFollow) {
+      // Unfollow (or cancel request); it stops being a Favorite too.
+      await this.prisma.$transaction([
+        this.prisma.follow.delete({ where: { id: existingFollow.id } }),
+        this.prisma.favoriteProfile.deleteMany({
+          where: { profileId: followerId, favoriteId: profile.id },
+        }),
+      ]);
+      return { following: false, status: 'NONE' };
+    }
+    return this.startFollowing(profile, followerId, userId);
+  }
+
+  /**
+   * Follows a Profile, or asks to when it is private, and never the other
+   * way round: with a follow or a request already there it changes nothing
+   * and answers what there is. For a screen that offers only to follow, whose
+   * idea of what there is may be old.
+   */
+  async follow(
+    followingUsername: string,
+    followerId: string,
+    userId: string,
+  ): Promise<FollowStatusResponse> {
+    const profile = await this.followable(followingUsername, followerId);
+    const existing = await this.followBetween(followerId, profile.id);
+    if (existing) return followAnswer(existing.status);
+    try {
+      return await this.startFollowing(profile, followerId, userId);
+    } catch (error: unknown) {
+      // Followed from another device in between.
+      if (!isUniqueViolation(error)) throw error;
+      const made = await this.followBetween(followerId, profile.id);
+      if (!made) throw error;
+      return followAnswer(made.status);
+    }
+  }
+
+  /** The Profile of that name, when this one may follow it. */
+  private async followable(followingUsername: string, followerId: string) {
     const profile = await this.profileNamed(followingUsername);
 
     if (!profile) {
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
     }
 
-    const followingId = profile.id;
-
-    if (followerId === followingId) {
+    if (followerId === profile.id) {
       throw AppException.BadRequest(
         ErrorCode.CANNOT_FOLLOW_SELF,
         'You cannot follow yourself',
@@ -93,68 +141,49 @@ export class FollowsService {
     }
 
     // A block in either direction hides the target.
-    if (await isBlockedEitherWay(this.prisma, followerId, followingId)) {
+    if (await isBlockedEitherWay(this.prisma, followerId, profile.id)) {
       throw AppException.NotFound(ErrorCode.USER_NOT_FOUND, 'User not found');
     }
+    return profile;
+  }
 
-    const existingFollow = await this.prisma.follow.findUnique({
-      where: {
-        followerId_followingId: {
-          followerId,
-          followingId,
-        },
-      },
+  private followBetween(followerId: string, followingId: string) {
+    return this.prisma.follow.findUnique({
+      where: { followerId_followingId: { followerId, followingId } },
+    });
+  }
+
+  private async startFollowing(
+    profile: Awaited<ReturnType<FollowsService['followable']>>,
+    followerId: string,
+    userId: string,
+  ): Promise<FollowStatusResponse> {
+    await assertEmailVerifiedForWrite(
+      this.prisma,
+      this.systemSettings,
+      this.turnstile,
+      userId,
+    );
+    // Per-Profile follow caps (spam protection).
+    await this.actionLimits.consume(followerId, 'follow');
+    // A private Profile is asked first; each Profile chooses for itself.
+    const isPrivate = profile.privacyLevel === 'PRIVATE';
+    const status: FollowStatus = isPrivate ? 'PENDING' : 'ACCEPTED';
+
+    await this.prisma.follow.create({
+      data: { followerId, followingId: profile.id, status },
     });
 
-    if (existingFollow) {
-      // Unfollow (or cancel request); it stops being a Favorite too.
-      await this.prisma.$transaction([
-        this.prisma.follow.delete({ where: { id: existingFollow.id } }),
-        this.prisma.favoriteProfile.deleteMany({
-          where: { profileId: followerId, favoriteId: followingId },
-        }),
-      ]);
-      return { following: false, status: 'NONE' };
-    } else {
-      await assertEmailVerifiedForWrite(
-        this.prisma,
-        this.systemSettings,
-        this.turnstile,
-        userId,
-      );
-      // Per-Profile follow caps (spam protection).
-      await this.actionLimits.consume(followerId, 'follow');
-      // Follow
-      // A private Profile is asked first; each Profile chooses for itself.
-      const isPrivate = profile.privacyLevel === 'PRIVATE';
-
-      const status: FollowStatus = isPrivate ? 'PENDING' : 'ACCEPTED';
-
-      await this.prisma.follow.create({
-        data: {
-          followerId,
-          followingId,
-          status,
-        },
-      });
-
-      // Create notification
-      const notificationType: NotificationType = isPrivate
+    this.eventEmitter.emit('notification.create', {
+      recipientId: profile.id,
+      senderId: followerId,
+      type: isPrivate
         ? NotificationType.FOLLOW_REQUEST
-        : NotificationType.FOLLOW;
-      const notice = {
-        key: isPrivate ? 'follow_requested' : 'followed',
-      } as const;
+        : NotificationType.FOLLOW,
+      notice: { key: isPrivate ? 'follow_requested' : 'followed' },
+    } satisfies NotificationCreateEvent['payload']);
 
-      this.eventEmitter.emit('notification.create', {
-        recipientId: followingId,
-        senderId: followerId,
-        type: notificationType,
-        notice,
-      } satisfies NotificationCreateEvent['payload']);
-
-      return { following: status === 'ACCEPTED', status };
-    }
+    return followAnswer(status);
   }
 
   // Check the follow status between the current user and a target user.

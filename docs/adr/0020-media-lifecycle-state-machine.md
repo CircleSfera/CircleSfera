@@ -208,3 +208,18 @@ nobody noticed.
 Adding real adaptive bitrate support (multiple `-vf scale=`/`-b:v` pairs, a true master playlist
 referencing per-rendition sub-playlists) is future work, not undertaken here — this amendment's scope
 is documenting and testing the current, real contract, not changing it.
+
+### Amendment (2026-12-22): when a video is `FAILED`, and what happens to one with no stream
+
+- **`PENDING` covers a passing failure.** When the three quick tries of an upload run out, the row
+  stays `PENDING` with the reason written. A job of `maintenance.service.ts` reads, every five
+  minutes, the `PENDING` videos older than an hour and asks for each one again with five longer
+  tries. Only when those fail too, or when the error can never pass (a file name that is not valid,
+  a file that is gone), is the row `FAILED`. A row that has its stream is never made `FAILED`.
+- **The stream may exist before the row.** A video can be transcoded before what shows it is
+  published, as a Frame made from clips usually is. Publishing takes a shared advisory lock for each
+  video and asks the storage whether its stream is there; the transcoder takes the same lock before
+  it updates the rows. Whichever comes first, the row ends `READY` with its stream. A storage that
+  does not answer in time never stops a publication: the row stays `PENDING` and the job above
+  completes it.
+- **Rows the backfill marked `FAILED`** carry no reason, and are taken again by the same job.

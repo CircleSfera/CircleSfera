@@ -10,8 +10,11 @@ import { useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { probeVideoDuration } from '../constants/uploadLimits';
 import { useCloseFriendsList } from '../hooks/useCloseFriendsList';
+import { leaveScreen } from '../hooks/useLeaveGuard';
+import { goBack, historyAtRest } from '../test/history';
 import { renderWithProviders } from '../test/test-utils';
 import ContentComposerPage from './ContentComposerPage';
+import { assembleFrame } from './create-post/frameAssembly';
 import { pictureFile } from './story/storyStart';
 
 type Props = Record<string, any>;
@@ -27,6 +30,7 @@ const seen = vi.hoisted(() => ({
   caption: {} as Record<string, any>,
   storyBar: {} as Record<string, any>,
   capture: {} as Record<string, any>,
+  clips: {} as Record<string, any>,
   title: '',
 }));
 
@@ -41,8 +45,16 @@ vi.mock('./story/storyStart', async (importOriginal) => ({
   pictureFile: vi.fn(),
 }));
 vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn() } }));
-vi.mock('../constants/uploadLimits', () => ({
+vi.mock('../constants/uploadLimits', async (original) => ({
+  ...(await original<typeof import('../constants/uploadLimits')>()),
   probeVideoDuration: vi.fn(),
+}));
+vi.mock('./create-post/frameAssembly', () => ({ assembleFrame: vi.fn() }));
+vi.mock('./create-post/FrameClipsEditor', () => ({
+  default: (props: Props) => {
+    seen.clips = props;
+    return <div data-testid="clips-editor" />;
+  },
 }));
 vi.mock('./common/SEO', () => ({
   default: ({ title }: { title: string }) => {
@@ -176,6 +188,7 @@ function compose(
     'setScheduledAt',
     'setInteractiveDraft',
     'setShareToStory',
+    'takeAssembledFrame',
   ];
   composer.state = {
     mode: 'POST',
@@ -193,6 +206,15 @@ function compose(
     isComposed: false,
     isPending: false,
     isProcessingEdit: false,
+    frameSourceDurationSec: 0,
+    altTextMap: {},
+    tagsMap: {},
+    coverImage: null,
+    interactiveDraft: null,
+    scheduledAt: '',
+    hideLikes: false,
+    turnOffComments: false,
+    isSensitive: false,
     fileInputRef: { current: null },
     ...Object.fromEntries(actions.map((name) => [name, vi.fn()])),
     ...state,
@@ -202,6 +224,10 @@ function compose(
   });
   return { hook: composer.state, ...view };
 }
+
+/** Whether the page would close with nothing asked. */
+const closesAtOnce = () =>
+  window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
 /** Past the camera to the upload step, as where there is no camera. */
 const pastCamera = () => act(() => seen.capture.onNoCamera());
@@ -863,6 +889,271 @@ describe('ContentComposerPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
       expect(hook.confirmDiscard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a Frame made of clips, which is nowhere else yet', () => {
+    const recorded = { file: new File(['v'], 'a.webm'), ms: 20_000 };
+    const painting = { layer: new Blob(['png']), elements: [{ id: 't' }] };
+    const question = () => screen.queryByRole('dialog');
+    const answer = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    const back = goBack;
+    beforeEach(historyAtRest);
+
+    /** The clips editor, with one clip recorded. */
+    function edit(state: Record<string, unknown> = {}) {
+      const view = compose({ mode: 'FRAME', ...state }, '/create?mode=frame');
+      act(() => seen.capture.onCaptureClips([recorded]));
+      expect(screen.getByTestId('clips-editor')).toBeInTheDocument();
+      return view;
+    }
+
+    /** On to the caption, with the Frame put together. */
+    async function caption() {
+      const { hook, rerender } = edit();
+      vi.mocked(assembleFrame).mockResolvedValue({
+        url: '/f.mp4',
+        file: new File(['v'], 'frame.mp4'),
+      });
+      await act(async () => seen.clips.onDone(seen.clips.clips, painting));
+      expect(hook.takeAssembledFrame).toHaveBeenCalled();
+      composer.state = {
+        ...composer.state,
+        step: 'caption',
+        mediaFiles: [{ ...clip(), assembledFrame: true }],
+      };
+      rerender(<ContentComposerPage />);
+      expect(screen.getByTestId('caption-step')).toBeInTheDocument();
+      return { hook, rerender };
+    }
+
+    it('asks before the clips are let go, from the X and from back', async () => {
+      edit();
+      act(() => seen.clips.onCancel());
+      expect(question()).toHaveTextContent('Discard the clips?');
+      answer('Cancel');
+      expect(question()).toBeNull();
+
+      await back();
+      expect(question()).toHaveTextContent('Discard the clips?');
+      // Back again takes the question away.
+      await back();
+      expect(question()).toBeNull();
+      expect(screen.getByTestId('clips-editor')).toBeInTheDocument();
+
+      await back();
+      answer('Discard');
+      expect(screen.getByTestId('story-capture')).toBeInTheDocument();
+    });
+
+    it('asks before giving up on putting them together, and goes back to them', async () => {
+      edit();
+      let signal: AbortSignal | undefined;
+      vi.mocked(assembleFrame).mockImplementation(
+        (_clips, _finish, _onStep, _deps, given) => {
+          signal = given;
+          return new Promise(() => {});
+        },
+      );
+      await act(async () => seen.clips.onDone(seen.clips.clips, painting));
+
+      await back();
+      expect(question()).toHaveTextContent('Stop putting your Frame together?');
+      expect(signal?.aborted).toBe(false);
+      answer('Keep going');
+      expect(signal?.aborted).toBe(false);
+
+      await back();
+      answer('Stop');
+      expect(signal?.aborted).toBe(true);
+      expect(screen.getByTestId('clips-editor')).toBeInTheDocument();
+      expect(seen.clips.painting).toBe(painting);
+    });
+
+    it('goes back from the caption to the clips with everything on them', async () => {
+      const { hook } = await caption();
+
+      await back();
+
+      expect(question()).toBeNull();
+      expect(screen.getByTestId('clips-editor')).toBeInTheDocument();
+      expect(seen.clips.clips).toHaveLength(1);
+      expect(seen.clips.painting).toBe(painting);
+      expect(hook.setCaption).not.toHaveBeenCalled();
+    });
+
+    it('goes back from a screen of the caption to the caption', async () => {
+      const { hook, rerender } = await caption();
+      composer.state = { ...composer.state, subScreen: 'cover' };
+      rerender(<ContentComposerPage />);
+
+      await back();
+
+      expect(hook.setSubScreen).toHaveBeenCalledWith('none');
+      expect(screen.queryByTestId('clips-editor')).toBeNull();
+    });
+
+    it.each(['the clips', 'the caption'])(
+      'asks before leaving %s for another screen, and then goes there',
+      async (where) => {
+        if (where === 'the clips') edit();
+        else await caption();
+        const leave = vi.fn();
+
+        act(() => leaveScreen(leave));
+        expect(question()).toHaveTextContent('Discard the clips?');
+        answer('Cancel');
+        expect(leave).not.toHaveBeenCalled();
+
+        act(() => leaveScreen(leave));
+        answer('Discard');
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+      },
+    );
+
+    it('asks nothing on the camera, with nothing made', () => {
+      const { hook } = compose({ mode: 'FRAME' }, '/create?mode=frame');
+      const leave = vi.fn();
+      leaveScreen(leave);
+      expect(leave).toHaveBeenCalledTimes(1);
+      expect(closesAtOnce()).toBe(true);
+      act(() => seen.capture.onClose());
+      expect(hook.reset).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks on the camera too, with clips on it: from the X, back, and leaving', async () => {
+      const { hook } = compose({ mode: 'FRAME' }, '/create?mode=frame');
+      act(() => seen.capture.onHoldingChange(true));
+      expect(closesAtOnce()).toBe(false);
+
+      act(() => seen.capture.onClose());
+      expect(question()).toHaveTextContent('Discard the clips?');
+      answer('Cancel');
+      await back();
+      expect(question()).toHaveTextContent('Discard the clips?');
+      answer('Cancel');
+      const leave = vi.fn();
+      act(() => leaveScreen(leave));
+      expect(question()).toHaveTextContent('Discard the clips?');
+      answer('Cancel');
+      expect(leave).not.toHaveBeenCalled();
+      expect(hook.reset).not.toHaveBeenCalled();
+
+      act(() => seen.capture.onClose());
+      answer('Discard');
+      await waitFor(() => expect(hook.reset).toHaveBeenCalledTimes(1));
+      expect(closesAtOnce()).toBe(true);
+    });
+
+    it('goes back to the Frame it already made, cover and all, when the clips are the same', async () => {
+      const { hook, rerender } = await caption();
+      const made = composer.state.mediaFiles[0];
+      const onEditor = async () => {
+        await back();
+        composer.state = {
+          ...composer.state,
+          step: 'upload',
+          mediaFiles: [],
+        };
+        rerender(<ContentComposerPage />);
+      };
+      await onEditor();
+      vi.mocked(assembleFrame).mockClear();
+      hook.takeAssembledFrame.mockClear();
+
+      const same = { ...painting, filter: seen.clips.painting.filter };
+      await act(async () => seen.clips.onDone([...seen.clips.clips], same));
+      expect(assembleFrame).not.toHaveBeenCalled();
+      // This is what lets a chosen cover go; the Frame is put back instead.
+      expect(hook.takeAssembledFrame).not.toHaveBeenCalled();
+      expect(hook.setMediaFiles).toHaveBeenLastCalledWith([made]);
+      expect(hook.setStep).toHaveBeenLastCalledWith('caption');
+    });
+
+    it.each([
+      ['a clip cut', (c: Props) => [{ ...c[0], startMs: 100 }], {}],
+      ['something else painted', (c: Props) => c, { layer: new Blob(['b']) }],
+      [
+        'another filter',
+        (c: Props) => c,
+        { filter: { filterClass: 'moon', strength: 50 } },
+      ],
+    ])('puts it together again with %s', async (_what, change, over) => {
+      const { rerender } = await caption();
+      await back();
+      composer.state = { ...composer.state, step: 'upload', mediaFiles: [] };
+      rerender(<ContentComposerPage />);
+      vi.mocked(assembleFrame).mockClear();
+
+      await act(async () =>
+        seen.clips.onDone(change(seen.clips.clips), { ...painting, ...over }),
+      );
+      expect(assembleFrame).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a post, or a Frame from the gallery', () => {
+    const question = () => screen.queryByRole('dialog');
+    const back = goBack;
+    beforeEach(historyAtRest);
+
+    it.each(['POST', 'FRAME'])(
+      'asks before a %s with something written is left for another screen, or closed',
+      async (mode) => {
+        compose({
+          mode,
+          step: 'caption',
+          mediaFiles: [photo],
+          caption: 'Hola',
+        });
+        expect(closesAtOnce()).toBe(false);
+        const leave = vi.fn();
+        act(() => leaveScreen(leave));
+        expect(question()).toHaveTextContent('Discard post?');
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(leave).not.toHaveBeenCalled();
+
+        act(() => leaveScreen(leave));
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+        expect(closesAtOnce()).toBe(true);
+      },
+    );
+
+    it('asks nothing with nothing written or edited', () => {
+      compose({ step: 'caption', mediaFiles: [photo] });
+      const leave = vi.fn();
+      leaveScreen(leave);
+      expect(leave).toHaveBeenCalledTimes(1);
+      expect(closesAtOnce()).toBe(true);
+    });
+
+    it('goes back a step at a time, as its own bar does', async () => {
+      const { hook, rerender } = compose({
+        step: 'caption',
+        mediaFiles: [photo],
+        caption: 'Hola',
+        subScreen: 'location',
+      });
+      await back();
+      expect(hook.setSubScreen).toHaveBeenCalledWith('none');
+      expect(hook.reset).not.toHaveBeenCalled();
+
+      composer.state = { ...composer.state, subScreen: 'none' };
+      rerender(<ContentComposerPage />);
+      await back();
+      expect(hook.reset).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before the page is closed while it is being shared', () => {
+      compose({
+        step: 'caption',
+        mediaFiles: [photo],
+        caption: 'Hola',
+        isPending: true,
+      });
+      expect(closesAtOnce()).toBe(false);
     });
   });
 });

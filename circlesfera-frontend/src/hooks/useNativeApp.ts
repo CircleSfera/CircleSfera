@@ -6,6 +6,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSecurityStore } from '../stores/securityStore';
+import { leaveScreen } from './useLeaveGuard';
 
 export function useNativeApp() {
   const navigate = useNavigate();
@@ -57,8 +58,11 @@ export function useNativeApp() {
 
           // Ensure it's our domain (or handle all if needed)
           if (url.hostname === domain || url.hostname.endsWith(`.${domain}`)) {
-            // Navigate to the internal path
-            navigateRef.current(url.pathname + url.search + url.hash);
+            // To the page inside the app; a screen with something half made
+            // asks first.
+            leaveScreen(() =>
+              navigateRef.current(url.pathname + url.search + url.hash),
+            );
           }
         }).catch((err) => {
           console.warn('App URL Open listener failed to attach', err);

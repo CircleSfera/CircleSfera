@@ -77,14 +77,23 @@ describe('PostCanvasEditor', () => {
     const elements = [{ id: 't', type: 'text', content: 'Hola' }];
     const where = { x: 0.1, y: 0, scale: 2, rotation: 0, filter: 1 };
 
+    const strokes = [{ type: 'Path' }];
     open(
-      item({ canvasEdit: { base, elements: elements as never, photo: where } }),
+      item({
+        canvasEdit: {
+          base,
+          elements: elements as never,
+          photo: where,
+          strokes,
+        },
+      }),
     );
 
     await screen.findByTestId('canvas');
     expect(seen.composer.initialMedia).toBe(base);
     expect(seen.composer.elements).toEqual(elements);
     expect(seen.composer.initialPhoto).toEqual(where);
+    expect(seen.composer.strokes).toEqual(strokes);
     expect(exportEditedImage).not.toHaveBeenCalled();
   });
 
@@ -97,7 +106,13 @@ describe('PostCanvasEditor', () => {
     act(() => {
       seen.composer.onElementsChange(added);
       seen.composer.onPhotoChange(where);
-      seen.composer.onPost(new Blob(['png'], { type: 'image/png' }));
+      seen.composer.onPost(
+        new Blob(['png'], { type: 'image/png' }),
+        { width: 1, height: 1 },
+        undefined,
+        null,
+        [{ type: 'Path' }],
+      );
     });
 
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -105,7 +120,12 @@ describe('PostCanvasEditor', () => {
     expect(file).toBeInstanceOf(File);
     expect(file.name).toBe('beach.png');
     expect(file.type).toBe('image/png');
-    expect(edit).toEqual({ base: photo, elements: added, photo: where });
+    expect(edit).toEqual({
+      base: photo,
+      elements: added,
+      photo: where,
+      strokes: [{ type: 'Path' }],
+    });
   });
 
   it('closing leaves the photo as it was', async () => {

@@ -17,6 +17,8 @@ const mockStoredFiles = {
   assertOwnedBy: vi.fn().mockResolvedValue(undefined),
   record: vi.fn().mockResolvedValue(undefined),
   release: vi.fn().mockResolvedValue([]),
+  // No video has its stream made yet unless a test says so.
+  streamsOf: vi.fn().mockResolvedValue(new Map()),
 };
 
 describe('CommentsService', () => {
@@ -367,6 +369,44 @@ describe('CommentsService', () => {
         expect.objectContaining({
           recipientId: 'mentioned-user-1',
           type: 'MENTION',
+        }),
+      );
+    });
+
+    it('publishes a video comment with the stream and cover its video already has', async () => {
+      const url = '/uploads/v.mp4';
+      const stream = {
+        standardUrl: '/uploads/v/master.m3u8',
+        thumbnailUrl: '/uploads/v/thumb.jpg',
+      };
+      mockStoredFiles.streamsOf.mockResolvedValueOnce(new Map([[url, stream]]));
+      mockPrismaService.post.findUnique.mockResolvedValue({
+        id: postId,
+        profileId: 'owner-post',
+      });
+      mockPrismaService.comment.create.mockResolvedValue({
+        id: 'comment-video',
+        postId,
+        profileId,
+        media: { url, status: 'READY', ...stream },
+      });
+
+      await service.create(postId, profileId, {
+        content: 'look',
+        url,
+        mediaType: 'video',
+      });
+
+      expect(mockStoredFiles.streamsOf).toHaveBeenCalledWith(
+        mockPrismaService,
+        [url],
+      );
+      expect(mockPrismaService.media.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ url, status: 'READY', ...stream }),
+      });
+      expect(mockPrismaService.comment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ url, ...stream }),
         }),
       );
     });

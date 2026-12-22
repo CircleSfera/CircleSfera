@@ -1,12 +1,25 @@
 import { ClippingGroup, EraserBrush } from '@erase2d/fabric';
 import * as fabric from 'fabric';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { logger } from '../../../utils/logger';
 import type { StoryBrush } from '../storyComposer.types';
+
+/** A stroke as it is kept while its canvas is closed, with what was rubbed out. */
+export type StoryStroke = Record<string, unknown>;
+
+/** What a stroke keeps besides what the library already does. */
+const STROKE_EXTRAS = ['selectable', 'evented', 'erasable'];
 
 export interface StoryCanvasRef {
   clear: () => void;
   /** Whether anything is drawn. */
   hasStrokes: () => boolean;
+  /** Whether the drawing is another than the one the canvas opened with. */
+  isChanged: () => boolean;
+  /** The drawing, to open the canvas on it again. */
+  strokes: () => StoryStroke[];
+  /** Done once the strokes the canvas opened with are on it. */
+  ready: () => Promise<void>;
   setBrushColor: (color: string) => void;
   setBrushWidth: (width: number) => void;
   undo: () => void;
@@ -17,6 +30,8 @@ interface StoryCanvasProps {
   brushColor?: string;
   brushWidth?: number;
   brush?: StoryBrush;
+  /** The strokes it opens with, drawn on an earlier visit. */
+  initialStrokes?: StoryStroke[];
 }
 
 /** What the eraser rubbed out of one stroke, to take back on undo. */
@@ -68,12 +83,21 @@ export function brushStyle(brush: StoryBrush, color: string, width: number) {
 
 export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
   (
-    { isDrawingMode, brushColor = '#ffffff', brushWidth = 5, brush = 'pen' },
+    {
+      isDrawingMode,
+      brushColor = '#ffffff',
+      brushWidth = 5,
+      brush = 'pen',
+      initialStrokes,
+    },
     ref,
   ) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const fabricRef = useRef<fabric.Canvas | null>(null);
     const historyRef = useRef<Step[]>([]);
+    // The history the canvas opened with: a step for each earlier stroke.
+    const openedRef = useRef<Step[]>([]);
+    const readyRef = useRef<Promise<void>>(Promise.resolve());
     const pencilRef = useRef<fabric.PencilBrush | null>(null);
     const eraserRef = useRef<EraserBrush | null>(null);
 
@@ -125,7 +149,29 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
 
       fabricRef.current = canvas;
 
+      // What was drawn before comes back under anything drawn meanwhile.
+      let gone = false;
+      if (initialStrokes?.length) {
+        readyRef.current = fabric.util
+          .enlivenObjects<fabric.FabricObject>(initialStrokes)
+          .then((strokes) => {
+            if (gone) return;
+            canvas.insertAt(0, ...strokes);
+            openedRef.current = strokes.map((stroke) => ({
+              kind: 'drawn',
+              stroke,
+            }));
+            historyRef.current = [...openedRef.current, ...historyRef.current];
+            // At once: a picture may be taken as soon as this is done.
+            canvas.renderAll();
+          })
+          .catch((err) =>
+            logger.error('The earlier drawing could not be read', err),
+          );
+      }
+
       return () => {
+        gone = true;
         resizeObserver.disconnect();
         eraser.dispose();
         canvas.dispose();
@@ -170,6 +216,14 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
         }
       },
       hasStrokes: () => (fabricRef.current?.getObjects().length ?? 0) > 0,
+      isChanged: () =>
+        historyRef.current.length !== openedRef.current.length ||
+        historyRef.current.some((step, i) => step !== openedRef.current[i]),
+      strokes: () =>
+        (fabricRef.current?.getObjects() ?? []).map((stroke) =>
+          stroke.toObject(STROKE_EXTRAS),
+        ),
+      ready: () => readyRef.current,
       setBrushColor: (color: string) => {
         if (fabricRef.current?.freeDrawingBrush) {
           fabricRef.current.freeDrawingBrush.color = color;

@@ -24,6 +24,7 @@ describe('FollowsController', () => {
 
   const mockService = {
     toggle: vi.fn(),
+    follow: vi.fn(),
     checkFollow: vi.fn(),
     getFollowers: vi.fn(),
     getFollowing: vi.fn(),
@@ -80,6 +81,24 @@ describe('FollowsController', () => {
       .expect(201);
 
     expect(mockService.toggle).toHaveBeenCalledWith(
+      'alice',
+      TEST_USER.profileId,
+      TEST_USER.userId,
+    );
+  });
+
+  it('follows for the Profile of the session, and for no one without one', async () => {
+    mockService.follow.mockResolvedValue({ following: true });
+    await request(app.getHttpServer())
+      .post('/api/v1/users/alice/follow')
+      .expect(401);
+    expect(mockService.follow).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/users/alice/follow')
+      .set(BEARER)
+      .expect(201);
+    expect(mockService.follow).toHaveBeenCalledWith(
       'alice',
       TEST_USER.profileId,
       TEST_USER.userId,

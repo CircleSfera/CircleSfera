@@ -216,12 +216,15 @@ export class StoriesService {
         location: dto.location,
       });
 
+      // A video whose stream is already made is published with it.
+      const variants = (await this.storedFiles.streamsOf(tx, [dto.url])).get(
+        dto.url,
+      ) ?? { standardUrl: dto.standardUrl, thumbnailUrl: dto.thumbnailUrl };
       const media = await tx.media.create({
         data: buildMediaCreateInput({
           type: dto.mediaType || 'image',
           url: dto.url,
-          standardUrl: dto.standardUrl,
-          thumbnailUrl: dto.thumbnailUrl,
+          ...variants,
         }),
       });
 
@@ -229,8 +232,7 @@ export class StoriesService {
         data: {
           profileId,
           url: dto.url,
-          standardUrl: dto.standardUrl,
-          thumbnailUrl: dto.thumbnailUrl,
+          ...variants,
           mediaType: dto.mediaType || 'image',
           overlayUrl: dto.overlayUrl ?? null,
           isCloseFriendsOnly: dto.isCloseFriendsOnly || false,

@@ -7,7 +7,7 @@ import SuggestedPeople from './SuggestedPeople';
 
 vi.mock('../services', () => ({
   usersApi: { getSuggestions: vi.fn() },
-  followsApi: { toggle: vi.fn() },
+  followsApi: { follow: vi.fn() },
 }));
 
 const person = (n: number) => ({
@@ -55,7 +55,7 @@ describe('SuggestedPeople', () => {
     vi.mocked(usersApi.getSuggestions).mockResolvedValue({
       data: [person(1)],
     } as never);
-    vi.mocked(followsApi.toggle).mockResolvedValue({
+    vi.mocked(followsApi.follow).mockResolvedValue({
       data: { following: true, status: 'ACCEPTED' },
     } as never);
     const { i18n } = renderWithProviders(<SuggestedPeople />);

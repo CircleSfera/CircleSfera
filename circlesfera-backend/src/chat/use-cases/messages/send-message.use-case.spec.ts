@@ -29,7 +29,11 @@ describe('SendMessageUseCase', () => {
   let mockPrisma: any;
   let mockTx: any;
   // Every file here is the sender's own unless a test says so.
-  const storedFiles = { assertOwnedBy: vi.fn().mockResolvedValue(undefined) };
+  const storedFiles = {
+    assertOwnedBy: vi.fn().mockResolvedValue(undefined),
+    // No video has its stream made yet unless a test says so.
+    streamsOf: vi.fn().mockResolvedValue(new Map()),
+  };
   // No one hides any word unless a test says so.
   const hiddenWords = { hides: vi.fn().mockResolvedValue(false) };
   let mockCryptoService: {
@@ -597,6 +601,39 @@ describe('SendMessageUseCase', () => {
         data: { url: '/chat/conv-1', type: 'chat' },
       },
       'messages',
+    );
+  });
+
+  it('sends a video with the stream and cover it already has', async () => {
+    const url = '/uploads/v.mp4';
+    const stream = {
+      standardUrl: '/uploads/v/master.m3u8',
+      thumbnailUrl: '/uploads/v/thumb.jpg',
+    };
+    storedFiles.streamsOf.mockResolvedValueOnce(new Map([[url, stream]]));
+    mockTx.conversation.findUnique.mockResolvedValue({
+      id: 'conv-1',
+      participants: [{ profileId: 'sender-1', profile: { id: 'sender-1' } }],
+    });
+    mockTx.media.create.mockResolvedValueOnce({ id: 'media-video-1' });
+    mockTx.message.create.mockResolvedValue({
+      id: 'msg-video',
+      senderId: 'sender-1',
+      conversationId: 'conv-1',
+      sender: { id: 'sender-1', username: 'sender_user' },
+      media: { url, status: 'READY', ...stream },
+    });
+
+    await useCase.execute('sender-1', undefined, '', url, 'video', 'conv-1');
+
+    expect(storedFiles.streamsOf).toHaveBeenCalledWith(mockTx, [url]);
+    expect(mockTx.media.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ url, status: 'READY', ...stream }),
+    });
+    expect(mockTx.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ url, ...stream }),
+      }),
     );
   });
 

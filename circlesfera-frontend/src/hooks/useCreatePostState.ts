@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { CropData, VideoData } from '../components/PhotoEditor';
 import type { PhotoEditorSavedState } from '../components/photo-editor/photoEditor.types';
+import type { StoryStroke } from '../components/story/Editor/StoryCanvas';
 import type { StoryCanvasSize } from '../components/story/storyComposer.export';
 import type { StoryPhotoEdit } from '../components/story/storyPhoto';
 import type { StudioTemplateHandoff } from '../stores/uiStore';
@@ -70,6 +71,7 @@ export interface PostCanvasEdit {
   base: File;
   elements: StoryElement[];
   photo?: StoryPhotoEdit;
+  strokes?: StoryStroke[];
 }
 
 export function useCreatePostState() {

@@ -1,5 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { prepareComposerSession } from './helpers/composer';
+import {
+  FIXTURES,
+  openComposer,
+  prepareComposerSession,
+  uploadFixture,
+  waitEditPreviewReady,
+} from './helpers/composer';
 
 /**
  * Drawing on a story, in a real browser on a phone (390×844), with the real
@@ -193,4 +199,55 @@ test('undo puts erased strokes back in the order they were drawn', async ({
 
   await page.getByRole('button', { name: 'Deshacer' }).last().click();
   await until(page, under, (px) => px.a === 255 && px.g > px.r);
+});
+
+test('a drawing opens again with what was rubbed out of it still out', async ({
+  page,
+}) => {
+  await prepareComposerSession(page);
+  await openComposer(page, 'post');
+  await uploadFixture(page, FIXTURES.postImage);
+  await waitEditPreviewReady(page, '4:5');
+  const paint = page
+    .getByRole('toolbar', { name: /Editar Medio/i })
+    .getByRole('button', { name: 'Capa' });
+  await paint.click();
+  await page.getByRole('button', { name: 'Dibujar', exact: true }).click();
+  await page.getByRole('button', { name: 'Rojo' }).click();
+  const red = await stroke(page, 120);
+  await until(page, red, (px) => px.a === 255);
+
+  const area = await chooseEraser(page);
+  await page.mouse.move(area.x + red.x, area.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(area.x + red.x, area.y + 150, { steps: 8 });
+  await page.mouse.up();
+  await until(page, red, (px) => px.a === 0);
+  expect((await pixel(page, 230, red.y)).a).toBe(255);
+  await page.getByRole('button', { name: 'Listo' }).last().click();
+  await waitEditPreviewReady(page, '4:5');
+
+  // Twice: what comes back is kept again as it was.
+  for (let visit = 0; visit < 2; visit++) {
+    await paint.click();
+    await until(page, { x: 230, y: red.y }, (px) => px.r > 200 && px.a === 255);
+    expect((await pixel(page, red.x, red.y)).a).toBe(0);
+    await page.getByRole('button', { name: 'Listo' }).last().click();
+    await waitEditPreviewReady(page, '4:5');
+  }
+
+  // Another stroke, discarded with back, is not there the next time.
+  await paint.click();
+  await page.getByRole('button', { name: 'Dibujar', exact: true }).click();
+  const extra = await stroke(page, 200);
+  await until(page, extra, (px) => px.a > 0);
+  await page.goBack();
+  await page
+    .getByRole('dialog', { name: '¿Descartar los cambios?' })
+    .getByRole('button', { name: 'Descartar' })
+    .click();
+  await waitEditPreviewReady(page, '4:5');
+  await paint.click();
+  await until(page, { x: 230, y: red.y }, (px) => px.a === 255);
+  expect((await pixel(page, extra.x, extra.y)).a).toBe(0);
 });

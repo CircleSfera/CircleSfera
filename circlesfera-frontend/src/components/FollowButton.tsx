@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../services';
+import { tellFollowError } from '../utils/followError';
 import { Button } from './ui';
 
 interface FollowButtonProps {
@@ -44,10 +45,15 @@ export default function FollowButton({
         data: { status: newStatus, following: newStatus === 'ACCEPTED' },
       });
 
-      return { previousFollow };
+      return { previousFollow, following: status === 'NONE' };
     },
     onError: (err, variables, context) => {
       console.error('Failed to toggle follow:', err, 'for user:', variables);
+      tellFollowError(
+        err,
+        t,
+        context?.following ? undefined : 'errors.generic.unknown',
+      );
       if (context?.previousFollow) {
         queryClient.setQueryData(['follow', username], context.previousFollow);
       }

@@ -3,9 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FRAME_MAX_DURATION_SEC,
   FRAME_MIN_DURATION_SEC,
+  probeVideoDuration,
 } from '../../../constants/uploadLimits';
 import { renderWithProviders } from '../../../test/test-utils';
 import StoryCapture, { type StoryCaptureProps } from './StoryCapture';
+
+vi.mock('../../../constants/uploadLimits', async (original) => ({
+  ...(await original<typeof import('../../../constants/uploadLimits')>()),
+  probeVideoDuration: vi.fn(),
+}));
 
 /** A camera track, with a light when asked for. */
 function cameraTrack(torch = false) {
@@ -483,6 +489,7 @@ describe('StoryCapture', () => {
       vi.useFakeTimers();
 
       const short = (FRAME_MIN_DURATION_SEC * 1000) / 2;
+      vi.mocked(probeVideoDuration).mockResolvedValue(short / 1000);
       await recordClip(short);
       const next = screen.getByRole('button', { name: 'Seguir con los clips' });
       expect(next).toBeDisabled();
@@ -504,6 +511,114 @@ describe('StoryCapture', () => {
         screen.getByRole('button', { name: 'Borrar el último clip' }),
       );
       expect(next).toBeDisabled();
+    });
+
+    /** The Frame's camera, with two recordings of half the shortest Frame. */
+    async function twoHalves() {
+      getUserMedia.mockResolvedValue(stream([cameraTrack()]));
+      const onCaptureClips = vi.fn();
+      renderWithProviders(
+        <StoryCapture
+          mode="FRAME"
+          onModeChange={vi.fn()}
+          onCaptureClips={onCaptureClips}
+          onCapture={vi.fn()}
+          onOpenGallery={vi.fn()}
+          onCreate={vi.fn()}
+          onClose={vi.fn()}
+        />,
+        { lng: 'es' },
+      );
+      await waitFor(() => expect(shutter()).toBeInTheDocument());
+      vi.useFakeTimers();
+      await recordClip((FRAME_MIN_DURATION_SEC * 1000) / 2);
+      await recordClip((FRAME_MIN_DURATION_SEC * 1000) / 2);
+      return {
+        onCaptureClips,
+        next: () =>
+          screen.getByRole('button', { name: 'Seguir con los clips' }),
+      };
+    }
+
+    it('says while it is recording, and while it holds clips', async () => {
+      getUserMedia.mockResolvedValue(stream([cameraTrack()]));
+      vi.mocked(probeVideoDuration).mockResolvedValue(3);
+      const onHoldingChange = vi.fn();
+      const { unmount } = renderWithProviders(
+        <StoryCapture
+          mode="FRAME"
+          onCaptureClips={vi.fn()}
+          onHoldingChange={onHoldingChange}
+          onCapture={vi.fn()}
+          onOpenGallery={vi.fn()}
+          onCreate={vi.fn()}
+          onClose={vi.fn()}
+        />,
+        { lng: 'es' },
+      );
+      await waitFor(() => expect(shutter()).toBeInTheDocument());
+      vi.useFakeTimers();
+      expect(onHoldingChange).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(shutter(), { key: 'Enter' });
+      await act(async () => {});
+      expect(onHoldingChange).toHaveBeenLastCalledWith(true);
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Grabando' }), {
+        key: 'Enter',
+      });
+      await act(async () => {});
+      expect(onHoldingChange).toHaveBeenLastCalledWith(true);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Borrar el último clip' }),
+      );
+      expect(onHoldingChange).toHaveBeenLastCalledWith(false);
+
+      await recordClip(3000);
+      expect(onHoldingChange).toHaveBeenLastCalledWith(true);
+      unmount();
+      expect(onHoldingChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('counts what each file lasts, not what the clock said', async () => {
+      // The clock says the shortest Frame; the files last a little less.
+      const half = FRAME_MIN_DURATION_SEC / 2;
+      vi.mocked(probeVideoDuration).mockResolvedValue(half - 0.0204);
+      const { next } = await twoHalves();
+      expect(next()).toBeDisabled();
+      expect(screen.getByText(/al menos/)).toBeInTheDocument();
+    });
+
+    it('hands over the length of the files, in whole milliseconds', async () => {
+      vi.mocked(probeVideoDuration).mockResolvedValue(9.0129);
+      const { next, onCaptureClips } = await twoHalves();
+      fireEvent.click(next());
+      expect(
+        onCaptureClips.mock.calls[0][0].map((c: { ms: number }) => c.ms),
+      ).toEqual([9012, 9012]);
+    });
+
+    it('does not go on until the files are measured, and by the clock when one cannot be', async () => {
+      let fail = () => {};
+      vi.mocked(probeVideoDuration)
+        .mockResolvedValueOnce(9)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              fail = () => reject(new Error('probe_failed'));
+            }),
+        );
+      const { next, onCaptureClips } = await twoHalves();
+      expect(next()).toBeDisabled();
+
+      await act(async () => fail());
+      fireEvent.click(next());
+      expect(
+        onCaptureClips.mock.calls[0][0].map((c: { ms: number }) => c.ms),
+      ).toEqual([9000, (FRAME_MIN_DURATION_SEC * 1000) / 2]);
     });
   });
 });

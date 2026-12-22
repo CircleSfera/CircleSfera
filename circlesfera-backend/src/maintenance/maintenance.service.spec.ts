@@ -93,6 +93,12 @@ describe('MaintenanceService', () => {
     promotionView: {
       deleteMany: vi.fn(),
     },
+    media: {
+      findMany: vi.fn(),
+      updateManyAndReturn: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    storedFile: { findMany: vi.fn() },
     $transaction: vi.fn().mockResolvedValue([]),
   };
 
@@ -104,6 +110,8 @@ describe('MaintenanceService', () => {
     deleteFile: vi.fn().mockResolvedValue(true),
     recoverStoryOverlay: vi.fn().mockResolvedValue('left'),
     recoverTranscode: vi.fn().mockResolvedValue(false),
+    transcodeFailure: vi.fn().mockResolvedValue(null),
+    isVideoQueueClear: vi.fn().mockResolvedValue(true),
   };
 
   const mockStripe = {
@@ -1521,6 +1529,145 @@ describe('MaintenanceService', () => {
         new Error('DB error'),
       );
       await expect(service.purgeOldPromotionViews()).resolves.not.toThrow();
+    });
+  });
+
+  describe('recoverVideoStreams', () => {
+    // Videos with no stream, and what the storage's record says of each:
+    // kept, detached (its content was deleted) or, left out, gone.
+    const videos = (
+      kept: Record<string, Date | null>,
+      ids = Object.keys(kept),
+    ) => {
+      const rows = ids.map((id) => ({ id, url: `/uploads/${id}.mp4` }));
+      mockPrismaService.media.findMany.mockResolvedValueOnce(rows);
+      mockPrismaService.media.updateManyAndReturn.mockResolvedValueOnce(rows);
+      mockPrismaService.storedFile.findMany.mockResolvedValueOnce(
+        Object.entries(kept).map(([id, detachedAt]) => ({
+          key: `/uploads/${id}.mp4`,
+          detachedAt,
+        })),
+      );
+    };
+
+    it('asks for the stream of the videos waiting longest, after new uploads, a few each run', async () => {
+      videos({ a: null, b: null });
+      mockUploadsService.recoverTranscode.mockResolvedValue(true);
+      const before = Date.now();
+
+      await service.recoverVideoStreams();
+
+      const [query] = mockPrismaService.media.findMany.mock.calls[0];
+      expect(query).toMatchObject({
+        where: {
+          kind: 'VIDEO',
+          standardUrl: null,
+          // Of those FAILED, only the ones nobody tried: no reason written.
+          OR: [
+            { status: 'PENDING' },
+            { status: 'FAILED', failureReason: null },
+          ],
+        },
+        orderBy: { updatedAt: 'asc' },
+        take: 50,
+      });
+      // One just published is left alone: its stream may be on its way.
+      expect(
+        before - query.where.updatedAt.lt.getTime(),
+      ).toBeGreaterThanOrEqual(60 * 60 * 1000 - 50);
+      expect(mockUploadsService.recoverTranscode.mock.calls).toEqual([
+        ['/uploads/a.mp4'],
+        ['/uploads/b.mp4'],
+      ]);
+      expect(mockPrismaService.media.updateMany).not.toHaveBeenCalled();
+      mockUploadsService.recoverTranscode.mockResolvedValue(false);
+    });
+
+    it('takes each row by writing the time on it under the same conditions, and works on those it took only', async () => {
+      videos({ mine: null });
+      mockPrismaService.media.findMany.mockReset().mockResolvedValueOnce([
+        { id: 'mine' },
+        // Taken by another server between the two statements.
+        { id: 'theirs' },
+      ]);
+
+      await service.recoverVideoStreams();
+
+      const { where } = mockPrismaService.media.findMany.mock.calls[0][0];
+      const [claim] = mockPrismaService.media.updateManyAndReturn.mock.calls[0];
+      expect(claim.where).toEqual({ id: { in: ['mine', 'theirs'] }, ...where });
+      // Waiting from now on, whatever it was before.
+      expect(claim.data).toMatchObject({ status: 'PENDING', failedAt: null });
+      // Past the wait again, so it comes back after all the others.
+      expect(claim.data.updatedAt.getTime()).toBeGreaterThan(
+        where.updatedAt.lt.getTime(),
+      );
+      expect(mockUploadsService.recoverTranscode.mock.calls).toEqual([
+        ['/uploads/mine.mp4'],
+      ]);
+    });
+
+    it('adds nothing while a video waits in the queue', async () => {
+      mockUploadsService.isVideoQueueClear.mockResolvedValueOnce(false);
+      await service.recoverVideoStreams();
+      expect(mockPrismaService.media.findMany).not.toHaveBeenCalled();
+    });
+
+    it('does nothing more when no video waits', async () => {
+      mockPrismaService.media.findMany.mockResolvedValueOnce([]);
+      await service.recoverVideoStreams();
+      expect(
+        mockPrismaService.media.updateManyAndReturn,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('gives up on a video that is gone, and leaves that of deleted content', async () => {
+      videos({ deleted: new Date() }, ['gone', 'deleted']);
+
+      await service.recoverVideoStreams();
+
+      expect(mockUploadsService.recoverTranscode).not.toHaveBeenCalled();
+      expect(mockPrismaService.media.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'gone', status: 'PENDING' },
+            data: {
+              status: 'FAILED',
+              failedAt: expect.any(Date),
+              failureReason: 'The video is not stored',
+            },
+          },
+        ],
+      ]);
+    });
+
+    it('marks FAILED a video whose stream failed for good before it was published, and leaves one on its way', async () => {
+      videos({ failed: null, coming: null });
+      mockUploadsService.transcodeFailure
+        .mockResolvedValueOnce('ffmpeg exited with code 1')
+        .mockResolvedValueOnce(null);
+
+      await service.recoverVideoStreams();
+
+      expect(mockPrismaService.media.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { id: 'failed', status: 'PENDING' },
+            data: {
+              status: 'FAILED',
+              failedAt: expect.any(Date),
+              failureReason: 'ffmpeg exited with code 1',
+            },
+          },
+        ],
+      ]);
+    });
+
+    it('keeps going when the queue cannot be read', async () => {
+      mockUploadsService.isVideoQueueClear.mockRejectedValueOnce(
+        new Error('redis down'),
+      );
+      await expect(service.recoverVideoStreams()).resolves.toBeUndefined();
     });
   });
 

@@ -108,6 +108,7 @@ export class VideoProcessor extends WorkerHost {
       url: string;
       originalname?: string;
       userId?: string;
+      recovery?: boolean;
       postMediaId?: string;
       storyId?: string;
       streamId?: string;
@@ -327,7 +328,6 @@ export class VideoProcessor extends WorkerHost {
         if (m3u8Url.startsWith('http://') || m3u8Url.startsWith('https://')) {
           try {
             await fs.promises.rm(outputDir, { recursive: true, force: true });
-            createdOutputDir = undefined;
           } catch (cleanupErr) {
             this.logger.warn(
               `Failed to clean up local staging directory for ${baseName}: ${cleanupErr}`,
@@ -335,6 +335,16 @@ export class VideoProcessor extends WorkerHost {
           }
         }
       }
+
+      // From here on the stream may be named by a row, given it below or as
+      // the row is published: a failure does not take its files away, and
+      // the retry finds them made.
+      createdOutputDir = undefined;
+
+      // The rows being published at this moment are waited for, to be found
+      // below; those published from now on take the stream themselves
+      // (StoredFilesService.streamsOf).
+      await this.storedFiles?.waitForPublishers(url);
 
       // Update PostMedia
       // A frame whose author chose its cover, a moment or an image, keeps
@@ -459,28 +469,32 @@ export class VideoProcessor extends WorkerHost {
     } catch (error) {
       this.logger.error(`Transcoding failed for ${url}: ${error}`);
 
-      // Only mark Media FAILED once BullMQ has exhausted retries — a
-      // mid-retry failure isn't a permanent state, so it shouldn't be
-      // reported as one. UnrecoverableError always counts as final: BullMQ
+      // Written once BullMQ has exhausted retries — a mid-retry failure isn't
+      // a state to report. UnrecoverableError always counts as final: BullMQ
       // never retries it regardless of how many attempts remain.
+      //
+      // The tries of an upload are seconds apart: a storage or a disk that
+      // failed for some minutes uses them all, so the row says why and keeps
+      // waiting, and the stream is asked for again later
+      // (MaintenanceService.recoverVideoStreams). Only when that job, whose
+      // tries are spread over more than an hour, fails too is it FAILED.
+      const givenUp = error instanceof UnrecoverableError;
       const totalAttempts = job.opts?.attempts ?? 1;
       const attemptsMade = job.attemptsMade ?? 0;
-      const isFinalAttempt =
-        error instanceof UnrecoverableError ||
-        attemptsMade + 1 >= totalAttempts;
-      if (isFinalAttempt) {
+      if (givenUp || attemptsMade + 1 >= totalAttempts) {
         await this.prisma.media
           .updateMany({
-            where: { url },
+            // A row that has its stream keeps it, and stays READY.
+            where: { url, standardUrl: null },
             data: {
-              status: 'FAILED',
+              status: givenUp || job.data?.recovery ? 'FAILED' : 'PENDING',
               failedAt: new Date(),
               failureReason: String(error).slice(0, 500),
             },
           })
           .catch((err) =>
             this.logger.warn(
-              `Failed to sync Media status to FAILED for ${url}: ${err}`,
+              `Failed to sync the failure to Media for ${url}: ${err}`,
             ),
           );
       }
@@ -668,7 +682,16 @@ export class VideoProcessor extends WorkerHost {
           if (changed.count > 0 && story.mediaId) {
             await tx.media.updateMany({
               where: { id: story.mediaId },
-              data: { url: stored.url, standardUrl: null, thumbnailUrl: null },
+              // Waiting for its stream again: should its job be lost, the
+              // recovery of streams finds it by this state.
+              data: {
+                url: stored.url,
+                standardUrl: null,
+                thumbnailUrl: null,
+                status: 'PENDING',
+                failedAt: null,
+                failureReason: null,
+              },
             });
           }
           if (changed.count > 0) {

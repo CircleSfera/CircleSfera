@@ -1,10 +1,11 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FRAME_MIN_DURATION_SEC } from '../../constants/uploadLimits';
 import { renderWithProviders } from '../../test/test-utils';
 import { PHOTO_FILTERS } from '../photo-editor/photoEditor.constants';
 import FrameClipsEditor from './FrameClipsEditor';
 import { NO_FRAME_FILTER } from './FrameFilterPanel';
+import { assembleFrame, type FrameAssemblyDeps } from './frameAssembly';
 import { frameLookCss, frameLookOf } from './frameLook';
 
 const MOON =
@@ -24,10 +25,13 @@ const clip = (name: string, ms: number) =>
   wholeClip({ file: new File(['v'], name, { type: 'video/webm' }), ms });
 const half = (FRAME_MIN_DURATION_SEC * 1000) / 2;
 
-function open(clips = [clip('a', half), clip('b', half), clip('c', half)]) {
+function open(
+  clips = [clip('a', half), clip('b', half), clip('c', half)],
+  onCancel = vi.fn(),
+) {
   const onDone = vi.fn();
   renderWithProviders(
-    <FrameClipsEditor clips={clips} onDone={onDone} onCancel={vi.fn()} />,
+    <FrameClipsEditor clips={clips} onDone={onDone} onCancel={onCancel} />,
     { lng: 'es' },
   );
   return onDone;
@@ -116,6 +120,153 @@ describe('FrameClipsEditor', () => {
     expect(onDone.mock.calls[0][0][0]).toMatchObject({ startMs: 1000 });
   });
 
+  it('makes a Frame of a clip trimmed by dragging, in whole milliseconds', async () => {
+    const onDone = open([clip('a', FRAME_MIN_DURATION_SEC * 1000 + 5001)]);
+    for (const [name, by] of [
+      ['Inicio del clip', 11],
+      ['Final del clip', -7],
+    ] as const) {
+      const handle = screen.getByRole('slider', { name });
+      vi.spyOn(
+        handle.parentElement as HTMLElement,
+        'clientWidth',
+        'get',
+      ).mockReturnValue(326);
+      fireEvent.pointerDown(handle, { clientX: 100, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 100 + by, pointerId: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+
+    // Sent as the server takes it: it refuses a time with decimals.
+    const [[clips, { layer }]] = onDone.mock.calls;
+    const ask = vi.fn().mockResolvedValue({ data: { id: 'job' } });
+    const deps = {
+      api: {
+        uploadFrameClip: vi.fn().mockResolvedValue({ data: { url: '/a' } }),
+        assembleFrame: ask,
+        frameAssemblyStatus: vi
+          .fn()
+          .mockResolvedValue({ data: { status: 'READY', url: '/f' } }),
+      },
+      fetchFile: async () => new Blob(['v']),
+      sleep: async () => {},
+      now: () => 0,
+    } as unknown as FrameAssemblyDeps;
+    await assembleFrame(clips, { layer }, vi.fn(), deps);
+
+    const [sent] = ask.mock.calls[0][0].clips;
+    expect(sent.startMs).toBeGreaterThan(0);
+    expect(sent.endMs).toBeLessThan(FRAME_MIN_DURATION_SEC * 1000 + 5001);
+    expect(Number.isInteger(sent.startMs)).toBe(true);
+    expect(Number.isInteger(sent.endMs)).toBe(true);
+  });
+
+  it('hands the way out to the screen it is on', () => {
+    const onCancel = vi.fn();
+    open(undefined, onCancel);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back from the order to the clips with the back button', async () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Ordenar' }));
+    expect(screen.getByTestId('frame-clips-order')).toBeInTheDocument();
+
+    act(() => window.history.back());
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('frame-clips-order')).toBeNull(),
+    );
+    expect(screen.getByText('Clip 1 de 3')).toBeInTheDocument();
+  });
+
+  it('lets go of what was painted on a visit that is discarded', async () => {
+    const before = [{ id: 't', type: 'text' }];
+    const strokes = [{ type: 'Path' }];
+    const layer = new Blob(['png'], { type: 'image/png' });
+    const onDone = vi.fn();
+    renderWithProviders(
+      <FrameClipsEditor
+        clips={[clip('a', half), clip('b', half)]}
+        painting={{ layer, elements: before as never, strokes }}
+        onDone={onDone}
+        onCancel={vi.fn()}
+      />,
+      { lng: 'es' },
+    );
+    const paint = () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Editar texto y dibujo' }),
+      );
+    paint();
+    await screen.findByTestId('painter');
+    act(() => {
+      painter.props.onElementsChange([...before, { id: 'new', type: 'text' }]);
+      painter.props.onClose();
+    });
+
+    paint();
+    await screen.findByTestId('painter');
+    expect(painter.props.elements).toEqual(before);
+    expect(painter.props.strokes).toEqual(strokes);
+    act(() => painter.props.onClose());
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(onDone.mock.calls[0][1]).toMatchObject({
+      layer,
+      elements: before,
+      strokes,
+    });
+  });
+
+  it('keeps a drawing with nothing else, to open the painter on it again', async () => {
+    const onDone = open();
+    fireEvent.click(screen.getByRole('button', { name: 'Texto y dibujo' }));
+    await screen.findByTestId('painter');
+    const layer = new Blob(['png'], { type: 'image/png' });
+    const strokes = [{ type: 'Path' }];
+    act(() => painter.props.onPost(layer, {}, undefined, null, strokes));
+    expect(screen.getByTestId('frame-clips-layer')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Editar texto y dibujo' }),
+    );
+    await screen.findByTestId('painter');
+    expect(painter.props.strokes).toEqual(strokes);
+    act(() => painter.props.onClose());
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(onDone.mock.calls[0][1]).toMatchObject({ layer, strokes });
+  });
+
+  it('shows what is painted over the video, on every clip', async () => {
+    const urls = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockImplementation((file) =>
+        file instanceof File ? 'blob:clip' : 'blob:layer',
+      );
+    try {
+      open();
+      expect(screen.queryByTestId('frame-clips-layer')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Texto y dibujo' }));
+      await screen.findByTestId('painter');
+      act(() => {
+        painter.props.onElementsChange([{ id: 't', type: 'text' }]);
+        painter.props.onPost(new Blob(['png'], { type: 'image/png' }));
+      });
+      expect(screen.getByTestId('frame-clips-layer')).toHaveAttribute(
+        'src',
+        'blob:layer',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clip siguiente' }));
+      expect(screen.getByTestId('frame-clips-layer')).toBeInTheDocument();
+    } finally {
+      urls.mockRestore();
+    }
+  });
+
   it('paints text and drawing over the first clip, and goes on with that layer', async () => {
     const onDone = open();
 
@@ -152,6 +303,8 @@ describe('FrameClipsEditor', () => {
       { lng: 'es' },
     );
 
+    // It is in sight before opening it to edit.
+    expect(screen.getByTestId('frame-clips-layer')).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Editar texto y dibujo' }),
     );

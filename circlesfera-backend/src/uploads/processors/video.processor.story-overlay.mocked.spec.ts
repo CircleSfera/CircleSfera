@@ -182,10 +182,15 @@ describe('VideoProcessor: joining the layer of a story, step by step', () => {
     });
     expect(prisma.media.updateMany).toHaveBeenCalledWith({
       where: { id: 'm-1' },
+      // Waiting again: should the job of its new stream be lost, the
+      // recovery of streams finds it.
       data: {
         url: '/uploads/joined.mp4',
         standardUrl: null,
         thumbnailUrl: null,
+        status: 'PENDING',
+        failedAt: null,
+        failureReason: null,
       },
     });
     expect(uploads.enqueueTranscode).toHaveBeenCalledWith(

@@ -28,6 +28,7 @@ import { apiErrorBody, apiErrorCode } from '../utils/apiErrorMessage';
 import { isFrameClipInRange } from '../utils/frameClip';
 import { logger } from '../utils/logger';
 import { canOfferStoryShare, postStoryCard } from '../utils/storyShare';
+import { stepOffBackGuard } from './useBackGuard';
 import type {
   CreateMode,
   InteractiveDraft,
@@ -418,6 +419,8 @@ export function useCreatePostMutation(deps: MutationDeps) {
             toast.error(t('createPost.interactive.qna_create_failed'));
           }
         }
+        // The screen it was made on is left for good, asking nothing.
+        await stepOffBackGuard();
         // Shared to one's story: the story editor opens with a card of the
         // post, as "Add to your story" does. A post that is not out yet, or
         // that cannot be shared, goes home as any post does.

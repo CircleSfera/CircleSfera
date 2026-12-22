@@ -263,9 +263,17 @@ export class SendMessageUseCase {
         // create }`) because mixing raw FK scalars (senderId, conversationId,
         // postId, ...) with a nested relation create isn't a valid Prisma
         // input shape.
+        // A video whose stream is already made is sent with it.
+        const stream = url
+          ? (await this.storedFiles.streamsOf(tx, [url])).get(url)
+          : undefined;
         const media = url
           ? await tx.media.create({
-              data: buildMediaCreateInput({ type: mediaType || 'image', url }),
+              data: buildMediaCreateInput({
+                type: mediaType || 'image',
+                url,
+                ...stream,
+              }),
             })
           : null;
         const voiceMedia = voiceUrl
@@ -280,6 +288,7 @@ export class SendMessageUseCase {
             senderId,
             conversationId: conv.id,
             url,
+            ...stream,
             mediaType,
             mediaId: media?.id,
             postId,

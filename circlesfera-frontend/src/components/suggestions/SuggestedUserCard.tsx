@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { followsApi } from '../../services';
 import type { SuggestedUser } from '../../types';
+import { tellFollowError } from '../../utils/followError';
 import { logger } from '../../utils/logger';
 import VerificationBadge, {
   type VerificationLevel,
@@ -21,19 +23,24 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
   layout = 'card',
 }) => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [isFollowing, setIsFollowing] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleFollow = async () => {
     setLoading(true);
     try {
-      await followsApi.toggle(user.username);
-      setIsFollowing(!isFollowing);
+      // Offers only to follow: one already followed stays so.
+      const result = await followsApi.follow(user.username);
+      // The other screens that show whether they are followed learn it too.
+      queryClient.setQueryData(['follow', user.username], result);
+      setIsFollowing(true);
       if (onFollow) {
         onFollow(user.id);
       }
     } catch (error) {
       logger.error('Error following user:', error);
+      tellFollowError(error, t);
     } finally {
       setLoading(false);
     }

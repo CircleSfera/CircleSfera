@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useBackGuard } from '../../hooks/useBackGuard';
 import type { StoryElement } from '../../types';
 import { CREATE_FULL_SCREEN } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
+import type { StoryStroke } from './Editor/StoryCanvas';
 import StoryComposerChrome from './StoryComposerChrome';
 import StoryComposerShellChrome from './StoryComposerShellChrome';
 import StoryComposerStage from './StoryComposerStage';
@@ -24,11 +26,15 @@ interface StoryComposerProps {
     canvas: StoryCanvasSize,
     audience?: StoryAudience,
     video?: File | null,
+    /** The drawing, to open the editor on it again. */
+    strokes?: StoryStroke[],
   ) => void;
   /** Share from the editor; without it the editor ends with "Listo". */
   share?: StoryShareOptions;
   onClose: () => void;
   elements?: StoryElement[];
+  /** The drawing it opens with. */
+  strokes?: StoryStroke[];
   bgStyle?: string;
   onElementsChange?: (elements: StoryElement[]) => void;
   onBgStyleChange?: (style: string) => void;
@@ -49,6 +55,13 @@ export default function StoryComposer(props: StoryComposerProps) {
   const { t } = useTranslation();
   const [shareRowPlace, setShareRowPlace] =
     useState<StoryShareRowPlace>('over');
+  // Over a Frame's clips or a post, back is the X of this editor: it goes to
+  // what it was opened from.
+  useBackGuard(() => {
+    if (s.confirmingClose) s.cancelClose();
+    else if (s.textTakeoverActive) s.exitTextTakeover(true);
+    else s.onClose();
+  }, !props.share);
 
   return (
     <div
@@ -64,6 +77,7 @@ export default function StoryComposer(props: StoryComposerProps) {
         textTakeover={s.textTakeover}
         containerRef={s.containerRef}
         storyCanvasRef={s.storyCanvasRef}
+        initialStrokes={props.strokes}
         bgStyle={s.bgStyle}
         backgroundUrl={s.backgroundUrl}
         background={s.background}
@@ -214,8 +228,17 @@ export default function StoryComposer(props: StoryComposerProps) {
         isOpen={s.confirmingClose}
         onClose={s.cancelClose}
         onConfirm={s.confirmClose}
-        title={t('createPost.storyComposer.discard_title')}
-        message={t('createPost.storyComposer.discard_message')}
+        // A story goes whole; a Frame or a post keeps what it had.
+        title={
+          props.share
+            ? t('createPost.storyComposer.discard_title')
+            : t('createPost.storyComposer.discard_changes_title')
+        }
+        message={
+          props.share
+            ? t('createPost.storyComposer.discard_message')
+            : t('createPost.storyComposer.discard_changes_message')
+        }
         confirmText={t('createPost.discard.confirm')}
         cancelText={t('createPost.discard.cancel')}
       />

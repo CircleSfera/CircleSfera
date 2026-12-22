@@ -223,6 +223,16 @@ async function photo(name, draw) {
   return file;
 }
 
+/**
+ * What the test camera sees, for the clips recorded with it. A plain
+ * (baseline) JPEG: the browser's camera reads no other kind.
+ */
+async function cameraScene() {
+  await sharp(Buffer.from(aurora(FRAME)))
+    .jpeg({ quality: 82, progressive: false })
+    .toFile(path.join(HERE, 'camera-9x16.jpg'));
+}
+
 async function frameVideo() {
   const work = mkdtempSync(path.join(tmpdir(), 'circlesfera-fixtures-'));
   try {
@@ -265,5 +275,6 @@ async function frameVideo() {
 await photo('post-4x5.jpg', sunsetSea);
 await photo('post-4x5-city.jpg', cityNight);
 await photo('post-4x5-coffee.jpg', coffee);
+await cameraScene();
 await frameVideo();
 console.log('Fixtures written to', HERE);

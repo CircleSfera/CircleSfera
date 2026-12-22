@@ -68,6 +68,7 @@ import {
 import { captionMentions } from './caption-mentions.js';
 import { CreatePostDto } from './dto/create-post.dto.js';
 import { UpdatePostDto } from './dto/update-post.dto.js';
+import { withFollowStatus } from './follow-status.js';
 import {
   ACCEPTED_COLLABORATOR_INCLUDE,
   shownCollaborator,
@@ -287,8 +288,13 @@ export class PostsService {
         // ids are generated here so each PostMedia row can reference its
         // Media row without a query per item.
         if (dto.media && dto.media.length > 0) {
+          // A video whose stream is already made is published with it.
+          const streams = await this.storedFiles.streamsOf(
+            tx,
+            dto.media.map((item) => item.url),
+          );
           const items = dto.media.map((item, index) => ({
-            item,
+            item: { ...item, ...streams.get(item.url) },
             index,
             mediaId: randomUUID(),
           }));
@@ -572,9 +578,12 @@ export class PostsService {
       await withTemplateInfo(this.prisma, posts, currentProfileId)
     ).map((post) => this.injectIsLiked(post, currentProfileId, content));
 
-    const processedPosts = formattedPosts;
-
-    return createPaginatedResult(processedPosts, total, page, limit);
+    return createPaginatedResult(
+      await withFollowStatus(this.prisma, formattedPosts, currentProfileId),
+      total,
+      page,
+      limit,
+    );
   }
 
   // Retrieve a single post by ID with full relations and engagement flags.
@@ -623,11 +632,12 @@ export class PostsService {
       [post],
       currentProfileId,
     );
-    return this.injectIsLiked(
-      withTemplate,
+    const [withFollow] = await withFollowStatus(
+      this.prisma,
+      [this.injectIsLiked(withTemplate, currentProfileId, content)],
       currentProfileId,
-      content,
-    ) as Record<string, unknown>;
+    );
+    return withFollow as Record<string, unknown>;
   }
 
   // Retrieve posts by a specific user's username with optional type filter.

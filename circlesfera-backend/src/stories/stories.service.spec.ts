@@ -19,6 +19,8 @@ import { StoriesService } from './stories.service.js';
 const mockStoredFiles = {
   assertOwnedBy: vi.fn().mockResolvedValue(undefined),
   record: vi.fn().mockResolvedValue(undefined),
+  // No video has its stream made yet unless a test says so.
+  streamsOf: vi.fn().mockResolvedValue(new Map()),
   detachDeleted: vi.fn().mockResolvedValue(undefined),
 };
 
@@ -560,6 +562,36 @@ describe('StoriesService', () => {
       });
       expect(res.id).toBe('story-sched');
       expect(mockAiQueue.add).not.toHaveBeenCalled();
+    });
+
+    it('publishes a video story with the stream and cover its video already has', async () => {
+      const url = '/uploads/v.mp4';
+      const stream = {
+        standardUrl: '/uploads/v/master.m3u8',
+        thumbnailUrl: '/uploads/v/thumb.jpg',
+      };
+      mockStoredFiles.streamsOf.mockResolvedValueOnce(new Map([[url, stream]]));
+      mockPrismaService.media.create.mockResolvedValueOnce({ id: 'media-1' });
+      mockPrismaService.story.create.mockResolvedValueOnce({
+        id: 'story-vid',
+        url,
+        media: { url, status: 'READY', ...stream },
+      } as unknown as Story);
+
+      await service.create('user-1', { url, mediaType: 'video' });
+
+      expect(mockStoredFiles.streamsOf).toHaveBeenCalledWith(
+        mockPrismaService,
+        [url],
+      );
+      expect(mockPrismaService.media.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ url, status: 'READY', ...stream }),
+      });
+      expect(mockPrismaService.story.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ url, ...stream }),
+        }),
+      );
     });
 
     it('creates a linked Media row as PENDING for a video with no standardUrl yet, and returns its status', async () => {

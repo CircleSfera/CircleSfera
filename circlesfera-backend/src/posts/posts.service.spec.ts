@@ -26,6 +26,8 @@ const mockStoredFiles = {
   assertOwnedBy: vi.fn().mockResolvedValue(undefined),
   record: vi.fn().mockResolvedValue(undefined),
   release: vi.fn().mockResolvedValue([]),
+  // No video has its stream made yet unless a test says so.
+  streamsOf: vi.fn().mockResolvedValue(new Map()),
   detachDeleted: vi.fn().mockResolvedValue(undefined),
 };
 
@@ -70,7 +72,8 @@ describe('PostsService', () => {
       findMany: vi.fn().mockResolvedValue([]),
     },
     follow: {
-      findMany: vi.fn(),
+      // The viewer follows no one unless a test says so.
+      findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn(),
     },
     postMedia: {
@@ -494,6 +497,53 @@ describe('PostsService', () => {
       // The cover chosen while creating is asked for once the frame exists.
       expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 2500);
       expect(mockFrameCover.chooseImage).not.toHaveBeenCalled();
+    });
+
+    it('publishes a Frame with the stream and cover its video already has', async () => {
+      const mockTx = {
+        post: { create: vi.fn().mockResolvedValue({ id: 'frame-1' }) },
+        postMedia: { createMany: vi.fn() },
+        media: { createMany: vi.fn() },
+      };
+      mockPrismaService.$transaction.mockImplementation(async (cb) =>
+        cb(mockTx),
+      );
+      mockPrismaService.post.findUniqueOrThrow.mockResolvedValueOnce({
+        id: 'frame-1',
+        media: [],
+      });
+      const stream = {
+        standardUrl: '/uploads/v/master.m3u8',
+        thumbnailUrl: '/uploads/v/thumb.jpg',
+      };
+      mockStoredFiles.streamsOf.mockResolvedValueOnce(
+        new Map([['/uploads/v.mp4', stream]]),
+      );
+
+      await service.create('user-1', {
+        type: 'FRAME',
+        media: [{ url: '/uploads/v.mp4', type: 'video' }],
+        coverTimeMs: 2500,
+      });
+
+      // Looked for in the transaction that writes the rows.
+      expect(mockStoredFiles.streamsOf).toHaveBeenCalledWith(mockTx, [
+        '/uploads/v.mp4',
+      ]);
+      expect(mockTx.media.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            url: '/uploads/v.mp4',
+            status: 'READY',
+            ...stream,
+          }),
+        ],
+      });
+      expect(mockTx.postMedia.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ url: '/uploads/v.mp4', ...stream })],
+      });
+      // The cover the author chose is still asked for, over the made one.
+      expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 2500);
     });
 
     it('makes the image chosen while creating the cover once the frame exists', async () => {
@@ -1138,6 +1188,123 @@ describe('PostsService', () => {
           skip: 1,
         }),
       );
+    });
+  });
+
+  describe('the viewer’s Follow towards the author', () => {
+    const frame = (id: string, profileId: string) => ({
+      id,
+      type: 'FRAME',
+      profileId,
+      visibility: Visibility.PUBLIC,
+      profile: {
+        id: profileId,
+        username: profileId,
+        privacyLevel: Visibility.PUBLIC,
+      },
+      media: [],
+      likes: [],
+    });
+    const framesFor = async (viewer: string, authors: string[]) => {
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        authors.map((author, i) => frame(`f-${i}`, author)),
+      );
+      mockPrismaService.post.count.mockResolvedValueOnce(authors.length);
+      const page = await service.getFramesFeed({ page: 1, limit: 10 }, viewer);
+      return page.data as unknown as Record<string, unknown>[];
+    };
+
+    it('says none, asked for or accepted on each Frame, in one query for the page', async () => {
+      mockPrismaService.follow.findMany.mockResolvedValueOnce([
+        { followingId: 'followed', status: 'ACCEPTED' },
+        { followingId: 'asked', status: 'PENDING' },
+      ]);
+
+      const frames = await framesFor('viewer-1', [
+        'followed',
+        'asked',
+        'stranger',
+        'followed',
+        'viewer-1',
+      ]);
+
+      expect(frames.map((f) => f.followStatus)).toEqual([
+        'ACCEPTED',
+        'PENDING',
+        'NONE',
+        'ACCEPTED',
+        undefined,
+      ]);
+      // One's own Frame does not carry it at all.
+      expect(frames[4]).not.toHaveProperty('followStatus');
+      // Only the viewer's own Follows are read, and nothing else of them.
+      expect(mockPrismaService.follow.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrismaService.follow.findMany).toHaveBeenCalledWith({
+        where: {
+          followerId: 'viewer-1',
+          followingId: { in: ['followed', 'asked', 'stranger'] },
+        },
+        select: { followingId: true, status: true },
+      });
+      expect(mockPrismaService.follow.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('is read again for each viewer: one never sees another’s', async () => {
+      mockPrismaService.follow.findMany.mockImplementation(
+        async ({ where }: { where: { followerId: string } }) =>
+          where.followerId === 'viewer-1'
+            ? [{ followingId: 'author-1', status: 'ACCEPTED' }]
+            : [],
+      );
+
+      const [first] = await framesFor('viewer-1', ['author-1']);
+      const [second] = await framesFor('viewer-2', ['author-1']);
+
+      expect(first.followStatus).toBe('ACCEPTED');
+      expect(second.followStatus).toBe('NONE');
+      mockPrismaService.follow.findMany.mockResolvedValue([]);
+    });
+
+    it('reads no Follow for a page of one’s own Frames', async () => {
+      const [own] = await framesFor('viewer-1', ['viewer-1']);
+
+      expect(own).not.toHaveProperty('followStatus');
+      expect(mockPrismaService.follow.findMany).not.toHaveBeenCalled();
+    });
+
+    it('is left out when no one is signed in', async () => {
+      const [shown] = await framesFor(undefined as unknown as string, [
+        'author-1',
+      ]);
+
+      expect(shown).not.toHaveProperty('followStatus');
+      expect(mockPrismaService.follow.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['NONE', []],
+      ['PENDING', [{ followingId: 'author-1', status: 'PENDING' }]],
+      ['ACCEPTED', [{ followingId: 'author-1', status: 'ACCEPTED' }]],
+    ])('says %s on a post read alone', async (status, follows) => {
+      mockPrismaService.post.findUnique.mockResolvedValueOnce(
+        frame('p-1', 'author-1'),
+      );
+      mockPrismaService.follow.findMany.mockResolvedValueOnce(follows);
+
+      const post = await service.findOne('p-1', 'viewer-1');
+
+      expect(post.followStatus).toBe(status);
+    });
+
+    it('is left out on one’s own post read alone', async () => {
+      mockPrismaService.post.findUnique.mockResolvedValueOnce(
+        frame('p-1', 'author-1'),
+      );
+
+      const post = await service.findOne('p-1', 'author-1');
+
+      expect(post).not.toHaveProperty('followStatus');
+      expect(mockPrismaService.follow.findMany).not.toHaveBeenCalled();
     });
   });
 

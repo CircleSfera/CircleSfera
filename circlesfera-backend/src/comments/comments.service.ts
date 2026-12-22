@@ -114,11 +114,16 @@ export class CommentsService {
     // Media row with no owning comment.
     const createdComment = await this.prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
+        // A video whose stream is already made is published with it.
+        const stream = dto.url
+          ? (await this.storedFiles.streamsOf(tx, [dto.url])).get(dto.url)
+          : undefined;
         const media = dto.url
           ? await tx.media.create({
               data: buildMediaCreateInput({
                 type: dto.mediaType || 'image',
                 url: dto.url,
+                ...stream,
               }),
             })
           : null;
@@ -136,6 +141,7 @@ export class CommentsService {
             hiddenByWords,
             awaitingApproval,
             url: dto.url,
+            ...stream,
             mediaType: dto.mediaType,
             mediaId: media?.id,
             voiceUrl: dto.voiceUrl,

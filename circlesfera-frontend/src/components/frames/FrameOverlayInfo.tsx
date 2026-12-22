@@ -1,6 +1,7 @@
 import { LayoutTemplate, MapPin, Music } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import type { FrameFollow } from '../../hooks/useFrameFollow';
 import type { Post } from '../../types';
 import CollaboratorName from '../post/CollaboratorName';
 import RichText from '../RichText';
@@ -8,18 +9,16 @@ import UserAvatar from '../UserAvatar';
 
 interface FrameOverlayInfoProps {
   post: Post;
-  isOwner: boolean;
+  follow: FrameFollow;
   isCaptionExpanded: boolean;
   onCaptionExpandedChange: (expanded: boolean) => void;
-  onFollow: () => void;
 }
 
 export default function FrameOverlayInfo({
   post,
-  isOwner,
+  follow,
   isCaptionExpanded,
   onCaptionExpandedChange,
-  onFollow,
 }: FrameOverlayInfoProps) {
   const { t } = useTranslation();
 
@@ -52,15 +51,25 @@ export default function FrameOverlayInfo({
               post={post}
               className="font-bold text-sm text-white drop-shadow-md min-h-11"
             />
-            {!isOwner && (
+            {follow.button && (
               <button
                 type="button"
-                onClick={onFollow}
-                className="group/follow min-h-11 flex items-center shrink-0 transition-transform active:scale-95"
+                onClick={follow.follow}
+                // A request sent is told, not taken back from here.
+                disabled={follow.button === 'requested' || follow.isFollowing}
+                className="group/follow min-h-11 flex items-center shrink-0 transition-transform enabled:active:scale-95"
               >
                 {/* A small pill to look at, 44 px to touch. */}
-                <span className="px-3 py-1 border border-white/80 rounded-full text-xs font-semibold text-white group-hover/follow:bg-white/10 transition-colors">
-                  {t('suggestions.follow')}
+                <span
+                  className={`px-3 py-1 border rounded-full text-xs font-semibold text-white transition-colors ${
+                    follow.button === 'requested'
+                      ? 'border-transparent bg-white/20'
+                      : 'border-white/80 group-enabled/follow:group-hover/follow:bg-white/10'
+                  }`}
+                >
+                  {follow.button === 'requested'
+                    ? t('profile.actions.requested')
+                    : t('suggestions.follow')}
                 </span>
               </button>
             )}

@@ -563,6 +563,63 @@ describe('VideoProcessor', () => {
     });
   });
 
+  it('waits for those publishing the video once its stream is stored, before it looks for rows', async () => {
+    const validUuid = '12345678-1234-4234-8234-123456789abc';
+    const order: string[] = [];
+    const storage = {
+      storeHlsArtifacts: vi.fn(async () => {
+        order.push('stored');
+        return {
+          masterPlaylistUrl: `/uploads/${validUuid}/master.m3u8`,
+          thumbnailUrl: `/uploads/${validUuid}/thumb.jpg`,
+        };
+      }),
+    };
+    const storedFiles = {
+      waitForPublishers: vi.fn(async (url: string) => {
+        order.push(`waited ${url}`);
+      }),
+    };
+    mockPrisma.postMedia.updateMany.mockImplementationOnce(async () => {
+      order.push('rows');
+      return { count: 1 };
+    });
+    const withFiles = new VideoProcessor(
+      mockPrisma as never,
+      storage as never,
+      undefined,
+      storedFiles as never,
+    );
+
+    await withFiles.process({
+      id: 'job-order',
+      data: { url: `/uploads/${validUuid}.mp4` },
+    } as unknown as Job<{ url: string }>);
+
+    expect(order).toEqual([
+      'stored',
+      `waited /uploads/${validUuid}.mp4`,
+      'rows',
+    ]);
+  });
+
+  it('keeps a stored stream when giving it to the rows fails: one published meanwhile may name it', async () => {
+    const validUuid = '12345678-1234-4234-8234-123456789abc';
+    mockPrisma.postMedia.updateMany.mockRejectedValueOnce(
+      new Error('database down'),
+    );
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+
+    await expect(
+      processor.process({
+        id: 'job-rows-fail',
+        data: { url: `/uploads/${validUuid}.mp4` },
+      } as unknown as Job<{ url: string }>),
+    ).rejects.toThrow('database down');
+
+    expect(fs.rmSync).not.toHaveBeenCalled();
+  });
+
   it('handles transcode failure and cleans up output directory', async () => {
     const validUuid = '12345678-1234-4234-8234-123456789abc';
     const job = {
@@ -638,40 +695,49 @@ describe('VideoProcessor', () => {
     );
   });
 
-  it('marks the matching Media row FAILED when the final retry attempt fails', async () => {
-    const validUuid = '12345678-1234-4234-8234-123456789abc';
-    const job = {
-      id: 'job-media-failed-final',
-      data: {
-        url: `/uploads/${validUuid}.mp4`,
-        userId: 'user-1',
-      },
-      opts: { attempts: 3 },
-      attemptsMade: 2, // this is the 3rd and last allowed attempt
-    } as unknown as Job<{ url: string; userId?: string }>;
+  // The tries of an upload last seconds: a disk full for some minutes uses
+  // them all. Those of a stream asked for again are more than an hour apart.
+  it.each([
+    ['keeps the row waiting, with the reason, at its upload', {}, 'PENDING'],
+    ['marks it FAILED when asked for again', { recovery: true }, 'FAILED'],
+  ])(
+    'when the last try fails, %s, and touches no row that has its stream',
+    async (_what, kind, status) => {
+      const validUuid = '12345678-1234-4234-8234-123456789abc';
+      const job = {
+        id: 'job-media-failed-final',
+        data: {
+          url: `/uploads/${validUuid}.mp4`,
+          userId: 'user-1',
+          ...kind,
+        },
+        opts: { attempts: 3 },
+        attemptsMade: 2, // this is the 3rd and last allowed attempt
+      } as unknown as Job<{ url: string; userId?: string }>;
 
-    shouldFailTranscode = true;
-    vi.mocked(fs.existsSync).mockImplementation((targetPath: fs.PathLike) => {
-      const p = String(targetPath);
-      if (p.endsWith('master.m3u8')) return false;
-      return true;
-    });
+      shouldFailTranscode = true;
+      vi.mocked(fs.existsSync).mockImplementation((targetPath: fs.PathLike) => {
+        const p = String(targetPath);
+        if (p.endsWith('master.m3u8')) return false;
+        return true;
+      });
 
-    await expect(processor.process(job)).rejects.toThrow();
+      await expect(processor.process(job)).rejects.toThrow();
 
-    expect(mockPrisma.media.updateMany).toHaveBeenCalledWith({
-      where: { url: `/uploads/${validUuid}.mp4` },
-      data: {
-        status: 'FAILED',
-        failedAt: expect.any(Date),
-        failureReason: expect.stringContaining(
-          'FFmpeg failed to transcode HLS',
-        ),
-      },
-    });
-  });
+      expect(mockPrisma.media.updateMany).toHaveBeenCalledWith({
+        where: { url: `/uploads/${validUuid}.mp4`, standardUrl: null },
+        data: {
+          status,
+          failedAt: expect.any(Date),
+          failureReason: expect.stringContaining(
+            'FFmpeg failed to transcode HLS',
+          ),
+        },
+      });
+    },
+  );
 
-  it('logs and continues when syncing Media status to FAILED fails', async () => {
+  it('logs and continues when writing the failure on Media fails', async () => {
     const validUuid = '12345678-1234-4234-8234-123456789abc';
     const job = {
       id: 'job-media-failed-sync-error',
@@ -701,7 +767,7 @@ describe('VideoProcessor', () => {
     );
 
     expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to sync Media status to FAILED'),
+      expect.stringContaining('Failed to sync the failure to Media'),
     );
   });
 
@@ -748,7 +814,7 @@ describe('VideoProcessor', () => {
     );
 
     expect(mockPrisma.media.updateMany).toHaveBeenCalledWith({
-      where: { url: '/uploads/not-a-valid-uuid.mp4' },
+      where: { url: '/uploads/not-a-valid-uuid.mp4', standardUrl: null },
       data: {
         status: 'FAILED',
         failedAt: expect.any(Date),
