@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { isAbsolute } from 'node:path';
 
 // Runs the ffmpeg and ffprobe programs installed on the machine. Each call
 // starts the program with a list of arguments and no shell, so nothing in a
@@ -8,6 +9,21 @@ import { spawn } from 'node:child_process';
 const STDERR_TAIL_LINES = 100;
 /** Above this, only the end of stderr is kept while the program runs. */
 const STDERR_KEEP_CHARS = 64 * 1024;
+/** A line longer than this is not one of those asked for. */
+const LINE_MAX_CHARS = 64 * 1024;
+/**
+ * What is kept at most of what a program writes: a file made of notes and
+ * little else would have it write without end.
+ */
+const STDOUT_KEEP_CHARS = 4 * 1024 * 1024;
+/** What the last piece of a file is taken to last at most, in seconds. */
+const LAST_PIECE_MAX_SEC = 1;
+/**
+ * The pieces of a file read at most to find how long it is: some three hours
+ * of picture and sound. One made of more, so that reading it never ends, has
+ * no length.
+ */
+const LENGTH_MAX_PIECES = 1_000_000;
 
 export interface FfmpegRunOptions {
   /** Aborting it kills the program at once and rejects with its reason. */
@@ -56,13 +72,17 @@ export function stderrTail(stderr: string): string {
 
 interface RunResult {
   stdout: string;
+  /** Its reader had enough, or could not read it: it did not finish. */
+  stopped?: boolean;
 }
 
 function run(
   name: 'ffmpeg' | 'ffprobe',
   binary: string,
   args: readonly string[],
-  captureStdout: boolean,
+  // Kept whole, given line by line to be let go of at once, or not read. A
+  // reader that answers false has had enough: the program is stopped.
+  output: 'keep' | 'ignore' | ((line: string) => boolean),
   signal: AbortSignal | undefined,
 ): Promise<RunResult> {
   return new Promise<RunResult>((resolve, reject) => {
@@ -74,7 +94,7 @@ function run(
     const child = spawn(binary, [...args], {
       shell: false,
       windowsHide: true,
-      stdio: ['ignore', captureStdout ? 'pipe' : 'ignore', 'pipe'],
+      stdio: ['ignore', output === 'ignore' ? 'ignore' : 'pipe', 'pipe'],
     });
 
     let settled = false;
@@ -89,19 +109,36 @@ function run(
       else reject(error);
     };
 
-    function onAbort() {
+    function stop() {
       try {
         child.kill('SIGKILL');
       } catch {
         // Already gone.
       }
+    }
+    function onAbort() {
+      stop();
       settle(signal?.reason);
     }
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', (chunk: string) => {
+      if (settled) return;
       stdout += chunk;
+      if (typeof output !== 'function') {
+        if (stdout.length <= STDOUT_KEEP_CHARS) return;
+        stdout = '';
+        stop();
+        settle(new Error(`${name} wrote more than can be kept`));
+        return;
+      }
+      const lines = stdout.split('\n');
+      stdout = lines.pop() ?? '';
+      if (lines.every(output) && stdout.length < LINE_MAX_CHARS) return;
+      stdout = '';
+      stop();
+      settle(undefined, { stdout, stopped: true });
     });
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
@@ -123,6 +160,7 @@ function run(
           new Error(`${name} exited with code ${code}: ${stderrTail(stderr)}`),
         );
       } else {
+        if (typeof output === 'function' && stdout) output(stdout);
         settle(undefined, { stdout });
       }
     });
@@ -137,10 +175,15 @@ export async function runFfmpeg(
   args: readonly string[],
   options: FfmpegRunOptions = {},
 ): Promise<void> {
-  await run('ffmpeg', ffmpegBinary(), args, false, options.signal);
+  await run('ffmpeg', ffmpegBinary(), args, 'ignore', options.signal);
 }
 
-/** Reads what a file or address holds: its format and its streams. */
+/**
+ * Reads what a file or address holds: its format and its streams. A video
+ * recorded by some browsers does not say how long it is; its length is then
+ * read from the file itself, to its end. Only of a file on this machine, named
+ * by its whole path: one at an address could have no end.
+ */
 export async function ffprobe(
   input: string,
   options: FfmpegRunOptions = {},
@@ -157,10 +200,95 @@ export async function ffprobe(
       '-show_streams',
       input,
     ],
-    true,
+    'keep',
     options.signal,
   );
-  return JSON.parse(stdout) as FfprobeData;
+  const data = JSON.parse(stdout) as FfprobeData;
+  if (data.format && !(Number(data.format.duration) > 0) && isAbsolute(input)) {
+    const length = await lengthByReading(input, data, options);
+    if (length !== null) data.format.duration = String(length);
+  }
+  return data;
+}
+
+/**
+ * The length of a file in seconds: from where its first piece of picture or
+ * sound starts to where the last one ends. Null when it cannot be told: a
+ * file with a single piece is an image. Nothing is decoded nor kept.
+ */
+async function lengthByReading(
+  input: string,
+  data: FfprobeData,
+  options: FfmpegRunOptions,
+): Promise<number | null> {
+  const tracks = new Map<
+    number,
+    {
+      pieces: number;
+      start: number;
+      end: number;
+      last: number;
+      lastSays: boolean;
+    }
+  >();
+  for (const [index, stream] of (data.streams ?? []).entries()) {
+    if (stream.codec_type === 'video' || stream.codec_type === 'audio') {
+      tracks.set(Number(stream.index ?? index), {
+        pieces: 0,
+        start: Number.POSITIVE_INFINITY,
+        end: Number.NEGATIVE_INFINITY,
+        last: Number.NEGATIVE_INFINITY,
+        lastSays: false,
+      });
+    }
+  }
+  if (tracks.size === 0) return null;
+
+  let read = 0;
+  const readPiece = (line: string): boolean => {
+    read += 1;
+    if (read > LENGTH_MAX_PIECES) return false;
+    const [index, at, lasts] = line.split(',', 3).map(Number.parseFloat);
+    const track = tracks.get(index);
+    if (!track || !Number.isFinite(at)) return true;
+    track.pieces += 1;
+    track.start = Math.min(track.start, at);
+    if (lasts > 0) track.end = Math.max(track.end, at + lasts);
+    if (at >= track.last) {
+      track.last = at;
+      track.lastSays = lasts > 0;
+    }
+    return true;
+  };
+  const { stopped } = await run(
+    'ffprobe',
+    ffprobeBinary(),
+    [
+      '-v',
+      'error',
+      '-show_entries',
+      'packet=stream_index,pts_time,duration_time',
+      '-print_format',
+      'csv=print_section=0',
+      input,
+    ],
+    readPiece,
+    options.signal,
+  );
+  if (stopped) return null;
+
+  let start = Number.POSITIVE_INFINITY;
+  let end = Number.NEGATIVE_INFINITY;
+  for (const track of tracks.values()) {
+    if (track.pieces < 2) continue;
+    start = Math.min(start, track.start);
+    end = Math.max(end, track.end);
+    if (track.lastSays) continue;
+    // It does not say how long it lasts: as long as the others.
+    const usual = (track.last - track.start) / (track.pieces - 1);
+    end = Math.max(end, track.last + Math.min(usual, LAST_PIECE_MAX_SEC));
+  }
+  return end > start ? end - start : null;
 }
 
 /**

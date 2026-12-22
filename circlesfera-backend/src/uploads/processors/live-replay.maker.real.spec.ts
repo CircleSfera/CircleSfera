@@ -1,15 +1,14 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hasFfmpeg } from '../../common/testing/real-ffmpeg.js';
 import { composeArgs } from './live-replay.maker.js';
 
 // The replay of a live with three guests, made by the real converter
 // program. Skipped where the program is not installed; the server image
 // carries it.
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-
 describe.skipIf(!hasFfmpeg)(
   'the replay of a live with guests, made for real',
   () => {

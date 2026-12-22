@@ -1,17 +1,16 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { UnsupportedMediaTypeException } from '@nestjs/common';
 import { fileTypeFromBuffer } from 'file-type';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { hasFfmpeg } from '../common/testing/real-ffmpeg.js';
 import { MediaSignatureValidator } from './media-signature.validator.js';
 import { VoiceNoteConverter } from './voice-note.converter.js';
 
 // Real recordings through the real converter program. Skipped where the
 // program is not installed; the server image carries it.
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-
 describe.skipIf(!hasFfmpeg)('a recorded voice note, converted for real', () => {
   let folder: string;
   const converter = new VoiceNoteConverter();
