@@ -13,6 +13,10 @@ class FakeAudio {
   currentTime = 0;
   playbackRate = 1;
   paused = true;
+  error: { code: number } | null = null;
+  load = vi.fn(() => {
+    this.error = null;
+  });
   onloadedmetadata: (() => void) | null = null;
   ontimeupdate: (() => void) | null = null;
   onended: (() => void) | null = null;
@@ -102,6 +106,22 @@ describe('VoicePlayer', () => {
     expect(
       screen.getByRole('button', { name: 'Pause audio' }),
     ).toBeInTheDocument();
+  });
+
+  it('loads a note that could not be loaded again when it is played', async () => {
+    show();
+    const sound = FakeAudio.last;
+    sound.error = { code: 4 };
+
+    fireEvent.click(play());
+    await screen.findByRole('button', { name: 'Pause audio' });
+    expect(sound.load).toHaveBeenCalledTimes(1);
+
+    // One that loaded is not loaded again.
+    fireEvent.click(screen.getByRole('button', { name: 'Pause audio' }));
+    fireEvent.click(play());
+    await screen.findByRole('button', { name: 'Pause audio' });
+    expect(sound.load).toHaveBeenCalledTimes(1);
   });
 
   it('plays and pauses, and shows the time gone by', async () => {

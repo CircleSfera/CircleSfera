@@ -5,6 +5,8 @@ import {
   cancelPendingSeek,
   givenAddress,
   keepingPlace,
+  placeOf,
+  playedPast,
 } from '../../services/mediaGrantRewriter';
 import {
   askGrant,
@@ -314,9 +316,9 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
       // the address it was given: before that grant runs out it is given
       // the playlist again on the new one. The playlist refused (a grant
       // that ran out while the app was in the background) gets one new
-      // grant; an error on that one while it is good, even after the stream
-      // played a while, is not the grant: the plain video, when it is
-      // another file (a replay may give its playlist as both).
+      // grant; an error on that one while it is good, with nothing played
+      // since, is not the grant: the plain video, when it is another file
+      // (a replay may give its playlist as both).
       let stopSystemPlayer = () => {};
       const playOnSystemPlayer = (streamUrl: string) => {
         let current = playlist(streamUrl);
@@ -326,12 +328,17 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
         }
         let renewingPlaylist = false;
         let givenOnError: MediaGrant | null = null;
-        const reload = () =>
+        let failedAt = 0;
+        const reload = () => {
+          // On a newer grant, whoever asked for it: an error from now on
+          // is that one's.
+          renewingPlaylist = false;
           keepingPlace(video, () => {
             current = playlist(streamUrl);
             video.src = current;
             return true;
           });
+        };
         const leave = () => {
           stopSystemPlayer();
           giveUpGrants();
@@ -345,7 +352,6 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
               askLater(renewPlaylist);
               return;
             }
-            renewingPlaylist = false;
             if (outcome === 'renewed') {
               givenOnError = grant;
               reload();
@@ -364,10 +370,12 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
           } else if (
             givenOnError !== null &&
             givenOnError === grant &&
-            Date.now() < givenOnError.expiresAt
+            Date.now() < givenOnError.expiresAt &&
+            !playedPast(video, failedAt)
           ) {
             leave();
           } else {
+            failedAt = placeOf(video);
             renewPlaylist();
           }
         };

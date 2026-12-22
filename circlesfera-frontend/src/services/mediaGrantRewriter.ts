@@ -199,6 +199,19 @@ export function cancelPendingSeek(media: HTMLMediaElement): void {
   pendingSeeks.get(media)?.cancel();
 }
 
+/** Where a video or a sound is: the moment it goes back to once loaded. */
+export function placeOf(media: HTMLMediaElement): number {
+  return pendingSeeks.get(media)?.time ?? media.currentTime;
+}
+
+/**
+ * Whether a video or a sound played on since it failed at `failedAt`: a
+ * new failure further on is another one, not the same part failing again.
+ */
+export function playedPast(media: HTMLMediaElement, failedAt: number): boolean {
+  return placeOf(media) > failedAt + 1;
+}
+
 /**
  * Changes what a video or a sound plays and goes on from where it was: at
  * the same moment, playing if it was playing or asked to play. A change
@@ -211,7 +224,7 @@ export function keepingPlace(
   change: () => boolean,
 ): void {
   const earlier = pendingSeeks.get(media);
-  const time = earlier?.time ?? media.currentTime;
+  const time = placeOf(media);
   const playing = !media.paused;
   const speed = media.playbackRate;
   if (!change()) return;
@@ -703,9 +716,11 @@ function onExpiringGrant(owner: Element): boolean {
 // with. An error on the address of that one more try reaches the page as it
 // is while its grant is good: it is not the grant. That holds also for a
 // video that loads and then fails again at the same part, which would
-// otherwise be loaded again without end.
+// otherwise be loaded again without end; one that played on is tried again.
 interface Try {
   shown: string;
+  /** Where a video or a sound was when it failed. */
+  at: number;
   /** Whether nothing more is tried on that address, whatever its grant. */
   last: boolean;
 }
@@ -718,9 +733,14 @@ function onError(event: Event): void {
   const owner = media ?? target;
   const failed = shownBy(owner);
   const before = tried.get(owner);
-  if (before?.shown === failed && (before.last || !onExpiringGrant(owner))) {
+  if (
+    before?.shown === failed &&
+    (before.last ||
+      (!onExpiringGrant(owner) && !(media && playedPast(media, before.at))))
+  ) {
     return;
   }
+  const at = media ? placeOf(media) : 0;
   let retry: Promise<boolean>;
   if (media) {
     if (grantedParts(media).length === 0) return;
@@ -733,13 +753,16 @@ function onError(event: Event): void {
   } else {
     return;
   }
-  tried.set(owner, { shown: failed, last: true });
+  tried.set(owner, { shown: failed, at, last: true });
   event.stopPropagation();
   void retry.then((changed) => {
     if (changed) {
-      tried.set(owner, { shown: shownBy(owner), last: false });
+      tried.set(owner, { shown: shownBy(owner), at, last: false });
     } else if (shownBy(owner) === failed) {
       target.dispatchEvent(new Event('error'));
+      // A sound out of the page shows nothing in place of its file: when
+      // it is played, and so loaded, again it has its try again.
+      if (!owner.isConnected) tried.delete(owner);
     }
   });
 }

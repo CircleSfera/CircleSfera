@@ -805,6 +805,87 @@ describe('HlsVideoPlayer in the native apps', () => {
     expect(player.getAttribute('src')).toBe(CLIP);
   });
 
+  it('gives the system player another new grant when the stream played on since the last one', async () => {
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    const { container } = render(<HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />);
+    await waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+    let time = 30;
+    Object.defineProperty(player, 'currentTime', {
+      configurable: true,
+      get: () => time,
+      set: (value: number) => {
+        time = value;
+      },
+    });
+    grants.requestGrant.mockImplementation(async () => grantOf('G2'));
+    player.dispatchEvent(new Event('error'));
+    await waitFor(() =>
+      expect(player.getAttribute('src')).toBe(grantOf('G2').url),
+    );
+    player.dispatchEvent(new Event('loadedmetadata'));
+
+    // Another drop of the connection, further on.
+    time = 90;
+    grants.requestGrant.mockImplementation(async () => grantOf('G3'));
+    player.dispatchEvent(new Event('error'));
+    await waitFor(() =>
+      expect(player.getAttribute('src')).toBe(grantOf('G3').url),
+    );
+  });
+
+  it('still answers the errors of the system player after a new grant came by another way than the one waited for', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'Date',
+      ],
+    });
+    onTestFinished(grantStoredMedia());
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    // To be renewed in time ten seconds from now.
+    grants.askGrant.mockImplementation(async () => ({
+      grant: grantOf('G1', 2 + 1 / 6),
+      refused: false,
+    }));
+    const { container } = render(<HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />);
+    await vi.waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+
+    // No connection: neither the renewal of the refused playlist nor the
+    // one in time can be asked for.
+    grants.askGrant.mockImplementation(async () => ({
+      grant: null,
+      refused: false,
+    }));
+    player.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    grants.askGrant.mockImplementation(async () => ({
+      grant: grantOf('G2'),
+      refused: false,
+    }));
+    await vi.advanceTimersByTimeAsync(RENEWAL_CHECK_MS);
+    expect(player.getAttribute('src')).toBe(grantOf('G2').url);
+
+    grants.askGrant.mockImplementation(async () => ({
+      grant: null,
+      refused: true,
+    }));
+    player.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(player.getAttribute('src')).toBe(CLIP);
+  });
+
   it("does not give the system player a replay's playlist as the plain video", async () => {
     hls.state.supported = false;
     HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;

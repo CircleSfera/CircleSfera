@@ -84,6 +84,9 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
+      // One that could not be loaded refuses to play until it is loaded
+      // again.
+      if (audioRef.current.error) audioRef.current.load();
       audioRef.current.playbackRate = speeds[speedIndex];
       audioRef.current
         .play()

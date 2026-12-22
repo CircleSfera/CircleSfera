@@ -61,6 +61,11 @@ export default function AudioPanel({
       if (previewRef.current === el) setHearing(null);
     };
     el.onended = done;
+    // It may play after its file was loaded again, when the play asked for
+    // first already ended: the button says so.
+    el.onplaying = () => {
+      if (previewRef.current === el && !el.paused) setHearing(audio.id);
+    };
     void el.play().catch(done);
     previewRef.current = el;
     setHearing(audio.id);

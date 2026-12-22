@@ -780,6 +780,41 @@ describe('stored files in the native apps', () => {
     expect(failed).toHaveBeenCalledTimes(2);
   });
 
+  it('gives a video its try again when it played on since the last one', async () => {
+    const video = playing(document.createElement('video'), 30);
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/clip.mp4');
+    await settle();
+    video.dispatchEvent(new Event('error'));
+    await settleNext();
+    video.dispatchEvent(new Event('loadedmetadata'));
+
+    video.currentTime = 90;
+    video.dispatchEvent(new Event('error'));
+    await settleNext();
+
+    expect(video.getAttribute('src')).toBe(
+      granted('/uploads/posts/clip.mp4', 3),
+    );
+  });
+
+  it('gives a sound out of the page its try again when it is loaded again after it could get no grant', async () => {
+    const sound = new Audio('/uploads/voice/note.webm');
+    await settle();
+    refused.add('/uploads/voice/note.webm');
+    sound.dispatchEvent(new Event('error'));
+    await settleNext();
+    expect(sound.getAttribute('src')).toBe(granted('/uploads/voice/note.webm'));
+
+    refused.clear();
+    sound.dispatchEvent(new Event('error'));
+    await settleNext();
+
+    expect(sound.getAttribute('src')).toBe(
+      granted('/uploads/voice/note.webm', 3),
+    );
+  });
+
   it('gives a video its try again when it is refused on a grant that ran out', async () => {
     vi.useFakeTimers({ toFake: FAKED });
     const video = document.createElement('video');
