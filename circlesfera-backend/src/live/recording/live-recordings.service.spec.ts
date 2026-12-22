@@ -35,6 +35,7 @@ describe('LiveRecordingsService', () => {
       findMany: vi.fn(),
       updateMany: vi.fn(),
     },
+    liveRecordingPart: { findMany: vi.fn() },
     block: { findFirst: vi.fn() },
     profile: { findUnique: vi.fn(), findMany: vi.fn() },
     user: { findMany: vi.fn() },
@@ -498,6 +499,51 @@ describe('LiveRecordingsService', () => {
         where: { recordingFile: old },
         data: { recordingFile: null },
       });
+    });
+
+    it('deletes what the recorder wrote of its jobs that are over, by its exact name, and nothing else', async () => {
+      const over = ['EG_4fJkLm9Qr2Xy.json', 'EG_aaaaaaaaaaaa.json'];
+      const running = 'EG_7bNpRs3Tu5Vw.json';
+      const others = [
+        'EG_4fJkLm9Qr2Xy.mp4',
+        'EG_4fJkLm9Qr2X.json',
+        'EG_4fJkLm9Qr2Xyz.json',
+        'EG_4fJkLm9Qr2Xy.json.bak',
+        'my-EG_4fJkLm9Qr2Xy.json',
+        'settings.json',
+      ];
+      for (const name of [...over, running, ...others]) {
+        fs.writeFileSync(path.join(recordings, name), '{}');
+      }
+      prisma.liveRecordingPart.findMany.mockResolvedValueOnce([
+        { egressId: 'EG_7bNpRs3Tu5Vw' },
+      ]);
+
+      await service.eraseExpired(NOW);
+
+      expect(prisma.liveRecordingPart.findMany).toHaveBeenCalledWith({
+        where: { status: 'RECORDING', egressId: { not: null } },
+        select: { egressId: true },
+      });
+      expect(fs.readdirSync(recordings).sort()).toEqual(
+        [running, ...others].sort(),
+      );
+    });
+
+    it('goes on with the other files of its jobs when one cannot be deleted', async () => {
+      const names = ['EG_aaaaaaaaaaaa.json', 'EG_bbbbbbbbbbbb.json'];
+      for (const name of names) {
+        fs.writeFileSync(path.join(recordings, name), '{}');
+      }
+      prisma.liveRecordingPart.findMany.mockResolvedValueOnce([]);
+      const rm = fs.promises.rm.bind(fs.promises);
+      vi.spyOn(fs.promises, 'rm')
+        .mockRejectedValueOnce(new Error('busy'))
+        .mockImplementation(rm);
+
+      await service.eraseExpired(NOW);
+
+      expect(fs.readdirSync(recordings)).toEqual([names[0]]);
     });
 
     it("keeps a recorder's file whose rows cannot be updated, and goes on with the others", async () => {

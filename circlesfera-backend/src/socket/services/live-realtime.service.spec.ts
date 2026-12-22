@@ -6,7 +6,6 @@ describe('LiveRealtimeService', () => {
   let service: LiveRealtimeService;
   let prisma: {
     liveStream: {
-      update: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
     };
@@ -21,7 +20,6 @@ describe('LiveRealtimeService', () => {
   beforeEach(() => {
     prisma = {
       liveStream: {
-        update: vi.fn(),
         updateMany: vi.fn(),
         findUnique: vi.fn(),
       },
@@ -64,74 +62,89 @@ describe('LiveRealtimeService', () => {
     });
   });
 
-  describe('incrementViewerCount', () => {
-    it('increments viewer count and returns updated count', async () => {
-      prisma.liveStream.update.mockResolvedValue({ viewerCount: 5 });
+  describe('setWatching', () => {
+    it('keeps on the live how many are watching: each Profile once, and never the host', async () => {
+      prisma.liveStream.findUnique.mockResolvedValue({ hostId: 'host' });
+      prisma.liveStream.updateMany.mockResolvedValue({ count: 1 });
 
-      const count = await service.incrementViewerCount('stream-1');
+      const counted = await service.setWatching('stream-1', [
+        'ana',
+        'host',
+        'bea',
+        'ana',
+        'host',
+      ]);
 
-      expect(prisma.liveStream.update).toHaveBeenCalledWith({
-        where: { id: 'stream-1' },
-        data: { viewerCount: { increment: 1 } },
-        select: { viewerCount: true },
+      expect(counted).toEqual({ viewerCount: 2, changed: true });
+      // Written only when it is another number.
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
+        where: { id: 'stream-1', viewerCount: { not: 2 } },
+        data: { viewerCount: 2 },
       });
-      expect(count).toBe(5);
     });
 
-    it('returns 1 as fallback when database increment fails', async () => {
-      prisma.liveStream.update.mockRejectedValue(
-        new Error('DB connection error'),
-      );
+    it('says when the number is the one the live already had', async () => {
+      prisma.liveStream.findUnique.mockResolvedValue({ hostId: 'host' });
+      prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
 
-      const count = await service.incrementViewerCount('stream-1');
+      expect(await service.setWatching('stream-1', ['ana'])).toEqual({
+        viewerCount: 1,
+        changed: false,
+      });
+    });
 
-      expect(count).toBe(1);
+    it('answers nothing for a live that is gone', async () => {
+      prisma.liveStream.findUnique.mockResolvedValue(null);
 
-      prisma.liveStream.update.mockRejectedValue('raw string error');
-      const fallbackCount = await service.incrementViewerCount('stream-1');
-      expect(fallbackCount).toBe(1);
+      expect(await service.setWatching('stream-1', ['ana'])).toBeNull();
+      expect(prisma.liveStream.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([[new Error('DB error')], ['raw string error']])(
+      'answers nothing when the database fails (%s)',
+      async (failure) => {
+        prisma.liveStream.findUnique.mockResolvedValue({ hostId: 'host' });
+        prisma.liveStream.updateMany.mockRejectedValue(failure);
+
+        expect(await service.setWatching('stream-1', ['ana'])).toBeNull();
+      },
+    );
+  });
+
+  describe('isKeptOut', () => {
+    it('asks once, for the live with no block between the viewer and those on air', async () => {
+      const findFirst = vi.fn().mockResolvedValueOnce({ id: 's-1' });
+      Object.assign(prisma.liveStream, { findFirst });
+
+      expect(await service.isKeptOut('s-1', 'zed')).toBe(false);
+      expect(findFirst).toHaveBeenCalledTimes(1);
+      const [{ where }] = findFirst.mock.calls[0];
+      const inBlock = {
+        OR: [
+          { blocking: { some: { blockedId: 'zed' } } },
+          { blockedBy: { some: { blockerId: 'zed' } } },
+        ],
+      };
+      expect(where).toMatchObject({ id: 's-1', host: { NOT: inBlock } });
+      expect(where.OR).toContainEqual({
+        guests: { none: { status: 'ON_AIR', profile: inBlock } },
+      });
+
+      findFirst.mockResolvedValueOnce(null);
+      expect(await service.isKeptOut('s-1', 'zed')).toBe(true);
     });
   });
 
-  describe('decrementViewerCount', () => {
-    it('decrements viewer count conditionally and returns the resulting count', async () => {
-      prisma.liveStream.updateMany.mockResolvedValue({ count: 1 });
-      prisma.liveStream.findUnique.mockResolvedValue({ viewerCount: 3 });
+  describe('isHostOnAir', () => {
+    it.each([
+      ['its host, on air', { hostId: 'host', status: 'LIVE' }, true],
+      ['its host, once it is over', { hostId: 'host', status: 'ENDED' }, false],
+      ['anyone else', { hostId: 'other', status: 'LIVE' }, false],
+      ['a live that is gone', null, false],
+    ])('%s', async (_who, stream, answer) => {
+      prisma.liveStream.findUnique.mockResolvedValue(stream);
 
-      const count = await service.decrementViewerCount('stream-1');
-
-      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
-        where: { id: 'stream-1', viewerCount: { gt: 0 } },
-        data: { viewerCount: { decrement: 1 } },
-      });
-      expect(count).toBe(3);
-    });
-
-    it('never decrements below 0 — the conditional where clause is a no-op when already at 0', async () => {
-      prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
-      prisma.liveStream.findUnique.mockResolvedValue({ viewerCount: 0 });
-
-      const count = await service.decrementViewerCount('stream-1');
-
-      expect(count).toBe(0);
-    });
-
-    it('returns 0 when the stream no longer exists', async () => {
-      prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
-      prisma.liveStream.findUnique.mockResolvedValue(null);
-
-      const count = await service.decrementViewerCount('stream-missing');
-      expect(count).toBe(0);
-    });
-
-    it('returns 0 as fallback when the database call fails', async () => {
-      prisma.liveStream.updateMany.mockRejectedValue(new Error('DB error'));
-      const errorFallbackCount = await service.decrementViewerCount('stream-1');
-      expect(errorFallbackCount).toBe(0);
-
-      prisma.liveStream.updateMany.mockRejectedValue('raw string error');
-      const nonErrorFallback = await service.decrementViewerCount('stream-1');
-      expect(nonErrorFallback).toBe(0);
+      expect(await service.isHostOnAir('stream-1', 'host')).toBe(answer);
     });
   });
 

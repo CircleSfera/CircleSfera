@@ -35,6 +35,9 @@ const live = vi.hoisted(() => {
     // Rooms made, one per token the screen connects with.
     roomsMade: [] as string[],
     navigate: vi.fn(),
+    // Whether the browser lets the room play sound, and turning it on.
+    canPlayAudio: true,
+    startAudio: vi.fn(async () => {}),
   };
 });
 
@@ -51,6 +54,10 @@ vi.mock('@livekit/components-react', async () => {
       return <div data-testid="livekit-room">{props.children}</div>;
     },
     RoomAudioRenderer: () => null,
+    useAudioPlayback: () => ({
+      canPlayAudio: live.canPlayAudio,
+      startAudio: live.startAudio,
+    }),
   };
 });
 vi.mock('framer-motion', async () =>
@@ -140,7 +147,8 @@ vi.mock('react-router-dom', async (original) => ({
 const fire = (name: string, data?: unknown) =>
   act(() => (live.handlers.get(name) as Handler)(data));
 
-async function watch(path = '/live/stream-1') {
+/** What the server answers about the live from now on. */
+const answerLive = (extra: object = {}) =>
   vi.mocked(apiClient.get).mockImplementation((url: string) =>
     Promise.resolve(
       String(url).includes('/live/join/')
@@ -149,10 +157,14 @@ async function watch(path = '/live/stream-1') {
             data: {
               title: 'Night set',
               host: { profile: { username: 'alice' } },
+              ...extra,
             },
           },
     ),
   );
+
+async function watch(path = '/live/stream-1', extra: object = {}) {
+  answerLive(extra);
   const view = renderWithProviders(
     <Routes>
       <Route path="/live/:streamId" element={<LiveViewer />} />
@@ -161,8 +173,8 @@ async function watch(path = '/live/stream-1') {
   );
   await screen.findByTestId('livekit-room');
   // The listeners are attached in the same step as the two requests.
-  // Thirteen events of the live, and the new connection that joins it again.
-  if (live.hasSocket) await waitFor(() => expect(live.handlers.size).toBe(14));
+  // Fifteen events of the live, and the new connection that joins it again.
+  if (live.hasSocket) await waitFor(() => expect(live.handlers.size).toBe(16));
   return view;
 }
 
@@ -175,6 +187,7 @@ describe('LiveViewer on the live connection', () => {
     live.handlers.clear();
     live.roomsMade = [];
     live.hasSocket = true;
+    live.canPlayAudio = true;
     useAuthStore.setState({
       profile: { username: 'me', avatar: 'me.jpg' } as never,
     });
@@ -195,7 +208,7 @@ describe('LiveViewer on the live connection', () => {
       audio: false,
     });
     const listened = [...live.handlers.keys()];
-    expect(listened).toHaveLength(14);
+    expect(listened).toHaveLength(16);
     expect(listened).toContain('connect');
 
     unmount();
@@ -268,6 +281,120 @@ describe('LiveViewer on the live connection', () => {
     fire('live:guest_invite', { streamId: 'stream-1', host: {} });
     fireEvent.click(screen.getByRole('button', { name: 'dismiss invite' }));
     expect(screen.queryByText(/invited to/)).not.toBeInTheDocument();
+  });
+
+  it('takes a comment the host deleted off the screen, the pinned one too', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    await watch();
+    for (const [id, message] of [
+      ['m1', 'stays'],
+      ['m2', 'goes'],
+    ]) {
+      fire('live:chat_message', {
+        id,
+        message,
+        profile: { id: 'bob-id', username: 'bob', avatar: null },
+        timestamp: '2026-11-04T00:00:00.000Z',
+      });
+    }
+    fire('live:comment_pinned', { commentId: 'm2', message: 'goes' });
+
+    fire('live:comment_deleted', { streamId: 'stream-1', commentId: 'm2' });
+
+    expect(screen.queryByText(/goes/)).not.toBeInTheDocument();
+    expect(screen.getByText('stays')).toBeInTheDocument();
+
+    // Another comment deleted leaves the pinned one where it is.
+    fire('live:comment_pinned', { commentId: 'm1', message: 'stays' });
+    fire('live:comment_deleted', { streamId: 'stream-1', commentId: 'm9' });
+    expect(screen.getByText('pinned: stays')).toBeInTheDocument();
+  });
+
+  it('offers to turn on the sound the browser keeps off', async () => {
+    live.canPlayAudio = false;
+    await watch();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Tap to turn on the sound' }),
+    );
+
+    expect(live.startAudio).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an invitation to be a guest', () => {
+    const invited = { invitation: { invitedAt: '2026-11-04T00:00:00.000Z' } };
+    const banner = () => screen.queryByText('invited to stream-1');
+
+    it('shows on opening the live, sent while its screen was not open', async () => {
+      await watch('/live/stream-1', invited);
+
+      expect(banner()).toBeInTheDocument();
+    });
+
+    it('shows after a new connection, and goes if it was taken back meanwhile', async () => {
+      await watch();
+      expect(banner()).not.toBeInTheDocument();
+
+      answerLive(invited);
+      fire('connect');
+      await waitFor(() => expect(banner()).toBeInTheDocument());
+
+      answerLive({ invitation: null });
+      fire('connect');
+      await waitFor(() => expect(banner()).not.toBeInTheDocument());
+    });
+
+    it('goes when the host takes it back, and only that one', async () => {
+      await watch('/live/stream-1', invited);
+
+      fire('live:guest_invite_withdrawn', { streamId: 'stream-2' });
+      expect(banner()).toBeInTheDocument();
+      fire('live:guest_invite_withdrawn', { streamId: 'stream-1' });
+      expect(banner()).not.toBeInTheDocument();
+    });
+
+    it('goes when it is accepted on another device', async () => {
+      useAuthStore.setState({
+        profile: { id: 'me-id', username: 'me' } as never,
+      });
+      await watch('/live/stream-1', invited);
+
+      fire('live:guests_changed', {
+        guests: [{ profileId: 'eve-id', username: 'eve', status: 'ON_AIR' }],
+      });
+      expect(banner()).toBeInTheDocument();
+      fire('live:guests_changed', {
+        guests: [{ profileId: 'me-id', username: 'me', status: 'ON_AIR' }],
+      });
+      expect(banner()).not.toBeInTheDocument();
+    });
+
+    it('is not brought back by an answer asked for before it was taken back', async () => {
+      await watch();
+      let answer: (value: unknown) => void = () => undefined;
+      vi.mocked(apiClient.get).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve;
+        }) as never,
+      );
+      fire('connect');
+      fire('live:guest_invite', { streamId: 'stream-1', host: {} });
+      fire('live:guest_invite_withdrawn', { streamId: 'stream-1' });
+
+      await act(async () => answer({ data: invited }));
+
+      expect(banner()).not.toBeInTheDocument();
+    });
+
+    it('taken back from someone only watching leaves their video as it is', async () => {
+      await watch('/live/stream-1', invited);
+      vi.mocked(apiClient.get).mockClear();
+
+      fire('live:guest_removed', { streamId: 'stream-1' });
+
+      expect(banner()).not.toBeInTheDocument();
+      expect(apiClient.get).not.toHaveBeenCalled();
+    });
   });
 
   it('puts the question the host chose over the video, and takes it away', async () => {
@@ -578,7 +705,9 @@ describe('LiveViewer on the live connection', () => {
     expect(toast).toHaveBeenCalledWith(
       'This live is no longer available to you.',
     );
-    expect(live.navigate).toHaveBeenCalledWith(-1);
+    // Once, however many times it is told: each would be one screen more.
+    fire('live:unavailable', { streamId: 'stream-1' });
+    expect(live.navigate).toHaveBeenCalledExactlyOnceWith(-1);
   });
 
   it('offers no way to leave the air to someone only watching', async () => {

@@ -8,7 +8,11 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { SystemSettingsService } from '../../system-settings/system-settings.service.js';
 import type { UploadsService } from '../../uploads/uploads.service.js';
 import { COHOST_PARTS_MAX } from './live-recording.constants.js';
-import { LiveRecordingService } from './live-recording.service.js';
+import {
+  LiveRecordingService,
+  RECENT_BLOCK_MS,
+  REMOVAL_AGAIN_MS,
+} from './live-recording.service.js';
 
 const sdk = vi.hoisted(() => ({
   createRoom: vi.fn(),
@@ -72,6 +76,16 @@ describe('LiveRecordingService', () => {
       count: Mock;
     };
     liveRecordingPart: { create: Mock; findMany: Mock; updateMany: Mock };
+    profile: { findUnique: Mock };
+    block: { findFirst: Mock; findMany: Mock };
+    user: { findMany: Mock };
+    liveGuest: { findMany: Mock };
+  };
+  // A Profile, and the host of a broadcast, that may be seen.
+  const shown = {
+    isAccountBanned: false,
+    suspendedUntil: null,
+    user: { isActive: true, deactivatedAt: null },
   };
   // What the parts table answers: the jobs held by parts being recorded,
   // and every part of the broadcast when its recording may be finished.
@@ -123,6 +137,13 @@ describe('LiveRecordingService', () => {
         ),
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
+      profile: { findUnique: vi.fn(async () => shown) },
+      block: {
+        findFirst: vi.fn(async () => null),
+        findMany: vi.fn(async () => []),
+      },
+      user: { findMany: vi.fn(async () => []) },
+      liveGuest: { findMany: vi.fn(async () => []) },
     };
     sdk.createRoom.mockResolvedValue({});
     sdk.startParticipantEgress.mockResolvedValue({ egressId: 'EG_1' });
@@ -250,6 +271,8 @@ describe('LiveRecordingService', () => {
       expect(room).toBe('s1');
       expect(identity).toBe('host-1');
       expect(output.file.filepath).toBe(`/out/${HOST_FILE}`);
+      // Only the recording: no file of the recorder's own beside it.
+      expect(output.file.disableManifest).toBe(true);
       expect(options.encodingOptions).toMatchObject({
         width: 720,
         height: 1280,
@@ -608,6 +631,121 @@ describe('LiveRecordingService', () => {
       expect(sdk.deleteRoom.mock.calls).toEqual([['s1']]);
     });
 
+    describe('someone a recent block did not take out', () => {
+      const onAir = (
+        blocks: [blockerId: string, blockedId: string][],
+        guests: string[] = [],
+      ) => {
+        prisma.liveStream.findMany
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            {
+              id: 's1',
+              hostId: 'host-1',
+              guests: guests.map((profileId) => ({ profileId })),
+            },
+          ]);
+        prisma.block.findMany.mockResolvedValueOnce(
+          blocks.map(([blockerId, blockedId]) => ({ blockerId, blockedId })),
+        );
+      };
+      const keptOut = (...ids: string[]) =>
+        prisma.block.findFirst.mockImplementation(
+          async ({ where }: { where: { OR: { blockerId: string }[] } }) =>
+            where.OR.some(({ blockerId }) => ids.includes(blockerId))
+              ? { id: 'b' }
+              : null,
+        );
+
+      beforeEach(() => {
+        sdk.removeParticipant.mockReset();
+        sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }, { name: 's2' }]);
+        prisma.liveStream.findUnique.mockResolvedValue({
+          id: 's1',
+          status: 'LIVE',
+          hostId: 'host-1',
+          audience: 'EVERYONE',
+          host: shown,
+        });
+      });
+
+      it('is taken out, whoever blocked whom, and nobody else', async () => {
+        onAir(
+          [
+            ['host-1', 'ana'],
+            ['bea', 'host-1'],
+            ['guest-1', 'cai'],
+            ['guest-1', 'host-1'],
+          ],
+          ['guest-1'],
+        );
+        // Cai was unblocked since.
+        keptOut('ana', 'bea', 'guest-1');
+
+        await service.closeRoomsLeftOpen(NOW);
+
+        expect(sdk.removeParticipant.mock.calls).toEqual([
+          ['s1', 'ana'],
+          ['s1', 'bea'],
+          ['s1', 'guest-1'],
+        ]);
+      });
+
+      it('is looked for among the recent blocks of who is on air', async () => {
+        onAir([], ['guest-1']);
+        await service.closeRoomsLeftOpen(NOW);
+
+        expect(prisma.liveStream.findMany.mock.calls[1][0].where).toEqual({
+          id: { in: ['s1', 's2'] },
+          status: 'LIVE',
+        });
+        const people = { in: ['host-1', 'guest-1'] };
+        expect(prisma.block.findMany).toHaveBeenCalledWith({
+          where: {
+            createdAt: { gte: new Date(NOW.getTime() - RECENT_BLOCK_MS) },
+            OR: [{ blockerId: people }, { blockedId: people }],
+          },
+          select: { blockerId: true, blockedId: true },
+        });
+        expect(sdk.removeParticipant).not.toHaveBeenCalled();
+      });
+
+      it('is left in, for the next time, when the database does not say', async () => {
+        onAir([['guest-1', 'guest-2']], ['guest-1', 'guest-2']);
+        prisma.liveStream.findUnique.mockRejectedValue(new Error('slow'));
+
+        await service.closeRoomsLeftOpen(NOW);
+        expect(sdk.removeParticipant).not.toHaveBeenCalled();
+      });
+
+      it('does not keep the others from being taken out when one cannot be', async () => {
+        onAir([
+          ['host-1', 'ana'],
+          ['host-1', 'bea'],
+        ]);
+        keptOut('ana', 'bea');
+        sdk.removeParticipant.mockRejectedValueOnce(new Error('unreachable'));
+
+        await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+        expect(sdk.removeParticipant).toHaveBeenLastCalledWith('s1', 'bea');
+      });
+
+      it('asks nothing more with no live on air, and never throws', async () => {
+        prisma.liveStream.findMany
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([]);
+        await service.closeRoomsLeftOpen(NOW);
+        expect(prisma.block.findMany).not.toHaveBeenCalled();
+
+        sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }]);
+        onAir([]);
+        prisma.block.findMany
+          .mockReset()
+          .mockRejectedValueOnce(new Error('down'));
+        await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      });
+    });
+
     it('reads nothing with no room open, and never throws', async () => {
       sdk.listRooms.mockResolvedValueOnce([]);
       await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
@@ -674,12 +812,94 @@ describe('LiveRecordingService', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('any other failure is left to the log, not to the caller', async () => {
-      sdk.removeParticipant.mockRejectedValueOnce(new Error('refused'));
+    describe('when the live service does not answer', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+        sdk.removeParticipant.mockReset();
+        prisma.liveStream.findUnique.mockResolvedValue({
+          id: 's1',
+          status: 'LIVE',
+          hostId: 'host-1',
+          audience: 'EVERYONE',
+          host: shown,
+        });
+        // In a block with the host, unless a test says otherwise.
+        prisma.block.findFirst.mockResolvedValue({ id: 'b' });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+        sdk.removeParticipant.mockReset();
+      });
 
-      await expect(
-        service.removeFromRoom('s1', 'cohost-1'),
-      ).resolves.toBeUndefined();
+      it('lets the caller go on, and asks again until they are out', async () => {
+        sdk.removeParticipant
+          .mockRejectedValueOnce(new Error('refused'))
+          .mockRejectedValueOnce(new Error('refused'))
+          .mockResolvedValue(undefined);
+
+        await expect(
+          service.removeFromRoom('s1', 'cohost-1'),
+        ).resolves.toBeUndefined();
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(REMOVAL_AGAIN_MS[0]);
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(REMOVAL_AGAIN_MS[1]);
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(3);
+        expect(sdk.removeParticipant).toHaveBeenLastCalledWith(
+          's1',
+          'cohost-1',
+        );
+        // Out: not asked for any more.
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(3);
+      });
+
+      it('asks no more for one who may be in it again', async () => {
+        sdk.removeParticipant.mockRejectedValue(new Error('refused'));
+
+        await service.removeFromRoom('s1', 'cohost-1');
+        await vi.advanceTimersByTimeAsync(REMOVAL_AGAIN_MS[0]);
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
+
+        // Unblocked meanwhile.
+        prisma.block.findFirst.mockResolvedValue(null);
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
+      });
+
+      it.each([
+        ['banned meanwhile', () => ({ ...shown, isAccountBanned: true })],
+        ['no longer there', () => null],
+        [
+          'not known, as nothing answers',
+          () => {
+            throw new Error('db down');
+          },
+        ],
+      ])('goes on asking for one %s', async (_, profile) => {
+        prisma.block.findFirst.mockResolvedValue(null);
+        prisma.profile.findUnique.mockImplementation(async () => profile());
+        sdk.removeParticipant
+          .mockRejectedValueOnce(new Error('refused'))
+          .mockResolvedValue(undefined);
+
+        await service.removeFromRoom('s1', 'cohost-1');
+        await vi.advanceTimersByTimeAsync(600_000);
+
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(2);
+      });
+
+      it('gives up after the last try', async () => {
+        sdk.removeParticipant.mockRejectedValue(new Error('refused'));
+
+        await service.removeFromRoom('s1', 'cohost-1');
+        await vi.advanceTimersByTimeAsync(600_000);
+
+        expect(sdk.removeParticipant).toHaveBeenCalledTimes(
+          1 + REMOVAL_AGAIN_MS.length,
+        );
+      });
     });
   });
 

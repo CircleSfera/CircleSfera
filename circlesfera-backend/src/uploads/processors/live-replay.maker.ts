@@ -95,12 +95,15 @@ export interface ReplayPart {
 }
 
 /**
- * A guest's recording: how long after the host's it began, and the column
- * of the lower half it is shown in, counted from 0.
+ * A guest's recording: how long after the host's it began, how long it
+ * lasts (unknown: to the end of the replay), and its column of the lower
+ * half, counted from 0: its place, from the left, among those on with it.
+ * With no column it has no picture, and is only heard.
  */
 export interface GuestReplayPart extends ReplayPart {
   offsetMs: number;
-  column: number;
+  durationMs: number | null;
+  column: number | null;
 }
 
 /** A guest's recording before it is given a column. */
@@ -150,21 +153,91 @@ export function placeInColumns(
 }
 
 const FULL_WIDTH = 720;
+const FULL_HEIGHT = 1280;
 const HALF_HEIGHT = 640;
 
 // One tile of the upright screen: the picture filled to the width given and
-// half the height, its edges cut, at 30 frames a second.
+// half the height, its edges cut.
 const tile = (width: number): string =>
-  `scale=${width}:${HALF_HEIGHT}:force_original_aspect_ratio=increase,crop=${width}:${HALF_HEIGHT},setsar=1,fps=30`;
+  `scale=${width}:${HALF_HEIGHT}:force_original_aspect_ratio=increase,crop=${width}:${HALF_HEIGHT},setsar=1`;
 
 /**
- * The replay of a broadcast with guests, split as it was seen: the host on
- * the upper half, the guests side by side on the lower half, each in their
- * own column, each part placed at the moment it began; black in a column
- * while nobody is on in it. The columns used share the width. The sound of
- * everyone is mixed at its own level, and the replay lasts as long as the
- * host's recording. Encoded as a host's replay, with the filters on two
- * threads.
+ * A stretch of the replay with the same guests on air throughout: from one
+ * moment to another (to the end of the replay when null), and the guest
+ * parts on in it, by their index, from the left to the right.
+ */
+export interface GuestPeriod {
+  fromMs: number;
+  toMs: number | null;
+  parts: number[];
+}
+
+/**
+ * The stretches of a replay with some guest to be seen, in order: a new one
+ * begins each time one goes on or leaves. While none is on there is no
+ * stretch, and a guest with no picture has no part in them.
+ */
+export function guestPeriods(
+  parts: Pick<GuestReplayPart, 'offsetMs' | 'durationMs' | 'column'>[],
+): GuestPeriod[] {
+  const seen = parts.flatMap(({ offsetMs, durationMs, column }, index) =>
+    column === null
+      ? []
+      : [
+          {
+            index,
+            column,
+            from: offsetMs,
+            to:
+              durationMs === null
+                ? Number.POSITIVE_INFINITY
+                : offsetMs + durationMs,
+          },
+        ],
+  );
+  const moments = [
+    ...new Set(seen.flatMap((part) => [part.from, part.to])),
+  ].sort((a, b) => a - b);
+  const periods: GuestPeriod[] = [];
+  moments.forEach((fromMs, at) => {
+    const on = seen
+      .filter((part) => part.from <= fromMs && part.to > fromMs)
+      .sort((a, b) => a.column - b.column);
+    if (on.length === 0) return;
+    // Someone is on past this moment, so it is not the last one.
+    const next = moments[at + 1];
+    periods.push({
+      fromMs,
+      toMs: Number.isFinite(next) ? next : null,
+      parts: on.map(({ index }) => index),
+    });
+  });
+  return periods;
+}
+
+const seconds = (ms: number): string => (ms / 1000).toFixed(3);
+
+// The filter option that applies a filter only within the given stretches.
+const during = (periods: Pick<GuestPeriod, 'fromMs' | 'toMs'>[]): string => {
+  const within = periods.map(({ fromMs, toMs }) =>
+    toMs === null
+      ? `gte(t,${seconds(fromMs)})`
+      : `gte(t,${seconds(fromMs)})*lt(t,${seconds(toMs)})`,
+  );
+  return `enable='${within.join('+') || '0'}'`;
+};
+
+/**
+ * The replay of a broadcast with guests, laid out as it was at each moment:
+ * the host alone fills the screen; while guests are on, the host has the
+ * upper half and those on share the width of the lower half, each part
+ * placed at the moment it began. The sound of everyone is mixed at its own
+ * level, and the replay lasts as long as the host's recording. Encoded as a
+ * host's replay, with the filters on two threads.
+ *
+ * The host's whole picture is the bottom layer; while guests are on, its
+ * lower half is painted black, each guest's tile is laid over it, and the
+ * host's own half over the upper half.
  */
 export function composeArgs(
   host: ReplayPart,
@@ -172,25 +245,46 @@ export function composeArgs(
   outputDir: string,
   playlist: string,
 ): string[] {
-  const columns = Math.max(1, ...guests.map((guest) => guest.column + 1));
-  // Even, as the encoder needs.
-  const width = Math.floor(FULL_WIDTH / columns / 2) * 2;
-  const graph = [`[0:v]setpts=PTS-STARTPTS,${tile(FULL_WIDTH)}[top]`];
-  const layers: number[] = [];
-  for (let c = 0; c < columns; c++) {
-    graph.push(`color=c=black:s=${width}x${HALF_HEIGHT}:r=30[col${c}_0]`);
-    layers.push(0);
-  }
+  const periods = guestPeriods(guests);
+  const graph = [
+    '[0:v]setpts=PTS-STARTPTS,fps=30,split=2[whole][half]',
+    `[whole]scale=w=${FULL_WIDTH}:h=${FULL_HEIGHT}:force_original_aspect_ratio=decrease,pad=${FULL_WIDTH}:${FULL_HEIGHT}:(ow-iw)/2:(oh-ih)/2,setsar=1,drawbox=x=0:y=${HALF_HEIGHT}:w=${FULL_WIDTH}:h=${HALF_HEIGHT}:color=black:t=fill:${during(periods)}[layer0]`,
+    `[half]${tile(FULL_WIDTH)}[top]`,
+  ];
+  let layer = 0;
   const sounds: string[] = [];
   guests.forEach((guest, index) => {
     const n = index + 1;
-    const seconds = (guest.offsetMs / 1000).toFixed(3);
-    const below = layers[guest.column];
-    layers[guest.column] = below + 1;
-    graph.push(
-      `[${n}:v]setpts=PTS-STARTPTS+${seconds}/TB,${tile(width)}[g${n}]`,
-      `[col${guest.column}_${below}][g${n}]overlay=eof_action=pass:repeatlast=0[col${guest.column}_${below + 1}]`,
-    );
+    // A guest's tile is as wide, and where, as those on with them leave it:
+    // one tile for each of those, shown in its own stretches.
+    const tiles = new Map<
+      string,
+      { width: number; x: number; periods: GuestPeriod[] }
+    >();
+    for (const period of periods) {
+      const place = period.parts.indexOf(index);
+      if (place === -1) continue;
+      // Even, as the encoder needs.
+      const width = Math.floor(FULL_WIDTH / period.parts.length / 2) * 2;
+      const x = place * width;
+      const key = `${width}@${x}`;
+      const shown = tiles.get(key) ?? { width, x, periods: [] };
+      shown.periods.push(period);
+      tiles.set(key, shown);
+    }
+    if (tiles.size > 0) {
+      const views = [...tiles.values()];
+      graph.push(
+        `[${n}:v]setpts=PTS-STARTPTS+${seconds(guest.offsetMs)}/TB,fps=30,split=${views.length}${views.map((_, view) => `[g${n}_${view}]`).join('')}`,
+      );
+      views.forEach(({ width, x, periods: shown }, view) => {
+        graph.push(
+          `[g${n}_${view}]${tile(width)}[t${n}_${view}]`,
+          `[layer${layer}][t${n}_${view}]overlay=x=${x}:y=${HALF_HEIGHT}:eof_action=pass:repeatlast=0:${during(shown)}[layer${layer + 1}]`,
+        );
+        layer += 1;
+      });
+    }
     if (guest.audio) {
       graph.push(
         `[${n}:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=${guest.offsetMs}:all=1[a${n}]`,
@@ -198,17 +292,11 @@ export function composeArgs(
       sounds.push(`[a${n}]`);
     }
   });
-  const bottoms = layers.map((layer, c) => `[col${c}_${layer}]`);
-  if (columns === 1) {
-    graph.push(
-      `[top]${bottoms[0]}vstack=inputs=2:shortest=1,format=yuv420p[v]`,
-    );
-  } else {
-    graph.push(
-      `${bottoms.join('')}hstack=inputs=${columns}[bottom]`,
-      '[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]',
-    );
-  }
+  // Last, as it ends with the host's recording and the picture with it,
+  // however long a guest's goes on.
+  graph.push(
+    `[layer${layer}][top]overlay=x=0:y=0:shortest=1:${during(periods)},format=yuv420p[v]`,
+  );
   const audio = host.audio || sounds.length > 0;
   if (audio) {
     // The host's sound first, or silence in its place: the mix lasts as
@@ -220,10 +308,13 @@ export function composeArgs(
       `[a0]${sounds.join('')}amix=inputs=${sounds.length + 1}:duration=first:normalize=0[a]`,
     );
   }
+  // Each file is read by one thread: left to itself, the program starts one
+  // for each processor and file, and each keeps pictures of its own, which
+  // with many guests took more than half of the server's memory.
+  const read = (file: string) => ['-threads', '1', '-i', file];
   return [
-    '-i',
-    host.file,
-    ...guests.flatMap((guest) => ['-i', guest.file]),
+    ...read(host.file),
+    ...guests.flatMap((guest) => read(guest.file)),
     '-y',
     '-filter_complex_threads',
     '2',
@@ -237,8 +328,8 @@ export function composeArgs(
   ];
 }
 
-const hasAudio = (data: FfprobeData): boolean =>
-  (data.streams ?? []).some((stream) => stream.codec_type === 'audio');
+const holds = (data: FfprobeData, kind: 'audio' | 'video'): boolean =>
+  (data.streams ?? []).some((stream) => stream.codec_type === kind);
 
 // How long a file lasts, as read from it; null when it does not say.
 const probedMs = (data: FfprobeData): number | null => {
@@ -257,9 +348,9 @@ interface FoundGuestPart {
 /**
  * Makes the replay of a recorded broadcast: its picture and its stream in a
  * folder of the uploads, as any video's, recorded as the host's own; with
- * the guests' recordings composed below the host's. The recorder's files
- * are deleted once the replay is saved; a replay that cannot be made keeps
- * them, for another try, until the nightly clean-up.
+ * the guests' recordings composed below the host's while each was on air.
+ * The recorder's files are deleted once the replay is saved; a replay that
+ * cannot be made keeps them, for another try, until the nightly clean-up.
  */
 @Injectable()
 export class LiveReplayMaker {
@@ -344,19 +435,16 @@ export class LiveReplayMaker {
             { signal },
           );
           const playlist = path.join(outputDir, 'master.m3u8');
-          if (guests.length === 0) {
-            await runFfmpeg(replayArgs(input, outputDir, playlist), {
-              signal,
-            });
-            return;
-          }
+          const placed = await this.placeGuests(guests, signal, leftOut);
           await runFfmpeg(
-            composeArgs(
-              { file: input, audio: hasAudio(host) },
-              await this.placeGuests(guests, signal, leftOut),
-              outputDir,
-              playlist,
-            ),
+            placed.length === 0
+              ? replayArgs(input, outputDir, playlist)
+              : composeArgs(
+                  { file: input, audio: holds(host, 'audio') },
+                  placed,
+                  outputDir,
+                  playlist,
+                ),
             { signal },
           );
         },
@@ -418,48 +506,47 @@ export class LiveReplayMaker {
   }
 
   /**
-   * Reads each guest's recording for its sound and, when the recorder did
-   * not say, its length, and gives it its column. A part that finds no
-   * column is left out of the replay, and its file added to `leftOut`: it is
-   * not deleted with the others, and the nightly clean-up takes it later.
+   * Reads each guest's recording for its picture, its sound and, when the
+   * recorder did not say, its length, and gives each with a picture its
+   * column: one whose camera was off all along is only heard, and one with
+   * neither is nothing of the replay. A part that finds no column is left
+   * out of the replay, and its file added to `leftOut`: it is not deleted
+   * with the others, and the nightly clean-up takes it later.
    */
   private async placeGuests(
     guests: FoundGuestPart[],
     signal: AbortSignal,
     leftOut: Set<string>,
   ): Promise<GuestReplayPart[]> {
-    const probed: { audio: boolean; durationMs: number | null }[] = [];
+    const probed: (FoundGuestPart & { audio: boolean; picture: boolean })[] =
+      [];
     for (const guest of guests) {
       const data = await ffprobe(guest.file, { signal });
       probed.push({
-        audio: hasAudio(data),
+        ...guest,
         durationMs: guest.durationMs ?? probedMs(data),
+        audio: holds(data, 'audio'),
+        picture: holds(data, 'video'),
       });
     }
-    const columns = placeInColumns(
-      guests.map((guest, index) => ({
-        offsetMs: guest.offsetMs,
-        durationMs: probed[index].durationMs,
-        profileId: guest.profileId,
-      })),
+    const seen = probed.filter((guest) => guest.picture);
+    const columns = new Map(
+      placeInColumns(seen).map((column, index) => [seen[index], column]),
     );
     const parts: GuestReplayPart[] = [];
-    guests.forEach((guest, index) => {
-      const column = columns[index];
-      if (column === null) {
+    for (const guest of probed) {
+      const { file, offsetMs, durationMs, audio, picture } = guest;
+      const column = columns.get(guest) ?? null;
+      if (picture && column === null) {
         this.logger.warn(
-          `The guest recording ${path.basename(guest.file)} overlaps more guests than the replay shows: left out, its file kept`,
+          `The guest recording ${path.basename(file)} overlaps more guests than the replay shows: left out, its file kept`,
         );
-        leftOut.add(guest.file);
-        return;
+        leftOut.add(file);
+        continue;
       }
-      parts.push({
-        file: guest.file,
-        offsetMs: guest.offsetMs,
-        audio: probed[index].audio,
-        column,
-      });
-    });
+      if (!picture && !audio) continue;
+      parts.push({ file, offsetMs, durationMs, audio, column });
+    }
     return parts;
   }
 

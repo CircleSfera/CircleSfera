@@ -14,6 +14,7 @@ vi.mock('@livekit/components-react', () => ({
     <div data-testid="livekit-room">{children}</div>
   ),
   RoomAudioRenderer: () => null,
+  useAudioPlayback: () => ({ canPlayAudio: true, startAudio: vi.fn() }),
 }));
 
 // The mirror works on a real camera track (MirrorOwnCamera.test.tsx).

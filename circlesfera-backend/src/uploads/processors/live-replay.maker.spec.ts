@@ -8,6 +8,7 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
 import {
   composeArgs,
+  guestPeriods,
   LiveReplayMaker,
   placeInColumns,
   replayArgs,
@@ -221,7 +222,27 @@ describe('LiveReplayMaker', () => {
 
   describe('with guests', () => {
     const tile = (width: number) =>
-      `scale=${width}:640:force_original_aspect_ratio=increase,crop=${width}:640,setsar=1,fps=30`;
+      `scale=${width}:640:force_original_aspect_ratio=increase,crop=${width}:640,setsar=1`;
+    // The host's picture, whole and as the upper half, with the moments when
+    // the screen is shared.
+    const hostLayers = (shared: string) => [
+      '[0:v]setpts=PTS-STARTPTS,fps=30,split=2[whole][half]',
+      `[whole]scale=w=720:h=1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1,drawbox=x=0:y=640:w=720:h=640:color=black:t=fill:enable='${shared}'[layer0]`,
+      `[half]${tile(720)}[top]`,
+    ];
+    // One guest's tile over the layer below, in its moments.
+    const guestTile = (
+      layer: number,
+      view: string,
+      width: number,
+      x: number,
+      when: string,
+    ) => [
+      `[g${view}]${tile(width)}[t${view}]`,
+      `[layer${layer}][t${view}]overlay=x=${x}:y=640:eof_action=pass:repeatlast=0:enable='${when}'[layer${layer + 1}]`,
+    ];
+    const lastLayer = (layer: number, shared: string) =>
+      `[layer${layer}][top]overlay=x=0:y=0:shortest=1:enable='${shared}',format=yuv420p[v]`;
     const encoding = (out: string) => [
       '-c:v',
       'libx264',
@@ -264,22 +285,41 @@ describe('LiveReplayMaker', () => {
     const graphOf = (args: string[]) =>
       args[args.indexOf('-filter_complex') + 1];
 
-    it('stacks the host over one column of guest parts, each at the moment it began, and mixes every sound', () => {
+    it('has the host fill the screen while alone, and share it with each guest only while they are on, mixing every sound', () => {
+      const shared = 'gte(t,5.000)*lt(t,25.000)+gte(t,61.250)*lt(t,71.250)';
       expect(
         composeArgs(
           { file: 'host.mp4', audio: true },
           [
-            { file: 'co1.mp4', audio: true, offsetMs: 5000, column: 0 },
-            { file: 'co2.mp4', audio: false, offsetMs: 61_250, column: 0 },
+            {
+              file: 'co1.mp4',
+              audio: true,
+              offsetMs: 5000,
+              durationMs: 20_000,
+              column: 0,
+            },
+            {
+              file: 'co2.mp4',
+              audio: false,
+              offsetMs: 61_250,
+              durationMs: 10_000,
+              column: 0,
+            },
           ],
           'out',
           path.join('out', 'master.m3u8'),
         ),
       ).toEqual([
+        '-threads',
+        '1',
         '-i',
         'host.mp4',
+        '-threads',
+        '1',
         '-i',
         'co1.mp4',
+        '-threads',
+        '1',
         '-i',
         'co2.mp4',
         '-y',
@@ -287,14 +327,13 @@ describe('LiveReplayMaker', () => {
         '2',
         '-filter_complex',
         [
-          `[0:v]setpts=PTS-STARTPTS,${tile(720)}[top]`,
-          'color=c=black:s=720x640:r=30[col0_0]',
-          `[1:v]setpts=PTS-STARTPTS+5.000/TB,${tile(720)}[g1]`,
-          '[col0_0][g1]overlay=eof_action=pass:repeatlast=0[col0_1]',
+          ...hostLayers(shared),
+          '[1:v]setpts=PTS-STARTPTS+5.000/TB,fps=30,split=1[g1_0]',
+          ...guestTile(0, '1_0', 720, 0, 'gte(t,5.000)*lt(t,25.000)'),
           '[1:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=5000:all=1[a1]',
-          `[2:v]setpts=PTS-STARTPTS+61.250/TB,${tile(720)}[g2]`,
-          '[col0_1][g2]overlay=eof_action=pass:repeatlast=0[col0_2]',
-          '[top][col0_2]vstack=inputs=2:shortest=1,format=yuv420p[v]',
+          '[2:v]setpts=PTS-STARTPTS+61.250/TB,fps=30,split=1[g2_0]',
+          ...guestTile(1, '2_0', 720, 0, 'gte(t,61.250)*lt(t,71.250)'),
+          lastLayer(2, shared),
           '[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]',
           '[a0][a1]amix=inputs=2:duration=first:normalize=0[a]',
         ].join(';'),
@@ -307,66 +346,121 @@ describe('LiveReplayMaker', () => {
       ]);
     });
 
-    it('puts three guests side by side below the host, each in a column a third wide', () => {
+    it('shares the lower half among the guests on at each moment, wider for each as others leave', () => {
       const graph = graphOf(
         composeArgs(
           { file: 'host.mp4', audio: true },
           [
-            { file: 'a1.mp4', audio: true, offsetMs: 0, column: 0 },
-            { file: 'b1.mp4', audio: true, offsetMs: 1000, column: 1 },
-            { file: 'c1.mp4', audio: true, offsetMs: 2000, column: 2 },
-            { file: 'a2.mp4', audio: true, offsetMs: 9000, column: 0 },
+            {
+              file: 'a1.mp4',
+              audio: true,
+              offsetMs: 1000,
+              durationMs: 4000,
+              column: 0,
+            },
+            {
+              file: 'b1.mp4',
+              audio: true,
+              offsetMs: 2000,
+              durationMs: null,
+              column: 1,
+            },
           ],
           'out',
           'out/master.m3u8',
         ),
       );
+      const [alone, both, other] = [
+        'gte(t,1.000)*lt(t,2.000)',
+        'gte(t,2.000)*lt(t,5.000)',
+        // Of unknown length: to the end of the replay.
+        'gte(t,5.000)',
+      ];
+      const shared = [alone, both, other].join('+');
       expect(graph.split(';')).toEqual([
-        `[0:v]setpts=PTS-STARTPTS,${tile(720)}[top]`,
-        'color=c=black:s=240x640:r=30[col0_0]',
-        'color=c=black:s=240x640:r=30[col1_0]',
-        'color=c=black:s=240x640:r=30[col2_0]',
-        `[1:v]setpts=PTS-STARTPTS+0.000/TB,${tile(240)}[g1]`,
-        '[col0_0][g1]overlay=eof_action=pass:repeatlast=0[col0_1]',
-        '[1:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=0:all=1[a1]',
-        `[2:v]setpts=PTS-STARTPTS+1.000/TB,${tile(240)}[g2]`,
-        '[col1_0][g2]overlay=eof_action=pass:repeatlast=0[col1_1]',
-        '[2:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=1000:all=1[a2]',
-        `[3:v]setpts=PTS-STARTPTS+2.000/TB,${tile(240)}[g3]`,
-        '[col2_0][g3]overlay=eof_action=pass:repeatlast=0[col2_1]',
-        '[3:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=2000:all=1[a3]',
-        `[4:v]setpts=PTS-STARTPTS+9.000/TB,${tile(240)}[g4]`,
-        '[col0_1][g4]overlay=eof_action=pass:repeatlast=0[col0_2]',
-        '[4:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=9000:all=1[a4]',
-        '[col0_2][col1_1][col2_1]hstack=inputs=3[bottom]',
-        '[top][bottom]vstack=inputs=2:shortest=1,format=yuv420p[v]',
+        ...hostLayers(shared),
+        '[1:v]setpts=PTS-STARTPTS+1.000/TB,fps=30,split=2[g1_0][g1_1]',
+        ...guestTile(0, '1_0', 720, 0, alone),
+        ...guestTile(1, '1_1', 360, 0, both),
+        '[1:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=1000:all=1[a1]',
+        '[2:v]setpts=PTS-STARTPTS+2.000/TB,fps=30,split=2[g2_0][g2_1]',
+        ...guestTile(2, '2_0', 360, 360, both),
+        ...guestTile(3, '2_1', 720, 0, other),
+        '[2:a]aresample=48000,asetpts=PTS-STARTPTS,adelay=2000:all=1[a2]',
+        lastLayer(4, shared),
         '[0:a]aresample=48000,asetpts=PTS-STARTPTS[a0]',
-        '[a0][a1][a2][a3][a4]amix=inputs=5:duration=first:normalize=0[a]',
+        '[a0][a1][a2]amix=inputs=3:duration=first:normalize=0[a]',
       ]);
     });
 
-    it('shares the width between two columns when two guests were on at once', () => {
+    describe('guestPeriods', () => {
+      const part = (
+        offsetMs: number,
+        durationMs: number | null,
+        column: number,
+      ) => ({ offsetMs, durationMs, column });
+
+      it('has none while nobody is on, and a new one each time someone goes on or leaves', () => {
+        expect(
+          guestPeriods([
+            part(3000, 4000, 1),
+            part(1000, 3000, 0),
+            part(9000, 1000, 0),
+            // It holds nothing.
+            part(20_000, 0, 0),
+          ]),
+        ).toEqual([
+          { fromMs: 1000, toMs: 3000, parts: [1] },
+          // From the left, whoever went on first.
+          { fromMs: 3000, toMs: 4000, parts: [1, 0] },
+          { fromMs: 4000, toMs: 7000, parts: [0] },
+          { fromMs: 9000, toMs: 10_000, parts: [2] },
+        ]);
+      });
+
+      it('goes on to the end with a guest whose length is not known', () => {
+        expect(guestPeriods([part(0, null, 0), part(500, 500, 1)])).toEqual([
+          { fromMs: 0, toMs: 500, parts: [0] },
+          { fromMs: 500, toMs: 1000, parts: [0, 1] },
+          { fromMs: 1000, toMs: null, parts: [0] },
+        ]);
+        expect(guestPeriods([])).toEqual([]);
+      });
+    });
+
+    it('leaves the host the whole screen when a guest’s recording holds nothing', () => {
       const graph = graphOf(
         composeArgs(
           { file: 'host.mp4', audio: false },
           [
-            { file: 'a1.mp4', audio: false, offsetMs: 0, column: 0 },
-            { file: 'b1.mp4', audio: false, offsetMs: 0, column: 1 },
+            {
+              file: 'a1.mp4',
+              audio: false,
+              offsetMs: 0,
+              durationMs: 0,
+              column: 0,
+            },
           ],
           'out',
           'out/master.m3u8',
         ),
       );
-      expect(graph).toContain('color=c=black:s=360x640:r=30[col1_0]');
-      expect(graph).toContain(tile(360));
-      expect(graph).toContain('[col0_1][col1_1]hstack=inputs=2[bottom]');
+      expect(graph.split(';')).toEqual([...hostLayers('0'), lastLayer(0, '0')]);
     });
 
     it('puts silence in place of a host with no sound', () => {
       const graph = graphOf(
         composeArgs(
           { file: 'host.mp4', audio: false },
-          [{ file: 'co1.mp4', audio: true, offsetMs: 0, column: 0 }],
+          [
+            {
+              file: 'co1.mp4',
+              audio: true,
+              offsetMs: 0,
+              durationMs: null,
+              column: 0,
+            },
+          ],
           'out',
           'out/master.m3u8',
         ),
@@ -380,7 +474,15 @@ describe('LiveReplayMaker', () => {
     it('maps no sound when nobody had any', () => {
       const args = composeArgs(
         { file: 'host.mp4', audio: false },
-        [{ file: 'co1.mp4', audio: false, offsetMs: 0, column: 0 }],
+        [
+          {
+            file: 'co1.mp4',
+            audio: false,
+            offsetMs: 0,
+            durationMs: null,
+            column: 0,
+          },
+        ],
         'out',
         'out/master.m3u8',
       );
@@ -493,11 +595,19 @@ describe('LiveReplayMaker', () => {
             { codec_type: 'audio' },
           ],
         })
-        .mockResolvedValueOnce({ streams: [{ codec_type: 'audio' }] })
-        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({
+          streams: [{ codec_type: 'video' }, { codec_type: 'audio' }],
+        })
+        .mockResolvedValueOnce({ streams: [{ codec_type: 'video' }] })
         // Its length read from the file, as the recorder did not say.
-        .mockResolvedValueOnce({ format: { duration: '4.5' } })
-        .mockResolvedValueOnce({ format: {} });
+        .mockResolvedValueOnce({
+          format: { duration: '4.5' },
+          streams: [{ codec_type: 'video' }],
+        })
+        .mockResolvedValueOnce({
+          format: {},
+          streams: [{ codec_type: 'video' }],
+        });
 
       await maker.make(STREAM);
 
@@ -511,24 +621,28 @@ describe('LiveReplayMaker', () => {
               file: path.join(recordings, guestFile(ANA, 1)),
               audio: true,
               offsetMs: 0,
+              durationMs: 10_000,
               column: 0,
             },
             {
               file: path.join(recordings, guestFile(BEA, 1)),
               audio: false,
               offsetMs: 5000,
+              durationMs: 60_000,
               column: 1,
             },
             {
               file: path.join(recordings, guestFile(ANA, 2)),
               audio: false,
               offsetMs: 20_000,
+              durationMs: 4500,
               column: 0,
             },
             {
               file: path.join(recordings, CO1),
               audio: false,
               offsetMs: 70_000,
+              durationMs: null,
               // Ana's second part was over by then (4.5 s, read from it).
               column: 0,
             },
@@ -537,6 +651,71 @@ describe('LiveReplayMaker', () => {
           path.join(out, 'master.m3u8'),
         ),
       );
+      expect(fs.readdirSync(recordings)).toEqual([]);
+    });
+
+    it('keeps only the sound of a guest whose recording has no picture, which takes no place on the screen', async () => {
+      const guests = [ANA, BEA, CAI];
+      const files = guests.map((guest) => guestFile(guest, 1));
+      for (const file of files) {
+        fs.writeFileSync(path.join(recordings, file), 'raw');
+      }
+      prisma.liveStream.findUnique.mockResolvedValue(
+        waiting({
+          recordingParts: [
+            { role: 'HOST', file: FILE, startedAt: AT },
+            ...guests.map((guest, n) =>
+              coHostPart(files[n], later(1000), guest, 5000),
+            ),
+          ],
+        }),
+      );
+      const video = { codec_type: 'video', width: 720, height: 1280 };
+      const audio = { codec_type: 'audio' };
+      vi.mocked(ffprobe)
+        .mockResolvedValueOnce({
+          format: { duration: '100' },
+          streams: [video, audio],
+        })
+        .mockResolvedValueOnce({ streams: [audio] })
+        // Neither picture nor sound.
+        .mockResolvedValueOnce({ streams: [] })
+        .mockResolvedValueOnce({ streams: [video, audio] });
+
+      await maker.make(STREAM);
+
+      const args = vi.mocked(runFfmpeg).mock.calls[1][0];
+      const graph = graphOf([...args]);
+      // Ana's picture is never asked for; Cai has the whole lower half.
+      expect(graph).not.toContain('[1:v]');
+      expect(graph).toContain('[1:a]');
+      expect(graph).toContain(tile(720));
+      expect(graph).not.toContain(tile(360));
+      expect(graph).toContain('[a0][a1][a2]amix=inputs=3');
+      expect(args).not.toContain(path.join(recordings, files[1]));
+      expect(fs.readdirSync(recordings)).toEqual([]);
+    });
+
+    it("makes a host's replay when no guest's recording holds anything", async () => {
+      fs.writeFileSync(path.join(recordings, CO1), 'raw');
+      prisma.liveStream.findUnique.mockResolvedValue(
+        waiting({
+          recordingParts: [
+            { role: 'HOST', file: FILE, startedAt: AT },
+            coHostPart(CO1, later(1000)),
+          ],
+        }),
+      );
+      vi.mocked(ffprobe)
+        .mockResolvedValueOnce({
+          format: { duration: '100' },
+          streams: [{ codec_type: 'video', width: 720, height: 1280 }],
+        })
+        .mockResolvedValueOnce({});
+
+      await maker.make(STREAM);
+
+      expect(vi.mocked(runFfmpeg).mock.calls[1][0]).toContain('-vf');
       expect(fs.readdirSync(recordings)).toEqual([]);
     });
 

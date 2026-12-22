@@ -59,6 +59,7 @@ import {
   CallSignalDto,
   LiveAskQuestionDto,
   LiveChatDto,
+  LiveDeleteCommentDto,
   LiveHighlightQuestionDto,
   LivePinCommentDto,
   LiveReactionDto,
@@ -68,7 +69,10 @@ import {
   TypingEventDto,
 } from './dto/socket-events.dto.js';
 import { ChatRealtimeService } from './services/chat-realtime.service.js';
-import { LiveRealtimeService } from './services/live-realtime.service.js';
+import {
+  LiveRealtimeService,
+  type LiveWatching,
+} from './services/live-realtime.service.js';
 import {
   type JwtPayload,
   SocketAuthService,
@@ -107,13 +111,26 @@ export interface SocketWithAuth extends Socket {
     // Live streams this socket has joined via live:join, tracked separately
     // from Socket.IO's own room membership because rooms are already left
     // by the time the 'disconnect' event fires, so handleDisconnect can't
-    // read client.rooms to reconcile abandoned viewer counts.
+    // read client.rooms to know which lives have to be counted again.
     liveStreamIds?: Set<string>;
     // What is left of this socket's allowance of chat events (typing, read
     // receipts, reactions), each of which reads the database.
     chatBudget?: { tokens: number; at: number; warned: boolean };
   };
 }
+
+// The count of who is watching a live: until when the next one waits, and
+// that one, if anyone asked for it.
+interface ViewerCounting {
+  over: Promise<void>;
+  next: Promise<LiveWatching | null> | null;
+}
+
+// With this many watching, someone comes or goes all the time, and each new
+// number goes to all of them: it is counted, and told, no more often than
+// this.
+export const LARGE_LIVE_WATCHING = 100;
+export const LARGE_LIVE_COUNT_MS = 1000;
 
 // A socket may send a burst of this many chat events, then this many a
 // second; the rest are dropped. A person typing and reading sends far fewer.
@@ -275,26 +292,12 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
           lastSeenAt: lastSeenAt.toISOString(),
         });
 
-        // Reconcile viewer counts for live streams this socket never sent
-        // live:leave for (tab closed, network drop) — otherwise the count
-        // stays permanently inflated.
+        // The lives this socket never sent live:leave for (tab closed,
+        // network drop) are counted again without it.
         const liveStreamIds = (client as SocketWithAuth).data?.liveStreamIds;
-        if (liveStreamIds?.size) {
-          for (const streamId of liveStreamIds) {
-            const count =
-              await this.liveRealtimeService.decrementViewerCount(streamId);
-            this.server.to(`live:${streamId}`).emit('live:viewer_left', {
-              profileId: user.profileId,
-              viewerCount: count,
-            });
-            this.server
-              .to(`live:${streamId}`)
-              .emit('live:viewer_count_update', {
-                streamId,
-                viewerCount: count,
-              });
-          }
-        }
+        await Promise.all(
+          [...(liveStreamIds ?? [])].map((id) => this.countWatching(id)),
+        );
 
         this.logger.log(
           `User disconnected: ${user.sub} (profile ${user.profileId})`,
@@ -765,33 +768,44 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    // Joining again from the same connection counts once: one taken out of
-    // the room by the server is let back in, still counted.
-    if (client.data.liveStreamIds?.has(payload.streamId)) {
-      await client.join(`live:${payload.streamId}`);
-      return;
-    }
+    // Joining again from a connection already in the room changes nothing;
+    // one the server took out of it is let back in.
+    if (inLiveRoom(client, payload.streamId)) return;
     await client.join(`live:${payload.streamId}`);
     if (!client.data.liveStreamIds) {
       client.data.liveStreamIds = new Set();
     }
     client.data.liveStreamIds.add(payload.streamId);
 
-    const count = await this.liveRealtimeService.incrementViewerCount(
-      payload.streamId,
-    );
+    // A block made while the first answer was being read found nobody in the
+    // room to take out: it is seen now, and one made after this finds them.
+    // With no answer they are not left inside either.
+    let keptOut = true;
+    try {
+      keptOut = await this.liveRealtimeService.isKeptOut(
+        payload.streamId,
+        profileId,
+      );
+    } finally {
+      // A block that found them in the room took them out, and told them.
+      if (keptOut && client.data.liveStreamIds.delete(payload.streamId)) {
+        client.emit('live:unavailable', { streamId: payload.streamId });
+        await client.leave(`live:${payload.streamId}`);
+        // Another's count may have found them there.
+        await this.countWatching(payload.streamId);
+      }
+    }
+    if (keptOut) return;
 
-    this.server.to(`live:${payload.streamId}`).emit('live:viewer_joined', {
-      profileId,
-      viewerCount: count,
-    });
-
-    this.server
-      .to(`live:${payload.streamId}`)
-      .emit('live:viewer_count_update', {
+    const counted = await this.countWatching(payload.streamId);
+    // The room was not told a number it already has: only this connection,
+    // which has none yet.
+    if (counted && !counted.changed) {
+      client.emit('live:viewer_count_update', {
         streamId: payload.streamId,
-        viewerCount: count,
+        viewerCount: counted.viewerCount,
       });
+    }
   }
 
   @SubscribeMessage('live:leave')
@@ -806,7 +820,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     )
       return;
     const profileId = client.data?.user?.profileId;
-    // Counted by joining, so also for one the server took out of the room.
+    // Also one the server took out of the room, of which it was not told.
     if (!profileId || !client.data.liveStreamIds?.has(payload.streamId)) {
       return;
     }
@@ -814,21 +828,71 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await client.leave(`live:${payload.streamId}`);
     client.data.liveStreamIds?.delete(payload.streamId);
 
-    const count = await this.liveRealtimeService.decrementViewerCount(
-      payload.streamId,
-    );
+    await this.countWatching(payload.streamId);
+  }
 
-    this.server.to(`live:${payload.streamId}`).emit('live:viewer_left', {
-      profileId,
-      viewerCount: count,
+  // The count of each live under way, or just made in a large one.
+  private readonly counting = new Map<string, ViewerCounting>();
+
+  /**
+   * Counts who is watching a live by who is in its room, on every server,
+   * and never by adding and taking away one: a person on several devices or
+   * reconnecting counts once, and a connection lost without a word leaves
+   * nothing behind. One count at a time for each live, and in a large one no
+   * more than one in each LARGE_LIVE_COUNT_MS: those who come or go meanwhile
+   * share the next one, which sees them all. Everyone in the room, the host
+   * too, is told the number once for each count that changed it.
+   */
+  private countWatching(streamId: string): Promise<LiveWatching | null> {
+    const counting = this.counting.get(streamId);
+    if (!counting) return this.startCounting(streamId);
+    counting.next ??= counting.over.then(() => this.startCounting(streamId));
+    return counting.next;
+  }
+
+  private startCounting(streamId: string): Promise<LiveWatching | null> {
+    const count = this.readWatching(streamId);
+    const counting: ViewerCounting = {
+      over: count.then((counted) => {
+        if ((counted?.viewerCount ?? 0) < LARGE_LIVE_WATCHING) return;
+        return new Promise((done) => {
+          setTimeout(done, LARGE_LIVE_COUNT_MS).unref();
+        });
+      }),
+      next: null,
+    };
+    this.counting.set(streamId, counting);
+    void counting.over.then(() => {
+      if (!counting.next) this.counting.delete(streamId);
     });
+    return count;
+  }
 
-    this.server
-      .to(`live:${payload.streamId}`)
-      .emit('live:viewer_count_update', {
-        streamId: payload.streamId,
-        viewerCount: count,
-      });
+  // Never throws: with no answer from another server the number stays as it
+  // was until the next person comes or goes.
+  private async readWatching(streamId: string): Promise<LiveWatching | null> {
+    try {
+      const sockets = await this.server.in(`live:${streamId}`).fetchSockets();
+      const counted = await this.liveRealtimeService.setWatching(
+        streamId,
+        sockets.flatMap(
+          (socket) =>
+            (socket.data as SocketWithAuth['data'])?.user?.profileId ?? [],
+        ),
+      );
+      if (counted?.changed) {
+        this.server.to(`live:${streamId}`).emit('live:viewer_count_update', {
+          streamId,
+          viewerCount: counted.viewerCount,
+        });
+      }
+      return counted;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not count who is watching ${streamId}: ${error instanceof Error ? error.message : 'Unknown'}`,
+      );
+      return null;
+    }
   }
 
   @SubscribeMessage('live:chat')
@@ -853,7 +917,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const profileId = client.data?.user?.profileId;
     if (!profileId) return;
     const profile = await this.liveRealtimeService.getChatAuthor(profileId);
-    if (!profile) return;
+    // Taken out of the room meanwhile: it does not pass.
+    if (!profile || !inLiveRoom(client, payload.streamId)) return;
 
     const comment: LiveChatMessage = {
       id: crypto.randomUUID(),
@@ -869,38 +934,48 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   /**
    * Takes every connection of a Profile out of a live's room, on every
    * server: they no longer receive its comments and events, nor may send
-   * to it, until they are let in again.
+   * to it, until they are let in again. Each that was in it is told that the
+   * live is unavailable, so an app watching it closes it; no other device of
+   * theirs is, as to be told of a live they were not in would say more than
+   * that. Answers whether any was in it.
    */
-  async leaveLiveRoom(profileId: string, streamId: string): Promise<void> {
-    this.server.in(`user:${profileId}`).socketsLeave(`live:${streamId}`);
-    // The connections this server holds are no longer counted as watching,
-    // as if they had left; one that then sends live:leave is not counted
-    // out twice. A connection held by another server keeps the live in its
-    // list, is counted out when it leaves or disconnects, and is let back in
-    // without being counted again.
+  async leaveLiveRoom(profileId: string, streamId: string): Promise<boolean> {
+    const room = `live:${streamId}`;
+    let wasIn = false;
+    let left = false;
+    // Those of this server first, without waiting for any other.
     for (const client of this.connectedSockets()) {
       if (client.data?.user?.profileId !== profileId) continue;
+      if (inLiveRoom(client, streamId)) {
+        client.emit('live:unavailable', { streamId });
+        wasIn = true;
+      }
       if (!client.data.liveStreamIds?.delete(streamId)) continue;
-      await this.countViewerOut(streamId, profileId);
+      await client.leave(room);
+      left = true;
     }
-  }
-
-  // One viewer fewer in a live: the count goes down and the room is told.
-  private async countViewerOut(streamId: string, profileId: string) {
-    const count = await this.liveRealtimeService.decrementViewerCount(streamId);
-    this.server.to(`live:${streamId}`).emit('live:viewer_left', {
-      profileId,
-      viewerCount: count,
-    });
-    this.server.to(`live:${streamId}`).emit('live:viewer_count_update', {
-      streamId,
-      viewerCount: count,
-    });
+    const everywhere = this.server.in(`user:${profileId}`);
+    try {
+      for (const socket of await everywhere.fetchSockets()) {
+        if (!socket.rooms.has(room)) continue;
+        socket.emit('live:unavailable', { streamId });
+        wasIn = true;
+      }
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not tell every device that stream ${streamId} is unavailable: ${error instanceof Error ? error.message : 'Unknown'}`,
+      );
+    }
+    everywhere.socketsLeave(room);
+    // Not waited for: in a large live it may have to wait for its turn.
+    if (left || wasIn) void this.countWatching(streamId);
+    return wasIn;
   }
 
   // Shared policy for live actions of the host or a guest on air — the one
   // authoritative gate-and-log implementation for pin/unpin comment,
-  // highlight/clear question. Returns the caller's
+  // highlight/clear question. Only from inside the live's room, and still in
+  // it once the answer is read. Returns the caller's
   // profileId when authorized, or null (after logging) when not.
   private async requireStreamHostOrOnAirGuest(
     client: SocketWithAuth,
@@ -908,7 +983,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     eventName: string,
   ): Promise<string | null> {
     const callerProfileId = client.data?.user?.profileId;
-    if (!callerProfileId) return null;
+    if (!callerProfileId || !inLiveRoom(client, streamId)) return null;
 
     const isAuthorized =
       await this.liveRealtimeService.isStreamHostOrOnAirGuest(
@@ -921,7 +996,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
       return null;
     }
-    return callerProfileId;
+    return inLiveRoom(client, streamId) ? callerProfileId : null;
   }
 
   @SubscribeMessage('live:pin_comment')
@@ -938,10 +1013,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     ) {
       return;
     }
-    // Only from inside the room: whoever may not watch the live may not
-    // pin in it either.
-    if (!inLiveRoom(client, payload.streamId)) return;
-
     const callerProfileId = await this.requireStreamHostOrOnAirGuest(
       client,
       payload.streamId,
@@ -981,6 +1052,36 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(`live:${payload.streamId}`).emit('live:comment_unpinned', {
       streamId: payload.streamId,
     });
+  }
+
+  /**
+   * The host takes a comment off the screens of everyone in their live. Only
+   * the host, and only while it is on air: a guest may pin, not delete. The
+   * server keeps neither the comments nor which one is pinned, so each app
+   * takes off what it has of that comment, pinned or not.
+   */
+  @SubscribeMessage('live:delete_comment')
+  async handleLiveDeleteComment(
+    @MessageBody() payload: LiveDeleteCommentDto,
+    @ConnectedSocket() client: SocketWithAuth,
+  ) {
+    const callerProfileId = client.data?.user?.profileId;
+    if (!callerProfileId || !inLiveRoom(client, payload.streamId)) return;
+    if (
+      !(await this.liveRealtimeService.isHostOnAir(
+        payload.streamId,
+        callerProfileId,
+      ))
+    ) {
+      this.logger.warn(
+        `Unauthorized live:delete_comment attempt by profile ${callerProfileId} on stream ${payload.streamId}`,
+      );
+      return;
+    }
+
+    this.server
+      .to(`live:${payload.streamId}`)
+      .emit('live:comment_deleted', { commentId: payload.commentId });
   }
 
   // The reaction a viewer may send: the one asked for, unless it is one of
@@ -1023,6 +1124,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       payload.reaction,
       '❤️',
     );
+    if (!inLiveRoom(client, payload.streamId)) return;
     this.server.to(`live:${payload.streamId}`).emit('live:heart_received', {
       profileId: callerProfileId,
       reaction,
@@ -1045,6 +1147,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       payload.reaction,
       '🔥',
     );
+    if (!inLiveRoom(client, payload.streamId)) return;
     this.server.to(`live:${payload.streamId}`).emit('live:reaction_received', {
       profileId: callerProfileId,
       reaction,
@@ -1077,7 +1180,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // the app sends.
     const author =
       await this.liveRealtimeService.getChatAuthor(callerProfileId);
-    if (!author) return;
+    if (!author || !inLiveRoom(client, payload.streamId)) return;
 
     this.server.to(`live:${payload.streamId}`).emit('live:question_asked', {
       id: crypto.randomUUID(),
