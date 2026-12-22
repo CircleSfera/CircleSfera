@@ -282,6 +282,11 @@ class WebRTCService {
       }
     } catch (error) {
       logger.error('Error starting screen share', error);
+      // Captured but not sent: it is let go of, and may be asked for again.
+      if (attempt === this.attempt) {
+        for (const track of this.screenStream?.getTracks() ?? []) track.stop();
+        this.screenStream = null;
+      }
     } finally {
       if (attempt === this.attempt) this.askingForScreen = false;
     }

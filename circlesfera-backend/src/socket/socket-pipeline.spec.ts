@@ -369,6 +369,19 @@ describe('a realtime message, over a real socket', () => {
     expect(ana.names()).toEqual([]);
   });
 
+  it('rings for one person though another is hung up on while the call is allowed', async () => {
+    const [ana, bea] = [await join('ana'), await join('bea')];
+    let allow!: () => void;
+    allowing = new Promise((done) => {
+      allow = done;
+    });
+    ana.emit('call:invite', { recipientId: 'bea', type: 'audio' });
+    ana.emit('call:hangup', { targetId: 'cris' });
+    await settle();
+    allow();
+    await vi.waitFor(() => expect(bea.names()).toEqual(['call:incoming']));
+  });
+
   // Ana calls from one of her two devices; Bea is called on both of hers.
   describe('in a call', () => {
     type Device = Awaited<ReturnType<typeof join>>;

@@ -509,6 +509,21 @@ describe('webrtcService', () => {
       expect(call().isScreenSharing).toBe(true);
     });
 
+    it('lets go of a screen that could not be sent, and can share again', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const camera = FakeConnection.last.senders[1];
+      camera.replaceTrack.mockRejectedValueOnce(new Error('refused'));
+      const shared = screen();
+
+      await webrtcService.startScreenShare();
+      expect(shared.stop).toHaveBeenCalled();
+      expect(call().isScreenSharing).toBe(false);
+
+      screen();
+      await webrtcService.startScreenShare();
+      expect(call().isScreenSharing).toBe(true);
+    });
+
     it('changes nothing when the person cancels the choice of screen', async () => {
       await webrtcService.startCall('u-ana', 'video');
       getDisplayMedia.mockRejectedValueOnce(new Error('cancelled'));

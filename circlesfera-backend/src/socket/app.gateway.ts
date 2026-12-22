@@ -151,7 +151,10 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(AppGateway.name);
 
   // The call each connection is placing, until it rings or is refused.
-  private readonly callsBeingPlaced = new WeakMap<Socket, object>();
+  private readonly callsBeingPlaced = new WeakMap<
+    Socket,
+    { targetId: string }
+  >();
 
   constructor(
     @Inject(SocketAuthService)
@@ -555,7 +558,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     // Forgotten if they hang up while the call is being allowed, when there
     // is none yet to end.
-    const placing = {};
+    const placing = { targetId };
     this.callsBeingPlaced.set(client, placing);
     const callerProfile =
       await this.webrtcSignalingService.getCallerProfile(callerId);
@@ -710,7 +713,10 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const senderId = client.data.user?.profileId;
     if (!senderId || !payload?.targetId) return;
 
-    this.callsBeingPlaced.delete(client);
+    // Only that call: one to someone else may be on its way by now.
+    if (this.callsBeingPlaced.get(client)?.targetId === payload.targetId) {
+      this.callsBeingPlaced.delete(client);
+    }
     const endResult = this.webrtcSignalingService.authorizeAndEndCall(
       senderId,
       payload.targetId,
