@@ -16,6 +16,21 @@ export interface CallSession {
   state: CallState;
   createdAt: number;
   expiresAt: number;
+  // The connection that placed the call, and the one that answered it: a
+  // person may be connected from several devices, and only one is in the call.
+  callerSocketId: string;
+  calleeSocketId: string | null;
+  // What has already passed between them that may pass only once.
+  passed: Set<'offer' | 'answer'>;
+}
+
+/**
+ * Who is on the other side of a call, and their device in it: none while it
+ * still rings on all of them.
+ */
+export interface CallPeer {
+  peerId: string;
+  peerSocketId: string | null;
 }
 
 export interface CallAuthorizationResult {
@@ -53,6 +68,7 @@ export class WebrtcSignalingService {
     callerId: string,
     calleeId: string,
     type: 'audio' | 'video',
+    callerSocketId: string,
   ): Promise<CallAuthorizationResult> {
     this.pruneExpiredSessions();
 
@@ -89,13 +105,18 @@ export class WebrtcSignalingService {
       return { ok: false, reason: 'BLOCKED' };
     }
 
-    // Relationship check: Verify active 1-on-1 conversation exists
+    // Relationship check: a 1-on-1 conversation both are in and the callee
+    // took. A message request is not enough to ring someone.
     const conversation = await this.prisma.conversation.findFirst({
       where: {
         isGroup: false,
         AND: [
           { participants: { some: { profileId: callerId, deletedAt: null } } },
-          { participants: { some: { profileId: calleeId, deletedAt: null } } },
+          {
+            participants: {
+              some: { profileId: calleeId, deletedAt: null, hasAccepted: true },
+            },
+          },
         ],
       },
       select: { id: true },
@@ -106,6 +127,11 @@ export class WebrtcSignalingService {
         `Call blocked: No active 1-on-1 conversation between ${callerId} and ${calleeId}`,
       );
       return { ok: false, reason: 'NO_CONVERSATION' };
+    }
+
+    // Another call may have started while the database answered.
+    if (this.userCalls.has(callerId) || this.userCalls.has(calleeId)) {
+      return { ok: false, reason: 'BUSY' };
     }
 
     // Authorization passed: Register ringing call session
@@ -119,6 +145,9 @@ export class WebrtcSignalingService {
       state: 'RINGING',
       createdAt: now,
       expiresAt: now + 60 * 1000, // 60-second ringing timeout
+      callerSocketId,
+      calleeSocketId: null,
+      passed: new Set(),
     };
 
     this.sessions.set(callId, session);
@@ -129,172 +158,106 @@ export class WebrtcSignalingService {
   }
 
   /**
-   * Authorizes call acceptance by the callee.
+   * Authorizes call acceptance by the callee, from one of their devices. The
+   * call is from then on between that device and the one that placed it.
    * State check: Must have an active RINGING call session where caller matches payload.
    */
   authorizeAndAcceptCall(
     receiverId: string,
     callerId: string,
+    receiverSocketId: string,
   ): { ok: boolean; session?: CallSession } {
-    this.pruneExpiredSessions();
-
-    const callId = this.userCalls.get(receiverId);
-    if (!callId) {
+    const session = this.ringing(receiverId, callerId);
+    if (!session) {
       this.logger.warn(
-        `Call accept rejected: receiver ${receiverId} is not in any call`,
-      );
-      return { ok: false };
-    }
-
-    const session = this.sessions.get(callId);
-    if (
-      !session ||
-      session.calleeId !== receiverId ||
-      session.callerId !== callerId ||
-      session.state !== 'RINGING'
-    ) {
-      this.logger.warn(
-        `Call accept rejected: invalid state or caller mismatch for receiver ${receiverId}`,
+        `Call accept rejected: receiver ${receiverId} has no call ringing from ${callerId}`,
       );
       return { ok: false };
     }
 
     // Transition to ACTIVE
     session.state = 'ACTIVE';
+    session.calleeSocketId = receiverSocketId;
     session.expiresAt = Date.now() + 4 * 60 * 60 * 1000; // 4-hour max active duration
 
     return { ok: true, session };
   }
 
   /**
-   * Authorizes call decline by the callee.
+   * Authorizes call decline by the callee, from any of their devices.
    * State check: Must have an active RINGING call session where caller matches payload.
    */
   authorizeAndDeclineCall(
     receiverId: string,
     callerId: string,
-  ): { ok: boolean } {
-    this.pruneExpiredSessions();
+  ): { ok: boolean; session?: CallSession } {
+    const session = this.ringing(receiverId, callerId);
+    if (!session) return { ok: false };
 
-    const callId = this.userCalls.get(receiverId);
-    if (!callId) {
-      return { ok: false };
-    }
-
-    const session = this.sessions.get(callId);
-    if (
-      !session ||
-      session.calleeId !== receiverId ||
-      session.callerId !== callerId ||
-      session.state !== 'RINGING'
-    ) {
-      return { ok: false };
-    }
-
-    this.deleteSession(callId);
-    return { ok: true };
+    this.deleteSession(session.callId);
+    return { ok: true, session };
   }
 
   /**
-   * Authorizes WebRTC signaling (offers, answers, ICE candidates).
-   * Validates:
-   * 1. Sender is in a call session.
-   * 2. Target is the authorized peer of that session.
-   * 3. Session state is ACTIVE (or RINGING for initial offer).
+   * Authorizes WebRTC signaling (offers, answers, ICE candidates), and says
+   * which connection it goes to. Only between the two devices in a call that
+   * was answered: a signal makes the app that receives it open its microphone
+   * and camera, so none may arrive before the person has said yes, nor on a
+   * device they did not answer on. The caller makes the one offer of a call
+   * and the other the one answer: a second offer would open them again.
    */
-  authorizeSignal(senderId: string, targetId: string): boolean {
-    this.pruneExpiredSessions();
-
-    const callId = this.userCalls.get(senderId);
-    if (!callId) {
+  authorizeSignal(
+    senderId: string,
+    targetId: string,
+    senderSocketId: string,
+    kind: unknown,
+  ): { ok: boolean; peerSocketId?: string } {
+    const call = this.callOf(senderId, senderSocketId);
+    if (
+      !call?.peerSocketId ||
+      call.peerId !== targetId ||
+      call.session.state !== 'ACTIVE'
+    ) {
       this.logger.warn(
-        `Call signal rejected: sender ${senderId} has no active call`,
+        `Call signal rejected: ${senderId} is not in an answered call with ${targetId} on this device`,
       );
-      return false;
+      return { ok: false };
     }
-
-    const session = this.sessions.get(callId);
-    if (!session) {
-      return false;
-    }
-
-    const isPeer =
-      (session.callerId === senderId && session.calleeId === targetId) ||
-      (session.calleeId === senderId && session.callerId === targetId);
-
-    if (!isPeer) {
+    if (kind !== 'candidate' && !this.passOnce(call.session, senderId, kind)) {
       this.logger.warn(
-        `Call signal rejected: target ${targetId} is not the authorized peer of ${senderId}`,
+        `Call signal rejected: not one ${senderId} may send now`,
       );
-      return false;
+      return { ok: false };
     }
-
-    if (session.state !== 'ACTIVE' && session.state !== 'RINGING') {
-      this.logger.warn(
-        `Call signal rejected: call session state is ${session.state}`,
-      );
-      return false;
-    }
-
-    return true;
+    return { ok: true, peerSocketId: call.peerSocketId };
   }
 
   /**
-   * Authorizes hanging up an active/ringing call.
-   * Terminates the session and returns the peerId to notify.
+   * Authorizes hanging up an active/ringing call, from a device that is in
+   * it. Terminates the session and returns whom to notify.
    */
   authorizeAndEndCall(
     senderId: string,
     targetId: string,
-  ): { ok: boolean; peerId?: string } {
-    this.pruneExpiredSessions();
+    senderSocketId: string,
+  ): { ok: boolean; peer?: CallPeer } {
+    const call = this.callOf(senderId, senderSocketId);
+    if (call?.peerId !== targetId) return { ok: false };
 
-    const callId = this.userCalls.get(senderId);
-    if (!callId) {
-      return { ok: false };
-    }
-
-    const session = this.sessions.get(callId);
-    if (!session) {
-      return { ok: false };
-    }
-
-    const isPeer =
-      (session.callerId === senderId && session.calleeId === targetId) ||
-      (session.calleeId === senderId && session.callerId === targetId);
-
-    if (!isPeer) {
-      return { ok: false };
-    }
-
-    this.deleteSession(callId);
-    return { ok: true, peerId: targetId };
+    this.deleteSession(call.session.callId);
+    return { ok: true, peer: call };
   }
 
   /**
-   * Cleans up any call session associated with a disconnected user.
-   * Returns a list of peers to notify with their call states.
+   * Ends the call a connection was in, when it closes, and returns whom to
+   * notify. Another device of the same person closing changes nothing.
    */
-  handleUserDisconnect(
-    profileId: string,
-  ): { peerId: string; state: CallState }[] {
-    const callId = this.userCalls.get(profileId);
-    if (!callId) {
-      return [];
-    }
+  handleSocketDisconnect(profileId: string, socketId: string): CallPeer | null {
+    const call = this.callOf(profileId, socketId);
+    if (!call) return null;
 
-    const session = this.sessions.get(callId);
-    if (!session) {
-      this.userCalls.delete(profileId);
-      return [];
-    }
-
-    const peerId =
-      session.callerId === profileId ? session.calleeId : session.callerId;
-    const state = session.state;
-
-    this.deleteSession(callId);
-    return [{ peerId, state }];
+    this.deleteSession(call.session.callId);
+    return call;
   }
 
   /**
@@ -305,6 +268,54 @@ export class WebrtcSignalingService {
     const callId = this.userCalls.get(profileId);
     if (!callId) return undefined;
     return this.sessions.get(callId);
+  }
+
+  private passOnce(
+    session: CallSession,
+    senderId: string,
+    kind: unknown,
+  ): boolean {
+    const own = senderId === session.callerId ? 'offer' : 'answer';
+    if (kind !== own || session.passed.has(own)) return false;
+    session.passed.add(own);
+    return true;
+  }
+
+  /** The call ringing for someone, from the caller they say. */
+  private ringing(
+    receiverId: string,
+    callerId: string,
+  ): CallSession | undefined {
+    const session = this.getSessionForUser(receiverId);
+    return session?.state === 'RINGING' &&
+      session.calleeId === receiverId &&
+      session.callerId === callerId
+      ? session
+      : undefined;
+  }
+
+  /** The call a device is in, and who is on the other side of it. */
+  private callOf(
+    profileId: string,
+    socketId: string,
+  ): (CallPeer & { session: CallSession }) | undefined {
+    const session = this.getSessionForUser(profileId);
+    if (!session) return undefined;
+    if (session.callerId === profileId && session.callerSocketId === socketId) {
+      return {
+        session,
+        peerId: session.calleeId,
+        peerSocketId: session.calleeSocketId,
+      };
+    }
+    if (session.calleeId === profileId && session.calleeSocketId === socketId) {
+      return {
+        session,
+        peerId: session.callerId,
+        peerSocketId: session.callerSocketId,
+      };
+    }
+    return undefined;
   }
 
   private deleteSession(callId: string): void {

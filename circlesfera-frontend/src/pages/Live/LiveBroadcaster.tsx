@@ -115,6 +115,12 @@ export default function LiveBroadcaster() {
   // Read when the video connection closes, which also happens on purpose
   // when the live ends.
   const endedRef = useRef(false);
+  // While the server is asked to end it. Apart from the above: leaving the
+  // screen then still asks again, in case this one fails.
+  const endingRef = useRef(false);
+  // The video connection closed while it was being asked: on purpose if the
+  // live did end, and lost if it did not.
+  const closedWhileEndingRef = useRef(false);
   const [viewerCount, setViewerCount] = useState(0);
   const [likesCount, setLikesCount] = useState(0);
   const [pinnedComment, setPinnedComment] = useState<PinnedCommentData | null>(
@@ -133,27 +139,37 @@ export default function LiveBroadcaster() {
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!hasStarted) return;
+    if (!hasStarted || !streamId) return;
     return () => {
       // Leaving the screen ends the live, unless it was ended already.
       if (!endedRef.current) {
-        api.post('/live/end').catch(() => {});
+        api.post('/live/end', { streamId }).catch(() => {});
       }
     };
-  }, [hasStarted]);
+  }, [hasStarted, streamId]);
 
   // The live is only shown as ended once the server has ended it: saying so
   // while it is still on air would leave the camera broadcasting unnoticed.
   const handleEndLive = async () => {
     setIsEnding(true);
+    // The server closes the video room before it answers: that is no lost
+    // connection.
+    endingRef.current = true;
+    closedWhileEndingRef.current = false;
     try {
-      await api.post('/live/end');
+      await api.post('/live/end', { streamId });
+      endedRef.current = true;
     } catch {
+      endingRef.current = false;
+      if (closedWhileEndingRef.current) {
+        leaveAfterLostConnection();
+        return;
+      }
       toast.error(t('live.end_failed'));
       setIsEnding(false);
       return;
     }
-    endedRef.current = true;
+    endingRef.current = false;
     setConfirmEndOpen(false);
     setIsEnding(false);
     if (startedAt) setEndedAfter(liveClock((Date.now() - startedAt) / 1000));
@@ -167,10 +183,16 @@ export default function LiveBroadcaster() {
   // The video connection was lost, or never made: the live is ended on the
   // server before leaving, so it is not left on air, and recorded, with
   // nobody broadcasting. Ending the live closes the connection on purpose.
+  // It names its own live: when the host starts another on a second device,
+  // this one is the one that ended.
   const leaveAfterLostConnection = () => {
     if (endedRef.current) return;
+    if (endingRef.current) {
+      closedWhileEndingRef.current = true;
+      return;
+    }
     endedRef.current = true;
-    api.post('/live/end').catch(() => {});
+    api.post('/live/end', { streamId }).catch(() => {});
     toast.error(t('live.connection_lost'));
     navigate(-1);
   };

@@ -594,6 +594,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-1',
         'profile-1',
         'audio',
+        'socket-1',
       );
 
       expect(result.ok).toBe(false);
@@ -608,6 +609,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-caller',
         'profile-callee',
         'video',
+        'socket-1',
       );
 
       expect(result.ok).toBe(false);
@@ -623,6 +625,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-stranger-1',
         'profile-stranger-2',
         'audio',
+        'socket-1',
       );
 
       expect(result.ok).toBe(false);
@@ -638,6 +641,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-alice',
         'profile-bob',
         'video',
+        'socket-1',
       );
       expect(firstCall.ok).toBe(true);
 
@@ -646,6 +650,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-charlie',
         'profile-alice',
         'video',
+        'socket-1',
       );
       expect(secondCall.ok).toBe(false);
       expect(secondCall.reason).toBe('BUSY');
@@ -659,14 +664,17 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-alice',
         'profile-bob',
         'audio',
+        'socket-1',
       );
 
       // Charlie attempts to signal Bob without being an authorized call peer
-      const isAllowed = webrtcService.authorizeSignal(
+      const signal = webrtcService.authorizeSignal(
         'profile-charlie',
         'profile-bob',
+        'socket-charlie',
+        'offer',
       );
-      expect(isAllowed).toBe(false);
+      expect(signal).toEqual({ ok: false });
     });
 
     it('rejects call accept if caller id does not match active session caller', async () => {
@@ -677,12 +685,14 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-alice',
         'profile-bob',
         'video',
+        'socket-1',
       );
 
       // Bob tries to accept call spoofing attacker caller ID
       const acceptResult = webrtcService.authorizeAndAcceptCall(
         'profile-bob',
         'profile-attacker',
+        'socket-bob',
       );
       expect(acceptResult.ok).toBe(false);
     });

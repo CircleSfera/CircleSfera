@@ -11,10 +11,15 @@ vi.mock('../utils/logger', () => ({
 
 type Track = {
   kind: string;
+  enabled: boolean;
   stop: ReturnType<typeof vi.fn>;
   onended?: () => void;
 };
-const track = (kind: string): Track => ({ kind, stop: vi.fn() });
+const track = (kind: string): Track => ({
+  kind,
+  enabled: true,
+  stop: vi.fn(),
+});
 
 // A set of tracks, as the browser hands the camera, the microphone or a screen.
 class FakeStream {
@@ -136,6 +141,7 @@ describe('webrtcService', () => {
       await fresh.startCall('u-ana', 'audio');
       expect(FakeConnection.last.config.iceServers).toEqual([]);
 
+      fresh.cleanup();
       vi.mocked(freshApi.get).mockRejectedValueOnce(new Error('down'));
       await fresh.startCall('u-ana', 'audio');
       expect(FakeConnection.last.config.iceServers).toEqual([]);
@@ -151,7 +157,10 @@ describe('webrtcService', () => {
     });
 
     it('a call that cannot connect ends and frees the line', async () => {
-      useCallStore.setState({ status: 'active' });
+      useCallStore.setState({
+        status: 'active',
+        remoteUser: { id: 'u-ana', profile: { username: 'ana' } },
+      });
       await webrtcService.startCall('u-ana', 'audio');
       const connection = FakeConnection.last;
 
@@ -160,6 +169,41 @@ describe('webrtcService', () => {
 
       expect(connection.close).toHaveBeenCalled();
       expect(call().status).toBe('idle');
+      // The server would hold both as busy.
+      expect(emit).toHaveBeenCalledWith('call:hangup', { targetId: 'u-ana' });
+    });
+
+    it('opens nothing once hung up, however far it had got', async () => {
+      // While it waits for the servers.
+      let answer!: (value: never) => void;
+      vi.mocked(api.get).mockReturnValueOnce(
+        new Promise((done) => {
+          answer = done;
+        }),
+      );
+      const first = webrtcService.startCall('u-ana', 'video');
+      webrtcService.cleanup();
+      answer({ data: [] } as never);
+      await first;
+      expect(getUserMedia).not.toHaveBeenCalled();
+
+      // While the person is asked for the camera.
+      const camera = new FakeStream([track('audio'), track('video')]);
+      let allow!: (value: FakeStream) => void;
+      getUserMedia.mockReturnValueOnce(
+        new Promise((done) => {
+          allow = done;
+        }),
+      );
+      const second = webrtcService.startCall('u-ana', 'video');
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+      webrtcService.cleanup();
+      allow(camera);
+      await second;
+
+      for (const { stop } of camera.tracks) expect(stop).toHaveBeenCalled();
+      expect(call().localStream).toBeNull();
+      expect(emit).not.toHaveBeenCalled();
     });
 
     it('uses the relay servers the product gives, and keeps the last ones when it fails', async () => {
@@ -169,6 +213,7 @@ describe('webrtcService', () => {
       expect(api.get).toHaveBeenCalledWith('/webrtc/ice-servers');
       expect(FakeConnection.last.config.iceServers).toEqual(servers);
 
+      webrtcService.cleanup();
       vi.mocked(api.get).mockRejectedValueOnce(new Error('down'));
       await webrtcService.startCall('u-ana', 'audio');
       // The last servers that worked are kept.
@@ -208,16 +253,43 @@ describe('webrtcService', () => {
       });
     });
 
-    it('when the microphone is refused: frees the line and tells the caller, without throwing', async () => {
+    it('opens the camera once, however many offers arrive', async () => {
+      useCallStore.setState({ callType: 'video' });
+      const offer = { type: 'offer', sdp: 'their-offer' } as const;
+
+      await Promise.all([
+        webrtcService.handleOffer(offer, 'u-ana'),
+        webrtcService.handleOffer(offer, 'u-ana'),
+      ]);
+      await webrtcService.handleOffer(offer, 'u-ana');
+
+      expect(getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the routes that arrive while it is getting ready', async () => {
+      const route = { candidate: 'route-0', sdpMid: '0' };
+      const answering = webrtcService.handleOffer(
+        { type: 'offer', sdp: 'x' },
+        'u-ana',
+      );
+      await webrtcService.addIceCandidate(route);
+      await answering;
+
+      expect(FakeConnection.last.addIceCandidate).toHaveBeenCalledWith(
+        expect.objectContaining(route),
+      );
+    });
+
+    it('when the microphone is refused: frees the line, tells the caller and reports the failure', async () => {
       getUserMedia.mockRejectedValueOnce(new Error('NotAllowedError'));
       useCallStore.setState({ status: 'active', callType: 'audio' });
 
       await expect(
         webrtcService.handleOffer({ type: 'offer', sdp: 'x' }, 'u-ana'),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow('NotAllowedError');
 
       expect(call().status).toBe('idle');
-      expect(emit).toHaveBeenCalledWith('call:decline', { callerId: 'u-ana' });
+      expect(emit).toHaveBeenCalledWith('call:hangup', { targetId: 'u-ana' });
     });
   });
 
@@ -392,6 +464,64 @@ describe('webrtcService', () => {
 
       expect(getDisplayMedia).not.toHaveBeenCalled();
       expect(call().isScreenSharing).toBe(false);
+    });
+
+    it('turns the camera off, not the screen, and leaves it off when it returns', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const camera = FakeConnection.last.senders[1].track;
+      const shared = screen();
+      await webrtcService.startScreenShare();
+
+      webrtcService.setCameraOn(false);
+      expect([camera.enabled, shared.enabled]).toEqual([false, true]);
+      await webrtcService.stopScreenShare();
+      expect(camera.enabled).toBe(false);
+
+      webrtcService.setCameraOn(true);
+      expect(camera.enabled).toBe(true);
+    });
+
+    it('lets go of a screen chosen once the call is over, and asks for one at a time', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const shared = track('video');
+      let choose!: (value: FakeStream) => void;
+      getDisplayMedia.mockReturnValueOnce(
+        new Promise((done) => {
+          choose = done;
+        }),
+      );
+      const sharing = webrtcService.startScreenShare();
+      await webrtcService.startScreenShare();
+      expect(getDisplayMedia).toHaveBeenCalledOnce();
+
+      webrtcService.cleanup();
+      choose(new FakeStream([shared]));
+      await sharing;
+      expect(shared.stop).toHaveBeenCalled();
+      expect(call().isScreenSharing).toBe(false);
+
+      // The next call can share.
+      await webrtcService.startCall('u-ana', 'video');
+      screen();
+      await webrtcService.startScreenShare();
+      await webrtcService.startScreenShare();
+      expect(getDisplayMedia).toHaveBeenCalledTimes(2);
+      expect(call().isScreenSharing).toBe(true);
+    });
+
+    it('lets go of a screen that could not be sent, and can share again', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const camera = FakeConnection.last.senders[1];
+      camera.replaceTrack.mockRejectedValueOnce(new Error('refused'));
+      const shared = screen();
+
+      await webrtcService.startScreenShare();
+      expect(shared.stop).toHaveBeenCalled();
+      expect(call().isScreenSharing).toBe(false);
+
+      screen();
+      await webrtcService.startScreenShare();
+      expect(call().isScreenSharing).toBe(true);
     });
 
     it('changes nothing when the person cancels the choice of screen', async () => {

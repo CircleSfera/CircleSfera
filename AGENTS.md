@@ -67,8 +67,8 @@ Only what cannot be undone, or speaks for CircleSfera outside the product, waits
 The agent proposes it with options and a recommendation, waits, then carries it out in full:
 
 1. **Real money and what customers agree to:** moving, charging or refunding real money outside
-   the product's own flows; prices, plans on sale and their terms; legal texts and policies
-   people accept.
+   the product's own flows; raising what someone already subscribed pays; which plans are on sale
+   and their terms; legal texts and policies people accept.
 2. **Real people's data:** deleting or overwriting user data or accounts in production; dropping a
    table or a column that holds data; any destructive data operation.
 3. **Secrets, accounts and costs:** creating, rotating or revoking a secret or key; signing up for
@@ -80,8 +80,9 @@ The agent proposes it with options and a recommendation, waits, then carries it 
 
 Everything else is the agent's call, including public API contracts, authentication and
 permissions, monetization code, schema and migrations, new dependencies, deleting code or
-endpoints, infrastructure and deployment, and changes under `.github/workflows/`. A change on the
-gate's edge is treated as gated.
+endpoints, infrastructure and deployment, and changes under `.github/workflows/`. Prices are too
+(ED-021): set from what comparable companies charge, recorded with the reason, and reported to the
+owner. A change on the gate's edge is treated as gated.
 
 **Out of scope without an approved architecture decision** (canonical list: Notion → Product →
 Product Foundation → Product Scope & Boundaries, section 8a):

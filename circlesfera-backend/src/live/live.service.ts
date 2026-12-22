@@ -69,6 +69,20 @@ const GUESTS_WITH_PLACE = {
   orderBy: [{ joinedAt: { sort: 'asc', nulls: 'last' } }, { invitedAt: 'asc' }],
 } satisfies Prisma.LiveStream$guestsArgs;
 
+// What anyone who may watch a live is told of it. The rest of its row is not
+// theirs: the recording belongs to the host, and that staff ended it is
+// between the host and them.
+const LIVE_ANSWER = {
+  id: true,
+  hostId: true,
+  title: true,
+  audience: true,
+  status: true,
+  viewerCount: true,
+  startedAt: true,
+  endedAt: true,
+} satisfies Prisma.LiveStreamSelect;
+
 interface GuestRow {
   profileId: string;
   status: LiveGuestStatus;
@@ -214,6 +228,7 @@ export class LiveService {
         // What the live counts against, read before the
         // transaction: it asks the live service for its rooms.
         const placeCheck = await this.capacity.placeCheck();
+        let replaced: string[] = [];
         // Atomic: terminate previous streams and create the new one in a single transaction.
         const stream = await this.prisma.$transaction(async (tx) => {
           if (scheduledLiveId) {
@@ -252,7 +267,9 @@ export class LiveService {
               audience,
               status: 'LIVE',
             },
+            select: LIVE_ANSWER,
           });
+          replaced = previous.map(({ id }) => id);
           if (scheduledLiveId) {
             // Only from where it was read: one started or cancelled at the
             // same time leaves no live behind.
@@ -264,6 +281,11 @@ export class LiveService {
           }
           return created;
         });
+        // Nobody stays watching, or on air, in a live that ended above.
+        for (const id of replaced) {
+          await this.recording.stop(id);
+          await this.recording.closeRoom(id);
+        }
 
         const token = await this.liveKitTokenService.createToken(
           stream.id,
@@ -274,8 +296,6 @@ export class LiveService {
         // is not recorded. Otherwise a recorder's place is taken now, so the
         // host is told whether the live is recorded; asking the recorder is
         // not waited for: the host is on air whether or not it has started.
-        // A broadcast ended above has its recording stopped by the
-        // recorder's check.
         let recording: RecordingStart = 'OFF';
         if (audience !== 'PRACTICE') {
           const place = await this.recording.place(stream.id);
@@ -340,9 +360,16 @@ export class LiveService {
     return { token };
   }
 
-  async endStream(hostProfileId: string) {
+  // The live ends for everyone: its room is closed, so a guest is off air and
+  // those watching are told, as their app asks why the video stopped.
+  async endStream(hostProfileId: string, streamId?: string) {
     const activeStreams = await this.prisma.liveStream.findMany({
-      where: { hostId: hostProfileId, status: 'LIVE' },
+      where: {
+        hostId: hostProfileId,
+        status: 'LIVE',
+        ...(streamId ? { id: streamId } : {}),
+      },
+      select: { id: true },
     });
 
     // The replay is set once the recording is made into one, never here.
@@ -353,6 +380,7 @@ export class LiveService {
       });
       await this.endGuests(this.prisma, [stream.id]);
       await this.recording.stop(stream.id);
+      await this.recording.closeRoom(stream.id);
     }
 
     return { success: true, endedCount: activeStreams.length };
@@ -459,7 +487,8 @@ export class LiveService {
           ),
         ],
       },
-      include: {
+      select: {
+        ...LIVE_ANSWER,
         host: {
           select: { id: true, username: true, avatar: true },
         },
@@ -482,7 +511,8 @@ export class LiveService {
   async getStream(streamId: string, viewerProfileId?: string) {
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
-      include: {
+      select: {
+        ...LIVE_ANSWER,
         host: {
           select: {
             id: true,

@@ -10,7 +10,13 @@ import type {
   NotificationDispatchedEvent,
   UserSessionTerminateEvent,
 } from '@circlesfera/shared';
-import { Inject, Logger, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Logger,
+  Optional,
+  UseFilters,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
@@ -40,8 +46,13 @@ import {
 } from '../common/config/origin.config.js';
 import { isEliteLiveReaction } from '../common/constants/live-reactions.constants.js';
 import { CorrelationContext } from '../common/correlation/correlation.context.js';
-import { WebrtcSignalingService } from '../webrtc/webrtc-signaling.service.js';
-import type {
+import {
+  type CallPeer,
+  WebrtcSignalingService,
+} from '../webrtc/webrtc-signaling.service.js';
+// Imported as values: the validation reads each message's class when the
+// server runs, and a type-only import leaves it none, which refuses them all.
+import {
   CallAcceptDeclineDto,
   CallHangupDto,
   CallInviteDto,
@@ -64,6 +75,9 @@ import {
   type SocketAuthUser,
 } from './services/socket-auth.service.js';
 import { SocketPresenceService } from './services/socket-presence.service.js';
+import { SocketAllowanceInterceptor } from './socket-allowance.interceptor.js';
+import { SocketErrorsFilter } from './socket-errors.filter.js';
+import { arrive } from './socket-ready.js';
 
 export type { JwtPayload, SocketAuthUser };
 
@@ -120,6 +134,8 @@ function inLiveRoom(client: SocketWithAuth, streamId: string): boolean {
   );
 }
 
+@UseFilters(SocketErrorsFilter)
+@UseInterceptors(SocketAllowanceInterceptor)
 @WebSocketGateway({
   cors: {
     credentials: true,
@@ -133,6 +149,12 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server!: Server;
 
   private readonly logger = new Logger(AppGateway.name);
+
+  // The call each connection is placing, until it rings or is refused.
+  private readonly callsBeingPlaced = new WeakMap<
+    Socket,
+    { targetId: string }
+  >();
 
   constructor(
     @Inject(SocketAuthService)
@@ -151,6 +173,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   async handleConnection(client: Socket) {
+    // Before anything is awaited: its first messages may already be here.
+    const ready = arrive(client);
     try {
       const origin = client.handshake?.headers?.origin;
       if (origin && typeof origin === 'string') {
@@ -169,6 +193,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       const auth = await this.socketAuthService.authenticate(client);
+      // Closed meanwhile: nothing would ever say that they are gone.
+      if (client.disconnected) return;
 
       const rawCorrelation =
         client.handshake?.headers?.['x-correlation-id'] ||
@@ -186,6 +212,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
         conversationIds: auth.conversationIds,
         correlationId,
       };
+      ready();
 
       const profileId = auth.user.profileId;
 
@@ -221,6 +248,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (typeof client.disconnect === 'function') {
         client.disconnect();
       }
+    } finally {
+      ready();
     }
   }
 
@@ -228,6 +257,14 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const user = (client as SocketWithAuth).data?.user;
       if (user) {
+        // First, as nothing else may keep the other person in a call that is
+        // over.
+        const callPeer = this.webrtcSignalingService?.handleSocketDisconnect(
+          user.profileId,
+          client.id,
+        );
+        if (callPeer) this.tellCallEnded(callPeer);
+
         const { lastSeenAt } = await this.socketPresenceService.setUserOffline(
           user.sub,
         );
@@ -237,18 +274,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
           isOnline: false,
           lastSeenAt: lastSeenAt.toISOString(),
         });
-
-        if (this.webrtcSignalingService) {
-          const terminatedCalls =
-            this.webrtcSignalingService.handleUserDisconnect(user.profileId);
-          for (const call of terminatedCalls) {
-            if (call.state === 'RINGING') {
-              this.server.to(`user:${call.peerId}`).emit('call:declined');
-            } else {
-              this.server.to(`user:${call.peerId}`).emit('call:ended');
-            }
-          }
-        }
 
         // Reconcile viewer counts for live streams this socket never sent
         // live:leave for (tab closed, network drop) — otherwise the count
@@ -520,7 +545,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // server config is a separate REST endpoint in WebrtcModule.
 
   @SubscribeMessage('call:invite')
-  @SubscribeMessage('call:initiate')
   async handleCallInvite(
     @MessageBody()
     payload: CallInviteDto,
@@ -532,25 +556,37 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const callType = payload?.type || 'audio';
 
+    // Forgotten if they hang up while the call is being allowed, when there
+    // is none yet to end.
+    const placing = { targetId };
+    this.callsBeingPlaced.set(client, placing);
+    const callerProfile =
+      await this.webrtcSignalingService.getCallerProfile(callerId);
     const authResult =
       await this.webrtcSignalingService.authorizeAndInitiateCall(
         callerId,
         targetId,
         callType,
+        client.id,
       );
+    // Hung up or gone meanwhile: it would ring for no one.
+    if (client.disconnected || this.callsBeingPlaced.get(client) !== placing) {
+      if (authResult.ok) {
+        this.webrtcSignalingService.handleSocketDisconnect(callerId, client.id);
+      }
+      return;
+    }
+    this.callsBeingPlaced.delete(client);
 
     if (!authResult.ok) {
       this.logger.warn(
         `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason}`,
       );
-      if (authResult.reason === 'BUSY') {
-        client.emit('call:declined', { reason: 'busy' });
-      }
+      // The same answer whatever the reason: without one the caller's phone
+      // would keep ringing, and the reason would tell them of a block.
+      client.emit('call:declined');
       return;
     }
-
-    const callerProfile =
-      await this.webrtcSignalingService.getCallerProfile(callerId);
 
     this.logger.log(
       `Call invite from ${callerId} to ${targetId} (${callType}) [callId: ${authResult.session?.callId}]`,
@@ -575,21 +611,27 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const auth = this.webrtcSignalingService.authorizeAndAcceptCall(
       receiverId,
       payload.callerId,
+      client.id,
     );
 
-    if (!auth.ok) {
+    if (!auth.ok || !auth.session) {
       this.logger.warn(
         `Unauthorized call:accept attempt by ${receiverId} for caller ${payload.callerId}`,
       );
+      // The caller hung up, or another device answered: this one already
+      // shows the call as taken.
+      client.emit('call:ended');
       return;
     }
 
     this.logger.log(
       `Call accepted by ${receiverId} (Caller: ${payload.callerId})`,
     );
-    this.server.to(`user:${payload.callerId}`).emit('call:accepted', {
+    this.server.to(auth.session.callerSocketId).emit('call:accepted', {
       receiverId,
     });
+    // The other devices of whoever answered stop ringing.
+    client.to(`user:${receiverId}`).emit('call:ended');
   }
 
   @SubscribeMessage('call:decline')
@@ -605,7 +647,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       payload.callerId,
     );
 
-    if (!auth.ok) {
+    if (!auth.ok || !auth.session) {
       this.logger.warn(
         `Unauthorized call:decline attempt by ${receiverId} for caller ${payload.callerId}`,
       );
@@ -615,7 +657,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.logger.log(
       `Call declined by ${receiverId} (Caller: ${payload.callerId})`,
     );
-    this.server.to(`user:${payload.callerId}`).emit('call:declined');
+    this.server.to(auth.session.callerSocketId).emit('call:declined');
+    client.to(`user:${receiverId}`).emit('call:ended');
   }
 
   @SubscribeMessage('call:signal')
@@ -641,19 +684,22 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    const isAuthorized = this.webrtcSignalingService.authorizeSignal(
+    const { ok, peerSocketId } = this.webrtcSignalingService.authorizeSignal(
       senderId,
       payload.targetId,
+      client.id,
+      (payload.signal as { type?: unknown }).type,
     );
 
-    if (!isAuthorized) {
+    if (!ok || !peerSocketId) {
       this.logger.warn(
         `Unauthorized call:signal from ${senderId} to ${payload.targetId} dropped`,
       );
       return;
     }
 
-    this.server.to(`user:${payload.targetId}`).emit('call:signal', {
+    // Only the device that is in the call, never all of the person's.
+    this.server.to(peerSocketId).emit('call:signal', {
       signal: payload.signal,
       fromId: senderId,
     });
@@ -667,19 +713,31 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const senderId = client.data.user?.profileId;
     if (!senderId || !payload?.targetId) return;
 
+    // Only that call: one to someone else may be on its way by now.
+    if (this.callsBeingPlaced.get(client)?.targetId === payload.targetId) {
+      this.callsBeingPlaced.delete(client);
+    }
     const endResult = this.webrtcSignalingService.authorizeAndEndCall(
       senderId,
       payload.targetId,
+      client.id,
     );
 
-    if (!endResult.ok) {
+    if (!endResult.ok || !endResult.peer) {
       this.logger.warn(
         `Unauthorized call:hangup from ${senderId} for target ${payload.targetId}`,
       );
       return;
     }
 
-    this.server.to(`user:${payload.targetId}`).emit('call:ended');
+    this.tellCallEnded(endResult.peer);
+  }
+
+  /** On the other side's device in the call, or on all while it rings. */
+  private tellCallEnded(peer: CallPeer) {
+    this.server
+      .to(peer.peerSocketId ?? `user:${peer.peerId}`)
+      .emit('call:ended');
   }
 
   // Live Streams
@@ -1015,16 +1073,17 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const cleanQuestion = payload.question.trim().slice(0, 500);
     if (!cleanQuestion) return;
-    const cleanUsername =
-      typeof payload.username === 'string'
-        ? payload.username.slice(0, 100)
-        : '';
+    // Shown as whoever asks, as a comment is: never by the name and picture
+    // the app sends.
+    const author =
+      await this.liveRealtimeService.getChatAuthor(callerProfileId);
+    if (!author) return;
 
     this.server.to(`live:${payload.streamId}`).emit('live:question_asked', {
       id: crypto.randomUUID(),
       question: cleanQuestion,
-      username: cleanUsername,
-      avatar: payload.avatar,
+      username: author.username,
+      avatar: author.avatar,
       createdAt: new Date().toISOString(),
     });
   }

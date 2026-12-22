@@ -45,6 +45,9 @@ const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
 // How long the live service is given to list its rooms.
 const ROOMS_ANSWER_MS = 3000;
+// What a broadcast that ends has to stop its recording and close its room
+// itself, before the room counts as left open.
+const ROOM_CLOSING_MS = 30_000;
 // A broadcast that holds a recording place: on air, its recording running.
 // One that ended is over for the recorder, even while the minute check has
 // not settled its files yet.
@@ -523,7 +526,8 @@ export class LiveRecordingService {
   /**
    * Closes a broadcast's room at the live service, so whoever is still in it,
    * host and viewers, is taken out at once. A room already gone counts as
-   * closed; any other failure is logged and the caller goes on.
+   * closed; any other failure is logged and the caller goes on, as
+   * `closeRoomsLeftOpen` tries again.
    */
   async closeRoom(streamId: string): Promise<void> {
     try {
@@ -533,6 +537,35 @@ export class LiveRecordingService {
       this.logger.warn(
         `Could not close the room of stream ${streamId}: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  /**
+   * Closes the rooms still open of broadcasts that are over, at most a minute
+   * after they ended: one the live service did not close when it was asked
+   * would leave whoever is in it on air. Read from the rooms themselves, so it needs no memory of
+   * what failed. A room of no known broadcast is left alone. Never throws.
+   */
+  @Cron(CronExpression.EVERY_30_SECONDS)
+  async closeRoomsLeftOpen(now: Date = new Date()): Promise<number> {
+    const open = await this.openRooms();
+    if (!open?.size) return 0;
+    try {
+      const over = await this.prisma.liveStream.findMany({
+        where: {
+          id: { in: [...open] },
+          status: 'ENDED',
+          endedAt: { lt: new Date(now.getTime() - ROOM_CLOSING_MS) },
+        },
+        select: { id: true },
+      });
+      for (const { id } of over) await this.closeRoom(id);
+      return over.length;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `The rooms left open could not be closed: ${errorText(error)}`,
+      );
+      return 0;
     }
   }
 
