@@ -21,13 +21,18 @@ export function arrive(client: Socket): () => void {
       release = done;
     }),
   );
-  const tooLong = setTimeout(() => client.disconnect(true), SOCKET_ARRIVAL_MS);
-  tooLong.unref();
-  return () => {
+  const ready = () => {
     clearTimeout(tooLong);
     arriving.delete(client);
     release();
   };
+  const tooLong = setTimeout(() => {
+    client.disconnect(true);
+    // What it had sent is let go of too: with no account, nothing is done.
+    ready();
+  }, SOCKET_ARRIVAL_MS);
+  tooLong.unref();
+  return ready;
 }
 
 /** What to wait for before reading a message, if there is anything. */

@@ -541,12 +541,12 @@ export class LiveRecordingService {
   }
 
   /**
-   * Every minute, closes the rooms still open of broadcasts that are over:
-   * one the live service did not close when it was asked would leave whoever
-   * is in it on air. Read from the rooms themselves, so it needs no memory of
+   * Closes the rooms still open of broadcasts that are over, at most a minute
+   * after they ended: one the live service did not close when it was asked
+   * would leave whoever is in it on air. Read from the rooms themselves, so it needs no memory of
    * what failed. A room of no known broadcast is left alone. Never throws.
    */
-  @Cron(CronExpression.EVERY_MINUTE)
+  @Cron(CronExpression.EVERY_30_SECONDS)
   async closeRoomsLeftOpen(now: Date = new Date()): Promise<number> {
     const open = await this.openRooms();
     if (!open?.size) return 0;

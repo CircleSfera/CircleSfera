@@ -14,7 +14,10 @@ import * as Sentry from '@sentry/nestjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_VALIDATION_OPTIONS } from '../common/config/validation.config.js';
 import { AppGateway } from './app.gateway.js';
-import { SocketErrorsFilter } from './socket-errors.filter.js';
+import {
+  SOCKET_ERROR_LINES_PER_MINUTE,
+  SocketErrorsFilter,
+} from './socket-errors.filter.js';
 
 vi.mock('@sentry/nestjs', async (original) => ({
   ...(await original<typeof import('@sentry/nestjs')>()),
@@ -183,6 +186,30 @@ describe('SocketErrorsFilter', () => {
     expect(line).not.toContain('something private');
     expect(Sentry.captureException).not.toHaveBeenCalled();
     expect(client.emit).toHaveBeenCalledWith('exception', expect.anything());
+  });
+
+  it('writes no more lines in a minute than its limit, the one that tells of the rest included', () => {
+    vi.useFakeTimers({ now: 10_000_000 });
+    try {
+      const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
+      const filter = new SocketErrorsFilter();
+      const fail = (times: number) => {
+        for (let at = 0; at < times; at += 1) {
+          filter.catch(new Error('down'), host as never);
+        }
+      };
+
+      fail(SOCKET_ERROR_LINES_PER_MINUTE + 5);
+      expect(error).toHaveBeenCalledTimes(SOCKET_ERROR_LINES_PER_MINUTE);
+
+      error.mockClear();
+      vi.advanceTimersByTime(60_000);
+      fail(SOCKET_ERROR_LINES_PER_MINUTE + 5);
+      expect(error.mock.calls[0][0]).toContain('5 more realtime messages');
+      expect(error).toHaveBeenCalledTimes(SOCKET_ERROR_LINES_PER_MINUTE);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('logs and reports one that failed inside', () => {
