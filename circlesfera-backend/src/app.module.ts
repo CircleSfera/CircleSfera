@@ -41,6 +41,7 @@ import { CollectionsModule } from './collections/collections.module.js';
 import { CommentsModule } from './comments/comments.module.js';
 import { RedisCacheModule } from './common/cache/cache.module.js';
 import { validateEnv } from './common/config/env.validation.js';
+import { APP_VALIDATION_OPTIONS } from './common/config/validation.config.js';
 import { GLOBAL_DEFAULT_JOB_OPTIONS } from './common/constants/queue-policy.constants.js';
 import { CorrelationMiddleware } from './common/correlation/correlation.middleware.js';
 import { CsrfController } from './common/csrf/csrf.controller.js';
@@ -254,11 +255,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     AppService,
     {
       provide: APP_PIPE,
-      useValue: new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
+      useValue: new ValidationPipe(APP_VALIDATION_OPTIONS),
     },
     {
       provide: APP_FILTER,

@@ -10,7 +10,7 @@ import type {
   NotificationDispatchedEvent,
   UserSessionTerminateEvent,
 } from '@circlesfera/shared';
-import { Inject, Logger, Optional } from '@nestjs/common';
+import { Inject, Logger, Optional, UseFilters } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
@@ -41,7 +41,9 @@ import {
 import { isEliteLiveReaction } from '../common/constants/live-reactions.constants.js';
 import { CorrelationContext } from '../common/correlation/correlation.context.js';
 import { WebrtcSignalingService } from '../webrtc/webrtc-signaling.service.js';
-import type {
+// Imported as values: the validation reads each message's class when the
+// server runs, and a type-only import leaves it none, which refuses them all.
+import {
   CallAcceptDeclineDto,
   CallHangupDto,
   CallInviteDto,
@@ -64,6 +66,7 @@ import {
   type SocketAuthUser,
 } from './services/socket-auth.service.js';
 import { SocketPresenceService } from './services/socket-presence.service.js';
+import { SocketErrorsFilter } from './socket-errors.filter.js';
 
 export type { JwtPayload, SocketAuthUser };
 
@@ -120,6 +123,7 @@ function inLiveRoom(client: SocketWithAuth, streamId: string): boolean {
   );
 }
 
+@UseFilters(new SocketErrorsFilter())
 @WebSocketGateway({
   cors: {
     credentials: true,
@@ -520,7 +524,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // server config is a separate REST endpoint in WebrtcModule.
 
   @SubscribeMessage('call:invite')
-  @SubscribeMessage('call:initiate')
   async handleCallInvite(
     @MessageBody()
     payload: CallInviteDto,

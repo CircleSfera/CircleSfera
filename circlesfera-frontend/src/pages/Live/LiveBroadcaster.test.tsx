@@ -309,7 +309,11 @@ describe('LiveBroadcaster', () => {
       expect(
         within(dialog).getByText(i18n!.t('live.end_confirm_title')),
       ).toBeInTheDocument();
-      expect(apiClient.post).not.toHaveBeenCalledWith('/live/end');
+      const ended = () =>
+        vi
+          .mocked(apiClient.post)
+          .mock.calls.filter(([url]) => url === '/live/end');
+      expect(ended()).toEqual([]);
 
       fireEvent.click(
         within(dialog).getByRole('button', {
@@ -320,7 +324,7 @@ describe('LiveBroadcaster', () => {
       await waitFor(() =>
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
       );
-      expect(apiClient.post).not.toHaveBeenCalledWith('/live/end');
+      expect(ended()).toEqual([]);
       expect(screen.getByTestId('livekit-room')).toBeInTheDocument();
     });
 

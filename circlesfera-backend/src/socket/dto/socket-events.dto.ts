@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsDefined,
   IsIn,
   IsNotEmpty,
   IsOptional,
@@ -89,7 +90,10 @@ export class CallSignalDto {
   @MaxLength(64)
   targetId!: string;
 
+  // Passed on as it is to the other side of the call; its size is bounded
+  // where it is sent.
   @ApiProperty({ required: true, type: () => Object })
+  @IsDefined()
   signal!: unknown;
 }
 

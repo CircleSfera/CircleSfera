@@ -18,6 +18,7 @@ import {
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { LiveCapacityService } from './capacity/live-capacity.service.js';
+import { EndStreamDto } from './dto/end-stream.dto.js';
 import { InviteCoHostDto } from './dto/invite-cohost.dto.js';
 import { InviteGuestDto } from './dto/invite-guest.dto.js';
 import { StartStreamDto } from './dto/start-stream.dto.js';
@@ -83,8 +84,8 @@ export class LiveController {
 
   @Post('end')
   @ApiResponse({ status: 201 })
-  endStream(@CurrentUser() user: CurrentUserData) {
-    return this.liveService.endStream(user.profileId);
+  endStream(@CurrentUser() user: CurrentUserData, @Body() dto: EndStreamDto) {
+    return this.liveService.endStream(user.profileId, dto.streamId);
   }
 
   @Get('active')

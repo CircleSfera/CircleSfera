@@ -528,12 +528,30 @@ describe('LiveBroadcaster on the live connection', () => {
       expect(ended()).toHaveLength(1);
     });
 
-    it('ends the live when the host leaves the screen without ending it', async () => {
+    // The server closes the video room before it answers.
+    it('does not take the room closing while it ends for a lost connection', async () => {
+      await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) => {
+        if (url === '/live/end') {
+          (live.room.onDisconnected as () => void)();
+        }
+        return answerOthers?.(url, ...rest) as never;
+      });
+
+      await endLive();
+
+      expect(ended()).toHaveLength(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(live.navigate).not.toHaveBeenCalled();
+    });
+
+    it('ends the live when the host leaves the screen without ending it, naming it', async () => {
       const { unmount } = await goLive();
 
       unmount();
 
-      expect(ended()).toHaveLength(1);
+      expect(ended()).toEqual([['/live/end', { streamId: 'stream-1' }]]);
       expect(live.socket.off.mock.calls.map(([name]) => name)).toContain(
         'live:reaction_received',
       );
