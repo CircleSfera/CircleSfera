@@ -73,6 +73,36 @@ describe('the music panel', () => {
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'a2' }));
   });
 
+  it('shows a song as heard when it plays after its file was loaded again', async () => {
+    type Sound = { paused: boolean; onplaying: () => void };
+    const sounds: Sound[] = [];
+    vi.stubGlobal(
+      'Audio',
+      vi.fn(function (this: Record<string, unknown>) {
+        this.play = vi.fn().mockRejectedValue(new Error('NotSupportedError'));
+        this.pause = vi.fn();
+        sounds.push(this as never);
+      }),
+    );
+    renderWithProviders(
+      <AudioPanel onAddAudioFile={vi.fn()} onAddLibraryAudio={vi.fn()} />,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Listen to Sunrise' }),
+    );
+    await act(async () => {});
+    expect(
+      screen.getByRole('button', { name: 'Listen to Sunrise' }),
+    ).toBeInTheDocument();
+
+    sounds[0].paused = false;
+    act(() => sounds[0].onplaying());
+
+    expect(
+      screen.getByRole('button', { name: 'Stop Sunrise' }),
+    ).toBeInTheDocument();
+  });
+
   it('keeps showing the song heard now when an older one fails to start', async () => {
     const rejects: ((e: Error) => void)[] = [];
     vi.stubGlobal(
