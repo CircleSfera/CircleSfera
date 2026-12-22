@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  eurosToCents,
-  PROMOTION_COST_PER_VIEW_CENTS,
-} from './promotion.constants.js';
+import { eurosToCents, promotionViewCostCents } from './promotion.constants.js';
 
 describe('promotion money helpers', () => {
   it('rounds half-up style via Math.round for eurosToCents', () => {
@@ -14,8 +11,11 @@ describe('promotion money helpers', () => {
     expect(eurosToCents(-5)).toBe(0);
   });
 
-  it('uses 1 cent per sponsored view', () => {
-    expect(PROMOTION_COST_PER_VIEW_CENTS).toBe(1);
-    expect(eurosToCents(0.01)).toBe(PROMOTION_COST_PER_VIEW_CENTS);
+  it('charges 5 € for a thousand views, a cent on every second one', () => {
+    const costs = Array.from({ length: 1000 }, (_, viewsBefore) =>
+      promotionViewCostCents(viewsBefore),
+    );
+    expect(costs.slice(0, 4)).toEqual([0, 1, 0, 1]);
+    expect(costs.reduce((sum, cost) => sum + cost, 0)).toBe(eurosToCents(5));
   });
 });

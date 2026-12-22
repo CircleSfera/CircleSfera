@@ -1,5 +1,3 @@
-import { PROMOTION_COST_PER_VIEW_CENTS } from '../constants/promotion.constants.js';
-
 // The day a view belongs to, in universal time, as YYYY-MM-DD.
 export function utcDay(at: Date = new Date()): string {
   return at.toISOString().slice(0, 10);
@@ -21,10 +19,9 @@ export function spentOn(promo: Spend, day: string): number {
   return spendDay === day ? promo.spentTodayCents : 0;
 }
 
-// Whether one more view would spend more than the budget per day.
+// Whether the day has spent its budget: a view costs a cent at most, so one
+// more never goes past it before.
 export function dailyBudgetReached(promo: Spend, day: string): boolean {
   if (promo.dailyBudgetCents == null) return false;
-  return (
-    spentOn(promo, day) + PROMOTION_COST_PER_VIEW_CENTS > promo.dailyBudgetCents
-  );
+  return spentOn(promo, day) >= promo.dailyBudgetCents;
 }

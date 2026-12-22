@@ -1,4 +1,4 @@
-import { PROMOTION_COST_PER_VIEW_CENTS } from '../constants/promotion.constants.js';
+import { PROMOTION_VIEWS_PER_CENT } from '../constants/promotion.constants.js';
 
 // The people a promotion can reach in the countries it is aimed at: those
 // active on CircleSfera in this many days.
@@ -44,14 +44,12 @@ export function promotionAudienceRange(people: number): {
 
 /**
  * The most times a promotion can be shown with its budget: a person is
- * charged once a day, one cent each. An exact figure, not an
+ * charged once a day, at PROMOTION_VIEWS_PER_CENT. An exact figure, not an
  * estimate; what is not delivered is refunded.
  */
 export function promotionMaxShows(
   dailyBudgetCents: number,
   durationDays: number,
 ): number {
-  return (
-    Math.floor(dailyBudgetCents / PROMOTION_COST_PER_VIEW_CENTS) * durationDays
-  );
+  return dailyBudgetCents * PROMOTION_VIEWS_PER_CENT * durationDays;
 }
