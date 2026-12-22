@@ -15,6 +15,9 @@ export interface RegisterDto {
   locale?: 'en' | 'es';
   // False when the person says no to the newsletter at sign-up.
   newsletter?: boolean;
+  // The notice of the legal texts the app shows (LEGAL_NOTICE_SEEN): which
+  // texts the person accepted. An old app does not say.
+  legalNotice?: string;
 }
 
 export interface LoginDto {

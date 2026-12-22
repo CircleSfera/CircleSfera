@@ -64,7 +64,7 @@ describe('Legal texts notice (e2e)', () => {
       .post('/api/v1/auth/register')
       .set('Cookie', [csrfCookie])
       .set('x-csrf-token', csrfToken)
-      .send(person)
+      .send({ ...person, legalNotice: LEGAL_NOTICE_SEEN })
       .expect(201);
 
     const login = await request(app.getHttpServer())

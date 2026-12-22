@@ -1,4 +1,5 @@
 import {
+  LEGAL_NOTICES,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -1062,23 +1063,30 @@ export class UsersService {
   // shown, so only an app that says which one it was changes it. An old app
   // bundle says nothing, and may have shown the notice of earlier texts:
   // nothing is recorded, and it shows its notice again until it is updated.
+  // One that names an earlier notice never takes back a later one the person
+  // saw in another app: the statement that records it checks that.
   // The answer says what is recorded as legal-notice-seen.ts does.
-  // `seen` is LEGAL_NOTICE_SEEN or nothing: MarkLegalNoticeSeenDto refuses
+  // `seen` is one of LEGAL_NOTICES or nothing: MarkLegalNoticeSeenDto refuses
   // anything else.
   async markLegalNoticeSeen(userId: string, seen?: string) {
-    if (seen === undefined) {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { legalNoticeSeenVersion: true },
+    if (seen !== undefined) {
+      const later = LEGAL_NOTICES.slice(LEGAL_NOTICES.indexOf(seen) + 1);
+      await this.prisma.user.updateMany({
+        where: {
+          id: userId,
+          OR: [
+            { legalNoticeSeenVersion: null },
+            { legalNoticeSeenVersion: { notIn: later } },
+          ],
+        },
+        data: { legalNoticeSeenVersion: seen },
       });
-      if (!user) throw new NotFoundException('User not found');
-      return legalNoticeSeenFields(user.legalNoticeSeenVersion);
     }
-    const user = await this.prisma.user.update({
+    const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      data: { legalNoticeSeenVersion: seen },
       select: { legalNoticeSeenVersion: true },
     });
+    if (!user) throw new NotFoundException('User not found');
     return legalNoticeSeenFields(user.legalNoticeSeenVersion);
   }
 

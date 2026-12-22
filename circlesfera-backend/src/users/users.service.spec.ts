@@ -1,4 +1,4 @@
-import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN, LEGAL_NOTICES } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -1066,7 +1066,7 @@ describe('UsersService', () => {
     // legalNoticeSeen, which the current app compares.
     it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
       expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
-      mockPrismaService.user.update.mockResolvedValue({
+      mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
@@ -1076,11 +1076,52 @@ describe('UsersService', () => {
         legalNoticeSeenVersion: '2026-12-27',
         legalNoticeSeen: '2026-12-27#2',
       });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u_legal' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
+        where: {
+          id: 'u_legal',
+          OR: [
+            { legalNoticeSeenVersion: null },
+            { legalNoticeSeenVersion: { notIn: [] } },
+          ],
+        },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
-        select: { legalNoticeSeenVersion: true },
       });
+    });
+
+    // The app of today, not updated after a later change of the texts, names
+    // its own notice: it is recorded, but not over the later one.
+    it('records an earlier notice an app names, never over a later one', async () => {
+      const notices = LEGAL_NOTICES as string[];
+      notices.push('2027-06-01');
+      try {
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          legalNoticeSeenVersion: '2027-06-01',
+        });
+
+        await expect(
+          service.markLegalNoticeSeen('u_legal', '2026-12-27#2'),
+        ).resolves.toEqual({
+          legalNoticeSeenVersion: '2027-06-01',
+          legalNoticeSeen: '2027-06-01',
+        });
+        expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
+          where: {
+            id: 'u_legal',
+            OR: [
+              { legalNoticeSeenVersion: null },
+              { legalNoticeSeenVersion: { notIn: ['2027-06-01'] } },
+            ],
+          },
+          data: { legalNoticeSeenVersion: '2026-12-27#2' },
+        });
+      } finally {
+        notices.pop();
+      }
+    });
+
+    it('knows the notice of the texts in force as the last one', () => {
+      expect(LEGAL_NOTICES.at(-1)).toBe(LEGAL_NOTICE_SEEN);
+      expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
 
     // An old app bundle may have shown the notice of earlier texts: the

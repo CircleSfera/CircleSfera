@@ -416,7 +416,7 @@ describe('AuthService', () => {
       expect(locales).toEqual(['en', 'es']);
     });
 
-    it('starts the new account at the legal texts in force, so it is never told they changed', async () => {
+    it('starts the new account at the legal texts its app showed, and at none when the app does not say', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
       mockPrismaService.profile.findFirst.mockResolvedValue(null);
       mockPrismaService.user.create.mockResolvedValue({
@@ -424,12 +424,15 @@ describe('AuthService', () => {
         email: dto.email,
       });
 
+      await service.register({ ...dto, legalNotice: LEGAL_NOTICE_SEEN });
       await service.register(dto);
 
-      const account = mockPrismaService.user.create.mock.calls[0][0] as {
-        data: { legalNoticeSeenVersion?: string };
-      };
-      expect(account.data.legalNoticeSeenVersion).toBe(LEGAL_NOTICE_SEEN);
+      const recorded = mockPrismaService.user.create.mock.calls.map(
+        (call) =>
+          (call[0] as { data: { legalNoticeSeenVersion: string | null } }).data
+            .legalNoticeSeenVersion,
+      );
+      expect(recorded).toEqual([LEGAL_NOTICE_SEEN, null]);
     });
 
     it('keeps the newsletter off when the person says no at sign-up, on otherwise', async () => {

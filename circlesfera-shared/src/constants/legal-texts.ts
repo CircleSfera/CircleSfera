@@ -58,6 +58,14 @@ export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';
 export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#2`;
 
 /**
+ * Every notice an app says it showed, the oldest first and LEGAL_NOTICE_SEEN
+ * last. An app not updated after the texts change names the notice it was
+ * built with, and that one is what is recorded. When LEGAL_NOTICE_SEEN
+ * changes, its former value stays here before it.
+ */
+export const LEGAL_NOTICES: readonly string[] = [LEGAL_NOTICE_SEEN];
+
+/**
  * Whether `seen`, a recorded legalNoticeSeenVersion, is the notice of the
  * current version in an earlier revision: that person was already told what
  * changes on LEGAL_TEXTS_IN_FORCE_FROM, in its earlier words.

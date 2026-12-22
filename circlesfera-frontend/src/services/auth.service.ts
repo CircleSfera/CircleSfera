@@ -1,9 +1,14 @@
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import type { AuthResponse, LoginDto, RegisterDto } from '../types';
 import { apiClient } from './api';
 
 export const authApi = {
+  // Says which legal texts this app shows: the ones the person accepts.
   register: (data: RegisterDto) =>
-    apiClient.post<AuthResponse>('/auth/register', data),
+    apiClient.post<AuthResponse>('/auth/register', {
+      ...data,
+      legalNotice: LEGAL_NOTICE_SEEN,
+    }),
 
   login: (data: LoginDto) => apiClient.post<AuthResponse>('/auth/login', data),
 
