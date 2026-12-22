@@ -49,6 +49,12 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       setCurrentTime(audio.currentTime);
     };
 
+    // Also when it plays after its file was loaded again: the play that was
+    // asked for before that ends as interrupted.
+    audio.onplaying = () => {
+      setIsPlaying(!audio.paused);
+    };
+
     audio.onended = () => {
       setIsPlaying(false);
       setCurrentTime(0);
@@ -78,6 +84,9 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
+      // One that could not be loaded refuses to play until it is loaded
+      // again.
+      if (audioRef.current.error) audioRef.current.load();
       audioRef.current.playbackRate = speeds[speedIndex];
       audioRef.current
         .play()

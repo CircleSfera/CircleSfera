@@ -15,6 +15,8 @@ function promo(over: Record<string, unknown> = {}) {
     dailyBudgetCents: 500,
     spendDay: TODAY,
     spentTodayCents: 10,
+    // The next view completes a cent.
+    reach: 21,
     ...over,
   };
 }
@@ -54,7 +56,46 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('charges one cent the first time a person sees it on a day', async () => {
+  // A person's first view of the day each time, as the database would keep
+  // the promotion between them.
+  it('charges a cent for every two people, up to the budget of the day and never past it', async () => {
+    let row = promo({ dailyBudgetCents: 5, spentTodayCents: 0, reach: 0 });
+    let views = 0;
+    for (; views < 50; views += 1) {
+      tx.promotion.update.mockClear();
+      answers(row);
+      const { success } = await useCase.recordView('promo-1', `v${views}`);
+      if (!success) break;
+      const { data } = tx.promotion.update.mock.calls[0][0];
+      row = {
+        ...row,
+        budgetCents: data.budgetCents,
+        spentTodayCents: data.spentTodayCents,
+        reach: (row.reach as number) + 1,
+      };
+      expect(row.budgetCents).toBe(3500 - Math.floor((views + 1) / 2));
+    }
+
+    expect(views).toBe(10);
+    expect(row).toMatchObject({ budgetCents: 3495, spentTodayCents: 5 });
+  });
+
+  it('counts the view that does not complete a cent, and charges nothing for it', async () => {
+    answers(promo({ reach: 20 }));
+
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: true,
+    });
+    const { data } = tx.promotion.update.mock.calls[0][0];
+    expect(data).toMatchObject({
+      reach: { increment: 1 },
+      budgetCents: 3500,
+      spentTodayCents: 10,
+    });
+    expect(data).not.toHaveProperty('status');
+  });
+
+  it('charges one cent on the view that completes it, once per person a day', async () => {
     answers(promo());
 
     expect(await useCase.recordView('promo-1', 'viewer')).toEqual({

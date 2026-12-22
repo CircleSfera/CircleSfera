@@ -43,6 +43,10 @@ export function initSentry() {
         maskAllText: true,
         maskAllInputs: true,
         blockAllMedia: true,
+        // Network, resource and breadcrumb entries of a replay carry URLs.
+        // Its page snapshots hold no media addresses: media is blocked, and
+        // a blocked element is recorded without its attributes.
+        beforeAddRecordingEvent: (event) => scrubSentryPayload(event),
       }),
     ],
     environment: import.meta.env.MODE,

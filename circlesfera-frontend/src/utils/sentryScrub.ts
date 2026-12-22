@@ -27,10 +27,16 @@ function scrubQuery(query: string): string {
     .join('&');
 }
 
+// A stored file's granted address carries its grant as a path segment
+// (/uploads/g/<grant>/…), also when percent-encoded inside another URL.
+const STORED_FILE_GRANT = /(\/|%2F)uploads(\/|%2F)g(\/|%2F)[^/?#&%\s"']+/gi;
+
 // Redacts sensitive query parameters in every URL found in the text, whether
-// absolute (https://…?token=…) or relative (/reset-password?token=…).
+// absolute (https://…?token=…) or relative (/reset-password?token=…), and the
+// grant of a stored file's granted address.
 export function scrubUrl(value: string): string {
   return value
+    .replace(STORED_FILE_GRANT, '$1uploads$2g$3-')
     .replace(/\?([^#\s"']*)/g, (_match, query: string) => {
       return `?${scrubQuery(query)}`;
     })
@@ -53,9 +59,10 @@ function scrubValue(value: unknown, depth: number): unknown {
   return out;
 }
 
-// Applies scrubUrl to every string in a Sentry event, transaction or
-// breadcrumb (request URL, transaction name, span descriptions, breadcrumb
-// data such as navigation `from`/`to`).
+// Applies scrubUrl to every string in a Sentry event, span, breadcrumb or
+// replay event (request URL, transaction name, span names and attributes,
+// breadcrumb data such as navigation `from`/`to` or a request's `url`, replay
+// network and resource entries).
 export function scrubSentryPayload<T>(payload: T): T {
   return scrubValue(payload, 0) as T;
 }

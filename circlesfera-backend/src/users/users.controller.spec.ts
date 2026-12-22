@@ -269,8 +269,7 @@ describe('UsersController', () => {
     });
   });
 
-  // An app bundle from before the notice's revisions sends no body: it
-  // showed the notice in its first words, so nothing of a revision is said.
+  // An old app bundle sends no body: which notice it showed is not known.
   it('passes no revision when the app says nothing, and refuses a notice it does not know', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/users/me/legal-notice-seen')

@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createUser } from './factories/index.js';
+
+// What a paid promotion is charged for its views, on the real database: the
+// price depends on how many views its row has had, read and written under the
+// row's lock, so views that arrive together must not skip or repeat a cent.
+const prisma = new PrismaService(process.env.DATABASE_URL as string);
+const useCase = new RecordPromotionInteractionUseCase(prisma);
+
+describe('Charging a promotion for its views (e2e)', () => {
+  const VIEWERS = 24;
+  const userIds: string[] = [];
+  let ownerId: string;
+  let viewers: string[];
+
+  async function person(): Promise<string> {
+    const user = await createUser(prisma, {
+      dateOfBirth: new Date('1990-03-10T00:00:00Z'),
+    });
+    userIds.push(user.id);
+    return user.id;
+  }
+
+  const running = (budgetCents: number, dailyBudgetCents: number) =>
+    prisma.promotion.create({
+      data: {
+        userId: ownerId,
+        targetType: 'POST',
+        targetId: ownerId,
+        budgetCents,
+        dailyBudgetCents,
+        status: 'ACTIVE',
+        endDate: new Date(Date.now() + 7 * 86_400_000),
+      },
+    });
+
+  const state = (id: string) =>
+    prisma.promotion.findUniqueOrThrow({
+      where: { id },
+      select: {
+        budgetCents: true,
+        spentTodayCents: true,
+        reach: true,
+        status: true,
+      },
+    });
+
+  beforeAll(async () => {
+    ownerId = await person();
+    viewers = [];
+    for (let at = 0; at < VIEWERS; at += 1) viewers.push(await person());
+  });
+
+  afterAll(async () => {
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  it('charges a cent for every two people who see it', async () => {
+    const { id } = await running(1000, 500);
+
+    await useCase.recordView(id, viewers[0]);
+    expect(await state(id)).toMatchObject({ reach: 1, budgetCents: 1000 });
+    await useCase.recordView(id, viewers[1]);
+    expect(await state(id)).toEqual({
+      reach: 2,
+      budgetCents: 999,
+      spentTodayCents: 1,
+      status: 'ACTIVE',
+    });
+
+    // Seen again the same day: neither counted nor charged.
+    await useCase.recordView(id, viewers[0]);
+    expect(await state(id)).toMatchObject({ reach: 2, budgetCents: 999 });
+  });
+
+  it('charges the same when the people see it at once', async () => {
+    const { id } = await running(1000, 500);
+
+    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+
+    expect(await state(id)).toMatchObject({
+      reach: VIEWERS,
+      budgetCents: 1000 - VIEWERS / 2,
+      spentTodayCents: VIEWERS / 2,
+    });
+  });
+
+  it('never goes past the budget of the day, however many see it at once', async () => {
+    const { id } = await running(1000, 5);
+
+    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+
+    expect(await state(id)).toEqual({
+      reach: 10,
+      budgetCents: 995,
+      spentTodayCents: 5,
+      status: 'ACTIVE',
+    });
+  });
+
+  it('ends when its whole budget is spent, and never owes', async () => {
+    const { id } = await running(3, 500);
+
+    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+
+    expect(await state(id)).toEqual({
+      reach: 6,
+      budgetCents: 0,
+      spentTodayCents: 3,
+      status: 'COMPLETED',
+    });
+  });
+});

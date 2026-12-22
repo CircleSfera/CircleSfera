@@ -1,4 +1,4 @@
-import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN, LEGAL_NOTICES } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -1066,7 +1066,7 @@ describe('UsersService', () => {
     // legalNoticeSeen, which the current app compares.
     it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
       expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
-      mockPrismaService.user.update.mockResolvedValue({
+      mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
 
@@ -1076,57 +1076,89 @@ describe('UsersService', () => {
         legalNoticeSeenVersion: '2026-12-27',
         legalNoticeSeen: '2026-12-27#2',
       });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
-        where: { id: 'u_legal' },
+      expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
+        where: {
+          id: 'u_legal',
+          OR: [
+            { legalNoticeSeenVersion: null },
+            { legalNoticeSeenVersion: { notIn: [] } },
+          ],
+        },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
-        select: { legalNoticeSeenVersion: true },
       });
     });
 
-    // An app bundle from before revisions showed the first words of the
-    // notice: recording the revision would leave the person untold of it.
-    // ...and it never takes back a revision acknowledged in the app of today:
-    // the statement itself leaves such a record as it is (the e2e test runs
-    // it on the database).
-    const unlessRevisionSeen = {
-      id: 'u_legal',
-      OR: [
-        { legalNoticeSeenVersion: null },
-        { NOT: { legalNoticeSeenVersion: { startsWith: '2026-12-27#' } } },
+    // The app of today, not updated after a later change of the texts, names
+    // its own notice: it is recorded, but not over the later one.
+    it('records an earlier notice an app names, never over a later one', async () => {
+      const notices = LEGAL_NOTICES as string[];
+      notices.push('2027-06-01');
+      try {
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          legalNoticeSeenVersion: '2027-06-01',
+        });
+
+        await expect(
+          service.markLegalNoticeSeen('u_legal', '2026-12-27#2'),
+        ).resolves.toEqual({
+          legalNoticeSeenVersion: '2027-06-01',
+          legalNoticeSeen: '2027-06-01',
+        });
+        expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
+          where: {
+            id: 'u_legal',
+            OR: [
+              { legalNoticeSeenVersion: null },
+              { legalNoticeSeenVersion: { notIn: ['2027-06-01'] } },
+            ],
+          },
+          data: { legalNoticeSeenVersion: '2026-12-27#2' },
+        });
+      } finally {
+        notices.pop();
+      }
+    });
+
+    // Each notice an app in use may name stays known: without it, an app not
+    // updated could neither sign anyone up nor close its card. A new notice
+    // is added to this list, never put in place of another.
+    it('knows every notice ever named, the one of the texts in force last', () => {
+      expect(LEGAL_NOTICES).toEqual(['2026-12-27#2']);
+      expect(LEGAL_NOTICES.at(-1)).toBe(LEGAL_NOTICE_SEEN);
+      expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
+    });
+
+    // An old app bundle may have shown the notice of earlier texts: the
+    // record keeps what the person is known to have been shown, a revision
+    // acknowledged in the app of today included.
+    it.each([
+      ['never told', null, null, null],
+      ['told of earlier texts', '2026-12-05', '2026-12-05', '2026-12-05'],
+      [
+        'told of the texts in force',
+        '2026-12-27#2',
+        '2026-12-27',
+        '2026-12-27#2',
       ],
-    };
+    ])(
+      'records nothing when the app does not say which notice it showed (%s)',
+      async (_who, kept, version, whole) => {
+        mockPrismaService.user.update.mockClear();
+        mockPrismaService.user.updateMany.mockClear();
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          legalNoticeSeenVersion: kept,
+        });
 
-    it('records the version alone when the app does not say which notice it showed', async () => {
-      mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        legalNoticeSeenVersion: '2026-12-27',
-      });
-
-      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
-        legalNoticeSeenVersion: '2026-12-27',
-        legalNoticeSeen: '2026-12-27',
-      });
-      expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
-        where: unlessRevisionSeen,
-        data: { legalNoticeSeenVersion: '2026-12-27' },
-      });
-      expect(mockPrismaService.user.update).not.toHaveBeenCalled();
-    });
-
-    it('answers the revision already acknowledged when an old app says nothing', async () => {
-      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
-      mockPrismaService.user.findUnique.mockResolvedValue({
-        legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
-      });
-
-      await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
-        legalNoticeSeenVersion: '2026-12-27',
-        legalNoticeSeen: '2026-12-27#2',
-      });
-    });
+        await expect(service.markLegalNoticeSeen('u_legal')).resolves.toEqual({
+          legalNoticeSeenVersion: version,
+          legalNoticeSeen: whole,
+        });
+        expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+        expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
+      },
+    );
 
     it('answers 404 when the account is gone', async () => {
-      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
       await expect(service.markLegalNoticeSeen('u_legal')).rejects.toThrow(

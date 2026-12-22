@@ -57,6 +57,57 @@ describe('scrubSentryPayload', () => {
     });
   });
 
+  it('redacts the grant of a stored file in every place a URL travels', () => {
+    const grant = 'GRANTsecret_9-x';
+    const address = `https://localhost/uploads/g/${grant}/abc/master.m3u8`;
+    const payloads = {
+      // A streamed span: its name and its URL attributes.
+      span: {
+        name: `GET ${address}`,
+        attributes: {
+          'url.full': { type: 'string', value: address },
+          'http.url': address,
+        },
+        data: { url: `/uploads/g/${grant}/photo.jpg` },
+      },
+      // A network breadcrumb.
+      breadcrumb: { category: 'xhr', data: { url: address, method: 'GET' } },
+      // An error event's request and context.
+      event: {
+        request: { url: address },
+        contexts: { trace: { data: { 'http.url': address } } },
+      },
+      // A replay resource entry.
+      replay: {
+        type: 5,
+        data: {
+          tag: 'performanceSpan',
+          payload: { op: 'resource.img', description: address, data: {} },
+        },
+      },
+      // Percent-encoded, as in a query value.
+      encoded: `/p?next=%2Fuploads%2Fg%2F${grant}%2Fphoto.jpg`,
+    };
+
+    const scrubbed = scrubSentryPayload(payloads);
+
+    expect(JSON.stringify(scrubbed)).not.toContain(grant);
+    expect(scrubbed.span.attributes['url.full'].value).toBe(
+      'https://localhost/uploads/g/-/abc/master.m3u8',
+    );
+    expect(scrubbed.span.data.url).toBe('/uploads/g/-/photo.jpg');
+    expect(scrubbed.encoded).toBe('/p?next=%2Fuploads%2Fg%2F-%2Fphoto.jpg');
+  });
+
+  it('keeps stored file addresses that carry no grant', () => {
+    expect(scrubUrl('/uploads/posts/photo.jpg')).toBe(
+      '/uploads/posts/photo.jpg',
+    );
+    expect(scrubUrl('/uploads/gallery/photo.jpg')).toBe(
+      '/uploads/gallery/photo.jpg',
+    );
+  });
+
   it('redacts the token of a staff set-up link, in the query or after a #', () => {
     expect(scrubUrl('https://admin.circlesfera.com/login#enrol=abc123')).toBe(
       'https://admin.circlesfera.com/login#enrol=[REDACTED]',

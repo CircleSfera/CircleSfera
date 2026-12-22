@@ -6,11 +6,18 @@
  * Scans all workspaces (root, backend, frontend, shared, helpdesk) using `npm audit`,
  * evaluates vulnerabilities against production severity policies (Critical/High),
  * and validates approved temporary exemptions in `.dependency-security-exceptions.json`.
+ * Releases an advisory does not reach, written down there too, are not reported
+ * (audit-not-affected.mjs).
  */
 
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  clearedPackages,
+  invalidNotAffected,
+  isAuditReport,
+} from './audit-not-affected.mjs';
 
 const ROOT_DIR = resolve(import.meta.dirname, '..');
 const EXCEPTIONS_FILE = resolve(
@@ -33,12 +40,15 @@ const isStrict = args.includes('--strict');
 
 function loadExceptions() {
   if (!existsSync(EXCEPTIONS_FILE)) {
-    return [];
+    return { exceptions: [], notAffected: [] };
   }
   try {
     const raw = readFileSync(EXCEPTIONS_FILE, 'utf8');
     const data = JSON.parse(raw);
-    return data.exceptions || [];
+    return {
+      exceptions: data.exceptions || [],
+      notAffected: data.notAffected || [],
+    };
   } catch (err) {
     console.error(`❌ Failed to parse ${EXCEPTIONS_FILE}: ${err.message}`);
     process.exit(1);
@@ -97,41 +107,51 @@ function validateExceptions(exceptions) {
   return valid;
 }
 
+// The waits before each try of an audit: the registry may fail for a moment.
+const AUDIT_WAITS_MS = [0, 5_000, 20_000];
+
 function runAuditForWorkspace(ws) {
   const omitFlag = isAll ? '' : '--omit=dev';
   const cmd = `npm audit ${omitFlag} --json`;
 
-  try {
-    const stdout = execSync(cmd, {
-      cwd: ws.path,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      maxBuffer: 20 * 1024 * 1024,
-    });
-    return JSON.parse(stdout);
-  } catch (err) {
-    // npm audit exits with non-zero code if vulnerabilities exist
-    if (err.stdout) {
-      try {
-        return JSON.parse(err.stdout);
-      } catch {
-        // fall through
-      }
+  let problem = '';
+  for (const wait of AUDIT_WAITS_MS) {
+    if (wait > 0) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
     }
-    console.error(`❌ Failed to run npm audit in ${ws.name}: ${err.message}`);
-    return null;
+    let output;
+    try {
+      output = execSync(cmd, {
+        cwd: ws.path,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        maxBuffer: 20 * 1024 * 1024,
+      });
+    } catch (err) {
+      // npm audit exits with non-zero code if vulnerabilities exist
+      output = err.stdout;
+      problem = err.message;
+    }
+    try {
+      const report = JSON.parse(output);
+      // When the registry cannot be reached npm prints an error, as JSON too:
+      // that says nothing about the dependencies.
+      if (isAuditReport(report)) return report;
+      problem = report?.message || 'npm answered with no audit report';
+    } catch {
+      // Not JSON: the problem is the one of the command.
+    }
   }
+  console.error(`❌ Failed to run npm audit in ${ws.name}: ${problem}`);
+  return null;
 }
 
-function extractVulnerabilities(auditReport) {
-  if (!auditReport?.vulnerabilities) {
-    return [];
-  }
-
+function extractVulnerabilities(auditReport, cleared) {
   const list = [];
   for (const [pkgName, vulnData] of Object.entries(
     auditReport.vulnerabilities,
   )) {
+    if (cleared.has(pkgName)) continue;
     const advisories = Array.isArray(vulnData.via) ? vulnData.via : [];
     for (const item of advisories) {
       if (typeof item === 'object' && item !== null) {
@@ -174,8 +194,15 @@ function main() {
     );
   }
 
-  const rawExceptions = loadExceptions();
+  const { exceptions: rawExceptions, notAffected } = loadExceptions();
   const validExceptions = validateExceptions(rawExceptions);
+  for (const entry of notAffected) {
+    const problem = invalidNotAffected(entry);
+    if (problem) {
+      console.error(`❌ ${problem}.`);
+      process.exit(1);
+    }
+  }
 
   if (!isJsonOutput && validExceptions.length > 0) {
     console.log(
@@ -195,7 +222,20 @@ function main() {
       continue;
     }
 
-    const vulns = extractVulnerabilities(report);
+    const lock = JSON.parse(
+      readFileSync(resolve(ws.path, 'package-lock.json'), 'utf8'),
+    );
+    const cleared = clearedPackages(
+      report.vulnerabilities,
+      lock.packages ?? {},
+      notAffected,
+    );
+    if (!isJsonOutput && cleared.size > 0) {
+      console.log(
+        `Not affected in ${ws.name}: ${[...cleared].sort().join(', ')}.`,
+      );
+    }
+    const vulns = extractVulnerabilities(report, cleared);
     const unexempt = [];
 
     for (const v of vulns) {
@@ -223,6 +263,7 @@ function main() {
     workspaceResults.push({
       name: ws.name,
       metadata: report.metadata?.vulnerabilities || {},
+      notAffected: [...cleared].sort(),
       unexempt,
       status: unexempt.length === 0 ? 'PASS' : 'FAIL',
     });
@@ -247,6 +288,12 @@ function main() {
 
   console.log('\n--- Audit Results by Workspace ---');
   for (const res of workspaceResults) {
+    if (res.status === 'ERROR') {
+      console.log(
+        `\nWorkspace: ${res.name.toUpperCase()} | Status: ❌ NOT AUDITED`,
+      );
+      continue;
+    }
     const meta = res.metadata;
     console.log(
       `\nWorkspace: ${res.name.toUpperCase()} | Status: ${res.unexempt?.length === 0 ? '✅ PASS' : '❌ FINDINGS'}`,
@@ -268,6 +315,13 @@ function main() {
   console.log('\n==================================================');
   console.log(`Total Unexempt Findings: ${totalVulnerabilities}`);
   console.log(`Blocking Findings (Critical/High): ${blockingVulnerabilities}`);
+
+  if (workspaceResults.some((res) => res.status === 'ERROR')) {
+    console.error(
+      '\n❌ AUDIT FAILED: not every workspace could be audited. If the npm registry is down, run it again later.',
+    );
+    process.exit(1);
+  }
 
   if (blockingVulnerabilities > 0) {
     console.error(

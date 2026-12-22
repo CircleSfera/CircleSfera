@@ -84,10 +84,12 @@ npm run docker:verify-digests
 ```
 
 #### `audit-dependencies.mjs`
-Audits npm dependencies across root, backend, frontend, and shared workspaces against severity policies:
+Audits npm dependencies across root, backend, frontend, shared and helpdesk workspaces against severity policies:
 - Enforces zero unexempt Critical (24h SLA) or High (7d SLA) vulnerabilities on production dependencies (`--omit=dev`).
 - Validates exception rules in `.dependency-security-exceptions.json`, requiring package, advisory ID, reason, mitigation, and approving owner.
 - Automatically fails CI if any approved exception has expired (`expiresAt` date in the past).
+- Leaves out releases under `notAffected` in the same file: an advisory's range takes them in, but they never had the vulnerable code. Each entry holds for the exact versions read and one advisory; when that advisory changes, the code is read again.
+- Fails when a workspace cannot be audited (the npm registry does not answer), after three tries.
 - Supports `--all` for comprehensive scheduled security runs and `--json` for machine-readable output.
 
 ```bash

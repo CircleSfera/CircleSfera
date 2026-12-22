@@ -1,10 +1,6 @@
 import * as crypto from 'node:crypto';
 import { randomUUID } from 'node:crypto';
-import {
-  ApiErrorCode,
-  ErrorCode,
-  LEGAL_NOTICE_SEEN,
-} from '@circlesfera/shared';
+import { ApiErrorCode, ErrorCode } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
@@ -230,9 +226,10 @@ export class AuthService {
           email,
           dateOfBirth,
           locale: toSupportedLocale(dto.locale),
-          // The texts accepted at sign-up are the ones in force: the notice
-          // of a change is not shown for them.
-          legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
+          // The texts accepted at sign-up are the ones the app showed: the
+          // notice of a change is not shown for them. An app that does not
+          // say which it showed records none, and is told when updated.
+          legalNoticeSeenVersion: dto.legalNotice ?? null,
           // The newsletter is on unless the person said no at sign-up.
           ...(dto.newsletter === false && {
             settings: { create: { newsletter: false } },

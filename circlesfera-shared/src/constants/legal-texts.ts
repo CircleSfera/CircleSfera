@@ -3,8 +3,8 @@
  * in the form YYYY-MM-DD, and the date the in-app notice of a change shows.
  * Both texts promise to tell people in the app when they change (Privacy
  * section 9, Terms section 11): a signed-in person whose last seen version
- * differs is shown the notice once, and a new account starts at this version.
- * It changes whenever either text changes.
+ * differs is shown the notice once, and a new account starts at the version
+ * its app showed at sign-up. It changes whenever either text changes.
  *
  * LEGAL_TEXTS_PREVIOUS_VERSION: retention periods, who data is shared with
  * (Apple, Slack, GIPHY, VIES), the newsletter, identity verification, 18 or
@@ -56,6 +56,14 @@ export const LEGAL_TEXTS_PREVIOUS_VERSION = '2026-12-05';
  * again.
  */
 export const LEGAL_NOTICE_SEEN = `${LEGAL_TEXTS_VERSION}#2`;
+
+/**
+ * Every notice an app says it showed, the oldest first and LEGAL_NOTICE_SEEN
+ * last. An app not updated after the texts change names the notice it was
+ * built with, and that one is what is recorded. When LEGAL_NOTICE_SEEN
+ * changes, its former value stays here before it.
+ */
+export const LEGAL_NOTICES: readonly string[] = [LEGAL_NOTICE_SEEN];
 
 /**
  * Whether `seen`, a recorded legalNoticeSeenVersion, is the notice of the

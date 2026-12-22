@@ -2,8 +2,8 @@ import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import {
-  PROMOTION_COST_PER_VIEW_CENTS,
   PROMOTION_VIEWS_PER_PERSON_PER_DAY,
+  promotionViewCostCents,
 } from '../../../../common/constants/promotion.constants.js';
 import {
   dailyBudgetReached,
@@ -17,8 +17,9 @@ import { PrismaService } from '../../../../prisma/prisma.service.js';
 export class RecordPromotionInteractionUseCase {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  // A view of a promotion by a signed-in person. It costs one cent the first
-  // time that person sees it on a day, and nothing after; never more on a day
+  // A view of a promotion by a signed-in person. It is charged the first time
+  // that person sees it on a day (promotionViewCostCents: a cent on the view
+  // that completes it), and nothing after; never more on a day
   // than the budget per day, nor more than what is left. A person under
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged.
@@ -37,11 +38,12 @@ export class RecordPromotionInteractionUseCase {
           dailyBudgetCents: number | null;
           spendDay: string | null;
           spentTodayCents: number;
+          reach: number;
         }>
       >`
         SELECT id, "budgetCents", "userId", status::text AS status,
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
-               "spentTodayCents"
+               "spentTodayCents", "reach"
         FROM promotions
         WHERE id = ${promotionId}
         FOR UPDATE
@@ -54,7 +56,7 @@ export class RecordPromotionInteractionUseCase {
       if (promo.userId === viewerId) {
         return { success: false };
       }
-      if (promo.budgetCents < PROMOTION_COST_PER_VIEW_CENTS) {
+      if (promo.budgetCents <= 0) {
         await tx.promotion.update({
           where: { id: promotionId },
           data: { budgetCents: 0, status: PromotionStatus.COMPLETED },
@@ -95,7 +97,9 @@ export class RecordPromotionInteractionUseCase {
         select: { day: true },
       });
 
-      const newBudgetCents = promo.budgetCents - PROMOTION_COST_PER_VIEW_CENTS;
+      // The row is locked: no other view counts at the same moment.
+      const costCents = promotionViewCostCents(promo.reach);
+      const newBudgetCents = promo.budgetCents - costCents;
       await tx.promotion.update({
         where: { id: promotionId },
         data: {
@@ -103,7 +107,7 @@ export class RecordPromotionInteractionUseCase {
           ...(seenBefore ? {} : { peopleReached: { increment: 1 } }),
           budgetCents: newBudgetCents,
           spendDay: new Date(`${day}T00:00:00.000Z`),
-          spentTodayCents: spentOn(promo, day) + PROMOTION_COST_PER_VIEW_CENTS,
+          spentTodayCents: spentOn(promo, day) + costCents,
           ...(newBudgetCents <= 0
             ? { status: PromotionStatus.COMPLETED, budgetCents: 0 }
             : {}),

@@ -7,7 +7,7 @@ import { AppUpdateOnNavigation } from './components/AppUpdateOnNavigation';
 import { AppToaster } from './components/ui/AppToaster';
 import { i18nReady } from './i18n';
 import { initSentry } from './sentry.ts';
-import { retryMediaAfterRenewal } from './services/mediaSession';
+import { watchStoredMedia } from './services/mediaGrantRewriter';
 import { watchForAppUpdates } from './utils/appUpdates';
 import { moveToOneAddress } from './utils/oneAddress';
 import { watchForStaleBuild } from './utils/staleBuild';
@@ -17,7 +17,7 @@ import ErrorBoundary from './components/ErrorBoundary.tsx';
 
 initSentry();
 watchForStaleBuild();
-retryMediaAfterRenewal();
+watchStoredMedia();
 
 const queryClient = new QueryClient({
   defaultOptions: {

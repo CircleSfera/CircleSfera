@@ -1,5 +1,13 @@
-// Cost charged against a promotion budget per sponsored view (1 cent).
-export const PROMOTION_COST_PER_VIEW_CENTS = 1;
+// The price of a promotion: how many of its views one cent pays for (5 € per
+// thousand views, VAT included). Money is whole cents, so the cent is charged
+// on the view that completes it, never before.
+export const PROMOTION_VIEWS_PER_CENT = 2;
+
+// What the next view of a promotion costs, in cents, given how many it has
+// had.
+export function promotionViewCostCents(viewsBefore: number): number {
+  return (viewsBefore + 1) % PROMOTION_VIEWS_PER_CENT === 0 ? 1 : 0;
+}
 
 // What a promotion may cost and last: a budget per day, in euros, for a
 // number of days, from these fixed choices. The whole budget is the one times

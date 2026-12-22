@@ -108,7 +108,7 @@ test.describe('Post composer', () => {
       .click();
     await page
       .locator('img.cursor-crosshair')
-      .click({ position: { x: 150, y: 150 }, force: true });
+      .click({ position: { x: 150, y: 150 } });
     await page.getByPlaceholder('Buscar usuario...').fill('ana');
     await expect(page.getByText('ana.garcia')).toBeVisible();
     await expectControlsAtSize(page);
