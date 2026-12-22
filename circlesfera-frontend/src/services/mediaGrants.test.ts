@@ -1,3 +1,4 @@
+import { AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../stores/authStore';
 import { apiClient } from './api';
@@ -6,10 +7,11 @@ import {
   BATCH_WINDOW_MS,
   clearGrants,
   freshGrant,
+  GRANT_REQUEST_TIMEOUT_MS,
   grantedAddress,
   grantOf,
   MAX_GRANT_RETRIES,
-  MAX_PATHS_PER_REQUEST,
+  MIN_REQUEST_GAP_MS,
   RENEW_BEFORE_MS,
   requestGrant,
   storedFilePath,
@@ -125,8 +127,10 @@ describe('the grants of the native apps', () => {
   });
 
   it('asks for the paths of one moment together, at most 100 a request, and each path once', async () => {
+    // The server takes at most 100 paths a request: the count is the
+    // server's, not the client's own.
     const paths = Array.from(
-      { length: MAX_PATHS_PER_REQUEST + 5 },
+      { length: 105 },
       (_, at) => `/uploads/posts/${at}.jpg`,
     );
     const answers = paths.map((path) => requestGrant(path));
@@ -135,10 +139,13 @@ describe('the grants of the native apps', () => {
     expect(post).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(post).toHaveBeenCalledTimes(1);
+    // The rest after the first, no sooner than the gap between requests.
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
 
     expect(post).toHaveBeenCalledTimes(2);
     expect(post.mock.calls[0][0]).toBe('/media/grants');
-    expect(askedPaths(0)).toHaveLength(MAX_PATHS_PER_REQUEST);
+    expect(askedPaths(0)).toHaveLength(100);
     expect(askedPaths(1)).toHaveLength(5);
     expect(new Set([...askedPaths(0), ...askedPaths(1)]).size).toBe(
       paths.length,
@@ -174,7 +181,7 @@ describe('the grants of the native apps', () => {
     await first;
 
     const renewed = requestGrant('/uploads/posts/a.jpg', { renew: true });
-    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
 
     expect(post).toHaveBeenCalledTimes(2);
     expect((await renewed)?.url).toContain('/uploads/g/grant-2/');
@@ -241,7 +248,7 @@ describe('the grants of the native apps', () => {
       Object.assign(new Error('Bad Request'), { status: 400 }),
     );
     const refusedRequest = askGrant('/uploads/posts/b.jpg');
-    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
     expect(await refusedRequest).toEqual({ grant: null, refused: true });
 
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
@@ -287,6 +294,79 @@ describe('the grants of the native apps', () => {
     ]);
     expect((await first)?.url).toContain('/uploads/g/');
     expect((await meanwhile)?.url).toContain('/uploads/g/');
+  });
+
+  it('waits as long as the throttle asks, in the header named after the limit it hit', async () => {
+    // As the API's throttler answers this route: its limit is named short,
+    // and Retry-After carries the name.
+    post.mockResolvedValueOnce({
+      status: 429,
+      data: { message: 'ThrottlerException: Too Many Requests' },
+      headers: new AxiosHeaders(
+        'X-RateLimit-Limit-short: 120\r\nRetry-After-short: 60\r\nRetry-After-medium: 5',
+      ),
+    } as never);
+    const answer = requestGrant('/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    // The longest of the waits it names.
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_100);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect((await answer)?.url).toContain('/uploads/g/');
+  });
+
+  it('gives up on a request with no answer after a while and sends it again, with what was asked meanwhile', async () => {
+    // A connection that went away without a word (a network switch).
+    post.mockImplementationOnce(() => new Promise(() => {}));
+    const first = requestGrant('/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(post.mock.calls[0][2]).toMatchObject({
+      timeout: GRANT_REQUEST_TIMEOUT_MS,
+    });
+    const meanwhile = requestGrant('/uploads/posts/b.jpg');
+
+    await vi.advanceTimersByTimeAsync(GRANT_REQUEST_TIMEOUT_MS - 100);
+    expect(post).toHaveBeenCalledTimes(1);
+    // Taken as a passing failure: tried again after the first wait.
+    await vi.advanceTimersByTimeAsync(100 + 1_000);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(askedPaths(1).sort()).toEqual([
+      '/uploads/posts/a.jpg',
+      '/uploads/posts/b.jpg',
+    ]);
+    expect((await first)?.url).toContain('/uploads/g/');
+    expect((await meanwhile)?.url).toContain('/uploads/g/');
+  });
+
+  it('sends at most about 100 requests a minute, however fast new paths come, and grants every one', async () => {
+    // A quick server, and a new picture every 50 ms for a minute.
+    grantEverything(15, 50);
+    const answers: Array<Promise<unknown>> = [];
+    for (let at = 0; at < 1200; at += 1) {
+      answers.push(requestGrant(`/uploads/posts/${at}.jpg`));
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(post.mock.calls.length).toBeLessThanOrEqual(101);
+    expect((await Promise.all(answers)).every(Boolean)).toBe(true);
+  });
+
+  it('ends what is on its way when the session changes, as a refusal, at once', async () => {
+    post.mockImplementationOnce(() => new Promise(() => {}));
+    const onItsWay = askGrant('/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    const queuedMeanwhile = askGrant('/uploads/posts/b.jpg');
+
+    clearGrants();
+
+    const ended = { grant: null, refused: true, ended: true };
+    expect(await onItsWay).toEqual(ended);
+    expect(await queuedMeanwhile).toEqual(ended);
   });
 
   it('tries a request that keeps failing a bounded number of times, then waits to be asked again', async () => {

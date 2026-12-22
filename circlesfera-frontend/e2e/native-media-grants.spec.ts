@@ -10,8 +10,13 @@ import { prepareAuthenticatedSession, testPost } from './helpers/session';
  * does for a request with no session: every picture, avatar and video of the
  * feed must be asked for at its granted address, and none at its own.
  */
-// The API's origin, as the app is built with it (CI: another port).
-const API = new URL(process.env.VITE_API_URL || 'http://localhost:3000').origin;
+// The API's origin, as the app is built with it (CI: another port). A
+// relative address is the app's own origin, read when a test runs.
+const apiOrigin = () =>
+  new URL(
+    process.env.VITE_API_URL || 'http://localhost:3000',
+    test.info().project.use.baseURL,
+  ).origin;
 const GRANT = 'GRANT1';
 const PHOTO = readFileSync(new URL('./fixtures/post-4x5.jpg', import.meta.url));
 const VIDEO = readFileSync(
@@ -33,7 +38,8 @@ const author = (id: string, avatar: string) => ({
   updatedAt: new Date().toISOString(),
 });
 
-const FEED = [
+// One avatar at the API's full address, the rest relative to it.
+const feed = () => [
   testPost({
     id: 'post-photo',
     caption: 'Foto',
@@ -53,7 +59,7 @@ const FEED = [
     id: 'post-video',
     caption: 'Vídeo',
     profileId: 'bruno',
-    profile: author('bruno', `${API}/uploads/avatars/bruno.jpg`),
+    profile: author('bruno', `${apiOrigin()}/uploads/avatars/bruno.jpg`),
     media: [
       {
         id: 'm-video',
@@ -95,10 +101,11 @@ async function openFeed(
   {
     native,
     signedIn = true,
-    posts = FEED,
+    posts = feed(),
   }: { native: boolean; signedIn?: boolean; posts?: unknown[] },
 ): Promise<Traffic> {
   const traffic: Traffic = { asked: [], granted: [], plain: [] };
+  const API = apiOrigin();
   if (native) {
     await page.addInitScript(() => {
       (
@@ -108,12 +115,10 @@ async function openFeed(
   }
   await prepareAuthenticatedSession(page, { scenario: 'grants' });
   if (!signedIn) {
-    // The session is gone: once the app has signed out, the sign-in page
-    // loads signed out (the state above is written again at every load).
+    // Signed out from the start: the state above, written at every load,
+    // is taken away again.
     await page.addInitScript(() => {
-      if (window.location.pathname.startsWith('/accounts/login')) {
-        localStorage.removeItem('auth-storage');
-      }
+      localStorage.removeItem('auth-storage');
     });
   }
   const origin = new URL(test.info().project.use.baseURL ?? '').origin;
@@ -131,11 +136,11 @@ async function openFeed(
     route.fulfill({ status: signedIn ? 200 : 401, json: {} }),
   );
   await page.route('**/api/v1/media/grants', async (route) => {
+    const { paths } = route.request().postDataJSON() as { paths: string[] };
+    traffic.asked.push(...paths);
     if (!signedIn) {
       return route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
     }
-    const { paths } = route.request().postDataJSON() as { paths: string[] };
-    traffic.asked.push(...paths);
     return route.fulfill({
       status: 200,
       json: {
@@ -193,6 +198,7 @@ for (const viewport of [
       page,
     }) => {
       const traffic = await openFeed(page, { native: true });
+      const API = apiOrigin();
       const photo = page.locator('img[src*="/uploads/g/GRANT1/posts/photo"]');
       await expect(photo.first()).toBeVisible();
       await expect
@@ -276,8 +282,12 @@ for (const viewport of [
     }) => {
       const traffic = await openFeed(page, { native: true, signedIn: false });
 
-      await expect(page).toHaveURL(/\/accounts\/login/);
-      await expect(page.locator('#identifier')).toBeVisible();
+      // The public start page, with all it loads.
+      await expect(page.getByRole('main')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      // Not asked for, rather than asked for and refused.
+      expect(traffic.asked).toEqual([]);
+      expect(traffic.plain).toEqual([]);
       expect(traffic.granted).toEqual([]);
       await page.screenshot({
         path: test.info().outputPath(`native-signed-out-${viewport.width}.png`),

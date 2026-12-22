@@ -6,6 +6,7 @@ import {
   grantedAddress,
   isNativeApp,
   type MediaGrant,
+  RENEW_BEFORE_MS,
   requestGrant,
   storedFilePath,
 } from './mediaGrants';
@@ -57,6 +58,9 @@ interface Written {
   paths: string[];
   /** Whether `written` is granted (rather than the given address, refused). */
   granted: boolean;
+  /** When the first grant in `written` expires: the element's own, which
+   * the grants held for its files may have outlived. */
+  until: number;
 }
 
 const records = new WeakMap<
@@ -183,22 +187,64 @@ function mediaOf(element: Element): HTMLMediaElement | null {
   return null;
 }
 
-// Changes what a video or a sound plays and goes on from where it was: at
-// the same moment, playing if it was playing or asked to play.
-function keepingPlace(media: HTMLMediaElement, change: () => void): void {
-  const time = media.currentTime;
+// The moment a video or a sound goes back to once its new address has
+// loaded; dropped when it is given another file meanwhile.
+const pendingSeeks = new WeakMap<
+  HTMLMediaElement,
+  { time: number; cancel: () => void }
+>();
+
+/** Drops the moment `media` was to go back to: it plays another file now. */
+export function cancelPendingSeek(media: HTMLMediaElement): void {
+  pendingSeeks.get(media)?.cancel();
+}
+
+/**
+ * Changes what a video or a sound plays and goes on from where it was: at
+ * the same moment, playing if it was playing or asked to play. A change
+ * made before the last one loaded goes back to the moment that one was to.
+ */
+export function keepingPlace(
+  media: HTMLMediaElement,
+  change: () => void,
+): void {
+  const earlier = pendingSeeks.get(media);
+  const time = earlier?.time ?? media.currentTime;
   const playing = !media.paused;
+  earlier?.cancel();
   change();
   if (time > 0) {
-    media.addEventListener(
-      'loadedmetadata',
-      () => {
-        media.currentTime = time;
+    const seek = () => {
+      pendingSeeks.delete(media);
+      media.currentTime = time;
+    };
+    media.addEventListener('loadedmetadata', seek, { once: true });
+    pendingSeeks.set(media, {
+      time,
+      cancel: () => {
+        pendingSeeks.delete(media);
+        media.removeEventListener('loadedmetadata', seek);
       },
-      { once: true },
-    );
+    });
   }
   if (playing) void media.play()?.catch(() => {});
+}
+
+// The grants given until the watcher stops: an answer that comes after it
+// stopped changes nothing.
+let installation: object | null = null;
+
+// When the first of the grants an address is written with expires.
+function untilOf(
+  paths: string[],
+  grantFor: (path: string) => MediaGrant | null,
+): number {
+  let until = Number.POSITIVE_INFINITY;
+  for (const path of paths) {
+    const grant = grantFor(path);
+    if (grant) until = Math.min(until, grant.expiresAt);
+  }
+  return until;
 }
 
 // What is kept to be given new grants before the old ones expire: the videos
@@ -217,14 +263,38 @@ interface Waiting {
   record: Written;
 }
 const waiting = new Set<Waiting>();
+// What else waits for a grant that could not be asked for (a stream's).
+const askingAgain = new Set<() => void>();
 let renewalTimer: ReturnType<typeof setInterval> | null = null;
 
+/**
+ * Runs `again` once, at the next regular check or as soon as the app is
+ * back in the foreground or online, as for the elements that wait: for a
+ * grant that could not be asked for. Only while stored files are watched
+ * (always, in the native apps). Returns the function that cancels it.
+ */
+export function askAgainLater(again: () => void): () => void {
+  if (installation === null) return () => {};
+  askingAgain.add(again);
+  keepChecking();
+  return () => {
+    askingAgain.delete(again);
+  };
+}
+
+function runAskingAgain(): void {
+  const due = [...askingAgain];
+  askingAgain.clear();
+  for (const again of due) again();
+}
+
 function keepChecking(): void {
+  if (installation === null) return;
   renewalTimer ??= setInterval(checkGrants, RENEWAL_CHECK_MS);
 }
 
 function track(element: Element, attribute: MediaAttribute): void {
-  if (attribute === 'poster') return;
+  if (attribute === 'poster' || installation === null) return;
   if (element instanceof HTMLImageElement) {
     if (keptPictures.has(element)) return;
     keptPictures.add(element);
@@ -241,12 +311,14 @@ function track(element: Element, attribute: MediaAttribute): void {
   keepChecking();
 }
 
-// An element whose grant could not be asked for waits, with no timer: it is
-// asked for again when the app comes back to the foreground or online, or
-// once the server answers another request, so a server that keeps failing
-// is not asked again and again.
+// An element whose grant could not be asked for waits. One in the page is
+// asked for again at the next regular check; one out of it (a picture
+// loading before it is shown) when the app comes back to the foreground or
+// online, or once the server answers another request.
 function wait(element: Element, attribute: MediaAttribute, record: Written) {
+  if (installation === null) return;
   waiting.add({ element: new WeakRef(element), attribute, record });
+  keepChecking();
 }
 
 // Writes the value an attribute was given, granted when it can be.
@@ -256,6 +328,9 @@ function assign(
   given: string,
 ): void {
   removeAttributeOf.call(element, heldAttribute(attribute));
+  // Another file: the moment the last one was to go back to is not its own.
+  const media = attribute === 'poster' ? null : mediaOf(element);
+  if (media) cancelPendingSeek(media);
   const paths = pathsIn(attribute, given);
   if (paths.length === 0) {
     remember(element, attribute, undefined);
@@ -270,34 +345,51 @@ function assign(
       written: given,
       paths,
       granted: false,
+      until: Number.POSITIVE_INFINITY,
     });
     setAttributeOf.call(element, attribute, given);
     return;
   }
 
   const now = Date.now();
-  const atOnce = grantedValue(attribute, given, (path) =>
-    freshGrant(path, now),
-  );
-  if (atOnce !== null && paths.every((path) => freshGrant(path, now))) {
+  const held = (path: string) => freshGrant(path, now);
+  const atOnce = grantedValue(attribute, given, held);
+  if (atOnce !== null && paths.every(held)) {
     remember(element, attribute, {
       given,
       written: atOnce,
       paths,
       granted: true,
+      until: untilOf(paths, held),
     });
     setAttributeOf.call(element, attribute, atOnce);
     track(element, attribute);
     return;
   }
 
-  const record: Written = { given, written: null, paths, granted: false };
+  const record: Written = {
+    given,
+    written: null,
+    paths,
+    granted: false,
+    until: Number.POSITIVE_INFINITY,
+  };
   remember(element, attribute, record);
   removeAttributeOf.call(element, attribute);
   setAttributeOf.call(element, heldAttribute(attribute), given);
+  const asOf = installation;
   void Promise.all(paths.map((path) => askGrant(path))).then((outcomes) => {
-    // Written again or taken away meanwhile: that write stands.
-    if (recordOf(element, attribute) !== record) return;
+    // The watcher stopped, or the element was written again or taken away
+    // meanwhile: that stands.
+    if (asOf !== installation || recordOf(element, attribute) !== record) {
+      return;
+    }
+    // The session the grants were asked for ended: asked for as the one
+    // signed in now, if any.
+    if (outcomes.some(({ ended }) => ended)) {
+      assign(element, attribute, given);
+      return;
+    }
     // A grant that could not be asked for (no connection, a busy server) is
     // asked for again later; the element waits with nothing to load.
     if (outcomes.some(({ grant, refused }) => grant === null && !refused)) {
@@ -305,28 +397,27 @@ function assign(
       return;
     }
     // The server answers again: what waited is asked for now.
-    if (waiting.size > 0) askAgainForWaiting();
+    if (waiting.size > 0) askAgainForWaiting(false);
     const byPath = new Map(paths.map((path, at) => [path, outcomes[at].grant]));
-    const granted = grantedValue(
-      attribute,
-      given,
-      (path) => byPath.get(path) ?? null,
-    );
+    const grantFor = (path: string) => byPath.get(path) ?? null;
+    const granted = grantedValue(attribute, given, grantFor);
     removeAttributeOf.call(element, heldAttribute(attribute));
     record.written = granted ?? given;
     record.granted = granted !== null;
+    record.until = untilOf(paths, grantFor);
     // A video or a sound with nothing to play: asked to play meanwhile, it
     // plays what it now has. A source written after its video looked for
-    // one is only read when the video loads again.
-    const media = attribute === 'poster' ? null : mediaOf(element);
+    // one is only read when the video loads again. A source may have been
+    // put in its video since it was written.
+    const player = attribute === 'poster' ? null : mediaOf(element);
     const empty =
-      media !== null &&
-      (media.networkState === HTMLMediaElement.NETWORK_EMPTY ||
-        media.networkState === HTMLMediaElement.NETWORK_NO_SOURCE);
-    const asked = media !== null && empty && !media.paused;
+      player !== null &&
+      (player.networkState === HTMLMediaElement.NETWORK_EMPTY ||
+        player.networkState === HTMLMediaElement.NETWORK_NO_SOURCE);
+    const asked = player !== null && empty && !player.paused;
     setAttributeOf.call(element, attribute, record.written);
-    if (media && empty && element !== media) media.load();
-    if (media && asked) void media.play()?.catch(() => {});
+    if (player && empty && element !== player) player.load();
+    if (player && asked) void player.play()?.catch(() => {});
     if (record.granted) track(element, attribute);
   });
 }
@@ -349,8 +440,37 @@ export function givenAddress(
 }
 
 function forget(element: Element, attribute: MediaAttribute): void {
+  const media = attribute === 'poster' ? null : mediaOf(element);
+  if (media) cancelPendingSeek(media);
   remember(element, attribute, undefined);
   removeAttributeOf.call(element, heldAttribute(attribute));
+}
+
+// The granted attributes of an element, and the files they name.
+function grantedOf(
+  element: Element,
+  attributes: readonly MediaAttribute[],
+): { attributes: MediaAttribute[]; paths: string[] } {
+  const granted = attributes.filter(
+    (attribute) => recordOf(element, attribute)?.granted,
+  );
+  const paths = granted.flatMap(
+    (attribute) => recordOf(element, attribute)?.paths ?? [],
+  );
+  return { attributes: granted, paths: [...new Set(paths)] };
+}
+
+// Grants for `paths`: `renew` asks the server even for grants that look
+// good (a file refused with one).
+async function grantsFor(
+  paths: string[],
+  renew: boolean,
+): Promise<(path: string) => MediaGrant | null> {
+  const found = await Promise.all(
+    paths.map((path) => requestGrant(path, { renew })),
+  );
+  const byPath = new Map(paths.map((path, at) => [path, found[at]]));
+  return (path) => byPath.get(path) ?? null;
 }
 
 // Writes new grants for the attributes of `element` named, when they still
@@ -372,64 +492,68 @@ function rewrite(
     const next = grantedValue(attribute, record.given, grantFor);
     if (next === null || next === record.written) continue;
     record.written = next;
+    record.until = untilOf(record.paths, grantFor);
     setAttributeOf.call(element, attribute, next);
     changed = true;
   }
   return changed;
 }
 
+const IMAGE_ATTRIBUTES = ['src', 'srcset'] as const;
+
 // What of a video or a sound plays on grants: itself and its sources.
 function grantedParts(
   media: HTMLMediaElement,
-): Array<{ element: Element; attributes: MediaAttribute[] }> {
+): Array<{ element: Element; attributes: MediaAttribute[]; paths: string[] }> {
   return [media, ...Array.from(media.querySelectorAll('source'))]
-    .map((element) => ({
-      element,
-      attributes: (['src', 'srcset'] as const).filter(
-        (attribute) => recordOf(element, attribute)?.granted,
-      ),
-    }))
+    .map((element) => ({ element, ...grantedOf(element, IMAGE_ATTRIBUTES) }))
     .filter(({ attributes }) => attributes.length > 0);
 }
 
-// Gives the parts of a video or a sound new grants and plays on from the same
-// moment. `renew` asks the server even for grants that look good (a file
-// refused with one).
+// Gives the parts of a video or a sound new grants and plays on from the
+// same moment: true when anything changed.
 async function renewMedia(
   media: HTMLMediaElement,
   renew: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const parts = grantedParts(media);
-  const paths = [
-    ...new Set(
-      parts.flatMap(({ element, attributes }) =>
-        attributes.flatMap(
-          (attribute) => recordOf(element, attribute)?.paths ?? [],
-        ),
-      ),
-    ),
-  ];
-  if (paths.length === 0) return;
-  const found = await Promise.all(
-    paths.map((path) => requestGrant(path, { renew })),
-  );
-  const byPath = new Map(paths.map((path, at) => [path, found[at]]));
-  const grantFor = (path: string) => byPath.get(path) ?? null;
+  const paths = [...new Set(parts.flatMap(({ paths }) => paths))];
+  if (paths.length === 0) return false;
+  const asOf = installation;
+  const grantFor = await grantsFor(paths, renew);
+  if (asOf !== installation) return false;
+  let changed = false;
   keepingPlace(media, () => {
     let sources = false;
     for (const { element, attributes } of parts) {
-      if (rewrite(element, attributes, grantFor) && element !== media) {
-        sources = true;
+      if (rewrite(element, attributes, grantFor)) {
+        changed = true;
+        if (element !== media) sources = true;
       }
     }
     if (sources) media.load();
   });
+  return changed;
+}
+
+// Gives a picture new grants for what it shows: true when anything changed.
+async function renewPicture(
+  picture: HTMLImageElement,
+  renew: boolean,
+): Promise<boolean> {
+  const { attributes, paths } = grantedOf(picture, IMAGE_ATTRIBUTES);
+  if (paths.length === 0) return false;
+  const asOf = installation;
+  const grantFor = await grantsFor(paths, renew);
+  if (asOf !== installation) return false;
+  return rewrite(picture, attributes, grantFor);
 }
 
 const renewing = new WeakSet<Element>();
 
-// Whether a granted attribute of `element` names a file whose grant is no
-// longer good for long.
+// Whether the grant written into a granted attribute of `element` is no
+// longer good for long. The grant held for its file may be newer (another
+// element asked for it): that one is written then, with no request.
 function expiring(
   element: Element,
   attributes: readonly MediaAttribute[],
@@ -437,90 +561,37 @@ function expiring(
 ): boolean {
   return attributes.some((attribute) => {
     const record = recordOf(element, attribute);
-    return (
-      record?.granted === true &&
-      record.paths.some((path) => !freshGrant(path, now))
-    );
+    return record?.granted === true && now >= record.until - RENEW_BEFORE_MS;
   });
-}
-
-// Gives a picture that has not loaded yet new grants for what it shows.
-async function renewPicture(picture: HTMLImageElement): Promise<void> {
-  const attributes = (['src', 'srcset'] as const).filter(
-    (attribute) => recordOf(picture, attribute)?.granted,
-  );
-  const paths = [
-    ...new Set(
-      attributes.flatMap(
-        (attribute) => recordOf(picture, attribute)?.paths ?? [],
-      ),
-    ),
-  ];
-  const found = await Promise.all(paths.map((path) => requestGrant(path)));
-  const byPath = new Map(paths.map((path, at) => [path, found[at]]));
-  rewrite(picture, attributes, (path) => byPath.get(path) ?? null);
 }
 
 function renewPictures(now: number): void {
   for (const ref of picturesOnGrants) {
     const picture = ref.deref();
-    // A picture that loaded (or failed, and has its own retry) is done.
-    if (!picture || picture.complete) {
+    // A picture that loaded (or failed, and has its own retry) is done, and
+    // one out of the page is not shown: it is taken up again if it comes
+    // back.
+    if (!picture || picture.complete || !picture.isConnected) {
       picturesOnGrants.delete(ref);
       if (picture) keptPictures.delete(picture);
       continue;
     }
     if (renewing.has(picture)) continue;
-    if (!expiring(picture, ['src', 'srcset'], now)) continue;
+    if (!expiring(picture, IMAGE_ATTRIBUTES, now)) continue;
     renewing.add(picture);
-    void renewPicture(picture).finally(() => renewing.delete(picture));
+    void renewPicture(picture, false).finally(() => renewing.delete(picture));
   }
-}
-
-function askAgainForWaiting(): void {
-  for (const entry of waiting) {
-    waiting.delete(entry);
-    const element = entry.element.deref();
-    // Written again or taken away meanwhile: nothing waits any more.
-    if (!element || recordOf(element, entry.attribute) !== entry.record) {
-      continue;
-    }
-    assign(element, entry.attribute, entry.record.given);
-  }
-}
-
-function checkGrants(): void {
-  const now = Date.now();
-  renewExpiring(now);
-  renewPictures(now);
-  if (
-    playingOnGrants.size === 0 &&
-    picturesOnGrants.size === 0 &&
-    renewalTimer !== null
-  ) {
-    clearInterval(renewalTimer);
-    renewalTimer = null;
-  }
-}
-
-// Back in the foreground, or back online: the grants given before may have
-// expired, and a grant that could not be asked for may be asked for now.
-function onReturn(): void {
-  if (document.visibilityState === 'hidden') return;
-  checkGrants();
-  askAgainForWaiting();
 }
 
 function renewExpiring(now: number): void {
   for (const ref of playingOnGrants) {
     const media = ref.deref();
     const parts = media ? grantedParts(media) : [];
-    if (!media || parts.length === 0) {
+    // Gone, or out of the page and not playing (a sound may play out of it).
+    if (!media || parts.length === 0 || (!media.isConnected && media.paused)) {
       playingOnGrants.delete(ref);
       continue;
     }
-    // A video in the page, or a sound playing out of it.
-    if (!media.isConnected && media.paused) continue;
     if (renewing.has(media)) continue;
     if (
       !parts.some(({ element, attributes }) =>
@@ -534,38 +605,82 @@ function renewExpiring(now: number): void {
   }
 }
 
-// An element refused on its granted address (a grant that ran out on an
-// image loaded late) gets one new grant and one more try, until it loads.
+// Asks again for the grants of what waits: of what is in the page only, or
+// of everything.
+function askAgainForWaiting(inPageOnly: boolean): void {
+  for (const entry of waiting) {
+    const element = entry.element.deref();
+    // Written again or taken away meanwhile: nothing waits any more.
+    if (!element || recordOf(element, entry.attribute) !== entry.record) {
+      waiting.delete(entry);
+      continue;
+    }
+    if (inPageOnly && !element.isConnected) continue;
+    waiting.delete(entry);
+    assign(element, entry.attribute, entry.record.given);
+  }
+}
+
+function checkGrants(): void {
+  const now = Date.now();
+  renewExpiring(now);
+  renewPictures(now);
+  askAgainForWaiting(true);
+  runAskingAgain();
+  if (
+    playingOnGrants.size === 0 &&
+    picturesOnGrants.size === 0 &&
+    waiting.size === 0 &&
+    askingAgain.size === 0 &&
+    renewalTimer !== null
+  ) {
+    clearInterval(renewalTimer);
+    renewalTimer = null;
+  }
+}
+
+// Back in the foreground, or back online: the grants given before may have
+// expired, and a grant that could not be asked for may be asked for now.
+function onReturn(): void {
+  if (document.visibilityState === 'hidden') return;
+  const now = Date.now();
+  renewExpiring(now);
+  renewPictures(now);
+  askAgainForWaiting(false);
+  runAskingAgain();
+}
+
+// An element refused on its granted address (a grant that ran out on a
+// picture shown late) gets one new grant and one more try, until it loads.
+// The error is held from the page while that try is on its way, or the
+// component would put its fallback in place of the file (a picture's
+// default, a video hidden); when no try can be made, the element is given
+// the error again, and a video still holds the media error it failed with.
+// A second refusal reaches the page as it is.
 const retried = new WeakSet<Element>();
 
 function onError(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
   const media = mediaOf(target);
+  const owner = media ?? target;
+  if (retried.has(owner)) return;
+  let retry: Promise<boolean>;
   if (media) {
-    if (retried.has(media) || grantedParts(media).length === 0) return;
-    retried.add(media);
-    void renewMedia(media, true);
+    if (grantedParts(media).length === 0) return;
+    retry = renewMedia(media, true);
+  } else if (
+    target instanceof HTMLImageElement &&
+    grantedOf(target, IMAGE_ATTRIBUTES).paths.length > 0
+  ) {
+    retry = renewPicture(target, true);
+  } else {
     return;
   }
-  if (!(target instanceof HTMLImageElement) || retried.has(target)) return;
-  const attributes = (['src', 'srcset'] as const).filter(
-    (attribute) => recordOf(target, attribute)?.granted,
-  );
-  if (attributes.length === 0) return;
-  retried.add(target);
-  const paths = [
-    ...new Set(
-      attributes.flatMap(
-        (attribute) => recordOf(target, attribute)?.paths ?? [],
-      ),
-    ),
-  ];
-  void Promise.all(
-    paths.map((path) => requestGrant(path, { renew: true })),
-  ).then((found) => {
-    const byPath = new Map(paths.map((path, at) => [path, found[at]]));
-    rewrite(target, attributes, (path) => byPath.get(path) ?? null);
+  retried.add(owner);
+  event.stopPropagation();
+  void retry.then((changed) => {
+    if (!changed) target.dispatchEvent(new Event('error'));
   });
 }
 
@@ -574,7 +689,8 @@ function onLoad(event: Event): void {
 }
 
 // An element written by another route than the setters (parsed markup, a
-// clone): its address, or the one it holds, is given again.
+// clone, an element put back in the page): its address, or the one it holds,
+// is given again. One with its own granted address is kept renewed again.
 function review(element: Element, attribute: MediaAttribute): void {
   const value = element.getAttribute(attribute);
   const record = recordOf(element, attribute);
@@ -583,8 +699,17 @@ function review(element: Element, attribute: MediaAttribute): void {
     if (held !== null && !record) assign(element, attribute, held);
     return;
   }
-  if (record && record.written === value) return;
-  if (pathsIn(attribute, value).length > 0) assign(element, attribute, value);
+  if (record && record.written === value) {
+    if (record.granted) track(element, attribute);
+    return;
+  }
+  if (pathsIn(attribute, value).length > 0) {
+    assign(element, attribute, value);
+  } else if (record) {
+    // A new address that needs no grant: the one waiting is dropped, so its
+    // grant, when it comes, does not replace it.
+    forget(element, attribute);
+  }
 }
 
 function reviewTree(node: Node): void {
@@ -639,6 +764,7 @@ function patch(
  * puts the DOM's own methods back.
  */
 export function grantStoredMedia(root: Document = document): () => void {
+  installation = {};
   const undo: Patched[] = [];
   const prototypes = [
     HTMLImageElement.prototype,
@@ -738,6 +864,7 @@ export function grantStoredMedia(root: Document = document): () => void {
     : null;
 
   return () => {
+    installation = null;
     observer.disconnect();
     root.removeEventListener('error', onError, true);
     root.removeEventListener('load', onLoad, true);
@@ -754,6 +881,7 @@ export function grantStoredMedia(root: Document = document): () => void {
     playingOnGrants.clear();
     picturesOnGrants.clear();
     waiting.clear();
+    askingAgain.clear();
   };
 }
 

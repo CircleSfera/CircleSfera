@@ -10,7 +10,7 @@ import { apiClient } from './api';
 // asked for it. The web app is on the API's own origin and never uses them.
 
 /** At most this many paths go in one request, the server's limit. */
-export const MAX_PATHS_PER_REQUEST = 100;
+const MAX_PATHS_PER_REQUEST = 100;
 /** A grant is used until this long before it expires, then asked again. */
 export const RENEW_BEFORE_MS = 2 * 60_000;
 /**
@@ -27,6 +27,17 @@ export const BATCH_WINDOW_MS = 16;
 const RETRY_DELAYS_MS = [1_000, 4_000, 15_000] as const;
 export const MAX_GRANT_RETRIES = RETRY_DELAYS_MS.length;
 const MAX_RETRY_AFTER_MS = 60_000;
+/**
+ * Requests start at least this far apart: at most 100 a minute, under the
+ * server's 120. Paths asked for meanwhile go together in the next.
+ */
+export const MIN_REQUEST_GAP_MS = 600;
+/**
+ * A request with no answer by then is given up and taken as a passing
+ * failure: one that hangs (a connection gone after a network switch) would
+ * otherwise hold every path asked for after it.
+ */
+export const GRANT_REQUEST_TIMEOUT_MS = 10_000;
 
 // The server's grants last between 10 and 20 minutes from when they are
 // issued, which is after the request left: the lifetime it answers, counted
@@ -55,15 +66,20 @@ interface GrantsAnswer {
 /**
  * What came of asking for a grant: the grant, or none, `refused` when that
  * is final (the server answered without it, refused the request, or no one
- * is signed in) rather than a request that could not be made.
+ * is signed in) rather than a request that could not be made. `ended` when
+ * the session it was asked for ended (a sign-out, a switch of Profile)
+ * before the answer: final for that session, and nothing granted to it is to
+ * be used any more.
  */
 export interface GrantOutcome {
   grant: MediaGrant | null;
   refused: boolean;
+  ended?: boolean;
 }
 
 const REFUSED: GrantOutcome = { grant: null, refused: true };
 const FAILED: GrantOutcome = { grant: null, refused: false };
+const ENDED: GrantOutcome = { grant: null, refused: true, ended: true };
 
 /** Whether this is the iOS or Android app rather than the web app. */
 export function isNativeApp(): boolean {
@@ -157,8 +173,13 @@ const grants = new Map<string, MediaGrant>();
 const asked = new Map<string, Promise<GrantOutcome>>();
 let queued: Queued[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
-// This session's requests on their way, or waiting to be sent again.
-let inFlight = new Set<object>();
+// This session's requests on their way, or waiting to be sent again, with
+// what each is asking for.
+interface Flight {
+  sending: Queued[];
+}
+let inFlight = new Set<Flight>();
+let lastSentAt = Number.NEGATIVE_INFINITY;
 // Bumped whenever the grants on hand stop being this session's: an answer
 // to a request made before is dropped.
 let generation = 0;
@@ -182,14 +203,22 @@ export function clearGrants(): void {
   generation += 1;
   grants.clear();
   asked.clear();
-  inFlight = new Set();
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  const dropped = queued;
+  // Whatever was asked for that session ends now, the requests on their way
+  // too: their answers are dropped when they come.
+  const dropped = [
+    ...queued,
+    ...Array.from(inFlight).flatMap(({ sending }) => sending),
+  ];
   queued = [];
-  for (const { resolve } of dropped) resolve(FAILED);
+  inFlight = new Set();
+  // The server counts requests per session: the next one owes nothing to
+  // the last of the session before.
+  lastSentAt = Number.NEGATIVE_INFINITY;
+  for (const { resolve } of dropped) resolve(ENDED);
 }
 
 function watchSession(): void {
@@ -215,26 +244,56 @@ function lifetimeOf(answer: GrantsAnswer, serverNow: number): number {
   );
 }
 
+// The headers of an answer as name and value, the names as sent.
+function headerEntries(headers: unknown): Array<[string, unknown]> {
+  if (!headers || typeof headers !== 'object') return [];
+  const json = (headers as { toJSON?: () => object }).toJSON;
+  return Object.entries(
+    typeof json === 'function' ? json.call(headers) : headers,
+  );
+}
+
 // A header of an answer, whatever the case of its name.
 function headerOf(headers: unknown, name: string): string | null {
-  if (!headers || typeof headers !== 'object') return null;
-  const reader = headers as { get?: (name: string) => unknown };
-  const value =
-    typeof reader.get === 'function'
-      ? reader.get(name)
-      : Object.entries(headers).find(
-          ([key]) => key.toLowerCase() === name,
-        )?.[1];
+  const value = headerEntries(headers).find(
+    ([key]) => key.toLowerCase() === name,
+  )?.[1];
   return value === undefined || value === null ? null : String(value);
 }
 
 // How long a Retry-After header asks to wait: seconds, or a date.
-function retryAfterMs(value: string | null, now: number): number | null {
-  if (value === null) return null;
+function retryAfterMs(value: string, now: number): number | null {
   const text = value.trim();
   if (/^\d+$/.test(text)) return Number(text) * 1000;
   const at = Date.parse(text);
   return Number.isNaN(at) ? null : Math.max(0, at - now);
+}
+
+// How long a refusal for too many requests asks to wait: the longest of its
+// Retry-After headers. The API's throttler names each after the limit that
+// was reached (Retry-After-short), and sends the plain one for an unnamed
+// limit only.
+function retryAfterOf(headers: unknown, now: number): number | null {
+  let longest: number | null = null;
+  for (const [key, value] of headerEntries(headers)) {
+    if (!/^retry-after(-.+)?$/i.test(key) || value == null) continue;
+    const wait = retryAfterMs(String(value), now);
+    if (wait !== null && (longest === null || wait > longest)) longest = wait;
+  }
+  return longest;
+}
+
+// The request, or a passing failure when it has no answer in time.
+function inTime<T>(request: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        Object.assign(new Error('No answer in time'), { isNetworkError: true }),
+      );
+    }, GRANT_REQUEST_TIMEOUT_MS);
+  });
+  return Promise.race([request, late]).finally(() => clearTimeout(timer));
 }
 
 type Attempt =
@@ -243,15 +302,20 @@ type Attempt =
   | { kind: 'failed'; retryAfter: number | null };
 
 async function attempt(paths: string[]): Promise<Attempt> {
+  lastSentAt = Date.now();
   try {
-    const response = await apiClient.post<GrantsAnswer>(
-      '/media/grants',
-      { paths },
-      {
-        // A passing refusal is read as an answer, for how long to wait.
-        validateStatus: (status) =>
-          (status >= 200 && status < 300) || status === 429 || status >= 500,
-      },
+    const response = await inTime(
+      apiClient.post<GrantsAnswer>(
+        '/media/grants',
+        { paths },
+        {
+          // The request itself is dropped as well when it has no answer.
+          timeout: GRANT_REQUEST_TIMEOUT_MS,
+          // A passing refusal is read as an answer, for how long to wait.
+          validateStatus: (status) =>
+            (status >= 200 && status < 300) || status === 429 || status >= 500,
+        },
+      ),
     );
     if (response.status >= 200 && response.status < 300) {
       const date = Date.parse(headerOf(response.headers, 'date') ?? '');
@@ -263,10 +327,7 @@ async function attempt(paths: string[]): Promise<Attempt> {
     }
     return {
       kind: 'failed',
-      retryAfter: retryAfterMs(
-        headerOf(response.headers, 'retry-after'),
-        Date.now(),
-      ),
+      retryAfter: retryAfterOf(response.headers, Date.now()),
     };
   } catch (error) {
     // No answer at all (no connection) or a passing one may go another
@@ -302,18 +363,16 @@ function settle(
 // a bounded number of times, with what was asked for meanwhile.
 async function ask(batch: Queued[]): Promise<void> {
   const asOf = generation;
-  const flight = inFlight;
-  const request = {};
-  flight.add(request);
-  let sending = batch;
+  const flights = inFlight;
+  const flight: Flight = { sending: batch };
+  flights.add(flight);
   try {
     for (let retry = 0; ; retry += 1) {
       const startedAt = Date.now();
-      const result = await attempt(sending.map(({ path }) => path));
-      if (asOf !== generation) {
-        settle(sending, false, () => FAILED);
-        return;
-      }
+      const result = await attempt(flight.sending.map(({ path }) => path));
+      const sending = flight.sending;
+      // The session ended meanwhile: its paths were answered then.
+      if (asOf !== generation) return;
       if (result.kind === 'answered') {
         const { answer } = result;
         const expiresAt =
@@ -337,39 +396,48 @@ async function ask(batch: Queued[]): Promise<void> {
         settle(sending, true, () => FAILED);
         return;
       }
-      const wait = Math.min(
-        MAX_RETRY_AFTER_MS,
-        result.retryAfter ?? RETRY_DELAYS_MS[retry],
+      const wait = Math.max(
+        Math.min(
+          MAX_RETRY_AFTER_MS,
+          result.retryAfter ?? RETRY_DELAYS_MS[retry],
+        ),
+        gapLeft(),
       );
       await new Promise((done) => setTimeout(done, wait));
-      if (asOf !== generation) {
-        settle(sending, false, () => FAILED);
-        return;
-      }
-      sending = [
+      if (asOf !== generation) return;
+      flight.sending = [
         ...sending,
         ...queued.splice(0, MAX_PATHS_PER_REQUEST - sending.length),
       ];
     }
   } finally {
-    flight.delete(request);
-    // What was asked for while this request was on its way goes now.
-    if (flight === inFlight && flight.size === 0 && queued.length > 0) {
-      flush();
-    }
+    flights.delete(flight);
+    // What was asked for while this request was on its way goes next.
+    if (flights === inFlight) schedule();
   }
 }
 
+// What is left of the gap after the last request. Never more than the gap:
+// a clock set back would otherwise hold every request.
+function gapLeft(): number {
+  return Math.min(
+    MIN_REQUEST_GAP_MS,
+    Math.max(0, lastSentAt + MIN_REQUEST_GAP_MS - Date.now()),
+  );
+}
+
+// Sends the next request when none is on its way: a frame after the first
+// path of it was asked for, and no sooner than the gap after the last.
+function schedule(): void {
+  if (flushTimer !== null || inFlight.size > 0 || queued.length === 0) return;
+  flushTimer = setTimeout(flush, Math.max(BATCH_WINDOW_MS, gapLeft()));
+}
+
 function flush(): void {
-  if (flushTimer !== null) clearTimeout(flushTimer);
   flushTimer = null;
-  // A request on its way takes what is asked meanwhile when it returns.
   if (inFlight.size > 0) return;
-  const batch = queued;
-  queued = [];
-  for (let at = 0; at < batch.length; at += MAX_PATHS_PER_REQUEST) {
-    void ask(batch.slice(at, at + MAX_PATHS_PER_REQUEST));
-  }
+  const batch = queued.splice(0, MAX_PATHS_PER_REQUEST);
+  if (batch.length > 0) void ask(batch);
 }
 
 /**
@@ -399,7 +467,7 @@ export function askGrant(
     queued.push({ path, resolve });
   });
   asked.set(path, promise);
-  if (inFlight.size === 0) flushTimer ??= setTimeout(flush, BATCH_WINDOW_MS);
+  schedule();
   return promise;
 }
 

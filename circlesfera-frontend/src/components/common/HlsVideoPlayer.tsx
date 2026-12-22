@@ -1,14 +1,19 @@
 import type Hls from 'hls.js';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { givenAddress } from '../../services/mediaGrantRewriter';
+import {
+  askAgainLater,
+  cancelPendingSeek,
+  givenAddress,
+  keepingPlace,
+} from '../../services/mediaGrantRewriter';
 import {
   askGrant,
+  type GrantOutcome,
   grantedAddress,
   grantOf,
   isNativeApp,
   type MediaGrant,
   RENEW_BEFORE_MS,
-  requestGrant,
   storedFilePath,
   withGrant,
 } from '../../services/mediaGrants';
@@ -34,24 +39,6 @@ function openDirectly(xhr: XMLHttpRequest, url: string): void {
     (window as BridgeWindow).CapacitorWebXMLHttpRequest?.open ??
     XMLHttpRequest.prototype.open;
   open.call(xhr, 'GET', url, true);
-}
-
-// Changes what the video plays and goes on from the same moment, playing
-// if it was.
-function keepingPlace(video: HTMLVideoElement, change: () => void): void {
-  const time = video.currentTime;
-  const playing = !video.paused;
-  change();
-  if (time > 0) {
-    video.addEventListener(
-      'loadedmetadata',
-      () => {
-        video.currentTime = time;
-      },
-      { once: true },
-    );
-  }
-  if (playing) void video.play()?.catch(() => {});
 }
 
 interface HlsVideoPlayerProps
@@ -110,36 +97,274 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
       let grant: MediaGrant | null = null;
       let renewalTimer: ReturnType<typeof setTimeout> | undefined;
       let onRenewed: (() => void) | null = null;
+      // The stream was given up (refused, or the plain video plays): its
+      // grant is no longer kept.
+      let givenUp = false;
+      let stopAskingAgain = () => {};
       const playlist = (url: string) =>
         grant ? grantedAddress(url, grant) : url;
+      // A grant that could not be asked for (no connection, a busy server)
+      // is asked for again later, as long as the stream is played.
+      const askLater = (again: () => void) => {
+        stopAskingAgain();
+        stopAskingAgain = askAgainLater(() => {
+          if (!cancelled && !givenUp) again();
+        });
+      };
+      const giveUpGrants = () => {
+        givenUp = true;
+        clearTimeout(renewalTimer);
+        stopAskingAgain();
+      };
+      // Before the grant in use expires, a new one. Refused, the stream
+      // plays on what it has; what it is then refused decides.
+      const renewInTime = () => {
+        if (!streamPath) return;
+        void askGrant(streamPath).then(({ grant: renewed, refused }) => {
+          if (cancelled || givenUp) return;
+          if (renewed) {
+            const changed = renewed.url !== grant?.url;
+            adoptGrant(renewed);
+            if (changed) onRenewed?.();
+          } else if (!refused) {
+            askLater(renewInTime);
+          }
+        });
+      };
       const adoptGrant = (next: MediaGrant) => {
         grant = next;
         clearTimeout(renewalTimer);
         renewalTimer = setTimeout(
-          () => {
-            if (!streamPath) return;
-            void requestGrant(streamPath).then((renewed) => {
-              if (cancelled || !renewed) return;
-              const changed = renewed.url !== grant?.url;
-              adoptGrant(renewed);
-              if (changed) onRenewed?.();
-            });
-          },
+          renewInTime,
           Math.max(0, next.expiresAt - RENEW_BEFORE_MS - Date.now()),
         );
       };
       // A refused grant may have run out: a new one, said to have come.
-      // Whether none came because the server refused it, or because it
-      // could not be asked for (no connection), matters: only a refusal
-      // gives the stream up.
+      // Whether none came because the server refused it (or the session it
+      // was asked for ended), or because it could not be asked for (no
+      // connection), matters: only a refusal gives the stream up.
       const renewGrant = async (): Promise<Renewal> => {
         if (!streamPath) return 'refused';
         const { grant: renewed, refused } = await askGrant(streamPath, {
           renew: true,
         });
-        if (renewed && !cancelled) adoptGrant(renewed);
+        if (cancelled || givenUp) return 'refused';
+        if (renewed) adoptGrant(renewed);
         if (renewed) return 'renewed';
         return refused ? 'refused' : 'failed';
+      };
+      // The plain video: the stream's grant is not kept.
+      const playDirectly = () => {
+        giveUpGrants();
+        loadDirectSource();
+      };
+
+      const begin = (
+        HlsLibrary: typeof Hls,
+        streamUrl: string,
+        firstGrant: GrantOutcome | null,
+      ) => {
+        if (cancelled || givenUp) return;
+        if (streamPath && firstGrant) {
+          // Refused, the stream cannot play: the plain video, with its
+          // own grant or its own error. Not asked for (no connection),
+          // the stream waits for it.
+          if (!firstGrant.grant) {
+            if (firstGrant.refused) {
+              playDirectly();
+            } else {
+              askLater(() => {
+                void askGrant(streamPath).then((next) =>
+                  begin(HlsLibrary, streamUrl, next),
+                );
+              });
+            }
+            return;
+          }
+          adoptGrant(firstGrant.grant);
+        }
+        if (HlsLibrary.isSupported()) {
+          const stream = new HlsLibrary({
+            enableWorker: true,
+            lowLatencyMode: true,
+            autoStartLoad: !isNext,
+            xhrSetup: (xhr, url) => {
+              // A granted address goes with the newest grant.
+              const current = grant ? grantOf(grant.url) : null;
+              if (current && grantOf(url) !== null) {
+                openDirectly(xhr, withGrant(url, current));
+                return;
+              }
+              // A stored file needs the session cookie, also when the
+              // API is on another address (development). Other hosts (a
+              // CDN) get no credentials.
+              if (isUploadsAddress(url)) xhr.withCredentials = true;
+            },
+          });
+          hls = stream;
+          (video as HlsVideo).__hls = stream;
+
+          stream.loadSource(playlist(streamUrl));
+          stream.attachMedia(video);
+
+          const fallBack = () => {
+            stream.destroy();
+            hls = null;
+            (video as HlsVideo).__hls = null;
+            playDirectly();
+          };
+          // Goes on after a renewal: a playlist is asked for again, a
+          // part goes on loading.
+          const goOn = (details: string) => {
+            if (details === HlsLibrary.ErrorDetails.MANIFEST_LOAD_ERROR) {
+              stream.loadSource(playlist(streamUrl));
+            } else {
+              stream.startLoad();
+            }
+          };
+
+          // On the web a playlist or a part refused because the session
+          // ran out (a long video, a tab left open) is asked for once
+          // more after the session is renewed. A part that loads allows
+          // another try the next time.
+          let triedAfterRenewal = false;
+          // In the native apps each refusal asks for a new grant (a
+          // granted address refused is answered without the headers that
+          // let the app read the answer: it reads as no answer). Renewed
+          // twice with no part loaded between, it is not the grant: the
+          // stream is given up. A grant that could not be asked for
+          // leaves the library to recover, as from any lost connection;
+          // it comes back only after the retries of that request, so the
+          // requests are spaced.
+          let renewedWithoutPart = 0;
+          let renewing = false;
+          stream.on(HlsLibrary.Events.FRAG_LOADED, () => {
+            triedAfterRenewal = false;
+            renewedWithoutPart = 0;
+          });
+
+          stream.on(HlsLibrary.Events.ERROR, (_event, data) => {
+            if (!data.fatal) return;
+
+            const network = data.type === HlsLibrary.ErrorTypes.NETWORK_ERROR;
+            const code = data.response?.code;
+            const refused = network && (code === 401 || code === 403);
+            if (grant !== null && network && (refused || code === 0)) {
+              if (renewing) return;
+              renewing = true;
+              void renewGrant().then((outcome) => {
+                renewing = false;
+                if (cancelled || hls !== stream) return;
+                if (outcome === 'refused') {
+                  fallBack();
+                  return;
+                }
+                if (outcome === 'failed') {
+                  logger.error('HLS network error, trying to recover', data);
+                } else if (++renewedWithoutPart > 1) {
+                  logger.error('HLS stream refused, stopping', data);
+                  fallBack();
+                  return;
+                }
+                goOn(data.details);
+              });
+              return;
+            }
+            if (refused) {
+              if (triedAfterRenewal) {
+                logger.error('HLS stream refused, stopping', data);
+                fallBack();
+                return;
+              }
+              triedAfterRenewal = true;
+              void renewSessionForMedia().then((renewed) => {
+                if (cancelled || hls !== stream) return;
+                if (renewed) goOn(data.details);
+                else fallBack();
+              });
+              return;
+            }
+
+            switch (data.type) {
+              case HlsLibrary.ErrorTypes.NETWORK_ERROR:
+                logger.error('HLS network error, trying to recover', data);
+                stream.startLoad();
+                break;
+              case HlsLibrary.ErrorTypes.MEDIA_ERROR:
+                logger.error('HLS media error, trying to recover', data);
+                stream.recoverMediaError();
+                break;
+              default:
+                logger.error(
+                  'HLS fatal error, falling back to direct source',
+                  data,
+                );
+                fallBack();
+                break;
+            }
+          });
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          playOnSystemPlayer(streamUrl);
+        } else {
+          playDirectly();
+        }
+      };
+
+      // The system's player asks for the parts itself, with the grant of
+      // the address it was given: before that grant runs out it is given
+      // the playlist again on the new one. The playlist refused (a grant
+      // that ran out while the app was in the background) gets one new
+      // grant; refused again, the plain video, when it is another file (a
+      // replay may give its playlist as both).
+      let stopSystemPlayer = () => {};
+      const playOnSystemPlayer = (streamUrl: string) => {
+        let current = playlist(streamUrl);
+        if (!streamPath) {
+          video.src = current;
+          return;
+        }
+        let retried = false;
+        const reload = () =>
+          keepingPlace(video, () => {
+            current = playlist(streamUrl);
+            video.src = current;
+          });
+        const leave = () => {
+          stopSystemPlayer();
+          giveUpGrants();
+          if (directSrc !== streamUrl) loadDirectSource();
+        };
+        const renewPlaylist = () => {
+          void renewGrant().then((outcome) => {
+            if (cancelled || givenUp) return;
+            if (outcome === 'renewed') reload();
+            else if (outcome === 'failed') askLater(renewPlaylist);
+            else leave();
+          });
+        };
+        const onError = () => {
+          if (cancelled || givenUp) return;
+          // Another file plays now: its error is not the playlist's.
+          if (video.getAttribute('src') !== current) {
+            stopSystemPlayer();
+          } else if (retried) {
+            leave();
+          } else {
+            retried = true;
+            renewPlaylist();
+          }
+        };
+        const onLoaded = () => {
+          retried = false;
+        };
+        video.addEventListener('error', onError);
+        video.addEventListener('loadeddata', onLoaded);
+        stopSystemPlayer = () => {
+          video.removeEventListener('error', onError);
+          video.removeEventListener('loadeddata', onLoaded);
+        };
+        onRenewed = reload;
+        video.src = current;
       };
 
       if (streamUrl) {
@@ -147,141 +372,14 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
         // downloaded the first time one is played instead of at startup.
         Promise.all([
           import('hls.js'),
-          streamPath ? requestGrant(streamPath) : null,
+          streamPath ? askGrant(streamPath) : null,
         ])
           .then(([{ default: HlsLibrary }, firstGrant]) => {
-            if (cancelled) return;
-            if (streamPath) {
-              // With no grant the stream cannot play: the plain video, with
-              // its own grant or its own error.
-              if (!firstGrant) {
-                loadDirectSource();
-                return;
-              }
-              adoptGrant(firstGrant);
-            }
-            if (HlsLibrary.isSupported()) {
-              const stream = new HlsLibrary({
-                enableWorker: true,
-                lowLatencyMode: true,
-                autoStartLoad: !isNext,
-                xhrSetup: (xhr, url) => {
-                  // A granted address goes with the newest grant.
-                  const current = grant ? grantOf(grant.url) : null;
-                  if (current && grantOf(url) !== null) {
-                    openDirectly(xhr, withGrant(url, current));
-                    return;
-                  }
-                  // A stored file needs the session cookie, also when the
-                  // API is on another address (development). Other hosts (a
-                  // CDN) get no credentials.
-                  if (isUploadsAddress(url)) xhr.withCredentials = true;
-                },
-              });
-              hls = stream;
-              (video as HlsVideo).__hls = stream;
-
-              stream.loadSource(playlist(streamUrl));
-              stream.attachMedia(video);
-
-              const fallBack = () => {
-                stream.destroy();
-                hls = null;
-                (video as HlsVideo).__hls = null;
-                loadDirectSource();
-              };
-
-              // A playlist or a part refused because the session ran out
-              // (a long video, a tab left open) is asked for once more after
-              // the session is renewed. A part that loads allows another try
-              // the next time.
-              let triedAfterRenewal = false;
-              stream.on(HlsLibrary.Events.FRAG_LOADED, () => {
-                triedAfterRenewal = false;
-              });
-
-              stream.on(HlsLibrary.Events.ERROR, (_event, data) => {
-                if (!data.fatal) return;
-
-                const network =
-                  data.type === HlsLibrary.ErrorTypes.NETWORK_ERROR;
-                const code = data.response?.code;
-                const refused = network && (code === 401 || code === 403);
-                // A granted address refused is answered without the headers
-                // that let the app read the answer: it reads as no answer.
-                const grantRefused =
-                  network && grant !== null && code === 0 && !triedAfterRenewal;
-                if (refused || grantRefused) {
-                  if (triedAfterRenewal) {
-                    logger.error('HLS stream refused, stopping', data);
-                    fallBack();
-                    return;
-                  }
-                  triedAfterRenewal = true;
-                  // In the native apps a new grant, not a new session: the
-                  // session does not come with a granted address.
-                  const renewal: Promise<Renewal> = grant
-                    ? renewGrant()
-                    : renewSessionForMedia().then((renewed) =>
-                        renewed ? 'renewed' : 'refused',
-                      );
-                  void renewal.then((outcome) => {
-                    if (cancelled || hls !== stream) return;
-                    if (outcome === 'refused') {
-                      fallBack();
-                    } else if (outcome === 'failed') {
-                      // No connection: recovered as any lost connection is.
-                      logger.error(
-                        'HLS network error, trying to recover',
-                        data,
-                      );
-                      stream.startLoad();
-                    } else if (
-                      data.details ===
-                      HlsLibrary.ErrorDetails.MANIFEST_LOAD_ERROR
-                    ) {
-                      stream.loadSource(playlist(streamUrl));
-                    } else {
-                      stream.startLoad();
-                    }
-                  });
-                  return;
-                }
-
-                switch (data.type) {
-                  case HlsLibrary.ErrorTypes.NETWORK_ERROR:
-                    logger.error('HLS network error, trying to recover', data);
-                    stream.startLoad();
-                    break;
-                  case HlsLibrary.ErrorTypes.MEDIA_ERROR:
-                    logger.error('HLS media error, trying to recover', data);
-                    stream.recoverMediaError();
-                    break;
-                  default:
-                    logger.error(
-                      'HLS fatal error, falling back to direct source',
-                      data,
-                    );
-                    fallBack();
-                    break;
-                }
-              });
-            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-              video.src = playlist(streamUrl);
-              // The system's player asks for the parts itself, with the
-              // grant of the address it was given: before that grant runs
-              // out it is given the playlist again on the new one.
-              onRenewed = () =>
-                keepingPlace(video, () => {
-                  video.src = playlist(streamUrl);
-                });
-            } else {
-              loadDirectSource();
-            }
+            begin(HlsLibrary, streamUrl, firstGrant);
           })
           .catch((error: unknown) => {
             logger.error('Streaming library failed to load', error);
-            if (!cancelled) loadDirectSource();
+            if (!cancelled) playDirectly();
           });
       } else {
         loadDirectSource();
@@ -290,6 +388,10 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
       return () => {
         cancelled = true;
         clearTimeout(renewalTimer);
+        stopAskingAgain();
+        stopSystemPlayer();
+        // The moment a renewal was to go back to is not the next file's.
+        cancelPendingSeek(video);
         hls?.destroy();
         (video as HlsVideo).__hls = null;
       };

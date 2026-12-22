@@ -1,12 +1,23 @@
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import PostGrid from '../components/profile/PostGrid';
+import UserAvatar from '../components/UserAvatar';
 import { useAuthStore } from '../stores/authStore';
+import { renderWithProviders } from '../test/test-utils';
+import type { Post } from '../types';
+import { initialsAvatarUrl } from '../utils/initialsAvatar';
 import { apiClient } from './api';
 import {
   grantStoredMedia,
   RENEWAL_CHECK_MS,
   watchStoredMedia,
 } from './mediaGrantRewriter';
-import { BATCH_WINDOW_MS, clearGrants, MAX_GRANT_RETRIES } from './mediaGrants';
+import {
+  BATCH_WINDOW_MS,
+  clearGrants,
+  MAX_GRANT_RETRIES,
+  MIN_REQUEST_GAP_MS,
+} from './mediaGrants';
 import { retryMediaAfterRenewal } from './mediaSession';
 
 vi.mock('./api', () => ({ apiClient: { post: vi.fn() } }));
@@ -56,6 +67,9 @@ const granted = (path: string, answer = 1) =>
 // Lets the batch go and its answer be written.
 const settle = () =>
   new Promise((done) => setTimeout(done, BATCH_WINDOW_MS + 20));
+// The same for a request after another: requests keep a gap between them.
+const settleNext = () =>
+  new Promise((done) => setTimeout(done, MIN_REQUEST_GAP_MS + 20));
 
 // Every value an attribute of `element` ever had, from now on.
 function historyOf(element: Element, attribute: string): () => string[] {
@@ -280,10 +294,10 @@ describe('stored files in the native apps', () => {
 
     // React writes the next post's picture into the same element.
     img.setAttribute('src', '/uploads/posts/b.jpg');
-    await settle();
+    await settleNext();
     expect(img.getAttribute('src')).toBe(granted('/uploads/posts/b.jpg', 2));
 
-    await settle();
+    await settleNext();
     expect(post).toHaveBeenCalledTimes(2);
   });
 
@@ -384,13 +398,13 @@ describe('stored files in the native apps', () => {
     expect(history()).toEqual([granted('/uploads/posts/a.jpg')]);
   });
 
-  it('keeps an image waiting while the server cannot be reached, and asks again when the app comes back', async () => {
+  it('keeps a picture loading out of the page waiting while the server cannot be reached, and asks again when the app comes back', async () => {
     vi.useFakeTimers({ toFake: FAKED });
     post.mockRejectedValue(
       Object.assign(new Error('Network Error'), { isNetworkError: true }),
     );
-    const img = document.createElement('img');
-    document.body.append(img);
+    // A picture loaded before it is shown, out of the page.
+    const img = new Image();
     img.setAttribute('src', '/uploads/posts/a.jpg');
 
     // A few tries, then no more by itself.
@@ -408,6 +422,30 @@ describe('stored files in the native apps', () => {
     expect(img.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
   });
 
+  it('asks again at the next check for an image in the page left waiting, once each check, until it is granted', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    // Thirty seconds with no connection, the app open.
+    post.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { isNetworkError: true }),
+    );
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(img.hasAttribute('src')).toBe(false);
+
+    // The connection is back: by the next check the picture has its grant.
+    post.mockReset();
+    grantAsked();
+    await vi.advanceTimersByTimeAsync(RENEWAL_CHECK_MS + MIN_REQUEST_GAP_MS);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
+    // Granted, nothing more is asked for it.
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('asks again for an image left waiting once the server answers another request', async () => {
     vi.useFakeTimers({ toFake: FAKED });
     post.mockRejectedValue(
@@ -423,8 +461,8 @@ describe('stored files in the native apps', () => {
     // The next row of the list is built.
     const next = document.createElement('img');
     next.setAttribute('src', '/uploads/posts/b.jpg');
-    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
-    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
 
     expect(next.getAttribute('src')).toBe(granted('/uploads/posts/b.jpg'));
     expect(first.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg', 2));
@@ -485,6 +523,152 @@ describe('stored files in the native apps', () => {
     );
   });
 
+  it('stops giving new grants to a picture taken out of the page, and takes it up again when it comes back', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const lazy = document.createElement('img');
+    Object.defineProperty(lazy, 'complete', {
+      configurable: true,
+      value: false,
+    });
+    document.body.append(lazy);
+    lazy.setAttribute('src', '/uploads/posts/below.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    // A row of a list taken out of the page, still held somewhere.
+    lazy.remove();
+
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    // Put back, it is renewed as before.
+    document.body.append(lazy);
+    await vi.advanceTimersByTimeAsync(RENEWAL_CHECK_MS + MIN_REQUEST_GAP_MS);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(lazy.getAttribute('src')).toBe(
+      granted('/uploads/posts/below.jpg', 2),
+    );
+  });
+
+  it('stops giving new grants to a video taken out of the page', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const video = document.createElement('video');
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/clip.mp4');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    video.remove();
+
+    await vi.advanceTimersByTimeAsync(30 * MINUTE);
+
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes a newer grant held for the file into a picture still on an older one, with no request', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const lazy = document.createElement('img');
+    Object.defineProperty(lazy, 'complete', {
+      configurable: true,
+      value: false,
+    });
+    document.body.append(lazy);
+    lazy.setAttribute('src', '/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    // A minute later another picture of the file is refused and renewed.
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const other = document.createElement('img');
+    document.body.append(other);
+    other.setAttribute('src', '/uploads/posts/a.jpg');
+    other.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(lazy.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
+
+    // The first grant comes near its end; the newer one is good for longer.
+    await vi.advanceTimersByTimeAsync(12 * MINUTE);
+
+    expect(lazy.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg', 2));
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not take a video back to an earlier moment once it plays another file', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const video = document.createElement('video');
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/clip.mp4');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    playing(video, 42);
+    // Renewed before its grant ends: it is to go back to 42 once loaded.
+    await vi.advanceTimersByTimeAsync(14 * MINUTE);
+    expect(video.getAttribute('src')).toBe(
+      granted('/uploads/posts/clip.mp4', 2),
+    );
+
+    // Another file before that load came: it starts from its own beginning.
+    video.setAttribute('src', 'https://cdn.test/other.mp4');
+    video.currentTime = 0;
+    video.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(video.currentTime).toBe(0);
+  });
+
+  it('drops a grant on its way when another route writes an address that needs none', async () => {
+    let answer: (value: unknown) => void = () => {};
+    post.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          answer = done;
+        }) as never,
+    );
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+    await settle();
+
+    img.setAttributeNS(null, 'src', 'https://cdn.test/b.jpg');
+    await settle();
+    answer({
+      status: 200,
+      data: {
+        expiresAt: new Date(Date.now() + 15 * MINUTE).toISOString(),
+        urls: { '/uploads/posts/a.jpg': '/uploads/g/G1/posts/a.jpg' },
+      },
+      headers: {},
+    });
+    await settle();
+
+    expect(img.getAttribute('src')).toBe('https://cdn.test/b.jpg');
+    expect(img.hasAttribute('data-grant-src')).toBe(false);
+  });
+
+  it('changes nothing with an answer that comes after it stopped', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    let answer: (value: unknown) => void = () => {};
+    post.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          answer = done;
+        }) as never,
+    );
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    stop();
+    answer({
+      status: 200,
+      data: {
+        expiresAt: new Date(Date.now() + 15 * MINUTE).toISOString(),
+        urls: { '/uploads/posts/a.jpg': '/uploads/g/G1/posts/a.jpg' },
+      },
+      headers: {},
+    });
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    expect(img.hasAttribute('src')).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    // Stopping twice (here and after the test) is harmless.
+    stop = () => {};
+  });
+
   it('gives an image refused on its grant one new grant and one more try', async () => {
     const img = document.createElement('img');
     document.body.append(img);
@@ -492,14 +676,114 @@ describe('stored files in the native apps', () => {
     await settle();
 
     img.dispatchEvent(new Event('error'));
-    await settle();
+    await settleNext();
     // Asked again although the grant looked good.
     expect(post).toHaveBeenCalledTimes(2);
     expect(img.getAttribute('src')).toBe(granted('/uploads/posts/late.jpg', 2));
 
     img.dispatchEvent(new Event('error'));
-    await settle();
+    await settleNext();
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an avatar on its file while its one more try is on its way, and shows the default when that fails too', async () => {
+    renderWithProviders(
+      <UserAvatar src="/uploads/avatars/alice.jpg" alt="alice" />,
+    );
+    await settle();
+    const img = screen.getByAltText('alice') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe(granted('/uploads/avatars/alice.jpg'));
+
+    fireEvent.error(img);
+    await settleNext();
+    // The component's own handler did not run: the file, newly granted.
+    expect(img.getAttribute('src')).toBe(
+      granted('/uploads/avatars/alice.jpg', 2),
+    );
+
+    // Refused again: the component's default.
+    fireEvent.error(img);
+    expect(img.getAttribute('src')).toBe(initialsAvatarUrl('alice'));
+  });
+
+  it("shows a post's fallback when its picture gets no new grant", async () => {
+    renderWithProviders(
+      <PostGrid
+        items={[
+          {
+            id: 'p1',
+            caption: 'beach',
+            media: [{ url: '/uploads/posts/beach.jpg', type: 'image' }],
+            _count: { likes: 0, comments: 0 },
+          } as Post,
+        ]}
+        emptyMessage=""
+        emptySubtext=""
+        icon={null}
+      />,
+    );
+    await settle();
+    const img = screen.getByAltText('beach') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/beach.jpg'));
+
+    // The server no longer grants it: the fallback, once that is known.
+    refused.add('/uploads/posts/beach.jpg');
+    fireEvent.error(img);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/beach.jpg'));
+    await settleNext();
+
+    expect(img.getAttribute('src')).toBe('#noimagex400?text=No+Image');
+  });
+
+  it("keeps a post's video shown while its one more try is on its way, and hides it when refused again", async () => {
+    renderWithProviders(
+      <PostGrid
+        items={[
+          {
+            id: 'p1',
+            caption: '',
+            media: [{ url: '/uploads/posts/clip.mp4', type: 'video' }],
+            _count: { likes: 0, comments: 0 },
+          } as Post,
+        ]}
+        emptyMessage=""
+        emptySubtext=""
+        icon={null}
+      />,
+    );
+    await settle();
+    const video = document.querySelector('video') as HTMLVideoElement;
+    expect(video.getAttribute('src')).toContain('/uploads/g/G1/posts/clip.mp4');
+
+    fireEvent.error(video);
+    expect(video.style.display).toBe('');
+    await settleNext();
+    expect(video.getAttribute('src')).toContain('/uploads/g/G2/posts/clip.mp4');
+    expect(video.style.display).toBe('');
+
+    // Refused again: hidden, as the component does.
+    fireEvent.error(video);
+    expect(video.style.display).toBe('none');
+  });
+
+  it('asks again as the Profile signed in now for an image whose grant was on its way when the session changed', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    post.mockImplementationOnce(() => new Promise(() => {}) as never);
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/a.jpg');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    // Another Profile of the same person signs in.
+    clearGrants();
+    useAuthStore.setState({
+      isAuthenticated: true,
+      profile: { id: 'profile-2', userId: 'user-1' } as never,
+    });
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/a.jpg'));
   });
 });
 

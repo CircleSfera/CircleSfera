@@ -1,6 +1,18 @@
 import { render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { grantStoredMedia } from '../../services/mediaGrantRewriter';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
+import { apiClient } from '../../services/api';
+import {
+  grantStoredMedia,
+  RENEWAL_CHECK_MS,
+} from '../../services/mediaGrantRewriter';
 import { useAuthStore } from '../../stores/authStore';
 import HlsVideoPlayer from './HlsVideoPlayer';
 
@@ -69,7 +81,9 @@ function askAsRequested() {
   grants.askGrant
     .mockReset()
     .mockImplementation(async (path: string, options?: object) => {
-      const grant = await grants.requestGrant(path, options);
+      const grant = await (options
+        ? grants.requestGrant(path, options)
+        : grants.requestGrant(path));
       return { grant, refused: grant === null };
     });
 }
@@ -454,15 +468,150 @@ describe('HlsVideoPlayer in the native apps', () => {
     expect(stream.destroy).not.toHaveBeenCalled();
     expect(video(container).getAttribute('src')).not.toBe(CLIP);
 
-    // Still none: the library's own recovery, as for any lost connection.
+    // Still none: asked again, then the library's own recovery, as for any
+    // lost connection.
     fail({
       fatal: true,
       type: 'networkError',
       details: 'fragLoadError',
       response: { code: 0 },
     });
-    expect(stream.startLoad).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(2));
+    expect(grants.askGrant).toHaveBeenLastCalledWith(PATH, { renew: true });
+    expect(grants.askGrant).toHaveBeenCalledTimes(3);
     expect(stream.destroy).not.toHaveBeenCalled();
+  });
+
+  it('asks for a new grant on each part with no answer, and gives the stream up when a second new grant in a row changes nothing', async () => {
+    const { container, stream, fail } = await playStream();
+    const noAnswer = {
+      fatal: true,
+      type: 'networkError',
+      details: 'fragLoadError',
+      response: { code: 0 },
+    };
+    grants.requestGrant.mockResolvedValue(grantOf('G2'));
+
+    fail(noAnswer);
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(1));
+    // A part loads: the grant was what it needed.
+    stream.handlers.get('hlsFragLoaded')?.('', {});
+    fail(noAnswer);
+    await waitFor(() => expect(stream.startLoad).toHaveBeenCalledTimes(2));
+    expect(stream.destroy).not.toHaveBeenCalled();
+
+    // Renewed again with no part loaded: it is not the grant.
+    fail(noAnswer);
+    await waitFor(() => expect(stream.destroy).toHaveBeenCalled());
+    expect(stream.startLoad).toHaveBeenCalledTimes(2);
+    expect(video(container).getAttribute('src')).toBe(CLIP);
+  });
+
+  it('waits for the first grant while it cannot be asked for, without playing the playlist as the plain video, and starts once it comes', async () => {
+    useAuthStore.setState({ isAuthenticated: true });
+    const stop = grantStoredMedia();
+    try {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'Date'],
+      });
+      grants.askGrant.mockResolvedValue({ grant: null, refused: false });
+      // A replay gives its playlist as both addresses.
+      const { container } = render(
+        <HlsVideoPlayer src={STREAM} hlsUrl={STREAM} />,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(grants.askGrant).toHaveBeenCalledTimes(1));
+      expect(video(container).hasAttribute('src')).toBe(false);
+      expect(hls.instances).toHaveLength(0);
+
+      // The connection is back by the next check.
+      askAsRequested();
+      await vi.advanceTimersByTimeAsync(RENEWAL_CHECK_MS);
+
+      await vi.waitFor(() => expect(hls.instances).toHaveLength(1));
+      const stream = hls.instances[0] as never as FakeStream;
+      expect(stream.loadSource).toHaveBeenCalledWith(grantOf('G1').url);
+      expect(video(container).hasAttribute('src')).toBe(false);
+    } finally {
+      stop();
+      useAuthStore.setState({ isAuthenticated: false });
+    }
+  });
+
+  it('asks again later for a renewal that could not be asked for, and keeps none for a stream it gave up', async () => {
+    useAuthStore.setState({ isAuthenticated: true });
+    const stop = grantStoredMedia();
+    try {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'Date'],
+        shouldAdvanceTime: true,
+      });
+      const { stream, fail } = await playStream();
+      // At the time of the renewal there is no connection.
+      grants.askGrant.mockResolvedValue({ grant: null, refused: false });
+      await vi.advanceTimersByTimeAsync(13 * MINUTE);
+      expect(grants.askGrant).toHaveBeenCalledTimes(2);
+
+      // Back by the next check: renewed, and every part goes with it.
+      grants.askGrant.mockImplementation(async () => ({
+        grant: grantOf('G2'),
+        refused: false,
+      }));
+      await vi.advanceTimersByTimeAsync(RENEWAL_CHECK_MS);
+      expect(grants.askGrant).toHaveBeenCalledTimes(3);
+      const part = { withCredentials: false };
+      stream.options.xhrSetup(
+        part,
+        'http://localhost:3000/uploads/g/G1/clip/a.ts',
+      );
+      expect(bridge.CapacitorWebXMLHttpRequest?.open).toHaveBeenLastCalledWith(
+        'GET',
+        'http://localhost:3000/uploads/g/G2/clip/a.ts',
+        true,
+      );
+
+      // Refused, the stream is given up: no grant is asked for it again.
+      grants.askGrant.mockResolvedValue({ grant: null, refused: true });
+      fail(refused('fragLoadError'));
+      await vi.waitFor(() => expect(stream.destroy).toHaveBeenCalled());
+      const asked = grants.askGrant.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      expect(grants.askGrant).toHaveBeenCalledTimes(asked);
+    } finally {
+      stop();
+      useAuthStore.setState({ isAuthenticated: false });
+    }
+  });
+
+  it('plays the plain video when a session change ends the request for a new grant', async () => {
+    const actual = await vi.importActual<
+      typeof import('../../services/mediaGrants')
+    >('../../services/mediaGrants');
+    useAuthStore.setState({ isAuthenticated: true });
+    const post = vi
+      .spyOn(apiClient, 'post')
+      .mockImplementation(() => new Promise(() => {}));
+    try {
+      const { container, stream, fail } = await playStream();
+      grants.askGrant.mockImplementation(actual.askGrant);
+
+      fail({
+        fatal: true,
+        type: 'networkError',
+        details: 'fragLoadError',
+        response: { code: 0 },
+      });
+      await waitFor(() => expect(post).toHaveBeenCalled());
+      // The person signs out, or another Profile signs in.
+      actual.clearGrants();
+
+      await waitFor(() => expect(stream.destroy).toHaveBeenCalled());
+      expect(video(container).getAttribute('src')).toBe(CLIP);
+    } finally {
+      post.mockRestore();
+      actual.clearGrants();
+      useAuthStore.setState({ isAuthenticated: false });
+    }
   });
 
   it('plays the plain video when the server refuses the stream a new grant', async () => {
@@ -556,6 +705,121 @@ describe('HlsVideoPlayer in the native apps', () => {
     player.dispatchEvent(new Event('loadedmetadata'));
     expect(time).toBe(95);
     expect(player.play).toHaveBeenCalled();
+  });
+
+  it('goes back to the same moment when the renewed playlist is refused before it loads', async () => {
+    // Every address the player writes goes through the app's rewriter.
+    useAuthStore.setState({ isAuthenticated: true });
+    onTestFinished(grantStoredMedia());
+    onTestFinished(() => {
+      useAuthStore.setState({ isAuthenticated: false });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    const { container } = render(<HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />);
+    await vi.waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+    let time = 95;
+    Object.defineProperty(player, 'currentTime', {
+      configurable: true,
+      get: () => time,
+      set: (value: number) => {
+        time = value;
+      },
+    });
+    grants.requestGrant.mockImplementation(async () => grantOf('G2'));
+    await vi.advanceTimersByTimeAsync(13 * MINUTE);
+    // Loading again from the start, it is refused before it has loaded.
+    time = 0;
+    grants.requestGrant.mockImplementation(async () => grantOf('G3'));
+    player.dispatchEvent(new Event('error'));
+    await vi.waitFor(() =>
+      expect(player.getAttribute('src')).toBe(grantOf('G3').url),
+    );
+
+    player.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(time).toBe(95);
+  });
+
+  it('does not take the next video back to the moment the last one was renewed at', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    const { container, rerender } = render(
+      <HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />,
+    );
+    await vi.waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+    let time = 95;
+    Object.defineProperty(player, 'currentTime', {
+      configurable: true,
+      get: () => time,
+      set: (value: number) => {
+        time = value;
+      },
+    });
+    grants.requestGrant.mockImplementation(async () => grantOf('G2'));
+    await vi.advanceTimersByTimeAsync(13 * MINUTE);
+    expect(player.getAttribute('src')).toBe(grantOf('G2').url);
+
+    // Another video before the renewed playlist loaded.
+    rerender(<HlsVideoPlayer src="https://cdn.test/next.mp4" />);
+    time = 0;
+    player.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(time).toBe(0);
+  });
+
+  it('gives the system player a refused playlist once on a new grant, then the plain video, and leaves it alone after', async () => {
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    const { container } = render(<HlsVideoPlayer src={CLIP} hlsUrl={STREAM} />);
+    await waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+    grants.requestGrant.mockImplementation(async () => grantOf('G2'));
+
+    player.dispatchEvent(new Event('error'));
+    await waitFor(() =>
+      expect(player.getAttribute('src')).toBe(grantOf('G2').url),
+    );
+    expect(grants.askGrant).toHaveBeenLastCalledWith(PATH, { renew: true });
+
+    player.dispatchEvent(new Event('error'));
+    expect(player.getAttribute('src')).toBe(CLIP);
+
+    // The plain video's own error is not the stream's.
+    const asked = grants.askGrant.mock.calls.length;
+    player.dispatchEvent(new Event('error'));
+    await Promise.resolve();
+    expect(grants.askGrant).toHaveBeenCalledTimes(asked);
+    expect(player.getAttribute('src')).toBe(CLIP);
+  });
+
+  it("does not give the system player a replay's playlist as the plain video", async () => {
+    hls.state.supported = false;
+    HTMLMediaElement.prototype.canPlayType = vi.fn(() => 'maybe') as never;
+    const { container } = render(
+      <HlsVideoPlayer src={STREAM} hlsUrl={STREAM} />,
+    );
+    await waitFor(() =>
+      expect(video(container).getAttribute('src')).toBe(grantOf('G1').url),
+    );
+    const player = video(container);
+    grants.askGrant.mockResolvedValue({ grant: null, refused: true });
+
+    player.dispatchEvent(new Event('error'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(player.getAttribute('src')).toBe(grantOf('G1').url);
   });
 });
 
