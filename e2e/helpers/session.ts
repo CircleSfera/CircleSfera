@@ -5,6 +5,7 @@ import {
   type Page,
   request,
 } from '@playwright/test';
+import { LEGAL_NOTICE_SEEN } from '../../circlesfera-shared/src/constants/legal-texts.js';
 import { backendApiUrl, markEmailVerified } from './backend.js';
 import {
   createScenarioAccount,
@@ -45,6 +46,8 @@ export async function registerViaApi(
       password: account.password,
       fullName: account.fullName,
       dateOfBirth: account.dateOfBirth,
+      // As the app does: without it the notice of the legal texts shows.
+      legalNotice: LEGAL_NOTICE_SEEN,
     },
   });
   if (res.status() !== 201) {
