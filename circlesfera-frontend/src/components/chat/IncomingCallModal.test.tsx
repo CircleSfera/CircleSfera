@@ -94,15 +94,15 @@ describe('IncomingCallModal', () => {
     expect(declineCall).not.toHaveBeenCalled();
   });
 
-  it('declines from the decline control, the dialog X, and Escape', () => {
+  it('declines from the decline control and Escape, the only two ways', () => {
     mockCall();
 
     const { i18n } = renderWithProviders(<IncomingCallModal />);
     fireEvent.click(screen.getByText(i18n!.t('chat.decline')));
-    fireEvent.click(screen.getByRole('button', { name: /close dialog/i }));
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(declineCall).toHaveBeenCalledTimes(3);
+    expect(declineCall).toHaveBeenCalledTimes(2);
     expect(acceptCall).not.toHaveBeenCalled();
   });
 

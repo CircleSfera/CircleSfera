@@ -20,6 +20,8 @@ export interface CallSession {
   // person may be connected from several devices, and only one is in the call.
   callerSocketId: string;
   calleeSocketId: string | null;
+  // What has already passed between them that may pass only once.
+  passed: Set<'offer' | 'answer'>;
 }
 
 /**
@@ -145,6 +147,7 @@ export class WebrtcSignalingService {
       expiresAt: now + 60 * 1000, // 60-second ringing timeout
       callerSocketId,
       calleeSocketId: null,
+      passed: new Set(),
     };
 
     this.sessions.set(callId, session);
@@ -200,12 +203,14 @@ export class WebrtcSignalingService {
    * which connection it goes to. Only between the two devices in a call that
    * was answered: a signal makes the app that receives it open its microphone
    * and camera, so none may arrive before the person has said yes, nor on a
-   * device they did not answer on.
+   * device they did not answer on. The caller makes the one offer of a call
+   * and the other the one answer: a second offer would open them again.
    */
   authorizeSignal(
     senderId: string,
     targetId: string,
     senderSocketId: string,
+    kind: unknown,
   ): { ok: boolean; peerSocketId?: string } {
     const call = this.callOf(senderId, senderSocketId);
     if (
@@ -215,6 +220,12 @@ export class WebrtcSignalingService {
     ) {
       this.logger.warn(
         `Call signal rejected: ${senderId} is not in an answered call with ${targetId} on this device`,
+      );
+      return { ok: false };
+    }
+    if (kind !== 'candidate' && !this.passOnce(call.session, senderId, kind)) {
+      this.logger.warn(
+        `Call signal rejected: not one ${senderId} may send now`,
       );
       return { ok: false };
     }
@@ -257,6 +268,17 @@ export class WebrtcSignalingService {
     const callId = this.userCalls.get(profileId);
     if (!callId) return undefined;
     return this.sessions.get(callId);
+  }
+
+  private passOnce(
+    session: CallSession,
+    senderId: string,
+    kind: unknown,
+  ): boolean {
+    const own = senderId === session.callerId ? 'offer' : 'answer';
+    if (kind !== own || session.passed.has(own)) return false;
+    session.passed.add(own);
+    return true;
   }
 
   /** The call ringing for someone, from the caller they say. */

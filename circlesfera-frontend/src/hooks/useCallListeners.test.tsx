@@ -8,14 +8,16 @@ import { useCallListeners } from './useCallListeners';
 
 vi.mock('../services/webrtc.service', () => ({
   webrtcService: {
-    startCall: vi.fn(),
-    handleOffer: vi.fn(),
+    startCall: vi.fn(async () => undefined),
+    handleOffer: vi.fn(async () => undefined),
     handleAnswer: vi.fn(),
     addIceCandidate: vi.fn(),
     cleanup: vi.fn(),
   },
 }));
-vi.mock('react-hot-toast', () => ({ toast: vi.fn() }));
+vi.mock('react-hot-toast', () => ({
+  toast: Object.assign(vi.fn(), { error: vi.fn() }),
+}));
 vi.mock('../utils/logger', () => ({
   logger: { log: vi.fn(), error: vi.fn() },
 }));
@@ -120,6 +122,31 @@ describe('useCallListeners', () => {
       expect(useCallStore.getState().status).toBe(state.status);
     }
     expect(webrtcService.startCall).not.toHaveBeenCalled();
+  });
+
+  it('says why when the microphone or the camera cannot be used, on either side', async () => {
+    renderHook(() => useCallListeners());
+    const refused = new Error('NotAllowedError');
+    vi.mocked(webrtcService.startCall).mockRejectedValueOnce(refused);
+    vi.mocked(webrtcService.handleOffer).mockRejectedValueOnce(refused);
+
+    act(() =>
+      useCallStore.setState({
+        status: 'ringing',
+        callType: 'audio',
+        remoteUser: ana,
+      }),
+    );
+    await act(async () => {
+      await receive('call:accepted', { receiverId: 'u-ana' });
+    });
+    expect(toast.error).toHaveBeenCalledTimes(1);
+
+    await receive('call:signal', {
+      signal: { type: 'offer', sdp: 'x' },
+      fromId: 'u-ana',
+    });
+    expect(toast.error).toHaveBeenCalledTimes(2);
   });
 
   it.each([

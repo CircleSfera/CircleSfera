@@ -14,6 +14,49 @@ class WebRTCService {
   // failed call does (see setupListeners).
   private rtcConfig: RTCConfiguration = { iceServers: [] };
 
+  // Counts the calls, so that one that was over while it waited (for the
+  // servers, or for the person to allow the microphone) knows it and stops
+  // there: it would otherwise open the camera after hanging up.
+  private attempt = 0;
+  private connecting = false;
+
+  /** Starts a call, or gives nothing when there is one already. */
+  private begin(): number | null {
+    if (this.connecting) return null;
+    this.connecting = true;
+    this.attempt += 1;
+    return this.attempt;
+  }
+
+  /**
+   * Opens the connection with the other person and the microphone, and the
+   * camera in a video call. Gives nothing when the call ended meanwhile.
+   */
+  private async open(
+    attempt: number,
+    userId: string,
+    video: boolean,
+  ): Promise<RTCPeerConnection | null> {
+    await this.fetchIceServers();
+    if (attempt !== this.attempt) return null;
+    const pc = new RTCPeerConnection(this.rtcConfig);
+    this.pc = pc;
+    this.setupListeners(userId);
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video,
+    });
+    if (attempt !== this.attempt) {
+      for (const track of stream.getTracks()) track.stop();
+      return null;
+    }
+    this.localStream = stream;
+    useCallStore.getState().setLocalStream(stream);
+    for (const track of stream.getTracks()) pc.addTrack(track, stream);
+    return pc;
+  }
+
   private async fetchIceServers() {
     try {
       const response = await api.get('/webrtc/ice-servers');
@@ -28,27 +71,15 @@ class WebRTCService {
   }
 
   async startCall(userId: string, type: 'audio' | 'video') {
+    const attempt = this.begin();
+    if (attempt === null) return;
     try {
-      await this.fetchIceServers();
-      this.pc = new RTCPeerConnection(this.rtcConfig);
-      this.setupListeners(userId);
-
-      // Get media with error handling
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: type === 'video',
-      });
-
-      useCallStore.getState().setLocalStream(this.localStream);
-
-      // Add tracks to PC
-      this.localStream.getTracks().forEach((track) => {
-        this.pc?.addTrack(track, this.localStream!);
-      });
+      const pc = await this.open(attempt, userId, type === 'video');
+      if (!pc) return;
 
       // Create offer
-      const offer = await this.pc.createOffer();
-      await this.pc.setLocalDescription(offer);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
 
       // Send offer
       useSocketStore.getState().socket?.emit('call:signal', {
@@ -56,6 +87,7 @@ class WebRTCService {
         signal: { type: 'offer', sdp: offer.sdp },
       });
     } catch (error) {
+      if (attempt !== this.attempt) return;
       logger.error('Failed to start call (Hardware/Permission issue):', error);
 
       // Clean up and notify the other party
@@ -72,34 +104,26 @@ class WebRTCService {
   }
 
   async handleOffer(offer: RTCSessionDescriptionInit, fromId: string) {
+    // Only the first offer of a call: another would open the microphone and
+    // the camera again, out of reach of hanging up.
+    const attempt = this.begin();
+    if (attempt === null) return;
     try {
-      await this.fetchIceServers();
-      this.pc = new RTCPeerConnection(this.rtcConfig);
-      this.setupListeners(fromId);
+      const video = useCallStore.getState().callType === 'video';
+      const pc = await this.open(attempt, fromId, video);
+      if (!pc) return;
 
-      // Get media
-      const callType = useCallStore.getState().callType;
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: callType === 'video',
-      });
-
-      useCallStore.getState().setLocalStream(this.localStream);
-
-      this.localStream.getTracks().forEach((track) => {
-        this.pc?.addTrack(track, this.localStream!);
-      });
-
-      await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
       this.processIceCandidateQueue();
-      const answer = await this.pc.createAnswer();
-      await this.pc.setLocalDescription(answer);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
 
       useSocketStore.getState().socket?.emit('call:signal', {
         targetId: fromId,
         signal: { type: 'answer', sdp: answer.sdp },
       });
     } catch (error) {
+      if (attempt !== this.attempt) return;
       logger.error('Failed to answer call (Hardware/Permission issue):', error);
 
       this.cleanup();
@@ -110,6 +134,8 @@ class WebRTCService {
       useSocketStore.getState().socket?.emit('call:hangup', {
         targetId: fromId,
       });
+
+      throw error;
     }
   }
 
@@ -120,8 +146,9 @@ class WebRTCService {
   }
 
   async addIceCandidate(candidate: RTCIceCandidateInit) {
-    if (!this.pc) return;
-    if (!this.pc.remoteDescription?.type) {
+    if (!this.connecting) return;
+    // They start to arrive while this side is still getting ready.
+    if (!this.pc?.remoteDescription?.type) {
       logger.log('Queuing ICE candidate (waiting for remote description)');
       this.iceCandidateQueue.push(candidate);
       return;
@@ -193,7 +220,8 @@ class WebRTCService {
         // the camera, the microphone and any screen being shared, then free
         // the line.
         this.cleanup();
-        useCallStore.getState().resetCall();
+        // Told to the server too, which would hold both as busy.
+        useCallStore.getState().endCall();
       }
     };
   }
@@ -256,6 +284,8 @@ class WebRTCService {
   }
 
   cleanup() {
+    this.attempt += 1;
+    this.connecting = false;
     this.pc?.close();
     this.pc = null;
     this.localStream?.getTracks().forEach((t) => {

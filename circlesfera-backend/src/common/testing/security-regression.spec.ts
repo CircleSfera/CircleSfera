@@ -672,6 +672,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         'profile-charlie',
         'profile-bob',
         'socket-charlie',
+        'offer',
       );
       expect(signal).toEqual({ ok: false });
     });

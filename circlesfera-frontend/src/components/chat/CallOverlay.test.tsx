@@ -51,6 +51,48 @@ describe('CallOverlay', () => {
     expect(screen.getByText(i18n!.t('chat.in_call'))).toBeInTheDocument();
   });
 
+  it('offers only to hang up until they answer, and no preview without a camera', () => {
+    useCallStore.setState({
+      status: 'ringing',
+      callType: 'video',
+      remoteUser: ana,
+    });
+    const { container } = renderWithProviders(<CallOverlay />);
+
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(container.querySelector('video')).toBeNull();
+  });
+
+  it('never says that the microphone is off when a new call starts with it on', () => {
+    const track = { enabled: true, stop: vi.fn() };
+    const localStream = {
+      getAudioTracks: () => [track],
+      getTracks: () => [track],
+    } as never;
+    const talk = () =>
+      act(() =>
+        useCallStore.setState({
+          status: 'active',
+          callType: 'audio',
+          remoteUser: ana,
+          localStream,
+        }),
+      );
+    const { i18n } = renderWithProviders(<CallOverlay />);
+    const microphone = () =>
+      screen.getByRole('button', { name: i18n!.t('chat.microphone') });
+
+    talk();
+    fireEvent.click(microphone());
+    expect(track.enabled).toBe(false);
+    expect(microphone()).toHaveAttribute('aria-pressed', 'false');
+
+    act(() => useCallStore.getState().resetCall());
+    track.enabled = true;
+    talk();
+    expect(microphone()).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('hanging up closes the connection and stops capture before freeing the line, and tells the other person', () => {
     useCallStore.setState({
       status: 'active',

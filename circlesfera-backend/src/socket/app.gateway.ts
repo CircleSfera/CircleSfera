@@ -550,6 +550,10 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const callType = payload?.type || 'audio';
 
+    // Read before the call exists: from then on nothing is waited for, so it
+    // cannot start to ring after it has been hung up.
+    const callerProfile =
+      await this.webrtcSignalingService.getCallerProfile(callerId);
     const authResult =
       await this.webrtcSignalingService.authorizeAndInitiateCall(
         callerId,
@@ -572,9 +576,6 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.emit('call:declined');
       return;
     }
-
-    const callerProfile =
-      await this.webrtcSignalingService.getCallerProfile(callerId);
 
     this.logger.log(
       `Call invite from ${callerId} to ${targetId} (${callType}) [callId: ${authResult.session?.callId}]`,
@@ -676,6 +677,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       senderId,
       payload.targetId,
       client.id,
+      (payload.signal as { type?: unknown }).type,
     );
 
     if (!ok || !peerSocketId) {

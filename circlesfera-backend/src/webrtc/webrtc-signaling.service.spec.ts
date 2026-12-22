@@ -249,9 +249,9 @@ describe('WebrtcSignalingService', () => {
 
   describe('authorizeSignal', () => {
     it('rejects signal if sender is not in any call', () => {
-      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1').ok).toBe(
-        false,
-      );
+      expect(
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer').ok,
+      ).toBe(false);
     });
 
     it('rejects signal if target is not the authorized peer', async () => {
@@ -264,13 +264,13 @@ describe('WebrtcSignalingService', () => {
       service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
       // user-1 tries to signal user-3
-      expect(service.authorizeSignal('user-1', 'user-3', 'phone-1').ok).toBe(
-        false,
-      );
+      expect(
+        service.authorizeSignal('user-1', 'user-3', 'phone-1', 'offer').ok,
+      ).toBe(false);
       // attacker tries to signal user-1
-      expect(service.authorizeSignal('attacker', 'user-1', 'phone-x').ok).toBe(
-        false,
-      );
+      expect(
+        service.authorizeSignal('attacker', 'user-1', 'phone-x', 'offer').ok,
+      ).toBe(false);
     });
 
     it('authorizes signal between caller and callee in active call', async () => {
@@ -282,15 +282,43 @@ describe('WebrtcSignalingService', () => {
       );
       service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
-      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1')).toEqual({
+      expect(
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer'),
+      ).toEqual({
         ok: true,
         peerSocketId: 'phone-2',
       });
-      expect(service.authorizeSignal('user-2', 'user-1', 'phone-2')).toEqual({
+      expect(
+        service.authorizeSignal('user-2', 'user-1', 'phone-2', 'answer'),
+      ).toEqual({
         ok: true,
         peerSocketId: 'phone-1',
       });
     });
+  });
+
+  it('lets the caller offer once and the other answer once, and routes at any time', async () => {
+    await service.authorizeAndInitiateCall(
+      'user-1',
+      'user-2',
+      'audio',
+      'phone-1',
+    );
+    service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
+    const caller = (kind: unknown) =>
+      service.authorizeSignal('user-1', 'user-2', 'phone-1', kind).ok;
+    const called = (kind: unknown) =>
+      service.authorizeSignal('user-2', 'user-1', 'phone-2', kind).ok;
+
+    expect([called('offer'), caller('answer')]).toEqual([false, false]);
+    expect([caller('offer'), caller('offer')]).toEqual([true, false]);
+    expect([called('answer'), called('answer')]).toEqual([true, false]);
+    expect([caller('candidate'), caller('candidate')]).toEqual([true, true]);
+    expect([called('candidate'), called('other'), called(undefined)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   describe('authorizeAndEndCall', () => {
@@ -318,9 +346,9 @@ describe('WebrtcSignalingService', () => {
       });
 
       // After hangup, signaling is rejected
-      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1').ok).toBe(
-        false,
-      );
+      expect(
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer').ok,
+      ).toBe(false);
     });
   });
 

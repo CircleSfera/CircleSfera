@@ -34,6 +34,11 @@ export const useCallListeners = () => {
       setIncomingCall(caller, type);
     };
 
+    // The call is already over; without this it would just vanish.
+    const sayNoDevice = () => {
+      toast.error(t('chat.call_no_device'));
+    };
+
     const handleAccepted = async ({ receiverId }: { receiverId: string }) => {
       logger.log('Call accepted by:', receiverId);
       const { status, remoteUser, callType } = useCallStore.getState();
@@ -44,7 +49,7 @@ export const useCallListeners = () => {
         return;
       }
       useCallStore.setState({ status: 'active' }); // Update caller to active
-      await webrtcService.startCall(receiverId, callType);
+      await webrtcService.startCall(receiverId, callType).catch(sayNoDevice);
     };
 
     const handleSignal = async ({
@@ -60,10 +65,9 @@ export const useCallListeners = () => {
       if (status !== 'active' || remoteUser?.id !== fromId) return;
 
       if (signal.type === 'offer' && signal.sdp) {
-        await webrtcService.handleOffer(
-          { type: 'offer', sdp: signal.sdp },
-          fromId,
-        );
+        await webrtcService
+          .handleOffer({ type: 'offer', sdp: signal.sdp }, fromId)
+          .catch(sayNoDevice);
       } else if (signal.type === 'answer' && signal.sdp) {
         await webrtcService.handleAnswer({ type: 'answer', sdp: signal.sdp });
       } else if (signal.type === 'candidate' && signal.candidate) {
