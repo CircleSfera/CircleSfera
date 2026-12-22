@@ -6,11 +6,14 @@
  * Scans all workspaces (root, backend, frontend, shared, helpdesk) using `npm audit`,
  * evaluates vulnerabilities against production severity policies (Critical/High),
  * and validates approved temporary exemptions in `.dependency-security-exceptions.json`.
+ * Releases an advisory does not reach, written down there too, are not reported
+ * (audit-not-affected.mjs).
  */
 
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { clearedPackages, invalidNotAffected } from './audit-not-affected.mjs';
 
 const ROOT_DIR = resolve(import.meta.dirname, '..');
 const EXCEPTIONS_FILE = resolve(
@@ -33,12 +36,15 @@ const isStrict = args.includes('--strict');
 
 function loadExceptions() {
   if (!existsSync(EXCEPTIONS_FILE)) {
-    return [];
+    return { exceptions: [], notAffected: [] };
   }
   try {
     const raw = readFileSync(EXCEPTIONS_FILE, 'utf8');
     const data = JSON.parse(raw);
-    return data.exceptions || [];
+    return {
+      exceptions: data.exceptions || [],
+      notAffected: data.notAffected || [],
+    };
   } catch (err) {
     console.error(`❌ Failed to parse ${EXCEPTIONS_FILE}: ${err.message}`);
     process.exit(1);
@@ -123,7 +129,7 @@ function runAuditForWorkspace(ws) {
   }
 }
 
-function extractVulnerabilities(auditReport) {
+function extractVulnerabilities(auditReport, cleared) {
   if (!auditReport?.vulnerabilities) {
     return [];
   }
@@ -132,6 +138,7 @@ function extractVulnerabilities(auditReport) {
   for (const [pkgName, vulnData] of Object.entries(
     auditReport.vulnerabilities,
   )) {
+    if (cleared.has(pkgName)) continue;
     const advisories = Array.isArray(vulnData.via) ? vulnData.via : [];
     for (const item of advisories) {
       if (typeof item === 'object' && item !== null) {
@@ -174,8 +181,15 @@ function main() {
     );
   }
 
-  const rawExceptions = loadExceptions();
+  const { exceptions: rawExceptions, notAffected } = loadExceptions();
   const validExceptions = validateExceptions(rawExceptions);
+  for (const entry of notAffected) {
+    const problem = invalidNotAffected(entry);
+    if (problem) {
+      console.error(`❌ ${problem}.`);
+      process.exit(1);
+    }
+  }
 
   if (!isJsonOutput && validExceptions.length > 0) {
     console.log(
@@ -195,7 +209,20 @@ function main() {
       continue;
     }
 
-    const vulns = extractVulnerabilities(report);
+    const lock = JSON.parse(
+      readFileSync(resolve(ws.path, 'package-lock.json'), 'utf8'),
+    );
+    const cleared = clearedPackages(
+      report.vulnerabilities ?? {},
+      lock.packages ?? {},
+      notAffected,
+    );
+    if (!isJsonOutput && cleared.size > 0) {
+      console.log(
+        `Not affected in ${ws.name}: ${[...cleared].sort().join(', ')}.`,
+      );
+    }
+    const vulns = extractVulnerabilities(report, cleared);
     const unexempt = [];
 
     for (const v of vulns) {

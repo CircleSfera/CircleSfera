@@ -1,6 +1,15 @@
 {
   "$schema": "./scripts/schemas/dependency-security-exceptions.schema.json",
-  "version": "1.0.0",
-  "description": "Approved temporary dependency vulnerability exceptions for CircleSfera. Each exception must include a package name, advisory/CVE identifier, severity, justification, runtime mitigation, expiration date, and approving owner.",
-  "exceptions": []
+  "version": "1.1.0",
+  "description": "What the dependency audit does not report. \"exceptions\" are approved and temporary: each must include a package name, advisory/CVE identifier, severity, justification, runtime mitigation, expiration date, and approving owner. \"notAffected\" are releases an advisory's range takes in although they never had the vulnerable code: each names the exact versions read, and stops holding when another is installed.",
+  "exceptions": [],
+  "notAffected": [
+    {
+      "package": "plist",
+      "advisoryId": "GHSA-rwwr-mcmf-whxp",
+      "versions": ["3.1.1"],
+      "reason": "The advisory is about parseBinary, the parser of binary property lists. Release 3.1.1 is lib/build.js and lib/parse.js, which build and parse XML only: it has no such function. The patched releases cannot take its place: from 4.0.0 binary data comes as a Uint8Array, and native-run can no longer read the pairing record of a connected iPhone.",
+      "reviewedBy": "CircleSfera engineering agent"
+    }
+  ]
 }

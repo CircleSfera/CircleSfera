@@ -21,7 +21,7 @@
     "repo:enforce-protection": "node scripts/verify-branch-protection.mjs --enforce",
     "nginx:lint": "node scripts/test-nginx-config.mjs",
     "docker:verify-digests": "node scripts/verify-container-digests.mjs",
-    "audit:deps": "node scripts/audit-dependencies.mjs",
+    "audit:deps": "node --test scripts/audit-not-affected.test.mjs && node scripts/audit-dependencies.mjs",
     "audit:deps:all": "node scripts/audit-dependencies.mjs --all",
     "verify:lockfiles": "node scripts/verify-lockfile-integrity.mjs",
     "verify:lockfiles:fast": "node scripts/verify-lockfile-integrity.mjs --skip-signatures",

@@ -63,6 +63,48 @@
           }
         }
       }
+    },
+    "notAffected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "package",
+          "advisoryId",
+          "versions",
+          "reason",
+          "reviewedBy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "package": {
+            "type": "string",
+            "description": "Name of the package the advisory is about."
+          },
+          "advisoryId": {
+            "type": "string",
+            "pattern": "^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$",
+            "description": "The one GitHub advisory it is not affected by."
+          },
+          "versions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^\\d+\\.\\d+\\.\\d+(-[\\w.]+)?$"
+            },
+            "description": "The exact releases whose code was read; never a range."
+          },
+          "reason": {
+            "type": "string",
+            "description": "What was read, and why the vulnerable code is not in it."
+          },
+          "reviewedBy": {
+            "type": "string",
+            "description": "Name or handle of who read it."
+          }
+        }
+      }
     }
   }
 }
