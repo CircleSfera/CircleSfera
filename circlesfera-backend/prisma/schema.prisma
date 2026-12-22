@@ -49,8 +49,9 @@ model User {
   // The version (LEGAL_TEXTS_VERSION) of the Privacy Policy and the Terms the
   // person was last told about in the app, with the revision of its notice
   // (LEGAL_NOTICE_SEEN, e.g. 2026-12-27#2). The notice of a change shows while
-  // it differs; a new account starts at the current one. Null: an account
-  // from before the notice existed, never told.
+  // it differs; a new account starts at the one its app showed. Null: not
+  // known to have been told of any (an account from before the notice
+  // existed, or an old app that did not say which it showed).
   legalNoticeSeenVersion String?
 
   // Test Account: isolated from real participants. Set only by the

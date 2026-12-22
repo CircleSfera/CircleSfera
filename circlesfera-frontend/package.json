@@ -36,6 +36,9 @@
     "css-select": {
       "css-what": "8.1.0"
     },
+    "fabric": {
+      "parse5": "8.1.1"
+    },
     "workbox-build": {
       "glob": "15.0.8"
     }

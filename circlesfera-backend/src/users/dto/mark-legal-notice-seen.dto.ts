@@ -1,14 +1,14 @@
-import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
+import { LEGAL_NOTICES } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, ValidateIf } from 'class-validator';
 
-// Which notice the app showed. The app of today sends LEGAL_NOTICE_SEEN, the
-// notice with its latest revision. An app bundle from before revisions sends
-// nothing: it showed the notice in its first words, so only the version is
-// recorded, and the app of today tells that person the revision once more.
+// Which notice the app showed: the one it was built with, which in an app
+// not updated since the texts changed is an earlier one. An app from before
+// notices had names sends nothing: which it showed is not known, so nothing
+// is recorded.
 export class MarkLegalNoticeSeenDto {
-  @ApiProperty({ required: false, enum: [LEGAL_NOTICE_SEEN] })
+  @ApiProperty({ required: false, enum: LEGAL_NOTICES })
   @ValidateIf((_dto, value) => value !== undefined)
-  @IsIn([LEGAL_NOTICE_SEEN])
+  @IsIn(LEGAL_NOTICES)
   seen?: string;
 }

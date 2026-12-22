@@ -1,3 +1,4 @@
+import { LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Each critical service method must call the right HTTP method, path and
@@ -29,7 +30,8 @@ const cases: Case[] = [
     'auth.register',
     () => authApi.register({ email: 'a' } as never),
     'post',
-    ['/auth/register', { email: 'a' }],
+    // With the legal texts the app shows, the ones the person accepts.
+    ['/auth/register', { email: 'a', legalNotice: LEGAL_NOTICE_SEEN }],
   ],
   [
     'auth.login',

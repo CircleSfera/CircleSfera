@@ -1,5 +1,6 @@
 import {
   type RegisterDto as IRegisterDto,
+  LEGAL_NOTICES,
   NEW_USERNAME_PATTERN,
   NEW_USERNAME_RULE_MESSAGE,
   USERNAME_MAX_LENGTH,
@@ -84,4 +85,10 @@ export class RegisterDto implements IRegisterDto {
   @IsOptional()
   @IsBoolean()
   newsletter?: boolean;
+
+  // Which notice of the legal texts the app shows: the texts accepted.
+  @ApiProperty({ required: false, enum: LEGAL_NOTICES })
+  @IsOptional()
+  @IsIn(LEGAL_NOTICES)
+  legalNotice?: string;
 }
