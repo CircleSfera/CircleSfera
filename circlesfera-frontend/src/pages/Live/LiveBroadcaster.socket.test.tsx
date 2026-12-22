@@ -171,12 +171,16 @@ async function goLive(title = '') {
   return view;
 }
 
-async function endLive() {
+async function askToEndLive() {
   fireEvent.click(screen.getByRole('button', { name: 'End livestream' }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'End livestream' }),
   );
+}
+
+async function endLive() {
+  await askToEndLive();
   await screen.findByText('Your live has ended');
 }
 
@@ -544,6 +548,22 @@ describe('LiveBroadcaster on the live connection', () => {
       expect(ended()).toHaveLength(1);
       expect(toast.error).not.toHaveBeenCalled();
       expect(live.navigate).not.toHaveBeenCalled();
+    });
+
+    // The first request may still fail, with no one left to try again.
+    it('asks again when the host leaves before the server has answered', async () => {
+      const { unmount } = await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) =>
+        url === '/live/end'
+          ? (new Promise(() => {}) as never)
+          : (answerOthers?.(url, ...rest) as never),
+      );
+
+      await askToEndLive();
+      expect(ended()).toHaveLength(1);
+      unmount();
+      expect(ended()).toHaveLength(2);
     });
 
     it('ends the live when the host leaves the screen without ending it, naming it', async () => {
