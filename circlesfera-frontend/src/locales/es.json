@@ -2676,6 +2676,7 @@
     "accept": "Aceptar",
     "in_call": "En Llamada...",
     "end_call": "Colgar",
+    "call_unavailable": "No está disponible ahora mismo",
     "remote_user": "Usuario remoto",
     "delete_confirm": {
       "me_title": "¿Eliminar la conversación para ti?",

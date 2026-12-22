@@ -53,6 +53,8 @@ async function connect(port: number, account: string) {
     errors: () => received.filter(([name]) => name === 'exception'),
     emit: (name: string, ...data: unknown[]) =>
       socket.send(`42/${events},${JSON.stringify([name, ...data])}`),
+    raw: (name: string, json: string) =>
+      socket.send(`42/${events},["${name}",${json}]`),
     close: () => socket.close(),
   };
 }
@@ -63,6 +65,9 @@ describe('a realtime message, over a real socket', () => {
   let clients: Array<{ close: () => void }>;
   const authorizeSignal = vi.fn(() => false);
   const getChatAuthor = vi.fn();
+  const hangUp = vi.fn(() => ({ ok: false }));
+  // What the server waits for before it knows an account.
+  const arrivalOf = new Map<string, Promise<void>>();
   let warn: ReturnType<typeof vi.spyOn>;
   let error: ReturnType<typeof vi.spyOn>;
 
@@ -81,6 +86,7 @@ describe('a realtime message, over a real socket', () => {
 
   beforeEach(async () => {
     clients = [];
+    arrivalOf.clear();
     vi.clearAllMocks();
     warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
@@ -99,13 +105,15 @@ describe('a realtime message, over a real socket', () => {
           useValue: {
             authenticate: async (client: {
               handshake: { auth: { account: string } };
-            }) => ({
-              user: {
-                sub: client.handshake.auth.account,
-                profileId: client.handshake.auth.account,
-              },
-              conversationIds: new Set(),
-            }),
+            }) => {
+              const { account } = client.handshake.auth;
+              await arrivalOf.get(account);
+              if (account === 'nobody') throw new Error('no session');
+              return {
+                user: { sub: account, profileId: account },
+                conversationIds: new Set(),
+              };
+            },
           },
         },
         {
@@ -119,7 +127,11 @@ describe('a realtime message, over a real socket', () => {
         { provide: ChatRealtimeService, useValue: {} },
         {
           provide: WebrtcSignalingService,
-          useValue: { authorizeSignal, handleUserDisconnect: () => [] },
+          useValue: {
+            authorizeSignal,
+            authorizeAndEndCall: hangUp,
+            handleUserDisconnect: () => [],
+          },
         },
         {
           provide: LiveRealtimeService,
@@ -212,9 +224,73 @@ describe('a realtime message, over a real socket', () => {
       1,
     );
 
+    // With nothing left, a call that is over can still be ended.
+    ana.emit('call:hangup', { targetId: 'bea' });
+    await vi.waitFor(() => expect(hangUp).toHaveBeenCalledTimes(1));
+
     authorizeSignal.mockClear();
     bea.emit('call:signal', { ...signal, targetId: 'ana' });
     await vi.waitFor(() => expect(authorizeSignal).toHaveBeenCalledTimes(1));
+  });
+
+  it('waits for the account of a connection that has just been made', async () => {
+    let known!: () => void;
+    arrivalOf.set('ana', new Promise((done) => (known = done)));
+    const ana = await connect(port, 'ana');
+    clients.push(ana);
+
+    // As the app does on connecting: it does not wait to be recognised.
+    ana.emit('live:join', { streamId: 's1' });
+    await settle();
+    expect(ana.received).toEqual([]);
+
+    known();
+    await vi.waitFor(() =>
+      expect(ana.received.map(([name]) => name)).toContain(
+        'live:viewer_count_update',
+      ),
+    );
+    ana.emit('live:chat', { streamId: 's1', message: 'Hola' });
+    await vi.waitFor(() =>
+      expect(ana.received.map(([name]) => name)).toContain('live:chat_message'),
+    );
+  });
+
+  it('does nothing when the account of its connection is not found', async () => {
+    let refused!: () => void;
+    arrivalOf.set('nobody', new Promise((done) => (refused = done)));
+    const nobody = await connect(port, 'nobody');
+    clients.push(nobody);
+    nobody.emit('call:signal', signal);
+    await settle();
+
+    refused();
+    await settle();
+    expect(authorizeSignal).not.toHaveBeenCalled();
+  });
+
+  it('leaves the failures of the server their own lines, however many are wrong', async () => {
+    getChatAuthor.mockRejectedValue(new Error('database down'));
+    const ana = await join('ana');
+    ana.emit('live:join', { streamId: 's1' });
+    await settle();
+
+    const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+    ana.raw('call:signal', `{"targetId":"bea","signal":${deep}}`);
+    for (let at = 0; at < SOCKET_ERROR_LINES_PER_MINUTE + 10; at += 1) {
+      ana.emit('typing_start');
+    }
+    await vi.waitFor(() =>
+      expect(ana.errors().length).toBe(SOCKET_ERROR_LINES_PER_MINUTE + 11),
+    );
+    expect(warned()).toHaveLength(SOCKET_ERROR_LINES_PER_MINUTE);
+    expect(warned()[0]).toBe('Refused "call:signal": nested too deep');
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+
+    ana.emit('live:chat', { streamId: 's1', message: 'Hola' });
+    await vi.waitFor(() =>
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1),
+    );
   });
 
   it('is refused and logged when it is wrong, with nothing the client wrote', async () => {

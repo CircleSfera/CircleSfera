@@ -1329,9 +1329,7 @@ describe('AppGateway payload bounds and authorization', () => {
         { targetId: 'prof-target', type: 'audio' },
         socket,
       );
-      expect(socket.emit).toHaveBeenCalledWith('call:declined', {
-        reason: 'busy',
-      });
+      expect(vi.mocked(socket.emit).mock.calls).toEqual([['call:declined']]);
       expect(mockTo).not.toHaveBeenCalled();
 
       // Blocked / other failure
@@ -1340,6 +1338,11 @@ describe('AppGateway payload bounds and authorization', () => {
         socket,
       );
       expect(mockTo).not.toHaveBeenCalled();
+      // Told the same as when busy: the difference would give the block away.
+      expect(vi.mocked(socket.emit).mock.calls).toEqual([
+        ['call:declined'],
+        ['call:declined'],
+      ]);
 
       // Missing callerId or targetId
       const emptySocket = mockSocket('');

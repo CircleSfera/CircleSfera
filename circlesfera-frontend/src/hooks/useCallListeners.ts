@@ -1,13 +1,22 @@
 import { useEffect } from 'react';
+import { toast } from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 import { webrtcService } from '../services/webrtc.service';
 import { useSocketStore } from '../stores/socketStore';
 import type { CallType, CallUser } from '../stores/useCallStore';
 import { useCallStore } from '../stores/useCallStore';
 import { logger } from '../utils/logger';
 
+// How long a call rings. The server forgets one that is not answered in a
+// minute, so the caller gives up before that, while hanging up still reaches
+// the other phone; the other phone gives up alone if it never does.
+const RINGING_MS = 45_000;
+const INCOMING_MS = 60_000;
+
 export const useCallListeners = () => {
+  const { t } = useTranslation();
   const socket = useSocketStore((state) => state.socket);
-  const { setIncomingCall, resetCall } = useCallStore();
+  const { status, setIncomingCall, resetCall } = useCallStore();
 
   useEffect(() => {
     if (!socket) return;
@@ -57,10 +66,14 @@ export const useCallListeners = () => {
       resetCall();
     };
 
+    // Also what the server answers when the call cannot be made; the caller is
+    // told the same in every case.
     const handleDeclined = () => {
       logger.log('Call declined by peer');
+      const wasRinging = useCallStore.getState().status === 'ringing';
       webrtcService.cleanup();
       resetCall();
+      if (wasRinging) toast(t('chat.call_unavailable'));
     };
 
     socket.on('call:incoming', handleIncoming);
@@ -76,5 +89,21 @@ export const useCallListeners = () => {
       socket.off('call:ended', handleEnded);
       socket.off('call:declined', handleDeclined);
     };
-  }, [socket, setIncomingCall, resetCall]);
+  }, [socket, setIncomingCall, resetCall, t]);
+
+  // A call no one answers stops ringing by itself, on both phones.
+  useEffect(() => {
+    if (status === 'ringing') {
+      const timer = setTimeout(() => {
+        webrtcService.cleanup();
+        useCallStore.getState().endCall();
+        toast(t('chat.call_unavailable'));
+      }, RINGING_MS);
+      return () => clearTimeout(timer);
+    }
+    if (status === 'incoming') {
+      const timer = setTimeout(resetCall, INCOMING_MS);
+      return () => clearTimeout(timer);
+    }
+  }, [status, resetCall, t]);
 };

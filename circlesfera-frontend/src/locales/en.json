@@ -2676,6 +2676,7 @@
     "accept": "Accept",
     "in_call": "In Call...",
     "end_call": "End call",
+    "call_unavailable": "Not available right now",
     "remote_user": "Remote user",
     "delete_confirm": {
       "me_title": "Delete the conversation for you?",

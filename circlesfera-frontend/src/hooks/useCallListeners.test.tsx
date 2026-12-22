@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-hot-toast';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webrtcService } from '../services/webrtc.service';
 import { useSocketStore } from '../stores/socketStore';
 import { type CallUser, useCallStore } from '../stores/useCallStore';
@@ -14,6 +15,7 @@ vi.mock('../services/webrtc.service', () => ({
     cleanup: vi.fn(),
   },
 }));
+vi.mock('react-hot-toast', () => ({ toast: vi.fn() }));
 vi.mock('../utils/logger', () => ({
   logger: { log: vi.fn(), error: vi.fn() },
 }));
@@ -138,6 +140,72 @@ describe('useCallListeners', () => {
     expect(webrtcService.handleOffer).not.toHaveBeenCalled();
     expect(webrtcService.handleAnswer).not.toHaveBeenCalled();
     expect(webrtcService.addIceCandidate).not.toHaveBeenCalled();
+  });
+
+  it('says so when the call is not taken, and not when one is not placing it', () => {
+    renderHook(() => useCallListeners());
+
+    act(() => useCallStore.setState({ status: 'incoming', remoteUser: ana }));
+    act(() => {
+      receive('call:declined');
+    });
+    expect(toast).not.toHaveBeenCalled();
+
+    act(() => useCallStore.setState({ status: 'ringing', remoteUser: ana }));
+    act(() => {
+      receive('call:declined');
+    });
+    expect(toast).toHaveBeenCalledExactlyOnceWith('Not available right now');
+    expect(useCallStore.getState().status).toBe('idle');
+  });
+
+  describe('when no one answers', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('hangs up by itself for the one who calls, in time to tell the other phone', () => {
+      renderHook(() => useCallListeners());
+      act(() => useCallStore.getState().initiateCall('u-ana', 'audio', ana));
+
+      act(() => vi.advanceTimersByTime(44_000));
+      expect(useCallStore.getState().status).toBe('ringing');
+
+      // The server forgets the call after a minute.
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(socket.emit).toHaveBeenCalledWith('call:hangup', {
+        targetId: 'u-ana',
+      });
+      expect(webrtcService.cleanup).toHaveBeenCalled();
+      expect(useCallStore.getState().status).toBe('idle');
+      expect(toast).toHaveBeenCalledOnce();
+    });
+
+    it('stops ringing for the one who is called', () => {
+      renderHook(() => useCallListeners());
+      act(() => {
+        receive('call:incoming', { caller: ana, type: 'audio' });
+      });
+
+      act(() => vi.advanceTimersByTime(61_000));
+      expect(useCallStore.getState().status).toBe('idle');
+      expect(socket.emit).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('leaves a call that was answered alone', () => {
+      renderHook(() => useCallListeners());
+      act(() => {
+        receive('call:incoming', { caller: ana, type: 'audio' });
+      });
+      act(() => useCallStore.getState().acceptCall());
+
+      act(() => vi.advanceTimersByTime(600_000));
+      expect(useCallStore.getState().status).toBe('active');
+    });
   });
 
   it.each(['call:ended', 'call:declined'])(

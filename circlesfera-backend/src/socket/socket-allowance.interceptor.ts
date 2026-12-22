@@ -8,12 +8,19 @@ import {
 import { EMPTY, type Observable } from 'rxjs';
 import type { Socket } from 'socket.io';
 import type { SocketAuthUser } from './services/socket-auth.service.js';
+import { arrival } from './socket-ready.js';
 
 // How many realtime messages of any kind an account may send at once, and how
 // many more each second after. The start of a call sends a few dozen in a
 // moment; a person writing, reacting and reading sends far fewer.
 export const SOCKET_BURST = 120;
 export const SOCKET_MESSAGES_PER_SECOND = 20;
+
+// The messages that end something, and how many more of them get through once
+// the rest is spent: without them two people stay busy in a call that is
+// over, or someone who left a live is still counted in it.
+const ENDINGS = new Set(['call:hangup', 'call:decline', 'live:leave']);
+export const SOCKET_ENDINGS_KEPT = 10;
 
 const SWEEP_EVERY_MS = 60_000;
 
@@ -23,7 +30,8 @@ interface Allowance {
   warned: boolean;
 }
 
-// Drops, without an answer, what an account sends past its allowance, before
+// Holds the messages of a connection until its account is known, and drops,
+// without an answer, what an account sends past its allowance, before
 // anything reads the message. It counts all its connections together, and
 // never what anyone else sends.
 @Injectable()
@@ -32,14 +40,29 @@ export class SocketAllowanceInterceptor implements NestInterceptor {
   private readonly allowances = new Map<string, Allowance>();
   private sweptAt = 0;
 
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const client = context.switchToWs().getClient<Socket>();
+  async intercept(
+    context: ExecutionContext,
+    next: CallHandler,
+  ): Promise<Observable<unknown>> {
+    const message = context.switchToWs();
+    const client = message.getClient<Socket>();
+    const ending = ENDINGS.has(message.getPattern());
+
+    const arriving = arrival(client);
+    if (arriving) {
+      // Counted for the connection alone meanwhile, so that no one can have
+      // the server hold messages without end.
+      if (!this.take(client.id, ending)) return EMPTY;
+      await arriving;
+    }
+
     const user = client.data?.user as SocketAuthUser | undefined;
-    const key = user?.sub ?? client.id;
-    return this.take(key, Date.now()) ? next.handle() : EMPTY;
+    if (!user) return EMPTY;
+    return this.take(user.sub, ending) ? next.handle() : EMPTY;
   }
 
-  private take(key: string, now: number): boolean {
+  private take(key: string, ending: boolean): boolean {
+    const now = Date.now();
     this.sweep(now);
     const allowance = this.allowances.get(key) ?? {
       tokens: SOCKET_BURST,
@@ -49,7 +72,7 @@ export class SocketAllowanceInterceptor implements NestInterceptor {
     this.allowances.set(key, allowance);
     allowance.tokens = this.tokensAt(allowance, now);
     allowance.at = now;
-    if (allowance.tokens >= 1) {
+    if (allowance.tokens >= (ending ? 1 - SOCKET_ENDINGS_KEPT : 1)) {
       allowance.tokens -= 1;
       return true;
     }

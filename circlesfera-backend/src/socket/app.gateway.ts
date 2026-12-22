@@ -74,6 +74,7 @@ import {
 import { SocketPresenceService } from './services/socket-presence.service.js';
 import { SocketAllowanceInterceptor } from './socket-allowance.interceptor.js';
 import { SocketErrorsFilter } from './socket-errors.filter.js';
+import { arrive } from './socket-ready.js';
 
 export type { JwtPayload, SocketAuthUser };
 
@@ -163,6 +164,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   async handleConnection(client: Socket) {
+    // Before anything is awaited: its first messages may already be here.
+    const ready = arrive(client);
     try {
       const origin = client.handshake?.headers?.origin;
       if (origin && typeof origin === 'string') {
@@ -198,6 +201,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
         conversationIds: auth.conversationIds,
         correlationId,
       };
+      ready();
 
       const profileId = auth.user.profileId;
 
@@ -233,6 +237,8 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (typeof client.disconnect === 'function') {
         client.disconnect();
       }
+    } finally {
+      ready();
     }
   }
 
@@ -554,9 +560,9 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.logger.warn(
         `Call invite from ${callerId} to ${targetId} rejected: ${authResult.reason}`,
       );
-      if (authResult.reason === 'BUSY') {
-        client.emit('call:declined', { reason: 'busy' });
-      }
+      // The same answer whatever the reason: without one the caller's phone
+      // would keep ringing, and the reason would tell them of a block.
+      client.emit('call:declined');
       return;
     }
 
