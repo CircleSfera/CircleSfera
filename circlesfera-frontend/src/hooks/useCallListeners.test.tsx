@@ -87,7 +87,13 @@ describe('useCallListeners', () => {
 
   it('opens the connection with the other person once they answer', async () => {
     renderHook(() => useCallListeners());
-    act(() => useCallStore.setState({ status: 'ringing', callType: 'audio' }));
+    act(() =>
+      useCallStore.setState({
+        status: 'ringing',
+        callType: 'audio',
+        remoteUser: ana,
+      }),
+    );
 
     await act(async () => {
       await receive('call:accepted', { receiverId: 'u-ana' });
@@ -97,8 +103,49 @@ describe('useCallListeners', () => {
     expect(webrtcService.startCall).toHaveBeenCalledWith('u-ana', 'audio');
   });
 
+  it('hangs up on whoever answers when it is no longer calling them', async () => {
+    renderHook(() => useCallListeners());
+
+    for (const state of [
+      { status: 'idle', remoteUser: null },
+      { status: 'ringing', remoteUser: { ...ana, id: 'u-luis' } },
+    ] as const) {
+      act(() => useCallStore.setState({ ...state, callType: 'audio' }));
+      await act(async () => {
+        await receive('call:accepted', { receiverId: 'u-ana' });
+      });
+      expect(socket.emit).toHaveBeenLastCalledWith('call:hangup', {
+        targetId: 'u-ana',
+      });
+      expect(useCallStore.getState().status).toBe(state.status);
+    }
+    expect(webrtcService.startCall).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before the call is taken', 'incoming', 'u-ana'],
+    ['with no call', 'idle', 'u-ana'],
+    ['from someone who is not in the call', 'active', 'u-luis'],
+  ] as const)('acts on no signal %s', async (_when, status, fromId) => {
+    renderHook(() => useCallListeners());
+    act(() => useCallStore.setState({ status, remoteUser: ana }));
+
+    for (const signal of [
+      { type: 'offer', sdp: 'x' },
+      { type: 'answer', sdp: 'x' },
+      { type: 'candidate', candidate: { candidate: 'c' } },
+    ]) {
+      await receive('call:signal', { signal, fromId });
+    }
+
+    expect(webrtcService.handleOffer).not.toHaveBeenCalled();
+    expect(webrtcService.handleAnswer).not.toHaveBeenCalled();
+    expect(webrtcService.addIceCandidate).not.toHaveBeenCalled();
+  });
+
   it('hands each signal of the connection to the right step', async () => {
     renderHook(() => useCallListeners());
+    act(() => useCallStore.setState({ status: 'active', remoteUser: ana }));
 
     await receive('call:signal', {
       signal: { type: 'offer', sdp: 'offer-sdp' },
@@ -128,14 +175,24 @@ describe('useCallListeners', () => {
 
   it('ignores a signal that carries nothing to act on', async () => {
     renderHook(() => useCallListeners());
+    act(() => useCallStore.setState({ status: 'active', remoteUser: ana }));
 
-    await receive('call:signal', { signal: { type: 'offer' }, fromId: 'u' });
-    await receive('call:signal', { signal: { type: 'answer' }, fromId: 'u' });
+    await receive('call:signal', {
+      signal: { type: 'offer' },
+      fromId: 'u-ana',
+    });
+    await receive('call:signal', {
+      signal: { type: 'answer' },
+      fromId: 'u-ana',
+    });
     await receive('call:signal', {
       signal: { type: 'candidate' },
-      fromId: 'u',
+      fromId: 'u-ana',
     });
-    await receive('call:signal', { signal: { type: 'other' }, fromId: 'u' });
+    await receive('call:signal', {
+      signal: { type: 'other' },
+      fromId: 'u-ana',
+    });
 
     expect(webrtcService.handleOffer).not.toHaveBeenCalled();
     expect(webrtcService.handleAnswer).not.toHaveBeenCalled();

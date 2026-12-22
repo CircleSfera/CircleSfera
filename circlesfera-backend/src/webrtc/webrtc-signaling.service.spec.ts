@@ -42,6 +42,7 @@ describe('WebrtcSignalingService', () => {
         'user-1',
         'user-1',
         'audio',
+        'phone-1',
       );
       expect(result.ok).toBe(false);
       expect(result.reason).toBe('SELF_CALL');
@@ -54,6 +55,7 @@ describe('WebrtcSignalingService', () => {
         'user-1',
         'user-2',
         'video',
+        'phone-1',
       );
       expect(result.ok).toBe(false);
       expect(result.reason).toBe('BLOCKED');
@@ -66,6 +68,7 @@ describe('WebrtcSignalingService', () => {
         'user-1',
         'user-2',
         'audio',
+        'phone-1',
       );
       expect(result.ok).toBe(false);
       expect(result.reason).toBe('NO_CONVERSATION');
@@ -73,7 +76,12 @@ describe('WebrtcSignalingService', () => {
 
     // Anyone may send a message request; it must not let them ring too.
     it('asks for a conversation the person called has taken', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
       const [{ where }] =
         mockPrismaService.conversation.findFirst.mock.calls[0];
@@ -92,6 +100,7 @@ describe('WebrtcSignalingService', () => {
         'user-1',
         'user-2',
         'video',
+        'phone-1',
       );
       expect(result.ok).toBe(true);
       expect(result.session).toBeDefined();
@@ -101,26 +110,57 @@ describe('WebrtcSignalingService', () => {
     });
 
     it('rejects if caller is already in a call (BUSY)', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
       // Attempt second call from user-1
       const secondCall = await service.authorizeAndInitiateCall(
         'user-1',
         'user-3',
         'audio',
+        'phone-1',
       );
       expect(secondCall.ok).toBe(false);
       expect(secondCall.reason).toBe('BUSY');
     });
 
+    it('lets only one of two calls placed at once ring the same person', async () => {
+      const calls = await Promise.all([
+        service.authorizeAndInitiateCall(
+          'user-1',
+          'user-2',
+          'audio',
+          'phone-1',
+        ),
+        service.authorizeAndInitiateCall(
+          'user-3',
+          'user-2',
+          'audio',
+          'phone-3',
+        ),
+      ]);
+      expect(calls.map(({ ok }) => ok)).toEqual([true, false]);
+      expect(calls[1].reason).toBe('BUSY');
+    });
+
     it('rejects if callee is already in a call (BUSY)', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
       // Attempt call to busy user-2 from user-3
       const secondCall = await service.authorizeAndInitiateCall(
         'user-3',
         'user-2',
         'audio',
+        'phone-1',
       );
       expect(secondCall.ok).toBe(false);
       expect(secondCall.reason).toBe('BUSY');
@@ -129,26 +169,52 @@ describe('WebrtcSignalingService', () => {
 
   describe('authorizeAndAcceptCall', () => {
     it('rejects acceptance if no ringing call exists for receiver', () => {
-      const result = service.authorizeAndAcceptCall('user-2', 'user-1');
+      const result = service.authorizeAndAcceptCall(
+        'user-2',
+        'user-1',
+        'phone-2',
+      );
       expect(result.ok).toBe(false);
     });
 
     it('rejects acceptance if caller does not match initiating caller', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
-      const result = service.authorizeAndAcceptCall('user-2', 'attacker-user');
+      const result = service.authorizeAndAcceptCall(
+        'user-2',
+        'attacker-user',
+        'phone-2',
+      );
       expect(result.ok).toBe(false);
     });
 
     it('accepts ringing call and transitions state to ACTIVE', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
-      const result = service.authorizeAndAcceptCall('user-2', 'user-1');
+      const result = service.authorizeAndAcceptCall(
+        'user-2',
+        'user-1',
+        'phone-2',
+      );
       expect(result.ok).toBe(true);
       expect(result.session?.state).toBe('ACTIVE');
 
       // Cannot accept a second time (already active)
-      const secondAccept = service.authorizeAndAcceptCall('user-2', 'user-1');
+      const secondAccept = service.authorizeAndAcceptCall(
+        'user-2',
+        'user-1',
+        'phone-2',
+      );
       expect(secondAccept.ok).toBe(false);
     });
   });
@@ -160,7 +226,12 @@ describe('WebrtcSignalingService', () => {
     });
 
     it('declines call, removes session, and frees participants', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
 
       const decline = service.authorizeAndDeclineCall('user-2', 'user-1');
       expect(decline.ok).toBe(true);
@@ -170,6 +241,7 @@ describe('WebrtcSignalingService', () => {
         'user-1',
         'user-3',
         'audio',
+        'phone-1',
       );
       expect(newCall.ok).toBe(true);
     });
@@ -177,61 +249,103 @@ describe('WebrtcSignalingService', () => {
 
   describe('authorizeSignal', () => {
     it('rejects signal if sender is not in any call', () => {
-      expect(service.authorizeSignal('user-1', 'user-2')).toBe(false);
+      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1').ok).toBe(
+        false,
+      );
     });
 
     it('rejects signal if target is not the authorized peer', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
-      service.authorizeAndAcceptCall('user-2', 'user-1');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
       // user-1 tries to signal user-3
-      expect(service.authorizeSignal('user-1', 'user-3')).toBe(false);
+      expect(service.authorizeSignal('user-1', 'user-3', 'phone-1').ok).toBe(
+        false,
+      );
       // attacker tries to signal user-1
-      expect(service.authorizeSignal('attacker', 'user-1')).toBe(false);
+      expect(service.authorizeSignal('attacker', 'user-1', 'phone-x').ok).toBe(
+        false,
+      );
     });
 
     it('authorizes signal between caller and callee in active call', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
-      service.authorizeAndAcceptCall('user-2', 'user-1');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
-      expect(service.authorizeSignal('user-1', 'user-2')).toBe(true);
-      expect(service.authorizeSignal('user-2', 'user-1')).toBe(true);
+      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1')).toEqual({
+        ok: true,
+        peerSocketId: 'phone-2',
+      });
+      expect(service.authorizeSignal('user-2', 'user-1', 'phone-2')).toEqual({
+        ok: true,
+        peerSocketId: 'phone-1',
+      });
     });
   });
 
   describe('authorizeAndEndCall', () => {
     it('rejects hangup if not in a call with target', () => {
-      expect(service.authorizeAndEndCall('user-1', 'user-2')).toEqual({
+      expect(
+        service.authorizeAndEndCall('user-1', 'user-2', 'phone-1'),
+      ).toEqual({
         ok: false,
       });
     });
 
     it('ends call and cleans up session', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
-      service.authorizeAndAcceptCall('user-2', 'user-1');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
-      const end = service.authorizeAndEndCall('user-1', 'user-2');
-      expect(end).toEqual({ ok: true, peerId: 'user-2' });
+      const end = service.authorizeAndEndCall('user-1', 'user-2', 'phone-1');
+      expect(end).toMatchObject({
+        ok: true,
+        peer: { peerId: 'user-2', peerSocketId: 'phone-2' },
+      });
 
       // After hangup, signaling is rejected
-      expect(service.authorizeSignal('user-1', 'user-2')).toBe(false);
+      expect(service.authorizeSignal('user-1', 'user-2', 'phone-1').ok).toBe(
+        false,
+      );
     });
   });
 
-  describe('handleUserDisconnect', () => {
+  describe('handleSocketDisconnect', () => {
     it('cleans up session and returns peer to notify', async () => {
-      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
-      service.authorizeAndAcceptCall('user-2', 'user-1');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
 
-      const terminated = service.handleUserDisconnect('user-1');
-      expect(terminated).toEqual([{ peerId: 'user-2', state: 'ACTIVE' }]);
+      const terminated = service.handleSocketDisconnect('user-1', 'phone-1');
+      expect(terminated).toMatchObject({
+        peerId: 'user-2',
+        peerSocketId: 'phone-2',
+      });
 
       // User 2 is now free
       expect(service.getSessionForUser('user-2')).toBeUndefined();
     });
 
-    it('returns empty array if disconnected user was not in any call', () => {
-      expect(service.handleUserDisconnect('user-idle')).toEqual([]);
+    it('returns nothing when the connection was in no call', () => {
+      expect(service.handleSocketDisconnect('user-idle', 'phone')).toBeNull();
     });
   });
 

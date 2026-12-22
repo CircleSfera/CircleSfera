@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/nestjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VALIDATION_OPTIONS } from '../common/config/validation.config.js';
 import { RequestThrottlerGuard } from '../common/guards/request-throttler.guard.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { WebrtcSignalingService } from '../webrtc/webrtc-signaling.service.js';
 import { AppGateway } from './app.gateway.js';
 import { ChatRealtimeService } from './services/chat-realtime.service.js';
@@ -50,6 +51,8 @@ async function connect(port: number, account: string) {
   });
   return {
     received,
+    names: () =>
+      received.map(([name]) => name).filter((n) => n !== 'user_status'),
     errors: () => received.filter(([name]) => name === 'exception'),
     emit: (name: string, ...data: unknown[]) =>
       socket.send(`42/${events},${JSON.stringify([name, ...data])}`),
@@ -63,9 +66,9 @@ describe('a realtime message, over a real socket', () => {
   let app: INestApplication;
   let port: number;
   let clients: Array<{ close: () => void }>;
-  const authorizeSignal = vi.fn(() => false);
+  let authorizeSignal: ReturnType<typeof vi.spyOn>;
+  let hangUp: ReturnType<typeof vi.spyOn>;
   const getChatAuthor = vi.fn();
-  const hangUp = vi.fn(() => ({ ok: false }));
   // What the server waits for before it knows an account.
   const arrivalOf = new Map<string, Promise<void>>();
   let warn: ReturnType<typeof vi.spyOn>;
@@ -91,6 +94,9 @@ describe('a realtime message, over a real socket', () => {
     warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
     vi.spyOn(Logger.prototype, 'log').mockReturnValue();
+    const calls = WebrtcSignalingService.prototype;
+    authorizeSignal = vi.spyOn(calls, 'authorizeSignal');
+    hangUp = vi.spyOn(calls, 'authorizeAndEndCall');
     getChatAuthor.mockImplementation(async (id: string) => ({
       id,
       username: `${id}_name`,
@@ -125,12 +131,20 @@ describe('a realtime message, over a real socket', () => {
           },
         },
         { provide: ChatRealtimeService, useValue: {} },
+        WebrtcSignalingService,
         {
-          provide: WebrtcSignalingService,
+          provide: PrismaService,
           useValue: {
-            authorizeSignal,
-            authorizeAndEndCall: hangUp,
-            handleUserDisconnect: () => [],
+            block: { findFirst: async () => null },
+            conversation: { findFirst: async () => ({ id: 'c1' }) },
+            profile: {
+              findUnique: async ({ where }: { where: { id: string } }) => ({
+                id: where.id,
+                username: `${where.id}_name`,
+                fullName: null,
+                avatar: null,
+              }),
+            },
           },
         },
         {
@@ -322,5 +336,137 @@ describe('a realtime message, over a real socket', () => {
       SOCKET_ERROR_LINES_PER_MINUTE,
     );
     expect(error).toHaveBeenCalledTimes(SOCKET_ERROR_LINES_PER_MINUTE);
+  });
+
+  // Ana calls from one of her two devices; Bea is called on both of hers.
+  describe('in a call', () => {
+    type Device = Awaited<ReturnType<typeof join>>;
+    let ana: Device;
+    let anaToo: Device;
+    let bea: Device;
+    let beaToo: Device;
+    const offer = { type: 'offer', sdp: 'v=0' };
+    const everyone = () =>
+      [ana, anaToo, bea, beaToo].map((device) => device.names());
+
+    beforeEach(async () => {
+      ana = await join('ana');
+      anaToo = await join('ana');
+      bea = await join('bea');
+      beaToo = await join('bea');
+      ana.emit('call:invite', { recipientId: 'bea', type: 'video' });
+      await vi.waitFor(() =>
+        expect(everyone()).toEqual([
+          [],
+          [],
+          ['call:incoming'],
+          ['call:incoming'],
+        ]),
+      );
+    });
+
+    const answer = async () => {
+      bea.emit('call:accept', { callerId: 'ana' });
+      await vi.waitFor(() =>
+        expect(everyone()).toEqual([
+          ['call:accepted'],
+          [],
+          ['call:incoming'],
+          // It stops ringing.
+          ['call:incoming', 'call:ended'],
+        ]),
+      );
+    };
+
+    it('opens no microphone or camera before the person answers', async () => {
+      // An app made to do it, as the real one waits.
+      ana.emit('call:signal', { targetId: 'bea', signal: offer });
+      anaToo.emit('call:signal', { targetId: 'bea', signal: offer });
+      beaToo.emit('call:signal', { targetId: 'ana', signal: offer });
+      await settle();
+
+      expect(authorizeSignal).toHaveBeenCalledTimes(3);
+      expect(everyone().flat()).not.toContain('call:signal');
+    });
+
+    it('joins the device that calls and the one that answers, and no other', async () => {
+      await answer();
+
+      ana.emit('call:signal', { targetId: 'bea', signal: offer });
+      await vi.waitFor(() =>
+        expect(bea.received.at(-1)).toEqual([
+          'call:signal',
+          { signal: offer, fromId: 'ana' },
+        ]),
+      );
+      bea.emit('call:signal', { targetId: 'ana', signal: { type: 'answer' } });
+      await vi.waitFor(() => expect(ana.names()).toContain('call:signal'));
+
+      // The other devices neither receive nor send.
+      beaToo.emit('call:signal', { targetId: 'ana', signal: offer });
+      anaToo.emit('call:hangup', { targetId: 'bea' });
+      await settle();
+      expect(everyone()).toEqual([
+        ['call:accepted', 'call:signal'],
+        [],
+        ['call:incoming', 'call:signal'],
+        ['call:incoming', 'call:ended'],
+      ]);
+    });
+
+    it('goes on when another device of either closes, and ends when one in it does', async () => {
+      await answer();
+
+      anaToo.close();
+      beaToo.close();
+      await settle();
+      expect([...ana.names(), ...bea.names()]).not.toContain('call:ended');
+
+      ana.close();
+      await vi.waitFor(() => expect(bea.names()).toContain('call:ended'));
+    });
+
+    it('keeps ringing on one device when another closes, and stops when the caller goes', async () => {
+      beaToo.close();
+      await settle();
+      expect(ana.names()).toEqual([]);
+
+      ana.close();
+      await vi.waitFor(() =>
+        expect(bea.names()).toEqual(['call:incoming', 'call:ended']),
+      );
+    });
+
+    it('tells the caller when it is declined, and the other devices stop ringing', async () => {
+      beaToo.emit('call:decline', { callerId: 'ana' });
+      await vi.waitFor(() =>
+        expect(everyone()).toEqual([
+          ['call:declined'],
+          [],
+          ['call:incoming', 'call:ended'],
+          ['call:incoming'],
+        ]),
+      );
+    });
+
+    it('stops ringing everywhere when the caller hangs up, and one who answers then is told', async () => {
+      ana.emit('call:hangup', { targetId: 'bea' });
+      await vi.waitFor(() =>
+        expect(everyone().slice(2)).toEqual([
+          ['call:incoming', 'call:ended'],
+          ['call:incoming', 'call:ended'],
+        ]),
+      );
+
+      bea.emit('call:accept', { callerId: 'ana' });
+      await vi.waitFor(() =>
+        expect(bea.names()).toEqual([
+          'call:incoming',
+          'call:ended',
+          'call:ended',
+        ]),
+      );
+      expect(ana.names()).toEqual([]);
+    });
   });
 });

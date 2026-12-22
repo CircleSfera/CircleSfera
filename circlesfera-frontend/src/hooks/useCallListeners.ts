@@ -36,9 +36,15 @@ export const useCallListeners = () => {
 
     const handleAccepted = async ({ receiverId }: { receiverId: string }) => {
       logger.log('Call accepted by:', receiverId);
-      const currentCallType = useCallStore.getState().callType;
+      const { status, remoteUser, callType } = useCallStore.getState();
+      if (status !== 'ringing' || remoteUser?.id !== receiverId || !callType) {
+        // They answered just as this side gave up: they are told, or they
+        // would stay in a call with no one.
+        socket.emit('call:hangup', { targetId: receiverId });
+        return;
+      }
       useCallStore.setState({ status: 'active' }); // Update caller to active
-      await webrtcService.startCall(receiverId, currentCallType!);
+      await webrtcService.startCall(receiverId, callType);
     };
 
     const handleSignal = async ({
@@ -48,6 +54,11 @@ export const useCallListeners = () => {
       signal: { type: string; sdp?: string; candidate?: RTCIceCandidateInit };
       fromId: string;
     }) => {
+      // An offer opens the microphone and the camera: only in a call this
+      // person has taken, and from whoever is in it.
+      const { status, remoteUser } = useCallStore.getState();
+      if (status !== 'active' || remoteUser?.id !== fromId) return;
+
       if (signal.type === 'offer' && signal.sdp) {
         await webrtcService.handleOffer(
           { type: 'offer', sdp: signal.sdp },

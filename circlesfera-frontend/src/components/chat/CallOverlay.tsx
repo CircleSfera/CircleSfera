@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { webrtcService } from '../../services/webrtc.service';
 import { useCallStore } from '../../stores/useCallStore';
+import UserAvatar from '../UserAvatar';
 
 export const CallOverlay: React.FC = () => {
   const {
@@ -125,10 +126,10 @@ export const CallOverlay: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center gap-4">
               <div className="w-48 h-48 rounded-full overflow-hidden border-4 border-white/10 p-2 shadow-2xl">
-                <img
-                  src={remoteUser?.profile.avatar || '/default-avatar.png'}
+                <UserAvatar
+                  size="full"
+                  src={remoteUser?.profile.avatar}
                   alt={remoteUser?.profile.username || t('chat.remote_user')}
-                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
               <div className="text-center">
@@ -136,7 +137,7 @@ export const CallOverlay: React.FC = () => {
                   {remoteUser?.profile.fullName || remoteUser?.profile.username}
                 </h2>
                 <p className="text-brand-primary-text animate-pulse font-medium">
-                  {t('chat.in_call')}
+                  {status === 'ringing' ? t('chat.calling') : t('chat.in_call')}
                 </p>
               </div>
             </div>

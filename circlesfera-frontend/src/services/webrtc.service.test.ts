@@ -217,7 +217,7 @@ describe('webrtcService', () => {
       ).resolves.toBeUndefined();
 
       expect(call().status).toBe('idle');
-      expect(emit).toHaveBeenCalledWith('call:decline', { callerId: 'u-ana' });
+      expect(emit).toHaveBeenCalledWith('call:hangup', { targetId: 'u-ana' });
     });
   });
 

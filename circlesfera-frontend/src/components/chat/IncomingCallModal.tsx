@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCallStore } from '../../stores/useCallStore';
 import { logger } from '../../utils/logger';
+import UserAvatar from '../UserAvatar';
 import { Dialog } from '../ui/Dialog';
 
 export const IncomingCallModal: React.FC = () => {
@@ -50,10 +51,10 @@ export const IncomingCallModal: React.FC = () => {
           />
 
           <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-brand-primary p-1 relative z-10 bg-black shadow-[0_0_30px_rgba(var(--brand-primary),0.5)]">
-            <img
-              src={remoteUser?.profile.avatar || '/default-avatar.png'}
-              alt={remoteUser?.profile.username}
-              className="w-full h-full object-cover rounded-full"
+            <UserAvatar
+              size="full"
+              src={remoteUser?.profile.avatar}
+              alt={remoteUser?.profile.username ?? ''}
             />
           </div>
           <div className="absolute -bottom-2 -right-2 bg-brand-primary p-2.5 rounded-full ring-4 ring-zinc-900 shadow-xl animate-bounce z-20">

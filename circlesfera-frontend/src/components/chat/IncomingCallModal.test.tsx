@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCallStore } from '../../stores/useCallStore';
 import { renderWithProviders } from '../../test/test-utils';
+import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { IncomingCallModal } from './IncomingCallModal';
 
 vi.mock('../../stores/useCallStore', () => ({
@@ -58,6 +59,19 @@ describe('IncomingCallModal', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(i18n!.t('chat.decline'))).toBeInTheDocument();
     expect(screen.getByText(i18n!.t('chat.accept'))).toBeInTheDocument();
+  });
+
+  it('shows the initials of a caller with no photo', () => {
+    mockCall({
+      remoteUser: { id: 'user-3', profile: { username: 'bea', avatar: null } },
+    });
+
+    renderWithProviders(<IncomingCallModal />);
+
+    expect(screen.getByAltText('bea')).toHaveAttribute(
+      'src',
+      initialsAvatarUrl('bea'),
+    );
   });
 
   it('shows an audio incoming label', () => {

@@ -2674,6 +2674,7 @@
     "incoming_audio_call": "Incoming audio call...",
     "decline": "Decline",
     "accept": "Accept",
+    "calling": "Calling...",
     "in_call": "In Call...",
     "end_call": "End call",
     "call_unavailable": "Not available right now",

@@ -105,9 +105,10 @@ class WebRTCService {
       this.cleanup();
       useCallStore.getState().resetCall();
 
-      // Tell caller we declined/failed to answer so they don't hang
-      useSocketStore.getState().socket?.emit('call:decline', {
-        callerId: fromId,
+      // The call was already taken, so it is ended, not declined: the caller
+      // would otherwise stay in it alone.
+      useSocketStore.getState().socket?.emit('call:hangup', {
+        targetId: fromId,
       });
     }
   }
