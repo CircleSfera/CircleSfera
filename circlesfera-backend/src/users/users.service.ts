@@ -1,5 +1,4 @@
 import {
-  LEGAL_TEXTS_VERSION,
   type SuggestionReason,
   type UserSessionTerminateEvent,
 } from '@circlesfera/shared';
@@ -1059,36 +1058,15 @@ export class UsersService {
 
   // The person has seen the notice that the Privacy Policy and the Terms
   // changed: it is not shown again until the texts change. Saying so twice
-  // changes nothing. The column records what the app showed: LEGAL_NOTICE_SEEN
-  // whole when the app says so, the version alone when an app bundle from
-  // before revisions says nothing (it showed the first words, so the app of
-  // today tells the revision once more). The answer says it as
-  // legal-notice-seen.ts does, so an old app bundle reads the version it
-  // compares.
+  // changes nothing. The column is the record of which notice the person was
+  // shown, so only an app that says which one it was changes it. An old app
+  // bundle says nothing, and may have shown the notice of earlier texts:
+  // nothing is recorded, and it shows its notice again until it is updated.
+  // The answer says what is recorded as legal-notice-seen.ts does.
   // `seen` is LEGAL_NOTICE_SEEN or nothing: MarkLegalNoticeSeenDto refuses
   // anything else.
   async markLegalNoticeSeen(userId: string, seen?: string) {
     if (seen === undefined) {
-      // An old app bundle never takes back a revision of these texts the
-      // person already acknowledged in the app of today (another tab or
-      // device): only a record that is not one is replaced, in the same
-      // statement that checks it.
-      await this.prisma.user.updateMany({
-        where: {
-          id: userId,
-          OR: [
-            { legalNoticeSeenVersion: null },
-            {
-              NOT: {
-                legalNoticeSeenVersion: {
-                  startsWith: `${LEGAL_TEXTS_VERSION}#`,
-                },
-              },
-            },
-          ],
-        },
-        data: { legalNoticeSeenVersion: LEGAL_TEXTS_VERSION },
-      });
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { legalNoticeSeenVersion: true },

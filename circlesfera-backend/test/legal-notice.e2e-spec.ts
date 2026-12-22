@@ -124,19 +124,18 @@ describe('Legal texts notice (e2e)', () => {
       legalNoticeSeen: null,
     });
 
-    // An app bundle from before revisions says nothing of which notice it
-    // showed: only the version is recorded, so the app of today still tells
-    // the revision.
-    const firstWords = await request(app.getHttpServer())
+    // An old app bundle does not say which notice it showed: nothing is
+    // recorded, so the app of today still tells the notice in force.
+    const unnamed = await request(app.getHttpServer())
       .post('/api/v1/users/me/legal-notice-seen')
       .set('Cookie', cookies)
       .set('x-csrf-token', csrfToken)
       .expect(200);
-    expect(firstWords.body).toEqual({
-      legalNoticeSeenVersion: '2026-12-27',
-      legalNoticeSeen: '2026-12-27',
+    expect(unnamed.body).toEqual({
+      legalNoticeSeenVersion: null,
+      legalNoticeSeen: null,
     });
-    expect(await recorded()).toBe('2026-12-27');
+    expect(await recorded()).toBeNull();
 
     for (let i = 0; i < 2; i++) {
       const seen = await request(app.getHttpServer())
@@ -161,7 +160,7 @@ describe('Legal texts notice (e2e)', () => {
     expect(oldTab.body).toEqual(inForce);
     expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
 
-    // Told only of an earlier version, the old app bundle records this one.
+    // Told only of an earlier version, that stays the record.
     await prisma.user.update({
       where: { email: person.email },
       data: { legalNoticeSeenVersion: '2026-12-05' },
@@ -171,7 +170,7 @@ describe('Legal texts notice (e2e)', () => {
       .set('Cookie', cookies)
       .set('x-csrf-token', csrfToken)
       .expect(200);
-    expect(await recorded()).toBe('2026-12-27');
+    expect(await recorded()).toBe('2026-12-05');
   });
 
   // The CSRF token is asked in main.ts, which this app does not run: that

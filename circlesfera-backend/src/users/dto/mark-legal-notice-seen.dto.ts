@@ -3,9 +3,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, ValidateIf } from 'class-validator';
 
 // Which notice the app showed. The app of today sends LEGAL_NOTICE_SEEN, the
-// notice with its latest revision. An app bundle from before revisions sends
-// nothing: it showed the notice in its first words, so only the version is
-// recorded, and the app of today tells that person the revision once more.
+// notice with its latest revision. An old app bundle sends nothing: which
+// notice it showed is not known, so nothing is recorded.
 export class MarkLegalNoticeSeenDto {
   @ApiProperty({ required: false, enum: [LEGAL_NOTICE_SEEN] })
   @ValidateIf((_dto, value) => value !== undefined)
