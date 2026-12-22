@@ -29,7 +29,7 @@ describe('EstimatePromotionReachQuery', () => {
     await expect(query.execute(5, 7, ['ES', 'MX'])).resolves.toEqual({
       peopleRange: { from: 4200, to: 5000 },
       people: 4200,
-      maxShows: 3500,
+      maxShows: 7000,
     });
     expect(cache.set).toHaveBeenCalledWith(
       'promotions:audience-by-country:of-age-by-profile',
@@ -73,7 +73,7 @@ describe('EstimatePromotionReachQuery', () => {
     await expect(query.execute(50, 30)).resolves.toEqual({
       peopleRange: { from: 4800, to: 5700 },
       people: 4800,
-      maxShows: 150_000,
+      maxShows: 300_000,
     });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
@@ -84,17 +84,17 @@ describe('EstimatePromotionReachQuery', () => {
     await expect(query.execute(5, 7, ['AD'])).resolves.toEqual({
       peopleRange: null,
       people: null,
-      maxShows: 3500,
+      maxShows: 7000,
     });
     await expect(query.execute(5, 7, ['ES', 'AD'])).resolves.toEqual({
       peopleRange: null,
       people: null,
-      maxShows: 3500,
+      maxShows: 7000,
     });
     await expect(query.execute(5, 7, ['ES'])).resolves.toEqual({
       peopleRange: { from: 2900, to: 3500 },
       people: 2900,
-      maxShows: 3500,
+      maxShows: 7000,
     });
   });
 });
