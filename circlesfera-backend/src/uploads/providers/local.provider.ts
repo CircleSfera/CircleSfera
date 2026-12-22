@@ -181,10 +181,33 @@ export class LocalStorageProvider implements StorageProvider {
       await fs.promises.cp(params.outputDir, targetDir, { recursive: true });
     }
 
+    return this.hlsAddresses(params.baseName);
+  }
+
+  private hlsAddresses(baseName: string): HlsArtifactsResult {
     return {
-      masterPlaylistUrl: `/uploads/${params.baseName}/master.m3u8`,
-      thumbnailUrl: `/uploads/${params.baseName}/thumb.jpg`,
+      masterPlaylistUrl: `/uploads/${baseName}/master.m3u8`,
+      thumbnailUrl: `/uploads/${baseName}/thumb.jpg`,
     };
+  }
+
+  // The playlist is the last file written of a stream: with it and the cover
+  // on the disk, neither empty, the stream is whole.
+  async findHlsArtifacts(baseName: string): Promise<HlsArtifactsResult | null> {
+    const folder = path.join(this.uploadDir, path.basename(baseName));
+    try {
+      const files = await Promise.all(
+        ['master.m3u8', 'thumb.jpg'].map((name) =>
+          fs.promises.stat(path.join(folder, name)),
+        ),
+      );
+      return files.every((file) => file.isFile() && file.size > 0)
+        ? this.hlsAddresses(baseName)
+        : null;
+    } catch (error: any) {
+      if (error?.code === 'ENOENT') return null;
+      throw error;
+    }
   }
 
   async getMediaArtifact(params: {

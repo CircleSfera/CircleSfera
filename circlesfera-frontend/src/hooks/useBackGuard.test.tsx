@@ -1,0 +1,145 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode, useEffect, useState } from 'react';
+import {
+  BrowserRouter,
+  Link,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { goBack, historyAtRest } from '../test/history';
+import { stepOffBackGuard, useBackGuard } from './useBackGuard';
+
+const onBack = vi.fn();
+const visits = vi.fn();
+
+function Editor() {
+  useBackGuard(onBack);
+  return <p>editor</p>;
+}
+
+const onPanelBack = vi.fn();
+function Panel() {
+  useBackGuard(onPanelBack);
+  return <p>panel</p>;
+}
+
+function Create() {
+  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  // The router telling of another visit is what starts a screen over.
+  useEffect(() => {
+    visits(key);
+  }, [key]);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen((o) => !o)}>
+        toggle
+      </button>
+      <Link to="/elsewhere">leave</Link>
+      <button type="button" onClick={() => setPanel((o) => !o)}>
+        panel toggle
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          void stepOffBackGuard().then(() => navigate('/elsewhere'))
+        }
+      >
+        leave on purpose
+      </button>
+      {open ? <Editor /> : null}
+      {panel ? <Panel /> : null}
+    </>
+  );
+}
+
+const show = () =>
+  render(
+    <StrictMode>
+      <BrowserRouter useTransitions={false}>
+        <Routes>
+          <Route path="/home" element={<Link to="/create">create</Link>} />
+          <Route path="/create" element={<Create />} />
+          <Route path="/elsewhere" element={<p>elsewhere</p>} />
+        </Routes>
+      </BrowserRouter>
+    </StrictMode>,
+  );
+
+/** The guard goes a moment after its screen does. */
+const settle = () => act(historyAtRest);
+const back = goBack;
+
+describe('useBackGuard', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    window.history.pushState(null, '', '/home');
+    show();
+    fireEvent.click(screen.getByText('create'));
+    await settle();
+  });
+
+  it('runs its own answer to back, every time, and the screen stays as it was', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    visits.mockClear();
+
+    await back();
+    await back();
+
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('editor')).toBeInTheDocument();
+    expect(visits).not.toHaveBeenCalled();
+  });
+
+  it('lets one back leave once what it guarded is closed', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('toggle'));
+    await settle();
+    expect(onBack).not.toHaveBeenCalled();
+
+    await back();
+
+    expect(window.location.pathname).toBe('/home');
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('answers with the last one opened, and then with the one under it', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('panel toggle'));
+    await back();
+    expect(onPanelBack).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('panel toggle'));
+    await back();
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no step behind when the screen is left on purpose', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('leave on purpose'));
+    await settle();
+    expect(screen.getByText('elsewhere')).toBeInTheDocument();
+    expect(onBack).not.toHaveBeenCalled();
+
+    // One back is the screen, and another is where it was opened from.
+    await back();
+    expect(window.location.pathname).toBe('/create');
+    await back();
+    expect(window.location.pathname).toBe('/home');
+  });
+
+  it('does not take the person back from a screen they went on to', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('leave'));
+    await settle();
+
+    expect(screen.getByText('elsewhere')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/elsewhere');
+  });
+});

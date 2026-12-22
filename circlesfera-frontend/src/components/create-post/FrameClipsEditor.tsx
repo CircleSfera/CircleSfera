@@ -13,8 +13,10 @@ import {
   FRAME_MAX_DURATION_SEC,
   FRAME_MIN_DURATION_SEC,
 } from '../../constants/uploadLimits';
+import { useBackGuard } from '../../hooks/useBackGuard';
 import type { StoryElement } from '../../types';
 import { PHOTO_FILTERS } from '../photo-editor/photoEditor.constants';
+import type { StoryStroke } from '../story/Editor/StoryCanvas';
 import {
   CREATE_FULL_SCREEN,
   CREATE_GLASS_ICON,
@@ -44,6 +46,8 @@ const StoryComposer = lazy(() => import('../story/StoryComposer'));
 export interface FramePainting {
   layer: Blob | null;
   elements: StoryElement[];
+  /** The drawing, to open the painter on it again. */
+  strokes?: StoryStroke[];
   filter?: FrameFilter;
 }
 
@@ -79,23 +83,40 @@ export default function FrameClipsEditor({
   const clip = clips[Math.min(chosen, clips.length - 1)];
   const videoRef = useRef<HTMLVideoElement>(null);
   // The trim bar is as wide as the video above it.
+  const frameRef = useRef<HTMLDivElement>(null);
   const [previewPx, setPreviewPx] = useState(0);
-  const shownFile = clip?.file;
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !shownFile) return;
-    const measure = () => setPreviewPx(video.clientWidth);
+    // The box around the video, which stays while its clips change.
+    const frame = frameRef.current;
+    if (!frame) return;
+    const measure = () => setPreviewPx(frame.clientWidth);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
-    observer.observe(video);
+    observer.observe(frame);
     return () => observer.disconnect();
-  }, [shownFile]);
+  }, []);
   // Text and drawing over the whole Frame, painted on its first clip.
   const [painting, setPainting] = useState(false);
   const [ordering, setOrdering] = useState(false);
+  // Back closes the order, as "Done" does.
+  useBackGuard(() => setOrdering(false), ordering);
   const [layer, setLayer] = useState<Blob | null>(before?.layer ?? null);
+  const [layerUrl, setLayerUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!layer) {
+      setLayerUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(layer);
+    setLayerUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [layer]);
   const painted = useRef<StoryElement[]>(before?.elements ?? []);
+  const strokes = useRef<StoryStroke[] | undefined>(before?.strokes);
+  // What the painter holds while it is open: it counts once it is done, and
+  // leaving the painter without that lets it go.
+  const inPainter = useRef<StoryElement[]>([]);
   // One filter for the whole Frame, as on Reels: a strip to choose it, or a
   // swipe across the video; its name shows for a moment.
   const [filter, setFilter] = useState<FrameFilter>(
@@ -185,13 +206,18 @@ export default function FrameClipsEditor({
             bgStyle=""
             paintOnly
             elements={painted.current}
+            strokes={strokes.current}
             onElementsChange={(elements) => {
-              painted.current = elements;
+              inPainter.current = elements;
             }}
             onClose={() => setPainting(false)}
-            onPost={(blob) => {
+            onPost={(blob, _canvas, _audience, _video, drawn) => {
+              painted.current = inPainter.current;
+              strokes.current = drawn?.length ? drawn : undefined;
               // Nothing painted is no layer at all.
-              setLayer(painted.current.length > 0 ? blob : null);
+              setLayer(
+                painted.current.length > 0 || strokes.current ? blob : null,
+              );
               setPainting(false);
             }}
           />
@@ -218,6 +244,7 @@ export default function FrameClipsEditor({
             onDone(clips, {
               layer,
               elements: layer ? painted.current : [],
+              strokes: layer ? strokes.current : undefined,
               filter,
             })
           }
@@ -254,29 +281,45 @@ export default function FrameClipsEditor({
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-4">
         {clip ? (
-          <video
-            ref={videoRef}
-            key={urls.get(clip.file)}
-            src={urls.get(clip.file)}
-            autoPlay
-            muted
-            playsInline
-            data-testid="frame-clips-video"
-            style={{ filter: lookCss }}
-            onPointerDown={(event) => {
-              swipeFrom.current = event.clientX;
-            }}
-            onPointerUp={(event) => {
-              const from = swipeFrom.current;
-              swipeFrom.current = null;
-              if (from === null) return;
-              const moved = event.clientX - from;
-              if (Math.abs(moved) >= FILTER_SWIPE_PX) {
-                swipeFilter(moved < 0 ? 1 : -1);
-              }
-            }}
-            className="aspect-9/16 h-full max-h-full max-w-full touch-pan-y rounded-2xl bg-black object-cover"
-          />
+          <div
+            ref={frameRef}
+            className="relative aspect-9/16 h-full max-h-full max-w-full overflow-hidden rounded-2xl bg-black"
+          >
+            <video
+              ref={videoRef}
+              key={urls.get(clip.file)}
+              src={urls.get(clip.file)}
+              autoPlay
+              muted
+              playsInline
+              data-testid="frame-clips-video"
+              style={{ filter: lookCss }}
+              onPointerDown={(event) => {
+                swipeFrom.current = event.clientX;
+              }}
+              onPointerUp={(event) => {
+                const from = swipeFrom.current;
+                swipeFrom.current = null;
+                if (from === null) return;
+                const moved = event.clientX - from;
+                if (Math.abs(moved) >= FILTER_SWIPE_PX) {
+                  swipeFilter(moved < 0 ? 1 : -1);
+                }
+              }}
+              className="h-full w-full touch-pan-y object-cover"
+            />
+            {/* What is painted goes over every clip, clear of the filter, as in
+              the Frame put together. */}
+            {layerUrl ? (
+              <img
+                src={layerUrl}
+                alt=""
+                draggable={false}
+                data-testid="frame-clips-layer"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              />
+            ) : null}
+          </div>
         ) : null}
         {filterName ? (
           <p

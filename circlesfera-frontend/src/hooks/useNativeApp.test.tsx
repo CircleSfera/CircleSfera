@@ -2,6 +2,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSecurityStore } from '../stores/securityStore';
+import { useLeaveGuard } from './useLeaveGuard';
 import { useNativeApp } from './useNativeApp';
 
 type Listener = (event: never) => void;
@@ -165,6 +166,29 @@ describe('useNativeApp', () => {
       await openLink(url);
       expect(where).toBe('/');
     });
+  });
+
+  it('has a screen with something half made ask before a link takes the person away', async () => {
+    const ask = vi.fn();
+    function Holding() {
+      useLeaveGuard(true, ask);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={['/create']}>
+        <Shell />
+        <Holding />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(live('appUrlOpen')).toHaveLength(1));
+
+    act(() =>
+      live('appUrlOpen')[0].run({ url: 'https://circlesfera.com/ana' }),
+    );
+    expect(where).toBe('/create');
+
+    act(() => ask.mock.calls[0][0]());
+    expect(where).toBe('/ana');
   });
 
   it('keeps one listener of each kind however many pages are visited', async () => {

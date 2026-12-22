@@ -19,7 +19,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
-import type { Queue } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import {
   assertMediaDurationInRange,
   FRAME_CLIPS_MAX,
@@ -44,6 +44,9 @@ export interface TranscodeJobData {
   url: string;
   originalname?: string;
   userId?: string;
+  // The stream was asked for before and has no job left on its way: only
+  // when this one fails all its tries is the video given up.
+  recovery?: boolean;
 }
 
 /** One recorded clip of a Frame and the part of it that is kept, in ms. */
@@ -123,6 +126,28 @@ const FRAME_ASSEMBLY_JOB_OPTIONS = {
   removeOnFail: { age: 7 * 24 * 3600 },
 } as const;
 
+/**
+ * How the stream of a video left without one is asked for again. Its tries
+ * are spread over more than an hour (5, 10, 20 and 40 minutes apart), so that
+ * a storage, a disk or a database that fails for a while is not taken for a
+ * video that cannot be made. Kept by age only, so that these jobs push none
+ * of a new upload out of those kept by number.
+ */
+const RECOVERY_JOB_OPTIONS = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 5 * 60 * 1000 },
+  removeOnComplete: { age: 24 * 3600 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
+/** The id of the job that makes the stream of a video: one per file. */
+function transcodeJobId(url: string): string {
+  return queueJobId('transcode', path.basename(url, path.extname(url)));
+}
+
+/** Any priority goes after the jobs with none, those of new uploads. */
+const AFTER_NEW_UPLOADS_PRIORITY = 10;
+
 @Injectable()
 export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
@@ -179,9 +204,11 @@ export class UploadsService {
         'waiting',
         'delayed',
       ]);
-      const userJobCount = activeAndWaitingJobs.filter(
-        (job) => (job.data as TranscodeJobData)?.userId === userId,
-      ).length;
+      // A stream the server asks for again is not one the person asked for.
+      const userJobCount = activeAndWaitingJobs.filter((job) => {
+        const data = job.data as TranscodeJobData | undefined;
+        return data?.userId === userId && !data.recovery;
+      }).length;
 
       if (userJobCount >= maxUserQuota) {
         this.logger.warn(
@@ -329,8 +356,7 @@ export class UploadsService {
     url: string,
     from: { originalname?: string; userId?: string } = {},
   ): Promise<void> {
-    const baseName = path.basename(url, path.extname(url));
-    const deterministicJobId = queueJobId('transcode', baseName);
+    const deterministicJobId = transcodeJobId(url);
     this.logger.log(
       `Enqueuing video for HLS transcoding: ${url} (user: ${from.userId ?? 'anonymous'}, jobId: ${deterministicJobId})`,
     );
@@ -493,17 +519,57 @@ export class UploadsService {
   }
 
   /**
-   * Makes the stream of a stored video when no job for it is kept: lost
-   * before it was queued, or gone from the queue. A job kept, done or failed,
-   * is left as it is.
+   * Makes the stream of a stored video when no job for it is on its way:
+   * lost before it was queued, gone from the queue, or failed at its upload,
+   * whose few tries are seconds apart. A job done, or one of this kind that
+   * failed too, is left as it is. It is made for the owner of the file, as
+   * at its upload: not while that person is banned or suspended. Always after
+   * the new uploads, and outside the count that refuses them when too many
+   * wait: many asked for at once, as after an outage, would refuse everyone's.
    */
   async recoverTranscode(url: string): Promise<boolean> {
-    const baseName = path.basename(url, path.extname(url));
-    if (await this.videoQueue.getJob(queueJobId('transcode', baseName))) {
-      return false;
+    const job = await this.transcodeJob(url);
+    if (job) {
+      if (job.data?.recovery || !(await job.isFailed())) return false;
+      // Its id is the one the new job takes.
+      await job.remove();
     }
-    await this.enqueueTranscode(url);
+    const data: TranscodeJobData = {
+      url,
+      userId: (await this.storedFiles.personOwning(url)) ?? undefined,
+      recovery: true,
+    };
+    await this.videoQueue.add('transcode', data, {
+      jobId: transcodeJobId(url),
+      ...RECOVERY_JOB_OPTIONS,
+      priority: AFTER_NEW_UPLOADS_PRIORITY,
+    });
     return true;
+  }
+
+  /**
+   * Why the stream of a video could not be made, once the job that asked for
+   * it again failed too.
+   */
+  async transcodeFailure(url: string): Promise<string | null> {
+    const job = await this.transcodeJob(url);
+    if (!job?.data?.recovery || !(await job.isFailed())) return null;
+    return job.failedReason || 'The stream could not be made';
+  }
+
+  private transcodeJob(
+    url: string,
+  ): Promise<Job<TranscodeJobData> | undefined> {
+    return this.videoQueue.getJob(transcodeJobId(url));
+  }
+
+  /** Whether no video waits in the queue, neither a new one nor an old one. */
+  async isVideoQueueClear(): Promise<boolean> {
+    const [waiting, old] = await Promise.all([
+      this.videoQueue.getWaitingCount(),
+      this.videoQueue.getPrioritizedCount(),
+    ]);
+    return waiting + old === 0;
   }
 
   /** Whether an address is of a file this server's storage keeps. */

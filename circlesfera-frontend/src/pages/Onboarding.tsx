@@ -104,7 +104,7 @@ export default function Onboarding() {
   });
 
   const followMutation = useMutation({
-    mutationFn: (username: string) => followsApi.toggle(username),
+    mutationFn: (username: string) => followsApi.follow(username),
     onMutate: (username) => {
       setFollowedUsernames((prev) => {
         const next = new Set(prev);

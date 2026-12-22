@@ -38,6 +38,25 @@ describe('FrameClipTrimBar', () => {
     );
   });
 
+  it('gives whole milliseconds however wide the bar is', () => {
+    const onTrim = open();
+    const start = screen.getByRole('slider', { name: 'Inicio del clip' });
+    vi.spyOn(
+      start.parentElement as HTMLElement,
+      'clientWidth',
+      'get',
+    ).mockReturnValue(326);
+
+    fireEvent.pointerDown(start, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerMove(start, { clientX: 45, pointerId: 1 });
+    fireEvent.pointerUp(start, { pointerId: 1 });
+
+    // 45 px of 326 px for 8 s are 1104.29… ms.
+    expect(onTrim).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startMs: 1104, endMs: 8000 }),
+    );
+  });
+
   it('trims the end with the arrow keys', () => {
     const onTrim = open();
     const end = screen.getByRole('slider', { name: 'Final del clip' });

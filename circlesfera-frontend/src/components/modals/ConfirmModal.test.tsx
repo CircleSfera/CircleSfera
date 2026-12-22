@@ -42,7 +42,10 @@ describe('ConfirmModal', () => {
       { i18n },
     );
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    // Said by its title when it opens.
+    expect(
+      screen.getByRole('dialog', { name: i18n.t('post.modals.delete_title') }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(i18n.t('post.modals.delete_title')),
     ).toBeInTheDocument();

@@ -254,6 +254,44 @@ describe('LocalStorageProvider', () => {
     });
   });
 
+  describe('findHlsArtifacts', () => {
+    const file = (size: number) => ({ isFile: () => true, size }) as fs.Stats;
+
+    it('answers the addresses storeHlsArtifacts gives, once playlist and cover are whole', async () => {
+      const stat = vi.spyOn(fs.promises, 'stat').mockResolvedValue(file(10));
+
+      expect(await provider.findHlsArtifacts('video1')).toEqual({
+        masterPlaylistUrl: '/uploads/video1/master.m3u8',
+        thumbnailUrl: '/uploads/video1/thumb.jpg',
+      });
+      expect(stat.mock.calls.map(([name]) => name)).toEqual([
+        path.resolve(process.cwd(), 'uploads', 'video1', 'master.m3u8'),
+        path.resolve(process.cwd(), 'uploads', 'video1', 'thumb.jpg'),
+      ]);
+      stat.mockRestore();
+    });
+
+    it('answers none while one of them is missing or empty', async () => {
+      const stat = vi.spyOn(fs.promises, 'stat');
+      stat
+        .mockRejectedValueOnce(Object.assign(new Error(), { code: 'ENOENT' }))
+        .mockResolvedValueOnce(file(10));
+      expect(await provider.findHlsArtifacts('video1')).toBeNull();
+
+      stat.mockResolvedValueOnce(file(0)).mockResolvedValueOnce(file(10));
+      expect(await provider.findHlsArtifacts('video1')).toBeNull();
+      stat.mockRestore();
+    });
+
+    it('says when the disk could not be read', async () => {
+      const stat = vi
+        .spyOn(fs.promises, 'stat')
+        .mockRejectedValue(new Error('EIO'));
+      await expect(provider.findHlsArtifacts('video1')).rejects.toThrow('EIO');
+      stat.mockRestore();
+    });
+  });
+
   describe('getMediaArtifact', () => {
     it('rejects path traversal attempts outside base folder', async () => {
       const result = await provider.getMediaArtifact({

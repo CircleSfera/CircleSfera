@@ -16,7 +16,9 @@ import {
   FRAME_MAX_DURATION_SEC,
   FRAME_MIN_DURATION_SEC,
   POST_MAX_DURATION_SEC,
+  probeVideoDuration,
 } from '../../../constants/uploadLimits';
+import { logger } from '../../../utils/logger';
 import { CREATE_FULL_SCREEN } from '../../create-post/createStyles';
 import { BUTTON_STACK } from '../../ui/buttonWidth';
 import { STORY_RECORD_MAX_SEC, useStoryCamera } from './useStoryCamera';
@@ -62,6 +64,8 @@ export interface StoryCaptureProps {
   onNoCamera?: () => void;
   /** A Frame recorded in clips: given, the Frame mode records clips. */
   onCaptureClips?: (clips: CapturedClip[]) => void;
+  /** Whether it holds clips or is recording: what is lost by leaving it. */
+  onHoldingChange?: (holding: boolean) => void;
   /** A photo taken or a video recorded, for the editor. */
   onCapture: (file: File) => void;
   /** The gallery of the device, or the file picker. */
@@ -83,6 +87,7 @@ export default function StoryCapture({
   onGoLive,
   onNoCamera,
   onCaptureClips,
+  onHoldingChange,
   onCapture,
   onOpenGallery,
   onCreate,
@@ -94,6 +99,8 @@ export default function StoryCapture({
   const [elapsed, setElapsed] = useState(0);
   // The clips of a Frame recorded so far, in order, with how long each is.
   const [clips, setClips] = useState<CapturedClip[]>([]);
+  // Clips whose file is still being measured: their length is not known yet.
+  const [measuring, setMeasuring] = useState(0);
   const clipStartedAt = useRef(0);
   const clipsMode = mode === 'FRAME' && Boolean(onCaptureClips);
   const recordedMs = clips.reduce((sum, clip) => sum + clip.ms, 0);
@@ -110,6 +117,13 @@ export default function StoryCapture({
     return () => clearInterval(timer);
   }, [camera.recording]);
 
+  const holding = camera.recording || (clipsMode && clips.length > 0);
+  useEffect(() => {
+    if (!holding) return;
+    onHoldingChange?.(true);
+    return () => onHoldingChange?.(false);
+  }, [holding, onHoldingChange]);
+
   // Where there is no camera at all (often a computer), a post or a Frame
   // starts on the gallery, as it did before the camera came first.
   const picksFromGallery = mode === 'POST' || mode === 'FRAME';
@@ -120,6 +134,25 @@ export default function StoryCapture({
   const photo = async () => {
     const file = await camera.takePhoto();
     if (file) onCapture(file);
+  };
+
+  /**
+   * Puts the length of the recorded file in place of the clock's: the clock
+   * runs a little before and after what is recorded, and the server measures
+   * the file. A file that cannot be read keeps the clock's.
+   */
+  const measure = async (file: File) => {
+    setMeasuring((count) => count + 1);
+    try {
+      const ms = Math.floor((await probeVideoDuration(file)) * 1000);
+      setClips((before) =>
+        before.map((clip) => (clip.file === file ? { ...clip, ms } : clip)),
+      );
+    } catch (err) {
+      logger.warn('The length of a clip could not be read', err);
+    } finally {
+      setMeasuring((count) => count - 1);
+    }
   };
 
   const recordMaxSec = mode === 'LIVE' ? 0 : RECORD_MAX_SEC[mode];
@@ -133,6 +166,7 @@ export default function StoryCapture({
         if (!file) return;
         const ms = Math.min(Date.now() - clipStartedAt.current, leftSec * 1000);
         setClips((before) => [...before, { file, ms }]);
+        void measure(file);
       }, leftSec);
       return;
     }
@@ -399,7 +433,7 @@ export default function StoryCapture({
               <button
                 type="button"
                 onClick={() => onCaptureClips?.(clips)}
-                disabled={camera.recording || !enoughClips}
+                disabled={camera.recording || measuring > 0 || !enoughClips}
                 aria-label={t('story.capture.clips_next')}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-black disabled:opacity-40"
               >

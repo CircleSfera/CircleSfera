@@ -103,6 +103,98 @@ describe('FollowsService', () => {
     vi.clearAllMocks();
   });
 
+  describe('follow', () => {
+    const follow = () => service.follow('user2', 'user-1', 'dummyUserId');
+    beforeEach(() => {
+      mockPrismaService.profile.findFirst.mockResolvedValue({
+        id: 'user-2',
+        username: 'user2',
+        privacyLevel: 'PUBLIC',
+      });
+      mockPrismaService.block.findUnique.mockResolvedValue(null);
+      mockPrismaService.follow.findUnique.mockReset().mockResolvedValue(null);
+      mockPrismaService.follow.create.mockReset().mockResolvedValue({});
+      mockPrismaService.follow.delete.mockClear();
+      mockEventEmitter.emit.mockClear();
+    });
+
+    it('follows someone, and asks a private one', async () => {
+      await expect(follow()).resolves.toEqual({
+        following: true,
+        status: 'ACCEPTED',
+      });
+      expect(mockPrismaService.follow.create).toHaveBeenCalledWith({
+        data: {
+          followerId: 'user-1',
+          followingId: 'user-2',
+          status: 'ACCEPTED',
+        },
+      });
+
+      mockPrismaService.profile.findFirst.mockResolvedValueOnce({
+        id: 'user-2',
+        username: 'user2',
+        privacyLevel: 'PRIVATE',
+      });
+      await expect(follow()).resolves.toEqual({
+        following: false,
+        status: 'PENDING',
+      });
+    });
+
+    it.each(['ACCEPTED', 'PENDING'])(
+      'changes nothing when there is one already: %s',
+      async (status) => {
+        mockPrismaService.follow.findUnique.mockResolvedValue({
+          id: 'f-1',
+          status,
+        });
+
+        await expect(follow()).resolves.toEqual({
+          following: status === 'ACCEPTED',
+          status,
+        });
+        expect(mockPrismaService.follow.delete).not.toHaveBeenCalled();
+        expect(mockPrismaService.follow.create).not.toHaveBeenCalled();
+        expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers what there is when followed from another device in between', async () => {
+      mockPrismaService.follow.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique'), { code: 'P2002' }),
+      );
+      mockPrismaService.follow.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'f-1', status: 'ACCEPTED' });
+
+      await expect(follow()).resolves.toEqual({
+        following: true,
+        status: 'ACCEPTED',
+      });
+      expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('fails with any other failure, and when what stood in the way is gone', async () => {
+      mockPrismaService.follow.create.mockRejectedValueOnce(new Error('down'));
+      await expect(follow()).rejects.toThrow('down');
+
+      mockPrismaService.follow.create.mockRejectedValueOnce(
+        Object.assign(new Error('unique'), { code: 'P2002' }),
+      );
+      await expect(follow()).rejects.toThrow('unique');
+    });
+
+    it('finds no one across a block, and refuses oneself', async () => {
+      mockPrismaService.block.findFirst.mockResolvedValueOnce({ id: 'b-1' });
+      await expect(follow()).rejects.toThrow('User not found');
+      await expect(
+        service.follow('user2', 'user-2', 'dummyUserId'),
+      ).rejects.toThrow('You cannot follow yourself');
+      expect(mockPrismaService.follow.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('toggle', () => {
     const followerId = 'user-1';
     const followingUsername = 'user2';

@@ -87,12 +87,18 @@ export default function PostCanvasEditor({
       onElementsChange={onElementsChange}
       onPhotoChange={onPhotoChange}
       onClose={onCancel}
-      onPost={(blob) =>
+      strokes={item.canvasEdit?.strokes}
+      onPost={(blob, _canvas, _audience, _video, strokes) =>
         onDone(
           new File([blob], canvasFileName(item.file.name, blob.type), {
             type: blob.type,
           }),
-          { base, elements: elements.current, photo: photo.current },
+          {
+            base,
+            elements: elements.current,
+            photo: photo.current,
+            strokes,
+          },
         )
       }
     />

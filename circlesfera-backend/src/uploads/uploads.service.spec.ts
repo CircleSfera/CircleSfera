@@ -56,6 +56,7 @@ const mockVideoQueue = {
   add: vi.fn().mockResolvedValue({ id: 'job-1' }),
   getWaitingCount: vi.fn().mockResolvedValue(0),
   getActiveCount: vi.fn().mockResolvedValue(0),
+  getPrioritizedCount: vi.fn().mockResolvedValue(0),
   getJobs: vi.fn().mockResolvedValue([]),
   getJob: vi.fn(),
 };
@@ -80,6 +81,7 @@ const mockStoredFiles = {
   forget: vi.fn().mockResolvedValue(undefined),
   release: vi.fn().mockResolvedValue([]),
   erasableWith: vi.fn().mockResolvedValue([]),
+  personOwning: vi.fn().mockResolvedValue(null),
   ownersOf: vi.fn().mockResolvedValue(new Map()),
   assertOwnedBy: vi.fn().mockResolvedValue(undefined),
 };
@@ -180,8 +182,110 @@ describe('UploadsService', () => {
       }
     });
 
-    it('has its stream asked for again only when no job for it is kept', async () => {
-      mockVideoQueue.getJob.mockResolvedValueOnce({ id: 'kept' });
+    it('has the stream of an old video asked for after every new upload, its tries spread over more than an hour', async () => {
+      mockVideoQueue.getJob.mockResolvedValueOnce(undefined);
+      await service.recoverTranscode('/uploads/v.mp4');
+      const old = mockVideoQueue.add.mock.calls.at(-1)?.[2];
+      // A job with a priority is taken after all those with none.
+      expect(old.priority).toBeGreaterThan(0);
+      // Exponential: each wait is twice the one before.
+      expect(old.backoff.type).toBe('exponential');
+      const waitedMs = old.backoff.delay * (2 ** (old.attempts - 1) - 1);
+      expect(waitedMs).toBeGreaterThan(60 * 60 * 1000);
+      // Kept by age only: it pushes no job of a new upload out.
+      expect(old.removeOnComplete).not.toHaveProperty('count');
+      expect(old.removeOnFail).not.toHaveProperty('count');
+
+      // A new upload has none: it goes first.
+      await service.enqueueTranscode('/uploads/v.mp4');
+      expect(mockVideoQueue.add.mock.calls.at(-1)?.[2]).not.toHaveProperty(
+        'priority',
+      );
+    });
+
+    it('has its stream asked for again for the owner of the file, so that a banned person’s is not made', async () => {
+      mockVideoQueue.getJob.mockResolvedValue(undefined);
+      mockStoredFiles.personOwning.mockResolvedValueOnce('owner-1');
+      await service.recoverTranscode('/uploads/v.mp4');
+      expect(mockStoredFiles.personOwning).toHaveBeenCalledWith(
+        '/uploads/v.mp4',
+      );
+      expect(mockVideoQueue.add.mock.calls.at(-1)?.[1]).toEqual({
+        url: '/uploads/v.mp4',
+        userId: 'owner-1',
+        recovery: true,
+      });
+
+      // The owner of a file from before the record is not known.
+      await service.recoverTranscode('/uploads/v.mp4');
+      expect(mockVideoQueue.add.mock.calls.at(-1)?.[1]).toMatchObject({
+        userId: undefined,
+      });
+    });
+
+    it('has the stream that failed at its upload asked for again, in place of the failed job', async () => {
+      const job = (failed: boolean, data = {}) => ({
+        data,
+        isFailed: vi.fn().mockResolvedValue(failed),
+        remove: vi.fn().mockResolvedValue(undefined),
+      });
+      const recover = async (kept: ReturnType<typeof job>) => {
+        mockVideoQueue.getJob.mockResolvedValueOnce(kept);
+        return service.recoverTranscode('/uploads/v.mp4');
+      };
+
+      const atUpload = job(true);
+      expect(await recover(atUpload)).toBe(true);
+      // The queue ignores a job whose id is taken.
+      expect(atUpload.remove).toHaveBeenCalledTimes(1);
+      expect(mockVideoQueue.add).toHaveBeenCalledTimes(1);
+
+      // One on its way or done, and one asked for again that failed too.
+      for (const kept of [job(false), job(true, { recovery: true })]) {
+        expect(await recover(kept)).toBe(false);
+        expect(kept.remove).not.toHaveBeenCalled();
+      }
+      expect(mockVideoQueue.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why the stream of a video failed for good, and nothing while it may still be made', async () => {
+      const failed = (failedReason?: string, recovery = true) => ({
+        data: { recovery },
+        isFailed: vi.fn().mockResolvedValue(true),
+        failedReason,
+      });
+      mockVideoQueue.getJob
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          data: { recovery: true },
+          isFailed: vi.fn().mockResolvedValue(false),
+        })
+        // At its upload: it is asked for again.
+        .mockResolvedValueOnce(failed('disk full', false))
+        .mockResolvedValueOnce(failed('ffmpeg exited with code 1'))
+        .mockResolvedValueOnce(failed());
+
+      const reason = () => service.transcodeFailure('/uploads/v.mp4');
+      expect(await reason()).toBeNull();
+      expect(await reason()).toBeNull();
+      expect(await reason()).toBeNull();
+      expect(await reason()).toBe('ffmpeg exited with code 1');
+      expect(await reason()).toBe('The stream could not be made');
+    });
+
+    it('takes the queue for clear only with no video waiting, new or old', async () => {
+      expect(await service.isVideoQueueClear()).toBe(true);
+      mockVideoQueue.getWaitingCount.mockResolvedValueOnce(1);
+      expect(await service.isVideoQueueClear()).toBe(false);
+      mockVideoQueue.getPrioritizedCount.mockResolvedValueOnce(1);
+      expect(await service.isVideoQueueClear()).toBe(false);
+    });
+
+    it('has its stream asked for again only when no job for it is on its way', async () => {
+      mockVideoQueue.getJob.mockResolvedValueOnce({
+        id: 'kept',
+        isFailed: vi.fn().mockResolvedValue(false),
+      });
       await expect(service.recoverTranscode('/uploads/v.mp4')).resolves.toBe(
         false,
       );
@@ -680,6 +784,20 @@ describe('UploadsService', () => {
       const result = await service.uploadFile(videoFile, 'user-abc');
       expect(result.url).toBeDefined();
       expect(mockVideoQueue.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count against a person the streams the server asks for again', async () => {
+      vi.spyOn(fs.promises, 'writeFile').mockResolvedValue(undefined);
+      mockVideoQueue.getWaitingCount.mockResolvedValue(0);
+      mockVideoQueue.getActiveCount.mockResolvedValue(0);
+      mockVideoQueue.getJobs.mockResolvedValue([
+        { data: { userId: 'user-abc', recovery: true } },
+        { data: { userId: 'user-abc', recovery: true } },
+        { data: { userId: 'user-abc' } },
+      ]);
+
+      const result = await service.uploadFile(videoFile, 'user-abc');
+      expect(result.url).toBeDefined();
     });
 
     it('should bypass video admission control for image uploads', async () => {

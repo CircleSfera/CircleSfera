@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../types';
-import { type StoryCanvasRef } from './Editor/StoryCanvas';
+import type { StoryCanvasRef, StoryStroke } from './Editor/StoryCanvas';
 import {
   buildPollElement,
   buildQnaElement,
@@ -45,6 +46,8 @@ export function useStoryComposerState(props: {
     audience?: StoryAudience,
     /** The video under the picture, which then holds only what is painted. */
     video?: File | null,
+    /** The drawing, to open the editor on it again. */
+    strokes?: StoryStroke[],
   ) => void;
   onClose: () => void;
   elements?: StoryElement[];
@@ -316,18 +319,26 @@ export function useStoryComposerState(props: {
 
   /** Exports the story; with an audience, it is shared to it right away. */
   const handlePost = async (audience?: StoryAudience) => {
-    if (!containerRef.current) return;
-    setIsExporting(true);
-    setSelectedElementId(null);
+    const container = containerRef.current;
+    if (!container) return;
+    // On screen before the picture is taken: a selected piece shows above the
+    // others, and the picture has each in its own place.
+    flushSync(() => {
+      setIsExporting(true);
+      setSelectedElementId(null);
+    });
     try {
+      const drawing = storyCanvasRef.current;
+      await drawing?.ready();
+      const strokes = drawing?.strokes();
       await exportStoryCanvas({
-        container: containerRef.current,
+        container,
         backgroundUrl: bg.backgroundUrl,
         bgStyle: bg.bgStyle,
         elementCount: elements.length,
         layerOnly: backgroundVideo !== null,
         onPost: (blob, canvas) =>
-          onPost(blob, canvas, audience, backgroundVideo),
+          onPost(blob, canvas, audience, backgroundVideo, strokes),
       });
     } catch (err: unknown) {
       reportStoryExportError(err);
@@ -353,8 +364,11 @@ export function useStoryComposerState(props: {
   const stageFitClass = getStoryStageFitClass(stageFill);
   const canPost = Boolean(bg.background || bg.bgStyle) && chromePointerArmed;
 
-  // With something added or changed, closing asks first: it is lost.
+  // Closing a story lets all of it go; a Frame or a post keeps what it had
+  // when the editor opened. Either way it asks first when something is lost.
   const openedWith = useRef({
+    elements,
+    photo,
     style: bg.bgStyle,
     background: bg.background,
     blur: bg.bgBlur,
@@ -364,10 +378,14 @@ export function useStoryComposerState(props: {
   });
   const requestClose = () => {
     const opened = openedWith.current;
+    const drawing = storyCanvasRef.current;
+    const added = props.share
+      ? elements.length > 0 || !isIdentityPhoto(photo) || drawing?.hasStrokes()
+      : JSON.stringify(elements) !== JSON.stringify(opened.elements) ||
+        JSON.stringify(photo) !== JSON.stringify(opened.photo) ||
+        drawing?.isChanged();
     if (
-      elements.length > 0 ||
-      !isIdentityPhoto(photo) ||
-      storyCanvasRef.current?.hasStrokes() ||
+      added ||
       bg.bgStyle !== opened.style ||
       bg.background !== opened.background ||
       bg.bgBlur !== opened.blur ||

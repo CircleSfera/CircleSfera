@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { FIXTURES, prepareComposerSession } from './helpers/composer';
+import { keepSentFiles, paintOf } from './helpers/picture';
 
 /**
  * A photo story keeps its photo in the picture that is shared, in a real
@@ -125,4 +126,40 @@ test('a drawing on a story is shared in its picture', async ({ page }) => {
 
   await expect.poll(sent.shared, { timeout: 15_000 }).toBe(1);
   expect((await shares(page)).red).toBeGreaterThan(0.005);
+});
+
+test('a sticker still selected is shared without the mark around it', async ({
+  page,
+}) => {
+  await prepareComposerSession(page);
+  await keepSentFiles(page);
+  await page.route('**/api/v1/uploads', (route) => {
+    const body = route.request().postDataBuffer()?.toString('latin1') ?? '';
+    const type = /Content-Type: video/.test(body) ? 'video' : 'image';
+    return route.fulfill({
+      status: 201,
+      json: { url: `https://cdn.example.com/uploads/${type}`, type },
+    });
+  });
+  let shared = 0;
+  await page.route('**/api/v1/stories', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    shared += 1;
+    await route.fulfill({ status: 201, json: { id: 'story-e2e' } });
+  });
+  await page.goto('/create?mode=story');
+  await page.locator('input[type="file"]').setInputFiles(FIXTURES.frameVideo);
+  await page
+    .getByRole('toolbar')
+    .getByRole('button', { name: 'Stickers' })
+    .click({ timeout: 15_000 });
+  await page.getByRole('button', { name: '🔥', exact: true }).first().click();
+  await expect(page.getByTestId('story-element-selected')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Tu historia', exact: true }).click();
+
+  await expect.poll(() => shared, { timeout: 15_000 }).toBe(1);
+  const paint = await paintOf(page);
+  expect(paint.painted).toBeGreaterThan(500);
+  expect(paint.mark).toBe(0);
 });

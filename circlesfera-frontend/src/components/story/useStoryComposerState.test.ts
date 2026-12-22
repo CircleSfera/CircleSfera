@@ -466,6 +466,7 @@ describe('useStoryComposerState', () => {
         { width: 360, height: 640 },
         'everyone',
         clip,
+        undefined,
       );
     });
 
@@ -494,6 +495,7 @@ describe('useStoryComposerState', () => {
         { width: 360, height: 640 },
         undefined,
         null,
+        undefined,
       );
       await act(() => result.current.handlePost('close_friends'));
       await vi.mocked(exportStoryCanvas).mock.calls[1][0].onPost(blob, {
@@ -505,6 +507,7 @@ describe('useStoryComposerState', () => {
         { width: 360, height: 640 },
         'close_friends',
         null,
+        undefined,
       );
       // Nothing stays selected, so no selection frame ends up in the image.
       expect(result.current.selectedElementId).toBeNull();

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { leaveScreen } from '../../hooks/useLeaveGuard';
 
 export function GlobalKeyboardShortcuts() {
   const navigate = useNavigate();
@@ -83,7 +84,7 @@ export function GlobalKeyboardShortcuts() {
       handler: (e) => {
         e.preventDefault();
         if (location.pathname !== '/explore') {
-          navigate('/explore');
+          leaveScreen(() => navigate('/explore'));
         } else {
           const searchInput = document.querySelector(
             '[data-testid="explore-search-input"]',

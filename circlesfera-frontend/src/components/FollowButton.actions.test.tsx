@@ -1,9 +1,12 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../i18n';
 import { followsApi } from '../services';
 import { createTestQueryClient, renderWithProviders } from '../test/test-utils';
 import FollowButton from './FollowButton';
 
+vi.mock('react-hot-toast', () => ({ toast: { error: vi.fn() } }));
 vi.mock('../services', () => ({
   followsApi: { check: vi.fn(), toggle: vi.fn(), unblock: vi.fn() },
 }));
@@ -108,6 +111,22 @@ describe('FollowButton', () => {
       await screen.findByRole('button', { name: 'Follow' }),
     ).toBeInTheDocument();
     await waitFor(() => expect(refreshed(invalidate)).toEqual(['follow']));
+    // With the reason, not in silence.
+    expect(toast.error).toHaveBeenCalledWith("Couldn't follow this account.");
+  });
+
+  it('does not say a follow failed when what failed was taking it back', async () => {
+    vi.mocked(followsApi.toggle).mockRejectedValue(new Error('down'));
+    vi.mocked(followsApi.check).mockResolvedValue(state('ACCEPTED', true));
+    await show(state('ACCEPTED', true));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Following' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        i18n.t('errors.generic.unknown'),
+      ),
+    );
   });
 
   it('unblocks an account the person had blocked, instead of trying to follow it', async () => {

@@ -49,6 +49,164 @@ describe('StoredFilesService', () => {
   });
 });
 
+describe('StoredFilesService.streamsOf', () => {
+  const sqlOf = (call: unknown[]) => (call[0] as string[]).join('?');
+
+  function streams(storage: object | undefined) {
+    const prisma = { $executeRaw: vi.fn().mockResolvedValue(1) };
+    const tx = { $executeRaw: vi.fn().mockResolvedValue(1) };
+    return {
+      prisma,
+      tx,
+      files: new StoredFilesService(
+        prisma as unknown as PrismaService,
+        { inUse: async () => new Set<string>() } as never,
+        storage as never,
+      ),
+    };
+  }
+  const ownsUrl = (url: string) => url.startsWith('/uploads/');
+
+  it('answers the stream and cover already made, holding each video before it looks', async () => {
+    const order: string[] = [];
+    const { tx, files } = streams({
+      ownsUrl,
+      findHlsArtifacts: vi.fn(async (name: string) => {
+        order.push(`look ${name}`);
+        return name === 'made'
+          ? {
+              masterPlaylistUrl: '/uploads/made/master.m3u8',
+              thumbnailUrl: '/uploads/made/thumb.jpg',
+            }
+          : null;
+      }),
+    });
+    tx.$executeRaw.mockImplementation(async (...call: unknown[]) => {
+      expect(sqlOf(call)).toContain('pg_advisory_xact_lock_shared');
+      order.push(`hold ${call[2]}`);
+      return 1;
+    });
+
+    const found = await files.streamsOf(tx as never, [
+      '/uploads/waiting.mp4',
+      '/uploads/made.MP4',
+      '/uploads/made.MP4',
+      // Not videos of this storage: nothing to hold or look for.
+      '/uploads/photo.jpg',
+      'https://elsewhere.example/v.mp4',
+      null,
+      undefined,
+    ]);
+
+    expect([...found]).toEqual([
+      [
+        '/uploads/made.MP4',
+        {
+          standardUrl: '/uploads/made/master.m3u8',
+          thumbnailUrl: '/uploads/made/thumb.jpg',
+        },
+      ],
+    ]);
+    // Always in the same order, whatever the order they are given in.
+    expect(order).toEqual([
+      'hold /uploads/made.MP4',
+      'hold /uploads/waiting.mp4',
+      'look made',
+      'look waiting',
+    ]);
+  });
+
+  it('waits for a storage that never answers once for all the videos, well under the time of a transaction', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const { tx, files } = streams({
+        ownsUrl,
+        findHlsArtifacts: vi.fn(async (name: string, signal: AbortSignal) => {
+          signals.push(signal);
+          return name === 'made'
+            ? {
+                masterPlaylistUrl: '/uploads/made/master.m3u8',
+                thumbnailUrl: '/uploads/made/thumb.jpg',
+              }
+            : new Promise(() => {});
+        }),
+      });
+      let found: Map<string, unknown> | undefined;
+      void files
+        .streamsOf(
+          tx as never,
+          ['a', 'b', 'c', 'made'].map((name) => `/uploads/${name}.mp4`),
+        )
+        .then((streamsFound) => {
+          found = streamsFound;
+        });
+
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      // Published without the streams it could not learn of, with the one it
+      // could, and the storage is told that no one waits any more.
+      expect([...(found?.keys() ?? [])]).toEqual(['/uploads/made.mp4']);
+      expect(signals.map((signal) => signal.aborted)).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('answers the person whose Profile a file belongs to, if known', async () => {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({ profile: { userId: 'u-1' } })
+      .mockResolvedValueOnce({ profile: null })
+      .mockResolvedValueOnce(null);
+    const files = new StoredFilesService(
+      { storedFile: { findUnique } } as unknown as PrismaService,
+      {} as never,
+    );
+    expect(await files.personOwning('/uploads/v.mp4')).toBe('u-1');
+    expect(await files.personOwning('/uploads/v.mp4')).toBeNull();
+    expect(await files.personOwning('/uploads/v.mp4')).toBeNull();
+  });
+
+  it('lets the video be published without its stream when the storage does not answer', async () => {
+    for (const failure of [new Error('down'), 'down']) {
+      const { tx, files } = streams({
+        ownsUrl,
+        findHlsArtifacts: vi.fn().mockRejectedValue(failure),
+      });
+      expect(
+        (await files.streamsOf(tx as never, ['/uploads/v.mp4'])).size,
+      ).toBe(0);
+    }
+  });
+
+  it('answers none for a storage that keeps no streams, or that cannot tell its files', async () => {
+    for (const storage of [{ ownsUrl }, {}, undefined]) {
+      const { tx, files } = streams(storage);
+      expect(
+        (await files.streamsOf(tx as never, ['/uploads/v.mp4'])).size,
+      ).toBe(0);
+    }
+  });
+
+  it('waits for those publishing a video with the same lock they hold, alone', async () => {
+    const { prisma, tx, files } = streams({ ownsUrl });
+
+    await files.streamsOf(tx as never, ['/uploads/v.mp4']);
+    await files.waitForPublishers('/uploads/v.mp4');
+
+    const [held] = tx.$executeRaw.mock.calls;
+    const [waited] = prisma.$executeRaw.mock.calls;
+    expect(sqlOf(waited)).toContain('pg_advisory_xact_lock(');
+    expect(waited.slice(1)).toEqual(held.slice(1));
+  });
+});
+
 describe('StoredFilesService.assertOwnedBy', () => {
   const ownStorage = {
     ownsUrl: (url: string) => url.startsWith('/uploads/'),

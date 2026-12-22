@@ -5,6 +5,7 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -245,21 +246,45 @@ export class S3Provider implements StorageProvider {
       await upload.done();
     }
 
-    const masterKey = `circlesfera/hls/${params.baseName}/master.m3u8`;
-    const thumbKey = `circlesfera/hls/${params.baseName}/thumb.jpg`;
+    return this.hlsAddresses(params.baseName);
+  }
 
-    const masterPlaylistUrl = this.cdnUrl
-      ? `${this.cdnUrl}/${masterKey}`
-      : `https://${this.bucket}.s3.${this.region}.amazonaws.com/${masterKey}`;
-
-    const thumbnailUrl = this.cdnUrl
-      ? `${this.cdnUrl}/${thumbKey}`
-      : `https://${this.bucket}.s3.${this.region}.amazonaws.com/${thumbKey}`;
-
+  private hlsAddresses(baseName: string): HlsArtifactsResult {
     return {
-      masterPlaylistUrl,
-      thumbnailUrl,
+      masterPlaylistUrl: `${this.base}/circlesfera/hls/${baseName}/master.m3u8`,
+      thumbnailUrl: `${this.base}/circlesfera/hls/${baseName}/thumb.jpg`,
     };
+  }
+
+  // The files of a stream are uploaded one after the other in the order of
+  // their names, the cover last: with it and the playlist there, the stream
+  // is whole.
+  async findHlsArtifacts(
+    baseName: string,
+    signal?: AbortSignal,
+  ): Promise<HlsArtifactsResult | null> {
+    try {
+      await Promise.all(
+        ['master.m3u8', 'thumb.jpg'].map((name) =>
+          this.s3Client.send(
+            new HeadObjectCommand({
+              Bucket: this.bucket,
+              Key: `circlesfera/hls/${baseName}/${name}`,
+            }),
+            { abortSignal: signal },
+          ),
+        ),
+      );
+      return this.hlsAddresses(baseName);
+    } catch (error: any) {
+      if (
+        error?.name === 'NotFound' ||
+        error?.$metadata?.httpStatusCode === 404
+      ) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async getMediaArtifact(params: {

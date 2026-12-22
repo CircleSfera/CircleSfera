@@ -17,7 +17,33 @@ export const CLIP_MIN_MS = 500;
 
 /** A clip as it was recorded, whole. */
 export function wholeClip(clip: { file: File; ms: number }): FrameClip {
-  return { file: clip.file, ms: clip.ms, startMs: 0, endMs: clip.ms };
+  return trimClip({ ...clip, startMs: 0, endMs: clip.ms }, {});
+}
+
+/**
+ * The clips of a Frame as they were recorded, whole. A recording stops at the
+ * longest Frame by the clock, and its file may last a little more: the last
+ * clip ends where the longest Frame does.
+ */
+export function wholeClips(
+  recorded: { file: File; ms: number }[],
+): FrameClip[] {
+  const clips = recorded.map(wholeClip);
+  const over = clipsLength(clips) - FRAME_MAX_DURATION_SEC * 1000;
+  const last = clips.at(-1);
+  if (over <= 0 || !last) return clips;
+  return [...clips.slice(0, -1), trimClip(last, { endMs: last.endMs - over })];
+}
+
+/** Whether they are the same clips, cut the same, in the same order. */
+export function sameClips(a: FrameClip[], b: FrameClip[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      ({ file, startMs, endMs }, i) =>
+        file === b[i].file && startMs === b[i].startMs && endMs === b[i].endMs,
+    )
+  );
 }
 
 /** How long the clips last together, in ms. */
@@ -37,21 +63,26 @@ export function clipsMakeAFrame(clips: FrameClip[]): boolean {
 
 /**
  * A new window for a clip: the start before the end by at least the shortest
- * piece, both inside the clip.
+ * piece, both inside the clip. Every window is made here, in whole
+ * milliseconds, which is all the server takes: a drag gives any fraction.
+ * A clip shorter than the shortest piece stays whole.
  */
 export function trimClip(
   clip: FrameClip,
   next: { startMs?: number; endMs?: number },
 ): FrameClip {
+  // Rounded down, so that the end never goes past the clip's own.
+  const ms = Math.floor(clip.ms);
+  const shortest = Math.min(CLIP_MIN_MS, ms);
   const endMs = Math.min(
-    clip.ms,
-    Math.max(CLIP_MIN_MS, next.endMs ?? clip.endMs),
+    ms,
+    Math.max(shortest, Math.round(next.endMs ?? clip.endMs)),
   );
   const startMs = Math.max(
     0,
-    Math.min(next.startMs ?? clip.startMs, endMs - CLIP_MIN_MS),
+    Math.min(Math.round(next.startMs ?? clip.startMs), endMs - shortest),
   );
-  return { ...clip, startMs, endMs: Math.max(endMs, startMs + CLIP_MIN_MS) };
+  return { file: clip.file, ms, startMs, endMs };
 }
 
 /** The clips with one moved a place earlier (-1) or later (+1). */

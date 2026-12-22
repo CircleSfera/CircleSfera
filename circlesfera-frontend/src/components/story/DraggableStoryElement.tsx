@@ -108,10 +108,18 @@ export default function DraggableStoryElement({
       // A poll or a question is answered on the story itself, not painted
       // into its picture.
       data-export-ignore={isLive ? 'true' : undefined}
-      className={`absolute cursor-move touch-none select-none border-2 rounded-2xl p-0.5 transition-[border-color,opacity] ${
-        isSelected ? 'border-white/55' : 'border-transparent'
-      }`}
+      className={`absolute cursor-move touch-none select-none border-2 border-transparent rounded-2xl p-0.5 transition-opacity`}
     >
+      {/* The mark of the selected piece, over its own border: for whoever
+          edits, never part of the picture. */}
+      {isSelected ? (
+        <span
+          data-export-ignore="true"
+          data-testid="story-element-selected"
+          className="absolute -inset-0.5 rounded-2xl border-2 border-white/55 pointer-events-none"
+          aria-hidden
+        />
+      ) : null}
       {sharedPost ? (
         <SharedPostCardView card={sharedPost} />
       ) : poll ? (

@@ -256,7 +256,14 @@ describe.skipIf(!hasFfmpeg)(
 
       expect(prisma.media.updateMany).toHaveBeenCalledWith({
         where: { id: 'm-1' },
-        data: { url: data.url, standardUrl: null, thumbnailUrl: null },
+        data: {
+          url: data.url,
+          standardUrl: null,
+          thumbnailUrl: null,
+          status: 'PENDING',
+          failedAt: null,
+          failureReason: null,
+        },
       });
       expect(uploads.enqueueTranscode).toHaveBeenCalledWith(data.url);
       // The first video and the layer are no longer kept.

@@ -380,6 +380,12 @@ const cases: Case[] = [
     ['users/ana/follow/toggle'],
   ],
   [
+    'follows.follow',
+    () => followsApi.follow('ana'),
+    'post',
+    ['users/ana/follow'],
+  ],
+  [
     'follows.check',
     () => followsApi.check('ana'),
     'get',

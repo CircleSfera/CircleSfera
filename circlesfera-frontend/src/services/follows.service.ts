@@ -22,6 +22,12 @@ export const followsApi = {
       `users/${username}/follow/toggle`,
     ),
 
+  /** Follows, or asks to when private, whatever there was; never unfollows. */
+  follow: (username: string) =>
+    apiClient.post<{ following: boolean; status: string }>(
+      `users/${username}/follow`,
+    ),
+
   check: (username: string) =>
     apiClient.get<{ following: boolean; status: string }>(
       `users/${username}/follow/check`,

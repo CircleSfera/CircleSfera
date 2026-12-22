@@ -142,6 +142,9 @@ export interface PostMedia {
   order: number;
 }
 
+/** One Profile's Follow towards another: none, asked for, or accepted. */
+export type FollowState = 'NONE' | 'PENDING' | 'ACCEPTED';
+
 export interface Post {
   id: string;
   profileId: string;
@@ -183,6 +186,11 @@ export interface Post {
     comments: number;
   };
   isLiked?: boolean;
+  /**
+   * The viewer's Follow towards its author, on the Frames and on a post read
+   * alone. Left out on the viewer's own posts.
+   */
+  followStatus?: FollowState;
 }
 
 export interface Comment {

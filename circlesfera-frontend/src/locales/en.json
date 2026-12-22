@@ -2437,6 +2437,8 @@
       "add_countdown": "Add countdown",
       "discard_title": "Discard this story?",
       "discard_message": "If you leave now, what you added to it is lost.",
+      "discard_changes_title": "Discard the changes?",
+      "discard_changes_message": "If you leave now, it stays as it was before you came in.",
       "tool_link": "Link",
       "link_create_hint": "Viewers are told they are leaving CircleSfera before it opens.",
       "link_url": "Link address",
@@ -6183,10 +6185,16 @@
       "next": "Next clip",
       "filters": "Filters",
       "filter_strength": "Strength",
-      "filters_done": "Done"
+      "filters_done": "Done",
+      "discard_title": "Discard the clips?",
+      "discard_message": "If you leave now, you will lose the clips you recorded and what you added to them."
     },
     "assembly": {
       "uploading": "Uploading your clips ({{done}} of {{total}})…",
+      "stop_title": "Stop putting your Frame together?",
+      "stop_message": "You go back to your clips, as they were.",
+      "stop": "Stop",
+      "keep": "Keep going",
       "assembling": "Putting your Frame together…",
       "hint": "This can take a couple of minutes. Keep this screen open.",
       "failed": "Your Frame couldn't be put together. Try again."

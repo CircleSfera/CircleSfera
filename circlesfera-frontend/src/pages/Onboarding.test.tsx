@@ -19,7 +19,7 @@ vi.mock('../services', () => ({
     updateSettings: vi.fn(),
   },
   followsApi: {
-    toggle: vi.fn(),
+    follow: vi.fn(),
   },
   profileApi: {
     updateProfile: vi.fn(),
@@ -83,9 +83,9 @@ describe('Onboarding follow state', () => {
     vi.mocked(usersApi.getSuggestions).mockResolvedValue({
       data: suggestedUsers,
     } as Awaited<ReturnType<typeof usersApi.getSuggestions>>);
-    vi.mocked(followsApi.toggle).mockResolvedValue({
+    vi.mocked(followsApi.follow).mockResolvedValue({
       data: { following: true, status: 'ACCEPTED' },
-    } as Awaited<ReturnType<typeof followsApi.toggle>>);
+    } as Awaited<ReturnType<typeof followsApi.follow>>);
   });
 
   it('changes Follow to Following for the tapped user only', async () => {
@@ -109,7 +109,7 @@ describe('Onboarding follow state', () => {
     expect(otherFollow).toHaveTextContent(
       new RegExp(`^${i18n!.t('onboarding.follow')}$`, 'i'),
     );
-    expect(followsApi.toggle).toHaveBeenCalledWith('ElenaTech');
+    expect(followsApi.follow).toHaveBeenCalledWith('ElenaTech');
   });
 
   it("says why each person is suggested, in the reader's language", async () => {
@@ -124,7 +124,7 @@ describe('Onboarding follow state', () => {
   });
 
   it('rolls the button back to Follow when the request fails', async () => {
-    vi.mocked(followsApi.toggle).mockRejectedValueOnce(new Error('network'));
+    vi.mocked(followsApi.follow).mockRejectedValueOnce(new Error('network'));
     const { i18n } = renderOnboarding();
 
     fireEvent.click(screen.getByTestId('onboarding-continue'));
@@ -145,7 +145,7 @@ describe('Onboarding follow state', () => {
   });
 
   it('says why a follow is refused while the email is not verified', async () => {
-    vi.mocked(followsApi.toggle).mockRejectedValueOnce(
+    vi.mocked(followsApi.follow).mockRejectedValueOnce(
       Object.assign(new Error('refused'), {
         status: 403,
         data: { message: 'EMAIL_NOT_VERIFIED' },

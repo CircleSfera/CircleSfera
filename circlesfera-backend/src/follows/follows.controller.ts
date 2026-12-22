@@ -42,6 +42,16 @@ export class FollowsController {
     return this.followsService.toggle(username, user.profileId, user.userId);
   }
 
+  // Follow a user, or ask to when private. Never unfollows.
+  @Post(':username/follow')
+  @ApiResponse({ status: 201, type: Object })
+  async follow(
+    @Param('username') username: string,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.followsService.follow(username, user.profileId, user.userId);
+  }
+
   // Check follow status with a specific user.
   @Get(':username/follow/check')
   @ApiResponse({ status: 200, type: Object })

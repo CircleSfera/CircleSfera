@@ -4,8 +4,10 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { probeVideoDuration } from '../constants/uploadLimits';
+import { stepOffBackGuard, useBackGuard } from '../hooks/useBackGuard';
 import { useCloseFriendsList } from '../hooks/useCloseFriendsList';
-import { useCreatePost } from '../hooks/useCreatePost';
+import { type MediaFile, useCreatePost } from '../hooks/useCreatePost';
+import { useLeaveGuard, useUnloadGuard } from '../hooks/useLeaveGuard';
 import { useWideScreen } from '../hooks/useWideScreen';
 import { hasDeviceGallery } from '../utils/photoLibrary';
 import SEO from './common/SEO';
@@ -27,10 +29,12 @@ import { readFrameAudio } from './create-post/frameAudioStart';
 import {
   clipsLength,
   type FrameClip,
-  wholeClip,
+  sameClips,
+  wholeClips,
 } from './create-post/frameClips';
 import { frameLookOf } from './create-post/frameLook';
 import Header from './create-post/Header';
+import { hasPostWork } from './create-post/postWork';
 import StepAnimationWrapper from './create-post/StepAnimationWrapper.tsx';
 import StoryControlsBar from './create-post/StoryControlsBar';
 import SubScreenRouter from './create-post/SubScreenRouter';
@@ -83,6 +87,24 @@ export default function ContentComposerPage() {
   // cancelled sends and waits no more, and its answer goes unheard.
   const assemblyRun = React.useRef(0);
   const assemblyAbort = React.useRef<AbortController | null>(null);
+  // The Frame last put together, with what it was made of: gone back to its
+  // clips and on again with nothing changed, it is not made twice.
+  const assembled = React.useRef<{
+    clips: FrameClip[];
+    painting: FramePainting;
+    media: MediaFile;
+  } | null>(null);
+  // Whether the camera holds clips, or is recording.
+  const [cameraHolds, setCameraHolds] = React.useState(false);
+  // What is asked before losing the clips or the post, or before giving up on
+  // putting a Frame together; `leave` is where the person was going, when it
+  // is elsewhere.
+  const [question, setQuestion] = React.useState<{
+    ask: 'clips' | 'post' | 'stop';
+    leave?: () => void;
+  } | null>(null);
+  // Told to leave: nothing more is asked on the way out.
+  const [leaving, setLeaving] = React.useState(false);
   // In the iOS app, how "Next" continues from the gallery of the upload step.
   const [galleryNext, setGalleryNext] = React.useState<(() => void) | null>(
     null,
@@ -336,23 +358,178 @@ export default function ContentComposerPage() {
       toast.error(t('frames.assembly.failed'));
       setClipsEditorOpen(true);
     } finally {
-      if (current()) setAssembly(null);
+      if (current()) {
+        setAssembly(null);
+        setQuestion((asked) => (asked?.ask === 'stop' ? null : asked));
+      }
     }
   };
+
+  /** Stops putting the Frame together: nothing more is sent or waited for. */
+  const stopAssembly = () => {
+    assemblyRun.current++;
+    assemblyAbort.current?.abort();
+    setAssembly(null);
+  };
+
+  /** From the caption or the putting together, back to the clips as they were. */
+  const backToClips = () => {
+    stopAssembly();
+    if (onCaptionOfClips && frameDraft) {
+      assembled.current = { ...frameDraft, media: mediaFiles[0] };
+    }
+    setMediaFiles([]);
+    setStep('upload');
+    setClipsEditorOpen(true);
+  };
+
+  // A Frame recorded in clips is nowhere else until it is shared: back goes a
+  // step at a time and asks before the clips are lost, and so does leaving
+  // for another screen.
+  const onCaptionOfClips =
+    step === 'caption' &&
+    frameDraft !== null &&
+    Boolean(mediaFiles[0]?.assembledFrame);
+
+  /** On from the clips: to be put together, or to the Frame they already are. */
+  const goOnWithClips = (clips: FrameClip[], painting: FramePainting) => {
+    const made = assembled.current;
+    if (
+      !made ||
+      !sameClips(made.clips, clips) ||
+      made.painting.layer !== painting.layer ||
+      JSON.stringify(made.painting.filter) !== JSON.stringify(painting.filter)
+    ) {
+      void putFrameTogether(clips, painting);
+      return;
+    }
+    setFrameDraft({ clips, painting });
+    setClipsEditorOpen(false);
+    // With the cover chosen for it, which is still kept.
+    setMediaFiles([made.media]);
+    setStep('caption');
+  };
+
+  /** The back of the composer's own bar. */
+  const goBack = () => {
+    // A Frame put together from clips goes back to its clips.
+    if (onCaptionOfClips) {
+      backToClips();
+      return;
+    }
+    // Composed story: back reopens the immersive editor (don't wipe to upload)
+    if (isStoryMode && step === 'edit' && isComposed) {
+      setShowStoryComposer(true);
+      return;
+    }
+    // From the gallery, back to the camera, unless the gallery opened by
+    // itself because there is no camera.
+    if (step === 'upload' && showPicker && !pickerIsStart && !galleryFirst) {
+      setShowPicker(false);
+      return;
+    }
+    reset();
+  };
+
+  const makingFrame =
+    frameDraft !== null &&
+    (clipsEditorOpen || assembly !== null || onCaptionOfClips);
+  // Clips on the camera or in their editor, or the Frame made of them.
+  const holdsClips = makingFrame || cameraHolds;
+  // A post, or a Frame from the gallery: back goes a step at a time too. A
+  // story has its own editor, which asks by itself.
+  const holdsPost =
+    !isStoryMode && (mediaFiles.length > 0 || caption.length > 0);
+  const losesWork =
+    !leaving && (holdsClips || (holdsPost && hasPostWork(composer)));
+  /** Asks before going elsewhere, saying what is lost. */
+  const askToLeave = (leave: () => void) =>
+    setQuestion({ ask: holdsClips ? 'clips' : 'post', leave });
+
+  useBackGuard(
+    () => {
+      // On its way out already.
+      if (isPending) return;
+      if (question) setQuestion(null);
+      else if (showDiscardConfirm) setShowDiscardConfirm(false);
+      else if (assembly) setQuestion({ ask: 'stop' });
+      else if (clipsEditorOpen) setQuestion({ ask: 'clips' });
+      else if (cameraHolds) askToLeave(reset);
+      else if (subScreen !== 'none') setSubScreen('none');
+      else if (showFrameTrim) composer.handleFrameTrimCancel();
+      else if (currentEditIndex !== null) setCurrentEditIndex(null);
+      else goBack();
+    },
+    !leaving && (holdsClips || holdsPost),
+  );
+  useLeaveGuard(losesWork && !isPending, askToLeave);
+  useUnloadGuard(losesWork);
+
+  const answerQuestion = () => {
+    setQuestion(null);
+    if (question?.ask === 'stop') {
+      backToClips();
+      return;
+    }
+    if (question?.leave) {
+      setLeaving(true);
+      stopAssembly();
+      void stepOffBackGuard().then(question.leave);
+      return;
+    }
+    // The clips are let go: back to the camera.
+    assembled.current = null;
+    setClipsEditorOpen(false);
+    setFrameDraft(null);
+  };
+
+  const stopping = question?.ask === 'stop';
+  const dialogs = (
+    <>
+      <ConfirmModal
+        isOpen={question !== null}
+        onClose={() => setQuestion(null)}
+        onConfirm={answerQuestion}
+        title={
+          stopping
+            ? t('frames.assembly.stop_title')
+            : question?.ask === 'post'
+              ? t('createPost.discard.title')
+              : t('frames.clips.discard_title')
+        }
+        message={
+          stopping
+            ? t('frames.assembly.stop_message')
+            : question?.ask === 'post'
+              ? t('createPost.discard.message')
+              : t('frames.clips.discard_message')
+        }
+        confirmText={
+          stopping ? t('frames.assembly.stop') : t('createPost.discard.confirm')
+        }
+        cancelText={
+          stopping ? t('frames.assembly.keep') : t('createPost.discard.cancel')
+        }
+        isDestructive={!stopping}
+      />
+      <ConfirmModal
+        isOpen={showDiscardConfirm}
+        onClose={() => setShowDiscardConfirm(false)}
+        onConfirm={confirmDiscard}
+        title={t('createPost.discard.title')}
+        message={t('createPost.discard.message')}
+        confirmText={t('createPost.discard.confirm')}
+        cancelText={t('createPost.discard.cancel')}
+      />
+    </>
+  );
 
   if (assembly)
     return (
       <>
         <SEO title={documentTitle} noIndex />
-        <FrameAssemblyProgress
-          step={assembly}
-          onCancel={() => {
-            assemblyRun.current++;
-            assemblyAbort.current?.abort();
-            setAssembly(null);
-            setClipsEditorOpen(true);
-          }}
-        />
+        <FrameAssemblyProgress step={assembly} onCancel={backToClips} />
+        {dialogs}
       </>
     );
 
@@ -363,13 +540,10 @@ export default function ContentComposerPage() {
         <FrameClipsEditor
           clips={frameDraft.clips}
           painting={frameDraft.painting}
-          onDone={(clips, painting) => void putFrameTogether(clips, painting)}
-          onCancel={() => {
-            // The clips are let go: back to the camera.
-            setClipsEditorOpen(false);
-            setFrameDraft(null);
-          }}
+          onDone={goOnWithClips}
+          onCancel={() => setQuestion({ ask: 'clips' })}
         />
+        {dialogs}
       </>
     );
 
@@ -397,6 +571,7 @@ export default function ContentComposerPage() {
             </ComposerChrome>
           </div>
         ) : null}
+        {dialogs}
       </ComposerProvider>
     );
 
@@ -407,6 +582,7 @@ export default function ContentComposerPage() {
         <ComposerChrome size="fit">
           <SubScreenRouter clipWindowMs={clipWindowMs} />
         </ComposerChrome>
+        {dialogs}
       </ComposerProvider>
     );
   }
@@ -444,15 +620,17 @@ export default function ContentComposerPage() {
             mode === 'FRAME'
               ? (recorded) => {
                   setFrameDraft({
-                    clips: recorded.map(wholeClip),
+                    clips: wholeClips(recorded),
                     painting: { layer: null, elements: [] },
                   });
                   setClipsEditorOpen(true);
                 }
               : undefined
           }
-          onClose={reset}
+          onHoldingChange={setCameraHolds}
+          onClose={() => (cameraHolds ? askToLeave(reset) : reset())}
         />
+        {dialogs}
         <input
           ref={fileInputRef}
           type="file"
@@ -473,36 +651,7 @@ export default function ContentComposerPage() {
         data-create-mode={mode}
       >
         <Header
-          onBack={() => {
-            // A Frame put together from clips goes back to its clips.
-            if (
-              step === 'caption' &&
-              mediaFiles[0]?.assembledFrame &&
-              frameDraft
-            ) {
-              setMediaFiles([]);
-              setStep('upload');
-              setClipsEditorOpen(true);
-              return;
-            }
-            // Composed story: back reopens the immersive editor (don't wipe to upload)
-            if (isStoryMode && step === 'edit' && isComposed) {
-              setShowStoryComposer(true);
-              return;
-            }
-            // From the gallery, back to the camera, unless the gallery
-            // opened by itself because there is no camera.
-            if (
-              step === 'upload' &&
-              showPicker &&
-              !pickerIsStart &&
-              !galleryFirst
-            ) {
-              setShowPicker(false);
-              return;
-            }
-            reset();
-          }}
+          onBack={goBack}
           onNext={handleNext}
           title={headerTitle}
           nextLabel={nextLabel}
@@ -618,15 +767,7 @@ export default function ContentComposerPage() {
         </div>
       </ComposerChrome>
 
-      <ConfirmModal
-        isOpen={showDiscardConfirm}
-        onClose={() => setShowDiscardConfirm(false)}
-        onConfirm={confirmDiscard}
-        title={t('createPost.discard.title')}
-        message={t('createPost.discard.message')}
-        confirmText={t('createPost.discard.confirm')}
-        cancelText={t('createPost.discard.cancel')}
-      />
+      {dialogs}
     </ComposerProvider>
   );
 }

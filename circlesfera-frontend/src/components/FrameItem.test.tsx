@@ -1,7 +1,14 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { forwardRef, type VideoHTMLAttributes } from 'react';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FrameFollow } from '../hooks/useFrameFollow';
 import {
   archiveApi,
   bookmarksApi,
@@ -31,7 +38,7 @@ vi.mock('../stores/authStore', () => ({
 vi.mock('../services', () => ({
   archiveApi: { archive: vi.fn() },
   bookmarksApi: { check: vi.fn() },
-  followsApi: { toggle: vi.fn() },
+  followsApi: { check: vi.fn(), follow: vi.fn() },
   likesApi: { check: vi.fn(), toggle: vi.fn() },
   postsApi: { delete: vi.fn(), update: vi.fn() },
 }));
@@ -71,11 +78,12 @@ vi.mock('./common/HlsVideoPlayer', () => ({
 }));
 
 vi.mock('./frames/FrameOverlayInfo', () => ({
-  default: ({ onFollow }: { onFollow: () => void }) => (
-    <button type="button" onClick={onFollow}>
-      follow
-    </button>
-  ),
+  default: ({ follow }: { follow: FrameFollow }) =>
+    follow.button ? (
+      <button type="button" onClick={follow.follow}>
+        {follow.button}
+      </button>
+    ) : null,
 }));
 
 vi.mock('./frames/FrameActionRail', () => ({
@@ -631,8 +639,26 @@ describe('FrameItem', () => {
       expect(onMenuOpen).toHaveBeenCalledTimes(1);
     });
 
+    it('offers to follow only an author not followed yet, never oneself', () => {
+      show(frame({ followStatus: 'ACCEPTED' }));
+      expect(screen.queryByRole('button', { name: 'follow' })).toBeNull();
+      cleanup();
+
+      show(frame({ profileId: 'me' }));
+      expect(screen.queryByRole('button', { name: 'follow' })).toBeNull();
+      cleanup();
+
+      show(frame({ followStatus: 'PENDING' }));
+      expect(
+        screen.getByRole('button', { name: 'requested' }),
+      ).toBeInTheDocument();
+      expect(followsApi.check).not.toHaveBeenCalled();
+    });
+
     it('follows the author and refreshes the frames', async () => {
-      vi.mocked(followsApi.toggle).mockResolvedValue({} as never);
+      vi.mocked(followsApi.follow).mockResolvedValue({
+        data: { following: true, status: 'ACCEPTED' },
+      } as never);
       const { queryClient } = show(frame());
       const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
 
@@ -641,7 +667,7 @@ describe('FrameItem', () => {
       await waitFor(() =>
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['frames'] }),
       );
-      expect(followsApi.toggle).toHaveBeenCalledWith('ana');
+      expect(followsApi.follow).toHaveBeenCalledWith('ana');
     });
   });
 

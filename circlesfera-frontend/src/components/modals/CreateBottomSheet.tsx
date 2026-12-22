@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { leaveScreen } from '../../hooks/useLeaveGuard';
 import { useUIStore } from '../../stores/uiStore';
 
 type MenuItem = {
@@ -56,7 +57,7 @@ export default function CreateBottomSheet() {
 
   const handleNavigation = (path: string) => {
     closeCreateMenu();
-    navigate(path);
+    leaveScreen(() => navigate(path));
   };
 
   const primaryItems: MenuItem[] = [

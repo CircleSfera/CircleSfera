@@ -363,6 +363,47 @@ describe('S3Provider', () => {
     });
   });
 
+  describe('findHlsArtifacts', () => {
+    it('answers the addresses storeHlsArtifacts gives, once playlist and cover are stored', async () => {
+      const send = vi
+        .spyOn((provider as any).s3Client, 'send')
+        .mockResolvedValue({} as any);
+
+      expect(await provider.findHlsArtifacts('video1')).toEqual({
+        masterPlaylistUrl:
+          'https://cdn.example.com/circlesfera/hls/video1/master.m3u8',
+        thumbnailUrl:
+          'https://cdn.example.com/circlesfera/hls/video1/thumb.jpg',
+      });
+      expect(send.mock.calls.map(([command]: any[]) => command.input)).toEqual([
+        {
+          Bucket: 'test-bucket',
+          Key: 'circlesfera/hls/video1/master.m3u8',
+        },
+        { Bucket: 'test-bucket', Key: 'circlesfera/hls/video1/thumb.jpg' },
+      ]);
+    });
+
+    it.each([{ name: 'NotFound' }, { $metadata: { httpStatusCode: 404 } }])(
+      'answers none while one of them is missing (%o)',
+      async (missing) => {
+        vi.spyOn((provider as any).s3Client, 'send')
+          .mockResolvedValueOnce({} as any)
+          .mockRejectedValueOnce(missing);
+        expect(await provider.findHlsArtifacts('video1')).toBeNull();
+      },
+    );
+
+    it('says when the storage did not answer', async () => {
+      vi.spyOn((provider as any).s3Client, 'send').mockRejectedValue(
+        new Error('timed out'),
+      );
+      await expect(provider.findHlsArtifacts('video1')).rejects.toThrow(
+        'timed out',
+      );
+    });
+  });
+
   describe('getMediaArtifact', () => {
     it('should fetch the artifact from S3 and return buffer + content type', async () => {
       const fakeBody = (async function* () {

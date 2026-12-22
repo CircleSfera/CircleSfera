@@ -1,5 +1,6 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { FrameFollow } from '../../hooks/useFrameFollow';
 import { renderWithProviders } from '../../test/test-utils';
 import type { Post } from '../../types';
 import FrameOverlayInfo from './FrameOverlayInfo';
@@ -16,16 +17,42 @@ const frame = (over: Partial<Post> = {}) =>
     madeWithTemplate: null,
     ...over,
   }) as unknown as Post;
-const show = (post: Post) =>
+const show = (
+  post: Post,
+  follow: FrameFollow = {
+    button: 'follow',
+    follow: vi.fn(),
+    isFollowing: false,
+  },
+) =>
   renderWithProviders(
     <FrameOverlayInfo
       post={post}
-      isOwner={false}
+      follow={follow}
       isCaptionExpanded={false}
       onCaptionExpandedChange={vi.fn()}
-      onFollow={vi.fn()}
     />,
   );
+
+describe('following from a Frame', () => {
+  it('offers to follow', () => {
+    const follow = vi.fn();
+    show(frame(), { button: 'follow', follow, isFollowing: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+    expect(follow).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a request was sent, with nothing to tap', () => {
+    show(frame(), { button: 'requested', follow: vi.fn(), isFollowing: false });
+    expect(screen.getByRole('button', { name: 'Requested' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
+  });
+
+  it('shows no button when there is nothing to offer', () => {
+    show(frame(), { button: null, follow: vi.fn(), isFollowing: false });
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
 
 describe('a Frame’s template', () => {
   it('can be used from the Frame, with how many have used it', () => {
