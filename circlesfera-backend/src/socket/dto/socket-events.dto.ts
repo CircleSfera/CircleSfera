@@ -186,11 +186,12 @@ export class LiveAskQuestionDto {
   @MaxLength(500)
   question!: string;
 
-  @ApiProperty({ required: true, type: () => String, maxLength: 100 })
+  // The app sends who asks; the server takes them from the session instead.
+  @ApiProperty({ required: false, type: () => String, maxLength: 100 })
   @IsString()
-  @IsNotEmpty()
+  @IsOptional()
   @MaxLength(100)
-  username!: string;
+  username?: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 2048 })
   @IsString()

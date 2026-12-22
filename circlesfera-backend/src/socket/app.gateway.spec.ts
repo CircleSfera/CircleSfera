@@ -774,7 +774,18 @@ describe('AppGateway payload bounds and authorization', () => {
   it('emits live:question_asked with trimmed content', async () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-    const gateway = gatewayWithServer({ to: mockTo });
+    const gateway = gatewayWithServer(
+      { to: mockTo },
+      {
+        liveRealtimeService: {
+          getChatAuthor: vi.fn().mockResolvedValue({
+            id: 'viewer-profile',
+            username: 'viewer',
+            avatar: null,
+          }),
+        },
+      },
+    );
 
     const socket = mockSocket('viewer-profile', ['stream-1']);
     await gateway.handleLiveAskQuestion(

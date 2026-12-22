@@ -10,7 +10,13 @@ import type {
   NotificationDispatchedEvent,
   UserSessionTerminateEvent,
 } from '@circlesfera/shared';
-import { Inject, Logger, Optional, UseFilters } from '@nestjs/common';
+import {
+  Inject,
+  Logger,
+  Optional,
+  UseFilters,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
@@ -66,6 +72,7 @@ import {
   type SocketAuthUser,
 } from './services/socket-auth.service.js';
 import { SocketPresenceService } from './services/socket-presence.service.js';
+import { SocketAllowanceInterceptor } from './socket-allowance.interceptor.js';
 import { SocketErrorsFilter } from './socket-errors.filter.js';
 
 export type { JwtPayload, SocketAuthUser };
@@ -123,7 +130,8 @@ function inLiveRoom(client: SocketWithAuth, streamId: string): boolean {
   );
 }
 
-@UseFilters(new SocketErrorsFilter())
+@UseFilters(SocketErrorsFilter)
+@UseInterceptors(SocketAllowanceInterceptor)
 @WebSocketGateway({
   cors: {
     credentials: true,
@@ -1018,16 +1026,17 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const cleanQuestion = payload.question.trim().slice(0, 500);
     if (!cleanQuestion) return;
-    const cleanUsername =
-      typeof payload.username === 'string'
-        ? payload.username.slice(0, 100)
-        : '';
+    // Shown as whoever asks, as a comment is: never by the name and picture
+    // the app sends.
+    const author =
+      await this.liveRealtimeService.getChatAuthor(callerProfileId);
+    if (!author) return;
 
     this.server.to(`live:${payload.streamId}`).emit('live:question_asked', {
       id: crypto.randomUUID(),
       question: cleanQuestion,
-      username: cleanUsername,
-      avatar: payload.avatar,
+      username: author.username,
+      avatar: author.avatar,
       createdAt: new Date().toISOString(),
     });
   }

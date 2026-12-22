@@ -71,6 +71,22 @@ describe('WebrtcSignalingService', () => {
       expect(result.reason).toBe('NO_CONVERSATION');
     });
 
+    // Anyone may send a message request; it must not let them ring too.
+    it('asks for a conversation the person called has taken', async () => {
+      await service.authorizeAndInitiateCall('user-1', 'user-2', 'audio');
+
+      const [{ where }] =
+        mockPrismaService.conversation.findFirst.mock.calls[0];
+      expect(where.AND).toEqual([
+        { participants: { some: { profileId: 'user-1', deletedAt: null } } },
+        {
+          participants: {
+            some: { profileId: 'user-2', deletedAt: null, hasAccepted: true },
+          },
+        },
+      ]);
+    });
+
     it('successfully initiates call when relationship checks pass', async () => {
       const result = await service.authorizeAndInitiateCall(
         'user-1',

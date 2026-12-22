@@ -89,13 +89,18 @@ export class WebrtcSignalingService {
       return { ok: false, reason: 'BLOCKED' };
     }
 
-    // Relationship check: Verify active 1-on-1 conversation exists
+    // Relationship check: a 1-on-1 conversation both are in and the callee
+    // took. A message request is not enough to ring someone.
     const conversation = await this.prisma.conversation.findFirst({
       where: {
         isGroup: false,
         AND: [
           { participants: { some: { profileId: callerId, deletedAt: null } } },
-          { participants: { some: { profileId: calleeId, deletedAt: null } } },
+          {
+            participants: {
+              some: { profileId: calleeId, deletedAt: null, hasAccepted: true },
+            },
+          },
         ],
       },
       select: { id: true },

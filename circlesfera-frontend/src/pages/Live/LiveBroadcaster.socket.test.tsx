@@ -568,7 +568,8 @@ describe('LiveBroadcaster on the live connection', () => {
 
         act(() => (live.room[callback] as (error?: Error) => void)());
 
-        expect(ended()).toHaveLength(1);
+        // Its own live only: another device of the host may have started one.
+        expect(ended()).toEqual([['/live/end', { streamId: 'stream-1' }]]);
         expect(toast.error).toHaveBeenCalledWith(
           'The connection to the live was lost.',
         );
