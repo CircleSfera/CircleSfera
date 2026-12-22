@@ -25,7 +25,8 @@ class LineBudget {
     if (now - this.from >= MINUTE_MS) {
       const { untold } = this;
       this.from = now;
-      this.lines = 0;
+      // The line that tells of the untold ones is one more.
+      this.lines = untold > 0 ? 1 : 0;
       this.untold = 0;
       if (untold > 0) this.tellUntold(untold);
     }

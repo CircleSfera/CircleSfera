@@ -550,6 +550,31 @@ describe('LiveBroadcaster on the live connection', () => {
       expect(live.navigate).not.toHaveBeenCalled();
     });
 
+    it('leaves as with any lost connection when it is lost while ending, and ending fails', async () => {
+      await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      let asked = 0;
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) => {
+        if (url !== '/live/end') return answerOthers?.(url, ...rest) as never;
+        asked += 1;
+        if (asked > 1) return Promise.resolve({ data: {} }) as never;
+        (live.room.onDisconnected as () => void)();
+        return Promise.reject(new Error('down')) as never;
+      });
+
+      await askToEndLive();
+
+      await waitFor(() => expect(live.navigate).toHaveBeenCalledWith(-1));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'The connection to the live was lost.',
+      );
+      // Asked again, for its own live.
+      expect(ended()).toEqual([
+        ['/live/end', { streamId: 'stream-1' }],
+        ['/live/end', { streamId: 'stream-1' }],
+      ]);
+    });
+
     // The first request may still fail, with no one left to try again.
     it('asks again when the host leaves before the server has answered', async () => {
       const { unmount } = await goLive();
