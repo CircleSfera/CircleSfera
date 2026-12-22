@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCallStore } from '../../stores/useCallStore';
 import { renderWithProviders } from '../../test/test-utils';
+import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { IncomingCallModal } from './IncomingCallModal';
 
 vi.mock('../../stores/useCallStore', () => ({
@@ -60,6 +61,19 @@ describe('IncomingCallModal', () => {
     expect(screen.getByText(i18n!.t('chat.accept'))).toBeInTheDocument();
   });
 
+  it('shows the initials of a caller with no photo', () => {
+    mockCall({
+      remoteUser: { id: 'user-3', profile: { username: 'bea', avatar: null } },
+    });
+
+    renderWithProviders(<IncomingCallModal />);
+
+    expect(screen.getByAltText('bea')).toHaveAttribute(
+      'src',
+      initialsAvatarUrl('bea'),
+    );
+  });
+
   it('shows an audio incoming label', () => {
     mockCall({ callType: 'audio' });
 
@@ -80,15 +94,15 @@ describe('IncomingCallModal', () => {
     expect(declineCall).not.toHaveBeenCalled();
   });
 
-  it('declines from the decline control, the dialog X, and Escape', () => {
+  it('declines from the decline control and Escape, the only two ways', () => {
     mockCall();
 
     const { i18n } = renderWithProviders(<IncomingCallModal />);
     fireEvent.click(screen.getByText(i18n!.t('chat.decline')));
-    fireEvent.click(screen.getByRole('button', { name: /close dialog/i }));
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(declineCall).toHaveBeenCalledTimes(3);
+    expect(declineCall).toHaveBeenCalledTimes(2);
     expect(acceptCall).not.toHaveBeenCalled();
   });
 

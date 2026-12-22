@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import { Throttle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { RequestThrottlerGuard } from '../guards/request-throttler.guard.js';
 
 // The throttler guard is registered for the whole application. A controller
 // or a route that adds it again runs it twice, and each run counts the
@@ -63,7 +64,8 @@ async function admitted(path: string): Promise<number> {
       ThrottlerModule.forRoot([{ name: 'short', ttl: 1_000, limit: 100 }]),
     ],
     controllers: [OnceController, TwiceController],
-    providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+    // The one the application registers.
+    providers: [{ provide: APP_GUARD, useClass: RequestThrottlerGuard }],
   }).compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -89,8 +91,9 @@ describe('throttler guard', () => {
   it('is registered once, for the whole application', () => {
     const appModule = readFileSync(join(SRC, 'app.module.ts'), 'utf8');
     expect(appModule).toMatch(
-      /provide:\s*APP_GUARD,\s*useClass:\s*ThrottlerGuard/,
+      /provide:\s*APP_GUARD,\s*useClass:\s*RequestThrottlerGuard/,
     );
+    expect(throttles([RequestThrottlerGuard])).toBe(true);
   });
 
   it('is not added again by any controller or route', async () => {

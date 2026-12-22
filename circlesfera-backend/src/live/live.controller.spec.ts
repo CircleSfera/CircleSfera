@@ -257,7 +257,22 @@ describe('LiveController', () => {
       .expect(201);
 
     expect(res.body).toEqual({ success: true });
-    expect(mockLiveService.endStream).toHaveBeenCalledWith(TEST_USER.profileId);
+    // An app that does not say which live.
+    expect(mockLiveService.endStream).toHaveBeenCalledWith(
+      TEST_USER.profileId,
+      undefined,
+    );
+
+    const streamId = '0f8e2d3c-1a2b-4c5d-8e9f-0a1b2c3d4e5f';
+    await request(app.getHttpServer())
+      .post('/api/v1/live/end')
+      .set(BEARER)
+      .send({ streamId })
+      .expect(201);
+    expect(mockLiveService.endStream).toHaveBeenLastCalledWith(
+      TEST_USER.profileId,
+      streamId,
+    );
   });
 
   it('lists active streams for the session', async () => {

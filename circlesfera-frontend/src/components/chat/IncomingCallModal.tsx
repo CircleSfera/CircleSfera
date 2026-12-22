@@ -1,9 +1,10 @@
-import { Check, Phone, Video, X } from 'lucide-react';
+import { Phone, PhoneOff, Video } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCallStore } from '../../stores/useCallStore';
 import { logger } from '../../utils/logger';
+import UserAvatar from '../UserAvatar';
 import { Dialog } from '../ui/Dialog';
 
 export const IncomingCallModal: React.FC = () => {
@@ -30,75 +31,63 @@ export const IncomingCallModal: React.FC = () => {
       onClose={declineCall}
       maxWidth="sm"
       closeOnOverlayClick={false}
+      hideCloseButton
+      ariaLabel={t(
+        callType === 'video'
+          ? 'chat.incoming_video_call'
+          : 'chat.incoming_audio_call',
+      )}
       overlayClassName="z-[100]"
       className="overflow-hidden"
     >
       <audio ref={audioRef} src="/ringtone.mp3" loop preload="auto">
         <track kind="captions" />
       </audio>
-      <div className="flex flex-col items-center text-center relative overflow-hidden pt-2">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-brand-primary/10 blur-[60px] -z-10 rounded-full pointer-events-none" />
-
-        <div className="relative mb-8 mt-4">
+      <div className="flex flex-col items-center text-center px-4 pt-8 pb-4">
+        <div className="relative mb-6">
           <div
-            className="absolute inset-0 bg-brand-primary/30 rounded-full animate-ping"
-            style={{ animationDuration: '2s' }}
+            aria-hidden
+            className="absolute -inset-4 bg-brand-primary/20 rounded-full animate-pulse"
           />
-          <div
-            className="absolute inset-[-15px] bg-brand-primary/10 rounded-full animate-ping"
-            style={{ animationDuration: '2.5s', animationDelay: '0.5s' }}
-          />
-
-          <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-brand-primary p-1 relative z-10 bg-black shadow-[0_0_30px_rgba(var(--brand-primary),0.5)]">
-            <img
-              src={remoteUser?.profile.avatar || '/default-avatar.png'}
-              alt={remoteUser?.profile.username}
-              className="w-full h-full object-cover rounded-full"
+          <div className="relative w-28 h-28">
+            <UserAvatar
+              size="full"
+              src={remoteUser?.profile.avatar}
+              alt={remoteUser?.profile.username ?? ''}
             />
-          </div>
-          <div className="absolute -bottom-2 -right-2 bg-brand-primary p-2.5 rounded-full ring-4 ring-zinc-900 shadow-xl animate-bounce z-20">
-            {callType === 'video' ? (
-              <Video size={20} fill="white" />
-            ) : (
-              <Phone size={20} fill="white" />
-            )}
           </div>
         </div>
 
-        <h2 className="text-xl font-bold text-white mb-2">
+        <h2 className="text-xl font-bold text-white mb-1">
           {remoteUser?.profile.fullName || remoteUser?.profile.username}
         </h2>
-        <p className="text-white/60 mb-10 animate-pulse text-[13px] uppercase tracking-wide font-bold">
+        <p className="text-body-sm text-white/70 mb-10">
           {callType === 'video'
             ? t('chat.incoming_video_call')
             : t('chat.incoming_audio_call')}
         </p>
 
-        <div className="flex gap-4 w-full justify-center">
+        <div className="flex gap-12 justify-center">
           <button
             type="button"
             onClick={declineCall}
-            className="group flex flex-col items-center gap-2"
+            className="group flex flex-col items-center gap-2 p-2 rounded-xl text-body-sm text-white/80"
           >
-            <div className="w-16 h-16 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center group-hover:bg-red-500 group-hover:text-white transition-all duration-300">
-              <X size={28} />
-            </div>
-            <span className="text-xs uppercase tracking-wider font-bold text-gray-500 group-hover:text-red-400 transition-colors">
-              {t('chat.decline')}
+            <span className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center transition-colors group-hover:bg-red-700 group-active:scale-95">
+              <PhoneOff size={28} />
             </span>
+            {t('chat.decline')}
           </button>
 
           <button
             type="button"
             onClick={acceptCall}
-            className="group flex flex-col items-center gap-2"
+            className="group flex flex-col items-center gap-2 p-2 rounded-xl text-body-sm text-white/80"
           >
-            <div className="w-16 h-16 rounded-full bg-green-500/20 text-green-500 flex items-center justify-center group-hover:bg-green-500 group-hover:text-white transition-all duration-300 shadow-[0_0_20px_rgba(34,197,94,0.3)]">
-              <Check size={28} />
-            </div>
-            <span className="text-xs uppercase tracking-wider font-bold text-gray-500 group-hover:text-green-400 transition-colors">
-              {t('chat.accept')}
+            <span className="w-16 h-16 rounded-full bg-green-600 text-white flex items-center justify-center transition-colors group-hover:bg-green-700 group-active:scale-95">
+              {callType === 'video' ? <Video size={28} /> : <Phone size={28} />}
             </span>
+            {t('chat.accept')}
           </button>
         </div>
       </div>

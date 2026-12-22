@@ -325,6 +325,7 @@ describe('LiveService', () => {
           audience: 'CLOSE_FRIENDS',
           status: 'LIVE',
         },
+        select: expect.any(Object),
       });
       expect(mockPrismaService.scheduledLive.updateMany).toHaveBeenCalledWith({
         where: { id: 'sl-1', status: 'SCHEDULED' },
@@ -391,6 +392,7 @@ describe('LiveService', () => {
 
         expect(mockPrismaService.liveStream.create).toHaveBeenLastCalledWith({
           data: expect.objectContaining({ audience }),
+          select: expect.any(Object),
         });
         expect(mockRecording.place).toHaveBeenCalledTimes(
           audience === 'PRACTICE' ? 0 : 1,
@@ -423,6 +425,7 @@ describe('LiveService', () => {
 
       expect(mockPrismaService.liveStream.create).toHaveBeenLastCalledWith({
         data: expect.objectContaining({ audience: 'EVERYONE' }),
+        select: expect.any(Object),
       });
     });
 
@@ -633,6 +636,33 @@ describe('LiveService', () => {
       });
       expect(mockRecording.stop).toHaveBeenCalledWith('stream-1');
       expect(result).toEqual({ success: true, endedCount: 1 });
+    });
+
+    // A guest left in the room goes on broadcasting, and whoever watches is
+    // never told that it ended.
+    it('closes the room once the live is marked ended', async () => {
+      mockPrismaService.liveStream.findMany.mockResolvedValue([
+        { id: 'stream-1' },
+      ]);
+
+      await service.endStream('user-1');
+
+      expect(mockRecording.closeRoom).toHaveBeenCalledWith('stream-1');
+      expect(
+        mockPrismaService.liveStream.update.mock.invocationCallOrder.at(-1),
+      ).toBeLessThan(mockRecording.closeRoom.mock.invocationCallOrder[0]);
+    });
+
+    it('ends only the live the app names, among those of the host', async () => {
+      mockPrismaService.liveStream.findMany.mockResolvedValue([]);
+
+      await service.endStream('user-1', 'stream-old');
+
+      expect(mockPrismaService.liveStream.findMany).toHaveBeenLastCalledWith({
+        where: { hostId: 'user-1', status: 'LIVE', id: 'stream-old' },
+        select: { id: true },
+      });
+      expect(mockRecording.closeRoom).not.toHaveBeenCalled();
     });
   });
 
@@ -1694,6 +1724,8 @@ describe('LiveService', () => {
 
         expect(statusOf('stream-old', 'ana')).toBe('LEFT');
         expect(statusOf('stream-other', 'bea')).toBe('ON_AIR');
+        // Its room too, and only its room.
+        expect(mockRecording.closeRoom.mock.calls).toEqual([['stream-old']]);
       });
     });
 
@@ -2077,7 +2109,21 @@ describe('LiveService', () => {
         const stream = await service.getStream('stream-1', 'viewer');
 
         const [args] = mockPrismaService.liveStream.findUnique.mock.calls[0];
-        expect(args.include.guests).toEqual({
+        // Nothing of the recording, nor whether staff ended it: they are the
+        // host's.
+        expect(Object.keys(args.select).sort()).toEqual([
+          'audience',
+          'endedAt',
+          'guests',
+          'host',
+          'hostId',
+          'id',
+          'startedAt',
+          'status',
+          'title',
+          'viewerCount',
+        ]);
+        expect(args.select.guests).toEqual({
           where: { status: { in: ['INVITED', 'ON_AIR'] } },
           select: {
             profileId: true,

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { webrtcService } from '../../services/webrtc.service';
 import { useCallStore } from '../../stores/useCallStore';
+import UserAvatar from '../UserAvatar';
 
 export const CallOverlay: React.FC = () => {
   const {
@@ -43,6 +44,14 @@ export const CallOverlay: React.FC = () => {
     }
   }, [status]);
 
+  // Each call starts with both on, as the devices do; the screen stays
+  // mounted between calls, and would keep what the last one left.
+  useEffect(() => {
+    if (status !== 'idle') return;
+    setIsMuted(false);
+    setIsVideoOff(false);
+  }, [status]);
+
   const toggleMute = () => {
     if (localStream) {
       localStream.getAudioTracks().forEach((track) => {
@@ -54,9 +63,7 @@ export const CallOverlay: React.FC = () => {
 
   const toggleVideo = () => {
     if (localStream && callType === 'video') {
-      localStream.getVideoTracks().forEach((track) => {
-        track.enabled = !track.enabled;
-      });
+      webrtcService.setCameraOn(isVideoOff);
       setIsVideoOff(!isVideoOff);
     }
   };
@@ -79,6 +86,9 @@ export const CallOverlay: React.FC = () => {
   };
 
   if (status !== 'active' && status !== 'ringing') return null;
+
+  // Phones have no way to.
+  const canShareScreen = !!navigator.mediaDevices?.getDisplayMedia;
 
   return (
     <AnimatePresence>
@@ -118,39 +128,41 @@ export const CallOverlay: React.FC = () => {
               }}
               autoPlay
               playsInline
-              className="w-full h-full object-cover"
+              // Whole on a wide screen: a phone's upright picture would lose
+              // most of the face there.
+              className="absolute inset-0 w-full h-full object-cover md:object-contain"
             >
               <track kind="captions" />
             </video>
           ) : (
             <div className="flex flex-col items-center gap-4">
               <div className="w-48 h-48 rounded-full overflow-hidden border-4 border-white/10 p-2 shadow-2xl">
-                <img
-                  src={remoteUser?.profile.avatar || '/default-avatar.png'}
+                <UserAvatar
+                  size="full"
+                  src={remoteUser?.profile.avatar}
                   alt={remoteUser?.profile.username || t('chat.remote_user')}
-                  className="w-full h-full object-cover rounded-full"
                 />
               </div>
               <div className="text-center">
                 <h2 className="text-xl font-bold text-white mb-2">
                   {remoteUser?.profile.fullName || remoteUser?.profile.username}
                 </h2>
-                <p className="text-brand-primary-text animate-pulse font-medium">
-                  {t('chat.in_call')}
+                <p className="text-brand-primary-text font-medium">
+                  {status === 'ringing' ? t('chat.calling') : t('chat.in_call')}
                 </p>
               </div>
             </div>
           )}
 
           {/* Local Video PIP (For Video Calls) */}
-          {callType === 'video' && (
+          {callType === 'video' && localStream && (
             <motion.div
               drag
               dragConstraints={constraintsRef}
               dragElastic={0.2}
               whileDrag={{ scale: 1.05, cursor: 'grabbing' }}
               dragMomentum={true}
-              className="absolute top-8 right-8 w-40 md:w-56 aspect-3/4 bg-zinc-900 rounded-lg overflow-hidden border border-white/20 shadow-2xl shadow-black z-10 cursor-grab ring-2 ring-black/50"
+              className="absolute top-[calc(env(safe-area-inset-top)+16px)] right-4 md:top-8 md:right-8 w-28 md:w-56 aspect-3/4 bg-zinc-900 rounded-lg overflow-hidden border border-white/20 shadow-2xl shadow-black z-10 cursor-grab ring-2 ring-black/50"
             >
               <video
                 ref={(el) => {
@@ -162,11 +174,12 @@ export const CallOverlay: React.FC = () => {
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover scale-x-[-1] ${isVideoOff ? 'hidden' : ''}`}
+                // The camera is shown as a mirror; the screen as it is.
+                className={`w-full h-full ${isScreenSharing ? 'object-contain' : `object-cover scale-x-[-1] ${isVideoOff ? 'hidden' : ''}`}`}
               >
                 <track kind="captions" />
               </video>
-              {isVideoOff && (
+              {isVideoOff && !isScreenSharing && (
                 <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-gray-500">
                   <VideoOff size={32} />
                 </div>
@@ -175,34 +188,44 @@ export const CallOverlay: React.FC = () => {
           )}
 
           {/* Bottom Floating Controls */}
-          <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-4 px-8 py-4 glass-panel rounded-4xl border border-white/10 shadow-[0_20px_40px_rgba(0,0,0,0.5)] z-20">
-            {/* Audio Toggle */}
-            <button
-              type="button"
-              onClick={toggleMute}
-              className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isMuted ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
-            >
-              {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
-            </button>
+          <div className="absolute bottom-[calc(env(safe-area-inset-bottom)+32px)] left-1/2 -translate-x-1/2 flex items-center gap-4 px-6 py-4 bg-black/75 backdrop-blur-md rounded-full border border-white/10 z-20">
+            {/* Audio Toggle: there is nothing to silence until they answer */}
+            {status === 'active' && (
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={t('chat.microphone')}
+                aria-pressed={!isMuted}
+                className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isMuted ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
+              >
+                {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
+              </button>
+            )}
 
             {/* Video Toggle (Conditional) */}
-            {callType === 'video' && (
+            {status === 'active' && callType === 'video' && (
               <>
                 <button
                   type="button"
                   onClick={toggleVideo}
+                  aria-label={t('chat.camera')}
+                  aria-pressed={!isVideoOff}
                   className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isVideoOff ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
                 >
                   {isVideoOff ? <VideoOff size={24} /> : <Video size={24} />}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={toggleScreenShare}
-                  className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isScreenSharing ? 'bg-brand-primary text-white shadow-brand-primary/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
-                >
-                  <MonitorUp size={24} />
-                </button>
+                {canShareScreen && (
+                  <button
+                    type="button"
+                    onClick={toggleScreenShare}
+                    aria-label={t('chat.share_screen')}
+                    aria-pressed={isScreenSharing}
+                    className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isScreenSharing ? 'bg-brand-primary text-white shadow-brand-primary/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                  >
+                    <MonitorUp size={24} />
+                  </button>
+                )}
               </>
             )}
 

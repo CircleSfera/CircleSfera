@@ -584,6 +584,43 @@ describe('LiveRecordingService', () => {
     });
   });
 
+  describe('closeRoomsLeftOpen', () => {
+    it('closes the open rooms of broadcasts that are over, and no other', async () => {
+      sdk.listRooms.mockResolvedValueOnce([
+        { name: 's1' },
+        { name: 's2' },
+        { name: 'of-something-else' },
+      ]);
+      prisma.liveStream.findMany.mockResolvedValueOnce([{ id: 's1' }]);
+      sdk.deleteRoom.mockResolvedValueOnce(undefined);
+
+      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(1);
+
+      expect(prisma.liveStream.findMany).toHaveBeenCalledWith({
+        where: {
+          id: { in: ['s1', 's2', 'of-something-else'] },
+          status: 'ENDED',
+          // One that is ending now closes its own.
+          endedAt: { lt: new Date(NOW.getTime() - 30_000) },
+        },
+        select: { id: true },
+      });
+      expect(sdk.deleteRoom.mock.calls).toEqual([['s1']]);
+    });
+
+    it('reads nothing with no room open, and never throws', async () => {
+      sdk.listRooms.mockResolvedValueOnce([]);
+      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      sdk.listRooms.mockRejectedValueOnce(new Error('unreachable'));
+      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+      expect(prisma.liveStream.findMany).not.toHaveBeenCalled();
+
+      sdk.listRooms.mockResolvedValueOnce([{ name: 's1' }]);
+      prisma.liveStream.findMany.mockRejectedValueOnce(new Error('down'));
+      await expect(service.closeRoomsLeftOpen(NOW)).resolves.toBe(0);
+    });
+  });
+
   describe('stopPublishing', () => {
     it('takes away the right to publish, leaving the participant watching', async () => {
       sdk.updateParticipant.mockResolvedValueOnce({});
