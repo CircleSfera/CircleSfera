@@ -1,4 +1,7 @@
-import { NEW_USERNAME_RULE_MESSAGE } from '@circlesfera/shared';
+import {
+  LEGAL_NOTICE_SEEN,
+  NEW_USERNAME_RULE_MESSAGE,
+} from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import {
@@ -162,6 +165,30 @@ describe('AuthController', () => {
       expect(mockService.register).not.toHaveBeenCalled();
     },
   );
+
+  it('takes the notice of the legal texts the app names at sign-up, and refuses one it does not know', async () => {
+    mockService.register.mockResolvedValue(tokens);
+    const signUp = (legalNotice: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .set(ABUSE_HEADERS)
+        .send({
+          email: 'new@example.com',
+          password: 'password1',
+          username: 'newuser',
+          dateOfBirth: '2000-01-01',
+          legalNotice,
+        });
+
+    await signUp('2099-01-01').expect(400);
+    expect(mockService.register).not.toHaveBeenCalled();
+
+    await signUp(LEGAL_NOTICE_SEEN).expect(201);
+    expect(mockService.register).toHaveBeenCalledWith(
+      expect.objectContaining({ legalNotice: LEGAL_NOTICE_SEEN }),
+      expect.anything(),
+    );
+  });
 
   it('registers the username an.a, one dot between letters', async () => {
     mockService.register.mockResolvedValue(tokens);

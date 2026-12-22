@@ -1119,7 +1119,11 @@ describe('UsersService', () => {
       }
     });
 
-    it('knows the notice of the texts in force as the last one', () => {
+    // Each notice an app in use may name stays known: without it, an app not
+    // updated could neither sign anyone up nor close its card. A new notice
+    // is added to this list, never put in place of another.
+    it('knows every notice ever named, the one of the texts in force last', () => {
+      expect(LEGAL_NOTICES).toEqual(['2026-12-27#2']);
       expect(LEGAL_NOTICES.at(-1)).toBe(LEGAL_NOTICE_SEEN);
       expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
