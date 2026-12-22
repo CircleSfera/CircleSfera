@@ -13,7 +13,11 @@
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { clearedPackages, invalidNotAffected } from './audit-not-affected.mjs';
+import {
+  clearedPackages,
+  invalidNotAffected,
+  isAuditReport,
+} from './audit-not-affected.mjs';
 
 const ROOT_DIR = resolve(import.meta.dirname, '..');
 const EXCEPTIONS_FILE = resolve(
@@ -103,37 +107,46 @@ function validateExceptions(exceptions) {
   return valid;
 }
 
+// The waits before each try of an audit: the registry may fail for a moment.
+const AUDIT_WAITS_MS = [0, 5_000, 20_000];
+
 function runAuditForWorkspace(ws) {
   const omitFlag = isAll ? '' : '--omit=dev';
   const cmd = `npm audit ${omitFlag} --json`;
 
-  try {
-    const stdout = execSync(cmd, {
-      cwd: ws.path,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      maxBuffer: 20 * 1024 * 1024,
-    });
-    return JSON.parse(stdout);
-  } catch (err) {
-    // npm audit exits with non-zero code if vulnerabilities exist
-    if (err.stdout) {
-      try {
-        return JSON.parse(err.stdout);
-      } catch {
-        // fall through
-      }
+  let problem = '';
+  for (const wait of AUDIT_WAITS_MS) {
+    if (wait > 0) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
     }
-    console.error(`❌ Failed to run npm audit in ${ws.name}: ${err.message}`);
-    return null;
+    let output;
+    try {
+      output = execSync(cmd, {
+        cwd: ws.path,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        maxBuffer: 20 * 1024 * 1024,
+      });
+    } catch (err) {
+      // npm audit exits with non-zero code if vulnerabilities exist
+      output = err.stdout;
+      problem = err.message;
+    }
+    try {
+      const report = JSON.parse(output);
+      // When the registry cannot be reached npm prints an error, as JSON too:
+      // that says nothing about the dependencies.
+      if (isAuditReport(report)) return report;
+      problem = report?.message || 'npm answered with no audit report';
+    } catch {
+      // Not JSON: the problem is the one of the command.
+    }
   }
+  console.error(`❌ Failed to run npm audit in ${ws.name}: ${problem}`);
+  return null;
 }
 
 function extractVulnerabilities(auditReport, cleared) {
-  if (!auditReport?.vulnerabilities) {
-    return [];
-  }
-
   const list = [];
   for (const [pkgName, vulnData] of Object.entries(
     auditReport.vulnerabilities,
@@ -213,7 +226,7 @@ function main() {
       readFileSync(resolve(ws.path, 'package-lock.json'), 'utf8'),
     );
     const cleared = clearedPackages(
-      report.vulnerabilities ?? {},
+      report.vulnerabilities,
       lock.packages ?? {},
       notAffected,
     );
@@ -250,6 +263,7 @@ function main() {
     workspaceResults.push({
       name: ws.name,
       metadata: report.metadata?.vulnerabilities || {},
+      notAffected: [...cleared].sort(),
       unexempt,
       status: unexempt.length === 0 ? 'PASS' : 'FAIL',
     });
@@ -274,6 +288,12 @@ function main() {
 
   console.log('\n--- Audit Results by Workspace ---');
   for (const res of workspaceResults) {
+    if (res.status === 'ERROR') {
+      console.log(
+        `\nWorkspace: ${res.name.toUpperCase()} | Status: ❌ NOT AUDITED`,
+      );
+      continue;
+    }
     const meta = res.metadata;
     console.log(
       `\nWorkspace: ${res.name.toUpperCase()} | Status: ${res.unexempt?.length === 0 ? '✅ PASS' : '❌ FINDINGS'}`,
@@ -295,6 +315,13 @@ function main() {
   console.log('\n==================================================');
   console.log(`Total Unexempt Findings: ${totalVulnerabilities}`);
   console.log(`Blocking Findings (Critical/High): ${blockingVulnerabilities}`);
+
+  if (workspaceResults.some((res) => res.status === 'ERROR')) {
+    console.error(
+      '\n❌ AUDIT FAILED: not every workspace could be audited. If the npm registry is down, run it again later.',
+    );
+    process.exit(1);
+  }
 
   if (blockingVulnerabilities > 0) {
     console.error(

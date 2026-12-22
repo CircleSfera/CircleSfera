@@ -11,6 +11,16 @@
 
 const REQUIRED = ['package', 'advisoryId', 'versions', 'reason', 'reviewedBy'];
 
+/** Whether what `npm audit --json` printed is a report, not an error. */
+export function isAuditReport(output) {
+  const { vulnerabilities } = output ?? {};
+  return (
+    typeof vulnerabilities === 'object' &&
+    vulnerabilities !== null &&
+    output.error === undefined
+  );
+}
+
 /** Why an entry cannot be used, or null. */
 export function invalidNotAffected(entry) {
   const missing = REQUIRED.find((field) => !entry?.[field]);

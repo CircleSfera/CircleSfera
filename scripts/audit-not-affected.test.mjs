@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { clearedPackages, invalidNotAffected } from './audit-not-affected.mjs';
+import {
+  clearedPackages,
+  invalidNotAffected,
+  isAuditReport,
+} from './audit-not-affected.mjs';
 
 const ID = 'GHSA-2222-3333-4444';
 const OTHER = 'GHSA-5555-6666-7777';
@@ -57,6 +61,49 @@ test('clears nothing for another advisory on the same package', () => {
     cleared(report([advisory(OTHER)]), lock('3.1.1'), [entry()]),
     [],
   );
+});
+
+test('clears nothing of another package under the same advisory, whatever its version', () => {
+  const fork = {
+    ...report(),
+    'parser-fork': {
+      via: [advisory(ID)],
+      nodes: ['node_modules/parser-fork'],
+    },
+  };
+  const installed = {
+    ...lock('3.1.1'),
+    'node_modules/parser-fork': { version: '3.1.1' },
+  };
+  assert.deepEqual(cleared(fork, installed, [entry()]), [
+    'cli',
+    'parser',
+    'tool',
+  ]);
+});
+
+test('clears nothing the report does not say where it is, or why', () => {
+  const nowhere = report();
+  nowhere.parser.nodes = [];
+  assert.deepEqual(cleared(nowhere, lock('3.1.1'), [entry()]), []);
+  const why = { ...report(), tool: { via: [], nodes: ['node_modules/tool'] } };
+  assert.deepEqual(cleared(why, lock('3.1.1'), [entry()]), ['parser']);
+});
+
+test('tells a report from the error npm prints when the registry does not answer', () => {
+  assert.equal(
+    isAuditReport({ auditReportVersion: 2, vulnerabilities: {} }),
+    true,
+  );
+  for (const output of [
+    { message: 'connect ECONNREFUSED', error: { summary: '', detail: '' } },
+    { vulnerabilities: {}, error: { code: 'EAUDIT' } },
+    { vulnerabilities: null },
+    {},
+    null,
+  ]) {
+    assert.equal(isAuditReport(output), false);
+  }
 });
 
 test('keeps a package reported for something else as well', () => {
