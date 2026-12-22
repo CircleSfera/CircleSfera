@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { prepareAuthenticatedSession, testPost } from './helpers/session';
+import {
+  prepareAuthenticatedSession,
+  prepareGuestSession,
+  testPost,
+} from './helpers/session';
 
 /**
  * Stored files in the native apps. The app runs on another origin than the
@@ -113,14 +117,8 @@ async function openFeed(
       ).CapacitorCustomPlatform = { name: 'ios' };
     });
   }
-  await prepareAuthenticatedSession(page, { scenario: 'grants' });
-  if (!signedIn) {
-    // Signed out from the start: the state above, written at every load,
-    // is taken away again.
-    await page.addInitScript(() => {
-      localStorage.removeItem('auth-storage');
-    });
-  }
+  if (signedIn) await prepareAuthenticatedSession(page, { scenario: 'grants' });
+  else await prepareGuestSession(page);
   const origin = new URL(test.info().project.use.baseURL ?? '').origin;
 
   await page.route('**/api/v1/feed/**', (route) =>

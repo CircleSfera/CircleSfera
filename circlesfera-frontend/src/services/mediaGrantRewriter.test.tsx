@@ -789,13 +789,48 @@ describe('stored files in the native apps', () => {
     await settleNext();
     video.dispatchEvent(new Event('loadedmetadata'));
 
-    video.currentTime = 90;
+    // Taken back by the person and played, then a failure there.
+    video.currentTime = 12;
+    Object.defineProperty(video, 'played', {
+      configurable: true,
+      value: { length: 1, start: () => 5, end: () => 12 },
+    });
     video.dispatchEvent(new Event('error'));
     await settleNext();
 
     expect(video.getAttribute('src')).toBe(
       granted('/uploads/posts/clip.mp4', 3),
     );
+  });
+
+  it('loads a failed file once more when the server gives the same grant again', async () => {
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/blip.jpg');
+    await settle();
+    const failed = vi.fn();
+    img.addEventListener('error', failed);
+    // The same answer as before, as within the minutes a grant is shared.
+    answers = 0;
+    const written = vi.fn();
+    const writes = new MutationObserver((records) =>
+      records.forEach(() => {
+        written();
+      }),
+    );
+    writes.observe(img, { attributes: true, attributeFilter: ['src'] });
+
+    img.dispatchEvent(new Event('error'));
+    await settleNext();
+    // Written again, which loads it; the page is not told of the error.
+    expect(written).toHaveBeenCalledTimes(1);
+    expect(img.getAttribute('src')).toBe(granted('/uploads/posts/blip.jpg'));
+    expect(failed).not.toHaveBeenCalled();
+
+    img.dispatchEvent(new Event('error'));
+    await settleNext();
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledTimes(2);
   });
 
   it('gives a sound out of the page its try again when it is loaded again after it could get no grant', async () => {

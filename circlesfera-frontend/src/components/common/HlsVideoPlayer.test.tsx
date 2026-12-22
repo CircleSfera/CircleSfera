@@ -365,6 +365,18 @@ describe('HlsVideoPlayer in the native apps', () => {
     );
   });
 
+  it('asks for the first grant once the library is there, as the session there is then', async () => {
+    const order: string[] = [];
+    grants.requestGrant.mockImplementation(async () => {
+      order.push(`asked with ${hls.state.loads} downloads`);
+      return grantOf('G1');
+    });
+
+    await playStream();
+
+    expect(order).toEqual(['asked with 1 downloads']);
+  });
+
   it('sends every part with the newest grant, past the end of the first, from the WebView and with no cookie', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'Date'],
@@ -828,8 +840,12 @@ describe('HlsVideoPlayer in the native apps', () => {
     );
     player.dispatchEvent(new Event('loadedmetadata'));
 
-    // Another drop of the connection, further on.
-    time = 90;
+    // Taken back by the person and played: another drop of the connection.
+    time = 12;
+    Object.defineProperty(player, 'played', {
+      configurable: true,
+      value: { length: 1, start: () => 5, end: () => 12 },
+    });
     grants.requestGrant.mockImplementation(async () => grantOf('G3'));
     player.dispatchEvent(new Event('error'));
     await waitFor(() =>

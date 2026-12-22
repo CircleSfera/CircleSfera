@@ -199,17 +199,23 @@ export function cancelPendingSeek(media: HTMLMediaElement): void {
   pendingSeeks.get(media)?.cancel();
 }
 
-/** Where a video or a sound is: the moment it goes back to once loaded. */
-export function placeOf(media: HTMLMediaElement): number {
+// Where a video or a sound is: the moment it goes back to once loaded.
+function placeOf(media: HTMLMediaElement): number {
   return pendingSeeks.get(media)?.time ?? media.currentTime;
 }
 
 /**
- * Whether a video or a sound played on since it failed at `failedAt`: a
- * new failure further on is another one, not the same part failing again.
+ * Whether a video or a sound played, for a second at least, since it was
+ * last loaded, wherever in it: a failure after that is another one, not the
+ * same part failing again.
  */
-export function playedPast(media: HTMLMediaElement, failedAt: number): boolean {
-  return placeOf(media) > failedAt + 1;
+export function playedSinceLoad(media: HTMLMediaElement): boolean {
+  const { played } = media;
+  let seconds = 0;
+  for (let at = 0; at < (played?.length ?? 0); at += 1) {
+    seconds += played.end(at) - played.start(at);
+  }
+  return seconds > 1;
 }
 
 /**
@@ -494,11 +500,14 @@ async function grantsFor(
 }
 
 // Writes new grants for the attributes of `element` named, when they still
-// show what was written for them: true when anything changed.
+// show what was written for them: true when anything was written. The server
+// gives the same grant for some minutes: with `again` (a file that failed)
+// its address is written once more, which loads the file again.
 function rewrite(
   element: Element,
   attributes: MediaAttribute[],
   grantFor: (path: string) => MediaGrant | null,
+  again: boolean,
 ): boolean {
   let changed = false;
   for (const attribute of attributes) {
@@ -510,7 +519,7 @@ function rewrite(
       continue;
     }
     const next = grantedValue(attribute, record.given, grantFor);
-    if (next === null || next === record.written) continue;
+    if (next === null || (next === record.written && !again)) continue;
     record.written = next;
     record.until = untilOf(record.paths, grantFor);
     setAttributeOf.call(element, attribute, next);
@@ -546,7 +555,7 @@ async function renewMedia(
   keepingPlace(media, () => {
     let sources = false;
     for (const { element, attributes } of parts) {
-      if (rewrite(element, attributes, grantFor)) {
+      if (rewrite(element, attributes, grantFor, renew)) {
         changed = true;
         if (element !== media) sources = true;
       }
@@ -567,7 +576,7 @@ async function renewPicture(
   const asOf = installation;
   const grantFor = await grantsFor(paths, renew);
   if (asOf !== installation) return false;
-  return rewrite(picture, attributes, grantFor);
+  return rewrite(picture, attributes, grantFor, renew);
 }
 
 const renewing = new WeakSet<Element>();
@@ -719,8 +728,6 @@ function onExpiringGrant(owner: Element): boolean {
 // otherwise be loaded again without end; one that played on is tried again.
 interface Try {
   shown: string;
-  /** Where a video or a sound was when it failed. */
-  at: number;
   /** Whether nothing more is tried on that address, whatever its grant. */
   last: boolean;
 }
@@ -736,11 +743,10 @@ function onError(event: Event): void {
   if (
     before?.shown === failed &&
     (before.last ||
-      (!onExpiringGrant(owner) && !(media && playedPast(media, before.at))))
+      (!onExpiringGrant(owner) && !(media && playedSinceLoad(media))))
   ) {
     return;
   }
-  const at = media ? placeOf(media) : 0;
   let retry: Promise<boolean>;
   if (media) {
     if (grantedParts(media).length === 0) return;
@@ -753,11 +759,11 @@ function onError(event: Event): void {
   } else {
     return;
   }
-  tried.set(owner, { shown: failed, at, last: true });
+  tried.set(owner, { shown: failed, last: true });
   event.stopPropagation();
   void retry.then((changed) => {
     if (changed) {
-      tried.set(owner, { shown: shownBy(owner), at, last: false });
+      tried.set(owner, { shown: shownBy(owner), last: false });
     } else if (shownBy(owner) === failed) {
       target.dispatchEvent(new Event('error'));
       // A sound out of the page shows nothing in place of its file: when

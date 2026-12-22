@@ -5,8 +5,7 @@ import {
   cancelPendingSeek,
   givenAddress,
   keepingPlace,
-  placeOf,
-  playedPast,
+  playedSinceLoad,
 } from '../../services/mediaGrantRewriter';
 import {
   askGrant,
@@ -328,7 +327,6 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
         }
         let renewingPlaylist = false;
         let givenOnError: MediaGrant | null = null;
-        let failedAt = 0;
         const reload = () => {
           // On a newer grant, whoever asked for it: an error from now on
           // is that one's.
@@ -371,11 +369,10 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
             givenOnError !== null &&
             givenOnError === grant &&
             Date.now() < givenOnError.expiresAt &&
-            !playedPast(video, failedAt)
+            !playedSinceLoad(video)
           ) {
             leave();
           } else {
-            failedAt = placeOf(video);
             renewPlaylist();
           }
         };
@@ -390,12 +387,16 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
       if (streamUrl) {
         // The streaming library is large and only streams need it, so it is
         // downloaded the first time one is played instead of at startup.
-        Promise.all([
-          import('hls.js'),
-          streamPath ? askGrant(streamPath) : null,
-        ])
-          .then(([{ default: HlsLibrary }, firstGrant]) => {
-            begin(HlsLibrary, streamUrl, firstGrant);
+        // The grant is asked for after it, so it is one of the session there
+        // is when the stream begins.
+        import('hls.js')
+          .then(async ({ default: HlsLibrary }) => {
+            if (cancelled) return;
+            begin(
+              HlsLibrary,
+              streamUrl,
+              streamPath ? await askGrant(streamPath) : null,
+            );
           })
           .catch((error: unknown) => {
             logger.error('Streaming library failed to load', error);

@@ -323,15 +323,16 @@ describe('the grants of the native apps', () => {
     post.mockImplementationOnce(() => new Promise(() => {}));
     const first = requestGrant('/uploads/posts/a.jpg');
     await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
-    expect(post.mock.calls[0][2]).toMatchObject({
-      timeout: GRANT_REQUEST_TIMEOUT_MS,
-    });
+    const signal = post.mock.calls[0][2]?.signal as AbortSignal;
     const meanwhile = requestGrant('/uploads/posts/b.jpg');
 
     await vi.advanceTimersByTimeAsync(GRANT_REQUEST_TIMEOUT_MS - 100);
     expect(post).toHaveBeenCalledTimes(1);
-    // Taken as a passing failure: tried again after the first wait.
+    expect(signal.aborted).toBe(false);
+    // Taken as a passing failure: dropped, so it is not sent late, and tried
+    // again after the first wait.
     await vi.advanceTimersByTimeAsync(100 + 1_000);
+    expect(signal.aborted).toBe(true);
 
     expect(post).toHaveBeenCalledTimes(2);
     expect(askedPaths(1).sort()).toEqual([

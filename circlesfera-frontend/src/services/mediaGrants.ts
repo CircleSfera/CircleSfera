@@ -283,17 +283,23 @@ function retryAfterOf(headers: unknown, now: number): number | null {
   return longest;
 }
 
-// The request, or a passing failure when it has no answer in time.
-function inTime<T>(request: Promise<T>): Promise<T> {
+// The request, or a passing failure when it has no answer in time. It is
+// dropped then, so one still waiting for something before it is sent (the
+// CSRF token) is never sent late, beside its retry.
+function inTime<T>(send: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const dropped = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       reject(
         Object.assign(new Error('No answer in time'), { isNetworkError: true }),
       );
+      dropped.abort();
     }, GRANT_REQUEST_TIMEOUT_MS);
   });
-  return Promise.race([request, late]).finally(() => clearTimeout(timer));
+  return Promise.race([send(dropped.signal), late]).finally(() =>
+    clearTimeout(timer),
+  );
 }
 
 type Attempt =
@@ -304,13 +310,12 @@ type Attempt =
 async function attempt(paths: string[]): Promise<Attempt> {
   lastSentAt = Date.now();
   try {
-    const response = await inTime(
+    const response = await inTime((signal) =>
       apiClient.post<GrantsAnswer>(
         '/media/grants',
         { paths },
         {
-          // The request itself is dropped as well when it has no answer.
-          timeout: GRANT_REQUEST_TIMEOUT_MS,
+          signal,
           // A passing refusal is read as an answer, for how long to wait.
           validateStatus: (status) =>
             (status >= 200 && status < 300) || status === 429 || status >= 500,
