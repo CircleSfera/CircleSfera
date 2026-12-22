@@ -19,6 +19,7 @@ class WebRTCService {
   // there: it would otherwise open the camera after hanging up.
   private attempt = 0;
   private connecting = false;
+  private askingForScreen = false;
 
   /** Starts a call, or gives nothing when there is one already. */
   private begin(): number | null {
@@ -226,8 +227,20 @@ class WebRTCService {
     };
   }
 
+  /**
+   * Turns the camera on or off, not whatever is shown in its place: while the
+   * screen is shared, the camera stays as it was left for when it returns.
+   */
+  setCameraOn(on: boolean) {
+    for (const track of this.localStream?.getVideoTracks() ?? []) {
+      track.enabled = on;
+    }
+  }
+
   async startScreenShare() {
     if (!this.pc || !this.localStream) return;
+    // One at a time: a second would leave the first one captured.
+    if (this.askingForScreen || this.screenStream) return;
 
     // The screen takes the place of the camera in the call. Without a camera
     // to replace (an audio call) there is nowhere to send it, so the browser
@@ -235,15 +248,24 @@ class WebRTCService {
     const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
     if (!sender) return;
 
+    const { attempt } = this;
+    this.askingForScreen = true;
     try {
-      this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+      const screen = await navigator.mediaDevices.getDisplayMedia({
         video: true,
       });
+      // The call ended while the person chose what to share.
+      if (attempt !== this.attempt) {
+        for (const track of screen.getTracks()) track.stop();
+        return;
+      }
+      this.screenStream = screen;
 
-      const screenVideoTrack = this.screenStream.getVideoTracks()[0];
+      const screenVideoTrack = screen.getVideoTracks()[0];
 
       if (screenVideoTrack) {
         await sender.replaceTrack(screenVideoTrack);
+        if (attempt !== this.attempt) return;
 
         // Listen for browser "stop sharing" button
         screenVideoTrack.onended = () => {
@@ -260,6 +282,8 @@ class WebRTCService {
       }
     } catch (error) {
       logger.error('Error starting screen share', error);
+    } finally {
+      if (attempt === this.attempt) this.askingForScreen = false;
     }
   }
 
@@ -270,12 +294,11 @@ class WebRTCService {
     const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
 
     if (sender && localVideoTrack) {
-      await sender.replaceTrack(localVideoTrack);
-
-      this.screenStream.getTracks().forEach((t) => {
-        t.stop();
-      });
+      const { attempt, screenStream } = this;
+      for (const track of screenStream.getTracks()) track.stop();
       this.screenStream = null;
+      await sender.replaceTrack(localVideoTrack);
+      if (attempt !== this.attempt) return;
 
       useCallStore.getState().setIsScreenSharing(false);
       // Restore video in local UI
@@ -286,6 +309,7 @@ class WebRTCService {
   cleanup() {
     this.attempt += 1;
     this.connecting = false;
+    this.askingForScreen = false;
     this.pc?.close();
     this.pc = null;
     this.localStream?.getTracks().forEach((t) => {

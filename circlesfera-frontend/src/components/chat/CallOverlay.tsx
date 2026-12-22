@@ -63,9 +63,7 @@ export const CallOverlay: React.FC = () => {
 
   const toggleVideo = () => {
     if (localStream && callType === 'video') {
-      localStream.getVideoTracks().forEach((track) => {
-        track.enabled = !track.enabled;
-      });
+      webrtcService.setCameraOn(isVideoOff);
       setIsVideoOff(!isVideoOff);
     }
   };
@@ -176,11 +174,12 @@ export const CallOverlay: React.FC = () => {
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover scale-x-[-1] ${isVideoOff ? 'hidden' : ''}`}
+                // The camera is shown as a mirror; the screen as it is.
+                className={`w-full h-full ${isScreenSharing ? 'object-contain' : `object-cover scale-x-[-1] ${isVideoOff ? 'hidden' : ''}`}`}
               >
                 <track kind="captions" />
               </video>
-              {isVideoOff && (
+              {isVideoOff && !isScreenSharing && (
                 <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-gray-500">
                   <VideoOff size={32} />
                 </div>

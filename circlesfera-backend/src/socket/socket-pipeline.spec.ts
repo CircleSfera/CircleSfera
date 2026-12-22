@@ -71,6 +71,8 @@ describe('a realtime message, over a real socket', () => {
   const getChatAuthor = vi.fn();
   // What the server waits for before it knows an account.
   const arrivalOf = new Map<string, Promise<void>>();
+  // What the database takes to say that a call may be placed.
+  let allowing: Promise<void> | undefined;
   let warn: ReturnType<typeof vi.spyOn>;
   let error: ReturnType<typeof vi.spyOn>;
 
@@ -90,6 +92,7 @@ describe('a realtime message, over a real socket', () => {
   beforeEach(async () => {
     clients = [];
     arrivalOf.clear();
+    allowing = undefined;
     vi.clearAllMocks();
     warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
@@ -136,7 +139,12 @@ describe('a realtime message, over a real socket', () => {
           provide: PrismaService,
           useValue: {
             block: { findFirst: async () => null },
-            conversation: { findFirst: async () => ({ id: 'c1' }) },
+            conversation: {
+              findFirst: async () => {
+                await allowing;
+                return { id: 'c1' };
+              },
+            },
             profile: {
               findUnique: async ({ where }: { where: { id: string } }) => ({
                 id: where.id,
@@ -336,6 +344,29 @@ describe('a realtime message, over a real socket', () => {
       SOCKET_ERROR_LINES_PER_MINUTE,
     );
     expect(error).toHaveBeenCalledTimes(SOCKET_ERROR_LINES_PER_MINUTE);
+  });
+
+  it('does not ring when the caller hangs up before the call is allowed, and rings for the next one', async () => {
+    const [ana, bea, cris] = [
+      await join('ana'),
+      await join('bea'),
+      await join('cris'),
+    ];
+    let allow!: () => void;
+    allowing = new Promise((done) => {
+      allow = done;
+    });
+    ana.emit('call:invite', { recipientId: 'bea', type: 'audio' });
+    ana.emit('call:hangup', { targetId: 'bea' });
+    await settle();
+    allow();
+    await settle();
+    expect(bea.names()).toEqual([]);
+
+    // Neither is left busy.
+    ana.emit('call:invite', { recipientId: 'cris', type: 'audio' });
+    await vi.waitFor(() => expect(cris.names()).toEqual(['call:incoming']));
+    expect(ana.names()).toEqual([]);
   });
 
   // Ana calls from one of her two devices; Bea is called on both of hers.

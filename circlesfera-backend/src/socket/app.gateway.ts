@@ -150,6 +150,9 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(AppGateway.name);
 
+  // The call each connection is placing, until it rings or is refused.
+  private readonly callsBeingPlaced = new WeakMap<Socket, object>();
+
   constructor(
     @Inject(SocketAuthService)
     private readonly socketAuthService: SocketAuthService,
@@ -550,8 +553,10 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const callType = payload?.type || 'audio';
 
-    // Read before the call exists: from then on nothing is waited for, so it
-    // cannot start to ring after it has been hung up.
+    // Forgotten if they hang up while the call is being allowed, when there
+    // is none yet to end.
+    const placing = {};
+    this.callsBeingPlaced.set(client, placing);
     const callerProfile =
       await this.webrtcSignalingService.getCallerProfile(callerId);
     const authResult =
@@ -561,11 +566,14 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
         callType,
         client.id,
       );
-    // Gone while the call was being allowed: it would ring for no one.
-    if (client.disconnected) {
-      this.webrtcSignalingService.handleSocketDisconnect(callerId, client.id);
+    // Hung up or gone meanwhile: it would ring for no one.
+    if (client.disconnected || this.callsBeingPlaced.get(client) !== placing) {
+      if (authResult.ok) {
+        this.webrtcSignalingService.handleSocketDisconnect(callerId, client.id);
+      }
       return;
     }
+    this.callsBeingPlaced.delete(client);
 
     if (!authResult.ok) {
       this.logger.warn(
@@ -702,6 +710,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const senderId = client.data.user?.profileId;
     if (!senderId || !payload?.targetId) return;
 
+    this.callsBeingPlaced.delete(client);
     const endResult = this.webrtcSignalingService.authorizeAndEndCall(
       senderId,
       payload.targetId,

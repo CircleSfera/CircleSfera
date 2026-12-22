@@ -11,10 +11,15 @@ vi.mock('../utils/logger', () => ({
 
 type Track = {
   kind: string;
+  enabled: boolean;
   stop: ReturnType<typeof vi.fn>;
   onended?: () => void;
 };
-const track = (kind: string): Track => ({ kind, stop: vi.fn() });
+const track = (kind: string): Track => ({
+  kind,
+  enabled: true,
+  stop: vi.fn(),
+});
 
 // A set of tracks, as the browser hands the camera, the microphone or a screen.
 class FakeStream {
@@ -459,6 +464,49 @@ describe('webrtcService', () => {
 
       expect(getDisplayMedia).not.toHaveBeenCalled();
       expect(call().isScreenSharing).toBe(false);
+    });
+
+    it('turns the camera off, not the screen, and leaves it off when it returns', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const camera = FakeConnection.last.senders[1].track;
+      const shared = screen();
+      await webrtcService.startScreenShare();
+
+      webrtcService.setCameraOn(false);
+      expect([camera.enabled, shared.enabled]).toEqual([false, true]);
+      await webrtcService.stopScreenShare();
+      expect(camera.enabled).toBe(false);
+
+      webrtcService.setCameraOn(true);
+      expect(camera.enabled).toBe(true);
+    });
+
+    it('lets go of a screen chosen once the call is over, and asks for one at a time', async () => {
+      await webrtcService.startCall('u-ana', 'video');
+      const shared = track('video');
+      let choose!: (value: FakeStream) => void;
+      getDisplayMedia.mockReturnValueOnce(
+        new Promise((done) => {
+          choose = done;
+        }),
+      );
+      const sharing = webrtcService.startScreenShare();
+      await webrtcService.startScreenShare();
+      expect(getDisplayMedia).toHaveBeenCalledOnce();
+
+      webrtcService.cleanup();
+      choose(new FakeStream([shared]));
+      await sharing;
+      expect(shared.stop).toHaveBeenCalled();
+      expect(call().isScreenSharing).toBe(false);
+
+      // The next call can share.
+      await webrtcService.startCall('u-ana', 'video');
+      screen();
+      await webrtcService.startScreenShare();
+      await webrtcService.startScreenShare();
+      expect(getDisplayMedia).toHaveBeenCalledTimes(2);
+      expect(call().isScreenSharing).toBe(true);
     });
 
     it('changes nothing when the person cancels the choice of screen', async () => {

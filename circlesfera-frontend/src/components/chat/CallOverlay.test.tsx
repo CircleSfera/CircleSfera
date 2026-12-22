@@ -12,6 +12,7 @@ vi.mock('../../services/webrtc.service', () => ({
     cleanup: vi.fn(),
     startScreenShare: vi.fn(),
     stopScreenShare: vi.fn(),
+    setCameraOn: vi.fn(),
   },
 }));
 
@@ -91,6 +92,26 @@ describe('CallOverlay', () => {
     track.enabled = true;
     talk();
     expect(microphone()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('turns the camera off and on, and goes on showing a shared screen', () => {
+    useCallStore.setState({
+      status: 'active',
+      callType: 'video',
+      remoteUser: ana,
+      localStream: { getTracks: () => [] } as never,
+      isScreenSharing: true,
+    });
+    const { i18n, container } = renderWithProviders(<CallOverlay />);
+    const camera = screen.getByRole('button', { name: i18n!.t('chat.camera') });
+
+    fireEvent.click(camera);
+    expect(webrtcService.setCameraOn).toHaveBeenLastCalledWith(false);
+    expect(camera).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('video')).not.toHaveClass('hidden');
+
+    fireEvent.click(camera);
+    expect(webrtcService.setCameraOn).toHaveBeenLastCalledWith(true);
   });
 
   it('hanging up closes the connection and stops capture before freeing the line, and tells the other person', () => {
