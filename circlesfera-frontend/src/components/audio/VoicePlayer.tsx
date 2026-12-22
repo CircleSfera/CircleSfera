@@ -49,6 +49,12 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       setCurrentTime(audio.currentTime);
     };
 
+    // Also when it plays after its file was loaded again: the play that was
+    // asked for before that ends as interrupted.
+    audio.onplaying = () => {
+      setIsPlaying(!audio.paused);
+    };
+
     audio.onended = () => {
       setIsPlaying(false);
       setCurrentTime(0);

@@ -93,7 +93,7 @@ function historyOf(element: Element, attribute: string): () => string[] {
   };
 }
 
-function playing(video: HTMLVideoElement, at: number) {
+function playing(video: HTMLMediaElement, at: number) {
   let time = at;
   Object.defineProperty(video, 'paused', { configurable: true, value: false });
   Object.defineProperty(video, 'currentTime', {
@@ -561,6 +561,82 @@ describe('stored files in the native apps', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it('gives a sound out of the page a new grant when it is played again after a pause', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const sound = new Audio('/uploads/voice/note.webm');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    // Paused past the end of its grant: nothing is asked for it.
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    playing(sound, 0);
+    sound.dispatchEvent(new Event('play'));
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    expect(sound.getAttribute('src')).toBe(
+      granted('/uploads/voice/note.webm', 2),
+    );
+
+    // Playing on, it is kept renewed.
+    await vi.advanceTimersByTimeAsync(14 * MINUTE);
+    expect(sound.getAttribute('src')).toBe(
+      granted('/uploads/voice/note.webm', 3),
+    );
+  });
+
+  it('gives a sound refused out of the page one new grant and one more try', async () => {
+    const sound = new Audio('/uploads/voice/note.webm');
+    await settle();
+
+    sound.dispatchEvent(new Event('error'));
+    await settleNext();
+    expect(sound.getAttribute('src')).toBe(
+      granted('/uploads/voice/note.webm', 2),
+    );
+
+    sound.dispatchEvent(new Event('error'));
+    await settleNext();
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not take a playing video back to the moment a renewal failed at', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const video = document.createElement('video');
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/clip.mp4');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    playing(video, 700);
+    // No connection when the grant is to be renewed.
+    post.mockRejectedValue(
+      Object.assign(new Error('offline'), { isNetworkError: true }),
+    );
+    await vi.advanceTimersByTimeAsync(14 * MINUTE);
+    expect(video.getAttribute('src')).toBe(granted('/uploads/posts/clip.mp4'));
+
+    // It plays on, and the connection comes back.
+    video.currentTime = 760;
+    // The speed a new address leaves it at is the normal one, as when a
+    // browser loads it.
+    let speedOf = { address: video.getAttribute('src'), speed: 1.5 };
+    Object.defineProperty(video, 'playbackRate', {
+      configurable: true,
+      get: () =>
+        speedOf.address === video.getAttribute('src') ? speedOf.speed : 1,
+      set: (speed: number) => {
+        speedOf = { address: video.getAttribute('src'), speed };
+      },
+    });
+    grantAsked();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(video.getAttribute('src')).toBe(
+      granted('/uploads/posts/clip.mp4', 2),
+    );
+    video.currentTime = 0;
+    video.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(video.currentTime).toBe(760);
+    expect(video.playbackRate).toBe(1.5);
+  });
+
   it('writes a newer grant held for the file into a picture still on an older one, with no request', async () => {
     vi.useFakeTimers({ toFake: FAKED });
     const lazy = document.createElement('img');
@@ -684,6 +760,61 @@ describe('stored files in the native apps', () => {
     img.dispatchEvent(new Event('error'));
     await settleNext();
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load a video again without end when it loads and then fails at the same part', async () => {
+    const video = document.createElement('video');
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/broken.mp4');
+    await settle();
+    const failed = vi.fn();
+    video.addEventListener('error', failed);
+
+    for (let time = 0; time < 3; time += 1) {
+      video.dispatchEvent(new Event('loadeddata'));
+      video.dispatchEvent(new Event('error'));
+      await settleNext();
+    }
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(failed).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives a video its try again when it is refused on a grant that ran out', async () => {
+    vi.useFakeTimers({ toFake: FAKED });
+    const video = document.createElement('video');
+    document.body.append(video);
+    video.setAttribute('src', '/uploads/posts/clip.mp4');
+    await vi.advanceTimersByTimeAsync(BATCH_WINDOW_MS);
+    video.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
+    expect(post).toHaveBeenCalledTimes(2);
+
+    // In the background no timer runs.
+    vi.setSystemTime(Date.now() + 25 * MINUTE);
+    video.dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(MIN_REQUEST_GAP_MS);
+
+    expect(video.getAttribute('src')).toBe(
+      granted('/uploads/posts/clip.mp4', 3),
+    );
+  });
+
+  it('does not give the error of a file to the one shown in its place meanwhile', async () => {
+    const img = document.createElement('img');
+    document.body.append(img);
+    img.setAttribute('src', '/uploads/posts/gone.jpg');
+    await settle();
+    const failed = vi.fn();
+    img.addEventListener('error', failed);
+    refused.add('/uploads/posts/gone.jpg');
+
+    img.dispatchEvent(new Event('error'));
+    img.setAttribute('src', 'https://cdn.test/next.jpg');
+    await settleNext();
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(failed).not.toHaveBeenCalled();
   });
 
   it('keeps an avatar on its file while its one more try is on its way, and shows the default when that fails too', async () => {

@@ -792,6 +792,8 @@ describe('HlsVideoPlayer in the native apps', () => {
     );
     expect(grants.askGrant).toHaveBeenLastCalledWith(PATH, { renew: true });
 
+    // It loads and then fails at the same part: not the grant.
+    player.dispatchEvent(new Event('loadeddata'));
     player.dispatchEvent(new Event('error'));
     expect(player.getAttribute('src')).toBe(CLIP);
 

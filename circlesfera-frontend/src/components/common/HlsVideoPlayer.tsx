@@ -314,8 +314,9 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
       // the address it was given: before that grant runs out it is given
       // the playlist again on the new one. The playlist refused (a grant
       // that ran out while the app was in the background) gets one new
-      // grant; refused again, the plain video, when it is another file (a
-      // replay may give its playlist as both).
+      // grant; an error on that one while it is good, even after the stream
+      // played a while, is not the grant: the plain video, when it is
+      // another file (a replay may give its playlist as both).
       let stopSystemPlayer = () => {};
       const playOnSystemPlayer = (streamUrl: string) => {
         let current = playlist(streamUrl);
@@ -323,11 +324,13 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
           video.src = current;
           return;
         }
-        let retried = false;
+        let renewingPlaylist = false;
+        let givenOnError: MediaGrant | null = null;
         const reload = () =>
           keepingPlace(video, () => {
             current = playlist(streamUrl);
             video.src = current;
+            return true;
           });
         const leave = () => {
           stopSystemPlayer();
@@ -335,11 +338,20 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
           if (directSrc !== streamUrl) loadDirectSource();
         };
         const renewPlaylist = () => {
+          renewingPlaylist = true;
           void renewGrant().then((outcome) => {
             if (cancelled || givenUp) return;
-            if (outcome === 'renewed') reload();
-            else if (outcome === 'failed') askLater(renewPlaylist);
-            else leave();
+            if (outcome === 'failed') {
+              askLater(renewPlaylist);
+              return;
+            }
+            renewingPlaylist = false;
+            if (outcome === 'renewed') {
+              givenOnError = grant;
+              reload();
+            } else {
+              leave();
+            }
           });
         };
         const onError = () => {
@@ -347,21 +359,21 @@ const HlsVideoPlayer = forwardRef<HTMLVideoElement, HlsVideoPlayerProps>(
           // Another file plays now: its error is not the playlist's.
           if (video.getAttribute('src') !== current) {
             stopSystemPlayer();
-          } else if (retried) {
+          } else if (renewingPlaylist) {
+            return;
+          } else if (
+            givenOnError !== null &&
+            givenOnError === grant &&
+            Date.now() < givenOnError.expiresAt
+          ) {
             leave();
           } else {
-            retried = true;
             renewPlaylist();
           }
         };
-        const onLoaded = () => {
-          retried = false;
-        };
         video.addEventListener('error', onError);
-        video.addEventListener('loadeddata', onLoaded);
         stopSystemPlayer = () => {
           video.removeEventListener('error', onError);
-          video.removeEventListener('loadeddata', onLoaded);
         };
         onRenewed = reload;
         video.src = current;

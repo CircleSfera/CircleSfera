@@ -203,16 +203,21 @@ export function cancelPendingSeek(media: HTMLMediaElement): void {
  * Changes what a video or a sound plays and goes on from where it was: at
  * the same moment, playing if it was playing or asked to play. A change
  * made before the last one loaded goes back to the moment that one was to.
+ * `change` says whether it changed anything: when it did not, nothing loads
+ * again, and no moment is kept that a later change would go back to.
  */
 export function keepingPlace(
   media: HTMLMediaElement,
-  change: () => void,
+  change: () => boolean,
 ): void {
   const earlier = pendingSeeks.get(media);
   const time = earlier?.time ?? media.currentTime;
   const playing = !media.paused;
+  const speed = media.playbackRate;
+  if (!change()) return;
+  // Loading puts the speed back to the normal one.
+  media.playbackRate = speed;
   earlier?.cancel();
-  change();
   if (time > 0) {
     const seek = () => {
       pendingSeeks.delete(media);
@@ -304,6 +309,8 @@ function track(element: Element, attribute: MediaAttribute): void {
   }
   const media = mediaOf(element);
   if (!media) return;
+  media.addEventListener('play', onPlay);
+  media.addEventListener('error', onErrorOutOfPage);
   for (const ref of playingOnGrants) {
     if (ref.deref() === media) return;
   }
@@ -532,6 +539,7 @@ async function renewMedia(
       }
     }
     if (sources) media.load();
+    return changed;
   });
   return changed;
 }
@@ -605,6 +613,22 @@ function renewExpiring(now: number): void {
   }
 }
 
+// A sound may play out of the page (a voice note), where it is not kept
+// while it is paused: played again, it is, and a grant that ran out
+// meanwhile is renewed at once.
+function onPlay(event: Event): void {
+  if (!(event.currentTarget instanceof HTMLMediaElement)) return;
+  track(event.currentTarget, 'src');
+  renewExpiring(Date.now());
+}
+
+// The error of a sound out of the page does not reach the document.
+function onErrorOutOfPage(event: Event): void {
+  if (installation === null) return;
+  if ((event.currentTarget as Element).isConnected) return;
+  onError(event);
+}
+
 // Asks again for the grants of what waits: of what is in the page only, or
 // of everything.
 function askAgainForWaiting(inPageOnly: boolean): void {
@@ -650,21 +674,53 @@ function onReturn(): void {
   runAskingAgain();
 }
 
+// The addresses an element shows now: a video's or a sound's sources too.
+function shownBy(owner: Element): string {
+  const parts =
+    owner instanceof HTMLMediaElement
+      ? [owner, ...Array.from(owner.querySelectorAll('source'))]
+      : [owner];
+  return parts
+    .flatMap((part) => IMAGE_ATTRIBUTES.map((name) => part.getAttribute(name)))
+    .join('\n');
+}
+
+function onExpiringGrant(owner: Element): boolean {
+  const now = Date.now();
+  return owner instanceof HTMLMediaElement
+    ? grantedParts(owner).some(({ element, attributes }) =>
+        expiring(element, attributes, now),
+      )
+    : expiring(owner, IMAGE_ATTRIBUTES, now);
+}
+
 // An element refused on its granted address (a grant that ran out on a
-// picture shown late) gets one new grant and one more try, until it loads.
-// The error is held from the page while that try is on its way, or the
-// component would put its fallback in place of the file (a picture's
-// default, a video hidden); when no try can be made, the element is given
-// the error again, and a video still holds the media error it failed with.
-// A second refusal reaches the page as it is.
-const retried = new WeakSet<Element>();
+// picture shown late) gets one new grant and one more try. The error is held
+// from the page while that try is on its way, or the component would put its
+// fallback in place of the file (a picture's default, a video hidden); when
+// no try can be made, the element is given the error again, unless it shows
+// another file by then, and a video still holds the media error it failed
+// with. An error on the address of that one more try reaches the page as it
+// is while its grant is good: it is not the grant. That holds also for a
+// video that loads and then fails again at the same part, which would
+// otherwise be loaded again without end.
+interface Try {
+  shown: string;
+  /** Whether nothing more is tried on that address, whatever its grant. */
+  last: boolean;
+}
+const tried = new WeakMap<Element, Try>();
 
 function onError(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
   const media = mediaOf(target);
   const owner = media ?? target;
-  if (retried.has(owner)) return;
+  const failed = shownBy(owner);
+  const before = tried.get(owner);
+  if (before?.shown === failed && (before.last || !onExpiringGrant(owner))) {
+    return;
+  }
   let retry: Promise<boolean>;
   if (media) {
     if (grantedParts(media).length === 0) return;
@@ -677,15 +733,15 @@ function onError(event: Event): void {
   } else {
     return;
   }
-  retried.add(owner);
+  tried.set(owner, { shown: failed, last: true });
   event.stopPropagation();
   void retry.then((changed) => {
-    if (!changed) target.dispatchEvent(new Event('error'));
+    if (changed) {
+      tried.set(owner, { shown: shownBy(owner), last: false });
+    } else if (shownBy(owner) === failed) {
+      target.dispatchEvent(new Event('error'));
+    }
   });
-}
-
-function onLoad(event: Event): void {
-  if (event.target instanceof Element) retried.delete(event.target);
 }
 
 // An element written by another route than the setters (parsed markup, a
@@ -852,8 +908,6 @@ export function grantStoredMedia(root: Document = document): () => void {
   reviewTree(root.documentElement);
 
   root.addEventListener('error', onError, true);
-  root.addEventListener('load', onLoad, true);
-  root.addEventListener('loadeddata', onLoad, true);
   // Back from the background, the grants given before may have expired.
   root.addEventListener('visibilitychange', onReturn);
   window.addEventListener('online', onReturn);
@@ -867,8 +921,6 @@ export function grantStoredMedia(root: Document = document): () => void {
     installation = null;
     observer.disconnect();
     root.removeEventListener('error', onError, true);
-    root.removeEventListener('load', onLoad, true);
-    root.removeEventListener('loadeddata', onLoad, true);
     root.removeEventListener('visibilitychange', onReturn);
     window.removeEventListener('online', onReturn);
     void appState?.then((listener) => listener?.remove());

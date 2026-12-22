@@ -16,6 +16,7 @@ class FakeAudio {
   onloadedmetadata: (() => void) | null = null;
   ontimeupdate: (() => void) | null = null;
   onended: (() => void) | null = null;
+  onplaying: (() => void) | null = null;
   play = vi.fn(() => {
     if (FakeAudio.playFails) return Promise.reject(new Error('not allowed'));
     this.paused = false;
@@ -87,6 +88,21 @@ describe('VoicePlayer', () => {
       expect(screen.getByText('1:15')).toBeInTheDocument();
     },
   );
+
+  it('shows it plays when its file was loaded again and that ended the play asked for', async () => {
+    FakeAudio.playFails = true;
+    show();
+    fireEvent.click(play());
+    await act(async () => {});
+    expect(play()).toBeInTheDocument();
+
+    FakeAudio.last.paused = false;
+    act(() => FakeAudio.last.onplaying?.());
+
+    expect(
+      screen.getByRole('button', { name: 'Pause audio' }),
+    ).toBeInTheDocument();
+  });
 
   it('plays and pauses, and shows the time gone by', async () => {
     show();
