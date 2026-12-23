@@ -26,6 +26,7 @@ import { useProfilePin } from '../hooks/useProfilePin';
 import { postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { PaginatedResponse, Post } from '../types';
+import { isCachedAnswer } from '../utils/cachedAnswer';
 import { hasCreatorTools } from '../utils/creatorTools';
 
 export default function Frames() {
@@ -58,7 +59,9 @@ export default function Frames() {
     queryFn: async ({ pageParam }) => {
       const askedAt = Date.now();
       const res = await postsApi.getFrames(pageParam as number, 10);
-      learnFollows(queryClient, res.data.data, askedAt);
+      if (!isCachedAnswer(res)) {
+        learnFollows(queryClient, res.data.data, askedAt);
+      }
       return res.data;
     },
     getNextPageParam: (lastPage) => {
@@ -75,7 +78,9 @@ export default function Frames() {
     queryFn: async () => {
       const askedAt = Date.now();
       const res = await postsApi.getById(targetPostId!);
-      learnFollows(queryClient, [res.data], askedAt);
+      if (!isCachedAnswer(res)) {
+        learnFollows(queryClient, [res.data], askedAt);
+      }
       return res;
     },
     enabled: !!targetPostId,

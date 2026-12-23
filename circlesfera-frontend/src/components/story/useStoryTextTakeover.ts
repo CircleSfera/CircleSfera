@@ -173,6 +173,15 @@ export function useStoryTextTakeover(deps: {
     setActiveTab('none');
   };
 
+  /** Neither its words nor anything that moves them has been changed. */
+  const isAsItWas = (was: NonNullable<typeof textSnapshot>, content: string) =>
+    content === was.content &&
+    textStyle === (was.textStyle || 'classic') &&
+    textFont === (was.fontFamily || 'Outfit') &&
+    textFontSize === (was.fontSize || 24) &&
+    textLetterSpacing === (was.letterSpacing || 0) &&
+    textWidth === (was.width || 0);
+
   const exitTextTakeover = (commit: boolean) => {
     if (textTakeover === 'create') {
       if (commit && textInput.trim()) {
@@ -202,7 +211,13 @@ export function useStoryTextTakeover(deps: {
       } else if (commit) {
         const trimmed = textInput.trim();
         const id = selectedElementId;
-        const written = readWrittenText(textEditorRef.current, trimmed);
+        const { written: before } = textSnapshot ?? {};
+        // The canvas may be of another size now: a text left as it was keeps
+        // the lines it had.
+        const written =
+          before && textSnapshot && isAsItWas(textSnapshot, trimmed)
+            ? before
+            : readWrittenText(textEditorRef.current, trimmed);
         changeElements((current) =>
           !trimmed
             ? current.filter((e) => e.id !== id)

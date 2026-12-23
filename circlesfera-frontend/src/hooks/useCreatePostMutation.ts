@@ -1,6 +1,6 @@
 import type { PlaceInput, PostShape } from '@circlesfera/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -172,6 +172,10 @@ export function useCreatePostMutation(deps: MutationDeps) {
     },
   });
 
+  // The files already published as stories, when one of several failed: sent
+  // again, only the others are, and those edited since.
+  const published = useRef(new WeakMap<File, unknown[]>());
+
   const handleSubmit = async () => {
     if (deps.mediaFiles.length === 0) return;
 
@@ -317,9 +321,23 @@ export function useCreatePostMutation(deps: MutationDeps) {
               )
             )[0].url
           : undefined;
-        await Promise.all(
-          finalMediaFiles.map((_, idx) =>
-            createStoryMutation.mutateAsync({
+        const sent = await Promise.allSettled(
+          deps.mediaFiles.map(async (media, idx) => {
+            const { file } = media;
+            // What is seen on it, which an edit changes without its file.
+            const look = [
+              JSON.stringify([
+                media.filter,
+                media.cropData,
+                media.videoData,
+                idx === 0 && stickers,
+              ]),
+              media.overlayDataUrl,
+              idx === 0 && layer,
+            ];
+            const before = published.current.get(file);
+            if (before && look.every((part, i) => part === before[i])) return;
+            await createStoryMutation.mutateAsync({
               url: uploadedMedia[idx].url,
               standardUrl: uploadedMedia[idx].standardUrl,
               thumbnailUrl: uploadedMedia[idx].thumbnailUrl,
@@ -334,9 +352,13 @@ export function useCreatePostMutation(deps: MutationDeps) {
                 : undefined,
               ...(idx === 0 && stickers.length > 0 ? { stickers } : {}),
               ...(idx === 0 && overlayUrl ? { overlayUrl } : {}),
-            }),
-          ),
+            });
+            published.current.set(file, look);
+          }),
         );
+        const failed = sent.find((one) => one.status === 'rejected');
+        if (failed) throw failed.reason;
+        published.current = new WeakMap();
         // The editor it was made in is left for good, asking nothing.
         await stepOffBackGuard();
         navigate('/');

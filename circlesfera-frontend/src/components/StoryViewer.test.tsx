@@ -937,6 +937,18 @@ describe('StoryViewer', () => {
       expect(position()).toBe('Story 2 of 2 from ana');
     });
 
+    it('leaves alone another field the person went on to while the reply was sent', async () => {
+      await show([story('s1'), story('s2')]);
+      const reply = screen.getByPlaceholderText('Reply...');
+      const other = document.body.appendChild(document.createElement('input'));
+      fireEvent.change(reply, { target: { value: 'Hello' } });
+      fireEvent.submit(reply);
+      act(() => other.focus());
+      await waitFor(() => expect(reply).toHaveValue(''));
+      expect(other).toHaveFocus();
+      other.remove();
+    });
+
     it('goes on when the field written in goes away, as the one of an answered question', async () => {
       vi.useFakeTimers();
       await show([story('s1'), story('s2')]);

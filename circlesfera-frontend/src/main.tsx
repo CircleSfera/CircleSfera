@@ -5,7 +5,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter } from 'react-router-dom';
 import { AppUpdateOnNavigation } from './components/AppUpdateOnNavigation';
 import { AppToaster } from './components/ui/AppToaster';
-import { passOldGuards } from './hooks/useBackGuard';
+import { HistoryPlace, passOldGuards } from './hooks/useBackGuard';
 import { i18nReady } from './i18n';
 import { initSentry } from './sentry.ts';
 import { watchStoredMedia } from './services/mediaGrantRewriter';
@@ -41,6 +41,7 @@ const renderApp = () =>
           <HelmetProvider>
             <QueryClientProvider client={queryClient}>
               <BrowserRouter useTransitions={false}>
+                <HistoryPlace />
                 <App />
                 <AppUpdateOnNavigation />
                 <AppToaster />

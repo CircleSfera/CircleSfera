@@ -759,6 +759,73 @@ describe('useCreatePostMutation', () => {
     );
   });
 
+  it('sends again only the stories that were not published, and all of them another time', async () => {
+    const mediaFiles = [image('a.jpg'), image('b.jpg'), image('c.jpg')];
+    const uploaded = ['a', 'b', 'c'].map((name) => ({
+      ...UPLOADED[0],
+      url: name,
+    }));
+    const { submit } = setup({
+      mode: 'STORY',
+      mediaFiles,
+      uploadFiles: vi.fn().mockResolvedValue(uploaded),
+    });
+    const sent = () =>
+      vi.mocked(storiesApi.create).mock.calls.map(([dto]) => dto.url);
+    vi.mocked(storiesApi.create).mockImplementation(async ({ url }) => {
+      if (url === 'b') throw new Error('refused');
+      return {} as never;
+    });
+    await submit();
+    expect(sent()).toEqual(['a', 'b', 'c']);
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+
+    vi.mocked(storiesApi.create)
+      .mockReset()
+      .mockResolvedValue({} as never);
+    await submit();
+    expect(sent()).toEqual(['b']);
+    expect(navigate).toHaveBeenCalledWith('/');
+
+    await submit();
+    expect(sent()).toEqual(['b', 'a', 'b', 'c']);
+  });
+
+  it('publishes a story again when it was edited after another one failed', async () => {
+    const mediaFiles = [image('a.jpg'), image('b.jpg')];
+    const uploaded = ['a', 'b'].map((name) => ({ ...UPLOADED[0], url: name }));
+    const { deps, submit } = setup({
+      mode: 'STORY',
+      mediaFiles,
+      storyCanvasSize: { width: 360, height: 640 },
+      uploadFiles: vi.fn().mockResolvedValue(uploaded),
+    });
+    vi.mocked(storiesApi.create).mockImplementation(async ({ url }) => {
+      if (url === 'b') throw new Error('refused');
+      return {} as never;
+    });
+    const sentThen = async () => {
+      vi.mocked(storiesApi.create).mockClear();
+      await submit();
+      return vi
+        .mocked(storiesApi.create)
+        .mock.calls.map(([dto]) => [dto.url, dto.stickers?.length ?? 0]);
+    };
+    expect(await sentThen()).toEqual([
+      ['a', 0],
+      ['b', 0],
+    ]);
+
+    deps.storyElements = [buildHashtagElement('verano')] as never;
+    expect(await sentThen()).toEqual([
+      ['a', 1],
+      ['b', 0],
+    ]);
+    // Left as it is, only the other one is tried again.
+    expect(await sentThen()).toEqual([['b', 0]]);
+  });
+
   it('publishes a Frame the server put together as it is: not made or sent again', async () => {
     const stored = '/uploads/frame.mp4';
     const { deps, submit } = setup({

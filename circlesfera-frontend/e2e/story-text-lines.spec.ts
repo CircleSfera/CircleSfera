@@ -140,3 +140,47 @@ test('a text as wide as the story is shared whole with the drawing tools open, w
     5,
   );
 });
+
+test('a text is written at the size it has among the others on a short screen, and keeps its lines when opened and left', async ({
+  page,
+}) => {
+  await writeText(page);
+  await page.keyboard.type('Feliz cumpleaños Lucía, que lo pases genial');
+  await page.getByRole('button', { name: 'Listo' }).click();
+  const piece = page.locator(PIECE);
+  await expect(piece).toBeVisible();
+  const lines = await linesOf(page, PIECE);
+
+  // Short enough that the canvas gives up room to the text tools.
+  await page.setViewportSize({ width: 390, height: 600 });
+  const widthOf = (selector: string) =>
+    page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
+  const resting = await widthOf('[data-testid="story-canvas"]');
+  await piece.click();
+  await expect(page.locator(EDITOR)).toBeFocused();
+  await expect
+    .poll(async () => (await widthOf('[data-testid="story-canvas"]')) / resting)
+    .toBeLessThan(0.9);
+  await expect
+    .poll(async () => {
+      const shown = (await widthOf('[data-testid="story-canvas"]')) / resting;
+      const drawn = await page
+        .getByTestId('story-text-editor')
+        .evaluate(
+          (el) =>
+            el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth,
+        );
+      return Math.abs(shown - drawn);
+    })
+    .toBeLessThan(0.02);
+  if (process.env.STORY_SHOTS) {
+    await page.screenshot({ path: `${process.env.STORY_SHOTS}/short.png` });
+  }
+
+  await page.getByRole('button', { name: 'Listo' }).click();
+  await expect(piece).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => (await linesOf(page, PIECE)).length)
+    .toBe(lines.length);
+});
