@@ -1013,6 +1013,7 @@
       "registration_number": "Número fiscal o de registro",
       "registration_number_optional": "Número fiscal o de registro (opcional)",
       "number_hint": "Déjalo vacío si no tienes. No pongas el número de tu documento de identidad.",
+      "vat_number_hint": "Déjalo vacío si no tienes número de IVA.",
       "registry_date": "Fecha del documento de registro",
       "registry_date_hint": "El día en que se emitió el documento que vas a subir. Como mucho, hace {{months}} meses.",
       "domain": "Dominio de la web",
@@ -1037,6 +1038,7 @@
       "confirm_code": "Confirmar",
       "email_confirmed": "{{address}} confirmada.",
       "step_documents": "Documentos",
+      "documents_next": "Después te pediremos los documentos.",
       "documents": {
         "spain": {
           "COMPANY": "Sube la tarjeta de identificación fiscal o un certificado del Registro Mercantil.",
@@ -5238,7 +5240,7 @@
       "reasons": {
         "DOCUMENTS_UNREADABLE": "Documentos ilegibles",
         "DOCUMENTS_NOT_ACCEPTED": "No son los documentos pedidos",
-        "DETAILS_DO_NOT_MATCH": "El nombre o el NIF no coinciden",
+        "DETAILS_DO_NOT_MATCH": "El nombre o el número no coinciden",
         "NAME_NOT_IDENTITY": "El nombre no es el de la identidad verificada",
         "OTHER": "Otro"
       },

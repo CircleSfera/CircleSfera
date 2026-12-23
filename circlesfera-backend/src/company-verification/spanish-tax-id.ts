@@ -10,7 +10,12 @@ const CIF_DIGIT_CONTROL = 'ABEH';
 
 // Upper case, without spaces, dots or dashes.
 export function normalizeTaxId(raw: string): string {
-  return raw.toUpperCase().replace(/[\s.-]/g, '');
+  // A letter with its mark, or a digit, may be typed as one character or in
+  // another width: written in the one form they are compared in.
+  return raw
+    .normalize('NFKC')
+    .toUpperCase()
+    .replace(/[\s.-]/g, '');
 }
 
 function isPersonId(id: string): boolean {

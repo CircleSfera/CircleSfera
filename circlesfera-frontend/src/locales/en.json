@@ -1013,6 +1013,7 @@
       "registration_number": "Tax or registration number",
       "registration_number_optional": "Tax or registration number (optional)",
       "number_hint": "Leave it empty if you have none. Don't enter the number of your identity document.",
+      "vat_number_hint": "Leave it empty if you have no VAT number.",
       "registry_date": "Date of the registry document",
       "registry_date_hint": "The day the document you will upload was issued. At most {{months}} months ago.",
       "domain": "Website domain",
@@ -1037,6 +1038,7 @@
       "confirm_code": "Confirm",
       "email_confirmed": "{{address}} confirmed.",
       "step_documents": "Documents",
+      "documents_next": "Next, we will ask you for the documents.",
       "documents": {
         "spain": {
           "COMPANY": "Upload the tax ID card (tarjeta de identificación fiscal) or a Commercial Registry certificate.",
@@ -5238,7 +5240,7 @@
       "reasons": {
         "DOCUMENTS_UNREADABLE": "Documents unreadable",
         "DOCUMENTS_NOT_ACCEPTED": "Not the documents asked for",
-        "DETAILS_DO_NOT_MATCH": "Name or tax ID do not match",
+        "DETAILS_DO_NOT_MATCH": "Name or number do not match",
         "NAME_NOT_IDENTITY": "Name not the verified identity",
         "OTHER": "Other"
       },

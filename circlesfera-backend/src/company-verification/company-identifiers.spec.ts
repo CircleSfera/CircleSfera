@@ -161,6 +161,25 @@ describe('companyIdentifiers', () => {
     ).toMatchObject({ errorCode: 'COMPANY_REGISTRY_DATE_INVALID' });
   });
 
+  it.each([
+    ['a&b-010203-xy1', 'A&B010203XY1'],
+    ['Ñan 010203 XY1', 'ÑAN010203XY1'],
+    // The same letter typed as an N and its mark.
+    ['N\u0303an010203XY1', 'ÑAN010203XY1'],
+  ])('a Mexican number may take an ampersand or an Ñ: %s', (typed, kept) => {
+    expect(
+      companyIdentifiers(
+        {
+          kind: 'COMPANY',
+          country: 'MX',
+          registrationNumber: typed,
+          registryDocumentIssuedOn: '2026-06-01',
+        },
+        NOW,
+      ),
+    ).toMatchObject({ registrationNumber: kept });
+  });
+
   it('outside Spain a sole trader may leave the number out, in the EU or elsewhere', () => {
     expect(
       companyIdentifiers({ kind: 'SOLE_TRADER', country: 'IT' }, NOW),

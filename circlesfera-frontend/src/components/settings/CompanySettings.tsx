@@ -46,9 +46,9 @@ const rulesOf = (country: string): CountryRules =>
   country === 'ES' ? 'spain' : isEuCountry(country) ? 'eu' : 'world';
 
 // The oldest and the newest day a registry document may carry, as the date
-// field writes them.
+// field writes them. The newest is today where the person is, which may be
+// tomorrow in UTC: the server allows for it.
 function registryDocumentDays(now = new Date()) {
-  const day = (date: Date) => date.toISOString().slice(0, 10);
   const earliest = new Date(
     Date.UTC(
       now.getUTCFullYear(),
@@ -56,7 +56,11 @@ function registryDocumentDays(now = new Date()) {
       now.getUTCDate(),
     ),
   );
-  return { min: day(earliest), max: day(now) };
+  const today = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+  );
+  const day = (date: Date) => date.toISOString().slice(0, 10);
+  return { min: day(earliest), max: day(today) };
 }
 
 // "Verified company": a Business Profile on the Business plan, with a
@@ -262,6 +266,25 @@ export default function CompanySettings() {
   );
 }
 
+// The documents a country asks for, of a company or of a sole trader.
+function DocumentsAsked({
+  rules,
+  kind,
+}: {
+  rules: CountryRules;
+  kind: CompanyKind;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {t(`settings.company.documents.${rules}.${kind}`, {
+        months: COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+      })}{' '}
+      {t('settings.company.documents_format')}
+    </>
+  );
+}
+
 function DetailsForm({
   initial,
   onSaved,
@@ -277,9 +300,17 @@ function DetailsForm({
   const [kind, setKind] = useState<CompanyKind>(initial?.kind ?? 'COMPANY');
   const [country, setCountry] = useState(initial ? countryOf(initial) : '');
   const [legalName, setLegalName] = useState(initial?.legalName ?? '');
-  const [number, setNumber] = useState(
-    initial?.taxId ?? initial?.registrationNumber ?? '',
+  // A number of one country means nothing in another: each keeps its own, so
+  // passing by a country in the list loses nothing.
+  const [numbers, setNumbers] = useState<Record<string, string>>(
+    initial
+      ? {
+          [countryOf(initial)]:
+            initial.taxId ?? initial.registrationNumber ?? '',
+        }
+      : {},
   );
+  const number = numbers[country] ?? '';
   const [issuedOn, setIssuedOn] = useState(
     initial?.registryDocumentIssuedOn?.slice(0, 10) ?? '',
   );
@@ -344,11 +375,7 @@ function DetailsForm({
       <Select
         label={t('settings.company.country')}
         value={country}
-        onChange={(e) => {
-          // A number of one country means nothing in another.
-          setNumber('');
-          setCountry(e.target.value);
-        }}
+        onChange={(e) => setCountry(e.target.value)}
         required
       >
         <option value="" disabled>
@@ -373,7 +400,9 @@ function DetailsForm({
             <Input
               label={numberLabel}
               value={number}
-              onChange={(e) => setNumber(e.target.value)}
+              onChange={(e) =>
+                setNumbers({ ...numbers, [country]: e.target.value })
+              }
               placeholder={
                 rules === 'eu' && isEuCountry(country)
                   ? t('settings.company.vat_number_example', {
@@ -390,7 +419,9 @@ function DetailsForm({
             />
             {numberOptional ? (
               <p id="company-number-hint" className="text-xs text-white/60">
-                {t('settings.company.number_hint')}
+                {rules === 'eu'
+                  ? t('settings.company.vat_number_hint')
+                  : t('settings.company.number_hint')}
               </p>
             ) : null}
           </div>
@@ -426,6 +457,12 @@ function DetailsForm({
             inputMode="url"
             required={kind === 'COMPANY'}
           />
+          {initial ? null : (
+            <p className="text-xs text-white/60">
+              {t('settings.company.documents_next')}{' '}
+              <DocumentsAsked rules={rules} kind={kind} />
+            </p>
+          )}
         </>
       ) : null}
       <Button
@@ -690,10 +727,7 @@ function DraftSteps({
           {t('settings.company.step_documents')}
         </p>
         <p className="text-xs text-white/60">
-          {t(`settings.company.documents.${rules}.${application.kind}`, {
-            months: COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
-          })}{' '}
-          {t('settings.company.documents_format')}
+          <DocumentsAsked rules={rules} kind={application.kind} />
         </p>
         {documents.length > 0 ? (
           <ul className="space-y-2">

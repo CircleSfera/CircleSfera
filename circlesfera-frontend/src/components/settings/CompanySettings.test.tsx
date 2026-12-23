@@ -298,7 +298,7 @@ describe('CompanySettings', () => {
     );
     expect(number).not.toBeRequired();
     expect(number).toHaveAccessibleDescription(
-      t('settings.company.number_hint'),
+      t('settings.company.vat_number_hint'),
     );
     type(t('settings.company.legal_name'), 'Ana Ruiz');
     fireEvent.click(
@@ -334,7 +334,6 @@ describe('CompanySettings', () => {
       screen.getByRole('button', { name: t('settings.company.edit') }),
     );
     type(t('settings.company.legal_name'), 'Acme SA de CV');
-    // The day in the draft may be past the limit by now: the server says so.
     fireEvent.submit(screen.getByTestId('company-details'));
     await waitFor(() =>
       expect(api.saveDetails).toHaveBeenCalledWith({
@@ -349,7 +348,87 @@ describe('CompanySettings', () => {
     );
   });
 
-  it('takes the number away when the country changes', async () => {
+  it('warns a sole trader outside the EU about their identity number', async () => {
+    serveStatus(view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings.company.kinds.SOLE_TRADER'),
+      }),
+    );
+    await chooseCountry(t('settings.company.country'), 'US');
+    expect(
+      screen.getByLabelText(t('settings.company.registration_number_optional')),
+    ).toHaveAccessibleDescription(t('settings.company.number_hint'));
+  });
+
+  it('takes an application made before the country was asked as Spanish', async () => {
+    serveStatus(view({ application: application({ country: null }) }));
+    answers(api.saveDetails, view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('settings.company.edit') }),
+    );
+    expect(screen.getByLabelText(t('settings.company.country'))).toHaveValue(
+      'ES',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: t('settings.company.save') }),
+    );
+    await waitFor(() =>
+      expect(api.saveDetails).toHaveBeenCalledWith(
+        expect.objectContaining({ country: 'ES', taxId: 'B12345674' }),
+      ),
+    );
+  });
+
+  it('says which documents will be asked for, after a rejection too', async () => {
+    serveStatus(
+      view({
+        application: application({
+          status: 'REJECTED',
+          rejectionReason: 'DOCUMENTS_NOT_ACCEPTED',
+        }),
+      }),
+    );
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    await chooseCountry(t('settings.company.country'), 'IT');
+    expect(screen.getByTestId('company-details')).toHaveTextContent(
+      t('settings.company.documents.eu.COMPANY'),
+    );
+  });
+
+  it('says why the server refuses a number or a day', async () => {
+    serveStatus(view({ application: application() }));
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('settings.company.edit') }),
+    );
+    for (const [errorCode, details, text] of [
+      ['COMPANY_TAX_ID_INVALID', { field: 'taxId' }, "isn't valid"],
+      ['COMPANY_PERSONAL_ID_NOT_ACCEPTED', {}, 'identity document'],
+      ['COMPANY_REGISTRY_DATE_INVALID', { maxAgeMonths: 12 }, '12 months'],
+    ] as const) {
+      api.saveDetails.mockRejectedValueOnce({
+        status: 400,
+        data: { errorCode, details },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: t('settings.company.save') }),
+      );
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenLastCalledWith(
+          expect.stringContaining(text),
+        ),
+      );
+    }
+  });
+
+  it('keeps the number of each country apart', async () => {
     serveStatus(view({ application: application() }));
     const { i18n } = renderWithProviders(<CompanySettings />);
     const t = i18n!.t;
@@ -363,6 +442,10 @@ describe('CompanySettings', () => {
     expect(screen.getByLabelText(t('settings.company.vat_number'))).toHaveValue(
       '',
     );
+    await chooseCountry(t('settings.company.country'), 'ES');
+    expect(
+      screen.getByLabelText(t('settings.company.tax_id_company')),
+    ).toHaveValue('B12345674');
   });
 
   it('shows the DNS record and the meta tag to copy, and checks the domain', async () => {
