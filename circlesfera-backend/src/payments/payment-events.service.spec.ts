@@ -208,6 +208,8 @@ describe('PaymentEventsService', () => {
       expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
 
       prisma.transaction.findMany.mockResolvedValue([
+        // One with no payment named could not be marked as told.
+        { stripePaymentIntentId: null, pendingAlert },
         { stripePaymentIntentId: 'pi_a', pendingAlert },
       ]);
       // Failing or throwing, it stays pending; taken by another server, it is
