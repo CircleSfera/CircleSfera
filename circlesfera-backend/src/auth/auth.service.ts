@@ -98,9 +98,9 @@ export const PASSWORD_RESET_REQUESTED =
 
 // A renewal whose answer never arrived (the connection dropped, the app was
 // closed) leaves the person holding the refresh token it replaced. For this
-// long after that renewal, and only while the token it issued was never used,
-// sending the replaced token again is taken as that retry, not as a stolen
-// token.
+// long after that renewal, and only while no token issued in its place was
+// used, sending the replaced token again, once or more, is taken as that
+// retry, not as a stolen token.
 export const REFRESH_RETRY_GRACE_MS = 30_000;
 
 @Injectable()
@@ -1038,12 +1038,12 @@ export class AuthService {
 
   // Whether a revoked refresh token comes back as the retry of the renewal
   // that revoked it: within REFRESH_RETRY_GRACE_MS of that renewal, no later
-  // renewal in its family, and at most the one live token that renewal issued.
+  // renewal in its family, and no live token but those issued in its place.
   // Read inside the transaction that locks the family's live tokens.
   private async isRetryOfLastRotation(
     db: Pick<PrismaService, 'refreshToken'>,
     userId: string,
-    token: { familyId: string | null; revokedAt: Date | null },
+    token: { id: string; familyId: string | null; revokedAt: Date | null },
   ): Promise<boolean> {
     if (!this.withinRetryWindow(token)) {
       return false;
@@ -1058,11 +1058,16 @@ export class AuthService {
           revokedAt: { gt: revokedAt },
         },
       }),
-      db.refreshToken.count({
+      db.refreshToken.findMany({
         where: { userId, familyId, isRevoked: false },
+        select: { replacesId: true },
       }),
     ]);
-    return renewedSince === 0 && live <= 1;
+    if (renewedSince > 0) return false;
+    // One token alone that does not say what it replaced was issued before
+    // that was kept: it is the one that renewal issued.
+    if (live.length === 1 && live[0].replacesId === null) return true;
+    return live.every(({ replacesId }) => replacesId === token.id);
   }
 
   // A revoked refresh token that is not a retry: taken as stolen, its whole
@@ -1221,20 +1226,35 @@ export class AuthService {
             where: { id: current.id },
             data: revoked,
           });
+          // The person holds this one: any other of the session, whose answer
+          // was lost or left behind by a change of Profile, is good for
+          // nothing but a theft.
+          if (current.familyId) {
+            await tx.refreshToken.updateMany({
+              where: {
+                userId: current.userId,
+                familyId: current.familyId,
+                isRevoked: false,
+              },
+              data: revoked,
+            });
+          }
         } else if (
           // Revoked: by a renewal whose answer never arrived, or by another
           // renewal with the same token just before this one.
           await this.isRetryOfLastRotation(tx, current.userId, current)
         ) {
-          // The token that renewal issued never reached the person: it is
-          // withdrawn, and a new one is issued in its place.
+          // Another is issued beside those of before, as any of the answers
+          // may be the one that arrives, in whatever order. The first token
+          // used withdraws the rest.
           await tx.refreshToken.updateMany({
             where: {
               userId: current.userId,
               familyId: currentFamilyId,
+              replacesId: null,
               isRevoked: false,
             },
-            data: revoked,
+            data: { replacesId: current.id },
           });
           outcome = 'retried';
         } else {
@@ -1251,6 +1271,7 @@ export class AuthService {
           profile?.id,
           sessionSignInId,
           tx,
+          current.id,
         );
         return { outcome, tokens };
       }),
@@ -1269,6 +1290,60 @@ export class AuthService {
       );
     }
     return renewal.tokens;
+  }
+
+  // The same session, on another Profile. It takes the refresh token the
+  // person holds, not only their access: one replaced or withdrawn is
+  // refused, and its renewal decides whether it was stolen. The token sent
+  // stays live beside the new one, as this answer may be lost; the first of
+  // the two to be used withdraws the other.
+  async switchSessionProfile(
+    session: {
+      userId: string;
+      email: string;
+      sessionId?: string;
+      signInId?: string;
+    },
+    refreshToken: string,
+    profileId: string,
+    meta: AbuseRequestMeta = {},
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    const { userId, email, sessionId, signInId } = session;
+    const sent =
+      sessionId && refreshToken
+        ? await this.prisma.refreshToken.findFirst({
+            where: {
+              userId,
+              familyId: sessionId,
+              token: this.hashRefreshToken(refreshToken),
+            },
+            select: { id: true },
+          })
+        : null;
+    return retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        const held = { id: sent?.id ?? '', isRevoked: false };
+        // Waits for a renewal of the session, which may withdraw it.
+        await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE id = ${held.id} FOR UPDATE`;
+        const isHeld = await tx.refreshToken.count({
+          where: { ...held, expiresAt: { gt: new Date() } },
+        });
+        if (!isHeld) {
+          throw new UnauthorizedException('The session must be renewed first');
+        }
+        return this.generateTokens(
+          userId,
+          email,
+          meta.userAgent || undefined,
+          meta.ip || undefined,
+          sessionId,
+          profileId,
+          // Switching asks for no password: the session keeps its sign-in.
+          signInId,
+          tx,
+        );
+      }),
+    );
   }
 
   // Invalidate a specific refresh token (or its entire session family) for the given user.
@@ -1466,6 +1541,8 @@ export class AuthService {
     // A renewal writes the new token inside the transaction that locks the
     // session's tokens.
     db: Pick<PrismaService, 'signIn' | 'refreshToken'> = this.prisma,
+    // The stored token a renewal took to issue this one.
+    replacesId: string | null = null,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     // The sign-in that opens the session, inside this account: the one
     // named, or the first of the account when none is. A sign-in of another
@@ -1523,6 +1600,7 @@ export class AuthService {
           userId,
           signInId: sessionSignIn.id,
           familyId: tokenFamilyId,
+          replacesId,
           isRevoked: false,
           userAgent: userAgent || null,
           ipAddress: ipAddress || null,

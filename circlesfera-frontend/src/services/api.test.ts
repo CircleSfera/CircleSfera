@@ -19,7 +19,7 @@ vi.mock('../utils/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-import { apiClient, isRenewing, renewSession } from './api';
+import { apiClient, changeSession, isRenewing, renewSession } from './api';
 import { forgetSessionRenewals, msUntilRenewalDue } from './sessionFreshness';
 
 type Reply = { status: number; data?: unknown } | 'network';
@@ -399,6 +399,148 @@ describe('apiClient', () => {
     expect(post).toHaveBeenCalledTimes(1);
     Reflect.deleteProperty(navigator, 'locks');
     forgetSessionRenewals();
+  });
+
+  describe('a change of what the session is', () => {
+    const change = () =>
+      changeSession('/auth/refresh', (config) =>
+        apiClient.post('/profiles/switch/p2', undefined, config),
+      );
+
+    beforeEach(() => {
+      forgetSessionRenewals();
+      csrf('t-switch');
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks');
+      forgetSessionRenewals();
+    });
+
+    it('takes the turn of the renewals, and leaves the session fresh', async () => {
+      const request = vi.fn((_name: string, run: () => Promise<unknown>) =>
+        run(),
+      );
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: { request },
+      });
+      serve([{ status: 201 }]);
+
+      await change();
+
+      expect(request).toHaveBeenCalledExactlyOnceWith(
+        'circlesfera:renew/auth/refresh',
+        expect.any(Function),
+      );
+      expect(msUntilRenewalDue('/auth/refresh')).toBeGreaterThan(11 * 60_000);
+    });
+
+    it('waits for the renewal of its own tab without locks', async () => {
+      let renewed = () => {};
+      vi.spyOn(axios, 'post').mockReturnValue(
+        new Promise((done) => {
+          renewed = () => done({});
+        }),
+      );
+      const sent = serve([{ status: 201 }]);
+
+      const renewal = renewSession('/auth/refresh');
+      const changing = change();
+      await new Promise((done) => setTimeout(done, 5));
+      expect(sent).toHaveLength(0);
+      renewed();
+      await renewal;
+      await changing;
+      expect(sent).toHaveLength(1);
+    });
+
+    it('holds back the renewals of its own tab without locks', async () => {
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+      let answer = () => {};
+      const changing = changeSession(
+        '/auth/refresh',
+        () =>
+          new Promise<void>((done) => {
+            answer = done;
+          }),
+      );
+      await Promise.resolve();
+      const renewal = renewSession('/auth/refresh');
+      await new Promise((done) => setTimeout(done, 5));
+      expect(post).not.toHaveBeenCalled();
+      answer();
+      await changing;
+      await renewal;
+      expect(post).toHaveBeenCalledOnce();
+      // The next one waits for nothing.
+      await renewSession('/auth/refresh');
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it('makes one change at a time without locks, and holds renewals for all', async () => {
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+      const answers: (() => void)[] = [];
+      const send = vi.fn(() => new Promise<void>((done) => answers.push(done)));
+      const wait = () => new Promise((done) => setTimeout(done, 5));
+      const one = changeSession('/auth/refresh', send);
+      const two = changeSession('/auth/refresh', send);
+      await wait();
+      expect(send).toHaveBeenCalledOnce();
+      answers[0]();
+      await one;
+      await wait();
+      expect(send).toHaveBeenCalledTimes(2);
+
+      const renewal = renewSession('/auth/refresh');
+      await wait();
+      expect(post).not.toHaveBeenCalled();
+      answers[1]();
+      await two;
+      await renewal;
+      expect(post).toHaveBeenCalledOnce();
+    });
+
+    // Locks as the browser has them: one at a time, in order. The renewal
+    // would wait for ever for a turn the change itself held.
+    it('renews the session when asked to, outside its own turn, and is sent once more', async () => {
+      let last: Promise<unknown> = Promise.resolve();
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: {
+          request: (_name: string, run: () => Promise<unknown>) => {
+            const mine = last.then(run);
+            last = mine.catch(() => {});
+            return mine;
+          },
+        },
+      });
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+      const sent = serve([{ status: 401 }, { status: 201 }]);
+
+      await expect(change()).resolves.toMatchObject({ status: 201 });
+      expect(post).toHaveBeenCalledOnce();
+      expect(sent).toHaveLength(2);
+    });
+
+    it('asks to sign in again when the session is over', async () => {
+      vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401 } });
+      serve([{ status: 401 }]);
+
+      await expect(change()).rejects.toBeTruthy();
+      expect(location.href).toContain('/accounts/login');
+    });
+
+    it('says any other refusal, and signs no one out for a lost connection', async () => {
+      const post = vi.spyOn(axios, 'post').mockRejectedValue('network');
+      serve([{ status: 403 }]);
+      await expect(change()).rejects.toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+
+      serve([{ status: 401 }]);
+      await expect(change()).rejects.toBeTruthy();
+      expect(post).toHaveBeenCalledOnce();
+      expect(location.href).toBe('/');
+    });
   });
 
   it('never tries to renew the session for sign-in itself', async () => {

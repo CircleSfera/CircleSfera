@@ -95,19 +95,15 @@ export class ProfilesController {
       profileId,
     );
 
-    const userAgent = req.headers['user-agent'] as string | undefined;
-    const ip = clientIp(req) || undefined;
-
-    const tokens = await this.authService.generateTokens(
-      user.userId,
-      user.email,
-      userAgent,
-      ip,
-      // The same session, on another Profile.
-      user.sessionId,
+    const cookies = req.cookies as Record<string, string> | undefined;
+    const tokens = await this.authService.switchSessionProfile(
+      user,
+      cookies?.[REFRESH_TOKEN_COOKIE] ?? '',
       activeProfile.id,
-      // Switching asks for no password: the session keeps its sign-in.
-      user.signInId,
+      {
+        userAgent: req.headers['user-agent'] as string | undefined,
+        ip: clientIp(req) || undefined,
+      },
     );
 
     res.cookie(

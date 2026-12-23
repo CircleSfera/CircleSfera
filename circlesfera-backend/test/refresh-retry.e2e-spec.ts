@@ -43,6 +43,18 @@ describe('Refresh retried after a lost answer (e2e)', () => {
 
   const renew = (refreshToken: string) => auth.refreshToken({ refreshToken });
 
+  const change = async (refreshToken: string, sessionId: string) => {
+    const { id: profileId } = await prisma.profile.findFirstOrThrow({
+      where: { userId },
+      select: { id: true },
+    });
+    return auth.switchSessionProfile(
+      { userId, email: account.email, sessionId },
+      refreshToken,
+      profileId,
+    );
+  };
+
   const liveTokens = (familyId: string) =>
     prisma.refreshToken.count({
       where: { userId, familyId, isRevoked: false },
@@ -86,46 +98,123 @@ describe('Refresh retried after a lost answer (e2e)', () => {
     await app.close();
   });
 
-  it('renews again with the replaced token, then ends the session for a second replay', async () => {
+  it('renews as often as answers are lost, until one of them is used', async () => {
     const { token: first, familyId } = await openSession();
     await renew(first); // its answer is "lost": the person still holds `first`
+    await renew(first); // and so is this one
+    const { refreshToken: arrived } = await renew(first);
+    expect(await liveTokens(familyId)).toBe(3);
 
-    const retried = await renew(first);
-    expect(retried.refreshToken).toBeTruthy();
-    // The token the lost answer carried was withdrawn; only the new one lives.
+    // The one that arrived is used: the others are withdrawn with it.
+    await renew(arrived);
     expect(await liveTokens(familyId)).toBe(1);
 
-    // The retry renewed the session, so `first` is now plain replay.
+    // From here `first` is plain replay.
     await expect(renew(first)).rejects.toThrow('Refresh token reuse detected');
     expect(
       await prisma.refreshToken.count({ where: { userId, familyId } }),
     ).toBe(0);
   });
 
-  it('gives a session to at most one of several replays sent together', async () => {
+  // A renewal the app gave up on may reach the server after its retry, whose
+  // answer is the one the app holds.
+  it('goes on with the token that arrived when a late renewal comes after it', async () => {
     const { token: first, familyId } = await openSession();
-    await renew(first);
+    const { refreshToken: arrived } = await renew(first);
+    await renew(first); // the late one: nobody waits for its answer
+    // The app renews again minutes later.
+    await prisma.refreshToken.updateMany({
+      where: { userId, familyId, isRevoked: true },
+      data: {
+        revokedAt: new Date(Date.now() - REFRESH_RETRY_GRACE_MS - 60_000),
+      },
+    });
 
-    const results = await Promise.allSettled([
-      renew(first),
-      renew(first),
-      renew(first),
-    ]);
+    const next = await renew(arrived);
+    expect(next.refreshToken).toBeTruthy();
+    expect(await liveTokens(familyId)).toBe(1);
+  });
 
+  // The person and a thief both got a token in place of the same one: the
+  // second of the two to be used ends the session for both.
+  it('ends the session when a second of the tokens issued together is used', async () => {
+    const { token: first, familyId } = await openSession();
+    const { refreshToken: one } = await renew(first);
+    const { refreshToken: other } = await renew(first);
+    await renew(other);
+
+    await expect(renew(one)).rejects.toThrow('Refresh token reuse detected');
     expect(
-      results.filter((r) => r.status === 'fulfilled').length,
-    ).toBeLessThanOrEqual(1);
-    expect(await liveTokens(familyId)).toBeLessThanOrEqual(1);
+      await prisma.refreshToken.count({ where: { userId, familyId } }),
+    ).toBe(0);
+  });
+
+  it('ends the session for a replaced token once it changed Profile', async () => {
+    const { token: first, familyId } = await openSession();
+    const { refreshToken: held } = await renew(first);
+    await change(held, familyId);
+
+    await expect(renew(first)).rejects.toThrow('Refresh token reuse detected');
+  });
+
+  // Its answer may be lost like any other: until one of the two is used the
+  // session goes on with either.
+  it.each(['new', 'held'] as const)(
+    'withdraws the other token of a change of Profile when the %s one is used',
+    async (used) => {
+      const { token: held, familyId } = await openSession();
+      const { refreshToken: other } = await change(held, familyId);
+      expect(await liveTokens(familyId)).toBe(2);
+
+      const [mine, left] = used === 'new' ? [other, held] : [held, other];
+      await renew(mine); // its answer is lost
+      await renew(mine);
+      expect(await liveTokens(familyId)).toBe(2);
+
+      await expect(change(left, familyId)).rejects.toThrow(
+        'The session must be renewed first',
+      );
+      await expect(renew(left)).rejects.toThrow('Refresh token reuse detected');
+      expect(await liveTokens(familyId)).toBe(0);
+    },
+  );
+
+  // A stolen token cannot leave the count of the session by changing Profile.
+  it('withdraws what a thief got by changing Profile once the person renews', async () => {
+    const { token: first, familyId } = await openSession();
+    const { refreshToken: mine } = await renew(first);
+    const { refreshToken: stolen } = await renew(first);
+    const { refreshToken: hidden } = await change(stolen, familyId);
+
+    await renew(mine);
+    await expect(change(hidden, familyId)).rejects.toThrow(
+      'The session must be renewed first',
+    );
+    await expect(renew(hidden)).rejects.toThrow('Refresh token reuse detected');
+    expect(await liveTokens(familyId)).toBe(0);
+  });
+
+  it('does not open a closed session again by changing Profile', async () => {
+    const { token: held, familyId } = await openSession();
+    await auth.logout(userId, held);
+    await expect(change(held, familyId)).rejects.toThrow(
+      'The session must be renewed first',
+    );
+    expect(await liveTokens(familyId)).toBe(0);
   });
 
   // Two requests of the same page renewing at once: the second waits for the
-  // first, and its retry withdraws the token the first wrote.
-  it('leaves one live token after two renewals of the same token at once', async () => {
+  // first and is its retry. Whichever cookie is kept, the session goes on.
+  it('goes on with either token of two renewals sent at once', async () => {
     const { token: first, familyId } = await openSession();
 
     const results = await Promise.allSettled([renew(first), renew(first)]);
 
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await liveTokens(familyId)).toBe(2);
+    const [kept] = results;
+    if (kept.status !== 'fulfilled') throw kept.reason;
+    await renew(kept.value.refreshToken);
     expect(await liveTokens(familyId)).toBe(1);
   });
 

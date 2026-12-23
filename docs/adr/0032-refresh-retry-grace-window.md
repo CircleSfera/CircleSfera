@@ -1,6 +1,6 @@
 # ADR-0032: A renewal retried within 30 seconds is not taken as a stolen refresh token
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0036](./0036-refresh-retried-more-than-once.md))
 - **Date:** 2026-11-19
 - **Deciders:** CircleSfera owner, CircleSfera engineering
 - **Scope:** backend | trust & safety

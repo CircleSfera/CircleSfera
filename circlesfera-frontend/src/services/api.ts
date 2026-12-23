@@ -1,8 +1,13 @@
-import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import type {
+  AxiosInstance,
+  AxiosRequestConfig,
+  InternalAxiosRequestConfig,
+} from 'axios';
 import axios from 'axios';
 import i18n from '../i18n';
 import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
+import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
 import { isLeftBehind } from '../utils/sharedSession';
@@ -11,6 +16,13 @@ import {
   markSessionRenewed,
   type RenewalPath,
 } from './sessionFreshness';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    // Not sent again after a renewal: it already was, or renews by itself.
+    _retry?: boolean;
+  }
+}
 
 /**
  * What a tab left behind still sends: signing out, which is of all of them,
@@ -45,6 +57,8 @@ interface Renewal {
   forced: boolean;
 }
 const renewals = new Map<RenewalPath, Renewal>();
+// A change of what the session is, under way in this tab.
+const changes = new Map<RenewalPath, Promise<unknown>>();
 
 // A connection that is dead is given up on, and the token asked for again.
 const CSRF_TIMEOUT_MS = 20_000;
@@ -80,12 +94,61 @@ export function renewSession(
   };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   renewals.set(path, entry);
+  const change = changes.get(path);
+  const inTurn = () => (change ? change.then(renew) : renew());
   entry.promise = (
-    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : renew()
+    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : inTurn()
   ).finally(() => {
     if (renewals.get(path) === entry) renewals.delete(path);
   });
   return entry.promise;
+}
+
+// Runs `change` with no renewal of the session under way in any tab: the
+// first of a session's tokens to be used withdraws the rest, so a renewal
+// that crossed it would withdraw the one just given.
+async function betweenRenewals<T>(
+  path: RenewalPath,
+  change: () => Promise<T>,
+): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (locks?.request) return locks.request(`circlesfera:renew${path}`, change);
+  await renewals.get(path)?.promise.catch(() => {});
+  const before = changes.get(path);
+  const changing = before ? before.then(change) : change();
+  const settled = changing
+    .catch(() => {})
+    .then(() => {
+      if (changes.get(path) === settled) changes.delete(path);
+    });
+  changes.set(path, settled);
+  try {
+    return await changing;
+  } finally {
+    await settled;
+  }
+}
+
+// Sends what gives the session another token (a change of Profile). Refused
+// for a session to be renewed first, it is renewed here and sent once more:
+// the client's own renewal would wait for the turn this request holds.
+export async function changeSession<T>(
+  path: RenewalPath,
+  send: (config: AxiosRequestConfig) => Promise<T>,
+): Promise<T> {
+  const change = () => betweenRenewals(path, () => send({ _retry: true }));
+  try {
+    return await change();
+  } catch (error) {
+    if (apiErrorStatus(error) !== 401) throw error;
+  }
+  try {
+    await renewSession(path);
+  } catch (error) {
+    if (isSessionOver(error)) signInAgain();
+    throw error;
+  }
+  return change();
 }
 
 // Whether a renewal of this session is on its way in this tab.
@@ -173,7 +236,8 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => {
         const url = response.config.url || '';
-        // A sign-in sets a new access cookie: it is as fresh as a renewal.
+        // A sign-in or a change of Profile sets a new access cookie: it is
+        // as fresh as a renewal.
         if (url.includes('/admin-auth/')) {
           if (
             url.includes('/admin-auth/login') ||
@@ -183,7 +247,8 @@ class ApiClient {
           }
         } else if (
           url.includes('/auth/login') ||
-          url.includes('/auth/register')
+          url.includes('/auth/register') ||
+          url.includes('/profiles/switch/')
         ) {
           markSessionRenewed('/auth/refresh');
         }
