@@ -4,6 +4,14 @@ import { defineConfig } from 'vitest/config';
 import { E2E_LIVEKIT_URL } from './e2e/e2e-livekit.ts';
 import { copyStudioMediaAssets } from './vite.studio-assets.ts';
 
+// Whether there is a legal notice: the links to it are on every public page,
+// and need not carry who it names.
+process.env.VITE_HAS_LEGAL_NOTICE = String(
+  ['NAME', 'TAX_ID', 'ADDRESS'].every((part) =>
+    process.env[`VITE_SELLER_${part}`]?.trim(),
+  ),
+);
+
 // The end-to-end tests of CI run the dev server of the app with no LiveKit
 // server of its own: it is given the address the tests answer for. A build
 // never takes it, and a deploy refuses a build with no address.
@@ -65,7 +73,12 @@ export default defineConfig({
         // load only when used, so the service worker does not download them
         // for every visitor.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
-        globIgnores: ['**/ffmpeg/**', '**/fonts/Roboto-*.ttf'],
+        globIgnores: [
+          '**/ffmpeg/**',
+          '**/fonts/Roboto-*.ttf',
+          // It names a person: fetched by whoever opens it, not by everybody.
+          '**/LegalNotice-*.js',
+        ],
         maximumFileSizeToCacheInBytes: 50 * 1024 * 1024,
       },
     }),

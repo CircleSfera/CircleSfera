@@ -174,6 +174,10 @@ jobs:
 
       - name: Build and push Frontend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          SELLER_NAME: ${{ secrets.SELLER_NAME }}
+          SELLER_TAX_ID: ${{ secrets.SELLER_TAX_ID }}
+          SELLER_ADDRESS: ${{ secrets.SELLER_ADDRESS }}
         with:
           context: .
           file: ./circlesfera-frontend/Dockerfile
@@ -188,9 +192,12 @@ jobs:
             VITE_TURNSTILE_SITE_KEY=${{ steps.vite_args.outputs.turnstile_site_key }}
             VITE_MAPBOX_ACCESS_TOKEN=${{ steps.vite_args.outputs.mapbox_access_token }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
-            VITE_SELLER_NAME=${{ secrets.SELLER_NAME }}
-            VITE_SELLER_TAX_ID=${{ secrets.SELLER_TAX_ID }}
-            VITE_SELLER_ADDRESS=${{ secrets.SELLER_ADDRESS }}
+          # Who provides the service, for the legal notice. As secrets of the
+          # build and not arguments, which its public record would keep.
+          secret-envs: |
+            seller_name=SELLER_NAME
+            seller_tax_id=SELLER_TAX_ID
+            seller_address=SELLER_ADDRESS
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

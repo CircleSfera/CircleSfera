@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import SEO from '../common/SEO';
-import { seller } from '../legal/seller';
 
 /** The policy pages and the form to report illegal content, in their order. */
 export const LEGAL_DOCUMENTS = [
@@ -19,6 +18,10 @@ export const LEGAL_NOTICE = {
   label: 'common.footer.legal_notice',
 } as const;
 
+/** Whether this build says who provides the service. */
+export const hasLegalNotice = () =>
+  import.meta.env.VITE_HAS_LEGAL_NOTICE === 'true';
+
 /** Where the back arrow goes when the page was opened directly. */
 export const LEGAL_BACK_FALLBACK = '/';
 
@@ -30,7 +33,7 @@ export function LegalDocumentChips({
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
-  const documents = seller()
+  const documents = hasLegalNotice()
     ? [...LEGAL_DOCUMENTS, LEGAL_NOTICE]
     : LEGAL_DOCUMENTS;
   return (

@@ -37,11 +37,6 @@ ARG VITE_MAPBOX_ACCESS_TOKEN
 # "true" shows recorded broadcasts; anything else hides them.
 ARG VITE_LIVE_RECORDING_ENABLED=false
 ARG VITE_SENTRY_RELEASE
-# Who provides the service, for the legal notice: without the three, the
-# site has no such page.
-ARG VITE_SELLER_NAME
-ARG VITE_SELLER_TAX_ID
-ARG VITE_SELLER_ADDRESS
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_LIVEKIT_URL=$VITE_LIVEKIT_URL
 ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
@@ -49,12 +44,17 @@ ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 ENV VITE_MAPBOX_ACCESS_TOKEN=$VITE_MAPBOX_ACCESS_TOKEN
 ENV VITE_LIVE_RECORDING_ENABLED=$VITE_LIVE_RECORDING_ENABLED
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
-ENV VITE_SELLER_NAME=$VITE_SELLER_NAME
-ENV VITE_SELLER_TAX_ID=$VITE_SELLER_TAX_ID
-ENV VITE_SELLER_ADDRESS=$VITE_SELLER_ADDRESS
 
-# Build the application
-RUN npm run build
+# Build the application. Who provides the service comes as secrets, which the
+# image and the record of the build do not keep; without the three, the site
+# has no legal notice.
+RUN --mount=type=secret,id=seller_name \
+    --mount=type=secret,id=seller_tax_id \
+    --mount=type=secret,id=seller_address \
+    VITE_SELLER_NAME="$(cat /run/secrets/seller_name 2>/dev/null || true)" \
+    VITE_SELLER_TAX_ID="$(cat /run/secrets/seller_tax_id 2>/dev/null || true)" \
+    VITE_SELLER_ADDRESS="$(cat /run/secrets/seller_address 2>/dev/null || true)" \
+    npm run build
 
 # Production Stage
 FROM public.ecr.aws/docker/library/nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS production

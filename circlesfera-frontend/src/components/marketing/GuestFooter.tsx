@@ -2,8 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
 import { sellsInApp } from '../../utils/sellsInApp';
-import { seller } from '../legal/seller';
-import { LEGAL_NOTICE } from './LegalSubscreen';
+import { hasLegalNotice, LEGAL_NOTICE } from './LegalSubscreen';
 import { MarketingCTA } from './MarketingCTA';
 
 // Guest footer — brand + sitemap. Four columns on desktop, stacked on mobile.
@@ -40,7 +39,7 @@ export function GuestFooter() {
           to: '/report-illegal-content',
           label: t('common.footer.report_illegal'),
         },
-        ...(seller()
+        ...(hasLegalNotice()
           ? [{ to: LEGAL_NOTICE.to, label: t(LEGAL_NOTICE.label) }]
           : []),
       ],

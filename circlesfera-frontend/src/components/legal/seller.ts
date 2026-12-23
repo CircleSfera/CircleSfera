@@ -8,7 +8,7 @@ export interface Seller {
 /**
  * From the settings of the build, never from the code, which anybody can
  * read and keep. Null unless all three are set: then there is no page to
- * show, and no link leads to it.
+ * show. Only that page imports it, so no other carries these data.
  */
 export function seller(): Seller | null {
   const name = import.meta.env.VITE_SELLER_NAME?.trim();
