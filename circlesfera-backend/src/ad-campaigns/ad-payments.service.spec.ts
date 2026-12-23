@@ -967,6 +967,28 @@ describe('paying a campaign', () => {
       expect(alerts.mock.calls[0][1].description).toContain('without VAT (ES)');
     });
 
+    it.each(['35001', '38001', '51001', '52001'])(
+      'says on the invoice of a company of %s that it declares the tax of its territory',
+      async (postalCode) => {
+        await payments.pay(owner, ready().id, {
+          ...input,
+          address: { ...address, postalCode },
+        });
+        expect(
+          provider.sessions[0].params.invoice_creation.invoice_data.footer,
+        ).toBe(
+          'Operación no sujeta al IVA (artículo 69 de la Ley 37/1992). Inversión del sujeto pasivo: el cliente declara el impuesto de su territorio (IGIC o IPSI).',
+        );
+      },
+    );
+
+    it('says nothing of it on any other invoice', async () => {
+      await payments.pay(owner, ready().id, input);
+      expect(
+        provider.sessions[0].params.invoice_creation.invoice_data,
+      ).not.toHaveProperty('footer');
+    });
+
     it('gives its invoice to its owner only', async () => {
       const { campaign, session } = await paid();
       const [payment] = db.payments;

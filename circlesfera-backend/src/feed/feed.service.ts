@@ -25,8 +25,8 @@ import {
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
 import {
+  adCountryOf,
   promotionReaches,
-  viewerCountryOf,
 } from '../common/promotions/promotion-country.js';
 import {
   dailyBudgetReached,
@@ -890,6 +890,7 @@ export class FeedService {
             dateOfBirth: true,
             signupCountry: true,
             settings: { select: { country: true } },
+            adContextObjection: { select: { userId: true } },
           },
         },
       },
@@ -903,7 +904,7 @@ export class FeedService {
     if (features.has('no_promoted_content')) {
       return posts;
     }
-    const viewerCountry = viewerCountryOf(viewer?.user);
+    const viewerCountry = adCountryOf(viewer?.user);
     const viewerUserId = viewer?.userId;
 
     const activePromotionsRaw = await this.prisma.promotion.findMany({

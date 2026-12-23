@@ -99,6 +99,25 @@ export class CryptoService {
     }
   }
 
+  // A keyed fingerprint of `value`: the same value gives the same one, and
+  // nobody can work it out, or guess the value from it, without the key. Each
+  // purpose has its own, so those of two purposes are never compared.
+  fingerprint(purpose: string, value: string): string {
+    return CryptoService.fingerprintWithKey(purpose, value, this.key);
+  }
+
+  static fingerprintWithKey(
+    purpose: string,
+    value: string,
+    key: Buffer,
+  ): string {
+    const purposeKey = crypto.createHmac('sha256', key).update(purpose);
+    return crypto
+      .createHmac('sha256', purposeKey.digest())
+      .update(value)
+      .digest('hex');
+  }
+
   private decryptParts(
     ivHex: string,
     authTagHex: string,

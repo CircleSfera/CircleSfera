@@ -29,6 +29,22 @@ describe('CryptoService', () => {
     expect(service).toBeDefined();
   });
 
+  it('gives the same fingerprint for the same value, purpose and key, and only then', () => {
+    const key = CryptoService.deriveKey('test-32-character-secret-key!!!!');
+    const other = CryptoService.deriveKey('other-32-character-secret-key!!!');
+    const one = service.fingerprint('a', 'ana@example.com');
+
+    expect(one).toMatch(/^[0-9a-f]{64}$/);
+    expect(CryptoService.fingerprintWithKey('a', 'ana@example.com', key)).toBe(
+      one,
+    );
+    expect(service.fingerprint('a', 'eva@example.com')).not.toBe(one);
+    expect(service.fingerprint('b', 'ana@example.com')).not.toBe(one);
+    expect(
+      CryptoService.fingerprintWithKey('a', 'ana@example.com', other),
+    ).not.toBe(one);
+  });
+
   it('should refuse to boot without ENCRYPTION_KEY', async () => {
     await expect(
       Test.createTestingModule({

@@ -1,6 +1,7 @@
 import {
   AD_CAMPAIGN_COST_MAX_CENTS,
   AD_CAMPAIGN_PROBLEMS,
+  AD_INTEREST_TOPICS,
   type AdCampaignProblem,
   type AdCampaignSummary,
   type AdCampaignView,
@@ -15,6 +16,10 @@ import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { usesDestination } from './ad-destination.js';
 import { ADVERTISABLE_POST } from './ad-post.js';
 import { costCentsOf, dayOf, daysOf } from './ad-schedule.js';
+
+// The topics an ad may be aimed at. One stored before it left the list has to
+// be taken off its ad set: leaving it out unsaid would aim the ads wider.
+const AIMED_AT = new Set<string>(AD_INTEREST_TOPICS);
 
 // The order they were made in, the same on every read.
 const OLDEST_FIRST = [
@@ -127,6 +132,9 @@ export function problemsOf(
     NO_AD_SETS: adSets.length === 0,
     AD_SET_WITHOUT_ADS: adSets.some((adSet) => adSet.ads.length === 0),
     START_DAY_PASSED: adSets.some((adSet) => adSet.startsOn < today),
+    TOPIC_NOT_AVAILABLE: adSets.some((adSet) =>
+      adSet.topics.some((topic) => !AIMED_AT.has(topic)),
+    ),
     POST_NOT_AVAILABLE: ads.some(
       (ad) => !ad.postId || !advertisable.has(ad.postId),
     ),

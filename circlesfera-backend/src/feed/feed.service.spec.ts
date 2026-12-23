@@ -1293,6 +1293,49 @@ describe('FeedService', () => {
       expect(injected.map((p: any) => p.promotionId)).toEqual(['promo-fresh']);
     });
 
+    it('shows whoever objects to ads chosen by context only what is aimed everywhere', async () => {
+      mockCache.get.mockResolvedValue(null);
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      const posts = Array.from({ length: 5 }, (_, i) => ({
+        id: `post-${i + 1}`,
+        type: 'POST',
+        likes: [],
+        media: [],
+        contentRating: 'GENERAL',
+      }));
+      mockPrismaService.$queryRaw.mockResolvedValueOnce(
+        posts.map(({ id }) => ({ id })),
+      );
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce(posts)
+        .mockResolvedValueOnce([
+          { id: 'promoted-all', caption: 'All', likes: [], media: [] },
+        ]);
+      mockPrismaService.post.count.mockResolvedValueOnce(5);
+      mockPrismaService.profile.findUnique
+        .mockResolvedValueOnce({ userId: 'viewer-user' })
+        .mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: {
+            dateOfBirth: OF_AGE,
+            signupCountry: 'ES',
+            settings: { country: 'ES' },
+            adContextObjection: { userId: 'viewer-user' },
+          },
+        });
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-es', targetId: 'promoted-es', countries: 'ES' },
+        { id: 'promo-all', targetId: 'promoted-all', countries: null },
+      ]);
+
+      await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
+
+      const [query] = mockPrismaService.post.findMany.mock.calls[1];
+      expect(query.where.id.in).toEqual(['promoted-all']);
+      const [viewer] = mockPrismaService.profile.findUnique.mock.calls[1];
+      expect(viewer.include.user.select).toHaveProperty('adContextObjection');
+    });
+
     it('injects promotions matching viewer location into feed with >= 5 posts', async () => {
       mockCache.get.mockResolvedValue(null);
       mockPrismaService.like.findMany.mockResolvedValueOnce([]);

@@ -10,6 +10,9 @@
  *                       Rows survive user hard-deletion; the userId FK is set to NULL
  *                       (onDelete: SetNull). A maintenance job prunes them after the
  *                       retention window expires.
+ *  - LEGAL_PROOF      : The least that proves what a person answered, kept without
+ *                       the person after their account is erased, only for an
+ *                       authority or a judge. A maintenance job prunes it.
  *  - OPERATIONAL      : Records that serve product features only. No retention obligation
  *                       beyond product necessity. Deleted via CASCADE when the owning
  *                       user is hard-deleted, but for the promotions still owed.
@@ -20,7 +23,7 @@
 import { SETTLED_PROMOTION_RETENTION_DAYS } from '../common/constants/data-retention.constants.js';
 
 export type RetentionClass =
-  'FINANCIAL_AUDIT' | 'OPERATIONAL' | 'SOCIAL_CONTENT';
+  'FINANCIAL_AUDIT' | 'LEGAL_PROOF' | 'OPERATIONAL' | 'SOCIAL_CONTENT';
 export type DisposalMethod =
   'SET_NULL_ON_USER_DELETE' | 'CASCADE_DELETE' | 'ANONYMIZE';
 
@@ -119,6 +122,20 @@ export const DATA_RETENTION_POLICY = {
     disposalMethod: 'CASCADE_DELETE',
     rationale:
       'What a campaign says belongs to its Profile and is erased with it; the money paid for it is kept in its payments and in the ledger.',
+  },
+
+  /**
+   * What a deleted account answered about its ads: the option, when and the
+   * version of the texts, found only by who has the email it had.
+   */
+  AdConsentProof: {
+    label: 'Proof of Ad Consent',
+    model: 'AdConsentProof',
+    retentionClass: 'LEGAL_PROOF',
+    retentionDays: 3 * 365, // 3 years
+    disposalMethod: 'ANONYMIZE',
+    rationale:
+      'A consent has to be provable while it can still be claimed against. The answers themselves are erased with the account.',
   },
 
   /**

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { promotionReaches, viewerCountryOf } from './promotion-country.js';
+import {
+  adCountryOf,
+  promotionReaches,
+  viewerCountryOf,
+} from './promotion-country.js';
 
 describe('promotion country', () => {
   it('takes the country chosen in settings before the one of the network', () => {
@@ -11,6 +15,16 @@ describe('promotion country', () => {
     ).toBe('FR');
     expect(viewerCountryOf({ signupCountry: null, settings: null })).toBeNull();
     expect(viewerCountryOf(undefined)).toBeNull();
+  });
+
+  it('takes no country of whoever objects to ads chosen by context', () => {
+    const person = { signupCountry: 'FR', settings: { country: 'ES' } };
+    expect(adCountryOf(person)).toBe('ES');
+    expect(adCountryOf({ ...person, adContextObjection: null })).toBe('ES');
+    expect(
+      adCountryOf({ ...person, adContextObjection: { userId: 'u1' } }),
+    ).toBeNull();
+    expect(adCountryOf(null)).toBeNull();
   });
 
   it('reaches everywhere when no country is named', () => {

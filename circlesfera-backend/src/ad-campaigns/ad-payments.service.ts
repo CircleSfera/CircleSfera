@@ -29,6 +29,7 @@ import {
   type BilledCompany,
   billedCompany,
   billingAddress,
+  invoiceTaxMention,
 } from './ad-billing.js';
 import {
   AD_CAMPAIGN_SELECT,
@@ -165,6 +166,7 @@ export class AdPaymentsService {
         payment,
         campaign,
         company,
+        invoiceTaxMention(address),
         customerId,
       );
       sessionId = session.id;
@@ -489,6 +491,7 @@ export class AdPaymentsService {
     payment: { id: string; budgetCents: number },
     campaign: AdCampaignRow,
     company: BilledCompany,
+    taxMention: string | null,
     customerId: string,
   ) {
     const days = campaign.adSets.flatMap(({ startsOn, endsOn }) => [
@@ -538,6 +541,7 @@ export class AdPaymentsService {
             ...(company.invoiceField && {
               custom_fields: [company.invoiceField],
             }),
+            ...(taxMention && { footer: taxMention }),
           },
         },
         expires_at: Math.floor(

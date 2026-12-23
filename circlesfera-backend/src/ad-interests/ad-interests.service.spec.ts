@@ -5,6 +5,7 @@ import {
   AD_INTERESTS_FLAG,
   AD_INTERESTS_MAX,
   ErrorCode,
+  TOPICS_NOT_FOR_ADS,
 } from '@circlesfera/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdInterestsService, isInterestSet } from './ad-interests.service.js';
@@ -26,6 +27,7 @@ const prisma = {
     upsert: vi.fn(),
     deleteMany: vi.fn(),
   },
+  adContextObjection: { findUnique: vi.fn() },
 };
 const experiments = { isFeatureEnabled: vi.fn() };
 
@@ -40,6 +42,7 @@ describe('AdInterestsService', () => {
     vi.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ dateOfBirth: OF_AGE });
     prisma.adInterests.findUnique.mockResolvedValue(null);
+    prisma.adContextObjection.findUnique.mockResolvedValue(null);
     experiments.isFeatureEnabled.mockResolvedValue(true);
     service = new AdInterestsService(prisma as never, experiments as never);
   });
@@ -253,6 +256,26 @@ describe('AdInterestsService', () => {
       prisma.user.findUnique.mockResolvedValue({ dateOfBirth: null });
       await expect(service.interestsForAds('u1')).resolves.toEqual([]);
     });
+
+    it('gives none for someone who objects to ads chosen by context', async () => {
+      prisma.adContextObjection.findUnique.mockResolvedValue({ userId: 'u1' });
+
+      await expect(service.interestsForAds('u1')).resolves.toEqual([]);
+    });
+
+    it.each(TOPICS_NOT_FOR_ADS)(
+      'never gives %s, nor lets it be chosen, even when it was stored',
+      async (topic) => {
+        prisma.adInterests.findUnique.mockResolvedValue({
+          topics: [topic, 'music'],
+          updatedAt: UPDATED,
+        });
+
+        await expect(service.interestsForAds('u1')).resolves.toEqual(['music']);
+        expect((await service.status('u1')).interests).toEqual(['music']);
+        expect(isInterestSet([topic])).toBe(false);
+      },
+    );
 
     it('gives none for someone who chose none', async () => {
       prisma.adInterests.findUnique.mockResolvedValue(null);

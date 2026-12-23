@@ -121,6 +121,7 @@ model User {
   userExperiments       UserExperiment[]
   // Every answer to how ads are chosen, as proof of consent.
   adConsents            AdConsent[]
+  adContextObjection    AdContextObjection?
 
   uploadedFiles StoredFile[]
 
@@ -307,7 +308,7 @@ enum AdConsentSource {
 // consent: what was chosen, when, and which version of the texts was shown in
 // which language. Never changed: a new answer is a new row, and the latest
 // one is in force. Belongs to the person (User), is in their data export and
-// is erased with the account.
+// is erased with the account, which leaves only its proof (AdConsentProof).
 model AdConsent {
   id          String          @id @default(uuid())
   // The order the answers were written in, from a database sequence: the
@@ -326,6 +327,37 @@ model AdConsent {
 
   @@index([userId, seq])
   @@map("ad_consents")
+}
+
+// Someone who objects to ads chosen by context: the topic of what they watch,
+// their country and the interests they chose are not used for their ads while
+// the row is here. Of the person (User), in their data export, erased with
+// the account.
+model AdContextObjection {
+  userId    String   @id
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ad_context_objections")
+}
+
+// What a deleted account answered about its ads, kept only to prove it to an
+// authority or a judge: the option, when, and the version of the texts.
+// Nothing in the product reads it. It names nobody: `personKey` is a keyed
+// hash of the email the account had, so only who already has the email can
+// find the row. Deleted once `eraseAfter` has passed.
+model AdConsentProof {
+  id          String   @id @default(uuid())
+  personKey   String
+  choice      AdChoice
+  textVersion String
+  answeredAt  DateTime
+  eraseAfter  DateTime
+
+  @@index([personKey])
+  @@index([eraseAfter])
+  @@map("ad_consent_proofs")
 }
 
 model DataExportRequest {

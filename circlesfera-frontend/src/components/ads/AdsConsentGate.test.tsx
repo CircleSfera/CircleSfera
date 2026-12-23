@@ -30,6 +30,7 @@ const unanswered: AdConsentStatus = {
   personalisationAllowed: true,
   dateOfBirthMissing: false,
   effectiveChoice: 'GENERAL',
+  contextObjectedAt: null,
   askNow: true,
 };
 

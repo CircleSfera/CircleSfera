@@ -19,7 +19,7 @@ vi.mock('../../services/adsConsent.service', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../../services/adsConsent.service')
   >()),
-  adsConsentApi: { status: vi.fn(), answer: vi.fn() },
+  adsConsentApi: { status: vi.fn(), answer: vi.fn(), object: vi.fn() },
 }));
 
 vi.mock('../../services/adInterests.service', async (importOriginal) => ({
@@ -37,6 +37,7 @@ const status = (over: Partial<AdConsentStatus> = {}): AdConsentStatus => ({
   personalisationAllowed: true,
   dateOfBirthMissing: false,
   effectiveChoice: 'GENERAL',
+  contextObjectedAt: null,
   askNow: false,
   ...over,
 });
@@ -204,6 +205,69 @@ describe('AdsSettings (Settings → Ads)', () => {
     expect(
       screen.queryByTestId('ads-consent-personalised'),
     ).not.toBeInTheDocument();
+  });
+
+  describe('the objection to ads chosen by context', () => {
+    const objected = status({ contextObjectedAt: '2026-12-20T10:00:00.000Z' });
+
+    it('is one tap, says since when, and is taken back the same way', async () => {
+      const user = userEvent.setup();
+      vi.mocked(adsConsentApi.status).mockResolvedValue(status());
+      vi.mocked(adsConsentApi.object).mockResolvedValueOnce(objected);
+      renderWithProviders(<AdsSettings />, { lng: 'es' });
+
+      const control = await screen.findByRole('checkbox', {
+        name: 'Usar el tema de lo que veo, mi país y mis intereses',
+      });
+      expect(control).toBeChecked();
+      expect(
+        screen.queryByTestId('ads-objection-since'),
+      ).not.toBeInTheDocument();
+
+      await user.click(control);
+
+      expect(adsConsentApi.object).toHaveBeenLastCalledWith(true);
+      expect(
+        await screen.findByTestId('ads-objection-since'),
+      ).toHaveTextContent('Te opusiste el 20 de diciembre de 2026');
+      await waitFor(() => expect(control).toBeEnabled());
+      expect(control).not.toBeChecked();
+
+      vi.mocked(adsConsentApi.object).mockResolvedValueOnce(status());
+      await user.click(control);
+
+      expect(adsConsentApi.object).toHaveBeenLastCalledWith(false);
+      await waitFor(() => expect(control).toBeChecked());
+    });
+
+    it('stays as it was when it could not be saved', async () => {
+      const user = userEvent.setup();
+      vi.mocked(adsConsentApi.status).mockResolvedValue(status());
+      vi.mocked(adsConsentApi.object).mockRejectedValue(new Error('offline'));
+      renderWithProviders(<AdsSettings />);
+
+      const control = await screen.findByTestId('ads-objection-switch');
+      await user.click(control);
+
+      await waitFor(() => expect(control).toBeEnabled());
+      expect(control).toBeChecked();
+    });
+
+    it('is not offered to who is shown no ads, unless there is one to take back', async () => {
+      const minor = { personalisationAllowed: false };
+      vi.mocked(adsConsentApi.status).mockResolvedValue(status(minor));
+      const { unmount } = renderWithProviders(<AdsSettings />);
+      await screen.findByTestId('ads-consent-minor');
+      expect(screen.queryByTestId('ads-objection')).not.toBeInTheDocument();
+      unmount();
+
+      vi.mocked(adsConsentApi.status).mockResolvedValue({
+        ...objected,
+        ...minor,
+      });
+      renderWithProviders(<AdsSettings />);
+      expect(await screen.findByTestId('ads-objection-switch')).toBeEnabled();
+    });
   });
 
   describe('your interests', () => {

@@ -5,6 +5,8 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { adConsentProofKey } from '../src/common/ads/ad-consent-proof.js';
+import { CryptoService } from '../src/common/services/crypto.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { UsersService } from '../src/users/users.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
@@ -248,13 +250,36 @@ describe('Ads consent (e2e)', () => {
     ]);
   });
 
-  it('is in the data export and erased with the account', async () => {
+  it('takes an objection to ads chosen by context, also from a minor, and takes it back', async () => {
+    const object = (who: string, objects: unknown) =>
+      request(app.getHttpServer())
+        .put('/api/v1/users/me/ads-consent/objection')
+        .set('Cookie', cookiesOf[who])
+        .set('x-csrf-token', csrfToken)
+        .send({ objects });
+
+    const first = await object('ofAge', true).expect(200);
+    expect(first.body.contextObjectedAt).toEqual(expect.any(String));
+    const again = await object('ofAge', true).expect(200);
+    expect(again.body.contextObjectedAt).toBe(first.body.contextObjectedAt);
+
+    await object('minor', true).expect(200);
+    const back = await object('minor', false).expect(200);
+    expect(back.body.contextObjectedAt).toBeNull();
+    await object('minor', false).expect(200);
+    await object('minor', 'yes').expect(400);
+  });
+
+  it('is in the data export and erased with the account, but for its proof', async () => {
     const users = app.get(UsersService);
     const id = await userId(ofAge.email);
+    const personKey = adConsentProofKey(app.get(CryptoService), ofAge.email);
 
     const exported = (await users.exportUserData(id)) as {
       adConsents: { choice: string }[];
+      adContextObjection: { createdAt: Date } | null;
     };
+    expect(exported.adContextObjection?.createdAt).toBeInstanceOf(Date);
     expect(exported.adConsents.map((a) => a.choice)).toEqual([
       'PERSONALISED',
       'GENERAL',
@@ -266,6 +291,25 @@ describe('Ads consent (e2e)', () => {
     });
     await expect(users.deleteScheduledUser(id)).resolves.toBe(true);
     expect(await prisma.adConsent.count({ where: { userId: id } })).toBe(0);
+    expect(
+      await prisma.adContextObjection.count({ where: { userId: id } }),
+    ).toBe(0);
+
+    const proofs = await prisma.adConsentProof.findMany({
+      where: { personKey },
+      orderBy: { answeredAt: 'asc' },
+    });
+    await prisma.adConsentProof.deleteMany({ where: { personKey } });
+    expect(proofs.map((proof) => proof.choice)).toEqual([
+      'PERSONALISED',
+      'GENERAL',
+    ]);
+    // Nothing in it says who the person was.
+    expect(JSON.stringify(proofs)).not.toContain(id);
+    expect(JSON.stringify(proofs)).not.toContain(ofAge.email);
+    expect(proofs[0].eraseAfter.getTime()).toBeGreaterThan(
+      Date.now() + 1094 * 86_400_000,
+    );
   });
 
   it('needs a session', async () => {

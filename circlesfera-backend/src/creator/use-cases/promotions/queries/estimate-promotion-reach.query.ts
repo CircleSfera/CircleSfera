@@ -119,8 +119,9 @@ export class EstimatePromotionReachQuery {
    * views are counted and charged once per person a day (promotion_views by
    * userId), and peopleReached counts people; someone with two Profiles that
    * see promotions is one person. A person's country is the one in their
-   * settings, or else the one of their network at sign-up (viewerCountryOf),
-   * as the feed reads it. A sensitive post is shown only to people who allow
+   * settings, or else the one of their network at sign-up, and none for
+   * whoever objects to ads chosen by context (adCountryOf), as the feed reads
+   * it. A sensitive post is shown only to people who allow
    * that content in their settings (matureWhere).
    */
   private async audienceByCountry(
@@ -141,10 +142,13 @@ export class EstimatePromotionReachQuery {
     const rows = await this.prisma.$queryRaw<
       Array<{ country: string | null; people: number | bigint }>
     >`
-      SELECT COALESCE(s."country", u."signupCountry") AS "country",
+      SELECT CASE WHEN o."userId" IS NULL
+               THEN COALESCE(s."country", u."signupCountry")
+             END AS "country",
              COUNT(*) AS "people"
       FROM "users" u
       LEFT JOIN "user_settings" s ON s."userId" = u."id"
+      LEFT JOIN "ad_context_objections" o ON o."userId" = u."id"
       WHERE u."isActive" = true
         AND u."isRootBanned" = false
         AND u."isTestAccount" = false

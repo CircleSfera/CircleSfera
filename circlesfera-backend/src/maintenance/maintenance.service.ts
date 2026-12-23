@@ -648,7 +648,8 @@ export class MaintenanceService {
   // notifications (90 days), closed support tickets, resolved appeals and
   // the staff audit log (2 years), advertising payments nobody paid (30
   // days), settled promotions of erased accounts (90 days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
-  // withdrawn applications (12 months after the decision or withdrawal).
+  // withdrawn applications (12 months after the decision or withdrawal), and
+  // the proof of what a deleted account answered about its ads (3 years).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
     const daysAgo = (days: number) =>
@@ -732,6 +733,13 @@ export class MaintenanceService {
                 },
               ],
             },
+          }),
+      ],
+      [
+        'proofs of answers about ads',
+        () =>
+          this.prisma.adConsentProof.deleteMany({
+            where: { eraseAfter: { lt: new Date() } },
           }),
       ],
       [
