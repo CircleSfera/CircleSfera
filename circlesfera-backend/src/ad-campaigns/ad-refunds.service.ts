@@ -2,10 +2,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
-import { closeAdPayments, ENDED_AD_CAMPAIGN } from '../common/ads/ad-refund.js';
+import {
+  closeAdPayments,
+  LIVE_AD_PAYMENT,
+} from '../common/ads/ad-live-payments.js';
+import { ENDED_AD_CAMPAIGN } from '../common/ads/ad-refund.js';
 import {
   holdAdCampaign,
-  LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
 } from '../common/ads/ad-review.js';
 import { bankSideOf } from '../common/payments/payment-disputes.js';
@@ -102,13 +105,11 @@ export class AdRefundsService {
     });
   }
 
-  // Works out what is given back of the ones that are over, and of one that is
-  // a draft again after an appeal because only part of what paid for it was
-  // left. Those whose payment the bank disputes too: the refund itself waits
-  // for the bank.
+  // Works out what is given back of the ones that are over. Those whose
+  // payment the bank disputes too: the refund itself waits for the bank.
   private async closeEnded(): Promise<void> {
     const over = {
-      status: { in: [...ENDED_AD_CAMPAIGN, 'DRAFT'] },
+      status: { in: [...ENDED_AD_CAMPAIGN] },
       payments: { some: LIVE_AD_PAYMENT },
     } satisfies Prisma.AdCampaignWhereInput;
     const ended = await this.prisma.adCampaign.findMany({

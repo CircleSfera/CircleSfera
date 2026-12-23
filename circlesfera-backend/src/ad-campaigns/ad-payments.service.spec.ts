@@ -2139,15 +2139,19 @@ describe('paying a campaign', () => {
       },
     );
 
-    it('is given back by itself when its campaign is a draft again', async () => {
-      const { campaign } = await raised();
-      db.payments[0].closedAt = new Date();
-      campaign.status = 'DRAFT';
-      await refunds.refundWhatIsDue();
-      expect(db.payments[1]).toMatchObject({
-        refundBudgetCents: 1500,
-        refundedCents: 1815,
+    it('ends the campaign when one of its payments is given back whole by hand, and gives back the other', async () => {
+      const { campaign, second } = await raised();
+      Object.assign(campaign, { spentCents: 1000 });
+      await events.handleChargeRefunded({
+        payment_intent: `pi_${second.id}`,
+        amount: 1815,
+        amount_refunded: 1815,
       });
+      expect(campaign.status).toBe('CANCELLED');
+      await refunds.refundWhatIsDue();
+      expect(db.payments[0].refundBudgetCents).toBe(4000);
+      expect(db.payments[1].refundBudgetCents).toBeNull();
+      expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);
     });
 
     it('leaves alone a campaign paid again since', async () => {
@@ -2184,6 +2188,14 @@ describe('paying a campaign', () => {
       expect(setOf(campaign).budgetCents).toBe(1100);
       expect(campaign.status).toBe('ACTIVE');
       expect(db.ads[0].reviewStatus).toBe('APPROVED');
+
+      // One that waits is sent again: what staff look at has changed.
+      db.ads[0].reviewStatus = 'PENDING';
+      const seen = db.ads[0].submittedAt;
+      vi.setSystemTime(new Date('2026-03-15T13:00Z'));
+      await ask(1400, '51001');
+      await payOn(lastPage(), noVat);
+      expect(db.ads[0].submittedAt).not.toEqual(seen);
     });
 
     it('never takes what it cannot read for the payment of a whole campaign', async () => {

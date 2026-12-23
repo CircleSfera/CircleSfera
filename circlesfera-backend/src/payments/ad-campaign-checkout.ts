@@ -6,13 +6,16 @@ import {
   type AdBudgetRaise,
   budgetRaisesOf,
 } from '../common/ads/ad-budget-raise.js';
-import { closeAdPayments, unspentWithVat } from '../common/ads/ad-refund.js';
+import {
+  closeAdPayments,
+  LIVE_AD_PAYMENT,
+  paymentsItLivesOn,
+} from '../common/ads/ad-live-payments.js';
+import { unspentWithVat } from '../common/ads/ad-refund.js';
 import {
   askForReview,
   hasAddressToCheck,
   holdAdCampaign,
-  LIVE_AD_PAYMENT,
-  paymentsItLivesOn,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
@@ -222,7 +225,9 @@ const isRunning = (status: string) =>
   (RUNNING_AD_CAMPAIGN as readonly string[]).includes(status);
 
 // Whether the ad sets have the budgets the payment was asked for with, and
-// days left to spend the larger ones.
+// days left to spend the larger ones. One day may have ended while its page
+// was open: what was charged for it is still budget of the ad set, spent on
+// the days left or given back.
 async function stillFit(
   tx: Prisma.TransactionClient,
   campaignId: string,
@@ -284,7 +289,9 @@ async function reviewNewAddress(
   if (isKnown) return;
   await askForReview(
     tx,
-    { adSet: { campaignId }, reviewStatus: 'APPROVED' },
+    // One that waits is sent again too: whoever is looking at it has not seen
+    // this address.
+    { adSet: { campaignId }, reviewStatus: { not: 'REJECTED' } },
     'IN_REVIEW',
   );
   await settleAdReview(tx, campaignId);
