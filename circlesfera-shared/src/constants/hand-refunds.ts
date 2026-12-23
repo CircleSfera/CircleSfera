@@ -15,7 +15,7 @@ export type HandRefundWay = (typeof HAND_REFUND_WAYS)[number];
 // Why it was left to staff, told by what they have to do about it.
 // - WAITING_BANK: a dispute stopped it: staff answer the dispute, and give
 //   nothing back besides.
-// - REFUNDED_OUTSIDE: part of the payment was refunded by hand already.
+// - REFUNDED_OUTSIDE: part of what was owed was given back by hand already.
 // - DISPUTED_IN_PART: the bank took back only a part.
 // - FAILED: the bank or the provider did not give it back.
 export type HandRefundReason =

@@ -272,7 +272,12 @@ describe('UsersService', () => {
         .mockResolvedValueOnce({ id: 'u1', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({ profiles: [] });
       paymentModels.promotion.findMany.mockResolvedValueOnce([
-        { status: 'ACTIVE', budgetCents: 500 },
+        { status: 'ACTIVE', refundedAt: new Date(0) },
+        {
+          status: 'CANCELLED',
+          refundedAt: new Date(0),
+          refundSkippedReason: 'nothing_owed',
+        },
       ]);
       paymentModels.adCampaignPayment.findMany.mockResolvedValueOnce([
         { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
@@ -309,7 +314,9 @@ describe('UsersService', () => {
       });
       expect(data.payments).toEqual({
         promotions: [
-          { status: 'ACTIVE', budgetCents: 500, refundedAt: undefined },
+          { status: 'ACTIVE', refundedAt: new Date(0) },
+          // Nothing was given back of it.
+          { status: 'CANCELLED', refundedAt: null },
         ],
         adPayments: [
           { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },

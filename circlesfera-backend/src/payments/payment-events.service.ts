@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
+import { followHandRefund } from '../common/payments/hand-refunds.js';
 import {
   bankSideOf,
   RELEASED_DISPUTE_STATUSES,
@@ -27,7 +28,6 @@ import {
   TO_REFUND,
   undoAdRefund,
 } from './ad-campaign-checkout.js';
-import { reopenPromotionRefund, settleRefundedByHand } from './hand-refunds.js';
 
 // Stripe Checkout Session metadata.type values fulfilled here rather than by
 // PaymentsService's plan branch. STRIPE_SUBSCRIPTION is dead legacy metadata
@@ -398,17 +398,21 @@ export class PaymentEventsService {
   ): Promise<void> {
     const paymentIntentId = stripeId(refund.payment_intent);
     const news = await this.prisma.$transaction(async (db) => {
-      if (paymentIntentId) {
-        await holdPayment(db, paymentIntentId);
-        // Read once the payment is held: a refund written down meanwhile
-        // is in what is read.
-        await this.lowerRefunded(
-          db,
-          paymentIntentId,
-          (await readRefunds(paymentIntentId)).refundedCents,
-        );
-      }
-      return this.undoRefund(db, refund, paymentIntentId);
+      if (!paymentIntentId) return this.undoRefund(db, refund, null);
+      await holdPayment(db, paymentIntentId);
+      // Read once the payment is held: a refund written down meanwhile is in
+      // what is read.
+      const isLess = await this.lowerRefunded(
+        db,
+        paymentIntentId,
+        (await readRefunds(paymentIntentId)).refundedCents,
+      );
+      const isNews = await this.undoRefund(db, refund, paymentIntentId);
+      const payment = await this.paymentOf(paymentIntentId, db);
+      const followed =
+        payment && (await followHandRefund(db, payment.id, isLess));
+      // Other refunds gave it all back, or this one had settled it.
+      return followed ? followed === 'reopened' : isNews;
     }, REFUND_READ);
     if (!news) return;
     // Disputed meanwhile, the bank gives the money back if the buyer wins.
@@ -467,14 +471,6 @@ export class PaymentEventsService {
     }
     const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
     if (!promotionId) {
-      if (payment?.promotionId) {
-        await reopenPromotionRefund(
-          db,
-          payment.promotionId,
-          isStopped && !isDue,
-        );
-        return true;
-      }
       // The refund of a campaign does not name it: its payment does.
       const adPaymentId = recorded?.adPaymentId ?? payment?.adPaymentId;
       return adPaymentId
@@ -520,15 +516,16 @@ export class PaymentEventsService {
     return known === null;
   }
 
-  // The payment counts again what the refund had taken off it. One the bank
-  // took back in a dispute stays refunded, and one it still disputes is held.
+  // The payment counts again what the refund had taken off it: answers whether
+  // it did. One the bank took back in a dispute stays refunded, and one it
+  // still disputes is held.
   private async lowerRefunded(
     db: Prisma.TransactionClient,
     paymentIntentId: string,
     refundedCents: number,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const payment = await this.paymentOf(paymentIntentId, db);
-    if (!payment || (payment.refundedCents ?? 0) <= refundedCents) return;
+    if (!payment || (payment.refundedCents ?? 0) <= refundedCents) return false;
     const { state } = await bankSideOf(db, paymentIntentId);
     await db.transaction.update({
       where: { id: payment.id },
@@ -540,6 +537,7 @@ export class PaymentEventsService {
           }),
       },
     });
+    return true;
   }
 
   private async applyRefund(
@@ -584,11 +582,7 @@ export class PaymentEventsService {
     if (full && tx.promotionId) {
       await this.endRefundedPromotion(db, tx.promotionId);
     }
-    await settleRefundedByHand(
-      db,
-      tx,
-      Math.max(refundedCents, tx.refundedCents ?? 0),
-    );
+    await followHandRefund(db, tx.id);
   }
 
   // Nobody pays any more for a promotion whose payment was given back whole,

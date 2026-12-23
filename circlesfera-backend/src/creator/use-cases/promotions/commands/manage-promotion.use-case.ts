@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
+import { NOTHING_WAS_OWED } from '../../../../common/payments/refund-errors.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
 import { RefundPromotionUseCase } from './refund-promotion.use-case.js';
@@ -121,7 +122,9 @@ export class ManagePromotionUseCase {
           amount: 0,
           currency: promo.currency,
           status: promo.refundedAt
-            ? 'already_refunded'
+            ? promo.refundSkippedReason === NOTHING_WAS_OWED
+              ? 'none'
+              : 'already_refunded'
             : // Charged with budget left: the end-date job refunds it.
               promo.chargedAt &&
                 promo.budgetCents > 0 &&

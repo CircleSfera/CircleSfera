@@ -14,6 +14,7 @@ const refund = (overrides: Record<string, unknown> = {}) => ({
   amountCents: 2420,
   currency: 'EUR',
   refundedCents: 0,
+  transferredCents: 0,
   takenBackCents: 0,
   reason: 'FAILED',
   canSettle: true,
@@ -75,6 +76,7 @@ describe('RefundsTab', () => {
         reason: 'REFUNDED_OUTSIDE',
         amountCents: 0,
         refundedCents: 2420,
+        transferredCents: 200,
         takenBackCents: 300,
       }),
     ]);
@@ -83,6 +85,7 @@ describe('RefundsTab', () => {
     expect(
       screen.getByText(/Refunded from Stripe: .*24\.20/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Sent by transfer: .*2\.00/)).toBeInTheDocument();
     expect(
       screen.getByText(/Returned by the bank: .*3\.00/),
     ).toBeInTheDocument();
@@ -124,7 +127,12 @@ describe('RefundsTab', () => {
     expect(adminApi.settleHandRefund).toHaveBeenCalledWith(
       'AD_CAMPAIGN',
       'pay-1',
-      { way: 'BANK_TRANSFER', amountCents: 1250, note: NOTE },
+      {
+        way: 'BANK_TRANSFER',
+        amountCents: 1250,
+        owedCents: 2420,
+        note: NOTE,
+      },
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(adminApi.getHandRefunds).toHaveBeenCalledTimes(2);
@@ -148,7 +156,7 @@ describe('RefundsTab', () => {
       expect(adminApi.settleHandRefund).toHaveBeenCalledWith(
         'AD_CAMPAIGN',
         'pay-1',
-        { way: 'NOTHING_OWED', note: NOTE },
+        { way: 'NOTHING_OWED', owedCents: 2420, note: NOTE },
       ),
     );
   });

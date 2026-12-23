@@ -30,6 +30,12 @@ export class SettleRefundDto {
   @Min(1)
   amountCents?: number;
 
+  // What the list said was owed: settled on another figure, it is refused.
+  @ApiProperty()
+  @IsInt()
+  @Min(0)
+  owedCents!: number;
+
   // The reference of the transfer, or what was checked. Kept in the audit log.
   @ApiProperty()
   @Transform(trimmed)

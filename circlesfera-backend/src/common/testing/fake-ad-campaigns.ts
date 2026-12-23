@@ -152,6 +152,8 @@ export class FakeAdCampaigns {
   payments: FakePayment[] = [];
   users: Array<Record<string, unknown> & { id: string }> = [];
   transactions: Array<Record<string, unknown> & { id: string }> = [];
+  // None unless a test puts one.
+  promotions: Array<Record<string, unknown> & { id: string }> = [];
   disputes: Array<Record<string, unknown> & { id: string }> = [];
   auditLogs: Array<Record<string, unknown> & { id: string }> = [];
   appeals: Array<Record<string, unknown> & { id: string }> = [];
@@ -457,11 +459,15 @@ export class FakeAdCampaigns {
         () => this.users,
         (row) => ({ ...row }),
       ),
-      // None is ever for sale here.
-      promotion: { findMany: async () => [] },
+      promotion: this.table(
+        () => this.promotions,
+        (row) => ({ ...row }),
+      ),
       transaction: this.table(
         () => this.transactions,
         (row) => ({ ...row }),
+        undefined,
+        { stripePaymentIntentId: null },
       ),
       paymentDispute: this.table(
         () => this.disputes,

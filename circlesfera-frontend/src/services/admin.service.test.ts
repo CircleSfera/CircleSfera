@@ -359,12 +359,13 @@ const cases: Case[] = [
     () =>
       adminApi.settleHandRefund('PROMOTION', 'p1', {
         way: 'NOTHING_OWED',
+        owedCents: 0,
         note: 'Refunded before',
       }),
     'post',
     [
       'admin/refunds/PROMOTION/p1/settle',
-      { way: 'NOTHING_OWED', note: 'Refunded before' },
+      { way: 'NOTHING_OWED', owedCents: 0, note: 'Refunded before' },
     ],
   ],
   [

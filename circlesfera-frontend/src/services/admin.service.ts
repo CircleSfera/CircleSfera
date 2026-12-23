@@ -595,6 +595,8 @@ export interface AdminHandRefund {
   currency: string;
   // Already back with the person: refunded by the provider, or by the bank.
   refundedCents: number;
+  // Sent by staff, when it was not all.
+  transferredCents: number;
   takenBackCents: number;
   reason: HandRefundReason;
   // Not while the bank decides a dispute of the payment.
@@ -607,6 +609,8 @@ export interface AdminHandRefund {
 export interface SettleRefund {
   way: HandRefundWay;
   amountCents?: number;
+  // What the list said was owed: with another figure it is refused.
+  owedCents: number;
   note: string;
 }
 

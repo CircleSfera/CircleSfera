@@ -1,6 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import * as Sentry from '@sentry/nestjs';
 import request from 'supertest';
 import {
   afterAll,
@@ -18,440 +19,481 @@ import {
 } from '../auth/guards/admin.guard.js';
 import { AdminJwtAuthGuard } from '../auth/guards/admin-jwt-auth.guard.js';
 import {
+  FakeAdCampaigns,
+  NOT_GIVEN_BACK,
+} from '../common/testing/fake-ad-campaigns.js';
+import {
   ADMIN_BEARER,
   createControllerApp,
 } from '../common/testing/http-controller.js';
+import { PaymentEventsService } from '../payments/payment-events.service.js';
+import { RefundWatchService } from '../payments/refund-watch.service.js';
 import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 
-const payer = { id: 'u1', email: 'ana@example.com' };
-const promotion = (over = {}) => ({
-  id: 'promo-1',
-  budgetCents: 605,
-  currency: 'EUR',
-  refundSkippedAt: new Date('2027-01-10T10:00:00Z'),
-  refundSkippedReason: 'refund_failed',
-  user: payer,
-  userId: 'u1',
-  ...over,
-});
-const adPayment = (over = {}) => ({
-  id: 'pay-1',
-  budgetCents: 5000,
-  totalCents: 6050,
-  refundBudgetCents: 2000,
-  currency: 'EUR',
-  refundSkippedAt: new Date('2027-01-09T10:00:00Z'),
-  refundSkippedReason: 'StripeInvalidRequestError: charge_expired',
-  user: payer,
-  userId: 'u1',
-  ...over,
-});
+vi.mock('@sentry/nestjs', () => ({ captureMessage: vi.fn() }));
 
-const paid = (over = {}, stripePaymentIntentId = 'pi_a') => ({
-  id: 'tx-1',
-  promotionId: null,
-  adPaymentId: 'pay-1',
-  amount: 6050,
-  vatCents: 1050,
-  refundedCents: 0,
-  currency: 'EUR',
-  stripePaymentIntentId,
-  ...over,
-});
-const lost = (amountCents: number, currency = 'EUR') => ({
-  stripePaymentIntentId: 'pi_a',
-  status: 'lost',
-  amountCents,
-  currency,
-});
+const PAID = 12100;
+// What was not spent, its VAT included.
+const OWED = 6050;
+const NOTE = 'Transfer of 12 January';
+const refused = (errorCode: ErrorCode) =>
+  expect.objectContaining({ errorCode });
 
-const prisma = {
-  promotion: {
-    findMany: vi.fn(),
-    findFirst: vi.fn(),
-    count: vi.fn(),
-    updateMany: vi.fn(),
-  },
-  adCampaignPayment: {
-    findMany: vi.fn(),
-    findFirst: vi.fn(),
-    count: vi.fn(),
-    updateMany: vi.fn(),
-  },
-  transaction: {
-    findMany: vi.fn(),
-    findFirst: vi.fn(),
-    findUnique: vi.fn(),
-    create: vi.fn(),
-  },
-  paymentDispute: { findMany: vi.fn() },
-  adminAuditLog: { create: vi.fn() },
-  $queryRaw: vi.fn(),
-  $transaction: vi.fn(),
-};
-const service = new AdminRefundsService(prisma as never);
+// Both kinds, as the database holds them, with the notices of the provider.
+describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
+  'a refund of a %s left to staff',
+  (kind) => {
+    const id = kind === 'PROMOTION' ? 'promo-1' : 'pay-1';
+    const isPromotion = kind === 'PROMOTION';
+    let db: FakeAdCampaigns;
+    let service: AdminRefundsService;
+    let events: PaymentEventsService;
+    // What the provider still counts as refunded of the payment.
+    let standing: Record<string, number>;
 
-beforeEach(() => {
-  vi.resetAllMocks();
-  prisma.$transaction.mockImplementation((run: (tx: unknown) => unknown) =>
-    run(prisma),
-  );
-  prisma.promotion.findMany.mockResolvedValue([promotion()]);
-  prisma.promotion.findFirst.mockResolvedValue(promotion());
-  prisma.promotion.count.mockResolvedValue(1);
-  prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
-  prisma.adCampaignPayment.findMany.mockResolvedValue([adPayment()]);
-  prisma.adCampaignPayment.findFirst.mockResolvedValue(adPayment());
-  prisma.adCampaignPayment.count.mockResolvedValue(1);
-  prisma.adCampaignPayment.updateMany.mockResolvedValue({ count: 1 });
-  prisma.transaction.findMany.mockResolvedValue([
-    paid({ promotionId: 'promo-1', adPaymentId: null }, 'pi_p'),
-    paid(),
-  ]);
-  prisma.transaction.findFirst.mockResolvedValue({ id: 'tx-1' });
-  prisma.transaction.findUnique.mockResolvedValue(paid());
-  prisma.paymentDispute.findMany.mockResolvedValue([]);
-});
+    const payment = () => db.transactions[0];
+    const transfers = () => db.transactions.slice(1);
+    const row = () =>
+      (isPromotion ? db.promotions[0] : db.payments[0]) as Record<
+        string,
+        unknown
+      >;
+    const list = async () => (await service.getRefunds()).data;
+    const told = () => vi.mocked(Sentry.captureMessage).mock.calls.length;
+    const total = () =>
+      Object.values(standing).reduce((sum, cents) => sum + cents, 0);
+    const read = async () => ({ refundedCents: total(), someFailed: true });
 
-describe('the refunds left to staff', () => {
-  it('lists both kinds, the one waiting longest first, with its VAT and its payment', async () => {
-    const { data, meta } = await service.getRefunds();
-
-    expect(data).toEqual([
-      {
-        kind: 'AD_CAMPAIGN',
-        id: 'pay-1',
-        amountCents: 2420,
-        refundedCents: 0,
-        takenBackCents: 0,
-        currency: 'EUR',
-        reason: 'FAILED',
-        canSettle: true,
-        since: adPayment().refundSkippedAt,
-        payer,
-        stripePaymentIntentId: 'pi_a',
-      },
-      {
-        kind: 'PROMOTION',
-        id: 'promo-1',
-        amountCents: 605,
-        refundedCents: 0,
-        takenBackCents: 0,
-        currency: 'EUR',
-        reason: 'FAILED',
-        canSettle: true,
-        since: promotion().refundSkippedAt,
-        payer,
-        stripePaymentIntentId: 'pi_p',
-      },
-    ]);
-    expect(meta).toEqual({ total: 2, page: 1, limit: 20, totalPages: 1 });
-  });
-
-  it('asks only for the ones nobody has settled', async () => {
-    await service.getRefunds();
-
-    expect(prisma.promotion.findMany.mock.calls[0][0].where).toEqual({
-      refundSkippedAt: { not: null },
-      refundedAt: null,
-      budgetCents: { gt: 0 },
-    });
-    expect(prisma.adCampaignPayment.findMany.mock.calls[0][0].where).toEqual({
-      refundSkippedAt: { not: null },
-      closedAt: null,
-      refundBudgetCents: { gt: 0 },
-    });
-  });
-
-  it('shows the second page of the two lists put together', async () => {
-    const { data } = await service.getRefunds(2, 1);
-
-    expect(prisma.promotion.findMany.mock.calls[0][0].take).toBe(2);
-    expect(prisma.adCampaignPayment.findMany.mock.calls[0][0].take).toBe(2);
-    expect(data.map(({ id }) => id)).toEqual(['promo-1']);
-  });
-
-  it.each([
-    ['StripeInvalidRequestError: charge_disputed', 'WAITING_BANK'],
-    ['refund_failed: charge_disputed', 'WAITING_BANK'],
-    ['StripeCardError: expired_card', 'FAILED'],
-    [null, 'FAILED'],
-  ])('says what %s asks of staff: %s', async (refundSkippedReason, reason) => {
-    prisma.promotion.findMany.mockResolvedValue([
-      promotion({ refundSkippedReason }),
-    ]);
-    prisma.adCampaignPayment.findMany.mockResolvedValue([]);
-
-    const { data } = await service.getRefunds();
-
-    expect(data[0].reason).toBe(reason);
-  });
-
-  it.each([
-    ['nothing was refunded', {}, [], 2420, 'FAILED'],
-    [
-      'a part was refunded',
-      { refundedCents: 1000 },
-      [],
-      1420,
-      'REFUNDED_OUTSIDE',
-    ],
-    ['more was refunded', { refundedCents: 3000 }, [], 0, 'REFUNDED_OUTSIDE'],
-    [
-      'the bank took back nearly all',
-      {},
-      [lost(4000), lost(1000)],
-      1050,
-      'DISPUTED_IN_PART',
-    ],
-    [
-      'the bank took back less than what was spent',
-      {},
-      [lost(1000)],
-      2420,
-      'DISPUTED_IN_PART',
-    ],
-    [
-      'it was taken back in another currency',
-      {},
-      [lost(10, 'USD')],
-      0,
-      'DISPUTED_IN_PART',
-    ],
-  ])(
-    'says what is owed when %s',
-    async (_what, over, disputes, owed, reason) => {
-      prisma.transaction.findMany.mockResolvedValue([paid(over)]);
-      prisma.paymentDispute.findMany.mockResolvedValue(disputes);
-
-      const { data } = await service.getRefunds();
-
-      expect(data[0]).toMatchObject({
-        amountCents: owed,
-        reason,
-        refundedCents: paid(over).refundedCents,
-        takenBackCents: disputes.reduce((sum, one) => sum + one.amountCents, 0),
-      });
-    },
-  );
-
-  it('waits for the bank whatever left it to staff', async () => {
-    prisma.paymentDispute.findMany.mockResolvedValue([
-      lost(40),
-      { ...lost(6010), status: 'under_review' },
-    ]);
-
-    const { data } = await service.getRefunds();
-
-    expect(data[0].canSettle).toBe(false);
-    expect(data.map(({ reason }) => reason)).toEqual([
-      'WAITING_BANK',
-      'FAILED',
-    ]);
-  });
-
-  it('still lists one of an erased account, whose payment is not known', async () => {
-    prisma.promotion.findMany.mockResolvedValue([]);
-    prisma.adCampaignPayment.findMany.mockResolvedValue([
-      adPayment({ user: null, totalCents: null }),
-    ]);
-    prisma.transaction.findMany.mockResolvedValue([]);
-
-    const { data } = await service.getRefunds();
-
-    expect(data[0]).toMatchObject({
-      payer: null,
-      amountCents: 2000,
-      stripePaymentIntentId: null,
-    });
-  });
-});
-
-describe('settling one', () => {
-  const transfer = {
-    way: 'BANK_TRANSFER' as const,
-    amountCents: 2420,
-    note: 'Transfer of 12 January',
-  };
-
-  it('closes the payment, with the line of the transfer in the ledger and who did it', async () => {
-    await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', transfer);
-
-    expect(prisma.adCampaignPayment.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: 'pay-1',
-        refundSkippedAt: { not: null },
-        closedAt: null,
-        refundBudgetCents: { gt: 0 },
-      },
-      data: { closedAt: expect.any(Date), refundedCents: 2420 },
-    });
-    expect(prisma.transaction.create).toHaveBeenCalledWith({
-      data: {
-        type: 'AD_CAMPAIGN_PAYMENT',
-        amount: -2420,
-        vatCents: -420,
-        currency: 'EUR',
-        status: 'REFUNDED',
-        senderId: 'u1',
-        adPaymentId: 'pay-1',
-        description: 'Refund by bank transfer',
-      },
-    });
-    const { data } = prisma.adminAuditLog.create.mock.calls[0][0];
-    expect(data).toMatchObject({
-      adminId: 'admin-1',
-      action: 'REFUND_SETTLED',
-      targetType: 'AD_PAYMENT',
-      targetId: 'pay-1',
-    });
-    expect(JSON.parse(data.details)).toEqual({
-      way: 'BANK_TRANSFER',
-      amountCents: 2420,
-      owedCents: 2420,
-      currency: 'EUR',
-      reason: 'StripeInvalidRequestError: charge_expired',
-      note: 'Transfer of 12 January',
-    });
-  });
-
-  it('marks a promotion as refunded and confirmed, so no job asks the bank about it', async () => {
-    prisma.transaction.findUnique.mockResolvedValue(
-      paid({ amount: 1210, vatCents: null }, 'pi_p'),
-    );
-
-    await service.settle('admin-1', 'PROMOTION', 'promo-1', {
-      ...transfer,
-      amountCents: 605,
-    });
-
-    expect(prisma.promotion.updateMany.mock.calls[0][0].data).toEqual({
-      refundedAt: expect.any(Date),
-      refundConfirmedAt: expect.any(Date),
-    });
-    expect(prisma.transaction.create.mock.calls[0][0].data).toMatchObject({
-      type: 'PROMOTION_PAYMENT',
-      amount: -605,
-      vatCents: 0,
-      promotionId: 'promo-1',
-    });
-  });
-
-  it.each([
-    ['nothing was owed', 0, { refundedCents: 0 }, 'nothing_owed'],
-    // The bank may still refuse that refund, and it is owed again.
-    ['the provider refunded it', 2420, {}, undefined],
-  ])(
-    'writes no line in the ledger when %s',
-    async (_what, refundedCents, inAds, refundSkippedReason) => {
-      prisma.transaction.findUnique.mockResolvedValue(paid({ refundedCents }));
-      const none = { way: 'NOTHING_OWED' as const, note: transfer.note };
-
-      await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', none);
-      await service.settle('admin-1', 'PROMOTION', 'promo-1', none);
-
-      expect(prisma.transaction.create).not.toHaveBeenCalled();
-      expect(prisma.adCampaignPayment.updateMany.mock.calls[0][0].data).toEqual(
-        { closedAt: expect.any(Date), ...inAds },
+    const atProvider = async (refundId: string, cents: number) => {
+      standing[refundId] = cents;
+      await events.handleChargeRefunded(
+        { payment_intent: 'pi_1', amount: PAID, amount_refunded: total() },
+        read,
       );
-      const { data } = prisma.promotion.updateMany.mock.calls[0][0];
-      expect(data.refundSkippedReason).toBe(refundSkippedReason);
-      expect(prisma.adminAuditLog.create).toHaveBeenCalledTimes(2);
-    },
-  );
+    };
+    const fails = async (refundId: string, metadata = {}) => {
+      delete standing[refundId];
+      await events.handleRefundFailed(
+        {
+          id: refundId,
+          payment_intent: 'pi_1',
+          metadata,
+          failure_reason: 'declined',
+        },
+        read,
+      );
+    };
+    const dispute = (status: string, amountCents: number, disputeId = 'dp_1') =>
+      db.disputes.push({
+        id: disputeId,
+        stripeDisputeId: disputeId,
+        stripePaymentIntentId: 'pi_1',
+        transactionId: 'tx-1',
+        status,
+        amountCents,
+        currency: 'EUR',
+        settledAt: null,
+      });
+    const transfer = async (amountCents: number, owedCents?: number) =>
+      service.settle('admin-1', kind, id, {
+        way: 'BANK_TRANSFER',
+        amountCents,
+        owedCents: owedCents ?? (await list())[0].amountCents,
+        note: NOTE,
+      });
+    const nothingOwed = async () =>
+      service.settle('admin-1', kind, id, {
+        way: 'NOTHING_OWED',
+        owedCents: (await list())[0].amountCents,
+        note: NOTE,
+      });
 
-  it('holds the payment before looking at its disputes', async () => {
-    await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', transfer);
-
-    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
-      prisma.paymentDispute.findMany.mock.invocationCallOrder[0],
-    );
-  });
-
-  const nothingWritten = () => {
-    expect(prisma.transaction.create).not.toHaveBeenCalled();
-    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
-  };
-
-  it('refuses while the bank has not decided a dispute', async () => {
-    prisma.paymentDispute.findMany.mockResolvedValue([
-      lost(40),
-      { status: 'needs_response', amountCents: 6050, currency: 'EUR' },
-    ]);
-
-    await expect(
-      service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', transfer),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_WAITS_FOR_BANK });
-    nothingWritten();
-  });
-
-  it('refuses one a dispute stopped, which is refunded by itself if it is won', async () => {
-    prisma.promotion.findFirst.mockResolvedValue(
-      promotion({ refundSkippedReason: 'refund_failed: charge_disputed' }),
-    );
-
-    await expect(
-      service.settle('admin-1', 'PROMOTION', 'promo-1', {
-        ...transfer,
-        amountCents: 605,
-      }),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_WAITS_FOR_BANK });
-    nothingWritten();
-
-    // With no dispute open, staff may still close it with nothing given back.
-    await service.settle('admin-1', 'PROMOTION', 'promo-1', {
-      way: 'NOTHING_OWED',
-      note: transfer.note,
+    beforeEach(() => {
+      vi.mocked(Sentry.captureMessage).mockReset();
+      standing = {};
+      db = new FakeAdCampaigns();
+      const left = {
+        currency: 'EUR',
+        userId: 'ana',
+        user: { id: 'ana', email: 'ana@example.com' },
+        refundSkippedAt: new Date('2027-01-10T10:00:00Z'),
+        refundSkippedReason: 'refund_failed',
+      };
+      if (isPromotion) {
+        db.promotions.push({
+          id,
+          status: 'CANCELLED',
+          budgetCents: OWED,
+          disputedAt: null,
+          refundedAt: null,
+          refundConfirmedAt: null,
+          ...left,
+        });
+      } else {
+        db.payments.push({
+          id,
+          campaignId: null,
+          status: 'PAID',
+          ...NOT_GIVEN_BACK,
+          budgetCents: 10000,
+          totalCents: PAID,
+          refundBudgetCents: 5000,
+          ...left,
+        } as never);
+      }
+      db.transactions.push({
+        id: 'tx-1',
+        promotionId: isPromotion ? id : null,
+        adPaymentId: isPromotion ? null : id,
+        amount: PAID,
+        vatCents: 2100,
+        refundedCents: 0,
+        currency: 'EUR',
+        status: 'COMPLETED',
+        stripePaymentIntentId: 'pi_1',
+      });
+      const prisma = db.prisma() as never;
+      service = new AdminRefundsService(prisma);
+      events = new PaymentEventsService(prisma);
     });
-    expect(prisma.promotion.updateMany).toHaveBeenCalledOnce();
-  });
 
-  it('refuses to pay again what the bank gave back whole', async () => {
-    prisma.paymentDispute.findMany.mockResolvedValue([lost(6050)]);
-
-    await expect(
-      service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', {
-        ...transfer,
-        amountCents: 1,
-      }),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_ABOVE_OWED });
-    nothingWritten();
-    await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', {
-      way: 'NOTHING_OWED',
-      note: transfer.note,
+    it('is listed with what is owed, to whom and where to look at it', async () => {
+      expect(await service.getRefunds()).toEqual({
+        data: [
+          {
+            kind,
+            id,
+            amountCents: OWED,
+            refundedCents: 0,
+            transferredCents: 0,
+            takenBackCents: 0,
+            currency: 'EUR',
+            reason: 'FAILED',
+            canSettle: true,
+            since: new Date('2027-01-10T10:00:00Z'),
+            payer: { id: 'ana', email: 'ana@example.com' },
+            stripePaymentIntentId: 'pi_1',
+          },
+        ],
+        meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
+      });
     });
-    expect(prisma.adminAuditLog.create).toHaveBeenCalledOnce();
+
+    it('is settled by a transfer, with its line in the ledger and who made it', async () => {
+      await transfer(OWED);
+
+      expect(await list()).toEqual([]);
+      expect(row()).toMatchObject(
+        isPromotion
+          ? {
+              refundedAt: expect.any(Date),
+              refundConfirmedAt: expect.any(Date),
+            }
+          : { closedAt: expect.any(Date), refundedCents: OWED },
+      );
+      expect(transfers()).toEqual([
+        expect.objectContaining({
+          type: isPromotion ? 'PROMOTION_PAYMENT' : 'AD_CAMPAIGN_PAYMENT',
+          amount: -OWED,
+          vatCents: -1050,
+          currency: 'EUR',
+          status: 'REFUNDED',
+          senderId: 'ana',
+          promotionId: isPromotion ? id : null,
+          adPaymentId: isPromotion ? null : id,
+        }),
+      ]);
+      const [log] = db.auditLogs;
+      expect(log).toMatchObject({
+        adminId: 'admin-1',
+        action: 'REFUND_SETTLED',
+        targetType: isPromotion ? 'PROMOTION' : 'AD_PAYMENT',
+        targetId: id,
+      });
+      expect(JSON.parse(log.details as string)).toEqual({
+        way: 'BANK_TRANSFER',
+        amountCents: OWED,
+        owedCents: OWED,
+        currency: 'EUR',
+        reason: 'refund_failed',
+        note: NOTE,
+      });
+    });
+
+    it('is written down once: two at the same moment, or a second press', async () => {
+      const both = await Promise.allSettled([
+        transfer(2000, OWED),
+        transfer(2000, OWED),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(transfers()).toHaveLength(1);
+      expect(db.auditLogs).toHaveLength(1);
+
+      await transfer(OWED - 2000);
+      await expect(transfer(OWED, OWED)).rejects.toEqual(
+        refused(ErrorCode.REFUND_ALREADY_SETTLED),
+      );
+      expect(transfers()).toHaveLength(2);
+    });
+
+    it('stays with what is left after a smaller transfer', async () => {
+      await transfer(2000);
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          amountCents: OWED - 2000,
+          transferredCents: 2000,
+          reason: 'REFUNDED_OUTSIDE',
+        }),
+      ]);
+    });
+
+    it('is never more than what is owed', async () => {
+      await expect(transfer(OWED + 1)).rejects.toEqual(
+        refused(ErrorCode.REFUND_ABOVE_OWED),
+      );
+      expect(transfers()).toEqual([]);
+      expect(db.auditLogs).toEqual([]);
+    });
+
+    it('is settled by itself once staff refund all of it from the provider', async () => {
+      await atProvider('re_1', 2000);
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          amountCents: OWED - 2000,
+          refundedCents: 2000,
+          reason: 'REFUNDED_OUTSIDE',
+        }),
+      ]);
+      // Made after the list was read, it cannot be paid again by transfer.
+      await expect(transfer(OWED, OWED)).rejects.toEqual(
+        refused(ErrorCode.REFUND_ABOVE_OWED),
+      );
+
+      await atProvider('re_2', OWED - 2000);
+      expect(await list()).toEqual([]);
+      if (!isPromotion) expect(row().refundedCents).toBe(OWED);
+    });
+
+    it('is settled too when the whole payment is refunded', async () => {
+      await atProvider('re_1', PAID);
+      expect(await list()).toEqual([]);
+      await fails('re_1');
+      expect((await list())[0].amountCents).toBe(OWED);
+    });
+
+    it('is owed again, and staff are told, when the refund that settled it fails', async () => {
+      await atProvider('re_1', OWED);
+      await fails('re_1');
+
+      expect(await list()).toEqual([
+        expect.objectContaining({ amountCents: OWED, reason: 'FAILED' }),
+      ]);
+      expect(told()).toBe(1);
+    });
+
+    it('owes only what failed when a transfer gave back the rest', async () => {
+      await atProvider('re_1', 2000);
+      await transfer(OWED - 2000);
+      expect(await list()).toEqual([]);
+
+      await fails('re_1');
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          amountCents: 2000,
+          transferredCents: OWED - 2000,
+        }),
+      ]);
+      await transfer(2000);
+      expect(await list()).toEqual([]);
+    });
+
+    it('is owed again when a refund of ours that staff counted on fails', async () => {
+      // Asked for, the bank had not given it back when it was left to staff.
+      await atProvider('re_ours', 3000);
+      dispute('lost', 6000);
+      if (!isPromotion) row().refundId = 're_ours';
+      await nothingOwed();
+
+      await fails('re_ours', isPromotion ? { promotionId: id } : {});
+
+      expect((await list())[0].amountCents).toBe(OWED);
+      expect(told()).toBe(1);
+    });
+
+    it('is not owed again when what fails had settled nothing', async () => {
+      await atProvider('re_1', OWED);
+      await atProvider('re_more', 2000);
+      await fails('re_more');
+      expect(await list()).toEqual([]);
+
+      // Told late, when the provider no longer counted it.
+      await fails('re_old');
+      expect(await list()).toEqual([]);
+    });
+
+    it('is closed with nothing to give back, and a late failure does not open it', async () => {
+      await nothingOwed();
+
+      expect(await list()).toEqual([]);
+      expect(transfers()).toEqual([]);
+      expect(row().refundSkippedReason).toBe('nothing_owed');
+      if (!isPromotion) expect(row().refundedCents).toBe(0);
+      expect(db.auditLogs).toHaveLength(1);
+
+      await fails('re_old');
+      expect(await list()).toEqual([]);
+    });
+
+    it.each([
+      ['open', [['needs_response', 6050]], { canSettle: false }],
+      [
+        'open, though another was lost',
+        [
+          ['lost', 40],
+          ['under_review', 6000],
+        ],
+        { canSettle: false, takenBackCents: 40 },
+      ],
+    ] as const)(
+      'waits for the bank while a dispute is %s',
+      async (_what, disputes, shown) => {
+        disputes.forEach(([status, cents], i) => {
+          dispute(status, cents, `dp_${i}`);
+        });
+        expect(await list()).toEqual([
+          expect.objectContaining({ reason: 'WAITING_BANK', ...shown }),
+        ]);
+        await expect(transfer(100)).rejects.toEqual(
+          refused(ErrorCode.REFUND_WAITS_FOR_BANK),
+        );
+        await expect(nothingOwed()).rejects.toEqual(
+          refused(ErrorCode.REFUND_WAITS_FOR_BANK),
+        );
+      },
+    );
+
+    it('stopped by a dispute nobody told of, may only be closed', async () => {
+      row().refundSkippedReason = 'refund_failed: charge_disputed';
+      expect(await list()).toEqual([
+        expect.objectContaining({ reason: 'WAITING_BANK', canSettle: true }),
+      ]);
+      await expect(transfer(100)).rejects.toEqual(
+        refused(ErrorCode.REFUND_WAITS_FOR_BANK),
+      );
+      await nothingOwed();
+      expect(await list()).toEqual([]);
+    });
+
+    it.each([
+      ['less than what was spent', 1000, OWED],
+      ['nearly all', 11000, 1100],
+      ['all of it', PAID, 0],
+    ])(
+      'owes no more than what is left when the bank took back %s',
+      async (_what, cents, owed) => {
+        dispute('lost', cents);
+        expect(await list()).toEqual([
+          expect.objectContaining({
+            amountCents: owed,
+            takenBackCents: cents,
+            reason: 'DISPUTED_IN_PART',
+          }),
+        ]);
+      },
+    );
+
+    it('is settled by sending what the bank left with us', async () => {
+      dispute('lost', 11000);
+      await transfer(1100);
+      expect(await list()).toEqual([]);
+    });
+
+    it('is not owed again when a refund it never counted fails', async () => {
+      Object.assign(
+        row(),
+        isPromotion ? { refundedAt: new Date() } : { closedAt: new Date() },
+      );
+      await fails('re_unknown');
+      expect(isPromotion ? row().refundedAt : row().closedAt).not.toBeNull();
+    });
+
+    it('is still listed once the account is erased and its payment is not known', async () => {
+      row().user = null;
+      row().userId = null;
+      db.transactions = [];
+
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          payer: null,
+          amountCents: OWED,
+          stripePaymentIntentId: null,
+        }),
+      ]);
+      await transfer(OWED);
+      expect(await list()).toEqual([]);
+      expect(db.transactions[0]).toMatchObject({ amount: -OWED, vatCents: 0 });
+    });
+
+    it('given back before it was left to staff, is settled by the hourly look', async () => {
+      Object.assign(payment(), { refundedCents: OWED });
+      const watch = new RefundWatchService(
+        db.prisma() as never,
+        {} as never,
+        {} as never,
+        events,
+      );
+      await watch.settleGivenBack();
+      expect(await list()).toEqual([]);
+    });
+  },
+);
+
+describe('the list of the refunds left to staff', () => {
+  it('puts both kinds together, the one waiting longest first, by pages', async () => {
+    const db = new FakeAdCampaigns();
+    const at = (day: number) => ({
+      currency: 'EUR',
+      user: null,
+      refundSkippedReason: 'refund_failed',
+      refundSkippedAt: new Date(Date.UTC(2027, 0, day)),
+    });
+    for (const day of [1, 3]) {
+      db.promotions.push({
+        id: `promo-${day}`,
+        budgetCents: 500,
+        refundedAt: null,
+        ...at(day),
+      });
+    }
+    db.payments.push({
+      id: 'pay-2',
+      ...NOT_GIVEN_BACK,
+      budgetCents: 500,
+      totalCents: null,
+      refundBudgetCents: 500,
+      ...at(2),
+    } as never);
+    // Settled already.
+    db.promotions.push({
+      id: 'promo-old',
+      budgetCents: 500,
+      ...at(1),
+      refundedAt: new Date(),
+    });
+    const service = new AdminRefundsService(db.prisma() as never);
+    const page = async (n: number) => {
+      const { data, meta } = await service.getRefunds(n, 2);
+      return [data.map(({ id }) => id), meta.total, meta.totalPages];
+    };
+
+    expect(await page(1)).toEqual([['promo-1', 'pay-2'], 3, 2]);
+    expect(await page(2)).toEqual([['promo-3'], 3, 2]);
   });
-
-  it('refuses more than what is owed, VAT included', async () => {
-    await expect(
-      service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', {
-        ...transfer,
-        amountCents: 2421,
-      }),
-    ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_ABOVE_OWED });
-    nothingWritten();
-  });
-
-  it.each(['PROMOTION' as const, 'AD_CAMPAIGN' as const])(
-    'settles a %s once: the second is told so',
-    async (kind) => {
-      const own = { ...transfer, amountCents: 605 };
-      prisma.promotion.updateMany.mockResolvedValue({ count: 0 });
-      prisma.adCampaignPayment.updateMany.mockResolvedValue({ count: 0 });
-      await expect(
-        service.settle('admin-1', kind, 'x', own),
-      ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_ALREADY_SETTLED });
-
-      prisma.promotion.findFirst.mockResolvedValue(null);
-      prisma.adCampaignPayment.findFirst.mockResolvedValue(null);
-      await expect(
-        service.settle('admin-1', kind, 'x', own),
-      ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_ALREADY_SETTLED });
-      nothingWritten();
-    },
-  );
 });
 
 describe('AdminRefundsController', () => {
@@ -506,6 +548,7 @@ describe('AdminRefundsController', () => {
     await post(`PROMOTION/${id}`, {
       way: 'BANK_TRANSFER',
       amountCents: 605,
+      owedCents: 605,
       note: '  Transfer of 12 January  ',
     }).expect(201);
 
@@ -516,6 +559,7 @@ describe('AdminRefundsController', () => {
       {
         way: 'BANK_TRANSFER',
         amountCents: 605,
+        owedCents: 605,
         note: 'Transfer of 12 January',
       },
     );
@@ -526,6 +570,7 @@ describe('AdminRefundsController', () => {
     ['an id that is not one', 'PROMOTION/x', {}],
     ['no amount for a transfer', `PROMOTION/${id}`, { amountCents: undefined }],
     ['half a cent', `PROMOTION/${id}`, { amountCents: 1.5 }],
+    ['not saying what was owed', `PROMOTION/${id}`, { owedCents: undefined }],
     ['no note', `PROMOTION/${id}`, { note: '          ' }],
     ['a way that does not exist', `PROMOTION/${id}`, { way: 'PROVIDER' }],
   ])('refuses %s', async (_what, path, over) => {
@@ -533,6 +578,7 @@ describe('AdminRefundsController', () => {
     await post(path, {
       way: 'BANK_TRANSFER',
       amountCents: 605,
+      owedCents: 605,
       note: 'Transfer of 12 January',
       ...over,
     }).expect(400);

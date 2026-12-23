@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import { NOTHING_WAS_OWED } from '../../../../common/payments/refund-errors.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   RefundedOutsideError,
@@ -60,7 +61,13 @@ export class RefundPromotionUseCase {
       throw new NotFoundException('Promotion not found');
     }
     if (promo.refundedAt) {
-      return { refunded: false, reason: 'already_refunded' };
+      return {
+        refunded: false,
+        reason:
+          promo.refundSkippedReason === NOTHING_WAS_OWED
+            ? 'no_remaining_budget'
+            : 'already_refunded',
+      };
     }
     if (!promo.stripePaymentIntentId || !promo.chargedAt) {
       return { refunded: false, reason: 'not_charged' };

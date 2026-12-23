@@ -21,7 +21,6 @@ import {
 import { AdminPageHeader } from './AdminPageHeader';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { Pagination } from './AdminTable';
-
 import { SettleRefundDialog } from './SettleRefundDialog';
 import { StripeLink } from './StripeLink';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
@@ -123,6 +122,17 @@ export default function RefundsTab({
                         {t('admin.refunds.refunded', {
                           amount: formatCents(
                             refund.refundedCents,
+                            i18n.language,
+                            refund.currency,
+                          ),
+                        })}
+                      </span>
+                    )}
+                    {refund.transferredCents > 0 && (
+                      <span>
+                        {t('admin.refunds.transferred', {
+                          amount: formatCents(
+                            refund.transferredCents,
                             i18n.language,
                             refund.currency,
                           ),

@@ -36,10 +36,10 @@ export function SettleRefundDialog({
   const { t, i18n } = useTranslation();
   // No way is chosen beforehand, so none is sent by mistake.
   const [way, setWay] = useState<HandRefundWay | ''>('');
-  // Part of it was given back already: how much is left, staff work out.
-  const isWhole = refund.reason === 'FAILED';
+  // When the bank took back a part, how much is left staff work out.
+  const isKnown = refund.reason !== 'DISPUTED_IN_PART';
   const [amount, setAmount] = useState(
-    isWhole
+    isKnown
       ? (refund.amountCents / 100).toLocaleString(i18n.language, {
           minimumFractionDigits: 2,
           useGrouping: false,
@@ -68,6 +68,7 @@ export function SettleRefundDialog({
     onSettle({
       way,
       note: proof,
+      owedCents: refund.amountCents,
       ...(hasAmount && amountCents !== null && { amountCents }),
     });
   };
