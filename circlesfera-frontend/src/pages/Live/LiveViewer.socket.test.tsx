@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../services/api';
 import { useAuthStore } from '../../stores/authStore';
@@ -386,6 +386,50 @@ describe('LiveViewer on the live connection', () => {
       expect(banner()).not.toBeInTheDocument();
     });
 
+    it('is not brought back by an answer that arrives after a newer one', async () => {
+      await watch();
+      const answers: ((value: unknown) => void)[] = [];
+      vi.mocked(apiClient.get).mockImplementation(
+        () => new Promise((resolve) => answers.push(resolve)) as never,
+      );
+      fire('connect');
+      fire('connect');
+
+      await act(async () => answers[1]({ data: { invitation: null } }));
+      await act(async () => answers[0]({ data: invited }));
+
+      expect(banner()).not.toBeInTheDocument();
+    });
+
+    it('shows though the one of another live is taken back while the live answers', async () => {
+      await watch();
+      let answer: (value: unknown) => void = () => undefined;
+      vi.mocked(apiClient.get).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }) as never,
+      );
+      fire('connect');
+      // Nothing else is answered: what shows comes from that one.
+      vi.mocked(apiClient.get).mockReturnValue(new Promise(() => {}) as never);
+      fire('live:guest_invite_withdrawn', { streamId: 'stream-2' });
+
+      await act(async () => answer({ data: invited }));
+
+      expect(banner()).toBeInTheDocument();
+    });
+
+    it('shows once the one of another live, which covered it, is taken back', async () => {
+      await watch('/live/stream-1', invited);
+      fire('live:guest_invite', { streamId: 'stream-2', host: {} });
+      expect(banner()).not.toBeInTheDocument();
+
+      fire('live:guest_invite_withdrawn', { streamId: 'stream-2' });
+
+      await waitFor(() => expect(banner()).toBeInTheDocument());
+    });
+
     it('taken back from someone only watching leaves their video as it is', async () => {
       await watch('/live/stream-1', invited);
       vi.mocked(apiClient.get).mockClear();
@@ -692,7 +736,72 @@ describe('LiveViewer on the live connection', () => {
         video: false,
       }),
     );
-    expect(apiClient.post).toHaveBeenCalledWith('/live/stream-1/guests/leave');
+    // The live it was on air in, not the one it was watching.
+    expect(apiClient.post).toHaveBeenCalledWith('/live/stream-2/guests/leave');
+  });
+
+  it('on air in one live, stays there when taken off another', async () => {
+    await watch();
+    fire('live:guest_invite', { streamId: 'stream-2', host: {} });
+    fireEvent.click(screen.getByRole('button', { name: 'accept invite' }));
+    vi.mocked(apiClient.get).mockClear();
+
+    fire('live:guest_removed', { streamId: 'stream-3' });
+
+    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(live.room).toMatchObject({ token: 'cohost-token', video: true });
+  });
+
+  it('takes nothing that is said of another live', async () => {
+    await watch();
+    fire('live:viewer_count_update', { streamId: 'stream-1', viewerCount: 12 });
+    fire('live:comment_pinned', { commentId: 'c1', message: 'Welcome' });
+
+    fire('live:viewer_count_update', { streamId: 'stream-2', viewerCount: 90 });
+    fire('live:comment_unpinned', { streamId: 'stream-2' });
+
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.queryByText('90')).not.toBeInTheDocument();
+    expect(screen.getByText('pinned: Welcome')).toBeInTheDocument();
+  });
+
+  it('starts another live with nothing of the one before', async () => {
+    answerLive();
+    renderWithProviders(
+      <>
+        <Link to="/live/stream-2">another live</Link>
+        <Routes>
+          <Route path="/live/:streamId" element={<LiveViewer />} />
+        </Routes>
+      </>,
+      {
+        routerProps: {
+          initialEntries: ['/live/stream-1'],
+          useTransitions: false,
+        },
+      },
+    );
+    await screen.findByTestId('livekit-room');
+    fire('live:comment_pinned', { commentId: 'c1', message: 'Welcome' });
+    expect(screen.getByText('pinned: Welcome')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'another live' }));
+
+    await screen.findByTestId('livekit-room');
+    expect(live.socket.emit).toHaveBeenCalledWith('live:join', {
+      streamId: 'stream-2',
+    });
+    expect(screen.queryByText('pinned: Welcome')).not.toBeInTheDocument();
+  });
+
+  it('does not show a comment again when its pin arrives after it was deleted', async () => {
+    await watch();
+    fire('live:comment_deleted', { commentId: 'c1' });
+    fire('live:comment_pinned', { commentId: 'c1', message: 'Gone' });
+    expect(screen.queryByText('pinned: Gone')).not.toBeInTheDocument();
+
+    fire('live:comment_pinned', { commentId: 'c2', message: 'Still here' });
+    expect(screen.getByText('pinned: Still here')).toBeInTheDocument();
   });
 
   it('leaves, with a notice, a live that is no longer theirs to watch', async () => {
