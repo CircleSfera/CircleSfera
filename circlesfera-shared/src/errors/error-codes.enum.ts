@@ -322,10 +322,11 @@ export enum ErrorCode {
   // The bank disputes, or took back, an earlier advertising payment of the
   // person: nothing more is bought until it is settled.
   AD_PAYMENT_DISPUTED = 'AD_PAYMENT_DISPUTED',
-  // Staff write down a refund they made by hand: somebody did already, the
-  // bank is still deciding a dispute of the payment, or it is more than what
-  // is owed.
+  // Staff write down a refund they made by hand: somebody did already, what is
+  // owed is no longer what they saw, the bank is still deciding a dispute of
+  // the payment, or it is more than what is owed.
   REFUND_ALREADY_SETTLED = 'REFUND_ALREADY_SETTLED',
+  REFUND_OWED_CHANGED = 'REFUND_OWED_CHANGED',
   REFUND_WAITS_FOR_BANK = 'REFUND_WAITS_FOR_BANK',
   REFUND_ABOVE_OWED = 'REFUND_ABOVE_OWED',
   // A dispute that was not lost, or that was settled already.

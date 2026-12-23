@@ -2028,6 +2028,8 @@ model Promotion {
   refundAttempts        Int?
   refundSkippedAt       DateTime?
   refundSkippedReason   String?
+  // Of what was left to staff, what they found was not owed, VAT included.
+  refundWaivedCents     Int?
   // Set while the bank disputes its payment, and kept if the bank gives the
   // money back: meanwhile it is not shown and nothing of it is refunded.
   disputedAt            DateTime?
@@ -2190,6 +2192,8 @@ model AdCampaignPayment {
   refundAttempts      Int?
   refundSkippedAt     DateTime?
   refundSkippedReason String?
+  // Of what was left to staff, what they found was not owed, VAT included.
+  refundWaivedCents   Int?
   // What the advertiser got back, VAT included, and the provider's credit
   // note that corrects the invoice.
   refundedCents     Int?

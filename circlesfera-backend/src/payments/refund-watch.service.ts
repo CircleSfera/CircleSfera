@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { followHandRefund } from '../common/payments/hand-refunds.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import { PaymentEventsService } from './payment-events.service.js';
@@ -42,47 +41,6 @@ export class RefundWatchService {
       }
     } catch (error) {
       this.logger.warn('Could not read the refunds that failed', error);
-    }
-  }
-
-  // What was left to staff and given back whole before anybody left it to them:
-  // no notice comes after that to settle it.
-  @Cron(CronExpression.EVERY_HOUR)
-  async settleGivenBack(): Promise<void> {
-    const waiting = {
-      select: { id: true },
-      where: { refundSkippedAt: { not: null } },
-    };
-    const [promotions, adPayments] = await Promise.all([
-      this.prisma.promotion.findMany({
-        ...waiting,
-        where: { ...waiting.where, refundedAt: null },
-      }),
-      this.prisma.adCampaignPayment.findMany({
-        ...waiting,
-        where: { ...waiting.where, closedAt: null },
-      }),
-    ]);
-    const payments = await this.prisma.transaction.findMany({
-      where: {
-        amount: { gt: 0 },
-        refundedCents: { gt: 0 },
-        OR: [
-          { promotionId: { in: promotions.map(({ id }) => id) } },
-          { adPaymentId: { in: adPayments.map(({ id }) => id) } },
-        ],
-      },
-      select: { id: true },
-    });
-    for (const { id } of payments) {
-      try {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT id FROM "transactions" WHERE id = ${id} FOR NO KEY UPDATE`;
-          await followHandRefund(tx, id);
-        });
-      } catch (error) {
-        this.logger.warn(`Payment ${id} could not be looked at`, error);
-      }
     }
   }
 

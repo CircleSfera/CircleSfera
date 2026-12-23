@@ -4,9 +4,7 @@ import { RefundWatchService } from './refund-watch.service.js';
 describe('RefundWatchService', () => {
   const prisma = {
     promotion: { findMany: vi.fn(), updateMany: vi.fn() },
-    adCampaignPayment: { findMany: vi.fn() },
-    transaction: { findFirst: vi.fn(), findMany: vi.fn() },
-    $transaction: vi.fn(),
+    transaction: { findFirst: vi.fn() },
   };
   const stripe = {
     listFailedRefundEvents: vi.fn(),
@@ -49,20 +47,6 @@ describe('RefundWatchService', () => {
       stripe.listFailedRefundEvents.mockRejectedValue(new Error('no answer'));
       await expect(watch.applyFailedRefunds()).resolves.toBeUndefined();
     });
-  });
-
-  it('looks at every refund left to staff, though one cannot be read', async () => {
-    prisma.promotion.findMany.mockResolvedValue([{ id: 'promo_1' }]);
-    prisma.adCampaignPayment.findMany.mockResolvedValue([{ id: 'pay_1' }]);
-    prisma.transaction.findMany.mockResolvedValue([
-      { id: 'tx_1' },
-      { id: 'tx_2' },
-    ]);
-    prisma.$transaction.mockRejectedValue(new Error('db down'));
-
-    await expect(watch.settleGivenBack()).resolves.toBeUndefined();
-
-    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
   });
 
   describe('a refund written down before the bank gave it back', () => {

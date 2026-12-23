@@ -64,11 +64,15 @@ export function owedByHand(
 }
 
 interface LeftToStaff {
+  // Less what staff found was not owed.
   unspentCents: number;
   isSettled: boolean;
+  // What nobody else would work out once it is owed again.
+  onReopen?: Prisma.AdCampaignPaymentUpdateManyMutationInput;
 }
 
 // One settled by a refund made by hand before it was left to staff counts too.
+// Null when it is not for staff, or nothing of it was left to give back.
 async function readLeft(
   db: Prisma.TransactionClient,
   { promotionId, adPaymentId }: PaidRow,
@@ -80,11 +84,13 @@ async function readLeft(
         budgetCents: true,
         refundedAt: true,
         refundSkippedAt: true,
+        refundWaivedCents: true,
       },
     });
     if (!promotion?.refundSkippedAt && !promotion?.refundedAt) return null;
+    if (promotion.budgetCents <= 0) return null;
     return {
-      unspentCents: promotion.budgetCents,
+      unspentCents: promotion.budgetCents - (promotion.refundWaivedCents ?? 0),
       isSettled: promotion.refundedAt !== null,
     };
   }
@@ -92,48 +98,63 @@ async function readLeft(
   const payment = await db.adCampaignPayment.findUnique({
     where: { id: adPaymentId },
     select: {
+      campaignId: true,
       budgetCents: true,
       totalCents: true,
       refundBudgetCents: true,
+      refundedCents: true,
       closedAt: true,
       refundSkippedAt: true,
+      refundWaivedCents: true,
     },
   });
   if (!payment?.refundSkippedAt && !payment?.closedAt) return null;
+  const isUnknown = payment.refundBudgetCents === null;
+  // Given back whole before that was worked out: until then, all of it.
+  const unspentCents = isUnknown
+    ? (payment.totalCents ?? payment.budgetCents)
+    : unspentWithVat(payment);
+  if (unspentCents <= 0) return null;
   return {
-    // Given back whole before that was worked out: until then, all of it.
-    unspentCents:
-      payment.refundBudgetCents === null
-        ? (payment.totalCents ?? payment.budgetCents)
-        : unspentWithVat(payment),
+    // One settled keeps the figure it was settled with, which the provider may
+    // have rounded another way.
+    unspentCents: Math.min(
+      unspentCents - (payment.refundWaivedCents ?? 0),
+      payment.refundedCents ?? unspentCents,
+    ),
     isSettled: payment.closedAt !== null,
+    // Its campaign was erased, and what it spent with it.
+    ...(isUnknown &&
+      !payment.campaignId && {
+        onReopen: { refundBudgetCents: payment.budgetCents },
+      }),
   };
 }
 
 // Settles what was left to staff of a payment the caller holds, once all of it
 // was given back, or leaves it to them again when a refund that had settled it
 // failed. `isLess` says that one just did, and that the payment had counted it:
-// one it never counted had settled nothing. Answers what it changed.
+// one it never counted had settled nothing. Answers whether all that was owed
+// is given back, or it is owed again.
 export async function followHandRefund(
   db: Prisma.TransactionClient,
   transactionId: string,
   isLess = false,
-): Promise<'settled' | 'reopened' | null> {
+): Promise<'covered' | 'reopened' | null> {
   const paid = await db.transaction.findUnique({
     where: { id: transactionId },
     select: PAID_SELECT,
   });
   const left = paid && (await readLeft(db, paid));
-  if (!left || left.unspentCents <= 0) return null;
-  const { unspentCents, isSettled } = left;
+  if (!left) return null;
+  const { unspentCents, isSettled, onReopen } = left;
   const transferredCents = await transferredFor(db, paid);
-  const givenCents = paid.refundedCents + transferredCents;
 
-  if (givenCents >= unspentCents) {
+  if (paid.refundedCents + transferredCents >= unspentCents) {
     // Also when it was closed by a refund of the whole payment, which does not
     // say how much of it was owed.
     await closeLeft(db, paid, unspentCents);
-    return isSettled ? null : 'settled';
+    return 'covered';
   }
   if (!isSettled || !isLess) return null;
   const bank = await bankSideOf(db, paid.stripePaymentIntentId);
@@ -152,7 +173,7 @@ export async function followHandRefund(
   } else if (paid.adPaymentId) {
     await db.adCampaignPayment.updateMany({
       where: { id: paid.adPaymentId, closedAt: { not: null } },
-      data: { ...reopened, closedAt: null, refundedCents: null },
+      data: { ...reopened, ...onReopen, closedAt: null, refundedCents: null },
     });
   }
   return 'reopened';
@@ -163,22 +184,22 @@ export async function closeLeft(
   db: Prisma.TransactionClient,
   { promotionId, adPaymentId }: Pick<PaidRow, 'promotionId' | 'adPaymentId'>,
   givenCents: number,
-  refundSkippedReason?: string,
+  // What staff found was not owed, when it is they who settle it.
+  waived?: { refundWaivedCents: number; refundSkippedReason?: string },
 ): Promise<boolean> {
   const now = new Date();
-  const why = refundSkippedReason && { refundSkippedReason };
   if (promotionId) {
     const { count } = await db.promotion.updateMany({
       where: { id: promotionId, refundedAt: null },
       // Confirmed as well: there is no refund of ours to ask the bank about.
-      data: { refundedAt: now, refundConfirmedAt: now, ...why },
+      data: { refundedAt: now, refundConfirmedAt: now, ...waived },
     });
     return count > 0;
   }
   if (!adPaymentId) return false;
   const { count } = await db.adCampaignPayment.updateMany({
     where: { id: adPaymentId, refundedCents: null },
-    data: { closedAt: now, refundedCents: givenCents, ...why },
+    data: { closedAt: now, refundedCents: givenCents, ...waived },
   });
   return count > 0;
 }

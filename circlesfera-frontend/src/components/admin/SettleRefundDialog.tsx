@@ -47,6 +47,7 @@ export function SettleRefundDialog({
       : '',
   );
   const [note, setNote] = useState('');
+  const [openedWith] = useState(refund.amountCents);
 
   const owed = formatCents(refund.amountCents, i18n.language, refund.currency);
   const amountCents = parseCents(amount);
@@ -79,6 +80,11 @@ export function SettleRefundDialog({
         <p className="text-center text-sm text-white/80">
           {t('admin.refunds.settle_hint', { amount: owed })}
         </p>
+        {refund.amountCents !== openedWith && (
+          <p role="alert" className="text-center text-sm text-amber-300">
+            {t('admin.refunds.changed', { amount: owed })}
+          </p>
+        )}
         <div className={FIELD_COLUMN}>
           <Select
             label={t('admin.refunds.way')}

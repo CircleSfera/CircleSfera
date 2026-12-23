@@ -5450,6 +5450,8 @@
         "DISPUTED_IN_PART": "El banco devolvió solo una parte. Comprueba si aún falta algo por devolver.",
         "FAILED": "El banco o Stripe no pudieron hacer la devolución. Pide a la persona una cuenta donde recibir el dinero."
       },
+      "covered": "Lo que se devolvió antes ya cubre lo que se debía. Compruébalo y ciérralo; si fue por otro motivo, devuelve desde Stripe lo que falte.",
+      "changed": "Lo que se debe ha cambiado: ahora son {{amount}}. Antes de guardar, comprueba que esta transferencia no esté ya anotada.",
       "since": "Pendiente desde el {{date}}",
       "no_account": "Cuenta eliminada",
       "open_in_stripe": "Ver el pago en Stripe",
@@ -5460,7 +5462,7 @@
       "way_choose": "Elige una opción",
       "ways": {
         "BANK_TRANSFER": "Por transferencia bancaria",
-        "NOTHING_OWED": "No había nada que devolver"
+        "NOTHING_OWED": "No hay nada más que devolver"
       },
       "amount": "Importe devuelto, en euros",
       "amount_wrong": "Escribe un importe de hasta {{amount}}.",
@@ -7006,6 +7008,7 @@
       "AD_ADDRESS_UNCHECKED": "Comprueba la dirección de la empresa antes de aprobar: no se le ha cobrado IVA.",
       "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo.",
       "REFUND_ALREADY_SETTLED": "Esta devolución ya estaba resuelta.",
+      "REFUND_OWED_CHANGED": "No se ha guardado: lo que se debe ha cambiado. Comprueba si esta transferencia ya está anotada.",
       "REFUND_WAITS_FOR_BANK": "El banco aún no ha decidido la disputa de este pago. No devuelvas nada todavía.",
       "REFUND_ABOVE_OWED": "El importe es mayor de lo que se debe.",
       "DISPUTE_NOT_TO_SETTLE": "Esta disputa no está pendiente de resolver."

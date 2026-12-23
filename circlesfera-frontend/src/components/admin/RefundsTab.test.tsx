@@ -83,6 +83,9 @@ describe('RefundsTab', () => {
     const dialog = await open();
 
     expect(
+      screen.getByText(/already covers what was owed/),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(/Refunded from Stripe: .*24\.20/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Sent by transfer: .*2\.00/)).toBeInTheDocument();
@@ -91,7 +94,7 @@ describe('RefundsTab', () => {
     ).toBeInTheDocument();
     expect(
       dialog.getAllByRole('option').map((option) => option.textContent),
-    ).toEqual(['Choose an option', 'There was nothing to give back']);
+    ).toEqual(['Choose an option', 'Nothing else to give back']);
   });
 
   it('says that nothing waits', async () => {
@@ -157,6 +160,40 @@ describe('RefundsTab', () => {
         'AD_CAMPAIGN',
         'pay-1',
         { way: 'NOTHING_OWED', owedCents: 2420, note: NOTE },
+      ),
+    );
+  });
+
+  it('takes the new figure, and says so, when what is owed has changed', async () => {
+    vi.mocked(adminApi.settleHandRefund).mockRejectedValueOnce({
+      response: { status: 409, data: { errorCode: 'REFUND_OWED_CHANGED' } },
+    });
+    const dialog = await open();
+    fireEvent.change(dialog.getByLabelText('How it was settled'), {
+      target: { value: 'BANK_TRANSFER' },
+    });
+    fireEvent.change(dialog.getByLabelText('Amount given back, in euros'), {
+      target: { value: '10' },
+    });
+    fireEvent.change(dialog.getByLabelText('What proves it'), {
+      target: { value: NOTE },
+    });
+    list([refund({ amountCents: 1420, transferredCents: 1000 })]);
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      /it is now .*14\.20.* not written down already/,
+    );
+    expect(onToast).toHaveBeenCalledWith(
+      expect.stringContaining('Not saved'),
+      'error',
+    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(adminApi.settleHandRefund).toHaveBeenLastCalledWith(
+        'AD_CAMPAIGN',
+        'pay-1',
+        expect.objectContaining({ amountCents: 1000, owedCents: 1420 }),
       ),
     );
   });

@@ -151,7 +151,10 @@ export default function RefundsTab({
                       </span>
                     )}
                     <span className="w-full text-white/80">
-                      {t(`admin.refunds.reasons.${refund.reason}`)}
+                      {refund.reason === 'REFUNDED_OUTSIDE' &&
+                      refund.amountCents === 0
+                        ? t('admin.refunds.covered')
+                        : t(`admin.refunds.reasons.${refund.reason}`)}
                     </span>
                   </>
                 }
@@ -188,7 +191,8 @@ export default function RefundsTab({
       {settling && (
         <SettleRefundDialog
           key={settling.id}
-          refund={settling}
+          // As it is now: what is owed may have changed since it was opened.
+          refund={data?.data.find(({ id }) => id === settling.id) ?? settling}
           saving={settle.isPending}
           onClose={() => setSettling(null)}
           onSettle={(settled) => settle.mutate({ refund: settling, settled })}

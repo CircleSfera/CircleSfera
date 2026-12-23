@@ -5450,6 +5450,8 @@
         "DISPUTED_IN_PART": "The bank took back only a part. Check whether anything is still to be given back.",
         "FAILED": "The bank or Stripe could not make the refund. Ask the person for an account to receive the money."
       },
+      "covered": "What was given back before already covers what was owed. Check it and close it; if it was for something else, refund what is missing from Stripe.",
+      "changed": "What is owed has changed: it is now {{amount}}. Before you save, check that this transfer is not written down already.",
       "since": "Waiting since {{date}}",
       "no_account": "Deleted account",
       "open_in_stripe": "See the payment in Stripe",
@@ -5460,7 +5462,7 @@
       "way_choose": "Choose an option",
       "ways": {
         "BANK_TRANSFER": "By bank transfer",
-        "NOTHING_OWED": "There was nothing to give back"
+        "NOTHING_OWED": "Nothing else to give back"
       },
       "amount": "Amount given back, in euros",
       "amount_wrong": "Enter an amount of up to {{amount}}.",
@@ -7006,6 +7008,7 @@
       "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
       "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now.",
       "REFUND_ALREADY_SETTLED": "This refund was already settled.",
+      "REFUND_OWED_CHANGED": "Not saved: what is owed has changed. Check whether this transfer is already written down.",
       "REFUND_WAITS_FOR_BANK": "The bank has not decided the dispute of this payment yet. Give nothing back for now.",
       "REFUND_ABOVE_OWED": "The amount is more than what is owed.",
       "DISPUTE_NOT_TO_SETTLE": "This dispute has nothing left to settle."

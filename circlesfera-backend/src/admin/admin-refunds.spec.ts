@@ -27,7 +27,6 @@ import {
   createControllerApp,
 } from '../common/testing/http-controller.js';
 import { PaymentEventsService } from '../payments/payment-events.service.js';
-import { RefundWatchService } from '../payments/refund-watch.service.js';
 import { AdminRefundsController } from './admin-refunds.controller.js';
 import { AdminRefundsService } from './admin-refunds.service.js';
 
@@ -125,6 +124,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
           id,
           status: 'CANCELLED',
           budgetCents: OWED,
+          refundWaivedCents: null,
           disputedAt: null,
           refundedAt: null,
           refundConfirmedAt: null,
@@ -230,6 +230,10 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
         'fulfilled',
         'rejected',
       ]);
+      expect(both.find(({ status }) => status === 'rejected')).toEqual({
+        status: 'rejected',
+        reason: refused(ErrorCode.REFUND_OWED_CHANGED),
+      });
       expect(transfers()).toHaveLength(1);
       expect(db.auditLogs).toHaveLength(1);
 
@@ -270,7 +274,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       ]);
       // Made after the list was read, it cannot be paid again by transfer.
       await expect(transfer(OWED, OWED)).rejects.toEqual(
-        refused(ErrorCode.REFUND_ABOVE_OWED),
+        refused(ErrorCode.REFUND_OWED_CHANGED),
       );
 
       await atProvider('re_2', OWED - 2000);
@@ -321,7 +325,8 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
 
       await fails('re_ours', isPromotion ? { promotionId: id } : {});
 
-      expect((await list())[0].amountCents).toBe(OWED);
+      // Only what failed: the rest, staff found was not owed.
+      expect((await list())[0].amountCents).toBe(3000);
       expect(told()).toBe(1);
     });
 
@@ -330,6 +335,10 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       await atProvider('re_more', 2000);
       await fails('re_more');
       expect(await list()).toEqual([]);
+      expect(Sentry.captureMessage).toHaveBeenLastCalledWith(
+        expect.stringContaining('before they refund it again'),
+        expect.anything(),
+      );
 
       // Told late, when the provider no longer counted it.
       await fails('re_old');
@@ -347,6 +356,24 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
 
       await fails('re_old');
       expect(await list()).toEqual([]);
+
+      // Nor one made since for something else.
+      await atProvider('re_more', 1000);
+      await fails('re_more');
+      expect(await list()).toEqual([]);
+    });
+
+    it('settled on a figure not true any more, is owed again once it is known', async () => {
+      // Counted still, though it failed: its notice comes last.
+      await atProvider('re_1', OWED - 1000);
+      delete standing.re_1;
+      Object.assign(payment(), { refundedCents: OWED });
+      await atProvider('re_2', 2000);
+      expect(await list()).toEqual([]);
+
+      await fails('re_1');
+      expect((await list())[0].amountCents).toBe(OWED - 2000);
+      expect(told()).toBe(1);
     });
 
     it.each([
@@ -434,22 +461,57 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
           stripePaymentIntentId: null,
         }),
       ]);
-      await transfer(OWED);
+      const both = await Promise.allSettled([
+        transfer(OWED - 1, OWED),
+        transfer(OWED - 1, OWED),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      await transfer(1);
       expect(await list()).toEqual([]);
-      expect(db.transactions[0]).toMatchObject({ amount: -OWED, vatCents: 0 });
+      expect(db.transactions[0]).toMatchObject({
+        amount: 1 - OWED,
+        vatCents: 0,
+      });
     });
 
-    it('given back before it was left to staff, is settled by the hourly look', async () => {
+    it('given back before it was left to staff, waits for them to look at it', async () => {
       Object.assign(payment(), { refundedCents: OWED });
-      const watch = new RefundWatchService(
-        db.prisma() as never,
-        {} as never,
-        {} as never,
-        events,
-      );
-      await watch.settleGivenBack();
+      expect(await list()).toEqual([
+        expect.objectContaining({ amountCents: 0, refundedCents: OWED }),
+      ]);
+      await nothingOwed();
       expect(await list()).toEqual([]);
+      expect(row().refundSkippedReason).toBe('refund_failed');
     });
+
+    if (!isPromotion) {
+      it('keeps the figure our own refund was made with', async () => {
+        // A cent less than ours: the provider rounds on its own.
+        Object.assign(row(), {
+          closedAt: new Date(),
+          refundedCents: OWED - 1,
+          refundId: 're_ours',
+        });
+        await atProvider('re_ours', OWED - 1);
+        await atProvider('re_more', 1000);
+        await fails('re_more');
+        expect(await list()).toEqual([]);
+        expect(row().refundedCents).toBe(OWED - 1);
+      });
+
+      it('given back whole, is listed again though its campaign was erased', async () => {
+        Object.assign(row(), {
+          refundBudgetCents: null,
+          refundSkippedAt: null,
+        });
+        await atProvider('re_1', PAID);
+        await fails('re_1');
+        expect((await list())[0].amountCents).toBe(PAID);
+      });
+    }
   },
 );
 

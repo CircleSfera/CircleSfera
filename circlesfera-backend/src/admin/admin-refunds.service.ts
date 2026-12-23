@@ -70,6 +70,7 @@ const PROMOTION_SELECT = {
   currency: true,
   refundSkippedAt: true,
   refundSkippedReason: true,
+  refundWaivedCents: true,
   user: PAYER,
 } satisfies Prisma.PromotionSelect;
 
@@ -81,6 +82,7 @@ const AD_PAYMENT_SELECT = {
   currency: true,
   refundSkippedAt: true,
   refundSkippedReason: true,
+  refundWaivedCents: true,
   user: PAYER,
 } satisfies Prisma.AdCampaignPaymentSelect;
 
@@ -108,15 +110,24 @@ const waitsForBank = () =>
     'The bank has not decided the dispute of this payment yet',
   );
 
-// Nothing is given back while the bank decides, nor more than what is owed.
+// Nothing is given back while the bank decides, nor more than what is owed,
+// nor on another figure than the one staff saw: somebody else may have written
+// down the same transfer.
 function checkOwed(
   reason: string | null,
   bank: BankSide,
   owedCents: number,
+  seenCents: number,
   amountCents: number,
 ): void {
   const isStopped = !!reason && isStoppedByDispute(reason);
   if (bank.isOpen || (isStopped && amountCents > 0)) throw waitsForBank();
+  if (owedCents !== seenCents) {
+    throw AppException.Conflict(
+      ErrorCode.REFUND_OWED_CHANGED,
+      'What is owed has changed',
+    );
+  }
   if (amountCents > owedCents) {
     throw AppException.BadRequest(
       ErrorCode.REFUND_ABOVE_OWED,
@@ -164,7 +175,7 @@ export class AdminRefundsService {
       ...promotions.map((promotion) => ({
         kind: 'PROMOTION' as const,
         id: promotion.id,
-        amountCents: promotion.budgetCents,
+        amountCents: promotion.budgetCents - (promotion.refundWaivedCents ?? 0),
         currency: promotion.currency,
         code: promotion.refundSkippedReason,
         since: promotion.refundSkippedAt as Date,
@@ -173,7 +184,7 @@ export class AdminRefundsService {
       ...adPayments.map((payment) => ({
         kind: 'AD_CAMPAIGN' as const,
         id: payment.id,
-        amountCents: unspentWithVat(payment),
+        amountCents: unspentWithVat(payment) - (payment.refundWaivedCents ?? 0),
         currency: payment.currency,
         code: payment.refundSkippedReason,
         since: payment.refundSkippedAt as Date,
@@ -288,6 +299,10 @@ export class AdminRefundsService {
             select: PAID_SELECT,
           })
         : null;
+      // Held too: a payment the ledger does not know has no other lock.
+      await (kind === 'PROMOTION'
+        ? tx.$queryRaw`SELECT id FROM "promotions" WHERE id = ${id} FOR NO KEY UPDATE`
+        : tx.$queryRaw`SELECT id FROM "ad_campaign_payments" WHERE id = ${id} FOR NO KEY UPDATE`);
       const left = await this.leftToStaff(tx, kind, id);
       if (!left) throw settledAlready();
       const bank = await bankSideOf(tx, paid?.stripePaymentIntentId);
@@ -298,8 +313,7 @@ export class AdminRefundsService {
         paid,
         bank,
       );
-      checkOwed(left.reason, bank, owedCents, amountCents);
-      if (owedCents !== dto.owedCents) throw settledAlready();
+      checkOwed(left.reason, bank, owedCents, dto.owedCents, amountCents);
 
       // Money sent from the bank is only known from here.
       if (dto.way === 'BANK_TRANSFER') {
@@ -328,7 +342,16 @@ export class AdminRefundsService {
           tx,
           of,
           Math.min(givenCents, left.unspentCents),
-          givenCents === 0 ? NOTHING_WAS_OWED : undefined,
+          dto.way === 'NOTHING_OWED'
+            ? {
+                refundWaivedCents:
+                  left.waivedCents +
+                  Math.max(0, left.unspentCents - givenCents),
+                ...(givenCents === 0 && {
+                  refundSkippedReason: NOTHING_WAS_OWED,
+                }),
+              }
+            : undefined,
         );
         if (!isClosed) throw settledAlready();
       }
@@ -364,7 +387,9 @@ export class AdminRefundsService {
       });
       return (
         promotion && {
-          unspentCents: promotion.budgetCents,
+          unspentCents:
+            promotion.budgetCents - (promotion.refundWaivedCents ?? 0),
+          waivedCents: promotion.refundWaivedCents ?? 0,
           currency: promotion.currency,
           userId: promotion.userId,
           reason: promotion.refundSkippedReason,
@@ -377,7 +402,9 @@ export class AdminRefundsService {
     });
     return (
       payment && {
-        unspentCents: unspentWithVat(payment),
+        unspentCents:
+          unspentWithVat(payment) - (payment.refundWaivedCents ?? 0),
+        waivedCents: payment.refundWaivedCents ?? 0,
         currency: payment.currency,
         userId: payment.userId,
         reason: payment.refundSkippedReason,

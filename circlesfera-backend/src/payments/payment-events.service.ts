@@ -398,7 +398,9 @@ export class PaymentEventsService {
   ): Promise<void> {
     const paymentIntentId = stripeId(refund.payment_intent);
     const news = await this.prisma.$transaction(async (db) => {
-      if (!paymentIntentId) return this.undoRefund(db, refund, null);
+      if (!paymentIntentId) {
+        return (await this.undoRefund(db, refund, null)) ? 'owed' : null;
+      }
       await holdPayment(db, paymentIntentId);
       // Read once the payment is held: a refund written down meanwhile is in
       // what is read.
@@ -411,15 +413,17 @@ export class PaymentEventsService {
       const payment = await this.paymentOf(paymentIntentId, db);
       const followed =
         payment && (await followHandRefund(db, payment.id, isLess));
-      // Other refunds gave it all back, or this one had settled it.
-      return followed ? followed === 'reopened' : isNews;
+      if (followed === 'reopened') return followed;
+      return isNews ? (followed ?? 'owed') : null;
     }, REFUND_READ);
     if (!news) return;
     // Disputed meanwhile, the bank gives the money back if the buyer wins.
     const message =
       refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
         ? `Refund ${refund.id} failed: the buyer disputed the payment; while the dispute is open staff must answer it, never refund it besides`
-        : `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
+        : news === 'covered'
+          ? `Refund ${refund.id} failed: the bank gave nothing back, but all that was not spent is given back; staff must look at what it was for before they refund it again`
+          : `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'error',
