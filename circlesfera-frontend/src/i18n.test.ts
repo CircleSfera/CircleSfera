@@ -55,6 +55,27 @@ describe('translations at startup', () => {
   });
 });
 
+describe('the language the page is marked with', () => {
+  it('is the one it is read in, and follows a change', async () => {
+    const i18n = await startApp('es-MX');
+    expect(document.documentElement.lang).toBe('es');
+
+    await changeAppLanguage('en', i18n);
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('is English for a language the app does not have', async () => {
+    document.documentElement.lang = 'es';
+    await startApp('fr-FR');
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('is the other one when the catalog of the detected one is not to be had', async () => {
+    await startApp('es', { es: down, en: catalog('Decline') });
+    expect(document.documentElement.lang).toBe('en');
+  });
+});
+
 describe('translations when a download fails', () => {
   it('tries the catalog of the detected language a second time', async () => {
     const es = vi

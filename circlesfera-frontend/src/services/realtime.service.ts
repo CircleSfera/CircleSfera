@@ -1,9 +1,11 @@
 import { toast } from 'react-hot-toast';
 import { io, type Socket } from 'socket.io-client';
+import i18n from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import { useSocketStore } from '../stores/socketStore';
 import { logger } from '../utils/logger';
+import { noticeLine } from '../utils/noticeSender';
 import { signInPathFor } from '../utils/returnPath';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
@@ -143,11 +145,7 @@ class RealtimeService {
       logger.log('Received notification:', notification);
       useNotificationsStore.getState().addNotification(notification);
 
-      const senderName =
-        notification.sender?.fullName ||
-        notification.sender?.username ||
-        'Someone';
-      toast.success(`${senderName} ${notification.content}`, {
+      toast.success(noticeLine(notification, i18n.t), {
         icon: '🔔',
         style: {
           borderRadius: '12px',

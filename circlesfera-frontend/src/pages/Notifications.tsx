@@ -27,6 +27,11 @@ import { notificationsApi } from '../services';
 import type { NotificationKind } from '../services/notifications.service';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import type { Notification } from '../types';
+import {
+  isFromCircleSfera,
+  isSupportNotice,
+  senderName,
+} from '../utils/noticeSender';
 
 const PAGE_SIZE = 20;
 
@@ -111,25 +116,6 @@ function targetPath(notif: {
   }
   return null;
 }
-
-/** A notice from the support team, not from a person. */
-const isSupportNotice = (notif: { targetType?: string | null }) =>
-  notif.targetType === 'support_ticket';
-
-/**
- * A notice with no sender comes from CircleSfera itself: a moderation
- * decision, a report's outcome, help. No member of staff is ever named.
- */
-const isFromCircleSfera = (notif: Notification) =>
-  !notif.sender && !isSupportNotice(notif);
-
-/** Who a notice is from, as its row names it. */
-const senderName = (notif: Notification, t: (key: string) => string): string =>
-  isSupportNotice(notif)
-    ? t('notifications.from_support')
-    : isFromCircleSfera(notif)
-      ? t('notifications.from_circlesfera')
-      : notif.sender?.username || t('notifications.unknown_user');
 
 /** Where a row leads: its target, else its sender's profile, else nowhere. */
 const rowPath = (notif: Notification): string | null =>
