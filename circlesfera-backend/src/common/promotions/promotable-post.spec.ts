@@ -11,7 +11,7 @@ const post = (over: Partial<PromotablePost> = {}): PromotablePost => ({
   scheduledStatus: 'PUBLISHED',
   visibility: 'PUBLIC',
   contentRating: 'GENERAL',
-  profile: { privacyLevel: 'PUBLIC' },
+  profile: { privacyLevel: 'PUBLIC', isAccountBanned: false },
   ...over,
 });
 
@@ -24,10 +24,12 @@ describe('whyNotPromotable', () => {
   it.each([
     ['none', null],
     ['one removed', post({ moderationStatus: 'REMOVED' })],
-    ['one flagged', post({ moderationStatus: 'FLAGGED' })],
     ['one deleted', post({ deletedAt: new Date() })],
     ['one archived', post({ archivedAt: new Date() })],
-    ['one not published yet', post({ scheduledStatus: 'SCHEDULED' })],
+    [
+      'one of a banned Profile',
+      post({ profile: { privacyLevel: 'PUBLIC', isAccountBanned: true } }),
+    ],
     [
       'one deleted while it waited for the check',
       post({ deletedAt: new Date(), moderationPassedAt: null }),
@@ -36,15 +38,21 @@ describe('whyNotPromotable', () => {
     expect(whyNotPromotable(given)).toBe(ErrorCode.POST_NOT_FOUND);
   });
 
-  it('says to wait for one not checked yet', () => {
-    expect(whyNotPromotable(post({ moderationPassedAt: null }))).toBe(
-      ErrorCode.CONTENT_UNDER_REVIEW,
-    );
+  it.each([
+    ['not checked yet', post({ moderationPassedAt: null })],
+    ['held for staff to look at', post({ moderationStatus: 'FLAGGED' })],
+    ['hidden while staff look at it', post({ moderationStatus: 'HIDDEN' })],
+  ])('says to wait for one %s', (_what, given) => {
+    expect(whyNotPromotable(given)).toBe(ErrorCode.CONTENT_UNDER_REVIEW);
   });
 
   it.each([
     ['for followers', post({ visibility: 'FOLLOWERS' })],
-    ['of a private Profile', post({ profile: { privacyLevel: 'PRIVATE' } })],
+    ['not published yet', post({ scheduledStatus: 'SCHEDULED' })],
+    [
+      'of a private Profile',
+      post({ profile: { privacyLevel: 'PRIVATE', isAccountBanned: false } }),
+    ],
   ])('says one %s is not public', (_what, given) => {
     expect(whyNotPromotable(given)).toBe(
       ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,

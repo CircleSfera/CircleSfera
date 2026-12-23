@@ -66,7 +66,15 @@ export class EstimatePromotionReachQuery {
       ? await this.prisma.post.findFirst({
           where: {
             id: promoted.postId,
-            profile: { userId: promoted.userId, isAccountBanned: false },
+            // As when buying: only of a Profile in good standing.
+            profile: {
+              userId: promoted.userId,
+              isAccountBanned: false,
+              OR: [
+                { suspendedUntil: null },
+                { suspendedUntil: { lte: new Date() } },
+              ],
+            },
           },
           select: PROMOTABLE_POST_SELECT,
         })

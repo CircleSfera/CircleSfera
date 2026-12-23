@@ -11,7 +11,7 @@ export const PROMOTABLE_POST_SELECT = {
   scheduledStatus: true,
   visibility: true,
   contentRating: true,
-  profile: { select: { privacyLevel: true } },
+  profile: { select: { privacyLevel: true, isAccountBanned: true } },
 } as const satisfies Prisma.PostSelect;
 
 export type PromotablePost = Prisma.PostGetPayload<{
@@ -26,23 +26,31 @@ export type NotPromotable =
 /**
  * Why a post is not promoted, or null when it is: the same rule before it is
  * bought, when it is bought and while it runs, as the feed shows no other.
- * It must be published and for everyone, of a public Profile, checked by
- * automatic moderation, and not removed, deleted or archived.
+ * It must be published and for everyone, of a public Profile that is not
+ * banned, passed by moderation, and not removed, deleted or archived. One
+ * that moderation holds is under review, not gone: staff may clear it.
  */
 export function whyNotPromotable(
   post: PromotablePost | null | undefined,
 ): NotPromotable | null {
   if (
-    post?.moderationStatus !== 'VISIBLE' ||
+    !post ||
+    post.moderationStatus === 'REMOVED' ||
     post.deletedAt ||
     post.archivedAt ||
-    post.scheduledStatus !== 'PUBLISHED'
+    post.profile.isAccountBanned
   ) {
     return ErrorCode.POST_NOT_FOUND;
   }
-  if (!post.moderationPassedAt) return ErrorCode.CONTENT_UNDER_REVIEW;
-  if (post.visibility !== 'PUBLIC' || post.profile.privacyLevel !== 'PUBLIC') {
+  if (
+    post.scheduledStatus !== 'PUBLISHED' ||
+    post.visibility !== 'PUBLIC' ||
+    post.profile.privacyLevel !== 'PUBLIC'
+  ) {
     return ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC;
+  }
+  if (post.moderationStatus !== 'VISIBLE' || !post.moderationPassedAt) {
+    return ErrorCode.CONTENT_UNDER_REVIEW;
   }
   return null;
 }

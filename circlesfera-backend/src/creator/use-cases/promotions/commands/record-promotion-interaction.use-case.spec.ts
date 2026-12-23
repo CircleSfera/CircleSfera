@@ -388,8 +388,24 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     expect(tx.interactionEvent.create).not.toHaveBeenCalled();
   });
 
-  it('counts no click after it ended', async () => {
-    vi.setSystemTime(new Date('2026-10-20T00:00:00Z'));
+  it('counts the click of a person shown it, also when their view used up its budget', async () => {
+    prisma.promotion.findUnique.mockResolvedValueOnce({
+      id: 'promo-1',
+      status: 'COMPLETED',
+      endDate: new Date('2026-10-20T00:00:00Z'),
+      userId: 'owner',
+      targetId: 'post-1',
+    });
+    expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
+      success: true,
+    });
+  });
+
+  it('counts no click of its buyer, nor of a promotion that is not there', async () => {
+    expect(await useCase.recordClick('promo-1', 'owner')).toEqual({
+      success: false,
+    });
+    prisma.promotion.findUnique.mockResolvedValueOnce(null);
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: false,
     });

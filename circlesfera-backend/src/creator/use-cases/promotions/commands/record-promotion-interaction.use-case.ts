@@ -126,8 +126,9 @@ export class RecordPromotionInteractionUseCase {
   }
 
   // A click on a promotion: the person opened the post, its author or a link
-  // of it. Counted once a day per person, and only for one the feed gave it
-  // to, today or yesterday (a page opened before midnight).
+  // of it. A person counts once for each day the feed gave it to them, today
+  // or yesterday (a page opened before midnight), also when it has ended
+  // since: they were shown it while it ran.
   async recordClick(promotionId: string, viewerId?: string) {
     if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
       return { success: false };
@@ -137,11 +138,7 @@ export class RecordPromotionInteractionUseCase {
       where: { id: promotionId },
     });
 
-    if (promo?.status !== 'ACTIVE' || promo.endDate <= new Date()) {
-      return { success: false };
-    }
-
-    if (promo.userId === viewerId) {
+    if (!promo || promo.userId === viewerId) {
       return { success: false };
     }
 

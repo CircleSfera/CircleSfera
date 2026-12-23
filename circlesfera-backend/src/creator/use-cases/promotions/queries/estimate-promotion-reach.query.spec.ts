@@ -172,7 +172,14 @@ describe('EstimatePromotionReachQuery', () => {
         expect.objectContaining({
           where: {
             id: 'post-1',
-            profile: { userId: 'buyer', isAccountBanned: false },
+            profile: {
+              userId: 'buyer',
+              isAccountBanned: false,
+              OR: [
+                { suspendedUntil: null },
+                { suspendedUntil: { lte: expect.any(Date) } },
+              ],
+            },
           },
         }),
       );
