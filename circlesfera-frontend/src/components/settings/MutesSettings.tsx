@@ -8,6 +8,7 @@ import { EmptyState } from '../ErrorEmptyStates';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 function formatMuteExpiry(
@@ -103,7 +104,7 @@ export default function MutesSettings() {
           unblockMutation.variables === user.username
         }
         disabled={unblockMutation.isPending}
-        className="min-h-11 text-sm font-semibold px-4 shrink-0"
+        className="shrink-0"
       >
         {t('settings.mutes.unblock')}
       </Button>
@@ -143,7 +144,7 @@ export default function MutesSettings() {
           unrestrictMutation.variables === user.username
         }
         disabled={unrestrictMutation.isPending}
-        className="min-h-11 text-sm font-semibold px-4 shrink-0"
+        className="shrink-0"
       >
         {t('settings.mutes.unrestrict')}
       </Button>
@@ -180,11 +181,10 @@ export default function MutesSettings() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+        <div className={`${BUTTON_PAIR} shrink-0`}>
           <Button
             onClick={() => user.username && setDurationUsername(user.username)}
             variant="outline"
-            className="min-h-11 text-sm font-semibold px-4"
           >
             {t('settings.mutes.change_duration')}
           </Button>
@@ -198,7 +198,6 @@ export default function MutesSettings() {
               unmuteMutation.variables === user.username
             }
             disabled={unmuteMutation.isPending}
-            className="min-h-11 text-sm font-semibold px-4"
           >
             {t('settings.mutes.unmute')}
           </Button>

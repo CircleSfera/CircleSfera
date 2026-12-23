@@ -183,7 +183,7 @@ export default function AppealsSettings() {
               onChange={(e) => setTargetId(e.target.value)}
               readOnly={targetIdLocked}
               placeholder={t('settings.appeals.target_id_placeholder')}
-              className="w-full min-h-11 rounded-xl border border-white/10 bg-white/5 px-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 read-only:opacity-70"
+              className="w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 read-only:opacity-70"
             />
             {targetIdLocked ? (
               <p className="mt-1.5 text-xs text-white/40">
@@ -220,7 +220,6 @@ export default function AppealsSettings() {
           <Button
             type="submit"
             variant="primary"
-            size="lg"
             disabled={!reason.trim()}
             isLoading={createMutation.isPending}
             className="button-alone"

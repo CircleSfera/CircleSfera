@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { AdminSavedReply } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import { Button, Dialog, Input, Switch, Textarea } from '../ui';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { FilterDropdown } from './AdminTable';
 
 interface Props {
@@ -95,11 +96,7 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
           />
         </div>
       )}
-      <Button
-        variant="secondary"
-        className="min-h-11 text-sm"
-        onClick={() => setManaging(true)}
-      >
+      <Button variant="secondary" onClick={() => setManaging(true)}>
         {t('admin.support.saved_replies.manage')}
       </Button>
 
@@ -111,7 +108,7 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
       >
         {form ? (
           <form
-            className="space-y-3"
+            className={FIELD_COLUMN}
             onSubmit={(event) => {
               event.preventDefault();
               saveMutation.mutate(form);
@@ -153,18 +150,16 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                 }
               />
             )}
-            <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <div className={`${BUTTON_PAIR} pt-1`}>
               <Button
                 type="button"
                 variant="secondary"
-                className="min-h-11"
                 onClick={() => setForm(null)}
               >
                 {t('admin.shared.cancel')}
               </Button>
               <Button
                 type="submit"
-                className="min-h-11"
                 isLoading={saveMutation.isPending}
                 disabled={!form.title.trim() || !form.body.trim()}
               >
@@ -204,7 +199,6 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
-                        className="min-h-11 text-sm"
                         aria-label={t(
                           'admin.support.saved_replies.edit_named',
                           {
@@ -225,7 +219,6 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                       {deleting === reply.id ? (
                         <Button
                           variant="secondary"
-                          className="min-h-11 text-sm"
                           isLoading={deleteMutation.isPending}
                           onClick={() => deleteMutation.mutate(reply.id)}
                         >
@@ -234,7 +227,6 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                       ) : (
                         <Button
                           variant="secondary"
-                          className="min-h-11 text-sm"
                           aria-label={t(
                             'admin.support.saved_replies.delete_named',
                             { title: reply.title },
@@ -249,7 +241,7 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                 </li>
               ))}
             </ul>
-            <Button className="min-h-11" onClick={() => setForm(EMPTY)}>
+            <Button onClick={() => setForm(EMPTY)}>
               {t('admin.support.saved_replies.new')}
             </Button>
           </div>

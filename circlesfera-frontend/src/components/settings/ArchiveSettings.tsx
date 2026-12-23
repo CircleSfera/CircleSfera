@@ -256,7 +256,6 @@ function StoriesTab() {
             <Preview item={selected} large />
             <div className={`mx-auto ${BUTTON_STACK}`}>
               <Button
-                size="lg"
                 className="w-full"
                 onClick={() => {
                   setHighlighting(selected);
@@ -266,7 +265,6 @@ function StoriesTab() {
                 {t('settings.archive.add_to_highlight')}
               </Button>
               <Button
-                size="lg"
                 variant="danger"
                 className="w-full"
                 onClick={() => setConfirming(true)}
@@ -459,7 +457,6 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
             </div>
             <div className={`mx-auto ${BUTTON_STACK}`}>
               <Button
-                size="lg"
                 className="w-full"
                 isLoading={showMutation.isPending}
                 disabled={busy}
@@ -476,7 +473,6 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
                 {t('settings.archive.open_post')}
               </Link>
               <Button
-                size="lg"
                 variant="danger"
                 className="w-full"
                 disabled={busy}

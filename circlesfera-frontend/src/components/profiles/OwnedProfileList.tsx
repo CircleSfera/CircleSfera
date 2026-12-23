@@ -38,7 +38,7 @@ export default function OwnedProfileList() {
         <p className="text-sm text-white/60">
           {t('settings.profiles.load_failed')}
         </p>
-        <Button variant="secondary" size="md" onClick={() => void refetch()}>
+        <Button variant="secondary" onClick={() => void refetch()}>
           {t('settings.profiles.retry')}
         </Button>
       </div>

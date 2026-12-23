@@ -8,6 +8,7 @@ import { useCallStore } from '../../stores/useCallStore';
 import { signInPathFor } from '../../utils/returnPath';
 import { useTabLeftBehind } from '../../utils/sharedSession';
 import { Button } from '../ui';
+import { BUTTON_FIT } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 const stay = () => {};
@@ -138,7 +139,7 @@ export default function TabLeftBehind() {
               : leaveSignedOut(undefined, signInPathFor(window.location))
           }
           variant="white"
-          className="min-h-11 w-full"
+          className={`self-center ${BUTTON_FIT}`}
         >
           {texts.action}
         </Button>

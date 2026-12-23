@@ -728,7 +728,6 @@ export default function OperationsTab() {
               for (const query of queries) void query.refetch();
             }}
             isLoading={refreshing}
-            className="min-h-11"
           >
             <RefreshCw size={16} className="mr-2" />
             {t('admin.operations.refresh')}
@@ -786,7 +785,7 @@ export default function OperationsTab() {
                 variant="secondary"
                 onClick={() => void orphans.refetch()}
                 isLoading={orphans.isFetching}
-                className="min-h-11 shrink-0"
+                className="shrink-0"
               >
                 <Calculator size={16} className="mr-2" />
                 {orphans.data

@@ -20,6 +20,7 @@ import {
   onCookieConsentChange,
 } from '../../utils/cookieConsent';
 import { Button } from '../ui';
+import { BUTTON_FIT } from '../ui/buttonWidth';
 import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
 
 /**
@@ -138,8 +139,7 @@ export default function LegalTextsNotice() {
         </div>
         <Button
           type="button"
-          size="lg"
-          className="mt-3 w-full"
+          className={`mx-auto mt-3 flex ${BUTTON_FIT}`}
           onClick={dismiss}
         >
           {t('legalNotice.ok')}

@@ -118,8 +118,7 @@ export const CreatorAnalyticsDashboard = () => {
         action={
           <Button
             variant="ghost"
-            size="compact"
-            className="min-h-11 gap-2 shrink-0"
+            className="gap-2 shrink-0"
             onClick={handleExportCsv}
             disabled={downloadingCsv || loading}
           >

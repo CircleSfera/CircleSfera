@@ -194,7 +194,6 @@ export function GuestSupportForm() {
         maxLength={2000}
         required
         disabled={send.isPending}
-        className="min-h-32"
       />
 
       {/* The answer may already be written: offer it before sending */}

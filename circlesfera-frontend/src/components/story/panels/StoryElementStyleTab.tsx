@@ -65,7 +65,7 @@ export default function StoryElementStyleTab({
                 question: e.target.value,
               })
             }
-            className="w-full min-h-12 bg-white/6 text-white px-3.5 py-2.5 rounded-2xl outline-none border border-white/10 focus:border-brand-primary/45 text-sm font-semibold resize-none"
+            className="w-full min-h-12 bg-white/6 text-white px-3.5 py-2.5 rounded-xl outline-none border border-white/10 focus:border-brand-primary/45 text-sm font-semibold resize-none"
             placeholder={t('createPost.storyComposer.poll_question_ph')}
           />
         </div>
@@ -87,7 +87,7 @@ export default function StoryElementStyleTab({
                   options[idx] = e.target.value;
                   commit({ ...poll, options });
                 }}
-                className="w-full min-h-11 bg-white/6 text-white px-3 rounded-2xl outline-none border border-white/10 text-sm"
+                className="w-full min-h-12 bg-white/6 text-white px-3 rounded-xl outline-none border border-white/10 text-sm"
                 placeholder={t(
                   `createPost.storyComposer.poll_option_${idx + 1}`,
                 )}
@@ -125,7 +125,7 @@ export default function StoryElementStyleTab({
                 }),
               })
             }
-            className="w-full min-h-16 bg-white/6 text-white px-3.5 py-2.5 rounded-2xl outline-none border border-white/10 focus:border-brand-primary/45 text-sm font-semibold resize-none"
+            className="w-full min-h-16 bg-white/6 text-white px-3.5 py-2.5 rounded-xl outline-none border border-white/10 focus:border-brand-primary/45 text-sm font-semibold resize-none"
             placeholder={t('createPost.storyComposer.qna_prompt_ph')}
           />
         </div>

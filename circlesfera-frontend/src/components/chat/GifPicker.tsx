@@ -105,7 +105,6 @@ export function GifPicker({ isOpen, onClose, onPick }: GifPickerProps) {
           <div className="flex justify-center mt-3">
             <Button
               variant="outline"
-              className="min-h-11 text-sm font-semibold px-4"
               isLoading={gifs.isFetchingNextPage}
               onClick={() => gifs.fetchNextPage()}
             >

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
 import type { Conversation } from '../../types';
 import UserAvatar from '../UserAvatar';
+import { Button } from '../ui/Button';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import ChatPreferences, { type ChatPreferenceValues } from './ChatPreferences';
 import { adminCandidates, needsSuccessor } from './groupAdmins';
@@ -84,7 +86,7 @@ export default function GroupDetailsModal({
             </div>
 
             {isEditing ? (
-              <div className="w-full space-y-3 mb-4">
+              <div className={`mb-4 ${FIELD_COLUMN}`}>
                 <div>
                   <label
                     htmlFor="groupName"
@@ -97,7 +99,7 @@ export default function GroupDetailsModal({
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="w-full min-h-11 bg-black border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-brand-primary"
+                    className="w-full min-h-12 bg-black border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-brand-primary"
                     placeholder={t('chat.group_details.name_label')}
                   />
                 </div>
@@ -113,25 +115,21 @@ export default function GroupDetailsModal({
                     type="url"
                     value={editAvatarUrl}
                     onChange={(e) => setEditAvatarUrl(e.target.value)}
-                    className="w-full min-h-11 bg-black border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-brand-primary"
+                    className="w-full min-h-12 bg-black border border-white/10 rounded-xl px-4 py-2 text-white focus:outline-none focus:border-brand-primary"
                     placeholder="https://..."
                   />
                 </div>
-                <div className="flex gap-2 justify-end">
-                  <button
+                <div className={BUTTON_PAIR}>
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={() => setIsEditing(false)}
-                    className="px-4 py-2 min-h-11 text-sm text-white/70 hover:text-white"
                   >
                     {t('chat.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSave}
-                    className="px-4 py-2 min-h-11 text-sm bg-brand-primary hover:bg-brand-primary/90 text-white rounded-lg font-medium"
-                  >
+                  </Button>
+                  <Button type="button" onClick={handleSave}>
                     {t('chat.group_details.save')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (

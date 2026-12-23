@@ -207,7 +207,7 @@ export default function TagPeopleSubScreen({
                   aria-label={t('createPost.tags.search_user')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-2xl h-12 py-2 pl-9 pr-3 text-base text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-brand-primary/50"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl h-12 py-2 pl-9 pr-3 text-base text-white placeholder-white/40 focus:outline-none focus:ring-1 focus:ring-brand-primary/50"
                   autoComplete="off"
                 />
               </div>

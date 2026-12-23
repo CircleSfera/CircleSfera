@@ -117,9 +117,8 @@ export default function ForgotPassword() {
             <Button
               type="submit"
               variant="primary"
-              size="lg"
               isLoading={loading}
-              className={`${BUTTON_FIT} font-bold text-sm tracking-wide`}
+              className={BUTTON_FIT}
             >
               {t('auth.forgot_password.submit')}
             </Button>

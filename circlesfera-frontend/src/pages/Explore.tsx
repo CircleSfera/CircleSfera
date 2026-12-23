@@ -152,7 +152,7 @@ export default function Explore() {
                 placeholder={t('explore.search_placeholder')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="input-glass w-full pl-5 pr-20 rounded-2xl text-white placeholder-gray-400 text-sm font-medium transition-all"
+                className="input-glass w-full pl-5 pr-20 rounded-xl text-white placeholder-gray-400 text-sm font-medium transition-all"
                 style={{ height: 'var(--input-height-search, 48px)' }}
               />
               <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2">

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { collectionsApi } from '../../services';
 import { Button } from '../ui';
+import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 interface CreateCollectionModalProps {
@@ -54,7 +55,7 @@ export default function CreateCollectionModal({
       maxWidth="sm"
       title={t('collections.new_collection')}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className={FIELD_COLUMN}>
         <div>
           <label
             htmlFor="collectionName"
@@ -69,7 +70,7 @@ export default function CreateCollectionModal({
             onChange={(e) => setName(e.target.value)}
             placeholder={t('collections.placeholder_name')}
             maxLength={100}
-            className="w-full min-h-11 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-brand-primary transition-colors"
+            className="w-full min-h-12 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-brand-primary transition-colors"
           />
         </div>
 
@@ -96,7 +97,7 @@ export default function CreateCollectionModal({
           disabled={!name.trim()}
           isLoading={mutation.isPending}
           variant="primary"
-          className="button-alone min-h-11 font-bold"
+          className="button-alone"
         >
           {t('collections.create')}
         </Button>

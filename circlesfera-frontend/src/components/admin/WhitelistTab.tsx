@@ -96,7 +96,7 @@ export default function WhitelistTab() {
                 count: data?.meta.total || 0,
               })}
             </div>
-            <Button onClick={() => setShowCreate(true)} className="min-h-11">
+            <Button onClick={() => setShowCreate(true)}>
               {t('admin.whitelist.action_add')}
             </Button>
           </div>
@@ -244,7 +244,7 @@ export default function WhitelistTab() {
                     type="button"
                     onClick={() => setSelectedId(null)}
                     variant="secondary"
-                    className="min-h-11 font-semibold bg-white/5 border-transparent text-white/70"
+                    className="bg-white/5 border-transparent text-white/70"
                   >
                     {t('admin.shared.cancel')}
                   </Button>
@@ -252,7 +252,7 @@ export default function WhitelistTab() {
                     type="submit"
                     isLoading={updateMutation.isPending}
                     variant="primary"
-                    className="min-h-11 font-semibold shadow-lg shadow-brand-primary/20"
+                    className="shadow-lg shadow-brand-primary/20"
                   >
                     <Save size={18} className="mr-2" />{' '}
                     {t('admin.whitelist.save')}
@@ -284,14 +284,12 @@ export default function WhitelistTab() {
             onChange={(e) => setCreateEmail(e.target.value)}
             placeholder={t('admin.whitelist.email_placeholder')}
             aria-label={t('admin.whitelist.label_email')}
-            className="min-h-11"
           />
           <Input
             value={createName}
             onChange={(e) => setCreateName(e.target.value)}
             placeholder={t('admin.whitelist.name_placeholder')}
             aria-label={t('admin.whitelist.label_name')}
-            className="min-h-11"
           />
         </div>
       </ConfirmModal>

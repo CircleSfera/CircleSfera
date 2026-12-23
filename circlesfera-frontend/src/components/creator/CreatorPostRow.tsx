@@ -44,8 +44,7 @@ export default function CreatorPostRow({ post, onOpen, onPromote }: Props) {
         sellsInApp() ? (
           <Button
             variant="ghost"
-            size="compact"
-            className="min-h-11 min-w-11 gap-1.5 shrink-0"
+            className="min-w-12 shrink-0"
             aria-label={t('creator.post.promote_this', { title })}
             onClick={() => onPromote(post)}
           >

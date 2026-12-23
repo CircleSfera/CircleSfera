@@ -11,6 +11,7 @@ import {
 import { type SignInErrorField, signInError } from '../../utils/signInErrors';
 import SettingsSection from '../settings/SettingsSection';
 import { Button, Dialog, Input, Select } from '../ui';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 
 const PASSWORD_MIN = 8;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,7 +62,7 @@ export default function ProfileSignIns() {
           <p className="text-sm text-white/60">
             {t('settings.signIns.load_failed')}
           </p>
-          <Button variant="secondary" size="md" onClick={() => void refetch()}>
+          <Button variant="secondary" onClick={() => void refetch()}>
             {t('settings.profiles.retry')}
           </Button>
         </div>
@@ -97,8 +98,7 @@ export default function ProfileSignIns() {
                 {canChange ? (
                   <Button
                     variant="secondary"
-                    size="md"
-                    className="min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 shrink-0 gap-2 "
+                    className="shrink-0 gap-2"
                     onClick={() => setChanging(profile)}
                   >
                     <KeyRound size={16} aria-hidden />
@@ -204,7 +204,7 @@ function OwnSignInForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 p-4" noValidate>
+    <form onSubmit={onSubmit} className={`py-4 ${FIELD_COLUMN}`} noValidate>
       <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/70">
         <li>{tr('effect_new')}</li>
         <li>{tr('effect_others')}</li>
@@ -288,7 +288,7 @@ function ShareSignInForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 p-4" noValidate>
+    <form onSubmit={onSubmit} className={`py-4 ${FIELD_COLUMN}`} noValidate>
       <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/70">
         <li>
           {t('settings.signIns.share_form.effect_stops', {
@@ -385,12 +385,10 @@ function FormButtons({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+    <div className={BUTTON_PAIR}>
       <Button
         type="button"
         variant="ghost"
-        size="md"
-        className="min-h-11"
         onClick={onCancel}
         disabled={isPending}
       >
@@ -399,8 +397,6 @@ function FormButtons({
       <Button
         type="submit"
         variant={danger ? 'danger' : 'primary'}
-        size="md"
-        className="min-h-11"
         isLoading={isPending}
       >
         {submitLabel}

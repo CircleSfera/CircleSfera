@@ -37,7 +37,6 @@ export default function ProfilesSettings() {
         <div className="space-y-2">
           <Button
             variant="secondary"
-            size="md"
             className="button-alone gap-2"
             onClick={() => setCreating(true)}
             disabled={atLimit}

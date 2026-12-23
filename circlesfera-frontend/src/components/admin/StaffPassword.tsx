@@ -7,6 +7,7 @@ import { adminAuthApi } from '../../services/admin-auth.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { Button } from '../ui';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 const fieldClass =
@@ -103,7 +104,7 @@ export function StaffPasswordDialog({
       )}
     >
       <form
-        className="space-y-4"
+        className={FIELD_COLUMN}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
@@ -203,24 +204,22 @@ export function StaffPasswordDialog({
             {error}
           </p>
         )}
-        <div className="flex flex-col gap-3">
-          <Button
-            type="submit"
-            variant="primary"
-            className="button-alone min-h-11 font-semibold"
-            disabled={!ready || saving}
-            isLoading={saving}
-          >
-            {t('adminPanel.password.save')}
-          </Button>
+        <div className={BUTTON_PAIR}>
           <Button
             type="button"
-            variant="ghost"
-            className="button-alone min-h-11 font-semibold bg-white/5 text-gray-300"
+            variant="secondary"
             disabled={saving}
             onClick={close}
           >
             {t('admin.shared.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!ready || saving}
+            isLoading={saving}
+          >
+            {t('adminPanel.password.save')}
           </Button>
         </div>
       </form>
@@ -262,7 +261,7 @@ export function StaffPasswordNotice() {
       <Button
         type="button"
         variant="primary"
-        className="min-h-11 px-4 font-semibold self-start sm:self-center shrink-0"
+        className="self-start sm:self-center shrink-0"
         onClick={() => setOpen(true)}
       >
         {t('adminPanel.password.notice_action')}

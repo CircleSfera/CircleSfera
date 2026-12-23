@@ -263,7 +263,6 @@ export default function AccountSettings() {
                 onClick={() => verifyIdentityMutation.mutate()}
                 isLoading={verifyIdentityMutation.isPending}
                 variant="outline"
-                className="min-h-11 text-sm font-semibold"
               >
                 {t('settings.account.verification.btn')}
               </Button>
@@ -292,10 +291,7 @@ export default function AccountSettings() {
                   rel="noreferrer"
                   className="inline-flex"
                 >
-                  <Button
-                    variant="primary"
-                    className="min-h-11 text-sm font-semibold gap-2"
-                  >
+                  <Button variant="primary" className="gap-2">
                     <Download size={16} />
                     {t('settings.account.export.download')}
                   </Button>
@@ -304,7 +300,6 @@ export default function AccountSettings() {
                   variant="ghost"
                   onClick={() => requestExportMutation.mutate()}
                   isLoading={requestExportMutation.isPending}
-                  className="text-xs min-h-11"
                 >
                   {t('settings.account.export.request_new')}
                 </Button>
@@ -314,7 +309,6 @@ export default function AccountSettings() {
                 onClick={() => requestExportMutation.mutate()}
                 isLoading={requestExportMutation.isPending}
                 variant="outline"
-                className="min-h-11 text-sm font-semibold"
               >
                 {t('settings.account.export.btn')}
               </Button>
@@ -333,7 +327,7 @@ export default function AccountSettings() {
               onClick={() => downloadLedgerMutation.mutate()}
               isLoading={downloadLedgerMutation.isPending}
               variant="outline"
-              className="min-h-11 text-sm font-semibold gap-2"
+              className="gap-2"
             >
               <Download size={16} aria-hidden />
               {t('settings.account.ledger.button')}
@@ -370,7 +364,7 @@ export default function AccountSettings() {
               onClick={() => cancelDeletionMutation.mutate()}
               isLoading={cancelDeletionMutation.isPending}
               variant="outline"
-              className="button-alone min-h-11 text-sm font-semibold border-white/15 text-white/70"
+              className="button-alone border-white/15 text-white/70"
             >
               {t('settings.account.delete.cancel_btn')}
             </Button>

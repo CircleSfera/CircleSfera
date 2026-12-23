@@ -79,7 +79,6 @@ export default function HiddenWordsSettings() {
             type="submit"
             isLoading={add.isPending}
             disabled={!word.trim()}
-            className="min-h-12"
           >
             {t('hiddenWords.add')}
           </Button>

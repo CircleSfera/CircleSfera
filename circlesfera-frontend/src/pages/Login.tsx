@@ -375,7 +375,7 @@ export default function Login() {
                     onChange={(e) => setAppealReason(e.target.value)}
                     required
                     rows={4}
-                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-sm shadow-[0_0_15px_rgba(255,255,255,0.02)] resize-none"
+                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-sm shadow-[0_0_15px_rgba(255,255,255,0.02)] resize-none"
                     placeholder={t('auth.login.appeal_reason_placeholder')}
                   />
                 </div>
@@ -389,7 +389,7 @@ export default function Login() {
                       disabled={
                         appealMutation.isPending || appealReason.length < 10
                       }
-                      className={`${BUTTON_FIT} font-black text-xs md:text-sm tracking-wide uppercase py-1.5`}
+                      className={BUTTON_FIT}
                     >
                       {t('auth.login.submit_appeal')}
                     </Button>
@@ -429,7 +429,7 @@ export default function Login() {
                         });
                       }
                     }}
-                    className="w-full px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+                    className="w-full px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
                     placeholder="000000"
                     autoComplete="one-time-code"
                   />
@@ -453,10 +453,9 @@ export default function Login() {
                     type="submit"
                     data-testid="login-submit-button"
                     variant="white"
-                    size="lg"
                     isLoading={loginMutation.isPending}
                     disabled={loginMutation.isPending || passkeyLoading}
-                    className={`${BUTTON_FIT_WIDE} font-black text-sm tracking-wide`}
+                    className={BUTTON_FIT_WIDE}
                   >
                     {t('auth.login.sign_in')}
                   </Button>
@@ -477,7 +476,7 @@ export default function Login() {
                     onClick={handlePasskeyLogin}
                     isLoading={passkeyLoading}
                     disabled={loginMutation.isPending || passkeyLoading}
-                    className={`${BUTTON_FIT_WIDE} flex items-center justify-center gap-3 py-1.5 font-bold text-xs md:text-sm hover:border-brand-primary/30 group`}
+                    className={`${BUTTON_FIT_WIDE} flex items-center justify-center gap-3 hover:border-brand-primary/30 group`}
                   >
                     {!passkeyLoading && (
                       <Fingerprint className="w-5 h-5 text-brand-primary-text group-hover:scale-110 transition-transform" />

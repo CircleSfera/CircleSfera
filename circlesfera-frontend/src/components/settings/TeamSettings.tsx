@@ -14,6 +14,7 @@ import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { sellsInApp } from '../../utils/sellsInApp';
 import UserAvatar from '../UserAvatar';
 import { Button, Input, Select } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 import TeamActivity from './TeamActivity';
 
@@ -116,12 +117,11 @@ export default function TeamSettings() {
           </p>
         </div>
       </div>
-      <div className="flex gap-2 shrink-0">
+      <div className={`${BUTTON_PAIR} shrink-0`}>
         <Button
           onClick={() => accept.mutate(inv.id)}
           isLoading={accept.isPending && accept.variables === inv.id}
           disabled={accept.isPending || decline.isPending}
-          className="min-h-11 text-sm font-semibold px-4"
         >
           {t('settings.team.accept')}
         </Button>
@@ -130,7 +130,6 @@ export default function TeamSettings() {
           onClick={() => decline.mutate(inv.id)}
           isLoading={decline.isPending && decline.variables === inv.id}
           disabled={accept.isPending || decline.isPending}
-          className="min-h-11 text-sm font-semibold px-4"
         >
           {t('settings.team.decline')}
         </Button>
@@ -165,7 +164,7 @@ export default function TeamSettings() {
         onClick={() => remove.mutate(member.id)}
         isLoading={remove.isPending && remove.variables === member.id}
         disabled={remove.isPending}
-        className="min-h-11 text-sm font-semibold px-4 shrink-0"
+        className="shrink-0"
       >
         {member.status === 'INVITED'
           ? t('settings.team.withdraw')
@@ -277,7 +276,7 @@ export default function TeamSettings() {
                 type="submit"
                 isLoading={invite.isPending}
                 disabled={!username.trim() || full || invite.isPending}
-                className="min-h-11 button-alone text-sm font-semibold"
+                className="button-alone"
               >
                 {full ? t('settings.team.full') : t('settings.team.invite')}
               </Button>

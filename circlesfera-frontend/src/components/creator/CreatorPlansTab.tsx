@@ -171,7 +171,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                   navigate('/accounts/billing');
                 }
               }}
-              className="min-h-11 px-5 shrink-0 self-start sm:self-auto"
+              className="shrink-0 self-start sm:self-auto"
             >
               {t('creator.plans.manage_subscription')}
             </Button>
@@ -277,7 +277,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                         checkoutMutation.mutate({ planId: plan.id, given }),
                       )
                     }
-                    className="button-alone min-h-11"
+                    className="button-alone"
                   >
                     {t('creator.plans.upgrade_now')}
                   </Button>

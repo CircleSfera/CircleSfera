@@ -6,6 +6,7 @@ import { paymentsApi } from '../../services/payments.service';
 import { formatCents } from '../../utils/money';
 import { studioProState } from '../../utils/plans';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import PlanWithdrawal from './PlanWithdrawal';
 
 type Subscription = {
@@ -132,12 +133,12 @@ export default function StudioProBilling({
                 date: date(subscription.currentPeriodEnd),
               })}
             </p>
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className={BUTTON_GROUP}>
               <Button
                 variant="danger"
                 onClick={() => cancel.mutate()}
                 isLoading={cancel.isPending}
-                className="min-h-11 text-sm font-semibold self-start"
+                className="self-start"
               >
                 {t('settings.billing.studio_pro.cancel_confirm_button')}
               </Button>
@@ -145,7 +146,7 @@ export default function StudioProBilling({
                 variant="secondary"
                 onClick={() => setConfirmingCancel(false)}
                 disabled={cancel.isPending}
-                className="min-h-11 text-sm font-semibold self-start"
+                className="self-start"
               >
                 {t('settings.billing.studio_pro.keep')}
               </Button>
@@ -155,7 +156,7 @@ export default function StudioProBilling({
           <Button
             variant="secondary"
             onClick={() => setConfirmingCancel(true)}
-            className="min-h-11 button-alone text-sm font-semibold"
+            className="button-alone"
           >
             {t('settings.billing.studio_pro.cancel')}
           </Button>
@@ -185,7 +186,7 @@ export default function StudioProBilling({
               variant="white"
               onClick={() => resume.mutate()}
               isLoading={resume.isPending}
-              className="min-h-11 button-alone text-sm font-semibold"
+              className="button-alone"
             >
               {t('settings.billing.studio_pro.resume')}
             </Button>

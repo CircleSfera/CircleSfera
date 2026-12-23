@@ -73,7 +73,7 @@ export default function CloseFriendsManager({
           placeholder={t('settings.close_friends_modal.search')}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full min-h-11 bg-white/5 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-brand-primary/50 text-sm"
+          className="w-full min-h-12 bg-white/5 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-brand-primary/50 text-sm"
         />
       </div>
 

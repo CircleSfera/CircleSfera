@@ -25,11 +25,7 @@ export default function CloseFriendsModal({
       <div className="-mt-2 flex flex-col min-h-[360px]">
         <CloseFriendsManager enabled={isOpen} />
         <div className="pt-4 mt-2 border-t border-white/10 shrink-0">
-          <Button
-            onClick={onClose}
-            variant="primary"
-            className="button-alone min-h-11 font-bold"
-          >
+          <Button onClick={onClose} variant="primary" className="button-alone">
             {t('settings.close_friends_modal.done')}
           </Button>
         </div>

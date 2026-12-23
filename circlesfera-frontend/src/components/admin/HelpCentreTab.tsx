@@ -11,6 +11,7 @@ import { apiErrorCode, apiErrorDetails } from '../../utils/apiErrorMessage';
 import { slugFromTitle } from '../../utils/articleBody';
 import { ArticleBody } from '../support/ArticleBody';
 import { Button, Input, Textarea } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
   ADMIN_PAGE_LIST_STATE,
@@ -222,7 +223,6 @@ export default function HelpCentreTab({ onToast }: Props) {
       primaryAction={
         <Button
           variant="secondary"
-          className="min-h-11 text-sm"
           aria-label={tr('edit_named', { title: nameOf(article) })}
           isLoading={
             editMutation.isPending && editMutation.variables === article.id
@@ -252,12 +252,7 @@ export default function HelpCentreTab({ onToast }: Props) {
           actions={
             <>
               {draft.id && statusBadge(draft.status)}
-              <Button
-                type="button"
-                variant="secondary"
-                className="min-h-11 text-sm"
-                onClick={backToList}
-              >
+              <Button type="button" variant="secondary" onClick={backToList}>
                 <ArrowLeft size={16} aria-hidden />
                 {tr('back')}
               </Button>
@@ -356,11 +351,10 @@ export default function HelpCentreTab({ onToast }: Props) {
             </>
           )}
           <div className="flex flex-wrap justify-between gap-2 pt-1">
-            <div className="flex flex-wrap gap-2">
+            <div className={BUTTON_GROUP}>
               <Button
                 type="button"
                 variant="secondary"
-                className="min-h-11"
                 onClick={() => setPreview(!preview)}
               >
                 {tr(preview ? 'write' : 'preview')}
@@ -369,7 +363,6 @@ export default function HelpCentreTab({ onToast }: Props) {
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-11"
                   isLoading={deleteMutation.isPending}
                   onClick={() =>
                     deleting
@@ -381,12 +374,11 @@ export default function HelpCentreTab({ onToast }: Props) {
                 </Button>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className={BUTTON_GROUP}>
               {draft.id && (
                 <Button
                   type="button"
                   variant="secondary"
-                  className="min-h-11"
                   isLoading={statusMutation.isPending}
                   onClick={() =>
                     statusMutation.mutate({
@@ -400,7 +392,6 @@ export default function HelpCentreTab({ onToast }: Props) {
               )}
               <Button
                 type="submit"
-                className="min-h-11"
                 isLoading={saveMutation.isPending}
                 disabled={!hasTitle || !draft.slug.trim()}
               >
@@ -423,7 +414,6 @@ export default function HelpCentreTab({ onToast }: Props) {
         subtitle={tr('subtitle')}
         actions={
           <Button
-            className="min-h-11 text-sm"
             onClick={() => {
               setDraft(emptyDraft());
               setLocale('es');

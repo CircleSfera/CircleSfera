@@ -204,15 +204,10 @@ export function ActionButton({
       disabled={disabled}
       isLoading={loading}
       variant={variantMap[variant] || 'ghost'}
-      size={iconOnly ? 'icon' : 'sm'}
+      size={iconOnly ? 'icon' : 'action'}
       title={label}
       aria-label={label}
-      className={clsx(
-        'font-semibold text-xs whitespace-nowrap',
-        iconOnly
-          ? 'w-11 h-11 sm:w-9 sm:h-9 min-w-11 sm:min-w-9'
-          : 'min-h-11 sm:min-h-9',
-      )}
+      className="whitespace-nowrap"
     >
       {!loading && Icon && (
         <Icon size={14} className={iconOnly ? '' : 'mr-1'} />
@@ -265,7 +260,6 @@ export function Pagination({ meta, onPageChange }: PaginationProps) {
             variant="secondary"
             size="icon"
             aria-label={t('admin.table.prev_page')}
-            className="w-11 h-11 sm:w-8 sm:h-8"
           >
             <ChevronLeft size={18} />
           </Button>
@@ -275,7 +269,6 @@ export function Pagination({ meta, onPageChange }: PaginationProps) {
             variant="secondary"
             size="icon"
             aria-label={t('admin.table.next_page')}
-            className="w-11 h-11 sm:w-8 sm:h-8"
           >
             <ChevronRight size={18} />
           </Button>

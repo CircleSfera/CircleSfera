@@ -175,7 +175,7 @@ export default function SettingsHubIndex() {
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('settings.hub.filter')}
           aria-label={t('settings.hub.filter')}
-          className="w-full min-h-12 bg-white/5 border border-white/10 rounded-2xl py-2.5 pl-9 pr-3 text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-brand-primary/50"
+          className="w-full min-h-12 bg-white/5 border border-white/10 rounded-xl py-2.5 pl-9 pr-3 text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-brand-primary/50"
         />
       </div>
 

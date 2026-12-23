@@ -151,7 +151,6 @@ function InvitationRow({
           isLoading={accepting}
           disabled={disabled}
           variant="primary"
-          className="min-h-11 text-sm font-semibold px-4"
         >
           {t('settings.collaborations.accept')}
         </Button>
@@ -160,7 +159,6 @@ function InvitationRow({
           isLoading={declining}
           disabled={disabled}
           variant="outline"
-          className="min-h-11 text-sm font-semibold px-4"
         >
           {t('settings.collaborations.decline')}
         </Button>

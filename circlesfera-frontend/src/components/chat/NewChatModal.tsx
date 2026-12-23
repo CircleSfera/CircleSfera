@@ -157,7 +157,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
             <div className="flex-1 min-w-[100px]">
               <input
                 type="search"
-                className="w-full bg-transparent border-none text-white placeholder-gray-500 focus:ring-0 text-sm p-0 min-h-11"
+                className="w-full bg-transparent border-none text-white placeholder-gray-500 focus:ring-0 text-sm p-0 min-h-12"
                 placeholder={t('chat.search_dots')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -179,7 +179,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
                 <input
                   type="text"
                   placeholder={t('chat.name_group_optional')}
-                  className="w-full bg-transparent border-none p-0 text-white placeholder-gray-500 focus:ring-0 text-sm min-h-11"
+                  className="w-full bg-transparent border-none p-0 text-white placeholder-gray-500 focus:ring-0 text-sm min-h-12"
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
                 />

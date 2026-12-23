@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { adminAuthApi } from '../../services/admin-auth.service';
 import { apiErrorBody, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { Button } from '../ui';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 /** Whether the server asks the staff member to prove again who they are. */
@@ -131,7 +132,7 @@ export function useAdminStepUp(): {
       title={t('admin.shared.step_up_title')}
     >
       <form
-        className="space-y-4"
+        className={FIELD_COLUMN}
         onSubmit={(e) => {
           e.preventDefault();
           void confirm();
@@ -165,24 +166,22 @@ export function useAdminStepUp(): {
             {t('admin.operators.step_up_failed')}
           </p>
         )}
-        <div className="flex flex-col gap-3">
-          <Button
-            type="submit"
-            variant="primary"
-            className="button-alone button-alone-wide min-h-11 font-semibold"
-            disabled={code.length < 6 || checking}
-            isLoading={checking}
-          >
-            {t('admin.operators.confirm')}
-          </Button>
+        <div className={BUTTON_PAIR}>
           <Button
             type="button"
-            variant="ghost"
-            className="button-alone button-alone-wide min-h-11 font-semibold bg-white/5 text-gray-300"
+            variant="secondary"
             disabled={checking}
             onClick={cancel}
           >
             {t('admin.shared.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={code.length < 6 || checking}
+            isLoading={checking}
+          >
+            {t('admin.operators.confirm')}
           </Button>
         </div>
       </form>

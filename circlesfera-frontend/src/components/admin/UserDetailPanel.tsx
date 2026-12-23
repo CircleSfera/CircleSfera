@@ -31,6 +31,7 @@ import { formatDateTime, formatDay } from '../../utils/format';
 import { UserAvatar } from '../index';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import VerificationBadge, {
   type VerificationLevel,
 } from '../VerificationBadge';
@@ -176,13 +177,11 @@ function StaffNotes({ userId }: { userId: string }) {
           maxLength={2000}
           rows={2}
           placeholder={t('admin.user_preview.note_placeholder')}
-          className="w-full min-h-12 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/50 resize-y focus:outline-none focus:border-brand-primary/60"
+          className="w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/50 resize-y focus:outline-none focus:border-brand-primary/60"
         />
         <Button
           type="submit"
           variant="secondary"
-          size="sm"
-          className="min-h-11 sm:min-h-9 text-xs"
           disabled={!draft.trim() || add.isPending}
           isLoading={add.isPending}
         >
@@ -260,8 +259,7 @@ function Sessions({ userId }: { userId: string }) {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
-            className="min-h-11 sm:min-h-9 text-xs shrink-0"
+            className="shrink-0"
             disabled={!open || close.isPending}
             onClick={() => setAsking(true)}
           >
@@ -545,12 +543,10 @@ export default function UserDetailPanel({
             </p>
           )}
           {canSanction && (
-            <div className="flex flex-wrap gap-2 pt-1">
+            <div className={`${BUTTON_GROUP} pt-1`}>
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
-                className="min-h-11 text-xs"
                 disabled={botLabelMutation.isPending || botLabeled}
                 onClick={() => setAskingBotReason(true)}
               >
@@ -562,8 +558,6 @@ export default function UserDetailPanel({
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                className="min-h-11 text-xs"
                 disabled={botLabelMutation.isPending || !botLabeled}
                 onClick={() => botLabelMutation.mutate(null)}
               >

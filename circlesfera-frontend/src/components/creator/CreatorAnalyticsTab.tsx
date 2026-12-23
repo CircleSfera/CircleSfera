@@ -65,8 +65,7 @@ export default function CreatorAnalyticsTab() {
           days.length > 0 ? (
             <Button
               variant="ghost"
-              size="compact"
-              className="min-h-11 gap-2 shrink-0"
+              className="gap-2 shrink-0"
               onClick={() => exportToCSV('analytics_report.csv', days)}
             >
               <Download size={14} aria-hidden />

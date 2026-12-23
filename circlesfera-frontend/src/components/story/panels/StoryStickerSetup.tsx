@@ -42,4 +42,4 @@ export function StoryStickerSetup({
 }
 
 export const SETUP_INPUT =
-  'w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-2xl outline-none border border-white/10 text-base focus:border-brand-primary/40';
+  'w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-xl outline-none border border-white/10 text-base focus:border-brand-primary/40';

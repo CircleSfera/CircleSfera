@@ -14,20 +14,19 @@ export interface ButtonProps
     | 'success'
     | 'warning'
     | 'gradient';
-  // Heights: lg=48px (primary), md=44px (secondary), compact=36px, icon=40px
-  size?: 'compact' | 'sm' | 'md' | 'lg' | 'icon';
+  // An action, or a round one with only an icon.
+  size?: 'action' | 'icon';
   isLoading?: boolean;
 }
 
-// Heights: lg=48px, md=44px, compact=36px (sm), icon=44×44px
-// Touch target minimum 44×44px satisfied by md, lg, and icon
-// Compact is only for dense toolbars/lists where context makes it clear
+// Every action has the same height, that of a box to write in, so both line up.
+// The main one is told by its variant, never by its size.
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
       className = '',
       variant = 'primary',
-      size = 'md',
+      size = 'action',
       isLoading,
       children,
       disabled,
@@ -99,10 +98,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     // Size classes include gap for icon + label layouts
     const sizes = {
-      compact: 'h-9 px-3.5 text-xs font-semibold gap-1.5', // 36px — dense contexts only
-      sm: 'h-9 px-3.5 text-xs font-semibold gap-1.5', // 36px — alias for compact
-      md: 'h-11 px-5 text-sm font-semibold gap-2', // 44px — secondary standard
-      lg: 'h-12 px-6 text-sm font-bold gap-2', // 48px — primary standard
+      // A long label takes a second line, not a taller button.
+      action: 'h-12 px-5 text-center text-sm leading-tight gap-2', // 48px
       icon: 'h-11 w-11 shrink-0', // 44×44px — icon buttons
     };
 

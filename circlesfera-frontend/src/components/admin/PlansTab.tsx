@@ -217,7 +217,6 @@ export default function PlansTab({ onToast }: Props) {
                     <Button
                       type="button"
                       variant="primary"
-                      className=""
                       disabled={code.length < 6 || confirmMutation.isPending}
                       isLoading={confirmMutation.isPending}
                       onClick={() => confirmMutation.mutate()}

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { reportsApi } from '../../services';
 import { logger } from '../../utils/logger';
 import { Button, Input, Textarea } from '../ui';
+import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 export type ReportTargetType =
@@ -153,12 +154,13 @@ export default function ReportModal({
               />
             </div>
           )}
-          <Textarea
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
-            placeholder={t('report.placeholder')}
-            className="mb-4"
-          />
+          <div className={`mb-4 ${FIELD_COLUMN}`}>
+            <Textarea
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              placeholder={t('report.placeholder')}
+            />
+          </div>
           <Button
             onClick={handleSubmit}
             disabled={!ready || isSubmitting}

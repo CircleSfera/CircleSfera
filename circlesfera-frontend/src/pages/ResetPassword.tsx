@@ -147,7 +147,7 @@ export default function ResetPassword() {
               type="submit"
               variant="primary"
               isLoading={loading}
-              className={`${BUTTON_FIT} font-bold py-3`}
+              className={BUTTON_FIT}
             >
               {t('auth.reset_password.submit')}
             </Button>

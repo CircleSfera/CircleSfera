@@ -13,6 +13,7 @@ import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatWaiting } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -259,12 +260,11 @@ export default function AppealsTab() {
                 )}
               </dl>
 
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              <div className={BUTTON_GROUP}>
                 {selected.status === 'PENDING' && (
                   <>
                     <Button
                       variant="success"
-                      className="min-h-11"
                       disabled={updateMutation.isPending}
                       onClick={() =>
                         setReview({ id: selected.id, status: 'APPROVED' })
@@ -275,7 +275,6 @@ export default function AppealsTab() {
                     </Button>
                     <Button
                       variant="danger"
-                      className="min-h-11"
                       disabled={updateMutation.isPending}
                       onClick={() =>
                         setReview({ id: selected.id, status: 'REJECTED' })
@@ -288,7 +287,6 @@ export default function AppealsTab() {
                 )}
                 <Button
                   variant="outline"
-                  className="min-h-11"
                   onClick={() =>
                     navigate(
                       adminTabPath(

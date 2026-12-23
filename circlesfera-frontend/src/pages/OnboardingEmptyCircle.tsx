@@ -64,10 +64,9 @@ export function OnboardingEmptyCircle({ onRetry }: OnboardingEmptyCircleProps) {
         <Button
           type="button"
           variant="outline"
-          size="md"
           onClick={onRetry}
           data-testid="onboarding-retry-suggestions"
-          className="button-alone font-semibold"
+          className="button-alone"
         >
           <RefreshCw size={16} aria-hidden />
           {t('onboarding.retry_suggestions')}

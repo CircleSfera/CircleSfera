@@ -9,6 +9,7 @@ import { type ProfileAccountType, profileApi } from '../../services';
 import { SIGN_INS_QUERY_KEY, signInsApi } from '../../services/signIns.service';
 import { apiErrorCode } from '../../utils/apiErrorMessage';
 import { Button, Input } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { MY_PROFILES_QUERY_KEY } from './OwnedProfileList';
 
 const FULL_NAME_MAX = 50;
@@ -334,11 +335,10 @@ export default function CreateProfileForm({
         ) : null}
       </fieldset>
 
-      <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+      <div className={BUTTON_PAIR}>
         <Button
           type="button"
           variant="ghost"
-          size="md"
           onClick={onCancel}
           disabled={create.isPending}
         >
@@ -346,7 +346,6 @@ export default function CreateProfileForm({
         </Button>
         <Button
           type="submit"
-          size="lg"
           disabled={!canSubmit}
           isLoading={create.isPending}
         >

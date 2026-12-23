@@ -9,6 +9,7 @@ import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { formatDateTime } from '../../utils/format';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -183,7 +184,7 @@ export default function AuditLogTab() {
             variant="outline"
             onClick={handleExport}
             disabled={exporting}
-            className="text-sm font-semibold text-white/70 hover:text-white border-white/10 px-4 min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
+            className="text-white/70 hover:text-white border-white/10"
           >
             <Download size={16} className="mr-2" />
             {t('admin.audit.export')}
@@ -334,12 +335,11 @@ export default function AuditLogTab() {
               </dl>
               {/* From one entry to everything by its author or about its
                   account. */}
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              <div className={BUTTON_GROUP}>
                 {selected.adminId && staff?.id !== selected.adminId && (
                   <Button
                     type="button"
                     variant="secondary"
-                    className="min-h-11 sm:min-h-9 text-xs"
                     onClick={() => {
                       setStaff({
                         id: selected.adminId as string,
@@ -357,7 +357,6 @@ export default function AuditLogTab() {
                     <Button
                       type="button"
                       variant="secondary"
-                      className="min-h-11 sm:min-h-9 text-xs"
                       onClick={() => showAccount(selected.targetId)}
                     >
                       {t('admin.audit.about_account')}

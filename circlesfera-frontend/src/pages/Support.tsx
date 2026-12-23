@@ -205,7 +205,6 @@ export const Support = () => {
                   placeholder={t('supportPage.message_placeholder')}
                   required
                   disabled={status === 'loading'}
-                  className="min-h-32"
                 />
 
                 {/* The answer may already be written: offer it before sending */}

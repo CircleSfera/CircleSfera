@@ -280,7 +280,6 @@ export default function CreateHighlightModal({
               onClick={() => setStep(2)}
               disabled={selectedStoryIds.length === 0}
               variant="primary"
-              className="px-6 py-2 font-semibold"
             >
               {t('modals.highlight.next')}
             </Button>
@@ -290,7 +289,6 @@ export default function CreateHighlightModal({
               disabled={!title.trim() || selectedStoryIds.length === 0}
               isLoading={isPending}
               variant="primary"
-              className="px-6 py-2 font-semibold"
             >
               {isEditing
                 ? t('modals.highlight.save_changes')

@@ -196,11 +196,7 @@ export default function PromotionsTab({ onToast }: Props) {
                   }
                   action={
                     isFiltered ? (
-                      <Button
-                        onClick={clearFilters}
-                        variant="secondary"
-                        className="min-h-11"
-                      >
+                      <Button onClick={clearFilters} variant="secondary">
                         {t('admin.shared.clear_filters')}
                       </Button>
                     ) : undefined
@@ -290,7 +286,7 @@ export default function PromotionsTab({ onToast }: Props) {
                           isLoading={updateMutation.isPending}
                           variant="danger"
                           aria-label={t('admin.promotions.action_reject')}
-                          className="min-h-11 min-w-11 px-3 md:px-4 py-2 text-sm font-semibold border-red-500/20"
+                          className="min-w-11 border-red-500/20"
                         >
                           <XCircle size={16} className="mr-2 hidden md:block" />{' '}
                           <span className="hidden md:inline">
@@ -308,7 +304,7 @@ export default function PromotionsTab({ onToast }: Props) {
                           isLoading={updateMutation.isPending}
                           variant="success"
                           aria-label={t('admin.promotions.action_approve')}
-                          className="min-h-11 min-w-11 px-3 md:px-4 py-2 text-sm font-semibold border-green-500/20"
+                          className="min-w-11 border-green-500/20"
                         >
                           <CheckCircle
                             size={16}

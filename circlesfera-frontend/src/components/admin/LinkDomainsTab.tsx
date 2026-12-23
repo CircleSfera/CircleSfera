@@ -135,8 +135,6 @@ export default function LinkDomainsTab() {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="min-h-11"
               disabled={unblock.isPending}
               onClick={() => setToUnblock(row)}
             >
@@ -221,8 +219,6 @@ export default function LinkDomainsTab() {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
-                className="min-h-11"
                 isLoading={isFetching}
                 onClick={() => void refetch()}
               >

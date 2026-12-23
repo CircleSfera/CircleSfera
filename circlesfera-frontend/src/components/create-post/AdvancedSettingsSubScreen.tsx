@@ -114,7 +114,7 @@ export default function AdvancedSettingsSubScreen({
             min={minSchedule}
             value={scheduledAt}
             onChange={(e) => setScheduledAt(e.target.value)}
-            className="w-full min-h-12 h-12 rounded-2xl bg-white/5 border border-white/10 px-4 text-white text-base outline-none focus:ring-2 focus:ring-brand-primary/40"
+            className="w-full min-h-12 h-12 rounded-xl bg-white/5 border border-white/10 px-4 text-white text-base outline-none focus:ring-2 focus:ring-brand-primary/40"
           />
           {scheduledAt ? (
             <button

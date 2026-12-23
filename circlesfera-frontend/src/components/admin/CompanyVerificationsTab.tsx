@@ -12,6 +12,7 @@ import { countryName } from '../../utils/countries';
 import { formatDay } from '../../utils/format';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { Textarea } from '../ui/Textarea';
 import { ADMIN_PAGE_LIST_STATE, AdminEmptyState } from './AdminEmptyState';
 import { AdminPageHeader } from './AdminPageHeader';
@@ -61,8 +62,6 @@ export default function CompanyVerificationsTab() {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
-                className="min-h-11"
                 isLoading={isFetching}
                 onClick={() => void refetch()}
               >
@@ -298,13 +297,11 @@ function ApplicationCard({
       </dl>
       {numberHidden ||
       (application.kind === 'SOLE_TRADER' && identityName === undefined) ? (
-        <div className="flex flex-wrap gap-2">
+        <div className={BUTTON_GROUP}>
           {numberHidden ? (
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="min-h-11"
               isLoading={readNumber.isPending}
               onClick={() => readNumber.mutate()}
             >
@@ -319,8 +316,6 @@ function ApplicationCard({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="min-h-11"
               isLoading={readName.isPending}
               onClick={() => readName.mutate()}
             >
@@ -330,14 +325,12 @@ function ApplicationCard({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
+      <div className={BUTTON_GROUP}>
         {application.documents.map((doc) => (
           <Button
             key={doc.id}
             type="button"
             variant="secondary"
-            size="sm"
-            className="min-h-11"
             onClick={() => void open(doc.id)}
           >
             <FileText size={14} aria-hidden />
@@ -375,12 +368,10 @@ function ApplicationCard({
             maxLength={NOTE_MAX}
             rows={3}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className={BUTTON_GROUP}>
             <Button
               type="button"
               variant="danger"
-              size="sm"
-              className="min-h-11"
               isLoading={decide.isPending}
               onClick={() => decide.mutate(false)}
             >
@@ -389,8 +380,6 @@ function ApplicationCard({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="min-h-11"
               onClick={() => setRejecting(false)}
             >
               {t('admin.company_verifications.cancel')}
@@ -398,12 +387,10 @@ function ApplicationCard({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className={BUTTON_GROUP}>
           <Button
             type="button"
             variant="primary"
-            size="sm"
-            className="min-h-11"
             isLoading={decide.isPending}
             onClick={() => decide.mutate(true)}
           >
@@ -412,8 +399,6 @@ function ApplicationCard({
           <Button
             type="button"
             variant="secondary"
-            size="sm"
-            className="min-h-11"
             onClick={() => setRejecting(true)}
           >
             {t('admin.company_verifications.reject')}

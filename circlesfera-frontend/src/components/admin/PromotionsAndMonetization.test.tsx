@@ -218,7 +218,7 @@ describe('PromotionsTab', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     // On a phone the two buttons show only an icon: they keep their name.
     expect(within(open).getByRole('button', { name: 'Approve' })).toHaveClass(
-      'min-h-11',
+      'h-12',
       'min-w-11',
     );
     expect(

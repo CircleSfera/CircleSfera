@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 
 interface SettingsDangerZoneProps {
   title: string;
@@ -54,7 +55,7 @@ export default function SettingsDangerZone({
             variant={variant === 'danger' ? 'danger' : 'outline'}
             isLoading={isLoading}
             onClick={() => setOpen(true)}
-            className="button-alone min-h-11 text-sm font-semibold"
+            className="button-alone"
           >
             {actionLabel}
           </Button>
@@ -70,12 +71,11 @@ export default function SettingsDangerZone({
       >
         <div className="p-4 space-y-4">
           <p className="text-sm text-white/70 leading-relaxed">{confirmBody}</p>
-          <div className="flex gap-2 justify-end">
+          <div className={BUTTON_PAIR}>
             <Button
               type="button"
               variant="ghost"
               onClick={() => setOpen(false)}
-              className="min-h-11"
             >
               {t('common.cancel')}
             </Button>
@@ -87,7 +87,6 @@ export default function SettingsDangerZone({
                 onConfirm();
                 setOpen(false);
               }}
-              className="min-h-11"
             >
               {confirmLabel}
             </Button>

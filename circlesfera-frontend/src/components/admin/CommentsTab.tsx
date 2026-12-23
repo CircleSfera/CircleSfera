@@ -9,6 +9,7 @@ import type { PaginatedResponse } from '../../types';
 import { formatDay, formatNumber } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminKpiWidget } from './AdminKpiWidget';
@@ -192,7 +193,7 @@ export default function CommentsTab({ onToast }: Props) {
                           setPage(1);
                         }}
                         variant="secondary"
-                        className="min-h-11 mt-2"
+                        className="mt-2"
                       >
                         {t('admin.shared.clear_filters')}
                       </Button>
@@ -270,7 +271,7 @@ export default function CommentsTab({ onToast }: Props) {
                     {selected.content || noContent}
                   </p>
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className={BUTTON_PAIR}>
                   <Button
                     variant="secondary"
                     onClick={() =>

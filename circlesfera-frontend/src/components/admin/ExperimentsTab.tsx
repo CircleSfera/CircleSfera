@@ -123,7 +123,7 @@ function PercentageSlider({
         value={value}
         onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
         aria-label={id ? undefined : t('admin.experiments.percentage')}
-        className="w-20 min-h-12 text-center"
+        className="w-20 text-center"
       />
       <span className="text-xs text-white/50 shrink-0">%</span>
     </div>
@@ -447,10 +447,7 @@ export default function ExperimentsTab() {
             title={t('admin.experiments.flags_title')}
             subtitle={t('admin.experiments.flags_subtitle')}
             actions={
-              <Button
-                onClick={() => setSelectedFlagId('new')}
-                className="min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
-              >
+              <Button onClick={() => setSelectedFlagId('new')}>
                 <Plus size={16} className="mr-2" />
                 {t('admin.experiments.create_flag')}
               </Button>
@@ -478,10 +475,7 @@ export default function ExperimentsTab() {
                       title={t('admin.experiments.flags_empty')}
                       description={t('admin.experiments.flags_subtitle')}
                       action={
-                        <Button
-                          onClick={() => setSelectedFlagId('new')}
-                          className="min-h-11"
-                        >
+                        <Button onClick={() => setSelectedFlagId('new')}>
                           <Plus size={16} className="mr-2" />
                           {t('admin.experiments.create_flag')}
                         </Button>
@@ -577,7 +571,6 @@ export default function ExperimentsTab() {
                                 }
                                 isLoading={upsertFlagMutation.isPending}
                                 variant="secondary"
-                                className="min-h-11"
                               >
                                 <Save size={16} className="mr-2 shrink-0" />
                                 {t('admin.experiments.save_flag')}
@@ -674,10 +667,7 @@ export default function ExperimentsTab() {
             title={t('admin.experiments.ab_title')}
             subtitle={t('admin.experiments.ab_subtitle')}
             actions={
-              <Button
-                onClick={() => setSelectedExperimentId('new')}
-                className="min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
-              >
+              <Button onClick={() => setSelectedExperimentId('new')}>
                 {t('admin.experiments.assign_experiment')}
               </Button>
             }
@@ -711,10 +701,7 @@ export default function ExperimentsTab() {
                       title={t('admin.experiments.empty_title')}
                       description={t('admin.experiments.empty_description')}
                       action={
-                        <Button
-                          onClick={() => setSelectedExperimentId('new')}
-                          className="min-h-11"
-                        >
+                        <Button onClick={() => setSelectedExperimentId('new')}>
                           {t('admin.experiments.assign_experiment')}
                         </Button>
                       }
@@ -913,12 +900,11 @@ function FeatureFlagForm({
           type="button"
           onClick={onCancel}
           variant="secondary"
-          className="min-h-11 font-semibold bg-white/5 border-transparent text-white/70"
+          className="bg-white/5 border-transparent text-white/70"
         >
           {t('admin.shared.cancel')}
         </Button>
         <Button
-          className="min-h-11"
           onClick={() =>
             onSubmit({
               key,
@@ -1021,12 +1007,11 @@ function ExperimentForm({
           type="button"
           onClick={onCancel}
           variant="secondary"
-          className="min-h-11 font-semibold bg-white/5 border-transparent text-white/70"
+          className="bg-white/5 border-transparent text-white/70"
         >
           {t('admin.shared.cancel')}
         </Button>
         <Button
-          className="min-h-11"
           onClick={() => onSubmit({ userId, experimentKey, variant })}
           disabled={!userId || !experimentKey || !variant || isSubmitting}
           isLoading={isSubmitting}

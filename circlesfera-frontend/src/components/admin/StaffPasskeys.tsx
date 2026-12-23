@@ -11,6 +11,7 @@ import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
+import { FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 
@@ -211,7 +212,7 @@ export function StaffPasskeysDialog({
             </p>
           ) : (
             <form
-              className="space-y-3"
+              className={FIELD_COLUMN}
               onSubmit={(e) => {
                 e.preventDefault();
                 void (ready ? create() : prepare());
@@ -235,7 +236,7 @@ export function StaffPasskeysDialog({
               <Button
                 type="submit"
                 variant="primary"
-                className="button-alone min-h-11 font-semibold"
+                className="button-alone"
                 disabled={busy !== null}
                 isLoading={busy === 'add' || busy === 'create'}
               >
@@ -297,7 +298,7 @@ export function StaffPasskeyNotice() {
           <Button
             type="button"
             variant="primary"
-            className="min-h-11 px-4 font-semibold self-start sm:self-center shrink-0"
+            className="self-start sm:self-center shrink-0"
             onClick={() => setOpen(true)}
           >
             {t('adminPanel.passkeys.notice_action')}

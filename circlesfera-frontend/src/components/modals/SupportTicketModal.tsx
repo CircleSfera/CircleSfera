@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { apiClient, uploadApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
+import { Button } from '../ui/Button';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 interface SupportTicketModalProps {
@@ -152,7 +154,7 @@ export default function SupportTicketModal({
               </p>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className={FIELD_COLUMN}>
               <div>
                 <label
                   htmlFor="support-email"
@@ -171,7 +173,7 @@ export default function SupportTicketModal({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-4">
                 <div>
                   <label
                     htmlFor="support-category"
@@ -234,7 +236,7 @@ export default function SupportTicketModal({
                 />
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+              <div className={BUTTON_PAIR}>
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -242,8 +244,9 @@ export default function SupportTicketModal({
                   onChange={handleFileUpload}
                   className="hidden"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={async (e) => {
                     e.preventDefault();
                     const handled = await pickNativeImage(fileInputRef);
@@ -252,7 +255,6 @@ export default function SupportTicketModal({
                     }
                   }}
                   disabled={isUploading}
-                  className="flex items-center justify-center gap-2 px-3 h-11 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-gray-300 transition-colors"
                 >
                   {isUploading ? (
                     <Loader2 size={14} className="animate-spin" aria-hidden />
@@ -262,20 +264,16 @@ export default function SupportTicketModal({
                   {attachmentUrl
                     ? t('modals.support.attachment_attached')
                     : t('modals.support.attach_screenshot')}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="submit"
-                  disabled={isSubmitting || isUploading}
-                  className="px-5 h-11 bg-brand-primary hover:bg-brand-primary/90 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-brand-primary/20 disabled:opacity-50 flex items-center justify-center gap-2 sm:min-w-36"
+                  disabled={isUploading}
+                  isLoading={isSubmitting}
                 >
-                  {isSubmitting ? (
-                    <Loader2 size={16} className="animate-spin" aria-hidden />
-                  ) : (
-                    <Send size={14} aria-hidden />
-                  )}
+                  <Send size={14} aria-hidden />
                   {t('modals.support.send_button')}
-                </button>
+                </Button>
               </div>
             </form>
           )}

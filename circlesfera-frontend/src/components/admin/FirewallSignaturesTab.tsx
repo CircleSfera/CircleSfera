@@ -117,10 +117,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
       {/* The section says its title once; this view adds only its bar. */}
       <AdminFilterBar>
         {views}
-        <Button
-          onClick={openCreate}
-          className="min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 sm:ml-auto"
-        >
+        <Button onClick={openCreate} className="sm:ml-auto">
           <Plus size={16} className="mr-2" />
           {t('admin.firewall.new_signature')}
         </Button>
@@ -142,7 +139,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                   title={t('admin.firewall.empty_title')}
                   description={t('admin.firewall.empty_description')}
                   action={
-                    <Button onClick={openCreate} className="min-h-11">
+                    <Button onClick={openCreate}>
                       {t('admin.firewall.empty_action')}
                     </Button>
                   }
@@ -210,7 +207,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                     value={newText}
                     onChange={(e) => setNewText(e.target.value)}
                     placeholder={t('admin.firewall.placeholder_text')}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-11 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
+                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-12 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -224,7 +221,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                     id="firewall-category"
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-11 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
+                    className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-12 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
                   >
                     {CATEGORIES.map((category) => (
                       <option
@@ -242,7 +239,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                     type="button"
                     onClick={clearSelection}
                     variant="secondary"
-                    className="min-h-11 font-semibold bg-white/5 border-transparent text-white/70"
+                    className="bg-white/5 border-transparent text-white/70"
                   >
                     {t('admin.shared.cancel')}
                   </Button>
@@ -250,7 +247,6 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                     type="submit"
                     disabled={!newText.trim() || addMutation.isPending}
                     isLoading={addMutation.isPending}
-                    className="min-h-11 font-semibold"
                   >
                     {t('admin.firewall.generate_vector')}
                   </Button>
