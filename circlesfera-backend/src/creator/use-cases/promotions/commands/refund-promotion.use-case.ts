@@ -17,6 +17,9 @@ export type RefundPromotionResult =
         // it back yet: the end-date job records it once it does.
         | 'in_progress'
         | 'not_charged'
+        // The bank disputes its payment, or took it back: what is owed, if
+        // anything, is known once that ends, and the end-date job refunds it.
+        | 'disputed'
         | 'no_remaining_budget'
         | 'skipped_unpaid'
         // Its payment holds a refund made outside (by hand in the
@@ -62,6 +65,9 @@ export class RefundPromotionUseCase {
     if (!promo.stripePaymentIntentId || !promo.chargedAt) {
       return { refunded: false, reason: 'not_charged' };
     }
+    if (promo.disputedAt) {
+      return { refunded: false, reason: 'disputed' };
+    }
 
     // Staff give it back by hand, or did: never refunded a second time.
     if (promo.refundSkippedAt) {
@@ -84,6 +90,8 @@ export class RefundPromotionUseCase {
       where: {
         id: promotionId,
         refundedAt: null,
+        // Not one the bank began to dispute since it was read.
+        disputedAt: null,
         OR: [
           { refundClaimedAt: null },
           {

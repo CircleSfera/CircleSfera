@@ -496,6 +496,70 @@ describe('PaymentEventsService: refunds and disputes', () => {
       });
     });
 
+    describe('of a promotion', () => {
+      beforeEach(() => {
+        prisma.transaction.findUnique.mockResolvedValue({
+          ...PAYMENT,
+          promotionId: 'promo_1',
+        });
+      });
+      const held = {
+        where: { id: 'promo_1', disputedAt: null },
+        data: { disputedAt: expect.any(Date) },
+      };
+
+      it('holds the promotion while the dispute is open, without ending it', async () => {
+        await dispute('needs_response');
+
+        expect(prisma.promotion.updateMany.mock.calls).toEqual([[held]]);
+      });
+
+      it.each(['won', 'prevented'])(
+        'lets the promotion go on where it was once the dispute is %s',
+        async (status) => {
+          await dispute(status);
+
+          expect(prisma.promotion.updateMany.mock.calls).toEqual([
+            [
+              {
+                where: { id: 'promo_1', disputedAt: { not: null } },
+                data: { disputedAt: null },
+              },
+            ],
+          ]);
+        },
+      );
+
+      it('ends the promotion when the dispute is lost, and keeps it held', async () => {
+        await dispute('lost');
+
+        expect(prisma.promotion.updateMany.mock.calls).toEqual([
+          [held],
+          [
+            {
+              where: {
+                id: 'promo_1',
+                status: { in: ['ACTIVE', 'PAUSED'] },
+              },
+              data: { status: 'CANCELLED' },
+            },
+          ],
+        ]);
+      });
+
+      it('changes nothing for an inquiry', async () => {
+        await dispute('warning_needs_response');
+
+        expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
+    it('touches no promotion for a payment of something else', async () => {
+      await dispute('lost');
+
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+    });
+
     it('writes nothing again for a lost dispute already recorded, nor for a failed payment', async () => {
       for (const status of ['REFUNDED', 'FAILED']) {
         prisma.transaction.findUnique.mockResolvedValue({

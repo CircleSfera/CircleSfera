@@ -518,6 +518,7 @@ describe('CreatorPromotionsTab with campaigns', () => {
     ['PROMOTION_CONTENT_NOT_PUBLIC', /is not public/],
     ['CONTENT_UNDER_REVIEW', /being checked/],
     ['POST_NOT_FOUND', /no longer available/],
+    ['PAYMENT_DISPUTED', /disputes its payment/],
   ] as const)(
     'says why a campaign that runs is shown to nobody: %s',
     async (notShown, words) => {
@@ -528,4 +529,20 @@ describe('CreatorPromotionsTab with campaigns', () => {
       expect(await open('Caption a')).toHaveTextContent(words);
     },
   );
+
+  it('says a refund waits for the bank on cancelling one whose payment it disputes', async () => {
+    await show([
+      promo('a', { notShown: 'PAYMENT_DISPUTED', budgetCents: 750 }),
+    ]);
+    const detail = await open('Caption a');
+    fireEvent.click(
+      within(detail).getByRole('button', { name: /cancel the campaign/i }),
+    );
+
+    expect(
+      within(detail).getByRole('button', { name: 'Confirm' }),
+    ).toBeInTheDocument();
+    expect(detail).toHaveTextContent(/If the payment stands once the dispute/);
+    expect(detail).not.toHaveTextContent(/budget not used will be refunded:/);
+  });
 });

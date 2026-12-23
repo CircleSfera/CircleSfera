@@ -224,6 +224,32 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     expect(result.refund.status).toBe('none');
   });
 
+  it('cancels one whose payment the bank disputes, and tells no refund, then or later', async () => {
+    mockPrismaService.promotion.findFirst.mockResolvedValue(
+      basePromo({ disputedAt: new Date() }),
+    );
+    mockRefundPromotionUseCase.execute.mockResolvedValue({
+      refunded: false,
+      reason: 'disputed',
+    });
+    mockPrismaService.promotion.update.mockResolvedValue(
+      basePromo({ status: PromotionStatus.CANCELLED }),
+    );
+
+    const result = await useCase.cancelPromotion('user-1', 'promo-1');
+    expect(result.refund).toMatchObject({ status: 'none', amount: 0 });
+    expect(mockPrismaService.promotion.update).toHaveBeenCalled();
+
+    mockPrismaService.promotion.findFirst.mockResolvedValue(
+      basePromo({
+        status: PromotionStatus.CANCELLED,
+        disputedAt: new Date(),
+      }),
+    );
+    const again = await useCase.cancelPromotion('user-1', 'promo-1');
+    expect(again.refund.status).toBe('none');
+  });
+
   it('returns early for an already-CANCELLED promotion without calling the refund use-case', async () => {
     mockPrismaService.promotion.findFirst.mockResolvedValue(
       basePromo({ status: PromotionStatus.CANCELLED, refundedAt: new Date() }),

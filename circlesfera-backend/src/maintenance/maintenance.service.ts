@@ -126,6 +126,9 @@ export class MaintenanceService {
   // tap, the job) and left it to that one, which may have failed and let go
   // of it. Whatever ended it, what it did not spend is refunded.
   //
+  // One whose payment the bank disputes waits until that ends, and is never
+  // picked once the bank took the money back.
+  //
   // One whose refund fails is tried again on the next runs; the ones tried
   // longest ago come first, so one that keeps failing never holds up the
   // others. One that cannot be refunded (the provider refuses it for good,
@@ -150,6 +153,7 @@ export class MaintenanceService {
           chargedAt: { not: null },
           refundedAt: null,
           refundSkippedAt: null,
+          disputedAt: null,
         },
         select: { id: true, status: true, refundAttempts: true },
         orderBy: { updatedAt: 'asc' },

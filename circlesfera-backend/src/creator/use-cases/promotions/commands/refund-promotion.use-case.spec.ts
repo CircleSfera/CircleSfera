@@ -95,6 +95,36 @@ describe('RefundPromotionUseCase', () => {
     expect(result).toEqual({ refunded: false, reason: 'not_charged' });
   });
 
+  it('refunds nothing of a payment the bank disputes, or took back', async () => {
+    mockPrismaService.promotion.findUnique.mockResolvedValue(
+      basePromo({ disputedAt: new Date() }),
+    );
+
+    const result = await useCase.execute('promo-1', 'user-cancel');
+
+    expect(result).toEqual({ refunded: false, reason: 'disputed' });
+    expect(mockPrismaService.promotion.updateMany).not.toHaveBeenCalled();
+    expect(
+      mockStripeService.createRefundFromCheckoutSession,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('refunds nothing when the bank begins to dispute the payment before the claim', async () => {
+    mockPrismaService.promotion.findUnique.mockResolvedValue(basePromo());
+    mockPrismaService.promotion.updateMany.mockImplementationOnce(
+      async ({ where }: { where: Record<string, unknown> }) => ({
+        count: 'disputedAt' in where && where.disputedAt === null ? 0 : 1,
+      }),
+    );
+
+    expect((await useCase.execute('promo-1', 'user-cancel')).refunded).toBe(
+      false,
+    );
+    expect(
+      mockStripeService.createRefundFromCheckoutSession,
+    ).not.toHaveBeenCalled();
+  });
+
   it('reports no_remaining_budget when budgetCents is 0', async () => {
     mockPrismaService.promotion.findUnique.mockResolvedValue(
       basePromo({ budgetCents: 0 }),

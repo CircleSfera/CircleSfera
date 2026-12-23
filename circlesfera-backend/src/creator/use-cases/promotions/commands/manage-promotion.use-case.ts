@@ -104,7 +104,10 @@ export class ManagePromotionUseCase {
           status: promo.refundedAt
             ? 'already_refunded'
             : // Charged with budget left: the end-date job refunds it.
-              promo.chargedAt && promo.budgetCents > 0 && !promo.refundSkippedAt
+              promo.chargedAt &&
+                promo.budgetCents > 0 &&
+                !promo.refundSkippedAt &&
+                !promo.disputedAt
               ? 'in_progress'
               : 'none',
         },
@@ -180,7 +183,8 @@ export class ManagePromotionUseCase {
         // 'not_charged' / 'no_remaining_budget' / 'already_refunded':
         // nothing to refund — refundResult stays 'none'. 'refunded_outside'
         // (its payment holds a refund made by hand): nothing refunded, left
-        // to staff, so no refund is told either.
+        // to staff, so no refund is told either. 'disputed': the end-date job
+        // refunds it if the bank leaves the payment with us.
       } catch (_err) {
         throw new BadRequestException(
           'Could not process refund. Promotion was not cancelled; please retry.',

@@ -182,6 +182,7 @@ describe('MaintenanceService', () => {
         refundAttempts: number | null;
         refundSkippedAt: Date | null;
         refundSkippedReason: string | null;
+        disputedAt: Date | null;
         updatedAt: Date;
       };
       const hourAgo = () => new Date(Date.now() - 60 * 60 * 1000);
@@ -199,6 +200,7 @@ describe('MaintenanceService', () => {
         refundAttempts: null,
         refundSkippedAt: null,
         refundSkippedReason: null,
+        disputedAt: null,
         updatedAt: new Date('2026-12-01T00:00:00Z'),
         ...over,
       });
@@ -312,6 +314,23 @@ describe('MaintenanceService', () => {
             currency: 'eur',
           }),
         );
+      });
+
+      it('waits for the bank to settle a dispute of the payment before refunding what is left', async () => {
+        rows = [promo({ id: 'held', budgetCents: 750, disputedAt: hourAgo() })];
+
+        await service.checkExpiredPromotions();
+        expect(rows[0].status).toBe('COMPLETED');
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+
+        rows[0].disputedAt = null;
+        await service.checkExpiredPromotions();
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
       });
 
       it('refunds what a promotion ended by date did not spend, once, after completing it', async () => {
@@ -460,6 +479,7 @@ describe('MaintenanceService', () => {
               chargedAt: { not: null },
               refundedAt: null,
               refundSkippedAt: null,
+              disputedAt: null,
             },
           }),
         );

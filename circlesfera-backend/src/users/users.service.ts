@@ -478,6 +478,7 @@ export class UsersService {
           clicks: true,
           chargedAt: true,
           refundedAt: true,
+          disputedAt: true,
           rejectionReason: true,
           reviewedAt: true,
           createdAt: true,

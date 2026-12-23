@@ -52,7 +52,7 @@ export class GetPromotionsQuery {
           type?: string;
         } | null = null;
         // Why one that is running is shown to nobody, if so.
-        let notShown: NotPromotable | null = null;
+        let notShown: NotPromotable | 'PAYMENT_DISPUTED' | null = null;
 
         if (promo.targetType === PromotionTargetType.POST) {
           const post = await this.prisma.post.findUnique({
@@ -98,6 +98,15 @@ export class GetPromotionsQuery {
               type: 'PROFILE',
             };
           }
+        }
+
+        // Whatever its post is, or whether it is paused.
+        if (
+          promo.disputedAt &&
+          (promo.status === PromotionStatus.ACTIVE ||
+            promo.status === PromotionStatus.PAUSED)
+        ) {
+          notShown = 'PAYMENT_DISPUTED';
         }
 
         // Wire money as integer cents (budgetCents / dailyBudgetCents).

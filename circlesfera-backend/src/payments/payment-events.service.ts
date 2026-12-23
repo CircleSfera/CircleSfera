@@ -501,9 +501,10 @@ export class PaymentEventsService {
     }
   }
 
-  // Nobody pays any more for a promotion whose payment was given back whole:
-  // it is not shown. Whose refund it was, the app's or one made by hand, is
-  // for the job that refunds cancelled promotions to find out and record.
+  // Nobody pays any more for a promotion whose payment was given back whole,
+  // by a refund or by the bank: it is not shown. Whose refund it was, the
+  // app's or one made by hand, is for the job that refunds cancelled
+  // promotions to find out and record.
   private async endRefundedPromotion(
     db: Prisma.TransactionClient,
     promotionId: string,
@@ -515,6 +516,30 @@ export class PaymentEventsService {
       },
       data: { status: 'CANCELLED' },
     });
+  }
+
+  // What a dispute does to the promotion it paid for: open, the promotion is
+  // not shown; released, it goes on where it was; lost, nobody pays for it any
+  // more and it is over.
+  private async followPromotionDispute(
+    db: Prisma.TransactionClient,
+    promotionId: string,
+    status: string,
+  ): Promise<void> {
+    if (RELEASED_DISPUTE_STATUSES.has(status)) {
+      await db.promotion.updateMany({
+        where: { id: promotionId, disputedAt: { not: null } },
+        data: { disputedAt: null },
+      });
+      return;
+    }
+    await db.promotion.updateMany({
+      where: { id: promotionId, disputedAt: null },
+      data: { disputedAt: new Date() },
+    });
+    if (status === 'lost') {
+      await this.endRefundedPromotion(db, promotionId);
+    }
   }
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
@@ -567,6 +592,9 @@ export class PaymentEventsService {
         tx.adPaymentId,
         released ? 'won' : status === 'lost' ? 'lost' : 'disputed',
       );
+    }
+    if (tx.promotionId) {
+      await this.followPromotionDispute(db, tx.promotionId, status);
     }
 
     if (released) {

@@ -138,6 +138,12 @@ describe('Promoted posts in the feed (e2e)', () => {
       where: { id: postId },
       data: { deletedAt: new Date() },
     });
+    // The bank disputes its payment.
+    const { promotionId } = await promote(advertiser);
+    await prisma.promotion.update({
+      where: { id: promotionId },
+      data: { disputedAt: new Date() },
+    });
 
     expect(await promotedIn()).toEqual(shown);
   });

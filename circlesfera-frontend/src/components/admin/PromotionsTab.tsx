@@ -46,6 +46,8 @@ interface AdminPromotion {
   endDate: string;
   reach: number;
   createdAt: string;
+  // The bank disputes its payment, or took it back.
+  disputedAt?: string | null;
   user: {
     email: string;
     profile: {
@@ -380,6 +382,17 @@ export default function PromotionsTab({ onToast }: Props) {
                       />
                     </div>
                   </div>
+
+                  {selectedPromo.disputedAt && (
+                    <p className="w-full max-w-2xl mb-4 text-sm text-white/80 leading-relaxed">
+                      {t('admin.promotions.payment_disputed', {
+                        date: formatDay(
+                          selectedPromo.disputedAt,
+                          i18n.language,
+                        ),
+                      })}
+                    </p>
+                  )}
 
                   <div className="w-full max-w-md">
                     <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-2">
