@@ -7,6 +7,7 @@ import {
   isSessionOver,
 } from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
+import { reloadKeptPageOfAnother } from '../utils/keptPage';
 import { forgetNativePushToken } from '../utils/nativePush';
 
 // Auth state store.
@@ -42,6 +43,12 @@ interface AuthState {
 // again; twice as long each time, up to the longest.
 const ASK_AGAIN_MS = 10_000;
 const LONGEST_ASK_AGAIN_MS = 60_000;
+// How long the app waits for the server before it opens with the Profile it
+// remembers. The question itself may take longer: renewing the session on the
+// way has no time limit, as the server may have renewed it with the answer
+// lost, and takes sending the old session over and over as a stolen one.
+const OPEN_WITHIN_MS = 10_000;
+const STORAGE_KEY = 'auth-storage';
 // Goes up when the session becomes someone else's or ends: what was asked
 // about the one before is not taken.
 let sessionTurn = 0;
@@ -167,18 +174,43 @@ export const useAuthStore = create<AuthState>()(
 
         set({ isCheckingSession: true });
         const turn = sessionTurn;
+        const openWithRemembered = () => {
+          if (turn !== sessionTurn || !get().profile) return;
+          set({ isSessionChecked: true, isCheckingSession: false });
+        };
         const ask = async (wait: number): Promise<void> => {
+          // With the connection back, what was sent on the one before may
+          // never be answered: it is asked again at once.
+          let isBack = false;
+          let onBack = () => {};
+          const back = new Promise<never>((_, reject) => {
+            onBack = () => {
+              isBack = true;
+              reject(new Error('The connection changed'));
+            };
+          });
+          window.addEventListener('online', onBack);
           try {
-            const { data } = await profileApi.getMyProfile();
+            const { data } = await Promise.race([
+              profileApi.getMyProfile(),
+              back,
+            ]);
             if (turn !== sessionTurn) return;
+            const { isSessionChecked: isOpen, profile: shown } = get();
             set({
               profile: data,
               isAuthenticated: true,
               isSessionChecked: true,
               isCheckingSession: false,
             });
+            // Already open as another Profile: its screens start over.
+            if (isOpen && shown?.id !== data.id) {
+              await clearApiCache();
+              window.location.reload();
+            }
           } catch (error) {
             if (turn !== sessionTurn) return;
+            if (isBack) return ask(wait);
             if (isSessionOver(error)) {
               // Clear local auth state so guards stop treating the user as logged in.
               // No backend logout call here: the session is already invalid, and
@@ -195,16 +227,20 @@ export const useAuthStore = create<AuthState>()(
             // The server could not be asked (no connection, or it is down):
             // the person stays signed in with the Profile remembered, as the
             // server checks each request anyway. With none, the app waits.
-            if (get().profile) {
-              set({ isSessionChecked: true, isCheckingSession: false });
-            }
+            openWithRemembered();
             askLater(() => {
               if (turn !== sessionTurn || !get().isAuthenticated) return;
               void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
             }, wait);
+          } finally {
+            window.removeEventListener('online', onBack);
           }
         };
+        // Once for all the times it is asked, however often the connection
+        // comes and goes.
+        const opens = setTimeout(openWithRemembered, OPEN_WITHIN_MS);
         await ask(ASK_AGAIN_MS);
+        clearTimeout(opens);
       },
       logout: async (notice, returnTo) => {
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
@@ -240,7 +276,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: 'auth-storage',
+      name: STORAGE_KEY,
       partialize: (state) => ({
         profile: state.profile,
         isAuthenticated: state.isAuthenticated,
@@ -251,6 +287,9 @@ export const useAuthStore = create<AuthState>()(
 );
 
 if (typeof window !== 'undefined') {
+  reloadKeptPageOfAnother(STORAGE_KEY, useAuthStore.getState, (state) =>
+    state.isAuthenticated ? `signed in as ${state.profile?.id}` : null,
+  );
   // A session that ran out: signed out, then to sign in and back to the
   // page it ran out on, which the event names.
   window.addEventListener('auth:unauthorized', (event) => {

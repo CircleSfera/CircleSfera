@@ -101,6 +101,8 @@ describe('apiClient', () => {
     expect(sent[1].headers['x-csrf-token']).toBe('t-1');
     expect(sent[2].headers['x-csrf-token']).toBe('t-1');
     expect(get).toHaveBeenCalledTimes(1);
+    // On a connection that is dead, it is not waited for without end.
+    expect(get.mock.calls[0][1]?.timeout).toBeGreaterThan(0);
   });
 
   it('drops the CSRF token after signing in, so the next write gets a fresh one', async () => {

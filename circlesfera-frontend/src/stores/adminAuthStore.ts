@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { type AdminMe, adminAuthApi } from '../services/admin-auth.service';
 import { isSessionOver } from '../services/sessionFreshness';
+import { reloadKeptPageOfAnother } from '../utils/keptPage';
+
+const STORAGE_KEY = 'circlesfera-admin-auth';
 
 interface AdminAuthState {
   admin: AdminMe | null;
@@ -79,7 +82,7 @@ export const useAdminAuthStore = create<AdminAuthState>()(
       },
     }),
     {
-      name: 'circlesfera-admin-auth',
+      name: STORAGE_KEY,
       partialize: (state) => ({
         admin: state.admin,
         isAuthenticated: state.isAuthenticated,
@@ -89,6 +92,9 @@ export const useAdminAuthStore = create<AdminAuthState>()(
 );
 
 if (typeof window !== 'undefined') {
+  reloadKeptPageOfAnother(STORAGE_KEY, useAdminAuthStore.getState, (state) =>
+    state.isAuthenticated ? `signed in as ${state.admin?.id}` : null,
+  );
   window.addEventListener('auth:admin_unauthorized', () => {
     void useAdminAuthStore.getState().logout();
   });
