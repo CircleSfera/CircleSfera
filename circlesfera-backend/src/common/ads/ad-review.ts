@@ -141,8 +141,10 @@ async function isStillPaid(
 }
 
 // The content of a post changed: the ads that show it are reviewed again, so
-// what was approved is what is shown. The rejection of a campaign already
-// rejected stays, for its appeal; the ad only remembers that it changed.
+// what was approved is what is shown. In a campaign already rejected, a
+// rejection stays, for its appeal, and the ad only remembers that it changed;
+// one approved by an appeal while the bank disputes the payment is reviewed
+// again too.
 export async function reviewAdsOfPost(
   tx: Prisma.TransactionClient,
   postId: string,
@@ -174,9 +176,14 @@ export async function reviewAdsOfPost(
     const which = { postId, adSet: { campaignId } };
     if (status === 'REJECTED') {
       await tx.ad.updateMany({
-        where: which,
+        where: { ...which, reviewStatus: 'REJECTED' },
         data: { submittedAt: new Date() },
       });
+      await askForReview(
+        tx,
+        { ...which, reviewStatus: { not: 'REJECTED' } },
+        status,
+      );
     } else if (
       status === 'DRAFT' ||
       (RUNNING_AD_CAMPAIGN as readonly string[]).includes(status)

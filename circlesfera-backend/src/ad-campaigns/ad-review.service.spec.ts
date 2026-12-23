@@ -705,6 +705,25 @@ describe('the review of ads', () => {
       expect(campaign.status).toBe('IN_REVIEW');
     });
 
+    it('during a dispute, its post changed after, is not shown once the dispute is won', async () => {
+      const { ads: made, campaign, appealedAt } = await rejected();
+      campaign.disputedAt = new Date();
+      await win(made[0], appealedAt);
+      expect([made[0].reviewStatus, campaign.status]).toEqual([
+        'APPROVED',
+        'REJECTED',
+      ]);
+      later();
+      await inTransaction((tx) => reviewAdsOfPost(tx, 'post-1'));
+      expect(made[0]).toMatchObject({
+        reviewStatus: 'PENDING',
+        submittedAt: new Date(),
+      });
+      campaign.disputedAt = null;
+      await inTransaction((tx) => settleAdReview(tx, campaign.id));
+      expect(campaign.status).toBe('IN_REVIEW');
+    });
+
     it('sees that its post changed though the clocks say that it was before', async () => {
       const { ads: made, appealedAt } = await rejected();
       vi.setSystemTime(made[0].reviewedAt!.getTime() - 5);
