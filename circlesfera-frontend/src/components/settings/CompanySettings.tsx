@@ -23,6 +23,7 @@ import { promptIdentityVerification } from '../../utils/identityVerification';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button, Input } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
 import SettingsSection from './SettingsSection';
@@ -157,7 +158,7 @@ export default function CompanySettings() {
         <Button
           variant="white"
           onClick={() => promptIdentityVerification(t)}
-          className="min-h-11 self-start px-5 text-sm font-semibold"
+          className="self-start"
         >
           {t('settings.company.verify_identity')}
         </Button>
@@ -181,7 +182,7 @@ export default function CompanySettings() {
         <Button
           variant="secondary"
           onClick={() => setChanging(true)}
-          className="min-h-11 self-start px-5 text-sm font-semibold"
+          className="self-start"
         >
           {t('settings.company.change_company')}
         </Button>
@@ -215,7 +216,7 @@ export default function CompanySettings() {
           variant="secondary"
           onClick={() => withdraw.mutate()}
           isLoading={withdraw.isPending}
-          className="min-h-11 self-start px-5 text-sm font-semibold"
+          className="self-start"
         >
           {t('settings.company.withdraw')}
         </Button>
@@ -469,7 +470,7 @@ function DetailsForm({
         type="submit"
         variant="white"
         isLoading={save.isPending}
-        className="min-h-11 self-start px-5 text-sm font-semibold"
+        className="self-start"
       >
         {initial ? t('settings.company.save') : t('settings.company.start')}
       </Button>
@@ -598,7 +599,7 @@ function DraftSteps({
           <Button
             variant="secondary"
             onClick={() => setEditing(true)}
-            className="min-h-11 self-start px-5 text-sm font-semibold"
+            className="self-start"
           >
             {t('settings.company.edit')}
           </Button>
@@ -648,7 +649,7 @@ function DraftSteps({
                 variant="white"
                 onClick={() => checkDomain.mutate()}
                 isLoading={checkDomain.isPending}
-                className="min-h-11 self-start px-5 text-sm font-semibold"
+                className="self-start"
               >
                 {t('settings.company.check_domain')}
               </Button>
@@ -690,7 +691,7 @@ function DraftSteps({
                 onClick={() => sendCode.mutate()}
                 isLoading={sendCode.isPending}
                 disabled={!localPart.trim()}
-                className="min-h-11 self-start px-5 text-sm font-semibold"
+                className="self-start"
               >
                 {t('settings.company.send_code')}
               </Button>
@@ -711,7 +712,7 @@ function DraftSteps({
                     onClick={() => confirmCode.mutate()}
                     isLoading={confirmCode.isPending}
                     disabled={code.trim().length !== 6}
-                    className="min-h-11 self-start px-5 text-sm font-semibold"
+                    className="self-start"
                   >
                     {t('settings.company.confirm_code')}
                   </Button>
@@ -775,20 +776,20 @@ function DraftSteps({
             variant="secondary"
             onClick={() => fileInput.current?.click()}
             isLoading={addDocument.isPending}
-            className="min-h-11 self-start px-5 text-sm font-semibold"
+            className="self-start"
           >
             {t('settings.company.add_document')}
           </Button>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className={BUTTON_GROUP}>
         <Button
           variant="primary"
           onClick={() => submit.mutate()}
           isLoading={submit.isPending}
           disabled={!ready}
-          className="min-h-11 self-start px-5 text-sm font-semibold"
+          className="self-start"
         >
           {t('settings.company.submit')}
         </Button>
@@ -796,7 +797,7 @@ function DraftSteps({
           variant="secondary"
           onClick={onWithdraw}
           isLoading={withdrawing}
-          className="min-h-11 self-start px-5 text-sm font-semibold"
+          className="self-start"
         >
           {t('settings.company.withdraw')}
         </Button>

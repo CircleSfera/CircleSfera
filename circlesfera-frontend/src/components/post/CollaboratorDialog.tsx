@@ -103,7 +103,7 @@ export default function CollaboratorDialog({
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 text-sm font-semibold px-4 shrink-0"
+              className="shrink-0"
               onClick={() => remove.mutate()}
               isLoading={remove.isPending}
               disabled={remove.isPending}
@@ -133,7 +133,6 @@ export default function CollaboratorDialog({
             <Button
               type="submit"
               variant="primary"
-              className="min-h-11"
               isLoading={invite.isPending}
               disabled={!name || invite.isPending}
             >

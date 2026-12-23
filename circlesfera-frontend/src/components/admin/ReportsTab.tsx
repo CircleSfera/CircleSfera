@@ -27,6 +27,7 @@ import MediaThumb, {
 } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -419,11 +420,7 @@ export default function ReportsTab({ onToast }: Props) {
                   }
                   action={
                     isFiltered ? (
-                      <Button
-                        onClick={clearFilters}
-                        variant="secondary"
-                        className="min-h-11"
-                      >
+                      <Button onClick={clearFilters} variant="secondary">
                         {t('admin.shared.clear_filters')}
                       </Button>
                     ) : undefined
@@ -577,7 +574,7 @@ export default function ReportsTab({ onToast }: Props) {
                       <Button
                         onClick={() => claimMutation.mutate(selectedReport.id)}
                         isLoading={claimMutation.isPending}
-                        className="bg-brand-primary/20 text-brand-primary-text hover:bg-brand-primary/30 border border-brand-primary/40 text-xs sm:text-sm font-semibold min-h-11 px-2 sm:px-4"
+                        className="bg-brand-primary/20 text-brand-primary-text hover:bg-brand-primary/30 border border-brand-primary/40"
                       >
                         <Hand size={16} className="mr-1 sm:mr-2 shrink-0" />
                         <span className="truncate">
@@ -595,7 +592,7 @@ export default function ReportsTab({ onToast }: Props) {
                           }
                           isLoading={unclaimMutation.isPending}
                           variant="secondary"
-                          className="text-xs sm:text-sm font-semibold border-white/10 min-h-11 px-2 sm:px-4"
+                          className="border-white/10"
                         >
                           <UserMinus
                             size={16}
@@ -621,7 +618,7 @@ export default function ReportsTab({ onToast }: Props) {
                           }
                           isLoading={reassignMutation.isPending}
                           variant="secondary"
-                          className="text-xs sm:text-sm font-semibold border-brand-primary/30 min-h-11 px-2 sm:px-4"
+                          className="border-brand-primary/30"
                         >
                           <Hand size={16} className="mr-1 sm:mr-2 shrink-0" />
                           <span className="truncate">
@@ -632,7 +629,7 @@ export default function ReportsTab({ onToast }: Props) {
                     )}
                   {(selectedReport.status === 'PENDING' ||
                     selectedReport.status === 'REVIEWING') && (
-                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:flex-wrap">
+                    <div className={BUTTON_GROUP}>
                       {selectedReport.targetType === 'USER' &&
                       selectedReport.details?.includes('[URGENT]') ? (
                         <>
@@ -645,7 +642,7 @@ export default function ReportsTab({ onToast }: Props) {
                             }
                             isLoading={penaltyMutation.isPending}
                             variant="secondary"
-                            className="text-xs sm:text-sm font-semibold border-white/5 min-h-11 px-2 sm:px-4"
+                            className="border-white/5"
                           >
                             <X size={16} className="mr-1 sm:mr-2 shrink-0" />{' '}
                             <span className="truncate">
@@ -660,7 +657,7 @@ export default function ReportsTab({ onToast }: Props) {
                               })
                             }
                             isLoading={penaltyMutation.isPending}
-                            className="bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500/30 border border-yellow-500/50 text-xs sm:text-sm font-semibold min-h-11 px-2 sm:px-4"
+                            className="bg-yellow-500/20 text-yellow-500 hover:bg-yellow-500/30 border border-yellow-500/50"
                           >
                             <Gavel
                               size={16}
@@ -690,7 +687,7 @@ export default function ReportsTab({ onToast }: Props) {
                             }
                             isLoading={penaltyMutation.isPending}
                             variant="danger"
-                            className="text-xs sm:text-sm font-semibold border-red-500/30 min-h-11 px-2 sm:px-4"
+                            className="border-red-500/30"
                           >
                             <AlertOctagon
                               size={16}
@@ -713,7 +710,7 @@ export default function ReportsTab({ onToast }: Props) {
                             }
                             isLoading={updateMutation.isPending}
                             variant="secondary"
-                            className="text-xs sm:text-sm font-semibold border-white/5 min-h-11 px-2 sm:px-4"
+                            className="border-white/5"
                           >
                             <X size={16} className="mr-1 sm:mr-2 shrink-0" />{' '}
                             <span className="truncate">
@@ -767,7 +764,7 @@ export default function ReportsTab({ onToast }: Props) {
                             }
                             isLoading={updateMutation.isPending}
                             variant="danger"
-                            className="text-xs sm:text-sm font-semibold border-red-500/30 min-h-11 px-2 sm:px-4"
+                            className="border-red-500/30"
                           >
                             <Trash2
                               size={16}
@@ -973,7 +970,7 @@ export default function ReportsTab({ onToast }: Props) {
                             placeholder={t(
                               'admin.reports.internal_notes_placeholder',
                             )}
-                            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 placeholder:text-white/50 focus:outline-none focus:ring-1 focus:ring-brand-primary/50 resize-y min-h-20"
+                            className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 placeholder:text-white/50 focus:outline-none focus:ring-1 focus:ring-brand-primary/50 resize-y min-h-20"
                           />
                           <Button
                             onClick={() =>
@@ -986,7 +983,7 @@ export default function ReportsTab({ onToast }: Props) {
                             }
                             isLoading={updateMutation.isPending}
                             variant="secondary"
-                            className="mt-2 text-xs font-semibold border-white/10 min-h-11 px-3"
+                            className="mt-2 border-white/10"
                           >
                             {t('admin.reports.save_notes')}
                           </Button>

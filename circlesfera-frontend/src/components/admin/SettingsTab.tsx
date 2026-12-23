@@ -198,7 +198,7 @@ export default function SettingsTab({ onToast }: Props) {
                         onChange={(e) =>
                           handleChange(setting.key, e.target.value)
                         }
-                        className="w-full sm:w-64 min-h-12 rounded-lg bg-surface-elevated border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-brand-primary/50"
+                        className="w-full sm:w-64 min-h-12 rounded-xl bg-surface-elevated border border-white/10 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-brand-primary/50"
                       />
                     )}
                   </div>
@@ -213,7 +213,7 @@ export default function SettingsTab({ onToast }: Props) {
               onClick={handleSave}
               disabled={!hasChanges || updateMutation.isPending}
               variant="primary"
-              className="gap-2 min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
+              className="gap-2"
             >
               <Save className="w-4 h-4" />
               {updateMutation.isPending

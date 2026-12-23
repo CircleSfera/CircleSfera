@@ -6,8 +6,8 @@ interface AdminFilterBarProps {
 }
 
 // Sticky filter / search row under the admin header.
-// Layout: column → row from sm. Dense padding (ops density). From sm every
-// control in the bar is one height, 36 px, set once in index.css.
+// Layout: column → row from sm. Every control in the bar is one height, set
+// once in index.css.
 export function AdminFilterBar({ children, className }: AdminFilterBarProps) {
   return (
     <div

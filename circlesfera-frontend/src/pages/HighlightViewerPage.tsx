@@ -138,7 +138,7 @@ export default function HighlightViewerPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 aria-label={t('story.rename_highlight')}
-                className="min-h-12 bg-black/70 border border-white/20 rounded-lg px-3 text-base text-white"
+                className="min-h-12 bg-black/70 border border-white/20 rounded-xl px-3 text-base text-white"
                 placeholder={highlight.title}
               />
               <button

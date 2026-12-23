@@ -322,14 +322,11 @@
 
   /* Component sizing */
   /* Buttons */
-  --btn-height-primary: 48px;
-  --btn-height-secondary: 44px;
-  --btn-height-compact: 36px;
-  --btn-height-icon: 40px;
+  --btn-height: 48px;
+  --btn-height-icon: 44px;
 
   /* Inputs */
   --input-height-standard: 48px;
-  --input-height-compact: 44px;
   --input-height-search: 48px;
 
   /* Navigation */
@@ -836,7 +833,7 @@ video {
 .input-glass {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xl);
   color: white;
   transition:
     border-color 0.25s ease,
@@ -1133,15 +1130,16 @@ input[type="range"]::-moz-range-progress {
   }
 }
 
-/* A filter bar of the staff sites is one height from the width where it is
-   a row: the view buttons, the search field, a select and the main action
-   are all 36 px there. On a phone each keeps its own, larger size. */
-@media (min-width: 40rem) {
-  .admin-filter-bar
-    :is(input:not([type="checkbox"], [type="radio"]), select, button) {
-    height: 2.25rem;
-    min-height: 2.25rem;
-  }
+/* A filter bar of the staff sites is one height: the view buttons, the search
+   field, a select and the main action. An action in it is as wide as its
+   words, on a phone too. */
+.admin-filter-bar
+  :is(input:not([type="checkbox"], [type="radio"]), select, button) {
+  height: 3rem;
+  min-height: 3rem;
+}
+.admin-filter-bar > button {
+  align-self: center;
 }
 
 /* The short notices of the app: at the bottom centre, above what stays there,

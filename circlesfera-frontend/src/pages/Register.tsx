@@ -263,7 +263,7 @@ export default function Register() {
                 variant="primary"
                 isLoading={registerMutation.isPending}
                 disabled={registerMutation.isPending}
-                className={`${BUTTON_FIT} font-black text-xs md:text-sm tracking-wide uppercase`}
+                className={BUTTON_FIT}
               >
                 {registerMutation.isPending
                   ? t('auth.register.sign_up_loading')

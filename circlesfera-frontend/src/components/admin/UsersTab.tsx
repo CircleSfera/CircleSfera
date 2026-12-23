@@ -354,7 +354,7 @@ export default function Dashboard({ onToast }: Props) {
           <Button
             onClick={handleExport}
             variant="outline"
-            className="text-sm font-semibold text-white/70 hover:text-white border-white/10 px-4 min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
+            className="text-white/70 hover:text-white border-white/10"
             aria-label={t('admin.users.export_csv_aria')}
           >
             <Download size={16} className="mr-2" />
@@ -454,7 +454,6 @@ export default function Dashboard({ onToast }: Props) {
                           setPage(1);
                         }}
                         variant="secondary"
-                        className="min-h-11"
                       >
                         {t('admin.shared.clear_filters')}
                       </Button>
@@ -653,7 +652,7 @@ export default function Dashboard({ onToast }: Props) {
                   prev ? { ...prev, days: e.target.value } : prev,
                 )
               }
-              className="mt-1 w-full min-h-11 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white"
+              className="mt-1 w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white"
             />
           </label>
           <label className="block text-xs text-white/60">
@@ -666,7 +665,7 @@ export default function Dashboard({ onToast }: Props) {
                 )
               }
               rows={3}
-              className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white resize-y"
+              className="mt-1 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white resize-y"
             />
           </label>
         </div>

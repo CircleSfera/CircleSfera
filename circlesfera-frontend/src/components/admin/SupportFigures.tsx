@@ -44,11 +44,7 @@ export function SupportFigures() {
 
   return (
     <>
-      <Button
-        variant="secondary"
-        className="min-h-11 text-sm"
-        onClick={() => setOpen(true)}
-      >
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {t('admin.support.figures.open')}
       </Button>
       <Dialog

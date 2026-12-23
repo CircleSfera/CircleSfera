@@ -375,7 +375,7 @@ describe('LiveStreamsTab', () => {
 
     fireEvent.click(rowOf('Stream a'));
     const back = screen.getByRole('button', { name: 'Back' });
-    expect(back).toHaveClass('min-h-11');
+    expect(back).toHaveClass('h-12');
     fireEvent.click(back);
     await waitFor(() => expect(openRecord()).not.toBeInTheDocument());
 

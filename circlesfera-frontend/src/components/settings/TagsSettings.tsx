@@ -11,6 +11,7 @@ import {
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 const tagsKey = (status: PostTagStatus) => ['postTags', status] as const;
@@ -96,13 +97,12 @@ export default function TagsSettings() {
             </span>
           </div>
         )}
-        <div className="flex gap-2 shrink-0 self-end sm:self-auto">
+        <div className={`${BUTTON_PAIR} shrink-0`}>
           {tag.status === 'PENDING' && tag.canOpen ? (
             <Button
               onClick={() => approve.mutate(post.id)}
               isLoading={approve.isPending && approve.variables === post.id}
               disabled={busy}
-              className="min-h-11 text-sm font-semibold px-4"
             >
               {t('settings.tags.approve')}
             </Button>
@@ -117,7 +117,6 @@ export default function TagsSettings() {
                 ? t('settings.tags.remove_label', { username: author })
                 : t('settings.tags.remove_unavailable_label')
             }
-            className="min-h-11 text-sm font-semibold px-4"
           >
             {t('settings.tags.remove')}
           </Button>

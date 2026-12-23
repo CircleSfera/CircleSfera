@@ -389,7 +389,6 @@ export default function ProfileSettings() {
           <Button
             type="button"
             variant="danger"
-            size="sm"
             className="shrink-0"
             disabled={resendVerificationMutation.isSuccess}
             isLoading={resendVerificationMutation.isPending}
@@ -782,7 +781,7 @@ export default function ProfileSettings() {
         variant="primary"
         disabled={!canSubmit}
         isLoading={updateProfileMutation.isPending}
-        className="button-alone min-h-11 text-sm font-semibold"
+        className="button-alone"
       >
         {t('settings.profile.save')}
       </Button>

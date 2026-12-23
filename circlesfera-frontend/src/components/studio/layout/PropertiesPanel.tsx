@@ -212,7 +212,7 @@ export default function PropertiesPanel() {
                 onChange={(e) =>
                   handleTransformChange('x', parseInt(e.target.value, 10) || 0)
                 }
-                className="min-h-12 bg-white/5 border border-white/10 rounded-2xl px-4 text-base text-white outline-none focus:border-brand-primary"
+                className="min-h-12 bg-white/5 border border-white/10 rounded-xl px-4 text-base text-white outline-none focus:border-brand-primary"
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -227,7 +227,7 @@ export default function PropertiesPanel() {
                 onChange={(e) =>
                   handleTransformChange('y', parseInt(e.target.value, 10) || 0)
                 }
-                className="min-h-12 bg-white/5 border border-white/10 rounded-2xl px-4 text-base text-white outline-none focus:border-brand-primary"
+                className="min-h-12 bg-white/5 border border-white/10 rounded-xl px-4 text-base text-white outline-none focus:border-brand-primary"
               />
             </div>
           </div>
@@ -334,7 +334,7 @@ export default function PropertiesPanel() {
                       content: e.target.value,
                     } as Partial<TextClip>)
                   }
-                  className="bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-base text-white w-full outline-none focus:border-brand-primary transition-all resize-none min-h-20"
+                  className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-base text-white w-full outline-none focus:border-brand-primary transition-all resize-none min-h-20"
                   placeholder={t('studio.properties.text_placeholder')}
                 />
               </div>

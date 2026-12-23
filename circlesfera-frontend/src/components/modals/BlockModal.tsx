@@ -49,7 +49,6 @@ export default function BlockModal({
         <Button
           onClick={onClose}
           variant="secondary"
-          className="min-h-11"
           disabled={blockMutation.isPending}
         >
           {t('modals.block.cancel')}
@@ -58,7 +57,6 @@ export default function BlockModal({
           onClick={() => blockMutation.mutate()}
           isLoading={blockMutation.isPending}
           variant="danger"
-          className="min-h-11"
         >
           {t('modals.block.confirm')}
         </Button>

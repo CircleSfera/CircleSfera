@@ -106,7 +106,7 @@ export default function ForwardMessageSheet({
             type="search"
             aria-label={t('chat.forward_sheet.search')}
             placeholder={t('chat.forward_sheet.search')}
-            className="w-full h-11 pl-10 pr-3 bg-white/5 border border-white/10 rounded-xl outline-none focus:border-brand-primary/50 text-white text-sm"
+            className="w-full h-12 pl-10 pr-3 bg-white/5 border border-white/10 rounded-xl outline-none focus:border-brand-primary/50 text-white text-sm"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

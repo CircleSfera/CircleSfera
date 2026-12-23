@@ -113,8 +113,7 @@ export function useBulkDelete({ ids, remove, onDone, onToast }: Options): {
             <Button
               type="button"
               variant="danger"
-              size="sm"
-              className="min-h-11 sm:min-h-9 text-xs sm:ml-auto"
+              className="sm:ml-auto"
               disabled={mutation.isPending}
               onClick={() => setAsking(true)}
             >

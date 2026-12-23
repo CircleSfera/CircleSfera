@@ -12,6 +12,7 @@ import MediaThumb, { postThumbShape } from '../common/MediaThumb';
 import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -400,7 +401,7 @@ export default function ModerationTab({ onToast }: Props) {
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto">
+                  <div className={BUTTON_GROUP}>
                     <Button
                       onClick={() =>
                         moderationMutation.mutate({
@@ -412,7 +413,7 @@ export default function ModerationTab({ onToast }: Props) {
                       }
                       isLoading={moderationMutation.isPending}
                       variant="success"
-                      className="min-h-11 text-sm font-semibold border-green-500/20 w-fit min-w-44 max-w-full sm:min-w-0 "
+                      className="border-green-500/20"
                     >
                       <CheckCircle size={16} className="mr-2" />
                       {t('admin.moderation.approve_safe')}
@@ -426,7 +427,7 @@ export default function ModerationTab({ onToast }: Props) {
                         })
                       }
                       variant="danger"
-                      className="min-h-11 text-sm font-semibold border-red-500/20 w-fit min-w-44 max-w-full sm:min-w-0 "
+                      className="border-red-500/20"
                     >
                       <Trash2 size={16} className="mr-2" />
                       {t('admin.moderation.delete')}

@@ -22,6 +22,7 @@ import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { formatDateTime, formatWaiting } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -267,14 +268,13 @@ export default function SpamReviewTab() {
                 </p>
               )}
 
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              <div className={BUTTON_GROUP}>
                 {selected.status === 'OPEN' &&
                   canDecide &&
                   DECISIONS.map(({ decision, icon: Icon, variant }) => (
                     <Button
                       key={decision}
                       variant={variant}
-                      className="min-h-11"
                       disabled={resolveMutation.isPending}
                       onClick={() =>
                         setPending({ riskCase: selected, decision })
@@ -286,7 +286,6 @@ export default function SpamReviewTab() {
                   ))}
                 <Button
                   variant="outline"
-                  className="min-h-11"
                   onClick={() =>
                     navigate(
                       adminTabPath(

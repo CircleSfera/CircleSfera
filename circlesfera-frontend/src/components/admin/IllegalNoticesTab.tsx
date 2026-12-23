@@ -14,6 +14,7 @@ import {
 } from '../../services/illegalNotices.service';
 import { formatDay } from '../../utils/format';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { Textarea } from '../ui/Textarea';
 import { ADMIN_PAGE_LIST_STATE, AdminEmptyState } from './AdminEmptyState';
 import { ADMIN_PAGE_ROW, AdminList } from './AdminList';
@@ -80,15 +81,13 @@ export default function IllegalNoticesTab() {
         title={t('admin.illegal_notices.title')}
         subtitle={t('admin.illegal_notices.subtitle')}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className={BUTTON_GROUP}>
         {(['RECEIVED', 'ACTIONED', 'NO_ACTION'] as const).map((s) => (
           <Button
             key={s}
             type="button"
-            size="sm"
             variant={status === s ? 'primary' : 'secondary'}
             aria-pressed={status === s}
-            className="min-h-11"
             onClick={() => setStatus(s)}
           >
             {t(`admin.illegal_notices.status_${s}`)}
@@ -104,8 +103,6 @@ export default function IllegalNoticesTab() {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
-                className="min-h-11"
                 isLoading={isFetching}
                 onClick={() => void refetch()}
               >
@@ -189,11 +186,9 @@ function NoticeRow({
             value={reasons}
             onChange={(e) => setReasons(e.target.value)}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className={BUTTON_GROUP}>
             <Button
               type="button"
-              size="sm"
-              className="min-h-11"
               disabled={!ready}
               onClick={() => decide.mutate('ACTIONED')}
             >
@@ -201,9 +196,7 @@ function NoticeRow({
             </Button>
             <Button
               type="button"
-              size="sm"
               variant="secondary"
-              className="min-h-11"
               disabled={!ready}
               onClick={() => decide.mutate('NO_ACTION')}
             >

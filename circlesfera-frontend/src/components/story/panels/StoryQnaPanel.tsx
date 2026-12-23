@@ -68,7 +68,7 @@ export default function StoryQnaPanel({
           maxLength={QNA_PROMPT_MAX}
           onChange={(e) => onQnaPromptChange(e.target.value)}
           placeholder={t('createPost.storyComposer.qna_prompt_ph')}
-          className="w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-2xl outline-none border border-white/10 text-base focus:border-brand-primary/40"
+          className="w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-xl outline-none border border-white/10 text-base focus:border-brand-primary/40"
         />
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">

@@ -89,7 +89,6 @@ export default function RequestsSettings() {
                     }
                     disabled={answering}
                     variant="primary"
-                    className="min-h-11 text-sm font-semibold px-4"
                   >
                     {t('settings.requests.accept')}
                   </Button>
@@ -104,7 +103,6 @@ export default function RequestsSettings() {
                     }
                     disabled={answering}
                     variant="outline"
-                    className="min-h-11 text-sm font-semibold px-4"
                   >
                     {t('settings.requests.reject')}
                   </Button>

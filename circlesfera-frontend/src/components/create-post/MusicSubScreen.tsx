@@ -361,7 +361,7 @@ export default function MusicSubScreen({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('modals.audio.search_placeholder')}
-                  className="w-full bg-white/5 border border-white/10 rounded-2xl pl-11 pr-4 py-2 min-h-12 h-12 text-base text-white placeholder-white/30 focus:outline-none focus:border-white/20 focus:bg-white/10 transition-all shadow-inner"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-2 min-h-12 h-12 text-base text-white placeholder-white/30 focus:outline-none focus:border-white/20 focus:bg-white/10 transition-all shadow-inner"
                 />
               </div>
 

@@ -94,7 +94,7 @@ export default function FollowButton({
       onClick={() => followMutation.mutate(username)}
       isLoading={followMutation.isPending}
       variant={getButtonVariant()}
-      className={`h-11 font-semibold ${fill ? 'w-full min-w-0 px-3' : 'px-6'}`}
+      className={`${fill ? 'w-full min-w-0' : ''}`}
     >
       {getButtonText()}
     </Button>

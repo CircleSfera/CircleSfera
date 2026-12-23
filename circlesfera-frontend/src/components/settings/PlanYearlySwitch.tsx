@@ -84,7 +84,7 @@ export default function PlanYearlySwitch({
       <Button
         variant="white"
         onClick={() => setConfirming(true)}
-        className="min-h-11 button-alone text-sm font-semibold"
+        className="button-alone"
       >
         {t('settings.billing.yearly.open')}
       </Button>
@@ -115,7 +115,6 @@ export default function PlanYearlySwitch({
             variant="secondary"
             onClick={close}
             disabled={mutation.isPending}
-            className="min-h-11 text-sm font-semibold"
           >
             {t('settings.billing.yearly.keep')}
           </Button>
@@ -124,7 +123,6 @@ export default function PlanYearlySwitch({
             onClick={() => mutation.mutate()}
             disabled={!consent}
             isLoading={mutation.isPending}
-            className="min-h-11 text-sm font-semibold"
           >
             {t('settings.billing.yearly.confirm', { yearly })}
           </Button>

@@ -168,7 +168,6 @@ export function SupportRequest() {
                 rows={4}
                 maxLength={MAX_LENGTH}
                 disabled={replyMutation.isPending}
-                className="min-h-28"
               />
               {request.status === 'RESOLVED' && (
                 <p className="text-sm text-white/60">

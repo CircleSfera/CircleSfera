@@ -32,7 +32,7 @@ export default function CloseFriendsSubScreen({
           <Button
             onClick={onClose}
             variant="primary"
-            className="w-auto px-12 min-h-11 font-bold rounded-full shadow-lg"
+            className="w-auto rounded-full shadow-lg"
           >
             {t('settings.close_friends_modal.done')}
           </Button>

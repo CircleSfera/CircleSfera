@@ -49,8 +49,7 @@ export function RecurringIncomeDays() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
-          className="mt-2 min-h-11 sm:min-h-9 text-sm"
+          className="mt-2"
           disabled={isFetching}
           onClick={() => void refetch()}
         >

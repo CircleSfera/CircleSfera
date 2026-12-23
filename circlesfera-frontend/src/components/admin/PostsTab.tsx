@@ -146,7 +146,7 @@ export default function PostsTab({ onToast }: Props) {
           <Button
             onClick={handleExport}
             variant="outline"
-            className="text-sm font-semibold text-white/70 hover:text-white border-white/10 px-4 min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 "
+            className="text-white/70 hover:text-white border-white/10"
             aria-label={t('admin.posts.export_csv_aria')}
           >
             <Download size={16} className="mr-2" />
@@ -249,7 +249,7 @@ export default function PostsTab({ onToast }: Props) {
                           setPage(1);
                         }}
                         variant="secondary"
-                        className="min-h-11 mt-2"
+                        className="mt-2"
                       >
                         {t('admin.shared.clear_filters')}
                       </Button>

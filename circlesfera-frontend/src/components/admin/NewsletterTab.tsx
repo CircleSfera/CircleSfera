@@ -10,6 +10,7 @@ import {
 import { formatDay, formatNumber } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Input, Textarea } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminListRow } from './AdminList';
 import { AdminPageHeader } from './AdminPageHeader';
@@ -302,12 +303,11 @@ export default function NewsletterTab({
             })}
       </p>
 
-      <div className="flex flex-col sm:flex-row sm:justify-end gap-2">
+      <div className={BUTTON_GROUP}>
         <Button
           type="button"
           variant="secondary"
           onClick={() => setShowPreview(!showPreview)}
-          className="min-h-11 text-sm w-fit min-w-44 max-w-full sm:min-w-0 "
         >
           {showPreview
             ? t('admin.newsletter.edit_content')
@@ -321,16 +321,11 @@ export default function NewsletterTab({
           }}
           disabled={testMutation.isPending || isSending}
           isLoading={testMutation.isPending}
-          className="min-h-11 text-sm w-fit min-w-44 max-w-full sm:min-w-0 "
         >
           <Mail size={16} className="mr-2" />
           {t('admin.newsletter.send_test')}
         </Button>
-        <Button
-          onClick={handleSend}
-          disabled={isSending}
-          className="min-h-11 text-sm w-fit min-w-44 max-w-full sm:min-w-0 "
-        >
+        <Button onClick={handleSend} disabled={isSending}>
           {isSending ? (
             <>
               <CheckCircle2 size={16} className="mr-2" />

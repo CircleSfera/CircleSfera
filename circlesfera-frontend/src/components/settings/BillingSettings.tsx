@@ -10,6 +10,7 @@ import { formatCents } from '../../utils/money';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import PlanWithdrawal from './PlanWithdrawal';
 import PlanYearlySwitch from './PlanYearlySwitch';
 import SettingsSection from './SettingsSection';
@@ -152,7 +153,7 @@ export default function BillingSettings() {
               }
               isLoading={isProcessingPortal}
               variant="white"
-              className="min-h-11 px-6 text-sm font-semibold shrink-0"
+              className="shrink-0"
             >
               {hasActiveSubscription
                 ? t('settings.billing.manage')
@@ -178,12 +179,11 @@ export default function BillingSettings() {
                       }),
                     })}
                   </p>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className={BUTTON_GROUP}>
                     <Button
                       variant="danger"
                       onClick={() => cancelPlan.mutate()}
                       isLoading={cancelPlan.isPending}
-                      className="min-h-11 text-sm font-semibold"
                     >
                       {t('settings.billing.cancel_confirm_button')}
                     </Button>
@@ -191,7 +191,6 @@ export default function BillingSettings() {
                       variant="secondary"
                       onClick={() => setConfirmingCancel(false)}
                       disabled={cancelPlan.isPending}
-                      className="min-h-11 text-sm font-semibold"
                     >
                       {t('settings.billing.cancel_keep')}
                     </Button>
@@ -201,7 +200,7 @@ export default function BillingSettings() {
                 <Button
                   variant="secondary"
                   onClick={() => setConfirmingCancel(true)}
-                  className="min-h-11 button-alone text-sm font-semibold"
+                  className="button-alone"
                 >
                   {t('settings.billing.cancel')}
                 </Button>
@@ -228,7 +227,7 @@ export default function BillingSettings() {
                 variant="white"
                 onClick={() => resumePlan.mutate()}
                 isLoading={resumePlan.isPending}
-                className="min-h-11 button-alone text-sm font-semibold"
+                className="button-alone"
               >
                 {t('settings.billing.resume')}
               </Button>
@@ -290,7 +289,7 @@ export default function BillingSettings() {
                 onClick={handleBillingPortal}
                 isLoading={isProcessingPortal}
                 variant="secondary"
-                className="min-h-11 button-alone text-sm font-semibold"
+                className="button-alone"
               >
                 {t('settings.billing.manage')}
               </Button>

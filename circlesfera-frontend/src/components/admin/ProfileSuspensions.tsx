@@ -22,7 +22,7 @@ const MIN_NOTE = 10;
 const BAN_FOLLOWS: SuspensionCause[] = ['CHILD_EXPLOITATION', 'ILLEGAL'];
 
 const FIELD =
-  'mt-1 w-full min-h-12 rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white focus:outline-none focus:border-brand-primary/60';
+  'mt-1 w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white focus:outline-none focus:border-brand-primary/60';
 
 // Each Profile of the person with its own standing, and the direct
 // suspension of one of them for a serious cause. The other Profiles of the
@@ -129,8 +129,7 @@ export default function ProfileSuspensions({
               (profile.suspendedUntil ? (
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="min-h-11 sm:min-h-9 text-xs shrink-0"
+                  className="shrink-0"
                   onClick={() => setLifting(profile)}
                 >
                   {t('admin.profile_suspension.lift')}
@@ -138,8 +137,7 @@ export default function ProfileSuspensions({
               ) : (
                 <Button
                   variant="secondary"
-                  size="sm"
-                  className="min-h-11 sm:min-h-9 text-xs shrink-0"
+                  className="shrink-0"
                   onClick={() => setTarget(profile)}
                 >
                   {t('admin.profile_suspension.suspend')}

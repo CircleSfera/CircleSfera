@@ -273,8 +273,6 @@ export function CreatorPager({
     <div className="flex items-center justify-center gap-2 flex-wrap">
       <Button
         variant="ghost"
-        size="compact"
-        className="min-h-11"
         disabled={page <= 1}
         onClick={() => onChange(Math.max(1, page - 1))}
       >
@@ -285,8 +283,6 @@ export function CreatorPager({
       </span>
       <Button
         variant="ghost"
-        size="compact"
-        className="min-h-11"
         disabled={page >= totalPages}
         onClick={() => onChange(Math.min(totalPages, page + 1))}
       >

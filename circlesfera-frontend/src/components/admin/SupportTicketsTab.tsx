@@ -27,6 +27,7 @@ import {
 import { shortDuration, targetState } from '../../utils/ticketTarget';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button, Textarea } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -757,11 +758,11 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     </p>
                   )}
                   {selectedTicket.status !== 'CLOSED' && !withModeration && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className={BUTTON_GROUP}>
                       <Button
                         onClick={() => handleStatusChange('RESOLVED')}
                         isLoading={updateMutation.isPending}
-                        className="bg-green-500/20 text-green-500 hover:bg-green-500/30 border border-green-500/50 text-xs sm:text-sm font-semibold min-h-10 sm:min-h-11"
+                        className="bg-green-500/20 text-green-500 hover:bg-green-500/30 border border-green-500/50"
                       >
                         <CheckCircle size={16} className="mr-2 shrink-0" />
                         {t('admin.support.mark_resolved')}
@@ -770,7 +771,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                         onClick={() => handleStatusChange('CLOSED')}
                         isLoading={updateMutation.isPending}
                         variant="secondary"
-                        className="text-xs sm:text-sm font-semibold border-white/5 min-h-10 sm:min-h-11"
+                        className="border-white/5"
                       >
                         <XCircle size={16} className="mr-2 shrink-0" />
                         {t('admin.support.mark_closed')}
@@ -780,7 +781,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           onClick={() => setConfirmEscalate(true)}
                           isLoading={escalateMutation.isPending}
                           variant="secondary"
-                          className="text-xs sm:text-sm font-semibold border-white/5 min-h-10 sm:min-h-11"
+                          className="border-white/5"
                         >
                           <ShieldAlert size={16} className="mr-2 shrink-0" />
                           {t('admin.support.hand_to_moderation')}
@@ -939,7 +940,6 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           myRef && (
                             <Button
                               variant="secondary"
-                              className="min-h-11 text-sm"
                               isLoading={assignMutation.isPending}
                               onClick={() =>
                                 assignMutation.mutate({
@@ -956,7 +956,6 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           myRef && (
                             <Button
                               variant="secondary"
-                              className="min-h-11 text-sm"
                               isLoading={assignMutation.isPending}
                               onClick={() =>
                                 assignMutation.mutate({
@@ -1163,7 +1162,6 @@ export default function SupportTicketsTab({ onToast }: Props) {
                         </div>
                         <Button
                           variant="secondary"
-                          className="min-h-11"
                           onClick={() =>
                             setWritingFrom({
                               ticketId: selectedTicket.id,
@@ -1207,7 +1205,6 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           messageMutation.isPending || checkingBeforeSend
                         }
                         disabled={!draft.trim() || newMessageArrived}
-                        className="min-h-11"
                       >
                         {t(
                           kind === 'PUBLIC'

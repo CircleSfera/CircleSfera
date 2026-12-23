@@ -64,7 +64,6 @@ export default function PlacesPeekList({
               <Button
                 type="button"
                 variant="secondary"
-                size="md"
                 className="mt-2 mb-1 rounded-full"
                 onClick={() => navigate('/create')}
               >

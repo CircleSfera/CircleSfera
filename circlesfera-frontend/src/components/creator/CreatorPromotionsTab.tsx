@@ -284,7 +284,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             {running && sellsInApp() && (
               <Button
                 variant="secondary"
-                className="min-h-11 button-alone button-alone-wide"
+                className="button-alone button-alone-wide"
                 onClick={() => extendPromo(promo)}
               >
                 {t('creator.promotions.extend')}
@@ -293,7 +293,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             {state === 'ACTIVE' && (
               <Button
                 variant="secondary"
-                className="min-h-11 button-alone button-alone-wide"
+                className="button-alone button-alone-wide"
                 onClick={() => pauseMutation.mutate(promo.id)}
                 isLoading={pauseMutation.isPending}
               >
@@ -304,7 +304,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             {state === 'PAUSED' && (
               <Button
                 variant="secondary"
-                className="min-h-11 button-alone button-alone-wide"
+                className="button-alone button-alone-wide"
                 onClick={() => resumeMutation.mutate(promo.id)}
                 isLoading={resumeMutation.isPending}
               >
@@ -327,7 +327,6 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                 <div className={`${BUTTON_PAIR}`}>
                   <Button
                     variant="danger"
-                    className="min-h-11 "
                     onClick={() => cancelMutation.mutate(promo.id)}
                     isLoading={cancelMutation.isPending}
                   >
@@ -335,7 +334,6 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="min-h-11"
                     onClick={() => setConfirmCancel(null)}
                   >
                     {t('creator.promotions.no')}
@@ -345,7 +343,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             ) : (
               <Button
                 variant="ghost"
-                className="min-h-11 button-alone button-alone-wide text-brand-secondary"
+                className="button-alone button-alone-wide text-brand-secondary"
                 onClick={() => setConfirmCancel(promo.id)}
               >
                 <XCircle size={14} className="mr-2" aria-hidden />
@@ -357,7 +355,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
           onSale && (
             <Button
               variant="secondary"
-              className="min-h-11 button-alone button-alone-wide"
+              className="button-alone button-alone-wide"
               onClick={() => handleRepeat(promo)}
             >
               <RefreshCw size={14} className="mr-2" aria-hidden />
@@ -383,11 +381,7 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
       {/* Promotions are bought on the web only: not in the apps. */}
       {promos.length > 0 && onSale && (
         <div className="flex justify-end">
-          <Button
-            variant="primary"
-            className="min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 px-5"
-            onClick={() => setShowNewPromo(true)}
-          >
+          <Button variant="primary" onClick={() => setShowNewPromo(true)}>
             <Plus size={16} className="mr-2" aria-hidden />
             {t('creator.promotions.new_campaign')}
           </Button>

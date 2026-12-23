@@ -34,11 +34,7 @@ export default function CreatorEmpty({
         </p>
       ) : null}
       {action ? (
-        <Button
-          variant="primary"
-          className="mt-5 min-h-11"
-          onClick={action.onClick}
-        >
+        <Button variant="primary" className="mt-5" onClick={action.onClick}>
           {action.label}
         </Button>
       ) : null}

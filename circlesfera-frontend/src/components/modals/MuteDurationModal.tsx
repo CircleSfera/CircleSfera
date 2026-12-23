@@ -83,18 +83,12 @@ export default function MuteDurationModal({
           <Button
             type="button"
             variant="outline"
-            className="min-h-12"
             onClick={onClose}
             disabled={isLoading}
           >
             {t('common.cancel')}
           </Button>
-          <Button
-            type="button"
-            className="min-h-12"
-            onClick={handleConfirm}
-            isLoading={isLoading}
-          >
+          <Button type="button" onClick={handleConfirm} isLoading={isLoading}>
             {t('mute.confirm')}
           </Button>
         </div>

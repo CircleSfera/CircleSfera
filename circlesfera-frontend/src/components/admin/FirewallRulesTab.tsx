@@ -155,12 +155,12 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
             setSearch(e.target.value);
             setPage(1);
           }}
-          className="flex-1 min-w-0 min-h-11 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
+          className="flex-1 min-w-0 min-h-12 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
         />
         <Button
           onClick={openCreate}
           variant="primary"
-          className="gap-2 shrink-0 px-4 min-h-11"
+          className="gap-2 shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t('admin.firewall.new_rule')}</span>
@@ -258,7 +258,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       value={newKeyword}
                       onChange={(e) => setNewKeyword(e.target.value)}
                       placeholder={t('admin.firewall.keyword_placeholder')}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-11 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 px-4 min-h-12 text-sm text-white focus:outline-none focus:border-brand-primary transition-colors"
                     />
                   </div>
                   <p className="text-sm text-white/60">
@@ -269,7 +269,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       type="button"
                       onClick={clearSelection}
                       variant="secondary"
-                      className="min-h-11 font-semibold bg-white/5 border-transparent text-white/70"
+                      className="bg-white/5 border-transparent text-white/70"
                     >
                       {t('admin.shared.cancel')}
                     </Button>
@@ -278,7 +278,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       onClick={handleSave}
                       disabled={!newKeyword.trim() || addMutation.isPending}
                       variant="primary"
-                      className="min-h-11 font-semibold shadow-lg shadow-brand-primary/20"
+                      className="shadow-lg shadow-brand-primary/20"
                     >
                       {addMutation.isPending
                         ? t('admin.firewall.saving')
@@ -302,7 +302,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       <Button
                         type="button"
                         variant="secondary"
-                        className="min-h-11 sm:min-h-9 px-4 text-xs font-semibold shrink-0"
+                        className="shrink-0"
                         disabled={updateMutation.isPending}
                         onClick={() =>
                           updateMutation.mutate({

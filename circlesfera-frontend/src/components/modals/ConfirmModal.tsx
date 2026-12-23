@@ -2,7 +2,7 @@ import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../ui';
-import { BUTTON_STACK } from '../ui/buttonWidth';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 export interface ConfirmModalProps {
@@ -76,7 +76,7 @@ export default function ConfirmModal({
           </div>
 
           {showInput && (
-            <label className="w-full text-left space-y-1.5 px-1">
+            <label className={`text-left ${FIELD_COLUMN}`}>
               <span className="text-xs font-semibold text-gray-400">
                 {inputLabel ?? t('common.reason')}
               </span>
@@ -95,24 +95,18 @@ export default function ConfirmModal({
         </div>
       </div>
 
-      <div className={`pt-4 mx-auto ${BUTTON_STACK}`}>
+      <div className={`pt-4 ${BUTTON_PAIR}`}>
+        <Button onClick={onClose} disabled={isLoading} variant="secondary">
+          {cancelText ?? t('common.cancel')}
+        </Button>
+
         <Button
           onClick={() => onConfirm(showInput ? inputValue.trim() : undefined)}
           isLoading={isLoading}
           disabled={!canConfirm}
           variant={isDestructive ? 'danger' : 'white'}
-          className="w-full font-semibold text-sm tracking-wide min-h-11 py-3"
         >
           {confirmText ?? t('common.confirm')}
-        </Button>
-
-        <Button
-          onClick={onClose}
-          disabled={isLoading}
-          variant="ghost"
-          className="w-full font-semibold text-sm bg-white/5 hover:bg-white/10 text-gray-300 min-h-11 py-3"
-        >
-          {cancelText ?? t('common.cancel')}
         </Button>
       </div>
     </Dialog>

@@ -194,7 +194,7 @@ export default function LocationSubScreen({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t('createPost.location.search')}
-                  className="w-full bg-white/5 hover:bg-white/10 focus:bg-white/10 border border-white/10 focus:border-white/20 rounded-2xl pl-10 pr-12 min-h-12 h-12 text-base text-white placeholder-white/30 transition-all outline-none shadow-inner"
+                  className="w-full bg-white/5 hover:bg-white/10 focus:bg-white/10 border border-white/10 focus:border-white/20 rounded-xl pl-10 pr-12 min-h-12 h-12 text-base text-white placeholder-white/30 transition-all outline-none shadow-inner"
                 />
                 {query && (
                   <button

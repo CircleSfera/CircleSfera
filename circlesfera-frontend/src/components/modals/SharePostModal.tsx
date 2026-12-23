@@ -128,7 +128,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
             type="search"
             placeholder={t('modals.share.search_conversations')}
             className={`w-full bg-white/5 border border-white/10 rounded-xl outline-none focus:border-brand-primary/50 text-white text-sm ${
-              compact ? 'h-11 pl-10 pr-3' : 'min-h-11 py-2 pl-10 pr-4'
+              compact ? 'h-12 pl-10 pr-3' : 'min-h-12 py-2 pl-10 pr-4'
             }`}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -248,11 +248,7 @@ export default function SharePostModal({
           <SharePostBody post={post} />
         </div>
         <div className="px-4 py-3 border-t border-white/10 bg-black/20 flex justify-end shrink-0">
-          <Button
-            onClick={onClose}
-            variant="secondary"
-            className="min-h-11 px-6 font-semibold"
-          >
+          <Button onClick={onClose} variant="secondary">
             {t('modals.share.done')}
           </Button>
         </div>

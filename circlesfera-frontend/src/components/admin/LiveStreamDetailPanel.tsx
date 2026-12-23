@@ -5,6 +5,7 @@ import { formatDateTime } from '../../utils/format';
 import HlsVideoPlayer from '../common/HlsVideoPlayer';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui/Button';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 
 interface Props {
   stream: AdminLiveStream;
@@ -125,20 +126,15 @@ export default function LiveStreamDetailPanel({
                 {t('admin.live.force_end_description')}
               </p>
               {/* The warning comes first: it is the step before ending. */}
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+              <div className={BUTTON_GROUP}>
                 <Button
                   variant="secondary"
-                  className="min-h-11"
                   onClick={() => onWarnHost(stream.id)}
                 >
                   <MessageSquareWarning size={16} className="mr-2 shrink-0" />
                   {t('admin.live.warn_host')}
                 </Button>
-                <Button
-                  variant="danger"
-                  className="min-h-11"
-                  onClick={() => onEndStream(stream.id)}
-                >
+                <Button variant="danger" onClick={() => onEndStream(stream.id)}>
                   <Square size={16} className="mr-2 shrink-0" />
                   {t('admin.live.force_end_title')}
                 </Button>

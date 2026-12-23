@@ -28,6 +28,7 @@ import {
 } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { Button, Input } from '../ui';
+import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { AdminEmptyState } from './AdminEmptyState';
 import { AdminFilterBar } from './AdminFilterBar';
 import { AdminListRow } from './AdminList';
@@ -386,8 +387,7 @@ export default function RolesTab({ onToast }: Props) {
           <Button
             type="button"
             variant="primary"
-            size="sm"
-            className="min-h-11 gap-2"
+            className="gap-2"
             onClick={() => setShowCreate(true)}
           >
             <Plus size={16} />
@@ -411,7 +411,7 @@ export default function RolesTab({ onToast }: Props) {
             setStatusFilter(e.target.value as typeof statusFilter);
             setPage(1);
           }}
-          className="input-glass h-11 px-3 rounded-xl text-sm text-white bg-transparent border border-white/10"
+          className="input-glass h-12 px-3 rounded-xl text-sm text-white bg-transparent border border-white/10"
           aria-label={t('admin.operators.filter_status')}
         >
           <option value="ALL" className="bg-surface-raised">
@@ -675,8 +675,6 @@ export default function RolesTab({ onToast }: Props) {
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
-                      className="min-h-11"
                       isLoading={accessMutation.isPending}
                       disabled={!accessEndOf(accessDay)}
                       onClick={() => accessMutation.mutate(accessDay)}
@@ -687,8 +685,6 @@ export default function RolesTab({ onToast }: Props) {
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
-                        className="min-h-11"
                         onClick={() => accessMutation.mutate(null)}
                       >
                         {t('admin.operators.access_clear')}
@@ -701,12 +697,10 @@ export default function RolesTab({ onToast }: Props) {
                   <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
                     {t('admin.operators.actions')}
                   </h4>
-                  <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+                  <div className={BUTTON_GROUP}>
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
-                      className="min-h-11"
                       onClick={() =>
                         statusMutation.mutate(
                           selected.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
@@ -720,20 +714,18 @@ export default function RolesTab({ onToast }: Props) {
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
-                      className="min-h-11 gap-2"
+                      className="gap-2"
                       onClick={() => resetMfaMutation.mutate()}
                     >
                       <KeyRound size={14} />
                       {t('admin.operators.reset_mfa')}
                     </Button>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
+                  <div className={BUTTON_GROUP}>
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
-                      className="min-h-11 gap-2"
+                      className="gap-2"
                       onClick={() => unlockMutation.mutate()}
                     >
                       <LockOpen size={14} />
@@ -755,13 +747,12 @@ export default function RolesTab({ onToast }: Props) {
                           : 'admin.operators.enrolment_hint',
                       )}
                     </p>
-                    <div className="flex flex-col sm:flex-row gap-2">
+                    <div className={BUTTON_GROUP}>
                       {!hadAccess(selected) && (
                         <Button
                           type="button"
                           variant="secondary"
-                          size="sm"
-                          className="min-h-11 gap-2"
+                          className="gap-2"
                           isLoading={sendLinkMutation.isPending}
                           onClick={() => sendLinkMutation.mutate()}
                         >
@@ -772,8 +763,7 @@ export default function RolesTab({ onToast }: Props) {
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
-                        className="min-h-11 gap-2"
+                        className="gap-2"
                         isLoading={issueCodeMutation.isPending}
                         onClick={() => issueCodeMutation.mutate()}
                       >

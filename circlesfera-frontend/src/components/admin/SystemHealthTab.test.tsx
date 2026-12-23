@@ -406,7 +406,7 @@ describe('SystemHealthTab', () => {
     await screen.findByText('evt_a');
 
     expect(within(row('a')).getByRole('button', { name: 'Retry' })).toHaveClass(
-      'min-h-11',
+      'h-12',
     );
     expect(
       within(row('a')).getByRole('button', { name: 'Expand' }),

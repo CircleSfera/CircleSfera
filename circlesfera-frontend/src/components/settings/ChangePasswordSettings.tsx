@@ -347,8 +347,6 @@ export function ChangePasswordSettings({
             <Button
               type="button"
               variant="ghost"
-              size="md"
-              className="min-h-11"
               disabled={mutation.isPending}
               onClick={() => {
                 reset();
@@ -360,8 +358,6 @@ export function ChangePasswordSettings({
             <Button
               type="submit"
               variant="primary"
-              size="md"
-              className="min-h-11"
               disabled={!ready || mutation.isPending}
               isLoading={mutation.isPending}
             >

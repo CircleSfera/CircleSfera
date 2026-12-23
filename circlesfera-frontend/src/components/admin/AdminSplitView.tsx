@@ -109,7 +109,7 @@ export function AdminSplitView({
               type="button"
               variant="ghost"
               onClick={onBack}
-              className="min-h-11 gap-2 text-white/70 hover:text-white px-2"
+              className="gap-2 text-white/70 hover:text-white"
             >
               <ArrowLeft size={18} />
               {t('common.back')}

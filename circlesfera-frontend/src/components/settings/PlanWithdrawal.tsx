@@ -58,7 +58,7 @@ export default function PlanWithdrawal({
       <Button
         variant="secondary"
         onClick={() => setConfirming(true)}
-        className="min-h-11 button-alone text-sm font-semibold"
+        className="button-alone"
       >
         {t('settings.billing.withdrawal.open')}
       </Button>
@@ -82,7 +82,6 @@ export default function PlanWithdrawal({
             variant="secondary"
             onClick={() => setConfirming(false)}
             disabled={mutation.isPending}
-            className="min-h-11 text-sm font-semibold"
           >
             {t('settings.billing.withdrawal.keep')}
           </Button>
@@ -90,7 +89,6 @@ export default function PlanWithdrawal({
             variant="danger"
             onClick={() => mutation.mutate()}
             isLoading={mutation.isPending}
-            className="min-h-11 text-sm font-semibold"
           >
             {t('settings.billing.withdrawal.confirm')}
           </Button>

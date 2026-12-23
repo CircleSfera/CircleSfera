@@ -189,7 +189,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                 ? 'admin.search_people_placeholder'
                 : 'admin.search_placeholder',
             )}
-            className="flex-1 min-w-0 min-h-11 bg-transparent border-none text-white focus:ring-0 outline-none placeholder:text-white/50 text-base"
+            className="flex-1 min-w-0 min-h-12 bg-transparent border-none text-white focus:ring-0 outline-none placeholder:text-white/50 text-base"
             aria-autocomplete="list"
             aria-controls="admin-cmd-listbox"
             aria-activedescendant={activeId}

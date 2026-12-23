@@ -326,10 +326,9 @@ export default function AdminPanelLogin() {
               <Button
                 type="submit"
                 variant="white"
-                size="lg"
                 isLoading={loginMutation.isPending}
                 disabled={loginMutation.isPending || !email || !password}
-                className="button-alone font-black text-sm tracking-wide"
+                className="button-alone"
               >
                 {t('adminPanel.login.continue')}
               </Button>
@@ -338,14 +337,13 @@ export default function AdminPanelLogin() {
               <Button
                 type="button"
                 variant="ghost"
-                size="lg"
                 isLoading={passkeyMutation.isPending}
                 disabled={passkeyMutation.isPending}
                 onClick={() => {
                   setError(null);
                   passkeyMutation.mutate();
                 }}
-                className="gap-2 min-h-11 px-5 font-bold text-sm bg-white/5 text-white"
+                className="gap-2 bg-white/5 text-white"
               >
                 <Fingerprint size={16} aria-hidden />
                 {t('adminPanel.login.passkey')}
@@ -485,10 +483,9 @@ export default function AdminPanelLogin() {
               <Button
                 type="submit"
                 variant="white"
-                size="lg"
                 isLoading={accessMutation.isPending}
                 disabled={accessMutation.isPending || !canSetUpAccess}
-                className="button-alone font-black text-sm tracking-wide"
+                className="button-alone"
               >
                 {t('adminPanel.login.access_continue')}
               </Button>
@@ -536,7 +533,7 @@ export default function AdminPanelLogin() {
                 spellCheck={false}
                 value={proof}
                 onChange={(e) => setProof(e.target.value.slice(0, 20))}
-                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-500 outline-none text-base tracking-widest font-mono text-center uppercase"
+                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-500 outline-none text-base tracking-widest font-mono text-center uppercase"
                 placeholder={t('adminPanel.login.enrol_code_placeholder')}
               />
             </div>
@@ -550,10 +547,9 @@ export default function AdminPanelLogin() {
             <Button
               type="submit"
               variant="white"
-              size="lg"
               isLoading={enrolMutation.isPending}
               disabled={enrolMutation.isPending || proof.trim().length < 8}
-              className="button-alone font-black text-sm tracking-wide"
+              className="button-alone"
             >
               {t('adminPanel.login.enrol_continue')}
             </Button>
@@ -631,7 +627,7 @@ export default function AdminPanelLogin() {
                 onChange={(e) =>
                   setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }
-                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-lg focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
                 placeholder="000000"
               />
               <p className="text-xs text-gray-500 mt-2 text-center">
@@ -648,10 +644,9 @@ export default function AdminPanelLogin() {
             <Button
               type="submit"
               variant="white"
-              size="lg"
               isLoading={mfaMutation.isPending}
               disabled={mfaMutation.isPending || code.trim().length < 6}
-              className="button-alone font-black text-sm tracking-wide"
+              className="button-alone"
             >
               {t('adminPanel.login.verify')}
             </Button>

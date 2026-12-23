@@ -308,8 +308,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                 />
                 <Button
                   variant="primary"
-                  size="lg"
-                  className="button-alone min-h-12"
+                  className="button-alone"
                   disabled={!withdrawalConsent}
                   onClick={() => {
                     if (withdrawalConsent) mutation.mutate(chosen);

@@ -16,11 +16,23 @@ export const BUTTON_ROW = 'flex justify-center';
 
 /**
  * A pair of actions side by side (Cancel and Confirm, Decline and Accept,
- * Back and Next): each as wide as its own label, at the end of the row, and
- * they wrap under each other when the row is too narrow. Never stretched
- * with `flex-1` to fill the row.
+ * Back and Next): both as wide as the wider one, in the middle under what
+ * they act on. What tells the main one is its colour, never its size.
  */
-export const BUTTON_PAIR = 'flex flex-wrap justify-end gap-3';
+export const BUTTON_PAIR =
+  'mx-auto grid w-fit max-w-full auto-cols-fr grid-flow-col gap-3';
+
+/**
+ * The actions of a record or of a form that may be more than two, or appear
+ * and go: all of one width, in the middle, as many in a row as fit.
+ */
+export const BUTTON_GROUP = 'flex w-full flex-wrap justify-center gap-3 *:w-48';
+
+/**
+ * The boxes of a dialog (fields, lists, text): one width for all of them, in
+ * the middle and short of its edges.
+ */
+export const FIELD_COLUMN = 'mx-auto w-64 max-w-full space-y-4 sm:w-80';
 
 /**
  * Two or more buttons of one form that are not next to each other in the

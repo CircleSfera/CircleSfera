@@ -271,7 +271,6 @@ export default function RecentlyDeletedSettings() {
             </div>
             <div className={`mx-auto ${BUTTON_STACK}`}>
               <Button
-                size="lg"
                 className="w-full"
                 isLoading={restoreMutation.isPending}
                 disabled={busy}
@@ -282,7 +281,6 @@ export default function RecentlyDeletedSettings() {
                   : t('settings.recently_deleted.restore')}
               </Button>
               <Button
-                size="lg"
                 variant="danger"
                 className="w-full"
                 disabled={busy}

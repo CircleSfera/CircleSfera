@@ -155,11 +155,7 @@ export default function SystemHealthTab() {
           description={t('admin.health.error_description')}
           className="bg-red-500/10 border-red-500/20"
           action={
-            <Button
-              variant="danger"
-              onClick={() => refetch()}
-              className="uppercase tracking-wide text-xs min-h-11"
-            >
+            <Button variant="danger" onClick={() => refetch()}>
               <RefreshCw size={16} className="mr-2" />
               {t('admin.health.retry')}
             </Button>
@@ -471,14 +467,12 @@ export default function SystemHealthTab() {
                           {canReplay && (
                             <Button
                               variant="secondary"
-                              size="compact"
                               onClick={() => replayMutation.mutate(event.id)}
                               isLoading={
                                 replayMutation.isPending &&
                                 replayMutation.variables === event.id
                               }
                               disabled={replayMutation.isPending}
-                              className="min-h-11 text-xs"
                             >
                               <RotateCcw
                                 size={14}

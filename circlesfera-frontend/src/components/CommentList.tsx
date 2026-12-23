@@ -214,13 +214,13 @@ const CommentItem = ({
                 )}
               </span>
             )}
-            <Button
+            <button
+              type="button"
               onClick={() => onReply(comment)}
-              variant="ghost"
-              className="min-h-11 h-auto px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent transition-colors"
+              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent transition-colors"
             >
               {t('comments.reply')}
-            </Button>
+            </button>
           </div>
         </div>
       </div>
@@ -612,15 +612,14 @@ export default function CommentList({
 
         {hiddenComments.length > 0 && (
           <div className="pt-1">
-            <Button
+            <button
               type="button"
-              variant="ghost"
               onClick={() => setHiddenOpen((open) => !open)}
               aria-expanded={hiddenOpen}
-              className="min-h-11 h-auto px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent"
+              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent"
             >
               {t('comments.hidden_open')} ({hiddenComments.length})
-            </Button>
+            </button>
             {hiddenOpen && (
               <div className="mt-2 space-y-2">
                 <p className="text-xs text-gray-400">
@@ -644,16 +643,15 @@ export default function CommentList({
                         {c.content}
                       </p>
                     </div>
-                    <Button
+                    <button
                       type="button"
-                      variant="ghost"
                       onClick={() => showHiddenMutation.mutate(c.id)}
-                      className="min-h-11 shrink-0 text-xs font-semibold text-brand-primary-text"
+                      className="min-h-11 shrink-0 px-3 text-xs font-semibold text-brand-primary-text"
                     >
                       {c.awaitingApproval
                         ? t('comments.hidden_approve')
                         : t('comments.hidden_show')}
-                    </Button>
+                    </button>
                   </div>
                 ))}
               </div>

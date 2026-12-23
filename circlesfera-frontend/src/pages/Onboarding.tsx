@@ -272,7 +272,7 @@ export default function Onboarding() {
                     'Tell the world about you...',
                   )}
                   maxLength={160}
-                  className="h-24 resize-none"
+                  className=" resize-none"
                 />
                 <div className="text-right text-[10px] text-white/40 font-medium mt-1">
                   {bio.length}/160
@@ -283,9 +283,8 @@ export default function Onboarding() {
                 <Button
                   type="button"
                   onClick={() => setStep(2)}
-                  size="lg"
                   data-testid="onboarding-continue"
-                  className={`${BUTTON_FIT} font-bold`}
+                  className={BUTTON_FIT}
                 >
                   {t('onboarding.continue', 'Continue')}
                   <ChevronRight size={16} aria-hidden />
@@ -382,7 +381,6 @@ export default function Onboarding() {
 
                           <Button
                             type="button"
-                            size="md"
                             variant={isFollowed ? 'secondary' : 'primary'}
                             data-testid={`onboarding-follow-${user.username}`}
                             aria-pressed={isFollowed}
@@ -404,7 +402,7 @@ export default function Onboarding() {
                             }}
                             disabled={isFollowed || isPending}
                             isLoading={isPending}
-                            className="min-w-24 px-4 shrink-0"
+                            className="min-w-24 shrink-0"
                           >
                             {isFollowed ? (
                               <>
@@ -426,19 +424,15 @@ export default function Onboarding() {
                 <Button
                   type="button"
                   variant="outline"
-                  size="lg"
                   onClick={() => setStep(1)}
-                  className="px-6 font-semibold"
                 >
                   {t('onboarding.back', 'Back')}
                 </Button>
                 <Button
                   type="button"
-                  size="lg"
                   onClick={handleFinish}
                   isLoading={updateProfileMutation.isPending}
                   data-testid="onboarding-enter"
-                  className="font-bold"
                 >
                   {t('onboarding.enter', 'Enter CircleSfera')}
                 </Button>

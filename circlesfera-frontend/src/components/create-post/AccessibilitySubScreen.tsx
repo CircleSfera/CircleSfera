@@ -114,7 +114,7 @@ export default function AccessibilitySubScreen({
                         ? t('createPost.accessibility.placeholder_video')
                         : t('createPost.accessibility.placeholder')
                     }
-                    className="resize-none text-sm min-h-[4.5rem]"
+                    className="resize-none text-sm"
                   />
 
                   {!isVideo && (

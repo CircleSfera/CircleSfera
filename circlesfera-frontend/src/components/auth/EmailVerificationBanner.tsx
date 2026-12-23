@@ -70,10 +70,9 @@ export default function EmailVerificationBanner({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             isLoading={resend.isPending}
             onClick={() => resend.mutate()}
-            className="shrink-0 h-9 text-xs uppercase font-bold"
+            className="shrink-0"
           >
             {t('auth.verify.resend')}
           </Button>

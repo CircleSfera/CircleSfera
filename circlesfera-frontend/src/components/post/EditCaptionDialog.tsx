@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button, Textarea } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 
 /** The longest caption the composer accepts. */
@@ -35,11 +35,11 @@ export default function EditCaptionDialog({
       title={t('post.modals.edit_title')}
       maxWidth="md"
     >
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form onSubmit={onSubmit} className={FIELD_COLUMN}>
         <Textarea
           value={caption}
           onChange={(e) => onCaptionChange(e.target.value)}
-          className="resize-none h-32"
+          className="resize-none"
           placeholder={t('post.modals.write_caption')}
           maxLength={CAPTION_MAX_LENGTH}
         />
@@ -48,7 +48,6 @@ export default function EditCaptionDialog({
           <Button
             type="button"
             variant="secondary"
-            className="min-h-11"
             onClick={onClose}
             disabled={isSaving}
           >
@@ -57,7 +56,6 @@ export default function EditCaptionDialog({
           <Button
             type="submit"
             variant="primary"
-            className="min-h-11"
             isLoading={isSaving}
             disabled={isSaving}
           >

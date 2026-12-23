@@ -102,19 +102,19 @@ export default function InteractiveSubScreen({
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={t('createPost.interactive.poll_question')}
-              className="!h-12 !rounded-2xl !px-4 !text-base"
+              className="!h-12 !rounded-xl !px-4 !text-base"
             />
             <Input
               value={option1}
               onChange={(e) => setOption1(e.target.value)}
               placeholder={t('createPost.interactive.option_a')}
-              className="!h-12 !rounded-2xl !px-4 !text-base"
+              className="!h-12 !rounded-xl !px-4 !text-base"
             />
             <Input
               value={option2}
               onChange={(e) => setOption2(e.target.value)}
               placeholder={t('createPost.interactive.option_b')}
-              className="!h-12 !rounded-2xl !px-4 !text-base"
+              className="!h-12 !rounded-xl !px-4 !text-base"
             />
           </div>
         )}
@@ -124,7 +124,7 @@ export default function InteractiveSubScreen({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={t('createPost.interactive.qna_prompt')}
-            className="!h-12 !rounded-2xl !px-4 !text-base"
+            className="!h-12 !rounded-xl !px-4 !text-base"
           />
         )}
 

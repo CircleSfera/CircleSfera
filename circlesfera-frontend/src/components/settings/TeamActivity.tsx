@@ -80,7 +80,7 @@ export default function TeamActivity() {
               onClick={() => activity.fetchNextPage()}
               isLoading={activity.isFetchingNextPage}
               disabled={activity.isFetchingNextPage}
-              className="min-h-11 button-alone text-sm font-semibold"
+              className="button-alone"
             >
               {t('settings.team.activity.more')}
             </Button>

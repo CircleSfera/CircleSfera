@@ -175,7 +175,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
           <Button
             onClick={openAddForm}
             variant="primary"
-            className="text-sm font-semibold min-h-11 w-fit min-w-44 max-w-full sm:min-w-0 shadow-lg shadow-brand-primary/20 px-5"
+            className="shadow-lg shadow-brand-primary/20"
           >
             <Plus size={16} className="mr-2" />
             {t('admin.audio.add_track')}
@@ -221,7 +221,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
                   }
                   action={
                     !isFiltered ? (
-                      <Button onClick={openAddForm} className="min-h-11">
+                      <Button onClick={openAddForm}>
                         <Plus size={16} className="mr-2" />
                         {t('admin.audio.add_track')}
                       </Button>
@@ -399,7 +399,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
                     type="button"
                     onClick={closeForm}
                     variant="secondary"
-                    className="py-3 font-semibold bg-white/5 border-transparent text-white/70"
+                    className="bg-white/5 border-transparent text-white/70"
                   >
                     {t('admin.shared.cancel')}
                   </Button>
@@ -407,7 +407,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
                     type="submit"
                     isLoading={isSaving}
                     variant="primary"
-                    className="py-3 font-semibold shadow-lg shadow-brand-primary/20"
+                    className="shadow-lg shadow-brand-primary/20"
                   >
                     {editingTrack
                       ? t('admin.audio.save_changes')

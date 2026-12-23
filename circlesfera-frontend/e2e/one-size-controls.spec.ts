@@ -1,0 +1,92 @@
+import { expect, type Page, test } from '@playwright/test';
+import { prepareAuthenticatedSession } from './helpers/session';
+
+/**
+ * Every action and every box of one line is 48 px tall, wherever it stands,
+ * and no action runs from one edge of a phone to the other.
+ */
+async function outOfSize(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        'button.rounded-xl.font-semibold.transition-all, input, select',
+      ),
+    ].flatMap((control) => {
+      const { width, height } = control.getBoundingClientRect();
+      const type = control.getAttribute('type') ?? '';
+      if (width < 2 || /checkbox|radio|range|file|color/.test(type)) return [];
+      const name = control.textContent?.trim() || control.id || type;
+      const isAction = control.tagName === 'BUTTON';
+      // A round one with only an icon.
+      if (isAction && Math.round(width) === 44) return [];
+      if (Math.round(height) !== 48) {
+        return [`${name}: ${Math.round(height)} px tall`];
+      }
+      return isAction && width > window.innerWidth * 0.75
+        ? [`${name}: ${Math.round(width)} px wide`]
+        : [];
+    }),
+  );
+}
+
+async function staff(page: Page) {
+  await page.route('**/api/v1/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('admin-auth/me')) {
+      return route.fulfill({
+        json: {
+          id: 'staff-1',
+          email: 'staff@example.com',
+          displayName: 'Staff',
+          totpEnabled: true,
+          ownPassword: true,
+          passkeyCount: 1,
+          roles: ['SUPER_ADMIN'],
+          permissions: ['admins.manage'],
+        },
+      });
+    }
+    if (url.includes('trust/queue')) {
+      return route.fulfill({
+        json: { counts: { reports: 0, appeals: 0, tickets: 0 }, items: [] },
+      });
+    }
+    return route.fulfill({
+      json: { data: [], meta: { total: 0, page: 1, limit: 20, totalPages: 1 } },
+    });
+  });
+}
+
+for (const [label, viewport] of [
+  ['on a phone', { width: 390, height: 844 }],
+  ['on desktop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(label, () => {
+    test.use({ viewport });
+
+    for (const [site, section] of [
+      ['admin', 'users'],
+      ['admin', 'reports'],
+      ['admin', 'firewall'],
+      ['backoffice', 'support'],
+      ['backoffice', 'newsletter'],
+    ] as const) {
+      test(`staff, ${section}`, async ({ page }) => {
+        await staff(page);
+        await page.goto(`http://${site}.localhost:5173/${section}`);
+        await expect(page.locator('input, select').first()).toBeVisible();
+        expect(await outOfSize(page)).toEqual([]);
+      });
+    }
+
+    for (const url of ['/accounts/profile', '/accounts/security']) {
+      test(`settings, ${url}`, async ({ page }) => {
+        await prepareAuthenticatedSession(page);
+        await page.goto(url);
+        await expect(page.locator('main')).toBeVisible();
+        await page.waitForTimeout(600);
+        expect(await outOfSize(page)).toEqual([]);
+      });
+    }
+  });
+}

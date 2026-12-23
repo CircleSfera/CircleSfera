@@ -213,13 +213,9 @@ export default function FeedPreferencesSettings() {
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder={t('feedPrefs.keyword_placeholder')}
-            className="flex-1 min-h-11 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm text-white"
+            className="flex-1 min-h-12 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm text-white"
           />
-          <Button
-            type="submit"
-            isLoading={muteKeyword.isPending}
-            className="min-h-11"
-          >
+          <Button type="submit" isLoading={muteKeyword.isPending}>
             {t('feedPrefs.mute')}
           </Button>
         </form>
@@ -279,9 +275,7 @@ export default function FeedPreferencesSettings() {
               </span>
               <Button
                 variant="ghost"
-                size="compact"
                 onClick={() => unhideAuthor.mutate(a.authorId)}
-                className="min-h-11"
               >
                 {t('feedPrefs.show_again')}
               </Button>
@@ -333,9 +327,8 @@ export default function FeedPreferencesSettings() {
               </div>
               <Button
                 variant="ghost"
-                size="compact"
                 onClick={() => unhidePost.mutate(p.postId)}
-                className="min-h-11 shrink-0"
+                className="shrink-0"
               >
                 {t('feedPrefs.show_again')}
               </Button>

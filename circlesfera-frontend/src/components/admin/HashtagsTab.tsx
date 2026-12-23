@@ -205,8 +205,6 @@ export default function HashtagsTab() {
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
-                      className="min-h-9 text-xs"
                       disabled={mutation.isPending}
                       onClick={() => toggle(tag)}
                     >

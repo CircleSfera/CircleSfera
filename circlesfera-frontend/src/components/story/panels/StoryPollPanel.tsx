@@ -81,7 +81,7 @@ export default function StoryPollPanel({
           maxLength={POLL_QUESTION_MAX}
           onChange={(e) => onPollQuestionChange(e.target.value)}
           placeholder={t('createPost.storyComposer.poll_question_ph')}
-          className="w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-2xl outline-none border border-white/10 text-base focus:border-brand-primary/40"
+          className="w-full min-h-12 bg-white/6 text-white px-4 py-3 rounded-xl outline-none border border-white/10 text-base focus:border-brand-primary/40"
         />
       </div>
       <div className="space-y-2">
@@ -103,7 +103,7 @@ export default function StoryPollPanel({
               aria-label={t('createPost.storyComposer.poll_option_n', {
                 n: index + 1,
               })}
-              className="flex-1 min-w-0 min-h-12 bg-white/6 text-white px-4 py-2 rounded-2xl outline-none border border-white/10 text-base"
+              className="flex-1 min-w-0 min-h-12 bg-white/6 text-white px-4 py-2 rounded-xl outline-none border border-white/10 text-base"
             />
             {pollOptions.length > POLL_MIN_OPTIONS ? (
               <button

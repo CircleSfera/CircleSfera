@@ -295,10 +295,9 @@ export default function ExploreMapPage() {
               <Button
                 type="button"
                 variant="white"
-                size="compact"
                 onClick={handleSearchArea}
                 disabled={isFetching}
-                className="pointer-events-auto h-10 px-4 rounded-full text-sm shadow-lg"
+                className="pointer-events-auto rounded-full shadow-lg"
               >
                 {isFetching
                   ? t('explore.map.searching')

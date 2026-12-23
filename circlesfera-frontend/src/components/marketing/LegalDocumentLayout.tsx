@@ -110,7 +110,7 @@ function LegalBody({
         <label className={`relative inline-block ${wide ? 'lg:hidden' : ''}`}>
           <span className="sr-only">{t('legal.toc_label')}</span>
           <select
-            className="h-11 w-48 truncate appearance-none rounded-full border border-white/10 bg-surface-elevated pl-4 pr-10 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+            className="h-12 w-48 truncate appearance-none rounded-full border border-white/10 bg-surface-elevated pl-4 pr-10 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
             defaultValue=""
             onChange={(event) => {
               if (event.target.value) {

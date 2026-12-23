@@ -103,7 +103,7 @@ export default function WhySeeingDialog({ postId, isOpen, onClose }: Props) {
             <Button
               variant="secondary"
               onClick={() => void refetch()}
-              className="min-h-11 button-alone text-sm font-semibold"
+              className="button-alone"
             >
               {t('post.why_seeing.retry')}
             </Button>
