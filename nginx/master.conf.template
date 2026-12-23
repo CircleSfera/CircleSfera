@@ -33,22 +33,40 @@ map $http_origin $media_grant_origin {
     "https://localhost" "https://localhost";
 }
 
-# The access log of stored files: the image's own format, with the address
-# written without a grant. A grant is longer than any name a stored file
-# has, so a segment of 100 characters or more is written as "-", whatever
-# comes before it: the address as sent may spell /uploads/ in other ways
-# (percent-encoded, doubled slashes) and still reach the file. With one
-# such segment the rest of the address is kept; with more than one (a
-# grant after a long segment that "../" takes away), the address is cut at
-# the first. The rules are tried in order.
-map $request_uri $stored_file_logged_uri {
-    default $request_uri;
-    "~^(?<stored_file_log_head>(?:[^/]{0,99}/)*)[^/]{100,}(?<stored_file_log_tail>(?:/[^/]{0,99})*)\z" "${stored_file_log_head}-${stored_file_log_tail}";
-    "~^(?<stored_file_log_head>(?:[^/]{0,99}/)*)[^/]{100,}" "${stored_file_log_head}-";
+# begin access log without secrets
+# An address may carry what gives access to an account: the token of a link
+# sent by email or of a live after "?", the grant of a stored file as part of
+# the path. The access log writes the address with neither: nothing from "?"
+# on, and "-" in place of any part of the path of 100 characters or more,
+# which only a grant has. The address as sent may spell the way to a file in
+# other forms (percent-encoded, doubled slashes), so every part is looked at.
+# With one long part the rest of the path is kept; with more than one, it is
+# cut at the first. The rules are tried in order.
+#
+# The error log cannot leave them out: it writes the request line, and the page
+# it comes from, as they came, from any level a request can reach. So the
+# sites write nothing to it: a request that fails is in the access log with
+# its status (502, 504, 404). What is of nginx itself, and of no request, goes
+# to the error log of the whole server. To look into a failure, the level is
+# raised for a while.
+map $request_uri $circlesfera_logged_uri {
+    default "-";
+    "~^(?<circlesfera_log_head>(?:[^/?]{0,99}/)*)[^/?]{100,}(?<circlesfera_log_tail>(?:/[^/?]{0,99})*)(?:\?|\z)" "${circlesfera_log_head}-${circlesfera_log_tail}";
+    "~^(?<circlesfera_log_head>(?:[^/?]{0,99}/)*)[^/?]{100,}" "${circlesfera_log_head}-";
+    "~^(?<circlesfera_log_path>[^?]+)" "${circlesfera_log_path}";
 }
-log_format stored_file '$remote_addr - $remote_user [$time_local] "$request_method $stored_file_logged_uri $server_protocol" '
-                       '$status $body_bytes_sent "$http_referer" '
+# The page a request comes from is written as its site alone: a file of a
+# page opened from such a link names the whole address of the page. A name
+# and password before the site are left out, and what is not the address of
+# a site is written as "-".
+map $http_referer $circlesfera_logged_referer {
+    default "-";
+    "~^(?<circlesfera_log_scheme>https?://)(?:[^/?#@]*@)?(?<circlesfera_log_site>(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?)(?:[/?#]|\z)" "${circlesfera_log_scheme}${circlesfera_log_site}";
+}
+log_format circlesfera '$remote_addr - $remote_user [$time_local] "$request_method $circlesfera_logged_uri $server_protocol" '
+                       '$status $body_bytes_sent "$circlesfera_logged_referer" '
                        '"$http_user_agent" "$http_x_forwarded_for"';
+# end access log without secrets
 
 # 1. Unified Proxy (Landing & API)
 server {
@@ -57,6 +75,8 @@ server {
     # sites, so they answer through the servers production uses, with the
     # same headers and routes, and are checked as production will be.
     server_name circlesfera.com www.circlesfera.com staging.circlesfera.com dev.circlesfera.com;
+    access_log /var/log/nginx/access.log circlesfera;
+    error_log /var/log/nginx/error.log emerg;
 
     # The site has one address: a page asked on www moves to circlesfera.com.
     # The API, the sockets and the app-link files still answer on www: the
@@ -221,15 +241,10 @@ server {
     # it; the file served is the path after the grant. A regular expression
     # location is chosen over the /uploads/ prefix below. The pattern ends at
     # \z, the very end: $ also matches before a final line break, so a path
-    # ending in one would serve the file named without it. The access log
-    # writes the address without the grant.
+    # ending in one would serve the file named without it.
     location ~ ^/uploads/g/[A-Za-z0-9_-]+/(?<granted_file>.+)\z {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
-        # The error log writes the request line as it came, grant included:
-        # a file that is not there is left to the access log's 404.
-        log_not_found off;
 
         alias /usr/share/nginx/html/uploads/$granted_file;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -245,7 +260,6 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -348,6 +362,8 @@ server {
 server {
     listen 80 default_server;
     server_name localhost 127.0.0.1;
+    access_log /var/log/nginx/access.log circlesfera;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -463,8 +479,6 @@ server {
     location ~ ^/uploads/g/[A-Za-z0-9_-]+/(?<granted_file>.+)\z {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
-        log_not_found off;
 
         alias /usr/share/nginx/html/uploads/$granted_file;
         expires 30d;
@@ -480,7 +494,6 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -525,6 +538,8 @@ server {
 server {
     listen 80;
     server_name admin.circlesfera.com admin.staging.circlesfera.com admin.dev.circlesfera.com;
+    access_log /var/log/nginx/access.log circlesfera;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -646,7 +661,6 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a
@@ -692,6 +706,8 @@ server {
 server {
     listen 80;
     server_name backoffice.circlesfera.com backoffice.staging.circlesfera.com backoffice.dev.circlesfera.com;
+    access_log /var/log/nginx/access.log circlesfera;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -813,7 +829,6 @@ server {
     location /uploads/ {
         auth_request /internal/media-auth;
         auth_request_set $auth_status $upstream_status;
-        access_log /var/log/nginx/access.log stored_file;
 
         alias /usr/share/nginx/html/uploads/;
         # Each file passes a per-viewer check: a browser may keep it, a

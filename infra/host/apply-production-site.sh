@@ -11,8 +11,9 @@
 # The change is shown first and applied only after a yes. The file is copied
 # to /var/backups/circlesfera-nginx before it changes; if nginx rejects the
 # result, or any address of production, staging or development stops
-# answering after the reload, the copy is put back and nginx reloaded. Only
-# this one file is touched: the sites of other projects on the server are
+# answering after the reload, the copy is put back and nginx reloaded. The
+# log format the site names (install-access-log.sh) is installed first. Only
+# these two files are touched: the sites of other projects on the server are
 # never read or changed.
 set -euo pipefail
 
@@ -45,6 +46,8 @@ if [ "${#files[@]}" -ne 1 ]; then
 fi
 file="${files[0]}"
 echo "Production site: ${file}"
+
+"${HERE}/install-access-log.sh"
 
 if cmp -s "${file}" "${SOURCE}"; then
   echo "The server's file already matches the repository's. Nothing to do."
