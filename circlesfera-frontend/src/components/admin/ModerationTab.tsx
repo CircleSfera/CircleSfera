@@ -25,6 +25,7 @@ import {
   SearchInput,
 } from './AdminTable';
 import { usePageInRange } from './usePageInRange';
+import { useShownSelection } from './useShownSelection';
 
 type ModerationEntityType = AdminModerationItem['entityType'];
 
@@ -43,7 +44,6 @@ export default function ModerationTab({ onToast }: Props) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const debouncedSearch = useDebouncedValue(search, 400);
   const queryClient = useQueryClient();
 
@@ -54,7 +54,9 @@ export default function ModerationTab({ onToast }: Props) {
     status: 'VISIBLE' | 'HIDDEN' | 'REMOVED';
   } | null>(null);
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminModerationItem>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminModerationItem>
+  >({
     queryKey: ['admin', 'moderation', page, typeFilter, debouncedSearch],
     queryFn: () =>
       adminApi
@@ -66,9 +68,10 @@ export default function ModerationTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminModerationItem>),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const items = data?.data || [];
+  const [selectedKeys, setSelectedKeys] = useShownSelection(items.map(itemKey));
   const selectedItem = items.find((i) => itemKey(i) === selectedItemKey);
 
   const moderationMutation = useMutation({

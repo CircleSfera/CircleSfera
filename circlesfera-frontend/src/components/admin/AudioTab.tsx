@@ -49,7 +49,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
   const [deleteTarget, setDeleteTarget] = useState<AdminAudio | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ['admin', 'audio', page, debouncedSearch],
     queryFn: async () => {
       const res = await adminApi.getAudio(
@@ -60,7 +60,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
       return res.data;
     },
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const tracks = data?.data ?? [];
   const meta = data?.meta;

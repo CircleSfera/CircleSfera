@@ -63,7 +63,9 @@ export default function StoriesTab({ onToast }: Props) {
     setPage(1);
   }, [userId]);
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminStory>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminStory>
+  >({
     queryKey: [
       'admin',
       'stories',
@@ -83,7 +85,7 @@ export default function StoriesTab({ onToast }: Props) {
         })
         .then((r) => r.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteStory(id),

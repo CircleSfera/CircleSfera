@@ -50,7 +50,11 @@ export default function UserVerificationTab({
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false);
 
-  const { data: usersData, isLoading } = useQuery({
+  const {
+    data: usersData,
+    isLoading,
+    isFetching,
+  } = useQuery({
     queryKey: ['admin-users', page, debouncedSearch, kycFilter],
     queryFn: () =>
       adminApi.getUsers(
@@ -62,7 +66,7 @@ export default function UserVerificationTab({
         kycFilter || undefined,
       ),
   });
-  usePageInRange(page, usersData?.data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : usersData?.data?.meta, setPage);
 
   const { data: statsData } = useQuery({
     queryKey: ['admin-kyc-stats'],

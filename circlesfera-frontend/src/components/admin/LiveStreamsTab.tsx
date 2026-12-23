@@ -45,14 +45,16 @@ export default function LiveStreamsTab() {
     setSelectedStream(null);
   }, [userId]);
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminLiveStream>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminLiveStream>
+  >({
     queryKey: ['admin', 'livestreams', page, statusFilter, userId],
     queryFn: () =>
       adminApi
         .getLiveStreams(page, 10, statusFilter || undefined, userId)
         .then((res) => res.data as PaginatedResponse<AdminLiveStream>),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const streams = data?.data ?? [];
   const activeStreams = streams.filter((s) => s.status === 'LIVE');

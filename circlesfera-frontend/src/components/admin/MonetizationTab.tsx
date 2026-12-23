@@ -43,9 +43,11 @@ export default function MonetizationTab() {
     queryFn: () => adminApi.getMonetizationAnalytics().then((res) => res.data),
   });
 
-  const { data: txData, isLoading: txLoading } = useQuery<
-    PaginatedResponse<AdminTransaction>
-  >({
+  const {
+    data: txData,
+    isLoading: txLoading,
+    isFetching: txFetching,
+  } = useQuery<PaginatedResponse<AdminTransaction>>({
     queryKey: ['admin', 'transactions', txPage, txStatus, debouncedTxSearch],
     queryFn: () =>
       adminApi
@@ -57,7 +59,7 @@ export default function MonetizationTab() {
         )
         .then((res) => res.data),
   });
-  usePageInRange(txPage, txData?.meta, setTxPage);
+  usePageInRange(txPage, txFetching ? undefined : txData?.meta, setTxPage);
 
   const handleExportLedger = async () => {
     try {

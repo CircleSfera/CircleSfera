@@ -42,14 +42,14 @@ export default function ReviewComplianceTab() {
   const [page, setPage] = useState(1);
   const summary = useReviewSummary();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'review', 'enforcement', kind, page],
     queryFn: () =>
       reviewApi
         .enforcement({ kind, page, limit: PAGE_SIZE })
         .then((res) => res.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const day = (value: string | null) =>
     value ? formatDay(value, i18n.language) : null;

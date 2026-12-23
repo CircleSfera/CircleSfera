@@ -105,7 +105,7 @@ export default function RolesTab({ onToast }: Props) {
     queryFn: () => adminApi.getOperatorRoles().then((r) => r.data),
   });
 
-  const { data, isLoading, isError } = useQuery<
+  const { data, isLoading, isError, isFetching } = useQuery<
     PaginatedResponse<AdminOperator>
   >({
     queryKey: ['admin', 'operators', page, debouncedSearch, statusFilter],
@@ -119,7 +119,7 @@ export default function RolesTab({ onToast }: Props) {
         )
         .then((r) => r.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const selected = useMemo(
     () => data?.data.find((o) => o.id === selectedId) ?? null,

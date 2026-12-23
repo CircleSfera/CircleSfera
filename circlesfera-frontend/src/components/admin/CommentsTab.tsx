@@ -51,7 +51,9 @@ export default function CommentsTab({ onToast }: Props) {
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminComment>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminComment>
+  >({
     queryKey: ['admin', 'comments', page, debouncedSearch, segment, userId],
     queryFn: () =>
       adminApi
@@ -64,7 +66,7 @@ export default function CommentsTab({ onToast }: Props) {
         )
         .then((r) => r.data as PaginatedResponse<AdminComment>),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const comments = data?.data ?? [];
   // A comment that left the list (hidden, another page) is no longer open.

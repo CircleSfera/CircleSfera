@@ -59,7 +59,7 @@ export default function SubscriptionsTab() {
   const [status, setStatus] = useState('');
   const [planId, setPlanId] = useState('');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'subscriptions', page, debouncedSearch, status, planId],
     queryFn: () =>
       adminApi
@@ -72,7 +72,7 @@ export default function SubscriptionsTab() {
         })
         .then((res) => res.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   // The plan filter needs the catalogue, which has its own permission: staff
   // without it get no filter and no refused request.

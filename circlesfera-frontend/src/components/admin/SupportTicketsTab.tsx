@@ -304,7 +304,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [confirmEscalate, setConfirmEscalate] = useState(false);
 
-  const { data, isLoading } = useQuery<SupportTicketsPage>({
+  const { data, isLoading, isFetching } = useQuery<SupportTicketsPage>({
     queryKey: [
       'admin',
       'support-tickets',
@@ -330,7 +330,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
         )
         .then((res) => res.data as SupportTicketsPage),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const selectedTicket = data?.data.find((t) => t.id === selectedTicketId);
   const requesterName = selectedTicket?.user?.profile?.username

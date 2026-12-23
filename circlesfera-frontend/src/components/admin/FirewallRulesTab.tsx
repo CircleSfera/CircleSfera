@@ -52,14 +52,16 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
   const queryClient = useQueryClient();
   const stepUp = useAdminStepUp();
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminModerationRule>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminModerationRule>
+  >({
     queryKey: ['admin', 'firewall-rules', page, debouncedSearch],
     queryFn: () =>
       adminApi
         .getFirewallRules(page, 20, debouncedSearch)
         .then((res) => res.data as PaginatedResponse<AdminModerationRule>),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const items = data?.data || [];
   const selectedItem =

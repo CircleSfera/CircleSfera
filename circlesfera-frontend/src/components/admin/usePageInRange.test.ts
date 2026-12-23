@@ -36,7 +36,12 @@ describe('usePageInRange', () => {
     );
     expect(lists.length).toBeGreaterThan(20);
     expect(
-      lists.filter((file) => !code[file].includes('usePageInRange(')),
+      lists.filter(
+        (file) =>
+          !/usePageInRange\(\s*\w+,\s*\w*[fF]etching \? undefined :/.test(
+            code[file],
+          ),
+      ),
     ).toEqual([]);
   });
 });

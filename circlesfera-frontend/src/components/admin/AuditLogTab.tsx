@@ -114,7 +114,9 @@ export default function AuditLogTab() {
       defaultValue: action.replace(/_/g, ' ').toLowerCase(),
     });
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AuditLogEntry>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AuditLogEntry>
+  >({
     queryKey: [
       'admin',
       'audit-logs',
@@ -134,7 +136,7 @@ export default function AuditLogTab() {
         })
         .then((r) => r.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const logs = data?.data ?? [];
   const selected = logs.find((l) => l.id === selectedId) ?? null;

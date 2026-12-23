@@ -359,7 +359,9 @@ export default function ExperimentsTab() {
     },
   });
 
-  const { data, isLoading } = useQuery<PaginatedResponse<UserExperiment>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<UserExperiment>
+  >({
     queryKey: ['admin', 'experiments', page, debouncedSearch],
     queryFn: () =>
       adminApi
@@ -368,7 +370,7 @@ export default function ExperimentsTab() {
           (res) => res.data as unknown as PaginatedResponse<UserExperiment>,
         ),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const experiments = data?.data ?? [];
   const editingEntry =

@@ -42,7 +42,7 @@ export default function DisputesTab() {
   const [page, setPage] = useState(1);
   const [state, setState] = useState<'open' | 'closed' | 'all'>('open');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'disputes', page, state],
     queryFn: () =>
       adminApi
@@ -53,7 +53,7 @@ export default function DisputesTab() {
         })
         .then((res) => res.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const now = Date.now();
 

@@ -51,12 +51,16 @@ export default function NewsletterTab({
     queryFn: () =>
       adminApi.getBroadcastRecipients(audience).then((res) => res.data),
   });
-  const { data: history } = useQuery({
+  const { data: history, isFetching: historyFetching } = useQuery({
     queryKey: ['admin', 'broadcast', 'history', historyPage],
     queryFn: () =>
       adminApi.getBroadcastHistory(historyPage, 10).then((res) => res.data),
   });
-  usePageInRange(historyPage, history?.meta, setHistoryPage);
+  usePageInRange(
+    historyPage,
+    historyFetching ? undefined : history?.meta,
+    setHistoryPage,
+  );
   const people =
     recipients === undefined
       ? undefined

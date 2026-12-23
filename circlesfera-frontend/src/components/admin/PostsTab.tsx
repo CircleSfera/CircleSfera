@@ -68,7 +68,9 @@ export default function PostsTab({ onToast }: Props) {
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminPost>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminPost>
+  >({
     queryKey: [
       'admin',
       'posts',
@@ -90,7 +92,7 @@ export default function PostsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminPost>),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const posts = data?.data ?? [];
   const selectedPost = posts.find((p) => p.id === selectedPostId) ?? null;

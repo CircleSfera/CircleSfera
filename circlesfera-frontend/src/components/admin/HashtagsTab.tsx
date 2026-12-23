@@ -27,14 +27,16 @@ export default function HashtagsTab() {
   const [toHide, setToHide] = useState<AdminHashtag | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminHashtag>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminHashtag>
+  >({
     queryKey: ['admin', 'hashtags', page, debouncedSearch, hiddenOnly],
     queryFn: () =>
       adminApi
         .getHashtags(page, 20, debouncedSearch || undefined, hiddenOnly)
         .then((r) => r.data),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const mutation = useMutation({
     mutationFn: ({ tag, hidden }: { tag: AdminHashtag; hidden: boolean }) =>
