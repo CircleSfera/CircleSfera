@@ -18,6 +18,7 @@ vi.mock('../services/realtime.service', () => ({
   realtimeService: {
     connect: vi.fn(),
     disconnect: vi.fn(),
+    startOver: vi.fn(),
     getSocket: vi.fn(() => null),
   },
 }));
