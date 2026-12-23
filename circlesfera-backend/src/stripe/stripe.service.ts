@@ -751,6 +751,24 @@ export class StripeService implements OnModuleInit {
     return events.data.map(({ id, type }) => ({ id, type }));
   }
 
+  // The notices of the refunds that failed since a moment, sent or not: the
+  // provider keeps them for thirty days.
+  async listFailedRefundEvents(since: Date): Promise<Stripe.Event[]> {
+    const events: Stripe.Event[] = [];
+    for await (const event of this.stripe.events.list({
+      type: 'refund.failed',
+      created: { gte: Math.floor(since.getTime() / 1000) },
+      limit: 100,
+    })) {
+      events.push(event);
+    }
+    return events;
+  }
+
+  async getRefund(refundId: string): Promise<Stripe.Refund> {
+    return this.stripe.refunds.retrieve(refundId);
+  }
+
   // Stripe Identity Methods
 
   // Create an Identity Verification Session.

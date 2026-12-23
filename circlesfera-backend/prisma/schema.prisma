@@ -2015,6 +2015,9 @@ model Promotion {
   stripePaymentIntentId String?   @unique
   chargedAt             DateTime?
   refundedAt            DateTime?
+  // When the provider said the bank gave that refund back. Empty for one
+  // recorded before it was known: it is asked about later.
+  refundConfirmedAt     DateTime?
   // When a refund of what it did not spend was claimed (cancel, staff
   // reject or the end-date job): one at a time, so it is refunded once; a
   // claim older than ten minutes is taken over.

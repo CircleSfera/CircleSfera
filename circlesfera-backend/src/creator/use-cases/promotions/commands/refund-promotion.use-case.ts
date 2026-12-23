@@ -13,7 +13,8 @@ export type RefundPromotionResult =
       reason:
         | 'already_refunded'
         // Another path (cancel, staff reject, the end-date job) is refunding
-        // it at this moment: that one refunds it.
+        // it at this moment: that one refunds it. Or the bank has not given
+        // it back yet: the end-date job records it once it does.
         | 'in_progress'
         | 'not_charged'
         | 'no_remaining_budget'
@@ -133,6 +134,14 @@ export class RefundPromotionUseCase {
       return this.leaveToStaff(promo, claimedAt, release, 'refund_failed');
     }
 
+    // Asked for, and the bank has not given it back yet: it may still fail.
+    // Recorded once it is known, by the end-date job, which finds the same
+    // refund at the provider.
+    if (refund?.status === 'pending' || refund?.status === 'requires_action') {
+      await release();
+      return { refunded: false, reason: 'in_progress' };
+    }
+
     if (refund) {
       const refundedCents = refund.amount || amountInCents;
       // The budget includes VAT: the refund gives back its share of the VAT
@@ -154,7 +163,7 @@ export class RefundPromotionUseCase {
         await this.prisma.$transaction(async (tx) => {
           await tx.promotion.update({
             where: { id: promotionId },
-            data: { refundedAt },
+            data: { refundedAt, refundConfirmedAt: refundedAt },
           });
           await tx.transaction.create({
             data: {
@@ -193,7 +202,7 @@ export class RefundPromotionUseCase {
         // duplicate, is left to write.
         await this.prisma.promotion.updateMany({
           where: { id: promotionId, refundedAt: null },
-          data: { refundedAt },
+          data: { refundedAt, refundConfirmedAt: refundedAt },
         });
       }
       return {

@@ -321,6 +321,55 @@ export class PaymentEventsService {
     });
   }
 
+  // A refund asked for that gave no money back: the bank refused it, at once
+  // or days after taking it. What was written down as given back is undone,
+  // and staff are told to give it back some other way: the provider does not
+  // try again. A notice that comes again changes nothing.
+  async handleRefundFailed(
+    refund: Pick<Stripe.Refund, 'id' | 'payment_intent' | 'metadata'>,
+  ): Promise<void> {
+    const recorded = await this.prisma.transaction.findUnique({
+      where: { stripePaymentIntentId: refund.id },
+      select: { id: true, promotionId: true },
+    });
+    // One of a promotion not written down yet is found by the job that
+    // refunds it, which tells staff.
+    if (!recorded && refund.metadata?.promotionId) return;
+    if (recorded) {
+      const undone = await this.prisma.$transaction(async (db) => {
+        const { count } = await db.transaction.updateMany({
+          where: { id: recorded.id, status: { not: 'FAILED' } },
+          data: { status: 'FAILED' },
+        });
+        if (count === 0) return false;
+        if (!recorded.promotionId) return true;
+        await db.promotion.updateMany({
+          where: { id: recorded.promotionId, refundedAt: { not: null } },
+          data: {
+            refundedAt: null,
+            refundConfirmedAt: null,
+            refundClaimedAt: null,
+            refundSkippedAt: new Date(),
+            refundSkippedReason: 'refund_failed',
+          },
+        });
+        return true;
+      });
+      if (!undone) return;
+    }
+    const message = `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
+    this.logger.error(message);
+    Sentry.captureMessage(message, {
+      level: 'error',
+      tags: { area: 'refund-failed' },
+      fingerprint: ['refund-failed', refund.id],
+      extra: {
+        stripePaymentIntentId: stripeId(refund.payment_intent),
+        promotionId: recorded?.promotionId,
+      },
+    });
+  }
+
   private async applyRefund(
     db: Prisma.TransactionClient,
     paymentIntentId: string,

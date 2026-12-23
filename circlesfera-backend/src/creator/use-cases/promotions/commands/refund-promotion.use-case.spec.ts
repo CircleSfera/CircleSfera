@@ -130,7 +130,10 @@ describe('RefundPromotionUseCase', () => {
     expect(result).toEqual({ refunded: true, amount: 10, currency: 'EUR' });
     expect(mockPrismaService.promotion.update).toHaveBeenCalledWith({
       where: { id: 'promo-1' },
-      data: { refundedAt: expect.any(Date) },
+      data: {
+        refundedAt: expect.any(Date),
+        refundConfirmedAt: expect.any(Date),
+      },
     });
     expect(mockPrismaService.transaction.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -201,7 +204,10 @@ describe('RefundPromotionUseCase', () => {
     // The mark rolled back with the duplicate is written on its own.
     expect(mockPrismaService.promotion.updateMany).toHaveBeenLastCalledWith({
       where: { id: 'promo-1', refundedAt: null },
-      data: { refundedAt: expect.any(Date) },
+      data: {
+        refundedAt: expect.any(Date),
+        refundConfirmedAt: expect.any(Date),
+      },
     });
   });
 
@@ -398,6 +404,30 @@ describe('RefundPromotionUseCase', () => {
       expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
       expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
     });
+
+    it.each(['pending', 'requires_action'])(
+      'records nothing while the bank has not given it back (%s), and records it once it does',
+      async (status) => {
+        const refund = { id: 're_1', amount: 3000, currency: 'eur' };
+        mockStripeService.createRefundFromCheckoutSession
+          .mockResolvedValueOnce({ ...refund, status })
+          .mockResolvedValueOnce({ ...refund, status: 'succeeded' });
+
+        await expect(
+          useCase.execute('promo-1', 'user-cancel'),
+        ).resolves.toEqual({ refunded: false, reason: 'in_progress' });
+        expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+        expect(row.refundedAt).toBeNull();
+        expect(row.refundClaimedAt).toBeNull();
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+
+        await expect(
+          useCase.execute('promo-1', 'ended-unspent'),
+        ).resolves.toMatchObject({ refunded: true });
+        expect(mockPrismaService.transaction.create).toHaveBeenCalledTimes(1);
+        expect(row.refundedAt).toBeInstanceOf(Date);
+      },
+    );
 
     it.each(['failed', 'canceled'])(
       'records nothing as refunded when the provider holds the refund as %s: left to staff once',

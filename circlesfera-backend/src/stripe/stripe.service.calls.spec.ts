@@ -18,7 +18,7 @@ const client = {
       list: vi.fn(),
     },
   },
-  refunds: { create: vi.fn(), list: vi.fn() },
+  refunds: { create: vi.fn(), list: vi.fn(), retrieve: vi.fn() },
   paymentIntents: { retrieve: vi.fn() },
   invoices: { list: vi.fn(), voidInvoice: vi.fn() },
   invoicePayments: { list: vi.fn() },
@@ -1110,6 +1110,33 @@ describe('StripeService event deliveries', () => {
       created: { gte: 1793188800, lte: 1793271600 },
       limit: 100,
     });
+  });
+});
+
+describe('StripeService refunds that failed', () => {
+  const { service } = serviceWith();
+
+  it('reads the notices of all of them since a moment', async () => {
+    const events = [{ id: 'evt_1' }, { id: 'evt_2' }];
+    client.events.list.mockReturnValue({
+      async *[Symbol.asyncIterator]() {
+        yield* events;
+      },
+    });
+    await expect(
+      service.listFailedRefundEvents(new Date('2026-10-28T12:00:00.000Z')),
+    ).resolves.toEqual(events);
+    expect(client.events.list).toHaveBeenLastCalledWith({
+      type: 'refund.failed',
+      created: { gte: 1793188800 },
+      limit: 100,
+    });
+  });
+
+  it('reads one refund', async () => {
+    client.refunds.retrieve.mockResolvedValue({ id: 're_1' });
+    await expect(service.getRefund('re_1')).resolves.toEqual({ id: 're_1' });
+    expect(client.refunds.retrieve).toHaveBeenCalledWith('re_1');
   });
 });
 

@@ -7,6 +7,7 @@ import { PaymentEventsService } from './payment-events.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import { ProviderDeliveryWatchService } from './provider-delivery-watch.service.js';
+import { RefundWatchService } from './refund-watch.service.js';
 
 @Module({
   imports: [PrismaModule, EmailModule, UsersModule, StripeModule],
@@ -15,6 +16,7 @@ import { ProviderDeliveryWatchService } from './provider-delivery-watch.service.
     PaymentsService,
     PaymentEventsService,
     ProviderDeliveryWatchService,
+    RefundWatchService,
   ],
   exports: [PaymentsService, PaymentEventsService],
 })

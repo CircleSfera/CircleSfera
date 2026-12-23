@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentEventsService } from './payment-events.service.js';
 
+const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+vi.mock('@sentry/nestjs', async (original) => ({
+  ...(await original<typeof import('@sentry/nestjs')>()),
+  captureMessage: sentry.captureMessage,
+}));
+
 // A payment of €10.00 for a promotion.
 const PAYMENT = {
   id: 'tx_1',
@@ -19,7 +25,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     paymentDispute: { findUnique: vi.fn(), updateMany: vi.fn() },
     promotion: { updateMany: vi.fn() },
     $queryRaw: vi.fn(),
-    $transaction: (work: (tx: unknown) => Promise<void>) => work(prisma),
+    $transaction: (work: (tx: unknown) => Promise<unknown>) => work(prisma),
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.
@@ -30,6 +36,74 @@ describe('PaymentEventsService: refunds and disputes', () => {
     prisma.transaction.findUnique.mockResolvedValue({ ...PAYMENT });
     prisma.paymentDispute.findUnique.mockResolvedValue(null);
     service = new PaymentEventsService(prisma as never);
+  });
+
+  describe('handleRefundFailed', () => {
+    const failed = (metadata: Record<string, string> = {}) =>
+      service.handleRefundFailed({
+        id: 're_1',
+        payment_intent: 'pi_1',
+        metadata,
+      });
+    const told = () => sentry.captureMessage.mock.calls.length;
+
+    it('undoes the refund written down, and staff are told once', async () => {
+      prisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx_refund',
+        promotionId: 'promo_1',
+      });
+      prisma.transaction.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+
+      await failed({ promotionId: 'promo_1' });
+      await failed({ promotionId: 'promo_1' });
+
+      expect(prisma.transaction.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { stripePaymentIntentId: 're_1' } }),
+      );
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_refund', status: { not: 'FAILED' } },
+        data: { status: 'FAILED' },
+      });
+      expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'promo_1', refundedAt: { not: null } },
+        data: {
+          refundedAt: null,
+          refundConfirmedAt: null,
+          refundClaimedAt: null,
+          refundSkippedAt: expect.any(Date),
+          refundSkippedReason: 'refund_failed',
+        },
+      });
+      expect(told()).toBe(1);
+      expect(sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('Refund re_1 failed'),
+        expect.objectContaining({ level: 'error' }),
+      );
+    });
+
+    it('tells staff of one that is of no promotion', async () => {
+      prisma.transaction.findUnique.mockResolvedValue(null);
+      await failed();
+      expect(told()).toBe(1);
+
+      prisma.transaction.findUnique.mockResolvedValue({
+        id: 'tx_refund',
+        promotionId: null,
+      });
+      prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
+      await failed();
+      expect(told()).toBe(2);
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves one not written down yet to the job that refunds the promotion', async () => {
+      prisma.transaction.findUnique.mockResolvedValue(null);
+      await failed({ promotionId: 'promo_1' });
+      expect(told()).toBe(0);
+    });
   });
 
   describe('handleChargeRefunded', () => {

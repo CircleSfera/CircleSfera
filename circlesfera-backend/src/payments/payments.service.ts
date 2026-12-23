@@ -2544,6 +2544,13 @@ export class PaymentsService {
         break;
       }
 
+      case 'refund.failed': {
+        await this.paymentEvents.handleRefundFailed(
+          data.object as Stripe.Refund,
+        );
+        break;
+      }
+
       case 'charge.dispute.created':
       case 'charge.dispute.updated':
       case 'charge.dispute.closed': {
