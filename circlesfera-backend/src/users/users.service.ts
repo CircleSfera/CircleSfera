@@ -496,6 +496,7 @@ export class UsersService {
         select: {
           status: true,
           budgetCents: true,
+          budgetRaises: true,
           vatCents: true,
           totalCents: true,
           currency: true,
@@ -733,6 +734,7 @@ export class UsersService {
               name: true,
               budgetType: true,
               budgetCents: true,
+              notChargedCents: true,
               startsOn: true,
               endsOn: true,
               countries: true,

@@ -1,4 +1,5 @@
 import type { AdCampaignStatus, Prisma } from '@prisma/client';
+import { budgetRaisesOf } from './ad-budget-raise.js';
 
 // A campaign that is paid and not over: what stops it, and what sends its ads
 // back to review, acts on these only.
@@ -79,8 +80,8 @@ export async function askForReview(
 // - one approved: it runs, unless the advertiser paused it.
 // - none approved and one waiting: it is in review.
 // - all of them rejected: it is rejected.
-// A rejected one comes back when an appeal is won: running if its payment is
-// still ours, or as a draft to pay again if it was given back. While the bank
+// A rejected one comes back when an appeal is won: running if its payments are
+// still ours, or as a draft to pay again if one was given back. While the bank
 // disputes a payment nothing moves; it is settled once the dispute is won.
 export async function settleAdReview(
   tx: Prisma.TransactionClient,
@@ -114,6 +115,11 @@ export async function settleAdReview(
     }
   }
   if (next === 'DRAFT') {
+    // Paid again, its budgets are charged for all their days.
+    await tx.adSet.updateMany({
+      where: { campaignId },
+      data: { notChargedCents: 0 },
+    });
     await tx.ad.updateMany({
       where: { reviewStatus: 'PENDING', adSet: { campaignId } },
       data: { submittedAt: null },
@@ -128,25 +134,45 @@ export async function settleAdReview(
   return next;
 }
 
-// Whether a payment still pays for the campaign: neither given back nor
+// The last payment of a whole campaign, and those that made its budget larger
+// since.
+export async function paymentsItLivesOn(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+): Promise<string[]> {
+  const paid = await tx.adCampaignPayment.findMany({
+    where: { campaignId, status: 'PAID' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, budgetRaises: true },
+  });
+  const whole = paid.findIndex((one) => budgetRaisesOf(one).length === 0);
+  return paid.slice(0, whole + 1).map(({ id }) => id);
+}
+
+// Whether all it lives on still pays for the campaign: nothing given back nor
 // about to be.
 async function isStillPaid(
   tx: Prisma.TransactionClient,
   campaignId: string,
 ): Promise<boolean> {
-  const payments = await tx.adCampaignPayment.findMany({
-    where: { campaignId, ...LIVE_AD_PAYMENT },
-    select: { id: true },
-  });
-  if (payments.length === 0) return false;
-  const kept = await tx.transaction.findFirst({
-    where: {
-      adPaymentId: { in: payments.map(({ id }) => id) },
-      status: { not: 'REFUNDED' },
-    },
-    select: { id: true },
-  });
-  return kept !== null;
+  const ids = await paymentsItLivesOn(tx, campaignId);
+  if (ids.length === 0) return false;
+  const [live, kept] = await Promise.all([
+    tx.adCampaignPayment.count({
+      where: { id: { in: ids }, ...LIVE_AD_PAYMENT },
+    }),
+    tx.transaction.findMany({
+      where: {
+        adPaymentId: { in: ids },
+        status: { notIn: ['REFUNDED', 'FAILED'] },
+      },
+      select: { adPaymentId: true },
+    }),
+  ]);
+  return (
+    live === ids.length &&
+    ids.every((id) => kept.some(({ adPaymentId }) => adPaymentId === id))
+  );
 }
 
 // The content of a post changed: the ads that show it are reviewed again, so

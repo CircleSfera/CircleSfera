@@ -11,6 +11,8 @@ import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   FakeAdCampaigns,
+  type FakeAdSet,
+  type FakeCampaign,
   NOT_REVIEWED,
 } from '../common/testing/fake-ad-campaigns.js';
 import { askVies } from '../company-verification/company-checks.js';
@@ -139,7 +141,7 @@ describe('paying a campaign', () => {
 
   // A campaign ready to be paid: 5 euros a day for 10 days.
   const ready = (change: object = {}, set: object = {}) => {
-    const campaign = {
+    const campaign: FakeCampaign = {
       ...db.stamp(),
       profileId: 'shop',
       name: 'Spring',
@@ -1808,6 +1810,364 @@ describe('paying a campaign', () => {
       await dispute(provider.sessions[0], 'needs_response');
       await payOn(provider.sessions[0]);
       expect((await campaigns.get(owner, campaign.id)).disputed).toBe(true);
+    });
+  });
+
+  describe('a larger budget once it is paid', () => {
+    const wants = (campaign: { id: string }, budgetCents: number) => ({
+      ...input,
+      adSets: [{ id: setOf(campaign).id, budgetCents }],
+    });
+    const setOf = (campaign: { id: string }) =>
+      db.adSets.find((one) => one.campaignId === campaign.id) as FakeAdSet;
+    const lastPage = () => provider.sessions[provider.sessions.length - 1];
+    // Running, and halfway through its ten days: five are left.
+    const running = async () => {
+      const { campaign, session } = await paid();
+      campaign.status = 'ACTIVE';
+      for (const ad of db.ads) ad.reviewStatus = 'APPROVED';
+      vi.setSystemTime(new Date('2026-03-15T12:00Z'));
+      return { campaign, first: session };
+    };
+    const raised = async (change: object = {}) => {
+      const { campaign, first } = await running();
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      const second = lastPage();
+      await payOn(second, change);
+      return { campaign, first, second };
+    };
+
+    it('charges a daily one for the days left, and changes nothing until it is paid', async () => {
+      const { campaign } = await running();
+      Object.assign(campaign, { spentCents: 2000 });
+      const checkout = await payments.raiseBudget(
+        owner,
+        campaign.id,
+        wants(campaign, 800),
+      );
+
+      const page = lastPage();
+      expect(checkout.url).toBe(page.url);
+      const [line] = page.params.line_items;
+      expect(line.price_data).toMatchObject({
+        unit_amount: 1500,
+        tax_behavior: 'exclusive',
+      });
+      expect(line.price_data.product_data.description).toContain(
+        'Ampliación de presupuesto',
+      );
+      expect(page.params.invoice_creation.enabled).toBe(true);
+      expect(await campaigns.get(owner, campaign.id)).toMatchObject({
+        status: 'ACTIVE',
+        beingPaid: true,
+        costCents: 5000,
+        adSets: [{ budgetCents: 500 }],
+      });
+
+      await payOn(page);
+      await payOn(page);
+
+      const view = await campaigns.get(owner, campaign.id);
+      expect(view).toMatchObject({
+        status: 'ACTIVE',
+        beingPaid: false,
+        costCents: 6500,
+        adSets: [{ budgetCents: 800, costCents: 6500 }],
+      });
+      expect(view.payments).toMatchObject([
+        {
+          status: 'PAID',
+          budgetCents: 1500,
+          raises: [
+            { adSetId: setOf(campaign).id, fromCents: 500, toCents: 800 },
+          ],
+        },
+        { status: 'PAID', budgetCents: 5000, raises: [] },
+      ]);
+      // What it spent goes on counting, and nobody reviews it again.
+      expect(campaign.spentCents).toBe(2000);
+      expect(db.ads[0].reviewStatus).toBe('APPROVED');
+      expect(db.transactions.map((one) => one.amount)).toEqual([6050, 1815]);
+    });
+
+    it('always costs what was paid, however often it grows', async () => {
+      const { campaign } = await raised();
+      vi.setSystemTime(new Date('2026-03-19T12:00Z'));
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 1000));
+      await payOn(lastPage());
+      const view = await campaigns.get(owner, campaign.id);
+      expect(view.payments.map((one) => one.budgetCents)).toEqual([
+        200, 1500, 5000,
+      ]);
+      expect(view.costCents).toBe(6700);
+    });
+
+    it('charges all of what a budget for all the days grows, and one not started for all its days', async () => {
+      const total = ready({}, { budgetType: 'TOTAL', budgetCents: 5000 });
+      const later = ready({}, { startsOn: new Date('2026-03-18') });
+      for (const campaign of [total, later]) {
+        await payments.pay(owner, campaign.id, input);
+        await payOn(lastPage());
+      }
+      vi.setSystemTime(new Date('2026-03-15T12:00Z'));
+      const asked = async (campaign: { id: string }, cents: number) => {
+        await payments.raiseBudget(owner, campaign.id, wants(campaign, cents));
+        return lastPage().params.line_items[0].price_data.unit_amount;
+      };
+      expect(await asked(total, 6000)).toBe(1000);
+      expect(await asked(later, 800)).toBe(600);
+    });
+
+    it('opens one page at a time, and never takes the same increase twice', async () => {
+      const { campaign } = await running();
+      const ask = () =>
+        payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      await ask();
+      await ask();
+      expect(provider.open()).toHaveLength(1);
+      // Paid, and its notice never came.
+      const page = lastPage();
+      Object.assign(page, notice(page), {
+        status: 'complete',
+        payment_status: 'paid',
+      });
+      await expect(ask()).rejects.toEqual(failsWith('AD_BUDGET_NOT_RAISED'));
+      expect(setOf(campaign).budgetCents).toBe(800);
+      expect(provider.open()).toHaveLength(0);
+    });
+
+    it('is refused when it does not grow, by too little, or over the limits', async () => {
+      const { campaign } = await running();
+      const ask = (cents: number) =>
+        payments.raiseBudget(owner, campaign.id, wants(campaign, cents));
+      for (const [cents, errorCode] of [
+        [500, 'AD_BUDGET_NOT_RAISED'],
+        [400, 'AD_BUDGET_NOT_RAISED'],
+        [519, 'AD_BUDGET_NOT_RAISED'],
+        [100_001, 'AD_SET_BUDGET_INVALID'],
+      ] as const) {
+        await expect(ask(cents)).rejects.toEqual(failsWith(errorCode));
+      }
+      setOf(campaign).budgetCents = 99_000;
+      await expect(ask(100_000)).resolves.toEqual(expect.anything());
+      await payments.giveUp(owner, campaign.id);
+      db.adSets.push({ ...setOf(campaign), id: 'other', budgetCents: 1000 });
+      await expect(ask(100_000)).rejects.toEqual(
+        failsWith('AD_CAMPAIGN_COST_OVER_LIMIT'),
+      );
+      expect(provider.sessions).toHaveLength(2);
+    });
+
+    it('is only for one’s own campaign, paid, not over nor disputed, and an ad set of it with days left', async () => {
+      const { campaign, first } = await running();
+      const wanted = wants(campaign, 800);
+      await expect(
+        payments.raiseBudget(stranger, campaign.id, wanted),
+      ).rejects.toEqual(failsWith('AD_CAMPAIGN_NOT_FOUND'));
+      const draft = ready();
+      await expect(
+        payments.raiseBudget(owner, draft.id, wants(draft, 800)),
+      ).rejects.toEqual(failsWith('AD_CAMPAIGN_NOT_RUNNING'));
+      await expect(
+        payments.raiseBudget(owner, campaign.id, wants(draft, 800)),
+      ).rejects.toEqual(failsWith('AD_SET_NOT_FOUND'));
+      await dispute(first, 'needs_response');
+      await expect(
+        payments.raiseBudget(owner, campaign.id, wanted),
+      ).rejects.toEqual(failsWith('AD_PAYMENT_DISPUTED'));
+      // Stopped by one that no longer keeps the person from buying.
+      db.disputes[0].settledAt = new Date();
+      await expect(
+        payments.raiseBudget(owner, campaign.id, wanted),
+      ).rejects.toEqual(failsWith('AD_PAYMENT_DISPUTED'));
+      await dispute(first, 'won');
+      vi.setSystemTime(new Date('2026-03-20T00:00Z'));
+      await expect(
+        payments.raiseBudget(owner, campaign.id, wanted),
+      ).rejects.toEqual(failsWith('AD_SET_ENDED'));
+      expect(provider.sessions).toHaveLength(1);
+    });
+
+    it.each([
+      ['over', (campaign: FakeCampaign) => (campaign.status = 'COMPLETED')],
+      [
+        'a draft again',
+        (campaign: FakeCampaign) => (campaign.status = 'DRAFT'),
+      ],
+      [
+        'disputed',
+        (campaign: FakeCampaign) => (campaign.disputedAt = new Date()),
+      ],
+      [
+        'with another budget',
+        (campaign: FakeCampaign) => (setOf(campaign).budgetCents = 600),
+      ],
+      [
+        'past its last day',
+        () => vi.setSystemTime(new Date('2026-03-20T00:00Z')),
+      ],
+    ])(
+      'is given back whole when the campaign is %s once it is paid',
+      async (_case, happen) => {
+        const { campaign } = await running();
+        await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+        happen(campaign);
+        const before = { ...setOf(campaign) };
+        const { status } = campaign;
+        await payOn(lastPage());
+        expect(setOf(campaign)).toEqual(before);
+        expect(campaign.status).toBe(status);
+        expect(db.payments[1]).toMatchObject({
+          status: 'NOT_APPLIED',
+          refundBudgetCents: 1500,
+        });
+      },
+    );
+
+    it('changes nothing when it was given back before it was recorded', async () => {
+      const { campaign } = await running();
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      await events.handleCheckoutSessionCompleted(notice(lastPage()), 1815);
+      expect(campaign.status).toBe('ACTIVE');
+      expect(setOf(campaign).budgetCents).toBe(500);
+      expect(db.payments[1]).toMatchObject({
+        status: 'NOT_APPLIED',
+        closedAt: expect.any(Date),
+      });
+    });
+
+    it('cannot be paid any more once the campaign is cancelled, and one paid already is given back too', async () => {
+      const open = await running();
+      await payments.raiseBudget(
+        owner,
+        open.campaign.id,
+        wants(open.campaign, 800),
+      );
+      const page = lastPage();
+      await payments.cancel(owner, open.campaign.id);
+      expect(page.status).toBe('expired');
+
+      vi.setSystemTime(new Date('2026-03-10T12:00Z'));
+      const { campaign } = await running();
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      const untold = lastPage();
+      Object.assign(untold, notice(untold), {
+        status: 'complete',
+        payment_status: 'paid',
+      });
+      const view = await payments.cancel(owner, campaign.id);
+      expect(
+        view.payments.map(({ status, refund }) => [
+          status,
+          refund?.budgetCents,
+        ]),
+      ).toEqual([
+        ['NOT_APPLIED', 1500],
+        ['PAID', 5000],
+      ]);
+    });
+
+    it('cancels the campaign also while its page cannot be closed', async () => {
+      const { campaign } = await running();
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      provider.expireCheckoutSession = async () => {
+        throw new Error('no answer');
+      };
+      const view = await payments.cancel(owner, campaign.id);
+      expect(view.status).toBe('CANCELLED');
+      expect(view.payments[1].refund?.status).toBe('MADE');
+    });
+
+    it('is given back with the rest of what was not spent, the last payment first', async () => {
+      const { campaign } = await raised();
+      Object.assign(campaign, { spentCents: 5500 });
+      await payments.cancel(owner, campaign.id);
+      expect(db.payments.map((one) => one.refundBudgetCents)).toEqual([
+        0, 1000,
+      ]);
+    });
+
+    it('stops the campaign when the bank disputes any of its payments, until it disputes none', async () => {
+      const { campaign, first, second } = await raised();
+      const stopped = async () =>
+        (await campaigns.get(owner, campaign.id)).disputed;
+      await dispute(first, 'needs_response');
+      expect(await stopped()).toBe(true);
+      await dispute(second, 'needs_response', 'dp_2', 1815);
+      await dispute(first, 'won');
+      expect(await stopped()).toBe(true);
+      await dispute(second, 'won', 'dp_2', 1815);
+      expect(await stopped()).toBe(false);
+      expect(campaign.status).toBe('ACTIVE');
+    });
+
+    it.each(['first', 'second'] as const)(
+      'ends the campaign when the bank takes back the %s payment',
+      async (which) => {
+        const made = await raised();
+        await dispute(
+          made[which],
+          'lost',
+          'dp_1',
+          which === 'first' ? 6050 : 1815,
+        );
+        expect(made.campaign.status).toBe('CANCELLED');
+      },
+    );
+
+    it('is given back by itself when its campaign is a draft again', async () => {
+      const { campaign } = await raised();
+      db.payments[0].closedAt = new Date();
+      campaign.status = 'DRAFT';
+      await refunds.refundWhatIsDue();
+      expect(db.payments[1]).toMatchObject({
+        refundBudgetCents: 1500,
+        refundedCents: 1815,
+      });
+    });
+
+    it('leaves alone a campaign paid again since', async () => {
+      const { campaign, first, second } = await raised();
+      await payments.cancel(owner, campaign.id);
+      campaign.status = 'DRAFT';
+      setOf(campaign).endsOn = new Date('2026-03-30');
+      setOf(campaign).startsOn = new Date('2026-03-20');
+      vi.setSystemTime(new Date('2026-03-16T12:00Z'));
+      await payments.pay(owner, campaign.id, input);
+      await payOn(lastPage());
+      await dispute(first, 'lost');
+      await dispute(second, 'lost', 'dp_2', 1815);
+      expect(campaign).toMatchObject({ status: 'ACTIVE', disputedAt: null });
+    });
+
+    it('sends the ads to review only when it brings an address to check that nobody has seen', async () => {
+      const noVat = { amount_total: 1500, total_details: { amount_tax: 0 } };
+      const { campaign } = await running();
+      const ask = (cents: number, postalCode: string) =>
+        payments.raiseBudget(owner, campaign.id, {
+          ...wants(campaign, cents),
+          address: { ...address, postalCode },
+        });
+      await ask(800, '35001');
+      await payOn(lastPage(), noVat);
+      expect(campaign.status).toBe('IN_REVIEW');
+      expect(db.ads[0].reviewStatus).toBe('PENDING');
+
+      db.ads[0].reviewStatus = 'APPROVED';
+      campaign.status = 'ACTIVE';
+      await ask(1100, '35001');
+      await payOn(lastPage(), noVat);
+      expect(setOf(campaign).budgetCents).toBe(1100);
+      expect(campaign.status).toBe('ACTIVE');
+      expect(db.ads[0].reviewStatus).toBe('APPROVED');
+    });
+
+    it('never takes what it cannot read for the payment of a whole campaign', async () => {
+      const { campaign } = await running();
+      await payments.raiseBudget(owner, campaign.id, wants(campaign, 800));
+      db.payments[1].budgetRaises = [{ adSetId: 'x', toCents: -1 }];
+      await expect(payOn(lastPage())).rejects.toThrow('cannot be read');
+      expect(db.payments[1].status).toBe('PENDING');
     });
   });
 

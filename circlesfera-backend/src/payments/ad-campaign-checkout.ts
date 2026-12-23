@@ -1,11 +1,18 @@
 import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
+import { dayOf } from '../ad-campaigns/ad-schedule.js';
+import {
+  type AdBudgetRaise,
+  budgetRaisesOf,
+} from '../common/ads/ad-budget-raise.js';
 import { closeAdPayments } from '../common/ads/ad-refund.js';
 import {
   askForReview,
   hasAddressToCheck,
   holdAdCampaign,
+  LIVE_AD_PAYMENT,
+  paymentsItLivesOn,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
@@ -54,11 +61,12 @@ const stripeId = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : value?.id;
 
 // Records a campaign's checkout once it is paid: the payment, its line in
-// the ledger, and the campaign sent to review, together or not at all. The
-// money is recorded even when the campaign cannot take it (erased meanwhile,
-// no longer a draft, paid with another amount, or by a person whose other
-// payment the bank disputes since the page was opened): the payment is then
-// NOT_APPLIED, and is refunded whole. What was refunded of it already is
+// the ledger, and the campaign sent to review or its budgets made larger,
+// together or not at all. The money is recorded even when the campaign cannot
+// take it (erased meanwhile, no longer a draft, over before its budget grew,
+// paid with another amount, or by a person whose other payment the bank
+// disputes since the page was opened): the payment is then NOT_APPLIED, and is
+// refunded whole. What was refunded of it already is
 // written with it, so a payment given back never starts its campaign.
 // Answers what staff are to be told, kept with the payment until they are;
 // null for a notice that comes again, which changes nothing.
@@ -92,16 +100,27 @@ export function recordAdPayment(
             status: true,
             userId: true,
             budgetCents: true,
+            budgetRaises: true,
             currency: true,
             billingCountry: true,
-            campaign: { select: { status: true } },
+            billingPostalCode: true,
+            campaign: { select: { status: true, disputedAt: true } },
           },
         })
       : null;
+    const raises = payment ? budgetRaisesOf(payment) : [];
+    const isRaise = raises.length > 0;
     const applies =
       !!campaignId &&
       payment?.status === 'PENDING' &&
-      payment.campaign?.status === 'DRAFT' &&
+      !!payment.campaign &&
+      (isRaise
+        ? // Given back already, the campaign goes on with the budget it had.
+          !givenBack &&
+          !payment.campaign.disputedAt &&
+          isRunning(payment.campaign.status) &&
+          (await stillFit(tx, campaignId, raises))
+        : payment.campaign.status === 'DRAFT') &&
       payment.budgetCents === totalCents - vatCents &&
       payment.currency === currency &&
       !(payment.userId && (await hasUnsettledAdDispute(tx, payment.userId)));
@@ -127,7 +146,10 @@ export function recordAdPayment(
         },
       });
     }
-    if (applies) {
+    if (applies && isRaise) {
+      await raiseBudgets(tx, raises);
+      await reviewNewAddress(tx, campaignId, { ...payment, vatCents });
+    } else if (applies) {
       await tx.adCampaign.update({
         where: { id: campaignId },
         // It lives on this payment now: a dispute of one given back before
@@ -190,6 +212,78 @@ export function recordAdPayment(
   });
 }
 
+const isRunning = (status: string) =>
+  (RUNNING_AD_CAMPAIGN as readonly string[]).includes(status);
+
+// Whether the ad sets have the budgets the payment was asked for with, and
+// days left to spend the larger ones.
+async function stillFit(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  raises: AdBudgetRaise[],
+): Promise<boolean> {
+  const adSets = await tx.adSet.findMany({
+    where: { campaignId, id: { in: raises.map(({ adSetId }) => adSetId) } },
+    select: { id: true, budgetCents: true, endsOn: true },
+  });
+  const today = dayOf(new Date());
+  return raises.every(({ adSetId, fromCents }) =>
+    adSets.some(
+      (adSet) =>
+        adSet.id === adSetId &&
+        adSet.budgetCents === fromCents &&
+        adSet.endsOn >= today,
+    ),
+  );
+}
+
+async function raiseBudgets(
+  tx: Prisma.TransactionClient,
+  raises: AdBudgetRaise[],
+): Promise<void> {
+  for (const { adSetId, toCents, notChargedCents } of raises) {
+    await tx.adSet.update({
+      where: { id: adSetId },
+      data: {
+        budgetCents: toCents,
+        notChargedCents: { increment: notChargedCents },
+      },
+    });
+  }
+}
+
+// A larger budget needs no new review, unless it was charged no VAT for a
+// postal code of Spain that no other payment of the campaign brought: staff
+// check that address before its ads go on.
+async function reviewNewAddress(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  payment: {
+    id: string;
+    billingCountry: string;
+    billingPostalCode: string | null;
+    vatCents: number;
+  },
+): Promise<void> {
+  if (!hasAddressToCheck(payment)) return;
+  const others = await tx.adCampaignPayment.findMany({
+    where: { campaignId, id: { not: payment.id }, ...LIVE_AD_PAYMENT },
+    select: { billingCountry: true, billingPostalCode: true, vatCents: true },
+  });
+  const isKnown = others.some(
+    (other) =>
+      hasAddressToCheck(other) &&
+      other.billingPostalCode === payment.billingPostalCode,
+  );
+  if (isKnown) return;
+  await askForReview(
+    tx,
+    { adSet: { campaignId }, reviewStatus: 'APPROVED' },
+    'IN_REVIEW',
+  );
+  await settleAdReview(tx, campaignId);
+}
+
 // Holds the campaign of a payment until the transaction ends, as every write
 // to a campaign does.
 async function holdCampaignOf(
@@ -224,8 +318,9 @@ export async function expireAdPayment(
 // - lost, refunded: it is over. Lost, it stays marked as disputed, and
 //   nothing of the payment is owed any more; when the bank took back only a
 //   part, staff work out the rest.
-// Only its last payment does anything to the campaign: one it did not take, or one given
-// back before it was paid again, no longer pays for it.
+// Only the payments it lives on do anything to the campaign, the ones that made
+// its budget larger included: one it did not take, or one given back before it
+// was paid again, no longer pays for it.
 export async function followAdPayment(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
@@ -237,14 +332,13 @@ export async function followAdPayment(
   const campaignId = await holdCampaignOf(tx, adPaymentId);
   const toStaff = await settleRefundOf(tx, adPaymentId, what, lostInPart);
   if (!campaignId) return toStaff;
-  const last = await tx.adCampaignPayment.findFirst({
-    where: { campaignId, status: 'PAID' },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { id: true },
-  });
-  if (last?.id !== adPaymentId) return toStaff;
+  const livesOn = await paymentsItLivesOn(tx, campaignId);
+  if (!livesOn.includes(adPaymentId)) return toStaff;
 
   if (what === 'won') {
+    // It goes on once the bank disputes none of them.
+    const others = livesOn.filter((id) => id !== adPaymentId);
+    if (await isAnyDisputed(tx, others)) return toStaff;
     await tx.adCampaign.update({
       where: { id: campaignId },
       data: { disputedAt: null },
@@ -269,6 +363,21 @@ export async function followAdPayment(
   // refund fails later.
   if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
   return toStaff;
+}
+
+async function isAnyDisputed(
+  tx: Prisma.TransactionClient,
+  adPaymentIds: string[],
+): Promise<boolean> {
+  if (adPaymentIds.length === 0) return false;
+  const dispute = await tx.paymentDispute.findFirst({
+    where: {
+      status: { notIn: SETTLED_DISPUTES },
+      transaction: { adPaymentId: { in: adPaymentIds } },
+    },
+    select: { id: true },
+  });
+  return dispute !== null;
 }
 
 // What a dispute leaves of the refund of a payment, also of one whose

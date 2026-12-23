@@ -657,6 +657,55 @@ describe('Ad campaigns (e2e)', () => {
         select: { status: true, refundedCents: true },
       }),
     ).toEqual({ status: 'COMPLETED', refundedCents: 100 });
+
+    // Its budget grows with a second payment, once, also when it is asked for
+    // and told twice at the same moment.
+    const raise = () =>
+      call('shop', 'post', `/${campaignId}/budget`, {
+        termsVersion: AD_TERMS_VERSION,
+        address: {
+          line1: 'Calle Mayor 1',
+          city: 'Madrid',
+          postalCode: '28001',
+        },
+        adSets: [{ id: setId, budgetCents: 800 }],
+      });
+    const raised = await Promise.all([raise(), raise()]);
+    expect(raised.some((res) => res.status === 201)).toBe(true);
+    const larger = await prisma.adCampaignPayment.findMany({
+      where: { campaignId, status: 'PENDING' },
+    });
+    expect(larger).toHaveLength(1);
+    expect(larger[0].budgetCents).toBe(1200);
+    const paidMore = (name: string) =>
+      tell(name, 'checkout.session.completed', {
+        id: larger[0].checkoutSessionId,
+        mode: 'payment',
+        payment_status: 'paid',
+        payment_intent: `pi_${id}_more`,
+        amount_total: 1452,
+        total_details: { amount_tax: 252 },
+        currency: 'eur',
+        metadata: { type: 'AD_CAMPAIGN', adPaymentId: larger[0].id },
+      });
+    await Promise.allSettled([paidMore('m1'), paidMore('m2')]);
+    await paidMore('m1');
+    await paidMore('m2');
+    const grown = await call('shop', 'get', `/${campaignId}`).expect(200);
+    expect(grown.body).toMatchObject({
+      status: 'IN_REVIEW',
+      beingPaid: false,
+      costCents: 3200,
+      adSets: [{ id: setId, budgetCents: 800, costCents: 3200 }],
+      payments: [
+        {
+          status: 'PAID',
+          budgetCents: 1200,
+          raises: [{ adSetId: setId, fromCents: 500, toCents: 800 }],
+        },
+        { status: 'PAID', budgetCents: 2000, raises: [] },
+      ],
+    });
     await prisma.paymentDispute.delete({
       where: { stripeDisputeId: `dp_${id}` },
     });

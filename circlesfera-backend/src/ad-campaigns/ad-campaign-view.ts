@@ -12,6 +12,7 @@ import {
   type AdView,
 } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
+import { budgetRaisesOf } from '../common/ads/ad-budget-raise.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { usesDestination } from './ad-destination.js';
 import { ADVERTISABLE_POST } from './ad-post.js';
@@ -49,6 +50,7 @@ export const AD_SET_SELECT = {
   name: true,
   budgetType: true,
   budgetCents: true,
+  notChargedCents: true,
   startsOn: true,
   endsOn: true,
   countries: true,
@@ -64,6 +66,7 @@ const AD_PAYMENT_SELECT = {
   id: true,
   status: true,
   budgetCents: true,
+  budgetRaises: true,
   vatCents: true,
   totalCents: true,
   paidAt: true,
@@ -237,6 +240,13 @@ function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
           id: payment.id,
           status,
           budgetCents: payment.budgetCents,
+          raises: budgetRaisesOf(payment).map(
+            ({ adSetId, fromCents, toCents }) => ({
+              adSetId,
+              fromCents,
+              toCents,
+            }),
+          ),
           vatCents: payment.vatCents,
           totalCents: payment.totalCents,
           paidAt: payment.paidAt?.toISOString() ?? null,

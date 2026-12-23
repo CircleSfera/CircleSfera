@@ -20,7 +20,7 @@ export const campaignNotFound = () =>
     'No campaign of this Profile has this id',
   );
 
-const adSetNotFound = () =>
+export const adSetNotFound = () =>
   AppException.NotFound(
     ErrorCode.AD_SET_NOT_FOUND,
     'No ad set of this Profile has this id',
@@ -68,6 +68,13 @@ async function assertDraft(
       'Only a draft is changed, deleted or paid',
     );
   }
+  return assertNotBeingPaid(tx, campaign);
+}
+
+async function assertNotBeingPaid(
+  tx: Prisma.TransactionClient,
+  campaign: HeldCampaign,
+): Promise<HeldCampaign> {
   const open = await tx.adCampaignPayment.findFirst({
     where: { campaignId: campaign.id, status: 'PENDING' },
     select: { id: true },
@@ -89,9 +96,33 @@ export async function holdEditable(
   campaignId: string,
 ): Promise<HeldCampaign> {
   const campaign = await holdOwn(tx, who, campaignId);
-  return (RUNNING_AD_CAMPAIGN as readonly string[]).includes(campaign.status)
-    ? campaign
-    : assertDraft(tx, campaign);
+  return isRunning(campaign) ? campaign : assertDraft(tx, campaign);
+}
+
+const isRunning = ({ status }: HeldCampaign) =>
+  (RUNNING_AD_CAMPAIGN as readonly string[]).includes(status);
+
+function assertRunning(campaign: HeldCampaign): HeldCampaign {
+  if (!isRunning(campaign)) {
+    throw AppException.Conflict(
+      ErrorCode.AD_CAMPAIGN_NOT_RUNNING,
+      'The campaign is not paid, or it is over',
+    );
+  }
+  return campaign;
+}
+
+// The same for a campaign that is paid and not over, to make its budget
+// larger: one payment at a time.
+export async function holdRunning(
+  tx: Prisma.TransactionClient,
+  who: Advertiser,
+  campaignId: string,
+): Promise<HeldCampaign> {
+  return assertNotBeingPaid(
+    tx,
+    assertRunning(await holdOwn(tx, who, campaignId)),
+  );
 }
 
 // Ends a campaign that is paid and not over, for good: it is not shown any
@@ -101,13 +132,7 @@ export async function cancelOwn(
   who: Advertiser,
   campaignId: string,
 ): Promise<void> {
-  const { status } = await holdOwn(tx, who, campaignId);
-  if (!(RUNNING_AD_CAMPAIGN as readonly string[]).includes(status)) {
-    throw AppException.Conflict(
-      ErrorCode.AD_CAMPAIGN_NOT_RUNNING,
-      'Only a paid campaign that is not over is cancelled',
-    );
-  }
+  assertRunning(await holdOwn(tx, who, campaignId));
   await tx.adCampaign.update({
     where: { id: campaignId },
     data: { status: 'CANCELLED' },
