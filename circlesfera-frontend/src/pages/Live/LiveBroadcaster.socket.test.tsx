@@ -269,6 +269,10 @@ describe('LiveBroadcaster on the live connection', () => {
 
     fire('live:viewer_count_update', {});
     expect(screen.getByText('0')).toBeInTheDocument();
+
+    // The number of a live just left.
+    fire('live:viewer_count_update', { streamId: 'before', viewerCount: 90 });
+    expect(screen.getByText('0')).toBeInTheDocument();
   });
 
   describe('reactions of the people watching', () => {
@@ -451,6 +455,17 @@ describe('LiveBroadcaster on the live connection', () => {
         screen.queryByRole('button', { name: 'Delete' }),
       ).not.toBeInTheDocument();
       expect(screen.getByText('Keep me')).toBeInTheDocument();
+    });
+
+    it('does not show a comment again when its pin arrives after it was deleted', async () => {
+      await goLive();
+      fire('live:comment_deleted', { commentId: 'm1' });
+      fire('live:comment_pinned', {
+        commentId: 'm1',
+        message: 'Remove me',
+        username: 'bob',
+      });
+      expect(screen.queryByText(/Remove me/)).not.toBeInTheDocument();
     });
 
     it('takes a comment off the host’s screen, and closes its options without doing anything', async () => {

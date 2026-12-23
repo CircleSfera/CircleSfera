@@ -277,7 +277,9 @@ export default function LiveBroadcaster() {
 
   // A comment deleted leaves nothing behind: not its line, nor the pinned
   // one, nor the sheet open on it.
+  const deletedComments = useRef(new Set<string>());
   const takeOffComment = useCallback((commentId: string) => {
+    deletedComments.current.add(commentId);
     setChatMessages((prev) => prev.filter((m) => m.id !== commentId));
     setPinnedComment((prev) => (prev?.commentId === commentId ? null : prev));
     setSelectedMessage((prev) => (prev?.id === commentId ? null : prev));
@@ -303,16 +305,22 @@ export default function LiveBroadcaster() {
       );
     });
 
-    // The number is of the people watching: the host is not among them.
-    socket.on('live:viewer_count_update', (data: { viewerCount: number }) => {
-      if (typeof data?.viewerCount === 'number') {
-        setViewerCount(data.viewerCount);
-        setPeakViewers((peak) => Math.max(peak, data.viewerCount));
-      }
-    });
+    // The number is of the people watching: the host is not among them. One
+    // of another live, as one just left, is not for this screen.
+    socket.on(
+      'live:viewer_count_update',
+      (data: { streamId?: string; viewerCount: number }) => {
+        if ((data?.streamId ?? streamId) !== streamId) return;
+        if (typeof data?.viewerCount === 'number') {
+          setViewerCount(data.viewerCount);
+          setPeakViewers((peak) => Math.max(peak, data.viewerCount));
+        }
+      },
+    );
 
+    // A pin may arrive after its comment was deleted: it is not shown again.
     socket.on('live:comment_pinned', (data: PinnedCommentData) => {
-      setPinnedComment(data);
+      if (!deletedComments.current.has(data?.commentId)) setPinnedComment(data);
     });
 
     socket.on('live:comment_unpinned', () => {
