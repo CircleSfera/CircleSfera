@@ -1,4 +1,8 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -16,6 +20,7 @@ import {
   canHaveCollaborator,
   useCollaboration,
 } from '../hooks/useCollaboration';
+import { learnFollows } from '../hooks/useFrameFollow';
 import { usePostInteractionSettings } from '../hooks/usePostInteractionSettings';
 import { useProfilePin } from '../hooks/useProfilePin';
 import { postsApi } from '../services';
@@ -36,6 +41,7 @@ export default function Frames() {
   const [collaboratorOpen, setCollaboratorOpen] = useState(false);
   const [menuActions, setMenuActions] = useState<FrameMenuActions | null>(null);
   const profile = useAuthStore((state) => state.profile);
+  const queryClient = useQueryClient();
   const containerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -50,7 +56,9 @@ export default function Frames() {
   } = useInfiniteQuery<PaginatedResponse<Post>>({
     queryKey: ['frames'],
     queryFn: async ({ pageParam }) => {
+      const askedAt = Date.now();
       const res = await postsApi.getFrames(pageParam as number, 10);
+      learnFollows(queryClient, res.data.data, askedAt);
       return res.data;
     },
     getNextPageParam: (lastPage) => {
@@ -64,7 +72,12 @@ export default function Frames() {
 
   const { data: targetPostResponse } = useQuery({
     queryKey: ['post', targetPostId],
-    queryFn: () => postsApi.getById(targetPostId!),
+    queryFn: async () => {
+      const askedAt = Date.now();
+      const res = await postsApi.getById(targetPostId!);
+      learnFollows(queryClient, [res.data], askedAt);
+      return res;
+    },
     enabled: !!targetPostId,
   });
 

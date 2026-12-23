@@ -71,6 +71,17 @@ describe('useStoryPlayback', () => {
     expect(result.current.progress).toBeLessThan(20);
   });
 
+  it('goes on to the story it is told, by the clock and by hand', () => {
+    const { result } = play({
+      totalStories: 5,
+      getNextIndex: (index) => index + 2,
+    });
+    pass(1200);
+    expect(result.current.currentIndex).toBe(2);
+    act(() => result.current.handleNext());
+    expect(result.current.currentIndex).toBe(4);
+  });
+
   it('closes after the last story', () => {
     play({ totalStories: 1 });
 

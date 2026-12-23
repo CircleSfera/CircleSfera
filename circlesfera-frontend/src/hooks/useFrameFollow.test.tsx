@@ -7,7 +7,7 @@ import i18n from '../i18n';
 import { followsApi } from '../services';
 import { createTestQueryClient } from '../test/test-utils';
 import type { Post } from '../types';
-import { useFrameFollow } from './useFrameFollow';
+import { learnFollows, useFrameFollow } from './useFrameFollow';
 
 vi.mock('../services', () => ({
   followsApi: { check: vi.fn(), follow: vi.fn(), toggle: vi.fn() },
@@ -73,6 +73,48 @@ describe('useFrameFollow', () => {
       client.setQueryData(['follow', 'ana'], answer('NONE'));
     });
     await waitFor(() => expect(button()).toBe('follow'));
+  });
+
+  describe('when the server answers the Frames again', () => {
+    const minuteAgo = () => Date.now() - 60_000;
+
+    it.each([
+      ['NONE', 'follow'],
+      ['PENDING', 'requested'],
+    ] as const)(
+      'takes what it says now (%s) over an older follow kept here',
+      async (status, button) => {
+        const view = open(frame('ACCEPTED'));
+        view.client.setQueryData(['follow', 'ana'], answer('ACCEPTED'), {
+          updatedAt: minuteAgo(),
+        });
+        await waitFor(() => expect(view.button()).toBeNull());
+
+        // Unfollowed on another device meanwhile.
+        act(() => learnFollows(view.client, [frame(status)], Date.now()));
+        await waitFor(() => expect(view.button()).toBe(button));
+      },
+    );
+
+    it('keeps a tap made after the Frames were asked for', async () => {
+      vi.mocked(followsApi.follow).mockResolvedValue(answer('ACCEPTED'));
+      const view = open(frame('NONE'));
+      const askedAt = minuteAgo();
+      act(() => view.result.current.follow());
+      await waitFor(() => expect(view.button()).toBeNull());
+
+      act(() => learnFollows(view.client, [frame('NONE')], askedAt));
+      expect(view.client.getQueryData(['follow', 'ana'])).toEqual(
+        answer('ACCEPTED'),
+      );
+      expect(view.button()).toBeNull();
+    });
+
+    it('keeps nothing for an author nobody asked about, nor from a Frame that does not say', () => {
+      const { client } = open(frame('NONE'));
+      learnFollows(client, [frame('ACCEPTED'), frame()], Date.now());
+      expect(client.getQueryData(['follow', 'ana'])).toBeUndefined();
+    });
   });
 
   // The server never unfollows from here: with a follow already there that the

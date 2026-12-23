@@ -44,9 +44,6 @@ export const ANSWERABLE_SCALE = {
 };
 export const FREE_SCALE = { min: 0.1, max: 8 };
 
-/** A story is upright, 9:16. */
-export const STORY_RATIO = 9 / 16;
-
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
@@ -96,47 +93,18 @@ export function placementOf(
 }
 
 /**
- * The box the story picture fills when it covers an area of the given size:
- * as wide or as tall as the area, cut at the other sides, as `object-cover`.
+ * Where a sticker goes on a story shown whole at the given size, in pixels:
+ * its centre and its width before its scale, as its creator left it.
  */
-export function coverBox(area: { width: number; height: number }): {
-  width: number;
-  height: number;
-} {
-  if (!(area.width > 0 && area.height > 0)) return { width: 0, height: 0 };
-  if (area.width / area.height < STORY_RATIO) {
-    return { width: area.height * STORY_RATIO, height: area.height };
-  }
-  return { width: area.width, height: area.width / STORY_RATIO };
-}
-
-/** Space kept between a sticker and the edge of the screen. */
-const SCREEN_MARGIN = 8;
-
-/**
- * Where a sticker goes on a screen of the given size, in pixels: its centre
- * and its width before its scale. The place is taken on the story picture as
- * it covers the screen; a sticker that would run past a side, where a tall
- * phone cuts the picture, is moved in until it fits, and one too wide for
- * the screen is narrowed.
- */
-export function stickerOnScreen(
+export function stickerOnStory(
   placement: StickerPlacement,
-  area: { width: number; height: number },
+  story: { width: number; height: number },
 ): { left: number; top: number; width: number } {
-  const box = coverBox(area);
-  if (box.width === 0) return { left: 0, top: 0, width: 0 };
-  const width = Math.min(
-    (box.width * STICKER_WIDTH_PCT) / 100,
-    (area.width - 2 * SCREEN_MARGIN) / placement.scale,
-  );
-  const half = (width * placement.scale) / 2;
-  const left = clamp(
-    area.width / 2 + placement.x * box.width,
-    half + SCREEN_MARGIN,
-    area.width - half - SCREEN_MARGIN,
-  );
-  return { left, top: area.height / 2 + placement.y * box.height, width };
+  return {
+    left: story.width * (0.5 + placement.x),
+    top: story.height * (0.5 + placement.y),
+    width: (story.width * STICKER_WIDTH_PCT) / 100,
+  };
 }
 
 /** The place of a sticker of the feed, or null when it had none. */

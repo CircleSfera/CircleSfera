@@ -36,11 +36,20 @@ vi.mock('react-hot-toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('./common/HlsVideoPlayer', () => ({
-  default: ({ src }: { src: string }) => (
-    <div data-testid="story-video" data-src={src} />
-  ),
+/** What the viewer drives of the video of a story. */
+const player = vi.hoisted(() => ({
+  play: vi.fn(() => Promise.resolve()),
+  pause: vi.fn(),
 }));
+vi.mock('./common/HlsVideoPlayer', async () => {
+  const { useImperativeHandle } = await import('react');
+  return {
+    default: ({ src, ref }: { src: string; ref?: React.Ref<unknown> }) => {
+      useImperativeHandle(ref, () => player);
+      return <div data-testid="story-video" data-src={src} />;
+    },
+  };
+});
 vi.mock('./UserAvatar', () => ({ default: () => null }));
 vi.mock('./VerificationBadge', () => ({ default: () => null }));
 vi.mock('./interactive/PollWidget', () => ({
@@ -754,7 +763,10 @@ describe('StoryViewer', () => {
 
     it('waits while the delete question is open', async () => {
       vi.useFakeTimers();
-      await show([story('s1', { profileId: 'me' }), story('s2')], 0);
+      await show([
+        story('s1', { profileId: 'me' }),
+        story('s2', { profileId: 'me' }),
+      ]);
 
       fireEvent.click(
         screen.getByRole('button', { name: 'Delete this story' }),
@@ -764,6 +776,147 @@ describe('StoryViewer', () => {
       });
 
       expect(position()).toBe('Story 1 of 2 from ana');
+    });
+
+    it('counts the stories of each person, and goes on to the first one not seen of the next', async () => {
+      const bea = {
+        profileId: 'bea',
+        profile: { id: 'bea', username: 'bea' },
+      } as Partial<Story>;
+      await show(
+        [
+          story('a1'),
+          story('b1', { ...bea, isViewed: true }),
+          story('b2', bea),
+          story('b3', bea),
+        ],
+        0,
+      );
+      expect(position()).toBe('Story 1 of 1 from ana');
+      expect(screen.getByTestId('story-progress').children).toHaveLength(1);
+
+      tapAt(250);
+      await settle();
+      expect(position()).toBe('Story 2 of 3 from bea');
+      const bars = () =>
+        Array.from(
+          screen.getAllByTestId('story-progress').at(-1)?.children ?? [],
+          (bar) => (bar.firstElementChild as HTMLElement).style.width,
+        );
+      expect(bars()).toEqual(['100%', '0%', '0%']);
+
+      // The one seen is still there, one step back.
+      tapAt(20);
+      await settle();
+      expect(position()).toBe('Story 1 of 3 from bea');
+    });
+
+    /** The part of a story a finger comes down on. */
+    const touch = () => screen.getAllByTestId('story-touch').at(-1) as Element;
+
+    it.each([
+      ['taken away by the browser', 'pointerCancel'],
+      ['let go', 'pointerUp'],
+    ] as const)(
+      'stops while it is pressed, its video too, and goes on once the press is %s',
+      async (_what, end) => {
+        vi.useFakeTimers();
+        await show([
+          story('s1', { mediaType: 'video', url: 'https://media.test/s1.mp4' }),
+          story('s2'),
+        ]);
+
+        fireEvent.pointerDown(touch(), { clientX: 250 });
+        for (const ms of [300, 30_000]) {
+          act(() => {
+            vi.advanceTimersByTime(ms);
+          });
+        }
+        expect(position()).toBe('Story 1 of 2 from ana');
+        expect(player.pause).toHaveBeenCalledTimes(1);
+        expect(player.play).not.toHaveBeenCalled();
+
+        fireEvent[end](touch(), { clientX: 250 });
+        expect(player.play).toHaveBeenCalledTimes(1);
+        act(() => {
+          vi.advanceTimersByTime(16_000);
+        });
+        await settle();
+        expect(position()).toBe('Story 2 of 2 from ana');
+      },
+    );
+
+    it('goes on after a sticker is touched, in this story and in the next', async () => {
+      vi.useFakeTimers();
+      const poll = {
+        id: 'st-1',
+        kind: 'POLL',
+        settings: {},
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+      };
+      await show([
+        story('s1', { stickers: [poll] } as Partial<Story>),
+        story('s2'),
+      ]);
+      fireEvent.pointerDown(screen.getByTestId('poll'));
+      fireEvent.pointerUp(screen.getByTestId('poll'));
+      act(() => {
+        vi.advanceTimersByTime(5200);
+      });
+      await settle();
+      expect(position()).toBe('Story 2 of 2 from ana');
+    });
+
+    it('waits while a reply is written, spaces and all, and goes on after it', async () => {
+      vi.useFakeTimers();
+      await show([story('s1'), story('s2')]);
+      const reply = screen.getByPlaceholderText('Reply...');
+      act(() => reply.focus());
+      fireEvent.keyDown(reply, { key: ' ' });
+      act(() => {
+        vi.advanceTimersByTime(8000);
+      });
+      expect(position()).toBe('Story 1 of 2 from ana');
+
+      act(() => reply.blur());
+      act(() => {
+        vi.advanceTimersByTime(5200);
+      });
+      await settle();
+      expect(position()).toBe('Story 2 of 2 from ana');
+    });
+
+    it('goes on when the field written in goes away, as the one of an answered question', async () => {
+      vi.useFakeTimers();
+      await show([story('s1'), story('s2')]);
+      const reply = screen.getByPlaceholderText('Reply...');
+      act(() => reply.focus());
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(position()).toBe('Story 1 of 2 from ana');
+      // Taken off without a word of its focus, as React does.
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+      for (const ms of [400, 5200]) {
+        act(() => {
+          vi.advanceTimersByTime(ms);
+        });
+      }
+      await settle();
+      expect(position()).toBe('Story 2 of 2 from ana');
+    });
+
+    it('never opens the menu of a long press over a story, only the one of its field', async () => {
+      await show([story('s1')]);
+      // What `fireEvent` gives: whether the browser does what it does.
+      expect(fireEvent.contextMenu(touch())).toBe(false);
+      expect(
+        fireEvent.contextMenu(screen.getByPlaceholderText('Reply...')),
+      ).toBe(true);
+      expect(screen.getByAltText('Story')).toHaveClass('pointer-events-none');
     });
 
     it('marks each story as seen when it comes up', async () => {
@@ -789,12 +942,12 @@ describe('StoryViewer', () => {
       }),
     ]);
 
-    const frame = screen.getByTestId('story-layered');
+    const frame = screen.getByTestId('story-frame');
     expect(frame.querySelector('[data-testid="story-video"]')).toHaveAttribute(
       'data-src',
       'https://media.test/s1.mp4',
     );
-    expect(frame.querySelector('img')).toHaveAttribute(
+    expect(screen.getByTestId('story-layer')).toHaveAttribute(
       'src',
       'https://media.test/s1-layer.avif',
     );
@@ -811,7 +964,7 @@ describe('StoryViewer', () => {
       'https://media.test/s1.mp4',
     );
     // Joined, or never painted: the video alone.
-    expect(screen.queryByTestId('story-layered')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('story-layer')).not.toBeInTheDocument();
   });
 
   it('switches the sound and closes from the header', async () => {

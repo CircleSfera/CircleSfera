@@ -42,5 +42,7 @@ export interface StoryElement {
   letterSpacing?: number;
   opacity?: number;
   gradientColors?: [string, string];
+  /** A text as it was written: its lines, and the width it took, in px. */
+  written?: { lines: string[]; width: number };
   zIndex?: number;
 }

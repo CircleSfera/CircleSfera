@@ -462,6 +462,12 @@ export default function ContentComposerPage() {
     },
     !leaving && (holdsClips || holdsPost),
   );
+  // Over the story editor, back closes the music, the place or the close
+  // friends, and not the story under them.
+  useBackGuard(
+    () => setSubScreen('none'),
+    isStoryMode && showStoryComposer && subScreen !== 'none',
+  );
   useLeaveGuard(losesWork && !isPending, askToLeave);
   useUnloadGuard(losesWork);
 
@@ -605,9 +611,12 @@ export default function ContentComposerPage() {
             setShowPicker(true);
           }}
           onCapture={(file) =>
-            handleFileSelect({
-              target: { files: [file] as unknown as FileList },
-            } as Pick<React.ChangeEvent<HTMLInputElement>, 'target'>)
+            handleFileSelect(
+              {
+                target: { files: [file] as unknown as FileList },
+              } as Pick<React.ChangeEvent<HTMLInputElement>, 'target'>,
+              { taken: true },
+            )
           }
           onOpenGallery={() => {
             // A post or a Frame picks on the upload step, with its own

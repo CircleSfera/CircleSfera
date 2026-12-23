@@ -61,6 +61,7 @@ export function useCreatePostMedia({
 
   const handleFileSelect = async (
     e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>,
+    { taken = false }: { taken?: boolean } = {},
   ) => {
     if (e.target.files && e.target.files.length > 0) {
       let selectedFiles = Array.from(e.target.files);
@@ -167,7 +168,7 @@ export function useCreatePostMedia({
           ? ('video' as const)
           : ('image' as const);
         const url = URL.createObjectURL(file);
-        return { file, url, type };
+        return { file, url, type, ...(taken && { taken }) };
       });
 
       if (mode === 'STORY' && newFiles.length > 0) {

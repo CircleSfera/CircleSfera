@@ -38,6 +38,8 @@ export interface StoryComposerStageProps {
   textTakeoverActive: boolean;
   textTakeover: 'create' | 'edit' | null;
   containerRef: RefObject<HTMLDivElement | null>;
+  /** How large the canvas shows, against its size at rest. */
+  canvasScale: number;
   storyCanvasRef: RefObject<StoryCanvasRef | null>;
   /** The drawing the editor opens with. */
   initialStrokes?: StoryStroke[];
@@ -112,6 +114,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
     });
   const gestures = useStoryGestures({
     containerRef: p.containerRef,
+    canvasScale: p.canvasScale,
     elements: p.elements,
     selectedElementId: p.selectedElementId,
     enabled: !p.textTakeoverActive && p.activeTab !== 'draw',
@@ -349,7 +352,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
             <DraggableStoryElement
               key={el.id}
               el={el}
-              containerRef={p.containerRef}
+              canvasScale={p.canvasScale}
               isSelected={
                 (p.selectedElementId === el.id ||
                   gestures.activeId === el.id) &&

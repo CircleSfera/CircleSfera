@@ -14,13 +14,14 @@ const piece = {
   rotation: 0,
 } as StoryElement;
 
-function setup(over: { photoEnabled?: boolean } = {}) {
+function setup(over: { photoEnabled?: boolean; canvasScale?: number } = {}) {
   const container = document.createElement('div');
   // A 400 × 700 canvas whose top left is the page's.
   Object.defineProperty(container, 'clientWidth', { value: 400 });
   Object.defineProperty(container, 'clientHeight', { value: 700 });
   const options = {
     containerRef: { current: container },
+    canvasScale: over.canvasScale,
     elements: [piece],
     selectedElementId: null,
     enabled: true,
@@ -77,6 +78,23 @@ describe('useStoryGestures', () => {
       window.dispatchEvent(touch('pointerup', 2));
     });
     expect(options.onSelect).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a piece under the finger on a canvas made smaller, in its size at rest', () => {
+    const { result, options } = setup({ canvasScale: 0.5 });
+    act(() => {
+      result.current.onPiecePointerDown(piece, {
+        pointerId: 1,
+        clientX: 100,
+        clientY: 100,
+        stopPropagation: vi.fn(),
+      } as unknown as React.PointerEvent);
+      window.dispatchEvent(touch('pointermove', 1, 130, 60));
+    });
+    expect(options.onUpdate).toHaveBeenLastCalledWith(
+      'p-1',
+      expect.objectContaining({ x: 60, y: -80, scale: 1 }),
+    );
   });
 
   it('stops listening once the gesture ends', () => {

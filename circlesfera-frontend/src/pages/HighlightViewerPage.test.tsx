@@ -90,6 +90,19 @@ describe('HighlightViewerPage', () => {
     expect(viewer().initialIndex).toBe(0);
   });
 
+  it('plays its stories in the order they were published, whenever each was added', async () => {
+    visit(
+      highlight({
+        stories: [
+          { story: { id: 'new', createdAt: '2026-05-03T10:00:00Z' } },
+          { story: { id: 'old', createdAt: '2026-05-01T10:00:00Z' } },
+        ],
+      }),
+    );
+    await waitFor(() => expect(viewer().isOpen).toBe(true));
+    expect(viewer().stories.map((s) => s.id)).toEqual(['old', 'new']);
+  });
+
   it('says the highlight was not found and offers the way back', async () => {
     visit(null);
 

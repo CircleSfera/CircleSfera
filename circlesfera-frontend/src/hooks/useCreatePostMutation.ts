@@ -158,7 +158,6 @@ export function useCreatePostMutation(deps: MutationDeps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['stories'] });
       queryClient.invalidateQueries({ queryKey: ['my-stories'] });
-      navigate('/');
     },
   });
 
@@ -320,6 +319,9 @@ export function useCreatePostMutation(deps: MutationDeps) {
             }),
           ),
         );
+        // The editor it was made in is left for good, asking nothing.
+        await stepOffBackGuard();
+        navigate('/');
       } else {
         // An image chosen as a frame's cover is sent as any other upload.
         const coverImageUrl =

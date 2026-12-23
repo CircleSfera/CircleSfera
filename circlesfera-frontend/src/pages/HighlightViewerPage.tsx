@@ -8,6 +8,7 @@ import { highlightsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
 import type { Story } from '../types';
+import { inPlayOrder } from '../utils/storyOrder';
 
 const CreateHighlightModal = lazy(
   () => import('../components/modals/CreateHighlightModal'),
@@ -47,7 +48,7 @@ export default function HighlightViewerPage() {
   );
 
   const stories: Story[] = useMemo(
-    () => (highlight?.stories || []).map((hs) => hs.story),
+    () => inPlayOrder((highlight?.stories || []).map((hs) => hs.story)),
     [highlight?.stories],
   );
 

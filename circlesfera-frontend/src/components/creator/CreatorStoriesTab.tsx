@@ -10,6 +10,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useStoryStore } from '../../stores/storyStore';
 import type { PaginatedResponse, Story } from '../../types';
 import { formatDateTime, formatNumber } from '../../utils/format';
+import { inPlayOrder } from '../../utils/storyOrder';
 import CreatorEmpty from './CreatorEmpty';
 import { CreatorBadge, CreatorPager, CreatorRow } from './CreatorPieces';
 
@@ -55,7 +56,7 @@ export default function CreatorStoriesTab() {
     try {
       // Creator studio always views own stories — archive includes active + expired
       const archive = await storiesApi.getArchive();
-      let stories = (archive.data ?? []) as Story[];
+      let stories = inPlayOrder((archive.data ?? []) as Story[]);
       let index = stories.findIndex((s) => s.id === story.id);
 
       if (index < 0 && profile) {

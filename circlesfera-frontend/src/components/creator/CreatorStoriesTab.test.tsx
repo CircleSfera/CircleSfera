@@ -1,5 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { storiesApi } from '../../services';
 import type { CreatorStory } from '../../services/creator.service';
 import { creatorApi } from '../../services/creator.service';
 import { renderWithProviders } from '../../test/test-utils';
@@ -16,9 +17,10 @@ vi.mock('../../stores/authStore', () => ({
     selector({ profile: { id: 'profile-1' } }),
 }));
 
+const openStories = vi.hoisted(() => vi.fn());
 vi.mock('../../stores/storyStore', () => ({
   useStoryStore: (selector: (s: { openStories: unknown }) => unknown) =>
-    selector({ openStories: vi.fn() }),
+    selector({ openStories }),
 }));
 
 vi.mock('../../services', () => ({
@@ -73,6 +75,37 @@ describe('CreatorStoriesTab', () => {
     expect(screen.getAllByText('Activa')).toHaveLength(2);
     expect(screen.getByText(/^Caduca dentro de /)).toBeInTheDocument();
     expect(screen.queryByText('Active')).not.toBeInTheDocument();
+  });
+
+  it('opens the story chosen among the archive, which goes on to the ones after it', async () => {
+    vi.mocked(creatorApi.getStories).mockResolvedValue({
+      data: {
+        data: [activeStory],
+        meta: { total: 1, page: 1, limit: 12, totalPages: 1 },
+      },
+    } as never);
+    // The newest first, as the server gives them.
+    vi.mocked(storiesApi.getArchive).mockResolvedValue({
+      data: [
+        { id: 'after', createdAt: '2026-05-03T10:00:00Z' },
+        { id: 'story-1', createdAt: '2026-05-02T10:00:00Z' },
+        { id: 'before', createdAt: '2026-05-01T10:00:00Z' },
+      ],
+    } as never);
+    renderWithProviders(<CreatorStoriesTab />, { lng: 'es' });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Abrir la historia del / }),
+    );
+
+    await waitFor(() => expect(openStories).toHaveBeenCalledTimes(1));
+    const [stories, index] = openStories.mock.calls[0];
+    expect(stories.map((s: { id: string }) => s.id)).toEqual([
+      'before',
+      'story-1',
+      'after',
+    ]);
+    expect(index).toBe(1);
   });
 
   it('says when a story ended and shows a mark when its picture is gone', async () => {

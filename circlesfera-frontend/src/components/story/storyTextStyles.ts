@@ -46,20 +46,21 @@ export function getTextStyleCSS(el: StoryElement): React.CSSProperties {
     fontSize: el.fontSize ? `${el.fontSize}px` : '24px',
     letterSpacing: el.letterSpacing ? `${el.letterSpacing}px` : 'normal',
     width: el.width ? `${el.width}px` : 'auto',
-    minWidth:
-      el.textStyle === 'box' || el.textStyle === 'box-shadow'
-        ? 'min-content'
-        : undefined,
-    maxWidth: el.width ? `${el.width}px` : '90%',
+    // The box around the text sets how wide it may get: a share here would be
+    // of the text's own width, and break a line that fits.
+    maxWidth: '100%',
     textAlign: el.align || 'center',
     whiteSpace: 'pre-wrap',
+    overflowWrap: 'break-word',
     lineHeight: 1.2,
     opacity: el.opacity ?? 1,
   };
 
-  if ((el.textStyle === 'box' || el.textStyle === 'box-shadow') && !el.width) {
-    base.width = 'fit-content';
-    base.maxWidth = '90%';
+  // Its lines are the ones it was written in, whatever is around it.
+  if (el.written) {
+    base.width = `${el.written.width}px`;
+    base.maxWidth = 'none';
+    base.whiteSpace = 'pre';
   }
 
   if (el.gradientColors && el.type === 'text') {

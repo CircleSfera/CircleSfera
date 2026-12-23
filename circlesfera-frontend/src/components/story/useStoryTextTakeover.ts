@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import type { StoryElement } from '../../types';
 import type { StoryComposerTab } from './storyComposer.types';
 import { getTextStyleCSS } from './storyTextStyles';
+import { readWrittenText } from './storyWrittenText';
 
 export function useStoryTextTakeover(deps: {
   /** Changes the elements; the result is one undo step. */
@@ -51,6 +52,7 @@ export function useStoryTextTakeover(deps: {
     letterSpacing?: number;
     width?: number;
     gradientColors?: [string, string];
+    written?: StoryElement['written'];
   } | null>(null);
   const textEditorRef = useRef<HTMLDivElement>(null);
 
@@ -85,11 +87,13 @@ export function useStoryTextTakeover(deps: {
   });
 
   const addText = () => {
-    if (!textInput.trim()) return;
+    const content = textInput.trim();
+    if (!content) return;
     const newElement: StoryElement = {
       id: crypto.randomUUID(),
       type: 'text',
-      content: textInput.trim(),
+      content,
+      written: readWrittenText(textEditorRef.current, content),
       x: 0,
       y: 0,
       scale: 1.0,
@@ -161,7 +165,10 @@ export function useStoryTextTakeover(deps: {
       letterSpacing: el.letterSpacing,
       width: el.width,
       gradientColors: el.gradientColors,
+      written: el.written,
     });
+    // Its lines are read again once it is written.
+    updateElement(el.id, { written: undefined });
     setTextTakeover('edit');
     setActiveTab('none');
   };
@@ -190,15 +197,17 @@ export function useStoryTextTakeover(deps: {
           letterSpacing: textSnapshot.letterSpacing,
           width: textSnapshot.width,
           gradientColors: textSnapshot.gradientColors,
+          written: textSnapshot.written,
         });
       } else if (commit) {
         const trimmed = textInput.trim();
         const id = selectedElementId;
+        const written = readWrittenText(textEditorRef.current, trimmed);
         changeElements((current) =>
           !trimmed
             ? current.filter((e) => e.id !== id)
             : current.map((e) =>
-                e.id === id ? { ...e, content: trimmed } : e,
+                e.id === id ? { ...e, content: trimmed, written } : e,
               ),
         );
       }

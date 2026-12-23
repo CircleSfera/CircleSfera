@@ -33,7 +33,8 @@ describe('story text look', () => {
       letterSpacing: 'normal',
       textAlign: 'center',
       width: 'auto',
-      maxWidth: '90%',
+      // Not a share of its own width, which would break a line that fits.
+      maxWidth: '100%',
       opacity: 1,
     });
   });
@@ -55,20 +56,20 @@ describe('story text look', () => {
       fontSize: '40px',
       letterSpacing: '2px',
       width: '200px',
-      maxWidth: '200px',
       textAlign: 'left',
       opacity: 0.5,
     });
   });
 
-  it('makes a boxed text as wide as its words unless a width is set', () => {
-    expect(getTextStyleCSS(text({ textStyle: 'box' }))).toMatchObject({
-      width: 'fit-content',
-      minWidth: 'min-content',
-    });
-    expect(
-      getTextStyleCSS(text({ textStyle: 'box-shadow', width: 180 })).width,
-    ).toBe('180px');
+  it('keeps the width and the lines a text was written in', () => {
+    const written = { lines: ['Feliz cumpleaños', 'Lucía'], width: 241.5 };
+    for (const textStyle of ['classic', 'box'] as const) {
+      expect(getTextStyleCSS(text({ textStyle, written }))).toMatchObject({
+        width: '241.5px',
+        maxWidth: 'none',
+        whiteSpace: 'pre',
+      });
+    }
   });
 
   it('paints a gradient through the letters', () => {

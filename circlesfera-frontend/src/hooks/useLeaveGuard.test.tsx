@@ -35,6 +35,19 @@ it('asks before the page is closed or loaded again, only while it is active', ()
   expect(closes()).toBe(true);
 });
 
+it('asks before the page is closed when there is something to lose at that moment', () => {
+  const closes = () =>
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  let drawn = false;
+  const { unmount } = renderHook(() => useUnloadGuard(() => drawn));
+  expect(closes()).toBe(true);
+  // Drawn on a canvas, which the screen is not told of.
+  drawn = true;
+  expect(closes()).toBe(false);
+  unmount();
+  expect(closes()).toBe(true);
+});
+
 describe('useLeaveGuard', () => {
   beforeEach(() => vi.clearAllMocks());
 

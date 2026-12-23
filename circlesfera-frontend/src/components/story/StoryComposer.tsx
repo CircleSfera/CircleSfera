@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBackGuard } from '../../hooks/useBackGuard';
+import { useLeaveGuard, useUnloadGuard } from '../../hooks/useLeaveGuard';
 import type { StoryElement } from '../../types';
 import { CREATE_FULL_SCREEN } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -55,13 +56,20 @@ export default function StoryComposer(props: StoryComposerProps) {
   const { t } = useTranslation();
   const [shareRowPlace, setShareRowPlace] =
     useState<StoryShareRowPlace>('over');
-  // Over a Frame's clips or a post, back is the X of this editor: it goes to
-  // what it was opened from.
+  const isSharing = Boolean(props.share?.isSharing);
+  // Back is the X of this editor: it goes to what it was opened from, and asks
+  // first when something is lost.
   useBackGuard(() => {
+    // On its way out already.
+    if (isSharing) return;
     if (s.confirmingClose) s.cancelClose();
     else if (s.textTakeoverActive) s.exitTextTakeover(true);
     else s.onClose();
-  }, !props.share);
+  });
+  // So do a link, and closing the page. Over a Frame's clips or a post, the
+  // screen it was opened from asks for all of it.
+  useLeaveGuard(Boolean(props.share) && !isSharing, s.requestLeave);
+  useUnloadGuard(props.share ? () => isSharing || s.losesWork() : false);
 
   return (
     <div
@@ -76,6 +84,7 @@ export default function StoryComposer(props: StoryComposerProps) {
         textTakeoverActive={s.textTakeoverActive}
         textTakeover={s.textTakeover}
         containerRef={s.containerRef}
+        canvasScale={s.canvasScale}
         storyCanvasRef={s.storyCanvasRef}
         initialStrokes={props.strokes}
         bgStyle={s.bgStyle}

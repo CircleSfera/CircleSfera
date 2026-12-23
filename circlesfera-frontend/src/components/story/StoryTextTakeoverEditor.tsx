@@ -107,7 +107,9 @@ export default function StoryTextTakeoverEditor({
       data-story-text-keep=""
       data-testid="story-text-editor"
       style={{
-        width: textWidth ? `${textWidth}px` : undefined,
+        // As wide as the text, up to the edges: placed from the middle, it
+        // would only be given the half of the canvas to its right.
+        width: textWidth ? `${textWidth}px` : 'max-content',
         top: centreTop ?? undefined,
       }}
     >

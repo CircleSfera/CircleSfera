@@ -1,11 +1,43 @@
 import { ClippingGroup, EraserBrush } from '@erase2d/fabric';
 import * as fabric from 'fabric';
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import { logger } from '../../../utils/logger';
 import type { StoryBrush } from '../storyComposer.types';
 
 /** A stroke as it is kept while its canvas is closed, with what was rubbed out. */
 export type StoryStroke = Record<string, unknown>;
+
+/**
+ * How wide the canvas is for the drawing, in the drawing's own measure,
+ * whatever room it has on the screen. A stroke is kept in this measure, from
+ * the middle of the canvas, so it stays over the same part of the picture
+ * when the canvas is made smaller by a panel or opened on another screen.
+ */
+const DRAWING_WIDTH = 390;
+
+/** Shows the drawing as large as the canvas is; gives how much that is. */
+function fitDrawing(
+  canvas: fabric.Canvas,
+  size: { width: number; height: number },
+): number {
+  canvas.setDimensions({ width: size.width, height: size.height });
+  const zoom = size.width > 0 ? size.width / DRAWING_WIDTH : 1;
+  canvas.setViewportTransform([
+    zoom,
+    0,
+    0,
+    zoom,
+    size.width / 2,
+    size.height / 2,
+  ]);
+  return zoom;
+}
 
 /** What a stroke keeps besides what the library already does. */
 const STROKE_EXTRAS = ['selectable', 'evented', 'erasable'];
@@ -18,10 +50,11 @@ export interface StoryCanvasRef {
   isChanged: () => boolean;
   /** The drawing, to open the canvas on it again. */
   strokes: () => StoryStroke[];
-  /** Done once the strokes the canvas opened with are on it. */
+  /**
+   * Done once a picture may be taken: the strokes the canvas opened with are
+   * on it, and it is painted for the room it has now.
+   */
   ready: () => Promise<void>;
-  setBrushColor: (color: string) => void;
-  setBrushWidth: (width: number) => void;
   undo: () => void;
 }
 
@@ -98,8 +131,12 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
     // The history the canvas opened with: a step for each earlier stroke.
     const openedRef = useRef<Step[]>([]);
     const readyRef = useRef<Promise<void>>(Promise.resolve());
+    // Fits the drawing to the room it has now, painted at once.
+    const fitRef = useRef<() => void>(() => {});
     const pencilRef = useRef<fabric.PencilBrush | null>(null);
     const eraserRef = useRef<EraserBrush | null>(null);
+    // How large the drawing shows: a brush is as wide on the screen as chosen.
+    const [zoom, setZoom] = useState(1);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: Initialize canvas only once on mount
     useEffect(() => {
@@ -107,23 +144,19 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
       const parent = canvasRef.current.parentElement;
 
       const canvas = new fabric.Canvas(canvasRef.current, {
-        width: parent.clientWidth,
-        height: parent.clientHeight,
         isDrawingMode,
         selection: false,
       });
+      fitRef.current = () => {
+        setZoom(fitDrawing(canvas, parent.getBoundingClientRect()));
+        canvas.renderAll();
+      };
+      fitRef.current();
       const pencil = new fabric.PencilBrush(canvas);
       canvas.freeDrawingBrush = pencil;
       pencilRef.current = pencil;
 
-      const resizeObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          canvas.setDimensions({
-            width: entry.contentRect.width,
-            height: entry.contentRect.height,
-          });
-        }
-      });
+      const resizeObserver = new ResizeObserver(() => fitRef.current());
       resizeObserver.observe(parent);
 
       canvas.on('path:created', (e) => {
@@ -176,6 +209,7 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
         eraser.dispose();
         canvas.dispose();
         fabricRef.current = null;
+        fitRef.current = () => {};
       };
     }, []);
 
@@ -189,24 +223,24 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
       const eraser = eraserRef.current;
       if (!canvas || !pencil || !eraser) return;
       if (brush === 'eraser') {
-        eraser.width = brushWidth;
+        eraser.width = brushWidth / zoom;
         canvas.freeDrawingBrush = eraser;
         return;
       }
       const style = brushStyle(brush, brushColor, brushWidth);
       pencil.color = style.color;
-      pencil.width = style.width;
+      pencil.width = style.width / zoom;
       pencil.strokeLineCap = style.strokeLineCap;
       pencil.shadow = style.glow
         ? new fabric.Shadow({
             color: style.glow.color,
-            blur: style.glow.blur,
+            blur: style.glow.blur / zoom,
             offsetX: 0,
             offsetY: 0,
           })
         : null;
       canvas.freeDrawingBrush = pencil;
-    }, [brush, brushColor, brushWidth]);
+    }, [brush, brushColor, brushWidth, zoom]);
 
     useImperativeHandle(ref, () => ({
       clear: () => {
@@ -223,16 +257,9 @@ export const StoryCanvas = forwardRef<StoryCanvasRef, StoryCanvasProps>(
         (fabricRef.current?.getObjects() ?? []).map((stroke) =>
           stroke.toObject(STROKE_EXTRAS),
         ),
-      ready: () => readyRef.current,
-      setBrushColor: (color: string) => {
-        if (fabricRef.current?.freeDrawingBrush) {
-          fabricRef.current.freeDrawingBrush.color = color;
-        }
-      },
-      setBrushWidth: (width: number) => {
-        if (fabricRef.current?.freeDrawingBrush) {
-          fabricRef.current.freeDrawingBrush.width = width;
-        }
+      ready: async () => {
+        await readyRef.current;
+        fitRef.current();
       },
       undo: () => {
         const canvas = fabricRef.current;

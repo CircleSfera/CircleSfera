@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameMenuActions } from '../components/frames/FrameOptionsSheet';
 import { postsApi } from '../services';
-import { renderWithProviders } from '../test/test-utils';
+import { createTestQueryClient, renderWithProviders } from '../test/test-utils';
 import type { Post } from '../types';
 import Frames from './Frames';
 
@@ -298,6 +298,24 @@ describe('Frames', () => {
       await openMenu([frame('a', { profileId: 'me' })]);
 
       expect(screen.queryByText('promote')).not.toBeInTheDocument();
+    });
+  });
+
+  it('learns from its Frames that an author is no longer followed', async () => {
+    vi.mocked(postsApi.getFrames).mockResolvedValue(
+      page([frame('a', { followStatus: 'NONE' })]),
+    );
+    const client = createTestQueryClient();
+    client.setQueryData(
+      ['follow', 'ana'],
+      { data: { status: 'ACCEPTED', following: true } },
+      { updatedAt: Date.now() - 60_000 },
+    );
+    renderWithProviders(<Frames />, { queryClient: client });
+    await screen.findByTestId('frame-a');
+
+    expect(client.getQueryData(['follow', 'ana'])).toEqual({
+      data: { status: 'NONE', following: false },
     });
   });
 

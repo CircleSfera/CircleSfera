@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  coverBox,
   normalizeDegrees,
   placementFromElement,
   placementOf,
   placementOfSticker,
-  stickerOnScreen,
+  stickerOnStory,
 } from './storySticker';
 
 describe('the place of a sticker on a story', () => {
@@ -59,38 +58,11 @@ describe('the place of a sticker on a story', () => {
   });
 });
 
-describe('the box a story picture fills when it covers the screen', () => {
-  it('is as tall as a tall phone and cut at the sides', () => {
-    expect(coverBox({ width: 390, height: 844 })).toEqual({
-      width: 474.75,
-      height: 844,
-    });
-  });
+describe('where a sticker goes on a story shown whole', () => {
+  const phone = { width: 390, height: 693 };
 
-  it('is as wide as a wider area and cut at the top and bottom', () => {
-    expect(coverBox({ width: 450, height: 700 })).toEqual({
-      width: 450,
-      height: 800,
-    });
-  });
-
-  it('is the area itself when it is 9:16', () => {
-    expect(coverBox({ width: 360, height: 640 })).toEqual({
-      width: 360,
-      height: 640,
-    });
-  });
-
-  it('is empty before the area is measured', () => {
-    expect(coverBox({ width: 0, height: 0 })).toEqual({ width: 0, height: 0 });
-  });
-});
-
-describe('where a sticker goes on the screen', () => {
-  const phone = { width: 390, height: 844 };
-
-  it('keeps its place on a story shown whole', () => {
-    const spot = stickerOnScreen(
+  it('is where its creator left it, as a share of the story', () => {
+    const spot = stickerOnStory(
       { x: 0.05, y: 0.2, scale: 1, rotation: 0 },
       { width: 360, height: 640 },
     );
@@ -99,29 +71,15 @@ describe('where a sticker goes on the screen', () => {
     expect(spot.width).toBeCloseTo(295.2);
   });
 
-  it('moves in from a side a tall phone cuts, staying at its height', () => {
-    // The picture is 474.75 px wide on this screen: 42 px are cut each side.
-    const spot = stickerOnScreen(
-      { x: 0.25, y: -0.1, scale: 0.6, rotation: 0 },
-      phone,
-    );
-    const half = (spot.width * 0.6) / 2;
-    expect(spot.left + half).toBeCloseTo(390 - 8);
-    expect(spot.top).toBeCloseTo(337.6);
+  it.each([-0.45, 0.45])('is not moved in from a side (%s)', (x) => {
+    const spot = stickerOnStory({ x, y: 0, scale: 1.35, rotation: 0 }, phone);
+    expect(spot.left).toBeCloseTo(390 * (0.5 + x));
+    expect(spot.width).toBeCloseTo(390 * 0.82);
   });
 
-  it('is narrowed when its size would not fit the screen', () => {
-    const spot = stickerOnScreen(
-      { x: 0.3, y: 0, scale: 1.35, rotation: 0 },
-      phone,
-    );
-    expect(spot.width * 1.35).toBeCloseTo(390 - 16);
-    expect(spot.left).toBeCloseTo(195);
-  });
-
-  it('has no size before the screen is measured', () => {
+  it('has no size before the story is measured', () => {
     expect(
-      stickerOnScreen(
+      stickerOnStory(
         { x: 0, y: 0, scale: 1, rotation: 0 },
         { width: 0, height: 0 },
       ).width,

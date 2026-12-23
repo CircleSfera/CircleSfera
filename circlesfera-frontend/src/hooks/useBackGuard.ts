@@ -61,6 +61,28 @@ export function stepOffBackGuard(): Promise<void> {
 }
 
 /**
+ * Goes past the guards nobody holds any more: one the page was loaded again
+ * on, or one left behind by a screen the person went on from and now comes
+ * back to. It looks the same as the screen under it, so stopping on it, a
+ * back would seem to do nothing. To be called once, before the router starts.
+ */
+export function passOldGuards() {
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      if (!event.state?.[GUARD] || answers.length > 0) return;
+      event.stopImmediatePropagation();
+      window.history.back();
+    },
+    { capture: true },
+  );
+  void stepOffBackGuard().then(() => {
+    // One became active meanwhile.
+    if (answers.length > 0) addGuard();
+  });
+}
+
+/**
  * While it is active, the back button (the browser's, or Android's, which
  * goes back in the same history) runs `onBack` instead of leaving with what is
  * half made. Of several at once, the last to become active answers: a panel

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { followsApi } from '../services';
 import type { Post } from '../types';
@@ -13,17 +18,44 @@ export interface FrameFollow {
   isFollowing: boolean;
 }
 
+/** The key of the follow check the app keeps for a Profile. */
+const followKey = (username: string) => ['follow', username];
+
+/**
+ * Brings the follow checks kept up to date with Frames the server has just
+ * answered, so that a follow taken away on another device shows here. What is
+ * kept stays when it is from after the Frames were asked for, as a tap made
+ * meanwhile, which they know nothing of.
+ */
+export function learnFollows(
+  queryClient: QueryClient,
+  frames: Post[],
+  askedAt: number,
+) {
+  for (const { followStatus: status, profile } of frames) {
+    if (!status || !profile?.username) continue;
+    const queryKey = followKey(profile.username);
+    const kept = queryClient.getQueryState(queryKey);
+    if (!kept?.data || kept.dataUpdatedAt >= askedAt) continue;
+    queryClient.setQueryData(
+      queryKey,
+      { data: { status, following: status === 'ACCEPTED' } },
+      { updatedAt: askedAt },
+    );
+  }
+}
+
 /**
  * Following the author of a Frame from the Frame. Whether they are followed
  * comes from the follow check the rest of the app keeps, so a change made on
  * another screen shows here too, and otherwise from the Frame's own answer:
- * no Frame asks for it.
+ * no Frame asks for it. `learnFollows` keeps the newest of the two.
  */
 export function useFrameFollow(post: Post, isOwner: boolean): FrameFollow {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const username = post.profile.username ?? '';
-  const queryKey = ['follow', username];
+  const queryKey = followKey(username);
   // Reads what is kept and is told when it changes, without asking.
   const { data: kept } = useQuery({
     queryKey,

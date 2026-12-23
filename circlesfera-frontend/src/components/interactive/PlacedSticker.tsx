@@ -1,23 +1,22 @@
-import type { ReactNode } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import {
   type StickerPlacement,
-  stickerOnScreen,
+  stickerOnStory,
 } from '../../utils/storySticker';
 
 interface PlacedStickerProps {
   /** Where the creator placed it; null for a story published without one. */
   placement: StickerPlacement | null;
-  onPointerDown?: () => void;
+  onPointerDown?: (event: PointerEvent) => void;
   /** A hashtag takes the width of its text instead of a sticker's. */
   fitContent?: boolean;
   children: ReactNode;
 }
 
 /**
- * A poll or a question on a story, answered where the creator placed it. The
- * story picture covers the screen and is cut at the sides on a tall phone;
- * the sticker keeps its place on the picture but never leaves the screen.
+ * A poll or a question on a story, answered where the creator placed it: the
+ * story is shown whole, and the box around this is the story's own.
  */
 export function PlacedSticker({
   placement,
@@ -54,7 +53,7 @@ export function PlacedSticker({
     );
   }
 
-  const spot = stickerOnScreen(placement, area);
+  const spot = stickerOnStory(placement, area);
   return (
     <div
       ref={areaRef}

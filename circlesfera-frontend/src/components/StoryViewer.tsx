@@ -18,11 +18,13 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { STORY_MAX_DURATION_SEC } from '../constants/uploadLimits';
 import { useStoryPlayback } from '../hooks/useStoryPlayback';
+import { useStoryPress } from '../hooks/useStoryPress';
 import { chatApi, storiesApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Story, UserWithProfile } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
+import { firstToSee, storiesOfPerson } from '../utils/storyOrder';
 import { placementOf, placementOfSticker } from '../utils/storySticker';
 import { parseFilter } from '../utils/styleUtils';
 import HlsVideoPlayer from './common/HlsVideoPlayer';
@@ -56,6 +58,31 @@ import UserAvatar from './UserAvatar';
 import VerificationBadge, { type VerificationLevel } from './VerificationBadge';
 
 const STORY_IMAGE_DURATION_MS = 5000;
+/** How often it is checked that something is still being written, in ms. */
+const WRITING_CHECK_MS = 300;
+
+// Tailwind reads class names whole from the source, so the sizes are written
+// out in full.
+/**
+ * The story on a phone, as in its editor: as wide as the screen, unless the
+ * screen is shorter than 9:16 under its safe area.
+ */
+const STORY_WIDTH =
+  'w-[min(100vw,calc((100dvh-env(safe-area-inset-top,0px))*9/16))]';
+/** What the story leaves under it on a phone; the reply may need more. */
+const FOOTER_HEIGHT =
+  'min-h-[calc(100dvh-env(safe-area-inset-top,0px)-100vw*16/9)]';
+/** The shade behind the reply, only where the reply is over the story. */
+const FOOTER_SHADE_HEIGHT =
+  'h-[clamp(0px,calc(8rem-(100dvh-env(safe-area-inset-top,0px)-100vw*16/9)),8rem)]';
+/** The picture of a story fills its frame; the fingers go to what is over it. */
+const PICTURE =
+  'absolute inset-0 z-10 w-full h-full object-cover pointer-events-none select-none';
+
+/** Whether something is written there, which needs its own menu and focus. */
+const isTextField = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && target.type !== 'range');
 
 const getRelativeTime = (dateValue: string | Date | number) => {
   const diffMins = Math.floor(
@@ -101,6 +128,13 @@ export default function StoryViewer({
   // A link of the story being opened: the story waits meanwhile.
   const [leaving, setLeaving] = useState<StoryLink | null>(null);
   const isModalOpen = showDeleteConfirm || showViewers || leaving !== null;
+  // Writing a reply, or the answer to a question.
+  const [isWriting, setIsWriting] = useState(false);
+  const press = useStoryPress((side) => {
+    if (side === 'left') handlePrev();
+    else handleNext();
+  });
+  const isWaiting = isModalOpen || isWriting || press.isHeld;
 
   const resolveStoryDurationMs = (story: Story | undefined): number => {
     if (!story) return STORY_IMAGE_DURATION_MS;
@@ -113,7 +147,6 @@ export default function StoryViewer({
   const {
     currentIndex,
     progress,
-    setIsPaused,
     isMuted,
     setIsMuted,
     handleNext,
@@ -133,10 +166,46 @@ export default function StoryViewer({
         windowMs: resolveStoryDurationMs(story),
       };
     },
-    isPausedOverride: isModalOpen,
+    // Going on to another person starts at their first story not seen.
+    getNextIndex: (index) => {
+      const next = index + 1;
+      if (stories[next].profileId === stories[index].profileId) return next;
+      const { end } = storiesOfPerson(stories, next);
+      return next + firstToSee(stories.slice(next, end));
+    },
+    isPausedOverride: isWaiting,
   });
 
   const currentStory = stories[currentIndex];
+  // The bars and the count are of the person whose story shows.
+  const person = storiesOfPerson(stories, currentIndex);
+
+  // A field that goes away with the focus, as the one of a question once it is
+  // answered, does not say it lost it.
+  useEffect(() => {
+    if (!isWriting) return;
+    const timer = setInterval(() => {
+      if (!isTextField(document.activeElement)) setIsWriting(false);
+    }, WRITING_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isWriting]);
+
+  // A video waits with its story. Kept by story: the one before is still
+  // leaving the screen when the next one comes in.
+  const videos = useRef(new Map<string, HTMLVideoElement>());
+  const waitingVideo = useRef<HTMLVideoElement | undefined>(undefined);
+  const currentId = currentStory?.id;
+  useEffect(() => {
+    if (isWaiting) {
+      waitingVideo.current = videos.current.get(currentId ?? '');
+      waitingVideo.current?.pause();
+      return;
+    }
+    waitingVideo.current
+      ?.play()
+      .catch((e) => logger.error('Story playback failed', e));
+    waitingVideo.current = undefined;
+  }, [isWaiting, currentId]);
   const isOwner = profile?.id === currentStory?.profileId;
 
   // Probe video duration for the active story (and prefetch neighbors lightly).
@@ -352,22 +421,29 @@ export default function StoryViewer({
     navigate(route.to, route.options);
   };
 
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressRef = useRef(false);
-  const startX = useRef(0);
-
   if (!currentStory) return null;
 
   const modalContent = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only hears what its fields and its picture do
     <div
-      className="beside-sidebar fixed inset-0 z-50 bg-surface-base flex items-center justify-center overflow-hidden"
+      // A long press stops the story: the phone does not offer to save or
+      // share its picture.
+      className="beside-sidebar fixed inset-0 z-50 bg-surface-base flex items-center justify-center overflow-hidden [-webkit-touch-callout:none]"
       data-content-shell="playback"
+      onContextMenu={(e) => {
+        if (!isTextField(e.target)) e.preventDefault();
+      }}
+      onFocus={(e) => {
+        if (isTextField(e.target)) setIsWriting(true);
+      }}
+      onBlur={(e) => {
+        if (isTextField(e.target)) setIsWriting(false);
+      }}
     >
-      {' '}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {t('story.position', {
-          current: currentIndex + 1,
-          total: stories.length,
+          current: currentIndex - person.start + 1,
+          total: person.end - person.start,
           username: currentStory.profile?.username,
         })}
       </div>
@@ -420,294 +496,312 @@ export default function StoryViewer({
             animate={{ opacity: 1, scale: 1, x: 0 }}
             exit={{ opacity: 0, scale: 0.95, x: -100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="relative w-full h-full md:w-auto md:h-[88vh] md:max-h-187 md:aspect-9/16 flex items-center justify-center md:rounded-xl overflow-hidden bg-black md:ring-1 md:ring-white/10 md:shadow-[0_0_50px_rgba(0,0,0,0.5)] md:mx-auto"
+            className="relative flex w-full h-full flex-col items-center pt-[env(safe-area-inset-top,0px)] md:w-auto md:h-[88vh] md:max-h-187 md:aspect-9/16 md:pt-0 md:mx-auto"
           >
-            {(() => {
-              const { className, style } = parseFilter(currentStory.filter);
-              return currentStory.mediaType === 'video' &&
-                currentStory.overlayUrl ? (
-                // Until the server joins them, what was painted shows over the
-                // video, both in the story's 9:16 frame as the editor had them.
-                <div className="absolute inset-0 z-10 overflow-hidden flex items-center justify-center [container-type:size]">
-                  <div
-                    data-testid="story-layered"
-                    className="relative shrink-0 aspect-9/16 w-[max(100cqw,calc(100cqh*9/16))]"
-                  >
+            {/* The story whole, 9:16, as its editor showed it: on a phone it
+                starts under the safe area, and what is left of the screen
+                holds the reply. */}
+            <div
+              data-testid="story-frame"
+              className={`relative isolate shrink-0 overflow-hidden bg-black ${STORY_WIDTH} aspect-9/16 md:aspect-auto md:h-full md:w-full md:rounded-xl md:ring-1 md:ring-white/10 md:shadow-[0_0_50px_rgba(0,0,0,0.5)]`}
+            >
+              {(() => {
+                const { className, style } = parseFilter(currentStory.filter);
+                return currentStory.mediaType === 'video' ? (
+                  <>
                     <HlsVideoPlayer
+                      ref={(video) => {
+                        if (video) videos.current.set(currentStory.id, video);
+                        else videos.current.delete(currentStory.id);
+                      }}
                       src={currentStory.url}
                       hlsUrl={currentStory.standardUrl || undefined}
-                      className={`absolute inset-0 w-full h-full object-cover pointer-events-auto ${className}`}
+                      className={`${PICTURE} ${className}`}
                       style={style}
                       autoPlay
                       muted
                       playsInline
                     />
-                    <img
-                      src={currentStory.overlayUrl}
-                      alt=""
-                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    {/* Until the server joins them, what was painted shows
+                        over the video, as the editor had them. */}
+                    {currentStory.overlayUrl ? (
+                      <img
+                        src={currentStory.overlayUrl}
+                        alt=""
+                        draggable={false}
+                        data-testid="story-layer"
+                        className={PICTURE}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <img
+                    src={currentStory.standardUrl || currentStory.url}
+                    srcSet={
+                      currentStory.standardUrl
+                        ? `${currentStory.standardUrl} 1080w, ${currentStory.url} 1920w`
+                        : undefined
+                    }
+                    sizes="(max-width: 768px) 100vw, 500px"
+                    alt={t('common.alt.story')}
+                    draggable={false}
+                    className={`${PICTURE} ${className}`}
+                    style={style}
+                    loading="eager"
+                  />
+                );
+              })()}
+
+              <div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 to-transparent pointer-events-none z-20" />
+              <div
+                className={`absolute inset-x-0 bottom-0 ${FOOTER_SHADE_HEIGHT} bg-linear-to-t from-black/90 via-black/50 to-transparent pointer-events-none z-20 md:h-32`}
+              />
+
+              {currentStory.stickers?.length
+                ? // The stickers of the story, live where they were placed.
+                  currentStory.stickers.map((sticker) =>
+                    sticker.kind === 'POLL' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <PollWidget stickerId={sticker.id} />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'QUIZ' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <QuizWidget stickerId={sticker.id} />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'SLIDER' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <SliderWidget stickerId={sticker.id} />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'COUNTDOWN' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <CountdownWidget
+                          stickerId={sticker.id}
+                          isAuthor={isOwner}
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'MUSIC' && sticker.settings.title ? (
+                      // Its sound is turned on and off with the story going on.
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        fitContent
+                      >
+                        <MusicSticker
+                          track={{
+                            title: String(sticker.settings.title),
+                            artist: String(sticker.settings.artist ?? ''),
+                            cover:
+                              typeof sticker.settings.cover === 'string'
+                                ? sticker.settings.cover
+                                : null,
+                          }}
+                          muted={isMuted}
+                          onToggleSound={() => setIsMuted(!isMuted)}
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'LINK' && sticker.settings.url ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                        fitContent
+                      >
+                        <LinkSticker
+                          link={sticker.settings as unknown as StoryLink}
+                          onOpen={() =>
+                            setLeaving(sticker.settings as unknown as StoryLink)
+                          }
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'HASHTAG' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                        fitContent
+                      >
+                        <HashtagSticker
+                          tag={String(sticker.settings.tag ?? '')}
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'MENTION' &&
+                      sticker.settings.username ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                        fitContent
+                      >
+                        <MentionSticker
+                          username={String(sticker.settings.username)}
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'LOCATION' && sticker.settings.name ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                        fitContent
+                      >
+                        <LocationSticker
+                          placeId={String(sticker.settings.placeId ?? '')}
+                          name={String(sticker.settings.name)}
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'POST' ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                        fitContent
+                      >
+                        <SharedPostSticker
+                          card={
+                            (sticker.settings.post as SharedPostCard | null) ??
+                            null
+                          }
+                        />
+                      </PlacedSticker>
+                    ) : sticker.kind === 'QUESTION' && !isOwner ? (
+                      <PlacedSticker
+                        key={sticker.id}
+                        placement={placementOfSticker(sticker)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <QnaWidget
+                          stickerId={sticker.id}
+                          prompt={String(sticker.settings.prompt ?? '')}
+                        />
+                      </PlacedSticker>
+                    ) : null,
+                  )
+                : // A story from a server without stickers.
+                  [
+                    currentStory.poll?.id ? (
+                      <PlacedSticker
+                        key="poll"
+                        placement={placementOf(currentStory.poll)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <PollWidget pollId={currentStory.poll.id} />
+                      </PlacedSticker>
+                    ) : null,
+                    currentStory.qnaBox?.id && !isOwner ? (
+                      <PlacedSticker
+                        key="qna"
+                        placement={placementOf(currentStory.qnaBox)}
+                        onPointerDown={press.onSticker}
+                      >
+                        <QnaWidget qnaBoxId={currentStory.qnaBox.id} />
+                      </PlacedSticker>
+                    ) : null,
+                  ]}
+
+              {/* Progress Bars */}
+              <div
+                data-testid="story-progress"
+                className="absolute top-0 left-0 right-0 z-40 flex gap-1 p-3"
+              >
+                {stories.slice(person.start, person.end).map((story, i) => (
+                  <div
+                    key={story.id}
+                    className="h-0.5 flex-1 bg-white/20 rounded-full overflow-hidden backdrop-blur-sm"
+                  >
+                    <div
+                      className="h-full bg-white transition-all duration-100 ease-linear shadow-[0_0_10px_rgba(255,255,255,0.8)]"
+                      style={{
+                        width:
+                          person.start + i < currentIndex
+                            ? '100%'
+                            : person.start + i === currentIndex
+                              ? `${progress}%`
+                              : '0%',
+                      }}
                     />
                   </div>
-                </div>
-              ) : currentStory.mediaType === 'video' ? (
-                <HlsVideoPlayer
-                  src={currentStory.url}
-                  hlsUrl={currentStory.standardUrl || undefined}
-                  className={`absolute inset-0 w-full h-full object-cover pointer-events-auto z-10 ${className}`}
-                  style={style}
-                  autoPlay
-                  muted
-                  playsInline
-                />
-              ) : (
-                <img
-                  src={currentStory.standardUrl || currentStory.url}
-                  srcSet={
-                    currentStory.standardUrl
-                      ? `${currentStory.standardUrl} 1080w, ${currentStory.url} 1920w`
-                      : undefined
-                  }
-                  sizes="(max-width: 768px) 100vw, 500px"
-                  alt={t('common.alt.story')}
-                  className={`absolute inset-0 w-full h-full object-cover pointer-events-auto z-10 ${className}`}
-                  style={style}
-                  loading="eager"
-                />
-              );
-            })()}
+                ))}
+              </div>
 
-            <div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 to-transparent pointer-events-none z-20" />
-            <div className="absolute inset-x-0 bottom-0 h-32 bg-linear-to-t from-black/90 via-black/50 to-transparent pointer-events-none z-20" />
-
-            {currentStory.stickers?.length
-              ? // The stickers of the story, live where they were placed.
-                currentStory.stickers.map((sticker) =>
-                  sticker.kind === 'POLL' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <PollWidget stickerId={sticker.id} />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'QUIZ' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <QuizWidget stickerId={sticker.id} />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'SLIDER' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <SliderWidget stickerId={sticker.id} />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'COUNTDOWN' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <CountdownWidget
-                        stickerId={sticker.id}
-                        isAuthor={isOwner}
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'MUSIC' && sticker.settings.title ? (
-                    // Its sound is turned on and off with the story going on.
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      fitContent
-                    >
-                      <MusicSticker
-                        track={{
-                          title: String(sticker.settings.title),
-                          artist: String(sticker.settings.artist ?? ''),
-                          cover:
-                            typeof sticker.settings.cover === 'string'
-                              ? sticker.settings.cover
-                              : null,
-                        }}
-                        muted={isMuted}
-                        onToggleSound={() => setIsMuted(!isMuted)}
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'LINK' && sticker.settings.url ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                      fitContent
-                    >
-                      <LinkSticker
-                        link={sticker.settings as unknown as StoryLink}
-                        onOpen={() =>
-                          setLeaving(sticker.settings as unknown as StoryLink)
-                        }
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'HASHTAG' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                      fitContent
-                    >
-                      <HashtagSticker
-                        tag={String(sticker.settings.tag ?? '')}
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'MENTION' &&
-                    sticker.settings.username ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                      fitContent
-                    >
-                      <MentionSticker
-                        username={String(sticker.settings.username)}
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'LOCATION' && sticker.settings.name ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                      fitContent
-                    >
-                      <LocationSticker
-                        placeId={String(sticker.settings.placeId ?? '')}
-                        name={String(sticker.settings.name)}
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'POST' ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                      fitContent
-                    >
-                      <SharedPostSticker
-                        card={
-                          (sticker.settings.post as SharedPostCard | null) ??
-                          null
-                        }
-                      />
-                    </PlacedSticker>
-                  ) : sticker.kind === 'QUESTION' && !isOwner ? (
-                    <PlacedSticker
-                      key={sticker.id}
-                      placement={placementOfSticker(sticker)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <QnaWidget
-                        stickerId={sticker.id}
-                        prompt={String(sticker.settings.prompt ?? '')}
-                      />
-                    </PlacedSticker>
-                  ) : null,
-                )
-              : // A story from a server without stickers.
-                [
-                  currentStory.poll?.id ? (
-                    <PlacedSticker
-                      key="poll"
-                      placement={placementOf(currentStory.poll)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <PollWidget pollId={currentStory.poll.id} />
-                    </PlacedSticker>
-                  ) : null,
-                  currentStory.qnaBox?.id && !isOwner ? (
-                    <PlacedSticker
-                      key="qna"
-                      placement={placementOf(currentStory.qnaBox)}
-                      onPointerDown={() => setIsPaused(true)}
-                    >
-                      <QnaWidget qnaBoxId={currentStory.qnaBox.id} />
-                    </PlacedSticker>
-                  ) : null,
-                ]}
-
-            {/* Progress Bars */}
-            <div className="absolute top-0 left-0 right-0 z-40 flex gap-1 p-3 pt-safe-top">
-              {stories.map((story, idx) => (
-                <div
-                  key={story.id}
-                  className="h-0.5 flex-1 bg-white/20 rounded-full overflow-hidden backdrop-blur-sm"
-                >
-                  <div
-                    className="h-full bg-white transition-all duration-100 ease-linear shadow-[0_0_10px_rgba(255,255,255,0.8)]"
-                    style={{
-                      width:
-                        idx < currentIndex
-                          ? '100%'
-                          : idx === currentIndex
-                            ? `${progress}%`
-                            : '0%',
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-
-            {/* Header */}
-            <div className="absolute top-12 md:top-10 left-0 right-0 z-40 px-4 flex items-center justify-between pointer-events-none">
-              <div className="flex items-center gap-3 pointer-events-auto">
-                <div className="ring-1 ring-white/20 rounded-full shadow-lg">
-                  <UserAvatar
-                    src={currentStory.profile?.avatar}
-                    thumbnailUrl={currentStory.profile?.thumbnailUrl}
-                    standardUrl={currentStory.profile?.standardUrl}
-                    alt={currentStory.profile?.username || 'User'}
-                    size="compact"
-                  />
-                </div>
-                <div className="flex flex-col gap-0.5 justify-center">
-                  <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-md flex items-center gap-1">
-                    {currentStory.profile?.username}
-                    <VerificationBadge
-                      level={
-                        currentStory.profile
-                          ?.verificationLevel as VerificationLevel
-                      }
-                      size={14}
+              {/* Header */}
+              <div className="absolute top-6 left-0 right-0 z-40 px-4 flex items-center justify-between pointer-events-none">
+                <div className="flex items-center gap-3 pointer-events-auto">
+                  <div className="ring-1 ring-white/20 rounded-full shadow-lg">
+                    <UserAvatar
+                      src={currentStory.profile?.avatar}
+                      thumbnailUrl={currentStory.profile?.thumbnailUrl}
+                      standardUrl={currentStory.profile?.standardUrl}
+                      alt={currentStory.profile?.username || 'User'}
+                      size="compact"
                     />
-                  </span>
-                  <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-md">
-                    {getRelativeTime(currentStory.createdAt)}
-                  </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 justify-center">
+                    <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-md flex items-center gap-1">
+                      {currentStory.profile?.username}
+                      <VerificationBadge
+                        level={
+                          currentStory.profile
+                            ?.verificationLevel as VerificationLevel
+                        }
+                        size={14}
+                      />
+                    </span>
+                    <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-md">
+                      {getRelativeTime(currentStory.createdAt)}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted(!isMuted)}
+                    aria-label={isMuted ? t('common.unmute') : t('common.mute')}
+                    className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
+                  >
+                    {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label={t('story.close_viewer')}
+                    className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
+                  >
+                    <X size={22} />
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 pointer-events-auto">
-                <button
-                  type="button"
-                  onClick={() => setIsMuted(!isMuted)}
-                  aria-label={isMuted ? t('common.unmute') : t('common.mute')}
-                  className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
-                >
-                  {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label={t('story.close_viewer')}
-                  className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
-                >
-                  <X size={22} />
-                </button>
-              </div>
+
+              {/* The tap and the long press */}
+              <div
+                className="absolute inset-0 z-30 select-none"
+                data-testid="story-touch"
+                onPointerDown={press.onStory}
+              />
             </div>
 
-            {/* Footer */}
-            <div className="absolute bottom-6 left-0 right-0 z-40 px-4 pointer-events-none mb-safe-bottom">
-              <div className="pointer-events-auto w-full">
+            {/* On a phone, in the middle of what the story leaves under it,
+                or over its bottom when that is too little. On a computer,
+                over the bottom of the story. */}
+            <div
+              data-testid="story-footer"
+              className={`absolute bottom-0 z-40 flex items-center px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pointer-events-none ${STORY_WIDTH} ${FOOTER_HEIGHT} md:min-h-0 md:w-full md:pb-6`}
+            >
+              <div className="relative pointer-events-auto w-full">
                 {canAddToStory ? (
                   <div className="mb-3 flex justify-center">
                     <button
@@ -724,7 +818,7 @@ export default function StoryViewer({
                   <div className="flex items-center gap-3">
                     <form
                       onSubmit={handleSendReply}
-                      className={`flex-1 bg-black/40 backdrop-blur-2xl border border-white/20 rounded-full px-2 py-1 flex items-center shadow-2xl transition-all focus-within:bg-black/60 ${messageSent ? 'border-green-500/50 bg-green-500/20' : ''}`}
+                      className={`flex-1 min-w-0 bg-black/40 backdrop-blur-2xl border border-white/20 rounded-full min-h-12 pl-4 flex items-center shadow-2xl transition-all focus-within:bg-black/60 ${messageSent ? 'border-green-500/50 bg-green-500/20' : ''}`}
                     >
                       <input
                         type="text"
@@ -735,15 +829,13 @@ export default function StoryViewer({
                             ? t('story.sent')
                             : t('story.reply_placeholder')
                         }
-                        className="bg-transparent text-white placeholder:text-white/50 flex-1 outline-none text-sm font-medium"
-                        onFocus={() => setIsPaused(true)}
-                        onBlur={() => setIsPaused(false)}
+                        className="bg-transparent text-white placeholder:text-white/50 flex-1 min-w-0 min-h-12 outline-none text-base font-medium"
                       />
                       <button
                         type="submit"
                         aria-label={t('story.send_reply')}
                         disabled={!replyText.trim() || isSendingReply}
-                        className="ml-2 text-white/70 disabled:opacity-30"
+                        className="w-11 h-11 mr-0.5 flex shrink-0 items-center justify-center text-white/70 disabled:opacity-30"
                       >
                         {messageSent ? (
                           <Check size={18} className="text-green-400" />
@@ -822,51 +914,26 @@ export default function StoryViewer({
                     </button>
                   </div>
                 )}
+                {isOwner && reactions.length > 0 && (
+                  <div className="absolute inset-x-0 bottom-full mb-2 flex flex-wrap gap-2 pointer-events-none">
+                    {reactions.slice(0, 5).map((r) => (
+                      <div
+                        key={r.profileId}
+                        className="flex items-center gap-1 bg-black/60 backdrop-blur-md rounded-full px-3 py-1.5 border border-white/20"
+                      >
+                        <span className="text-base">{r.reaction}</span>
+                        <span className="text-xs font-medium text-white">
+                          {r.profile?.username}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Gesture Handler */}
-            <div
-              className="absolute inset-x-0 top-16 bottom-24 z-30 flex pointer-events-auto"
-              onPointerDown={(e) => {
-                startX.current = e.clientX;
-                longPressTimer.current = setTimeout(() => {
-                  setIsPaused(true);
-                  longPressRef.current = true;
-                }, 200);
-              }}
-              onPointerUp={(e) => {
-                if (longPressTimer.current)
-                  clearTimeout(longPressTimer.current);
-                if (longPressRef.current) {
-                  setIsPaused(false);
-                  longPressRef.current = false;
-                } else if (Math.abs(e.clientX - startX.current) < 10) {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = e.clientX - rect.left;
-                  if (x < rect.width * 0.3) handlePrev();
-                  else handleNext();
-                }
-              }}
-            />
           </motion.div>
         </AnimatePresence>
       </div>
-      {isOwner && reactions.length > 0 && (
-        <div className="absolute bottom-24 left-4 z-50 flex flex-wrap gap-2 pointer-events-none">
-          {reactions.slice(0, 5).map((r) => (
-            <div
-              key={r.profileId}
-              className="flex items-center gap-1 bg-black/60 backdrop-blur-md rounded-full px-3 py-1.5 border border-white/20 pointer-events-auto"
-            >
-              <span className="text-base">{r.reaction}</span>
-              <span className="text-xs font-medium text-white">
-                {r.profile?.username}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
       {showDeleteConfirm && (
         <StoryDeleteConfirm
           onConfirm={confirmDelete}

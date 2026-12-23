@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { StrictMode, useEffect, useState } from 'react';
 import {
   BrowserRouter,
@@ -10,7 +16,7 @@ import {
 } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goBack, historyAtRest } from '../test/history';
-import { stepOffBackGuard, useBackGuard } from './useBackGuard';
+import { passOldGuards, stepOffBackGuard, useBackGuard } from './useBackGuard';
 
 const onBack = vi.fn();
 const visits = vi.fn();
@@ -129,6 +135,37 @@ describe('useBackGuard', () => {
 
     // One back is the screen, and another is where it was opened from.
     await back();
+    expect(window.location.pathname).toBe('/create');
+    await back();
+    expect(window.location.pathname).toBe('/home');
+  });
+
+  // The page starts again knowing nothing, with its history as it was.
+  it('leaves with the first back after the page was loaded again on the guard', async () => {
+    cleanup();
+    window.history.pushState({ key: 'home' }, '', '/home');
+    window.history.pushState({ key: 'create' }, '', '/create');
+    window.history.pushState({ key: 'create', backGuard: true }, '', '/create');
+
+    passOldGuards();
+    show();
+    await settle();
+    expect(window.location.pathname).toBe('/create');
+
+    await back();
+    expect(window.location.pathname).toBe('/home');
+  });
+
+  it('goes past a guard left behind by a screen the person went on from', async () => {
+    passOldGuards();
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('leave'));
+    await settle();
+    expect(window.location.pathname).toBe('/elsewhere');
+
+    // One back is the screen, and another is where it was opened from.
+    await back();
+    await settle();
     expect(window.location.pathname).toBe('/create');
     await back();
     expect(window.location.pathname).toBe('/home');

@@ -9,8 +9,6 @@ import {
   SlidersHorizontal,
   Timer,
 } from 'lucide-react';
-import type React from 'react';
-import { useEffect, useState } from 'react';
 import type { StoryElement } from '../../types';
 import {
   ANSWERABLE_SCALE,
@@ -264,26 +262,6 @@ export function parseQnaPayload(content: string): QnaPayload | null {
     /* ignore */
   }
   return null;
-}
-
-export function useStoryCanvasWidth(
-  containerRef: React.RefObject<HTMLDivElement | null>,
-): number {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node) return;
-    const measure = () => setWidth(node.clientWidth);
-    measure();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
-    }
-    const ro = new ResizeObserver(measure);
-    ro.observe(node);
-    return () => ro.disconnect();
-  }, [containerRef]);
-  return width;
 }
 
 export function PollStickerPreview({

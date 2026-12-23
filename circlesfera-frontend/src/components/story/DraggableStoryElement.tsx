@@ -30,13 +30,13 @@ import {
   QnaStickerPreview,
   QuizStickerPreview,
   SliderStickerPreview,
-  useStoryCanvasWidth,
 } from './storyInteractive';
 import { getTextStyleCSS } from './storyTextStyles';
 
 export interface DraggableStoryElementProps {
   el: StoryElement;
-  containerRef: React.RefObject<HTMLDivElement | null>;
+  /** How large the canvas shows, against its size at rest. */
+  canvasScale?: number;
   isSelected: boolean;
   /** Under the fingers: above every other piece, the selected one too. */
   isActive?: boolean;
@@ -55,7 +55,7 @@ export interface DraggableStoryElementProps {
  */
 export default function DraggableStoryElement({
   el,
-  containerRef,
+  canvasScale = 1,
   isSelected,
   isActive = false,
   hidden,
@@ -82,15 +82,13 @@ export default function DraggableStoryElement({
   const isInteractive = Boolean(
     poll || qna || quiz || slider || answer || countdown,
   );
-  const canvasWidth = useStoryCanvasWidth(containerRef);
-  const interactivePx =
-    canvasWidth > 0
-      ? Math.round((canvasWidth * INTERACTIVE_WIDTH_PCT) / 100)
-      : undefined;
+  const isPlainText = el.type === 'text';
 
   if (hidden) return null;
 
-  const scale = el.scale * (overBin ? 0.45 : 1);
+  const scale = el.scale * canvasScale * (overBin ? 0.45 : 1);
+  /** A share of the canvas as it is at rest, which the scale then reduces. */
+  const ofCanvas = (percent: number) => `${percent / canvasScale}%`;
   return (
     <div
       onPointerDown={(e) => onPointerDown(el, e)}
@@ -98,9 +96,17 @@ export default function DraggableStoryElement({
         position: 'absolute',
         left: '50%',
         top: '50%',
-        transform: `translate(${el.x}px, ${el.y}px) translate(-50%, -50%) scale(${scale}) rotate(${el.rotation}deg)`,
+        transform: `translate(${el.x * canvasScale}px, ${el.y * canvasScale}px) translate(-50%, -50%) scale(${scale}) rotate(${el.rotation}deg)`,
         zIndex: isActive ? 210 : isSelected ? 200 : (el.zIndex ?? 100),
-        width: isInteractive ? interactivePx : undefined,
+        // Placed from the middle, it would only be given the half of the
+        // canvas to its right: it is as wide as what it holds. A text that
+        // was not laid out yet breaks near the edges, with room for the
+        // border and the padding around it.
+        width: isInteractive ? ofCanvas(INTERACTIVE_WIDTH_PCT) : 'max-content',
+        maxWidth:
+          isPlainText && !el.written
+            ? `calc(${ofCanvas(90)} + 8px)`
+            : undefined,
         opacity:
           dimmed || overBin ? 0.4 : isInteractive ? 1 : (el.opacity ?? 1),
       }}
@@ -163,7 +169,7 @@ export default function DraggableStoryElement({
         />
       ) : (
         <div
-          className={`relative rounded-lg flex items-center justify-center select-none transition-all duration-300
+          className={`relative rounded-lg select-none transition-all duration-300
           ${el.type === 'sticker' ? 'text-6xl' : ''}
           ${
             el.textStyle === 'box' || el.textStyle === 'box-shadow'
@@ -177,7 +183,7 @@ export default function DraggableStoryElement({
         `}
           style={getTextStyleCSS(el)}
         >
-          {el.content}
+          {el.written ? el.written.lines.join('\n') : el.content}
         </div>
       )}
     </div>
