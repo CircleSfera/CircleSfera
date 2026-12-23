@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReviewPromotionUseCase } from './review-promotion.use-case.js';
 
 describe('ReviewPromotionUseCase', () => {
+  // What a decision writes, all of it or none.
+  const tx = { promotion: { update: vi.fn() } };
   const prisma = {
-    promotion: { findUnique: vi.fn(), update: vi.fn() },
+    promotion: { findUnique: vi.fn(), update: tx.promotion.update },
+    $transaction: vi.fn((run: (db: typeof tx) => unknown) => run(tx)),
     profile: { findFirst: vi.fn() },
     adminIdentity: { findUnique: vi.fn() },
   };
@@ -84,6 +87,55 @@ describe('ReviewPromotionUseCase', () => {
       notice: { key: 'promotion_approved' },
       targetType: 'promotion_approved',
       targetId: 'promo-1',
+    });
+  });
+
+  it.each([
+    ['ACTIVE', undefined, 'PROMOTION_APPROVED', 'Status changed to ACTIVE'],
+    [
+      'REJECTED',
+      'Spam',
+      'PROMOTION_REJECTED',
+      'Status changed to REJECTED: Spam',
+    ],
+  ])(
+    'leaves in the audit log what was decided: %s',
+    async (status, note, action, details) => {
+      await useCase.execute('admin-1', 'promo-1', status as never, note);
+      expect(log.execute).toHaveBeenCalledExactlyOnceWith(
+        'admin-1',
+        action,
+        'promotion',
+        'promo-1',
+        details,
+        undefined,
+        tx,
+      );
+    },
+  );
+
+  it('is not decided nor told when its record cannot be kept', async () => {
+    log.execute.mockRejectedValueOnce(new Error('no database'));
+    await expect(
+      useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
+    ).rejects.toThrow('no database');
+    // The record fails inside the transaction, so the decision goes with it.
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    await expect(prisma.$transaction.mock.results[0].value).rejects.toThrow();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('tells the refund a first try made, when the decision is tried again', async () => {
+    refund.execute.mockResolvedValueOnce({
+      refunded: false,
+      reason: 'already_refunded',
+    });
+    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+
+    expect(notifications.create.mock.calls[0][0].notice).toEqual({
+      key: 'promotion_rejected',
+      note: 'Spam',
+      refunded: true,
     });
   });
 
