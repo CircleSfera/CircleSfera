@@ -51,7 +51,9 @@ export class ReviewPromotionUseCase {
           promotionId,
           'admin-reject',
         );
-        refunded = result.refunded;
+        // Refunded before counts too: a first try that gave the money back
+        // may have failed to keep the decision.
+        refunded = result.refunded || result.reason === 'already_refunded';
         // Held by another try (the owner's cancel, the end-date job): that
         // one refunds it, or, when it fails, the end-date job does once it
         // lets go. It is not refunded yet, and that try may still find
@@ -67,26 +69,32 @@ export class ReviewPromotionUseCase {
       }
     }
 
-    const updated = await this.prisma.promotion.update({
-      where: { id: promotionId },
-      data: {
-        status: status as PromotionStatus,
-        // The reason stays with the promotion, for the appeal.
-        rejectionReason:
-          status === PromotionStatus.REJECTED ? (note ?? null) : null,
-        reviewedAt: new Date(),
-      },
+    // Never a decision without its record: one that fails takes the other
+    // with it, and staff decide again.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const decided = await tx.promotion.update({
+        where: { id: promotionId },
+        data: {
+          status: status as PromotionStatus,
+          // The reason stays with the promotion, for the appeal.
+          rejectionReason:
+            status === PromotionStatus.REJECTED ? (note ?? null) : null,
+          reviewedAt: new Date(),
+        },
+      });
+      await this.logAdminAction.execute(
+        adminId,
+        status === PromotionStatus.ACTIVE
+          ? AdminAction.PROMOTION_APPROVED
+          : AdminAction.PROMOTION_REJECTED,
+        'promotion',
+        promotionId,
+        `Status changed to ${status}${note ? `: ${note}` : ''}`,
+        undefined,
+        tx,
+      );
+      return decided;
     });
-
-    await this.logAdminAction.execute(
-      adminId,
-      status === PromotionStatus.ACTIVE
-        ? AdminAction.PROMOTION_APPROVED
-        : AdminAction.PROMOTION_REJECTED,
-      'promotion',
-      promotionId,
-      `Status changed to ${status}${note ? `: ${note}` : ''}`,
-    );
 
     const recipientProfile = await this.prisma.profile.findFirst({
       where: { userId: promo.userId },
