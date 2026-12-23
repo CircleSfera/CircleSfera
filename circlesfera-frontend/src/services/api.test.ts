@@ -436,6 +436,29 @@ describe('apiClient', () => {
       expect(post).toHaveBeenCalledTimes(2);
     });
 
+    it('makes one change at a time without locks, and holds renewals for all', async () => {
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+      const answers: (() => void)[] = [];
+      const send = vi.fn(() => new Promise<void>((done) => answers.push(done)));
+      const wait = () => new Promise((done) => setTimeout(done, 5));
+      const one = changeSession('/auth/refresh', send);
+      const two = changeSession('/auth/refresh', send);
+      await wait();
+      expect(send).toHaveBeenCalledOnce();
+      answers[0]();
+      await one;
+      await wait();
+      expect(send).toHaveBeenCalledTimes(2);
+
+      const renewal = renewSession('/auth/refresh');
+      await wait();
+      expect(post).not.toHaveBeenCalled();
+      answers[1]();
+      await two;
+      await renewal;
+      expect(post).toHaveBeenCalledOnce();
+    });
+
     // Locks as the browser has them: one at a time, in order. The renewal
     // would wait for ever for a turn the change itself held.
     it('renews the session when asked to, outside its own turn, and is sent once more', async () => {

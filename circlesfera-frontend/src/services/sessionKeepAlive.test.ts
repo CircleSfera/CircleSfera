@@ -227,6 +227,43 @@ describe('keepSessionFresh', () => {
     },
   );
 
+  it('tries soon again after each longer wait, and once the connection is back', async () => {
+    vi.mocked(renewSession).mockRejectedValue(refusedWith());
+    stop = keepSessionFresh(PATH, vi.fn());
+    // At once, 5 and 15 seconds after, a minute later, and 5 seconds more.
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(renewSession).toHaveBeenCalledTimes(5);
+
+    // The longer wait begins; the connection returns, and it fails again.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(renewSession).toHaveBeenCalledTimes(6);
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(RETRY_LOST_ANSWER_MS[0]);
+    expect(renewSession).toHaveBeenCalledTimes(8);
+  });
+
+  it('counts a renewal that hangs once, however often the person comes back', async () => {
+    let fail = () => {};
+    vi.mocked(renewSession).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(refusedWith());
+        }),
+    );
+    stop = keepSessionFresh(PATH, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    for (const event of ['focus', 'online', 'focus']) {
+      window.dispatchEvent(new Event(event));
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(renewSession).toHaveBeenCalledTimes(1);
+
+    renewsFine();
+    fail();
+    await vi.advanceTimersByTimeAsync(RETRY_LOST_ANSWER_MS[0]);
+    expect(renewSession).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the person signed in and tries again later when the server is asked too much', async () => {
     renewsFine();
     vi.mocked(renewSession).mockRejectedValueOnce(refusedWith(429));

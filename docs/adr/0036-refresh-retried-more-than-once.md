@@ -54,9 +54,11 @@ The token sent stays live beside the new one, as this answer may be lost too.
 that no tab renews the session while its Profile changes: the renewal would withdraw the token
 just given.
 
-**The app repeats a renewal with no answer within the 30 seconds**: 5 and 10 seconds after it
-fails, then every minute. It waited a minute, so a lost answer to a renewal the app made by itself
-ended the session.
+**The app repeats a renewal it gets no answer to sooner**: 5 and 10 seconds after it fails, then a
+minute later, and so on. It waited a minute each time, so a lost answer to a renewal the app made
+by itself ended the session. This is in time only when the failure is noticed within the 30
+seconds and the app is in view: a connection that hangs, a hidden tab or a phone asleep may still
+send it too late.
 
 The lock on the session's rows, the 30 seconds and every other check of ADR-0032 stay as they are.
 

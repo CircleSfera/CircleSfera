@@ -107,8 +107,13 @@ async function betweenRenewals<T>(
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (locks?.request) return locks.request(`circlesfera:renew${path}`, change);
   await renewals.get(path)?.promise.catch(() => {});
-  const changing = change();
-  const settled = changing.catch(() => {}).then(() => changes.delete(path));
+  const before = changes.get(path);
+  const changing = before ? before.then(change) : change();
+  const settled = changing
+    .catch(() => {})
+    .then(() => {
+      if (changes.get(path) === settled) changes.delete(path);
+    });
   changes.set(path, settled);
   try {
     return await changing;
