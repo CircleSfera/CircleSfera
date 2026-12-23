@@ -82,7 +82,7 @@ describe('PromotionsTab', () => {
     fireEvent.click(within(detail()).getByRole('button', { name: 'Reject' }));
     return within(await screen.findByRole('dialog'));
   };
-  const SEND = { name: 'Reject and tell them' };
+  const SEND = { name: 'Reject' };
   const reject = async (reason: string) => {
     const dialog = await openDialog();
     fireEvent.change(dialog.getByLabelText('Reason for the rejection'), {

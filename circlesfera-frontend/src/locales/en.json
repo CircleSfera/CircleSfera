@@ -5324,7 +5324,7 @@
       "rule_choose": "Choose a reason",
       "reason": "Explanation",
       "reason_placeholder": "What in the ad breaks the rule, and what to change",
-      "confirm": "Reject and tell them"
+      "confirm": "Reject"
     },
     "ad_rules": {
       "ILLEGAL": "Illegal product or service",

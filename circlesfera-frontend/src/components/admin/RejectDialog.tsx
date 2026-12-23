@@ -6,7 +6,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR, FIELD_COLUMN } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
@@ -42,9 +42,8 @@ export function RejectDialog<Rule extends AdRejectionRule>({
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={title}>
       <div className="space-y-4">
-        <p className="text-sm text-white/70">{hint}</p>
-        {/* Both boxes the same width, short of the edges of the dialog. */}
-        <div className="w-64 max-w-full space-y-4 sm:w-80">
+        <p className="text-center text-sm text-white/70">{hint}</p>
+        <div className={FIELD_COLUMN}>
           <Select
             label={t('admin.reject.rule')}
             value={rule}
@@ -67,12 +66,11 @@ export function RejectDialog<Rule extends AdRejectionRule>({
           />
         </div>
         <div className={BUTTON_PAIR}>
-          <Button variant="secondary" className="min-h-11" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             {t('admin.shared.cancel')}
           </Button>
           <Button
             variant="danger"
-            className="min-h-11"
             isLoading={deciding}
             disabled={!rule || facts.length < AD_REJECTION_REASON_MIN_LENGTH}
             onClick={() => rule && onReject(rule, facts)}

@@ -199,7 +199,7 @@ describe('CreativesTab', () => {
     const { button } = await opened();
     fireEvent.click(button('Reject')!);
     const dialog = within(await screen.findByRole('dialog'));
-    const send = dialog.getByRole('button', { name: 'Reject and tell them' });
+    const send = dialog.getByRole('button', { name: 'Reject' });
     const facts = dialog.getByLabelText('Explanation');
     fireEvent.change(facts, { target: { value: 'It says free and costs 20' } });
     expect(send).toBeDisabled();
