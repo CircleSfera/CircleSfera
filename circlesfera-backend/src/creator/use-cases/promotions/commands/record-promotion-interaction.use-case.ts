@@ -125,14 +125,11 @@ export class RecordPromotionInteractionUseCase {
     });
   }
 
-  // A click on a promotion, counted as a view is: never for someone who is
-  // never shown one.
+  // A click on a promotion: the person opened the post, its author or a link
+  // of it. Counted once a day per person, and only for one the feed gave it
+  // to, today or yesterday (a page opened before midnight).
   async recordClick(promotionId: string, viewerId?: string) {
-    if (
-      !viewerId ||
-      !(await this.mayBeShownAds(viewerId)) ||
-      !(await this.wasShown(promotionId, viewerId))
-    ) {
+    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
       return { success: false };
     }
 
@@ -148,7 +145,24 @@ export class RecordPromotionInteractionUseCase {
       return { success: false };
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      // The promotion first and then the person's row, as a view does: a view
+      // and a click of theirs at once wait for each other, never both ways.
+      await tx.$queryRaw`
+        SELECT "id" FROM promotions WHERE "id" = ${promotionId}
+        FOR NO KEY UPDATE
+      `;
+      const opened = await tx.promotionView.updateMany({
+        where: {
+          promotionId,
+          userId: viewerId,
+          day: { gte: this.yesterday() },
+          clicked: false,
+        },
+        data: { clicked: true },
+      });
+      if (opened.count === 0) return { success: false };
+
       await tx.promotion.update({
         where: { id: promotionId },
         data: { clicks: { increment: 1 } },
@@ -162,9 +176,13 @@ export class RecordPromotionInteractionUseCase {
           targetType: 'PROMOTION',
         },
       });
+      return { success: true };
     });
+  }
 
-    return { success: true };
+  private yesterday(): Date {
+    const day = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    return new Date(`${day}T00:00:00.000Z`);
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and
@@ -174,14 +192,13 @@ export class RecordPromotionInteractionUseCase {
     promotionId: string,
     userId: string,
   ): Promise<boolean> {
-    const yesterday = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
     const shown = await this.prisma.promotionView.findFirst({
       where: {
         promotionId,
         userId,
         OR: [
           { day: new Date(`${utcDay()}T00:00:00.000Z`) },
-          { day: new Date(`${yesterday}T00:00:00.000Z`), views: 0 },
+          { day: this.yesterday(), views: 0 },
         ],
       },
       select: { day: true },

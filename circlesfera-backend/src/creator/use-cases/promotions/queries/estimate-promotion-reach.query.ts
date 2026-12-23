@@ -6,6 +6,11 @@ import type { Cache } from 'cache-manager';
 import { ENTITLED_STATUSES } from '../../../../common/constants/plan-features.constants.js';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
 import {
+  type NotPromotable,
+  PROMOTABLE_POST_SELECT,
+  whyNotPromotable,
+} from '../../../../common/promotions/promotable-post.js';
+import {
   PROMOTION_AUDIENCE_ACTIVE_DAYS,
   PROMOTION_AUDIENCE_MINIMUM,
   promotionAudienceRange,
@@ -33,11 +38,14 @@ const NO_COUNTRY = '';
  * buyer, so it tells no one anything about who blocked or muted them. What
  * is delivered is counted exactly afterwards, and what is not is refunded.
  * When a chosen country has fewer people than the minimum, no range is given.
+ * With the post to promote, `notPromotable` says why it cannot be, if so, and
+ * the people of a sensitive one are only those who allow that content.
  */
 export interface PromotionReach {
   peopleRange: { from: number; to: number } | null;
   people: number | null;
   maxShows: number;
+  notPromotable: NotPromotable | null;
 }
 
 /** Counts the audience a promotion can reach, by country. */
@@ -52,22 +60,40 @@ export class EstimatePromotionReachQuery {
     dailyBudget: number,
     durationDays: number,
     countries: string[] = [],
+    promoted?: { postId: string; userId: string },
   ): Promise<PromotionReach> {
+    const post = promoted
+      ? await this.prisma.post.findFirst({
+          where: {
+            id: promoted.postId,
+            profile: { userId: promoted.userId, isAccountBanned: false },
+          },
+          select: PROMOTABLE_POST_SELECT,
+        })
+      : null;
+    const notPromotable = promoted ? whyNotPromotable(post) : null;
     const maxShows = promotionMaxShows(eurosToCents(dailyBudget), durationDays);
-    const byCountry = await this.audienceByCountry();
+    const byCountry = await this.audienceByCountry(
+      post?.contentRating === 'MATURE',
+    );
     const counts =
       countries.length === 0
         ? [Object.values(byCountry).reduce((sum, n) => sum + n, 0)]
         : countries.map((code) => byCountry[code] ?? 0);
     if (counts.some((n) => n < PROMOTION_AUDIENCE_MINIMUM)) {
-      return { peopleRange: null, people: null, maxShows };
+      return { peopleRange: null, people: null, maxShows, notPromotable };
     }
     const peopleRange = promotionAudienceRange(
       counts.reduce((sum, n) => sum + n, 0),
     );
     // `people` is the low end, for app bundles that read one figure and
     // show it as it is: it never says more people than there are.
-    return { peopleRange, people: peopleRange.from, maxShows };
+    return {
+      peopleRange,
+      people: peopleRange.from,
+      maxShows,
+      notPromotable,
+    };
   }
 
   /**
@@ -86,11 +112,17 @@ export class EstimatePromotionReachQuery {
    * userId), and peopleReached counts people; someone with two Profiles that
    * see promotions is one person. A person's country is the one in their
    * settings, or else the one of their network at sign-up (viewerCountryOf),
-   * as the feed reads it.
+   * as the feed reads it. A sensitive post is shown only to people who allow
+   * that content in their settings (matureWhere).
    */
-  private async audienceByCountry(): Promise<Record<string, number>> {
+  private async audienceByCountry(
+    sensitive: boolean,
+  ): Promise<Record<string, number>> {
+    const cacheKey = sensitive
+      ? `${AUDIENCE_CACHE_KEY}:sensitive`
+      : AUDIENCE_CACHE_KEY;
     const cached =
-      await this.cacheManager.get<Record<string, number>>(AUDIENCE_CACHE_KEY);
+      await this.cacheManager.get<Record<string, number>>(cacheKey);
     if (cached) return cached;
 
     const now = new Date();
@@ -110,6 +142,7 @@ export class EstimatePromotionReachQuery {
         AND u."isTestAccount" = false
         AND u."dateOfBirth" IS NOT NULL
         AND u."dateOfBirth" < ${bornBefore}
+        AND (${!sensitive} OR s."contentPreference"::text = 'MATURE')
         AND (u."lastSeenAt" >= ${since} OR u."createdAt" >= ${since})
         AND EXISTS (
           SELECT 1
@@ -133,11 +166,7 @@ export class EstimatePromotionReachQuery {
       const key = row.country ?? NO_COUNTRY;
       byCountry[key] = (byCountry[key] ?? 0) + Number(row.people);
     }
-    await this.cacheManager.set(
-      AUDIENCE_CACHE_KEY,
-      byCountry,
-      AUDIENCE_CACHE_MS,
-    );
+    await this.cacheManager.set(cacheKey, byCountry, AUDIENCE_CACHE_MS);
     return byCountry;
   }
 }

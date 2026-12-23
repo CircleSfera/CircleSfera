@@ -166,6 +166,22 @@ describe('Promoted posts in the feed (e2e)', () => {
       }),
     ).toEqual({ reach: 1, peopleReached: 1 });
 
+    // They open it twice: one click, and only theirs.
+    expect(await views.recordClick(promotionId, viewerUserId)).toEqual({
+      success: true,
+    });
+    for (const again of [viewerUserId, stranger.userId]) {
+      expect(await views.recordClick(promotionId, again)).toEqual({
+        success: false,
+      });
+    }
+    expect(
+      await prisma.promotion.findUniqueOrThrow({
+        where: { id: promotionId },
+        select: { clicks: true },
+      }),
+    ).toEqual({ clicks: 1 });
+
     // The next day, without being shown it again: not counted.
     await prisma.promotionView.updateMany({
       where: { promotionId },

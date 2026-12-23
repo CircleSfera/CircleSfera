@@ -1,5 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { creatorApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import { renderWithProviders } from '../test/test-utils';
 import type { Post, ProfileWithUser } from '../types';
@@ -20,6 +21,7 @@ vi.mock('../services', () => ({
   },
   creatorApi: {
     recordPromotionView: vi.fn(),
+    recordPromotionClick: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -204,5 +206,50 @@ describe('PostCard', () => {
     expect(
       screen.queryByText(/interest[ _]match|high[ _]engagement|: following/),
     ).not.toBeInTheDocument();
+  });
+
+  describe('a promoted post', () => {
+    const promoted = {
+      ...mockPost,
+      isPromoted: true,
+      promotionId: 'promo-1',
+    } as Post;
+    const clicks = () =>
+      vi.mocked(creatorApi.recordPromotionClick).mock.calls.length;
+    const show = (post = promoted) => {
+      mockAuthProfile({ id: 'someone-else', username: 'other' });
+      vi.mocked(creatorApi.recordPromotionClick).mockClear();
+      return renderWithProviders(<PostCard post={post} />);
+    };
+
+    it.each([
+      ['the post', () => fireEvent.click(screen.getByTestId('post-media'))],
+      ['its author', () => fireEvent.click(screen.getByText('Test User'))],
+      ['a hashtag of it', () => fireEvent.click(screen.getByText('#hashtag'))],
+      [
+        'its comments',
+        () => fireEvent.click(screen.getByRole('button', { name: /comment/i })),
+      ],
+    ])('tells its buyer that someone opened %s', (_what, press) => {
+      show();
+      press();
+      expect(clicks()).toBe(1);
+      expect(creatorApi.recordPromotionClick).toHaveBeenCalledWith('promo-1');
+    });
+
+    it('does not count why it is shown, nor what is pressed in that dialog', () => {
+      show();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Promoted. Why am I seeing this?' }),
+      );
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('link'));
+      expect(clicks()).toBe(0);
+    });
+
+    it('counts nothing for a post nobody pays for', () => {
+      show(mockPost);
+      fireEvent.click(screen.getByTestId('post-media'));
+      expect(clicks()).toBe(0);
+    });
   });
 });

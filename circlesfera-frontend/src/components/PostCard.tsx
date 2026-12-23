@@ -40,10 +40,13 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
     handleToggleBookmark,
     handleLikeToggle,
     handleShare,
+    recordOpened,
   } = interactions;
 
   const handleCardClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
+    // A press inside a dialog the card opened is not a press on the card.
+    if (!e.currentTarget.contains(target)) return;
     if (
       target.closest('button') ||
       target.closest('a') ||
@@ -56,7 +59,16 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
     if (window.getSelection()?.toString().length) {
       return;
     }
+    recordOpened();
     navigate(`/p/${post.id}`);
+  };
+
+  // Before the link answers: its author, a mention, a hashtag.
+  const handleLinkClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (e.currentTarget.contains(target) && target.closest('a[href]')) {
+      recordOpened();
+    }
   };
 
   return (
@@ -64,6 +76,7 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
       <motion.div
         ref={postRef}
         onClick={handleCardClick}
+        onClickCapture={handleLinkClick}
         className="glass-panel-post rounded-lg overflow-hidden content-visibility-auto cursor-pointer"
         data-post-card="true"
         initial={{ opacity: 0, y: 12 }}
@@ -180,6 +193,7 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
             isBookmarkPending={isBookmarkPending}
             onLikeToggle={handleLikeToggle}
             onShare={handleShare}
+            onOpen={recordOpened}
           />
           <PostContent post={post} likesCount={likesCount} />
         </div>

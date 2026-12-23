@@ -6,7 +6,8 @@ import { creatorApi } from '../../services/creator.service';
 import { renderWithProviders } from '../../test/test-utils';
 import PromoteModal from './PromoteModal';
 
-vi.mock('../../services/creator.service', () => ({
+vi.mock('../../services/creator.service', async (original) => ({
+  ...(await original<typeof import('../../services/creator.service')>()),
   creatorApi: {
     createPromotion: vi.fn(),
     getPosts: vi.fn(),
@@ -197,6 +198,7 @@ describe('PromoteModal', () => {
       dailyBudget: 5,
       durationDays: 7,
       countries: [],
+      postId: 'post-1',
     });
 
     vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
@@ -213,6 +215,7 @@ describe('PromoteModal', () => {
       dailyBudget: 10,
       durationDays: 7,
       countries: [],
+      postId: 'post-1',
     });
   });
 
@@ -379,5 +382,56 @@ describe('PromoteModal', () => {
       screen.getByRole('checkbox', { name: /14-day right of withdrawal/ }),
     );
     expect(pay).toBeEnabled();
+  });
+
+  it.each([
+    [
+      'PROMOTION_CONTENT_NOT_PUBLIC',
+      'Only a public post of a public profile can be promoted.',
+    ],
+    ['CONTENT_UNDER_REVIEW', /still being checked/],
+    ['POST_NOT_FOUND', 'This post is no longer available.'],
+  ])(
+    'says at once that a post cannot be promoted, before any budget or consent: %s',
+    async (notPromotable, words) => {
+      vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
+        data: {
+          peopleRange: null,
+          people: null,
+          maxShows: 7000,
+          notPromotable,
+        },
+      } as never);
+      open(post);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Pay/ })).toBeNull();
+    },
+  );
+
+  it('lets another post be chosen when the one chosen cannot be promoted', async () => {
+    const user = userEvent.setup();
+    vi.mocked(creatorApi.getPromotionAudience).mockImplementation(
+      ({ postId }) =>
+        Promise.resolve({
+          data: {
+            peopleRange: null,
+            people: null,
+            maxShows: 7000,
+            notPromotable:
+              postId === 'post-1' ? 'PROMOTION_CONTENT_NOT_PUBLIC' : null,
+          },
+        }) as never,
+    );
+    open();
+    await user.click(await screen.findByRole('button', { name: /Sunset/ }));
+    await screen.findByRole('alert');
+
+    await user.click(screen.getByRole('button', { name: 'Choose another' }));
+    await user.click(screen.getByRole('button', { name: /Morning/ }));
+
+    expect(await screen.findByRole('checkbox')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

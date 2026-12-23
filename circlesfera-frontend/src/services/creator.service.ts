@@ -61,6 +61,14 @@ export interface CreatorStory {
   _count: { views: number; reactions: number };
 }
 
+// Why a post is not promoted: it is gone, still being checked, or not public.
+export const NOT_PROMOTABLE = [
+  'POST_NOT_FOUND',
+  'CONTENT_UNDER_REVIEW',
+  'PROMOTION_CONTENT_NOT_PUBLIC',
+] as const;
+export type NotPromotable = (typeof NOT_PROMOTABLE)[number];
+
 export interface CreatorPromotion {
   id: string;
   targetType: string;
@@ -81,6 +89,8 @@ export interface CreatorPromotion {
   // ISO codes joined by commas; none for everywhere.
   countries?: string | null;
   refundedAt?: string | null;
+  // Why it runs and is shown to nobody, if so.
+  notShown?: NotPromotable | null;
   target?: {
     caption?: string | null;
     thumbnail?: string | null;
@@ -138,15 +148,19 @@ export const creatorApi = {
     dailyBudget: number;
     durationDays: number;
     countries: string[];
+    postId: string;
   }) =>
     apiClient.get<{
       peopleRange: { from: number; to: number } | null;
       people: number | null;
       maxShows: number;
+      // Why this post cannot be promoted, by its error code.
+      notPromotable?: NotPromotable | null;
     }>('creator/promotions/audience', {
       params: {
         dailyBudget: params.dailyBudget,
         durationDays: params.durationDays,
+        postId: params.postId,
         ...(params.countries.length
           ? { countries: params.countries.join(',') }
           : {}),
@@ -156,6 +170,11 @@ export const creatorApi = {
   recordPromotionView: (promotionId: string) =>
     apiClient.post<{ success: boolean }>(
       `/creator/promotions/${promotionId}/view`,
+    ),
+
+  recordPromotionClick: (promotionId: string) =>
+    apiClient.post<{ success: boolean }>(
+      `/creator/promotions/${promotionId}/click`,
     ),
 
   createPromotion: (

@@ -6,7 +6,10 @@ import {
   ArrayUnique,
   IsArray,
   IsIn,
+  IsNotEmpty,
   IsOptional,
+  IsString,
+  MaxLength,
 } from 'class-validator';
 import {
   PROMOTION_DAILY_BUDGETS_EUROS,
@@ -43,4 +46,12 @@ export class EstimatePromotionReachDto {
   @ArrayMaxSize(COUNTRY_CODES.length)
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
+
+  // The post to promote, one's own: whether it can be, and to whom.
+  @ApiProperty({ required: false, type: () => String, maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  postId?: string;
 }

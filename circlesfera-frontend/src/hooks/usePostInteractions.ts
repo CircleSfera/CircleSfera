@@ -35,7 +35,18 @@ export function usePostInteractions(post: Post) {
   const [isDeleted, setIsDeleted] = useState(false);
 
   const postRef = useRef<HTMLDivElement>(null);
-  const viewRecorded = useRef(false);
+  // The promotion whose view, and whose click, was told: another one shown in
+  // the same place is told anew.
+  const viewRecorded = useRef<string | null>(null);
+  const clickRecorded = useRef<string | null>(null);
+  // Told as the person opens a promoted post, its author or a link of it; the
+  // server counts one a day.
+  const recordOpened = () => {
+    if (!post.isPromoted || !post.promotionId) return;
+    if (clickRecorded.current === post.promotionId) return;
+    clickRecorded.current = post.promotionId;
+    creatorApi.recordPromotionClick(post.promotionId).catch(console.error);
+  };
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -52,10 +63,14 @@ export function usePostInteractions(post: Post) {
             targetType: 'POST',
           });
 
-          if (post.isPromoted && post.promotionId && !viewRecorded.current) {
-            viewRecorded.current = true;
+          if (
+            post.isPromoted &&
+            post.promotionId &&
+            viewRecorded.current !== post.promotionId
+          ) {
+            viewRecorded.current = post.promotionId;
             creatorApi
-              .recordPromotionView(post.promotionId!)
+              .recordPromotionView(post.promotionId)
               .catch(console.error);
           }
         } else if (visibleStartTime > 0) {
@@ -264,6 +279,7 @@ export function usePostInteractions(post: Post) {
     handleLikeToggle,
     handleShare,
     handleMute,
+    recordOpened,
   };
 }
 

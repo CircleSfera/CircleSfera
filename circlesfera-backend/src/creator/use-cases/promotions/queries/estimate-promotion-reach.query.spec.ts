@@ -3,7 +3,7 @@ import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { EstimatePromotionReachQuery } from './estimate-promotion-reach.query.js';
 
 describe('EstimatePromotionReachQuery', () => {
-  const prisma = { $queryRaw: vi.fn() };
+  const prisma = { $queryRaw: vi.fn(), post: { findFirst: vi.fn() } };
   const cache = { get: vi.fn(), set: vi.fn() };
   const query = new EstimatePromotionReachQuery(
     prisma as never,
@@ -12,6 +12,7 @@ describe('EstimatePromotionReachQuery', () => {
 
   beforeEach(() => {
     prisma.$queryRaw.mockReset();
+    prisma.post.findFirst.mockReset();
     cache.get.mockReset();
     cache.set.mockReset();
   });
@@ -30,6 +31,7 @@ describe('EstimatePromotionReachQuery', () => {
       peopleRange: { from: 4200, to: 5000 },
       people: 4200,
       maxShows: 7000,
+      notPromotable: null,
     });
     expect(cache.set).toHaveBeenCalledWith(
       'promotions:audience-by-country:of-age-by-profile',
@@ -74,6 +76,7 @@ describe('EstimatePromotionReachQuery', () => {
       peopleRange: { from: 4800, to: 5700 },
       people: 4800,
       maxShows: 300_000,
+      notPromotable: null,
     });
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
@@ -85,16 +88,94 @@ describe('EstimatePromotionReachQuery', () => {
       peopleRange: null,
       people: null,
       maxShows: 7000,
+      notPromotable: null,
     });
     await expect(query.execute(5, 7, ['ES', 'AD'])).resolves.toEqual({
       peopleRange: null,
       people: null,
       maxShows: 7000,
+      notPromotable: null,
     });
     await expect(query.execute(5, 7, ['ES'])).resolves.toEqual({
       peopleRange: { from: 2900, to: 3500 },
       people: 2900,
       maxShows: 7000,
+      notPromotable: null,
+    });
+  });
+
+  describe('with the post to promote', () => {
+    const promoted = { postId: 'post-1', userId: 'buyer' };
+    const post = (over: Record<string, unknown> = {}) => ({
+      id: 'post-1',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: new Date(),
+      deletedAt: null,
+      archivedAt: null,
+      scheduledStatus: 'PUBLISHED',
+      visibility: 'PUBLIC',
+      contentRating: 'GENERAL',
+      profile: { privacyLevel: 'PUBLIC' },
+      ...over,
+    });
+    const counted = () => {
+      const [strings, ...values] = prisma.$queryRaw.mock.calls[0];
+      const at = strings.findIndex((part: string) =>
+        part.startsWith(' OR s."contentPreference"'),
+      );
+      return { everyone: values[at - 1], key: cache.set.mock.calls[0][0] };
+    };
+
+    it('counts for a sensitive one only the people who allow it, and keeps that count apart', async () => {
+      cache.get.mockResolvedValue(undefined);
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.post.findFirst.mockResolvedValue(
+        post({ contentRating: 'MATURE' }),
+      );
+
+      const reach = await query.execute(5, 7, [], promoted);
+
+      expect(reach.notPromotable).toBeNull();
+      expect(counted()).toEqual({
+        everyone: false,
+        key: 'promotions:audience-by-country:of-age-by-profile:sensitive',
+      });
+    });
+
+    it('counts everyone for any other', async () => {
+      cache.get.mockResolvedValue(undefined);
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.post.findFirst.mockResolvedValue(post());
+
+      await query.execute(5, 7, [], promoted);
+
+      expect(counted()).toEqual({
+        everyone: true,
+        key: 'promotions:audience-by-country:of-age-by-profile',
+      });
+    });
+
+    it('says before buying why it cannot be promoted, reading only the buyer’s own', async () => {
+      cache.get.mockResolvedValue({ ES: 3487 });
+      prisma.post.findFirst.mockResolvedValueOnce(
+        post({ visibility: 'FOLLOWERS' }),
+      );
+      expect(await query.execute(5, 7, [], promoted)).toMatchObject({
+        notPromotable: 'PROMOTION_CONTENT_NOT_PUBLIC',
+      });
+
+      prisma.post.findFirst.mockResolvedValueOnce(null);
+      expect(await query.execute(5, 7, [], promoted)).toMatchObject({
+        notPromotable: 'POST_NOT_FOUND',
+      });
+      expect(prisma.post.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'post-1',
+            profile: { userId: 'buyer', isAccountBanned: false },
+          },
+        }),
+      );
     });
   });
 });

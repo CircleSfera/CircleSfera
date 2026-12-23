@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
+import {
+  type NotPromotable,
+  PROMOTABLE_POST_SELECT,
+  whyNotPromotable,
+} from '../../../../common/promotions/promotable-post.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
 @Injectable()
@@ -46,16 +51,22 @@ export class GetPromotionsQuery {
           thumbnail?: string | null;
           type?: string;
         } | null = null;
+        // Why one that is running is shown to nobody, if so.
+        let notShown: NotPromotable | null = null;
 
         if (promo.targetType === PromotionTargetType.POST) {
           const post = await this.prisma.post.findUnique({
             where: { id: promo.targetId },
             select: {
+              ...PROMOTABLE_POST_SELECT,
               caption: true,
               type: true,
               media: { take: 1, select: { url: true, type: true } },
             },
           });
+          if (promo.status === PromotionStatus.ACTIVE) {
+            notShown = whyNotPromotable(post);
+          }
           if (post) {
             target = {
               caption: post.caption,
@@ -95,6 +106,7 @@ export class GetPromotionsQuery {
         return {
           ...promo,
           target,
+          notShown,
         };
       }),
     );
