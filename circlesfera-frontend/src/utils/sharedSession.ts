@@ -30,20 +30,40 @@ function read(text: string | null): Remembered {
 
 /** Whose session this tab holds, as it last read or wrote it. */
 let mine: string | null = null;
+let mineName: string | null = null;
 
-/** Whose the session is now, when it is no longer this tab's. */
-export const useTabLeftBehind = create<{
-  now: { username: string | null } | null;
-}>(() => ({ now: null }));
+function hold(remembered: Remembered) {
+  mine = whose(remembered);
+  mineName = remembered.profile?.username ?? null;
+}
+
+/** What became of the session in another tab. */
+export interface SessionElsewhere {
+  signedIn: boolean;
+  /** The Profile in use now; not known while it is on its way. */
+  username: string | null;
+  /** The one this tab still shows. */
+  before: string | null;
+}
+
+/** Set while the session is no longer this tab's. */
+export const useTabLeftBehind = create<{ now: SessionElsewhere | null }>(
+  () => ({ now: null }),
+);
+export const isLeftBehind = () => useTabLeftBehind.getState().now !== null;
 
 function look(remembered: Remembered) {
   const theirs = whose(remembered);
-  if (mine === null || mine === SOMEONE || theirs === SOMEONE) return;
+  if (mine === null || mine === SOMEONE) return;
   useTabLeftBehind.setState({
     now:
       theirs === mine
         ? null
-        : { username: remembered.profile?.username ?? null },
+        : {
+            signedIn: theirs !== null,
+            username: remembered.profile?.username ?? null,
+            before: mineName,
+          },
   });
 }
 
@@ -53,11 +73,14 @@ export function sharedSessionStorage(): StateStorage {
   return {
     getItem: (key) => {
       const text = local.getItem(key);
-      mine = whose(read(text));
+      hold(read(text));
       return text;
     },
     setItem: (key, text) => {
       const writes = whose(read(text));
+      // Whatever a tab left behind learns, its screens are of the one before:
+      // only signing out is written, and only starting over ends it.
+      if (isLeftBehind() && writes !== null) return;
       const remembered = read(local.getItem(key));
       // Nothing new about whose it is, while another tab says otherwise.
       if (mine !== null && writes === mine && whose(remembered) !== mine) {
@@ -65,8 +88,7 @@ export function sharedSessionStorage(): StateStorage {
         return;
       }
       local.setItem(key, text);
-      mine = writes;
-      useTabLeftBehind.setState({ now: null });
+      hold(read(text));
     },
     removeItem: (key) => local.removeItem(key),
   };

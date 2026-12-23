@@ -1059,8 +1059,10 @@
       "switched_title": "Ahora usas CircleSfera como @{{username}}",
       "switched_message": "El perfil ha cambiado en otra pestaña. Si tenías algo a medias aquí, vuelve a @{{username}} en la otra pestaña para seguir.",
       "switched_action": "Continuar como @{{username}}",
-      "signed_out_title": "Has cerrado sesión",
-      "signed_out_message": "La sesión se ha cerrado en otra pestaña. Inicia sesión para continuar.",
+      "switching_title": "Has cambiado de perfil",
+      "switching_action": "Continuar",
+      "signed_out_title": "La sesión se ha cerrado",
+      "signed_out_message": "Se cerró en otra pestaña o ha caducado. Inicia sesión para continuar.",
       "signed_out_action": "Iniciar sesión"
     },
     "security_check": {

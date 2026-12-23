@@ -12,18 +12,23 @@ for (const viewport of [
   test.describe(`${viewport.width} px`, () => {
     test.use({ viewport });
 
-    /** What a switch leaves in the tab it is made in. */
-    const become = (page: Page, id: string, username: string) =>
-      page.evaluate(
-        async (to) => {
-          const path = '/src/stores/authStore.ts';
-          const { useAuthStore } = await import(/* @vite-ignore */ path);
-          const { profile } = useAuthStore.getState();
-          useAuthStore.setState({ profile: null });
-          useAuthStore.setState({ profile: { ...profile, ...to } });
-        },
-        { id, username },
+    /** Switches the Profile as the app does, with the server played. */
+    const become = async (page: Page, id: string, username: string) => {
+      await page.route('**/api/v1/profiles/switch/*', (route) =>
+        route.fulfill({ status: 201, json: { message: 'ok' } }),
       );
+      await page.route('**/api/v1/profiles/me', (route) =>
+        route.fulfill({ status: 200, json: { ...me, id, username } }),
+      );
+      await page.evaluate(async (to) => {
+        const path = '/src/stores/authStore.ts';
+        const { useAuthStore } = await import(/* @vite-ignore */ path);
+        await useAuthStore.getState().switchProfile(to);
+      }, id);
+      // As the app does after a switch.
+      await page.goto('/frames');
+    };
+    let me: { id: string; username: string };
 
     test('a tab left behind is covered, and keeps what was half made', async ({
       context,
@@ -53,7 +58,7 @@ for (const viewport of [
           }),
         )
         .toBe(true);
-      const mine = await other.evaluate(
+      me = await other.evaluate(
         () =>
           JSON.parse(localStorage.getItem('auth-storage') ?? '').state.profile,
       );
@@ -72,11 +77,14 @@ for (const viewport of [
             ?.closest('[data-testid="story-element"], header, nav'),
       );
       expect(hit).toBe(false);
-      await page.keyboard.press('Escape');
+      // Nor by its shortcuts: deleting what is chosen, searching, closing.
+      for (const key of ['Backspace', 'Delete', '/', 'Escape']) {
+        await page.keyboard.press(key);
+      }
       await expect(notice).toBeVisible();
       await expect(other.getByRole('dialog', { name: /@/ })).toHaveCount(0);
 
-      await become(other, mine.id, mine.username);
+      await become(other, me.id, me.username);
       await expect(notice).toHaveCount(0);
       await expect(story).toHaveText('Una tarde en la costa');
 

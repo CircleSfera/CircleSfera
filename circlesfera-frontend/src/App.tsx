@@ -41,6 +41,7 @@ import {
   isAdminPanelHost,
   isBackofficeHost,
 } from './utils/adminPanel';
+import { useTabLeftBehind } from './utils/sharedSession';
 
 // Loaded on demand, so the first visit downloads only the entry pages.
 const Admin = lazy(() => import('./pages/Admin'));
@@ -218,7 +219,11 @@ function App() {
   useNativeApp();
   useAccountLocaleSync();
   // Every file of the app needs a session: it is kept valid while in use.
-  useSessionKeepAlive(!adminPanel && isAuthenticated && isSessionChecked);
+  // Not by a tab left behind by another one, which starts again if it is not.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
+  useSessionKeepAlive(
+    !adminPanel && isAuthenticated && isSessionChecked && !isLeft,
+  );
 
   useEffect(() => {
     if (!adminPanel) {

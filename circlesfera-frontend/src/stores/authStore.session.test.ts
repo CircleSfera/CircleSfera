@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import { useAuthStore } from './authStore';
 
 // Signing out loads the app again, which jsdom cannot do.
@@ -209,6 +210,47 @@ describe('authStore session check', () => {
     });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(useAuthStore.getState().profile).toEqual({ id: 'p1', bio: 'new' });
+    vi.useRealTimers();
+  });
+
+  it('opens with what the service worker kept when nothing is remembered, and asks again', async () => {
+    vi.useFakeTimers();
+    vi.mocked(profileApi.getMyProfile)
+      .mockResolvedValueOnce({
+        data: { id: 'p1' },
+        headers: { 'x-from-cache': '1' },
+      } as never)
+      .mockResolvedValueOnce({ data: { id: 'p1', bio: 'new' } } as never);
+    reset({ isAuthenticated: true });
+    await useAuthStore.getState().checkSession();
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: true,
+      profile: { id: 'p1' },
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p1', bio: 'new' });
+    vi.useRealTimers();
+  });
+
+  it('is not changed under what is half made when left behind by another tab', async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    Object.assign(window.location, { reload });
+    vi.mocked(profileApi.getMyProfile).mockResolvedValueOnce({
+      data: { id: 'p2' },
+    } as never);
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    useTabLeftBehind.setState({
+      now: { signedIn: true, username: 'dos', before: 'uno' },
+    });
+    await useAuthStore.getState().checkSession();
+    useAuthStore.getState().setProfile({ id: 'p2' } as never);
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p1' });
+    expect(reload).not.toHaveBeenCalled();
+    useTabLeftBehind.setState({ now: null });
+    // It would ask again.
+    vi.mocked(authApi.logout).mockResolvedValue({} as never);
+    await useAuthStore.getState().logout();
     vi.useRealTimers();
   });
 

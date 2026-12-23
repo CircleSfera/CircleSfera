@@ -10,7 +10,11 @@ import type { ProfileWithUser } from '../types';
 import { isCachedAnswer } from '../utils/cachedAnswer';
 import { reloadKeptPageOfAnother } from '../utils/keptPage';
 import { forgetNativePushToken } from '../utils/nativePush';
-import { followOtherTabs, sharedSessionStorage } from '../utils/sharedSession';
+import {
+  followOtherTabs,
+  isLeftBehind,
+  sharedSessionStorage,
+} from '../utils/sharedSession';
 
 // Auth state store.
 // Tokens are NO LONGER stored in this store or localStorage.
@@ -137,6 +141,7 @@ export const useAuthStore = create<AuthState>()(
       setAuthenticated: () => set({ isAuthenticated: true }),
       setProfile: (profile) => {
         if (switchedTo && profile?.id !== switchedTo) return;
+        if (isLeftBehind()) return;
         set({ profile });
       },
       switchProfile: async (profileId: string) => {
@@ -158,8 +163,11 @@ export const useAuthStore = create<AuthState>()(
           isSessionChecked: false,
         });
         try {
-          const { data } = await profileApi.getMyProfile();
-          set({ profile: data, isAuthenticated: true });
+          const answer = await profileApi.getMyProfile();
+          // One kept from before may be of the Profile before.
+          if (!isCachedAnswer(answer)) {
+            set({ profile: answer.data, isAuthenticated: true });
+          }
         } catch {
           // The reload asks again.
         }
@@ -203,9 +211,11 @@ export const useAuthStore = create<AuthState>()(
               back,
             ]);
             if (turn !== sessionTurn) return;
-            // Kept from before by the service worker: it is not the server
-            // saying whose the session is.
-            if (isCachedAnswer(answer)) {
+            // Kept from before by the service worker, it is not the server
+            // saying whose the session is; and a tab left behind by another
+            // one is told so, not changed under what is half made in it.
+            const isKept = isCachedAnswer(answer);
+            if (isLeftBehind() || (isKept && get().profile)) {
               openWithRemembered();
               askAgain(wait);
               return;
@@ -223,6 +233,8 @@ export const useAuthStore = create<AuthState>()(
               await clearApiCache();
               window.location.reload();
             }
+            // With nothing remembered, one kept from before is what there is.
+            if (isKept) askAgain(wait);
           } catch (error) {
             if (turn !== sessionTurn) return;
             if (isBack) return ask(wait);
