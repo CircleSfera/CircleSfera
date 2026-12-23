@@ -24,7 +24,10 @@ describe('companyVerificationApi', () => {
     const details = {
       kind: 'COMPANY' as const,
       legalName: 'Acme SL',
+      country: 'ES',
       taxId: 'B12345674',
+      registrationNumber: null,
+      registryDocumentIssuedOn: null,
       domain: 'acme.es',
     };
     await expect(api.status()).resolves.toEqual({ ok: 1 });

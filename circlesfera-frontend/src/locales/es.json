@@ -988,7 +988,7 @@
     },
     "company": {
       "title": "Empresa verificada",
-      "intro": "Un perfil Business con el plan Business puede mostrar «Empresa verificada» junto a su nombre cuando nuestro equipo comprueba la empresa. Por ahora, solo empresas y autónomos de España.",
+      "intro": "Un perfil Business con el plan Business puede mostrar «Empresa verificada» junto a su nombre cuando nuestro equipo comprueba la empresa. Para empresas y autónomos de cualquier país.",
       "business_only": "La verificación de empresa es para perfiles Business. Cambia el tipo de este perfil en Ajustes del perfil para usarla.",
       "needs_plan": "La verificación de empresa viene con el plan Business.",
       "see_plans": "Ver planes",
@@ -1003,8 +1003,18 @@
         "SOLE_TRADER": "Autónomo"
       },
       "legal_name": "Nombre legal",
+      "country": "País de registro",
+      "country_choose": "Elige un país",
       "tax_id_company": "NIF de la empresa (CIF)",
       "tax_id_person": "NIF o NIE",
+      "vat_number": "Número de IVA",
+      "vat_number_optional": "Número de IVA (opcional)",
+      "vat_number_example": "Por ejemplo, {{prefix}}…",
+      "registration_number": "Número fiscal o de registro",
+      "registration_number_optional": "Número fiscal o de registro (opcional)",
+      "number_hint": "Déjalo vacío si no tienes. No pongas el número de tu documento de identidad.",
+      "registry_date": "Fecha del documento de registro",
+      "registry_date_hint": "El día en que se emitió el documento que vas a subir. Como mucho, hace {{months}} meses.",
       "domain": "Dominio de la web",
       "domain_optional": "Dominio de la web (opcional)",
       "start": "Continuar",
@@ -1027,8 +1037,21 @@
       "confirm_code": "Confirmar",
       "email_confirmed": "{{address}} confirmada.",
       "step_documents": "Documentos",
-      "documents_COMPANY": "Sube la tarjeta de identificación fiscal o un certificado del Registro Mercantil. PDF, JPG o PNG, hasta 5 MB, hasta 3 archivos. Se borran cuando nuestro equipo decide.",
-      "documents_SOLE_TRADER": "Sube tu modelo 036 o 037; el nombre debe coincidir con tu identidad verificada. PDF, JPG o PNG, hasta 5 MB, hasta 3 archivos. Se borran cuando nuestro equipo decide.",
+      "documents": {
+        "spain": {
+          "COMPANY": "Sube la tarjeta de identificación fiscal o un certificado del Registro Mercantil.",
+          "SOLE_TRADER": "Sube tu modelo 036 o 037; el nombre debe coincidir con tu identidad verificada."
+        },
+        "eu": {
+          "COMPANY": "Sube un certificado o extracto del registro de empresas de tu país, con el nombre legal y el número de IVA.",
+          "SOLE_TRADER": "Sube un documento oficial de tu actividad, como el alta fiscal o del registro; el nombre debe coincidir con tu identidad verificada."
+        },
+        "world": {
+          "COMPANY": "Sube un certificado o extracto del registro de empresas de tu país, con el nombre legal y el número, emitido en los últimos {{months}} meses.",
+          "SOLE_TRADER": "Sube un documento oficial de tu actividad, como el alta fiscal o del registro, emitido en los últimos {{months}} meses; el nombre debe coincidir con tu identidad verificada."
+        }
+      },
+      "documents_format": "PDF, JPG o PNG, hasta 5 MB, hasta 3 archivos. Se borran cuando nuestro equipo decide.",
       "add_document": "Añadir documento",
       "remove_document": "Quitar {{name}}",
       "submit": "Enviar a revisión",
@@ -1039,17 +1062,17 @@
       "pending_body": "Enviada el {{date}}. Te avisaremos en la app y por correo cuando nuestro equipo decida.",
       "approved_title": "Tu empresa está verificada",
       "approved_body": "{{name}} está verificada. Este perfil muestra «Empresa verificada» mientras tenga el plan Business.",
-      "change_hint": "Para cambiar el nombre legal, el NIF o el dominio hace falta una verificación nueva.",
+      "change_hint": "Para cambiar el país, el nombre legal, el número o el dominio hace falta una verificación nueva.",
       "rejected_title": "Tu última solicitud no se aprobó",
       "reasons": {
         "DOCUMENTS_UNREADABLE": "No se pudieron leer los documentos.",
         "DOCUMENTS_NOT_ACCEPTED": "Los documentos no eran los que se piden.",
-        "DETAILS_DO_NOT_MATCH": "El nombre legal o el NIF no coincidían con los documentos.",
+        "DETAILS_DO_NOT_MATCH": "El nombre legal o el número no coincidían con los documentos.",
         "NAME_NOT_IDENTITY": "El nombre de los documentos no coincidía con tu identidad verificada.",
         "OTHER": "No se pudo aprobar."
       },
       "change_company": "Cambiar los datos de la empresa",
-      "domain_example": "ejemplo.es",
+      "domain_example": "ejemplo.com",
       "address_example": "info",
       "copy_failed": "No se pudo copiar. Selecciona el texto y cópialo tú."
     }
@@ -6715,7 +6738,9 @@
       "COMPANY_VERIFICATION_NOT_FOUND": "No hay ninguna verificación de empresa sobre la que actuar.",
       "COMPANY_VERIFICATION_LOCKED": "Esta solicitud ya se envió y no se puede cambiar. Retírala para empezar de nuevo.",
       "COMPANY_VERIFICATION_INCOMPLETE": "Completa todos los pasos antes de enviar la solicitud.",
-      "COMPANY_TAX_ID_INVALID": "Ese NIF no es válido. Una empresa da su CIF; un autónomo, su NIF o NIE.",
+      "COMPANY_TAX_ID_INVALID": "Ese número no es válido para el país y el tipo elegidos. Compruébalo e inténtalo de nuevo.",
+      "COMPANY_PERSONAL_ID_NOT_ACCEPTED": "Ese parece el número de tu documento de identidad, y no lo aceptamos. Pon tu número fiscal como autónomo o deja el campo vacío.",
+      "COMPANY_REGISTRY_DATE_INVALID": "La fecha del documento de registro falta o no vale: no puede ser futura ni tener más de {{maxAgeMonths}} meses.",
       "COMPANY_DOMAIN_INVALID": "Ese dominio o dirección no es válido.",
       "COMPANY_DOMAIN_NOT_PROVED": "Aún no encontramos el registro DNS ni la etiqueta meta. Los cambios de DNS pueden tardar; vuelve a intentarlo más tarde.",
       "COMPANY_EMAIL_CODE_INVALID": "Ese código no es correcto o ha caducado.",
