@@ -1055,6 +1055,16 @@
     }
   },
   "auth": {
+    "other_tab": {
+      "switched_title": "Ahora usas CircleSfera como @{{username}}",
+      "switched_message": "El perfil ha cambiado en otra pestaña. Si tenías algo a medias aquí, vuelve a @{{username}} en la otra pestaña para seguir.",
+      "switched_action": "Continuar como @{{username}}",
+      "switching_title": "Has cambiado de perfil",
+      "switching_action": "Continuar",
+      "signed_out_title": "La sesión se ha cerrado",
+      "signed_out_message": "Se cerró en otra pestaña o ha caducado. Inicia sesión para continuar.",
+      "signed_out_action": "Iniciar sesión"
+    },
     "security_check": {
       "unavailable": "La comprobación de seguridad no está disponible. Recarga la página en un minuto e inténtalo de nuevo.",
       "reset": "Reiniciar la comprobación de seguridad"

@@ -5,6 +5,8 @@ import axios, {
 } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useTabLeftBehind } from '../utils/sharedSession';
+
 const adminPanel = vi.hoisted(() => ({ value: false }));
 vi.mock('../utils/adminPanel', () => ({
   // The client asks whether it is on a staff site: the Admin Panel or the
@@ -55,6 +57,8 @@ function serve(replies: Reply[]) {
 const csrf = (token: string) =>
   vi.spyOn(axios, 'get').mockResolvedValue({ data: { csrfToken: token } });
 
+const elsewhere = { signedIn: true, username: 'dos', before: 'uno' };
+
 const originalLocation = window.location;
 const location = {
   origin: 'https://circlesfera.com',
@@ -84,6 +88,43 @@ describe('apiClient', () => {
       configurable: true,
       value: originalLocation,
     });
+  });
+
+  it('writes nothing from a tab left behind by another one, but a sign-out and the end of its live', async () => {
+    csrf('t-0');
+    const sent = serve([]);
+    useTabLeftBehind.setState({ now: elsewhere });
+    await expect(apiClient.post('/posts', {})).rejects.toThrow();
+    await apiClient.get('/feed');
+    await apiClient.post('/live/end', { streamId: 's1' });
+    await apiClient.post('/auth/logout', {});
+    expect(sent.map((one) => one.url)).toEqual([
+      '/feed',
+      '/live/end',
+      '/auth/logout',
+    ]);
+    useTabLeftBehind.setState({ now: null });
+  });
+
+  it('writes nothing when the tab is left behind while the token is on its way', async () => {
+    // A sign-in response clears any token left by an earlier test.
+    serve([]);
+    csrf('t-0');
+    await apiClient.post('/auth/login', {});
+    let answer: (value: unknown) => void = () => {};
+    const get = vi.spyOn(axios, 'get').mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const sent = serve([]);
+    const writing = apiClient.post('/posts', {});
+    await vi.waitFor(() => expect(get).toHaveBeenCalled());
+    useTabLeftBehind.setState({ now: elsewhere });
+    answer({ data: { csrfToken: 't-1' } });
+    await expect(writing).rejects.toThrow();
+    expect(sent).toEqual([]);
+    useTabLeftBehind.setState({ now: null });
   });
 
   it('sends a CSRF token only on writes, fetching it once for concurrent writes', async () => {

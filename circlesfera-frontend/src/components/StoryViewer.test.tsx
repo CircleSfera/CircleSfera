@@ -6,6 +6,7 @@ import { chatApi, storiesApi } from '../services';
 import { apiClient } from '../services/api';
 import { renderWithProviders } from '../test/test-utils';
 import type { Story } from '../types';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import StoryViewer from './StoryViewer';
 
 vi.mock('../stores/authStore', () => ({
@@ -436,6 +437,28 @@ describe('StoryViewer', () => {
       });
       await settle();
 
+      expect(position()).toMatch(/^Story 2 of 2/);
+    });
+
+    it('waits while the tab is left behind by another one', async () => {
+      vi.useFakeTimers();
+      await show([story('s1'), story('s2')]);
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      act(() => {
+        vi.advanceTimersByTime(20_000);
+      });
+      await settle();
+      expect(position()).toMatch(/^Story 1 of 2/);
+
+      act(() => useTabLeftBehind.setState({ now: null }));
+      act(() => {
+        vi.advanceTimersByTime(8000);
+      });
+      await settle();
       expect(position()).toMatch(/^Story 2 of 2/);
     });
 

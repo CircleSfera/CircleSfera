@@ -24,6 +24,7 @@ import { useAuthStore } from '../stores/authStore';
 import type { Story, UserWithProfile } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import { firstToSee, storiesOfPerson } from '../utils/storyOrder';
 import { placementOf, placementOfSticker } from '../utils/storySticker';
 import { parseFilter } from '../utils/styleUtils';
@@ -134,7 +135,9 @@ export default function StoryViewer({
     if (side === 'left') handlePrev();
     else handleNext();
   });
-  const isWaiting = isModalOpen || isWriting || press.isHeld;
+  // Nobody sees it under the notice of a tab left behind.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
+  const isWaiting = isModalOpen || isWriting || press.isHeld || isLeft;
 
   const resolveStoryDurationMs = (story: Story | undefined): number => {
     if (!story) return STORY_IMAGE_DURATION_MS;

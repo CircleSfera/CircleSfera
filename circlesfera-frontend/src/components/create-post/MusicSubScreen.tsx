@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, Music, Pause, Play, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { audioApi } from '../../services/audio.service';
 import type { Audio } from '../../types';
 import AudioClipWaveform from '../audio/AudioClipWaveform';
@@ -146,6 +147,11 @@ export default function MusicSubScreen({
     }
     setIsTrimPreviewPlaying(false);
   };
+
+  useWhenLeftBehind(() => {
+    stopListPreview();
+    stopTrimPreview();
+  });
 
   const handleTogglePreview = (audio: Audio) => {
     if (playingAudioId === audio.id) {

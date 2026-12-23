@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { editsService } from '../services/edits.service';
 import { useStudioStore } from '../stores/studioStore';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import { saveLocalStudioDraft } from '../utils/studioLocalDraft';
 import {
   getPrimaryMediaUrl,
@@ -102,9 +103,11 @@ export function useStudioAutosave() {
     };
   }, [project, cloudProjectId]);
 
-  // Cloud autosave once a draft id exists
+  // Cloud autosave once a draft id exists. Not while another tab uses
+  // another Profile: it is saved once this one is back.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
   useEffect(() => {
-    if (!project || !cloudProjectId) return;
+    if (!project || !cloudProjectId || isLeft) return;
 
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
@@ -114,7 +117,7 @@ export function useStudioAutosave() {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [project, cloudProjectId, saveNow]);
+  }, [project, cloudProjectId, saveNow, isLeft]);
 
   // Warn on unload when there are clips and last cloud save may be stale
   useEffect(() => {
