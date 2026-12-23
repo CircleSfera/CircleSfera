@@ -448,7 +448,7 @@ jobs:
             # Runs a download, and again after a wait when it fails: two images
             # that share a layer can get in each other's way, and the registry
             # can fail for a moment. One that never works stops the deploy here,
-            # with the running containers untouched.
+            # before any container is replaced.
             download() {
               local attempt
               for attempt in 1 2 3 4; do
