@@ -40,12 +40,23 @@ vi.mock('react-hot-toast', () => ({
 const player = vi.hoisted(() => ({
   play: vi.fn(() => Promise.resolve()),
   pause: vi.fn(),
+  /** The video starts by itself, as when it has loaded. */
+  starts: () => {},
 }));
 vi.mock('./common/HlsVideoPlayer', async () => {
   const { useImperativeHandle } = await import('react');
   return {
-    default: ({ src, ref }: { src: string; ref?: React.Ref<unknown> }) => {
+    default: ({
+      src,
+      ref,
+      onPlay,
+    }: {
+      src: string;
+      ref?: React.Ref<unknown>;
+      onPlay?: (event: { currentTarget: unknown }) => void;
+    }) => {
       useImperativeHandle(ref, () => player);
+      player.starts = () => onPlay?.({ currentTarget: player });
       return <div data-testid="story-video" data-src={src} />;
     },
   };
@@ -846,6 +857,26 @@ describe('StoryViewer', () => {
       },
     );
 
+    it('does not start a video that loads while its story is held', async () => {
+      vi.useFakeTimers();
+      await show([
+        story('s1', { mediaType: 'video', url: 'https://media.test/s1.mp4' }),
+      ]);
+      fireEvent.pointerDown(touch(), { clientX: 250 });
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      player.pause.mockClear();
+
+      act(() => player.starts());
+      expect(player.pause).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(touch(), { clientX: 250 });
+      expect(player.play).toHaveBeenCalledTimes(1);
+      // Its own play, now that nothing holds it.
+      act(() => player.starts());
+      expect(player.pause).toHaveBeenCalledTimes(1);
+    });
+
     it('goes on after a sticker is touched, in this story and in the next', async () => {
       vi.useFakeTimers();
       const poll = {
@@ -882,6 +913,23 @@ describe('StoryViewer', () => {
       expect(position()).toBe('Story 1 of 2 from ana');
 
       act(() => reply.blur());
+      act(() => {
+        vi.advanceTimersByTime(5200);
+      });
+      await settle();
+      expect(position()).toBe('Story 2 of 2 from ana');
+    });
+
+    it('goes on once a reply is sent with the keyboard', async () => {
+      vi.useFakeTimers();
+      await show([story('s1'), story('s2')]);
+      const reply = screen.getByPlaceholderText('Reply...');
+      act(() => reply.focus());
+      fireEvent.change(reply, { target: { value: 'Hello' } });
+      fireEvent.submit(reply);
+      await settle();
+      expect(reply).not.toHaveFocus();
+
       act(() => {
         vi.advanceTimersByTime(5200);
       });

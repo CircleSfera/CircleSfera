@@ -852,6 +852,17 @@ describe('StoryComposer', () => {
         expect(onClose).not.toHaveBeenCalled();
       });
 
+      it('asks before a photo just taken is left, with nothing on it', async () => {
+        const { onClose } = renderComposer({
+          share: share(),
+          initialMediaTaken: true,
+        });
+        expect(closesAtOnce()).toBe(false);
+        await goBack();
+        expect(question()).toHaveTextContent('¿Descartar esta historia?');
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
       it('goes back with nothing on it to where it was opened from', async () => {
         const { onClose } = renderComposer({ share: share() });
         await goBack();

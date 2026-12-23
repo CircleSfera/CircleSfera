@@ -22,6 +22,8 @@ import { useStoryComposerState } from './useStoryComposerState';
 
 interface StoryComposerProps {
   initialMedia?: File | null;
+  /** It was just taken with the camera: it is nowhere else. */
+  initialMediaTaken?: boolean;
   onPost: (
     blob: Blob,
     canvas: StoryCanvasSize,

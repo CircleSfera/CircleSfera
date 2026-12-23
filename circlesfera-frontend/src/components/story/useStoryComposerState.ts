@@ -42,6 +42,8 @@ import { useStoryTextTakeover } from './useStoryTextTakeover';
 
 export function useStoryComposerState(props: {
   initialMedia?: File | null;
+  /** It was just taken with the camera: it is nowhere else. */
+  initialMediaTaken?: boolean;
   onPost: (
     blob: Blob,
     canvas: StoryCanvasSize,
@@ -405,6 +407,7 @@ export function useStoryComposerState(props: {
         drawing?.isChanged();
     return (
       added ||
+      Boolean(props.initialMediaTaken) ||
       // A text still being written.
       (textTakeoverActive && textPublic.textInput.trim() !== '') ||
       bg.bgStyle !== opened.style ||

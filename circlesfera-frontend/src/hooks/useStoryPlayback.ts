@@ -168,6 +168,11 @@ export function useStoryPlayback({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isPausedOverride) return;
+      // A button or a link with the focus takes the space for itself.
+      const onControl =
+        e.target instanceof Element &&
+        e.target.closest('button, a[href], [role="button"]') !== null;
+      if (e.key === ' ' && onControl) return;
       switch (e.key) {
         case 'ArrowRight':
         case ' ':

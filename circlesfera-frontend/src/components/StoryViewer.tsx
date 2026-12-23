@@ -342,6 +342,9 @@ export default function StoryViewer({
       });
       setReplyText('');
       setMessageSent(true);
+      // Nothing more is being written: the story goes on.
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && isTextField(field)) field.blur();
       setTimeout(() => setMessageSent(false), 3000);
     } catch (error) {
       logger.error('Failed to send story reply', error);
@@ -521,6 +524,12 @@ export default function StoryViewer({
                       autoPlay
                       muted
                       playsInline
+                      // It may load, and start, while its story waits.
+                      onPlay={(e) => {
+                        if (!isWaiting) return;
+                        waitingVideo.current = e.currentTarget;
+                        e.currentTarget.pause();
+                      }}
                     />
                     {/* Until the server joins them, what was painted shows
                         over the video, as the editor had them. */}

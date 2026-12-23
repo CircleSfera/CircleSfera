@@ -153,6 +153,7 @@ export function useCreatePostState() {
     file: File;
     url: string;
     type: 'image' | 'video';
+    taken?: boolean;
   } | null>(null);
 
   return {

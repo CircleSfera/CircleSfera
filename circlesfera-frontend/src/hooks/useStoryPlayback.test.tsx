@@ -82,6 +82,22 @@ describe('useStoryPlayback', () => {
     expect(result.current.currentIndex).toBe(4);
   });
 
+  it('goes on with the space, but not from a button, which takes it', () => {
+    const { result } = play();
+    const button = document.body.appendChild(document.createElement('button'));
+    const space = (on: EventTarget) =>
+      act(() => {
+        on.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+        );
+      });
+    space(button);
+    expect(result.current.currentIndex).toBe(0);
+    space(document.body);
+    expect(result.current.currentIndex).toBe(1);
+    button.remove();
+  });
+
   it('closes after the last story', () => {
     play({ totalStories: 1 });
 
