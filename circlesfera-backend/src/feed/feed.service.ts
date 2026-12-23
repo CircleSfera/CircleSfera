@@ -1020,10 +1020,13 @@ export class FeedService {
     // Kept as shown, not yet seen: a view is only charged to a person the
     // promotion was shown to. Without it they are not charged.
     if (viewerUserId && activePromotions.length > 0) {
+      // Always in the same order: two pages of one person written at once
+      // would otherwise wait for each other.
+      const given = activePromotions.map((promo) => promo.id).sort();
       await this.prisma.promotionView
         .createMany({
-          data: activePromotions.map((promo) => ({
-            promotionId: promo.id,
+          data: given.map((promotionId) => ({
+            promotionId,
             userId: viewerUserId,
             day: new Date(`${day}T00:00:00.000Z`),
             views: 0,

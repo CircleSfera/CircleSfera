@@ -88,7 +88,7 @@ describe('Promoted posts in the feed (e2e)', () => {
     // is room for each one put on sale here, and none is left out by chance.
     for (let at = 0; at < 75; at += 1) await createPost(prisma, viewerId);
     advertiser = await person();
-  });
+  }, 60_000);
 
   afterAll(async () => {
     try {
