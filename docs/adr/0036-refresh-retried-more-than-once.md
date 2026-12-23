@@ -54,6 +54,10 @@ The token sent stays live beside the new one, as this answer may be lost too.
 that no tab renews the session while its Profile changes: the renewal would withdraw the token
 just given.
 
+**The app repeats a renewal with no answer within the 30 seconds**: 5 and 10 seconds after it
+fails, then every minute. It waited a minute, so a lost answer to a renewal the app made by itself
+ended the session.
+
 The lock on the session's rows, the 30 seconds and every other check of ADR-0032 stay as they are.
 
 ## Consequences
@@ -76,8 +80,14 @@ The lock on the session's rows, the 30 seconds and every other check of ADR-0032
   limit on renewals per minute bounds how many there can be.
 - After a change of Profile, a retry of a token replaced before it still ends the session: it must
   not bring the Profile before back.
-- In a browser without Web Locks, a renewal in another tab may cross a change of Profile and
-  withdraw its token; the person then signs in again.
+- A renewal that crosses a change of Profile and reaches the server after it withdraws the token
+  the person got, and they sign in again at the next one. The turn of the renewals prevents it,
+  except when the renewal was given up on while still on its way (its tab was closed, its
+  connection failed), in another tab of a browser without Web Locks, and with a version of the app
+  before this one. A time limit on the renewals would make the first of these more likely: it has
+  to be weighed then.
+- With the answer to a renewal lost for more than 30 seconds, a change of Profile no longer gives
+  the session a new token: it ends at that moment instead of at its next renewal.
 - Going back to the version before this one, a retry with several tokens live ends the session.
 
 ## Alternatives considered

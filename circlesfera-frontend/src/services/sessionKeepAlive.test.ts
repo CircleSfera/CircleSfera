@@ -5,7 +5,11 @@ import {
   markSessionRenewed,
   renewalStorageKey,
 } from './sessionFreshness';
-import { keepSessionFresh, RETRY_AFTER_FAILURE_MS } from './sessionKeepAlive';
+import {
+  keepSessionFresh,
+  RETRY_AFTER_FAILURE_MS,
+  RETRY_LOST_ANSWER_MS,
+} from './sessionKeepAlive';
 
 vi.mock('./api', () => ({ renewSession: vi.fn() }));
 
@@ -194,9 +198,38 @@ describe('keepSessionFresh', () => {
     expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the person signed in and tries again later when the server cannot be reached', async () => {
+  // The server takes a replaced token again for 30 seconds.
+  it.each([
+    ['no answer', undefined],
+    ['an answer of the proxy', 502],
+  ])(
+    'tries again soon after %s, as the session may have been renewed, then less often',
+    async (_case, status) => {
+      vi.mocked(renewSession).mockRejectedValue(refusedWith(status));
+      stop = keepSessionFresh(PATH, vi.fn());
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(renewSession).toHaveBeenCalledTimes(
+        1 + RETRY_LOST_ANSWER_MS.length,
+      );
+
+      await vi.advanceTimersByTimeAsync(RETRY_AFTER_FAILURE_MS - 10_000);
+      expect(renewSession).toHaveBeenCalledTimes(3);
+      // Renewed at last: the next one unanswered is tried soon again.
+      renewsFine();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(renewSession).toHaveBeenCalledTimes(4);
+      vi.mocked(renewSession).mockRejectedValue(refusedWith(status));
+      await vi.advanceTimersByTimeAsync(12 * MINUTE - 10_000);
+      expect(renewSession).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(5_000 + RETRY_LOST_ANSWER_MS[0]);
+      expect(renewSession).toHaveBeenCalledTimes(6);
+    },
+  );
+
+  it('keeps the person signed in and tries again later when the server is asked too much', async () => {
     renewsFine();
-    vi.mocked(renewSession).mockRejectedValueOnce(refusedWith());
+    vi.mocked(renewSession).mockRejectedValueOnce(refusedWith(429));
     const onExpired = vi.fn();
 
     stop = keepSessionFresh(PATH, onExpired);

@@ -6,6 +6,11 @@ import { msUntilRenewalDue, renewalStorageKey } from './sessionFreshness';
 // the person comes back to the tab or the connection returns first.
 export const RETRY_AFTER_FAILURE_MS = 60_000;
 
+// The first tries after a renewal with no answer come sooner. The server may
+// have renewed the session and the answer been lost: it takes the token it
+// replaced again only for half a minute, and later as a stolen one.
+export const RETRY_LOST_ANSWER_MS = [5_000, 10_000];
+
 // Never two renewals closer than this from the timer, whatever the record
 // of the last one says.
 const MIN_GAP_MS = 30_000;
@@ -23,6 +28,7 @@ export function keepSessionFresh(
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let unanswered = 0;
 
   const inView = () => document.visibilityState === 'visible';
 
@@ -57,9 +63,16 @@ export function keepSessionFresh(
         onExpired();
         return;
       }
-      schedule(RETRY_AFTER_FAILURE_MS);
+      // One the server itself refused (too many tries) renewed nothing.
+      const mayHaveRenewed = !status || status >= 500;
+      const soon = mayHaveRenewed
+        ? RETRY_LOST_ANSWER_MS[unanswered]
+        : undefined;
+      unanswered += 1;
+      schedule(soon ?? RETRY_AFTER_FAILURE_MS);
       return;
     }
+    unanswered = 0;
     schedule(Math.max(msUntilRenewalDue(path), MIN_GAP_MS));
   };
 

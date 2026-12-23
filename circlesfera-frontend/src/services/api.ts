@@ -50,6 +50,8 @@ interface Renewal {
   forced: boolean;
 }
 const renewals = new Map<RenewalPath, Renewal>();
+// A change of what the session is, under way in this tab.
+const changes = new Map<RenewalPath, Promise<unknown>>();
 
 // A connection that is dead is given up on, and the token asked for again.
 const CSRF_TIMEOUT_MS = 20_000;
@@ -85,8 +87,10 @@ export function renewSession(
   };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   renewals.set(path, entry);
+  const change = changes.get(path);
+  const inTurn = () => (change ? change.then(renew) : renew());
   entry.promise = (
-    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : renew()
+    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : inTurn()
   ).finally(() => {
     if (renewals.get(path) === entry) renewals.delete(path);
   });
@@ -103,7 +107,14 @@ async function betweenRenewals<T>(
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   if (locks?.request) return locks.request(`circlesfera:renew${path}`, change);
   await renewals.get(path)?.promise.catch(() => {});
-  return change();
+  const changing = change();
+  const settled = changing.catch(() => {}).then(() => changes.delete(path));
+  changes.set(path, settled);
+  try {
+    return await changing;
+  } finally {
+    await settled;
+  }
 }
 
 // Sends what gives the session another token (a change of Profile). Refused

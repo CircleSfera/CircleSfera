@@ -413,6 +413,29 @@ describe('apiClient', () => {
       expect(sent).toHaveLength(1);
     });
 
+    it('holds back the renewals of its own tab without locks', async () => {
+      const post = vi.spyOn(axios, 'post').mockResolvedValue({});
+      let answer = () => {};
+      const changing = changeSession(
+        '/auth/refresh',
+        () =>
+          new Promise<void>((done) => {
+            answer = done;
+          }),
+      );
+      await Promise.resolve();
+      const renewal = renewSession('/auth/refresh');
+      await new Promise((done) => setTimeout(done, 5));
+      expect(post).not.toHaveBeenCalled();
+      answer();
+      await changing;
+      await renewal;
+      expect(post).toHaveBeenCalledOnce();
+      // The next one waits for nothing.
+      await renewSession('/auth/refresh');
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
     // Locks as the browser has them: one at a time, in order. The renewal
     // would wait for ever for a turn the change itself held.
     it('renews the session when asked to, outside its own turn, and is sent once more', async () => {
