@@ -608,6 +608,15 @@ describe('the Ads Manager', () => {
       },
     );
 
+    it('is topics ads may be aimed at, when one stored left the list', async () => {
+      const { c, s } = oneOfEach();
+      const adSet = db.adSets.find((one) => one.id === s) as FakeAdSet;
+      adSet.topics = ['travel', 'fitness'];
+      expect(await problems(c)).toEqual(['TOPIC_NOT_AVAILABLE']);
+      adSet.topics = ['travel'];
+      expect(await problems(c)).toEqual([]);
+    });
+
     it('is an ad that is not political, and a destination for clicks on a link', async () => {
       const { c } = oneOfEach({ objective: 'LINK_CLICKS' });
       db.ads[0].political = true;

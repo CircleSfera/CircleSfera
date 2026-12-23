@@ -10,11 +10,12 @@ import {
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import AdInterests from '../ads/AdInterests';
 import AdsConsentChoices from '../ads/AdsConsentChoices';
+import AdsObjection from '../ads/AdsObjection';
 import { ErrorState } from '../ErrorEmptyStates';
 
 /**
  * Settings → Ads: how ads are chosen, then the interests the person
- * chooses for them. Each part loads on its own: one that fails to load does
+ * chooses for them, then their objection to ads chosen by context. Each part loads on its own: one that fails to load does
  * not hide the other.
  */
 export default function AdsSettings() {
@@ -22,6 +23,7 @@ export default function AdsSettings() {
     <div className="space-y-10">
       <AdsConsentSettings />
       <AdInterests />
+      <AdsObjection />
     </div>
   );
 }

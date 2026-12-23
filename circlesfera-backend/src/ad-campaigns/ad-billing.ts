@@ -20,6 +20,14 @@ const INVOICE_FIELD_MAX_LENGTH = 140;
 // A Spanish postal code: its first two digits are the province's, 01 to 52.
 const SPANISH_POSTAL_CODE = /^(?:0[1-9]|[1-4]\d|5[0-2])\d{3}$/;
 
+// The provinces out of the territory of the Spanish VAT: Las Palmas, Santa
+// Cruz de Tenerife, Ceuta and Melilla.
+const OUTSIDE_SPANISH_VAT = /^(?:35|38|51|52)/;
+
+// What the invoice of a company there says of why it carries no VAT.
+const OUTSIDE_SPANISH_VAT_MENTION =
+  'Operación no sujeta al IVA (artículo 69 de la Ley 37/1992). Inversión del sujeto pasivo: el cliente declara el impuesto de su territorio (IGIC o IPSI).';
+
 export type BilledCompany = {
   legalName: string;
   // ISO 3166-1 alpha-2, as its verification proved it.
@@ -113,6 +121,17 @@ export function billingAddress(country: string, address: AdBillingAddress) {
     postal_code: address.postalCode ?? '',
     state: address.state ?? '',
   };
+}
+
+// What an invoice to that address must say of its tax, or null when the
+// amounts say it all.
+export function invoiceTaxMention(
+  address: ReturnType<typeof billingAddress>,
+): string | null {
+  return address.country === SELLER_COUNTRY &&
+    OUTSIDE_SPANISH_VAT.test(address.postal_code)
+    ? OUTSIDE_SPANISH_VAT_MENTION
+    : null;
 }
 
 // The payment provider's refusal of an address it cannot work the VAT out

@@ -74,6 +74,12 @@ export interface AdConsentStatus {
    */
   effectiveChoice: AdChoice;
   /**
+   * Since when the person objects to ads chosen by context (ISO 8601): the
+   * topic of what they watch, their country and their interests. Null when
+   * they do not. While they object, effectiveChoice is GENERAL.
+   */
+  contextObjectedAt: string | null;
+  /**
    * Whether the app must show the screen now. Never while the flag is off,
    * and never to an app that carries other texts than currentTextVersion.
    */

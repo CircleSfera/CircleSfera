@@ -68,13 +68,16 @@ export function shouldAsk(
 
 /**
  * What applies: PERSONALISED only for someone 18 or older whose last answer was
- * PERSONALISED to the texts in force. Everyone else gets general ads.
+ * PERSONALISED to the texts in force, and who does not object to ads chosen by
+ * context: whoever asks for less than general ads is never given more.
  */
 export function effectiveChoice(
   latest: LatestAnswer | null,
   ofAge: boolean,
+  objects: boolean,
 ): AdChoice {
   return ofAge &&
+    !objects &&
     latest?.choice === 'PERSONALISED' &&
     latest.textVersion === AD_CONSENT_TEXT_VERSION
     ? 'PERSONALISED'
@@ -82,10 +85,11 @@ export function effectiveChoice(
 }
 
 /**
- * The person's consent to personalised advertising. It belongs to
- * the User, not to a Profile: one answer for every Profile of the person.
+ * The person's consent to personalised advertising, and their objection to ads
+ * chosen by context. Both belong to the User, not to a Profile: one answer for every Profile of the person.
  * While the ads_consent flag is off nobody is asked and no answer is taken;
- * the age and text rules apply whatever the flag says.
+ * the age and text rules apply whatever the flag says. An objection is taken
+ * always.
  */
 @Injectable()
 export class AdsConsentService {
@@ -106,10 +110,11 @@ export class AdsConsentService {
     userId: string,
     shownTextVersion?: string,
   ): Promise<AdConsentStatus> {
-    const [age, latest, flagOn] = await Promise.all([
+    const [age, latest, flagOn, objection] = await Promise.all([
       this.age(userId),
       this.latest(userId),
       this.flagOn(userId),
+      this.objection(userId),
     ]);
     return {
       choice: latest?.choice ?? null,
@@ -118,7 +123,8 @@ export class AdsConsentService {
       currentTextVersion: AD_CONSENT_TEXT_VERSION,
       personalisationAllowed: age.ofAge,
       dateOfBirthMissing: age.missing,
-      effectiveChoice: effectiveChoice(latest, age.ofAge),
+      effectiveChoice: effectiveChoice(latest, age.ofAge, !!objection),
+      contextObjectedAt: objection?.createdAt.toISOString() ?? null,
       askNow:
         flagOn &&
         shownTextVersion === AD_CONSENT_TEXT_VERSION &&
@@ -175,16 +181,48 @@ export class AdsConsentService {
   }
 
   /**
+   * Objects to ads chosen by context, or stops objecting. Nothing is asked in
+   * return: not the flag, nor the age, nor a reason. Objecting again keeps the
+   * first date.
+   */
+  async objectToContext(
+    userId: string,
+    objects: boolean,
+    shownTextVersion?: string,
+  ): Promise<AdConsentStatus> {
+    if (objects) {
+      await this.prisma.adContextObjection.upsert({
+        where: { userId },
+        create: { userId },
+        update: {},
+      });
+    } else {
+      await this.prisma.adContextObjection.deleteMany({ where: { userId } });
+    }
+    return this.status(userId, shownTextVersion);
+  }
+
+  /**
+   * Whether ads for this person may be chosen by the topic of what they are
+   * watching and by their country. For the ad server.
+   */
+  async allowsContextualAds(userId: string): Promise<boolean> {
+    return !(await this.objection(userId));
+  }
+
+  /**
    * Whether ads for this person may use their activity on advertisers'
    * websites and apps and advertisers' audiences. For the ad server: false
-   * unless someone 18 or older said yes to the texts in force.
+   * unless someone 18 or older said yes to the texts in force and does not
+   * object to ads chosen by context.
    */
   async allowsPersonalisedAds(userId: string): Promise<boolean> {
-    const [age, latest] = await Promise.all([
+    const [age, latest, objection] = await Promise.all([
       this.age(userId),
       this.latest(userId),
+      this.objection(userId),
     ]);
-    return effectiveChoice(latest, age.ofAge) === 'PERSONALISED';
+    return effectiveChoice(latest, age.ofAge, !!objection) === 'PERSONALISED';
   }
 
   private flagOn(userId: string): Promise<boolean> {
@@ -193,6 +231,13 @@ export class AdsConsentService {
 
   private age(userId: string): Promise<AdAge> {
     return adAgeOf(this.prisma, userId, AD_PERSONALISATION_MIN_AGE);
+  }
+
+  private objection(userId: string): Promise<{ createdAt: Date } | null> {
+    return this.prisma.adContextObjection.findUnique({
+      where: { userId },
+      select: { createdAt: true },
+    });
   }
 
   private latest(userId: string): Promise<LatestAnswer | null> {

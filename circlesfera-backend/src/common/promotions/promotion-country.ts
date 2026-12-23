@@ -2,7 +2,24 @@
 
 /**
  * The country of a viewer: the one the person chose in settings, or else the
- * one of the network at sign-up. Never the free text of a location.
+ * one of the network at sign-up. Never the free text of a location. Of
+ * someone who objects to ads chosen by context, none: only what is aimed
+ * everywhere reaches them.
+ */
+export function adCountryOf(
+  user:
+    | (Parameters<typeof viewerCountryOf>[0] & {
+        adContextObjection?: object | null;
+      })
+    | null
+    | undefined,
+): string | null {
+  return user?.adContextObjection ? null : viewerCountryOf(user);
+}
+
+/**
+ * The country of a person: the one they chose in settings, or else the one of
+ * the network at sign-up. Never the free text of a location.
  */
 export function viewerCountryOf(
   user:

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AdsConsentController,
   AnswerAdConsentDto,
+  ObjectToContextualAdsDto,
 } from './ads-consent.controller.js';
 
 const user = {
@@ -16,7 +17,11 @@ const user = {
 };
 
 describe('AdsConsentController', () => {
-  const service = { status: vi.fn(), answer: vi.fn() };
+  const service = {
+    status: vi.fn(),
+    answer: vi.fn(),
+    objectToContext: vi.fn(),
+  };
   let controller: AdsConsentController;
 
   beforeEach(() => {
@@ -44,6 +49,35 @@ describe('AdsConsentController', () => {
 
     expect(service.status).toHaveBeenNthCalledWith(1, 'u1', undefined);
     expect(service.status).toHaveBeenNthCalledWith(2, 'u1', undefined);
+  });
+
+  it('takes an objection for the person, and only a plain yes or no', async () => {
+    await controller.objectToContext(
+      user,
+      { objects: true },
+      AD_CONSENT_TEXT_VERSION,
+    );
+    await controller.objectToContext(user, { objects: false }, [
+      'a',
+    ] as unknown as string);
+
+    expect(service.objectToContext).toHaveBeenNthCalledWith(
+      1,
+      'u1',
+      true,
+      AD_CONSENT_TEXT_VERSION,
+    );
+    expect(service.objectToContext).toHaveBeenNthCalledWith(
+      2,
+      'u1',
+      false,
+      undefined,
+    );
+    const errorsOf = (body: object) =>
+      validate(plainToInstance(ObjectToContextualAdsDto, body));
+    expect(await errorsOf({ objects: true })).toHaveLength(0);
+    expect(await errorsOf({ objects: 'false' })).not.toHaveLength(0);
+    expect(await errorsOf({})).not.toHaveLength(0);
   });
 
   it('takes no answer without an explicit choice of the two', async () => {

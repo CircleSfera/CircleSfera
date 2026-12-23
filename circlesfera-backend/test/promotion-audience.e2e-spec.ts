@@ -84,6 +84,10 @@ describe('Promotion audience by Profile (e2e)', () => {
     await person('premium-and-plain', ['premium', 'plain']);
     await person('premium-only', ['premium']);
     await person('two-plain', ['plain', 'plain']);
+    await person('objects', ['plain']);
+    await prisma.adContextObjection.create({
+      data: { userId: userIds.at(-1) as string },
+    });
     await person('minor', ['plain'], tenYearsAgo);
     await person('no-birth-date', ['plain'], null);
     await person('banned-plain-and-premium', ['banned', 'premium']);
@@ -108,6 +112,11 @@ describe('Promotion audience by Profile (e2e)', () => {
 
   it('counts a person with two plain Profiles once: the figure is people, not Profiles', () => {
     expect(byCountry[country('two-plain')]).toBe(1);
+  });
+
+  it('counts whoever objects to ads chosen by context in no country', () => {
+    expect(byCountry[country('objects')]).toBeUndefined();
+    expect(byCountry['']).toBeGreaterThanOrEqual(1);
   });
 
   it('does not count a person whose only Profile is Premium', () => {

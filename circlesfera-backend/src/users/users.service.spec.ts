@@ -65,10 +65,13 @@ describe('UsersService', () => {
     pushSubscription: { findMany: vi.fn() },
     nativePushToken: { findMany: vi.fn() },
     adConsent: { findMany: vi.fn() },
+    adContextObjection: { findUnique: vi.fn() },
+    adConsentProof: { createMany: vi.fn() },
     adCampaign: { findMany: vi.fn() },
   };
   const mockCrypto = {
     decrypt: vi.fn((text: string) => text.replace(/^cipher_/, '')),
+    fingerprint: vi.fn((purpose: string, text: string) => `${purpose}:${text}`),
   };
 
   // What the person paid for.
@@ -90,6 +93,7 @@ describe('UsersService', () => {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -148,7 +152,7 @@ describe('UsersService', () => {
       cb(mockPrismaService),
     );
     for (const model of Object.values(heldModels)) {
-      model.findMany.mockResolvedValue([]);
+      if ('findMany' in model) model.findMany.mockResolvedValue([]);
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -764,10 +768,13 @@ describe('UsersService', () => {
         },
       ];
       heldModels.adConsent.findMany.mockResolvedValue(answers);
+      const objection = { createdAt: new Date('2026-12-06T10:00:00Z') };
+      heldModels.adContextObjection.findUnique.mockResolvedValue(objection);
 
       const res = (await service.exportUserData('u_ads')) as any;
 
       expect(res.adConsents).toEqual(answers);
+      expect(res.adContextObjection).toEqual(objection);
       // The person's own answers, in the order written, with the text shown.
       expect(heldModels.adConsent.findMany).toHaveBeenCalledWith({
         where: { userId: 'u_ads' },
@@ -854,6 +861,8 @@ describe('UsersService', () => {
     beforeEach(() => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
       heldModels.adCampaign.findMany.mockResolvedValue([]);
+      heldModels.adConsent.findMany.mockResolvedValue([]);
+      heldModels.adConsentProof.createMany.mockClear();
       message.create.mockImplementation(
         ({ data }: { data: { conversationId: string; senderId: string } }) =>
           Promise.resolve({ id: 'notice-1', ...data }),
@@ -964,6 +973,57 @@ describe('UsersService', () => {
         ['/uploads/own-1.jpg', '/uploads/own-2.mp4'],
         { tx: mockPrismaService },
       );
+    });
+
+    it('keeps for three years only the proof of what it answered about its ads', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-24T10:00:00Z'));
+      try {
+        const answeredAt = new Date('2026-12-01T10:00:00Z');
+        heldModels.adConsent.findMany.mockResolvedValue([
+          { choice: 'PERSONALISED', textVersion: 'v1', createdAt: answeredAt },
+        ]);
+        mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+          email: 'Ana@Example.com ',
+        });
+        mockPrismaService.user.deleteMany.mockClear();
+        mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
+
+        await service.deleteScheduledUser('u_sched');
+
+        expect(heldModels.adConsentProof.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              personKey: 'ad-consent-proof:ana@example.com',
+              choice: 'PERSONALISED',
+              textVersion: 'v1',
+              answeredAt,
+              eraseAfter: new Date('2029-12-24T10:00:00Z'),
+            },
+          ],
+        });
+        // Before the answers go with the account.
+        expect(
+          heldModels.adConsentProof.createMany.mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          mockPrismaService.user.deleteMany.mock.invocationCallOrder[0],
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps no proof of who never answered, nor of an account restored meanwhile', async () => {
+      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
+      await service.deleteScheduledUser('u_sched');
+
+      heldModels.adConsent.findMany.mockResolvedValue([
+        { choice: 'GENERAL', textVersion: 'v1', createdAt: new Date() },
+      ]);
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      await service.deleteScheduledUser('u_back');
+
+      expect(heldModels.adConsentProof.createMany).not.toHaveBeenCalled();
     });
 
     it('queues the files of a large account in batches of five hundred', async () => {

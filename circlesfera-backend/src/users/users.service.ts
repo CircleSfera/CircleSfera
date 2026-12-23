@@ -30,6 +30,7 @@ import {
   announceAdminNotices,
   ensureGroupAdmin,
 } from '../chat/services/group-admin-succession.service.js';
+import { keepAdConsentProof } from '../common/ads/ad-consent-proof.js';
 import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
@@ -558,6 +559,7 @@ export class UsersService {
       webPushDevices,
       appPushDevices,
       adConsents,
+      adContextObjection,
       adCampaigns,
     ] = await Promise.all([
       this.prisma.profileStrike.findMany({
@@ -708,6 +710,11 @@ export class UsersService {
           createdAt: true,
         },
       }),
+      // Since when they object to ads chosen by context, if they do.
+      this.prisma.adContextObjection.findUnique({
+        where: { userId },
+        select: { createdAt: true },
+      }),
       // The advertising campaigns of the person's Profiles, with everything
       // they wrote in them.
       this.prisma.adCampaign.findMany({
@@ -771,6 +778,7 @@ export class UsersService {
       staffNotes,
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },
       adConsents,
+      adContextObjection,
       adCampaigns,
     };
   }
@@ -816,6 +824,7 @@ export class UsersService {
       // worked out while it still can be, and given back later.
       await endAdCampaignsOf(tx, userId);
       await endPromotionsOf(tx, userId);
+      await keepAdConsentProof(tx, this.crypto, userId);
       await tx.user.deleteMany({ where: due });
       for (const { conversationId } of administered) {
         const notice = await ensureGroupAdmin(tx, conversationId);

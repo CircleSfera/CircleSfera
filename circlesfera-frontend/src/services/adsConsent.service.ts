@@ -32,6 +32,17 @@ export const adsConsentApi = {
         locale: toAppLocale(language),
       })
       .then((response) => response.data),
+  // Objects to ads chosen by context, or stops objecting.
+  object: (objects: boolean) =>
+    apiClient
+      .put<AdConsentStatus>(
+        'users/me/ads-consent/objection',
+        { objects },
+        {
+          params: { [AD_CONSENT_TEXT_VERSION_PARAM]: AD_CONSENT_TEXT_VERSION },
+        },
+      )
+      .then((response) => response.data),
 };
 
 export const ADS_CONSENT_QUERY_KEY = ['ads-consent'] as const;

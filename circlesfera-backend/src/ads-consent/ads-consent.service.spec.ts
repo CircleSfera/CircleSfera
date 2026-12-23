@@ -23,6 +23,11 @@ const seventeen = () => {
 const prisma = {
   user: { findUnique: vi.fn() },
   adConsent: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+  adContextObjection: {
+    findUnique: vi.fn(),
+    upsert: vi.fn(),
+    deleteMany: vi.fn(),
+  },
 };
 const experiments = { isFeatureEnabled: vi.fn() };
 
@@ -40,8 +45,64 @@ describe('AdsConsentService', () => {
     vi.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ dateOfBirth: OF_AGE });
     prisma.adConsent.findFirst.mockResolvedValue(null);
+    prisma.adContextObjection.findUnique.mockResolvedValue(null);
     experiments.isFeatureEnabled.mockResolvedValue(true);
     service = new AdsConsentService(prisma as never, experiments as never);
+  });
+
+  describe('the objection to ads chosen by context', () => {
+    const since = new Date('2026-12-20T09:00:00Z');
+    const saidYes = {
+      choice: 'PERSONALISED',
+      textVersion: AD_CONSENT_TEXT_VERSION,
+      createdAt: new Date('2026-12-01T09:00:00Z'),
+    };
+
+    it('is taken whatever the flag and the age, and keeps its first date', async () => {
+      experiments.isFeatureEnabled.mockResolvedValue(false);
+      prisma.user.findUnique.mockResolvedValue({ dateOfBirth: null });
+      prisma.adContextObjection.findUnique.mockResolvedValue({
+        createdAt: since,
+      });
+
+      await expect(
+        service.objectToContext('u1', true, AD_CONSENT_TEXT_VERSION),
+      ).resolves.toMatchObject({ contextObjectedAt: since.toISOString() });
+
+      expect(prisma.adContextObjection.upsert).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+        create: { userId: 'u1' },
+        update: {},
+      });
+    });
+
+    it('is taken back, also when there is none', async () => {
+      await expect(service.objectToContext('u1', false)).resolves.toMatchObject(
+        { contextObjectedAt: null },
+      );
+
+      expect(prisma.adContextObjection.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+      });
+      expect(prisma.adContextObjection.upsert).not.toHaveBeenCalled();
+    });
+
+    it('leaves out the context, and the personalised ads they had accepted', async () => {
+      prisma.adConsent.findFirst.mockResolvedValue(saidYes);
+      await expect(service.allowsContextualAds('u1')).resolves.toBe(true);
+      await expect(service.allowsPersonalisedAds('u1')).resolves.toBe(true);
+
+      prisma.adContextObjection.findUnique.mockResolvedValue({
+        createdAt: since,
+      });
+      await expect(service.allowsContextualAds('u1')).resolves.toBe(false);
+      await expect(service.allowsPersonalisedAds('u1')).resolves.toBe(false);
+      // What they answered is still what they answered.
+      await expect(service.status('u1')).resolves.toMatchObject({
+        choice: 'PERSONALISED',
+        effectiveChoice: 'GENERAL',
+      });
+    });
   });
 
   describe('status', () => {
@@ -56,6 +117,7 @@ describe('AdsConsentService', () => {
         personalisationAllowed: true,
         dateOfBirthMissing: false,
         effectiveChoice: 'GENERAL',
+        contextObjectedAt: null,
         askNow: true,
       });
       expect(experiments.isFeatureEnabled).toHaveBeenCalledWith(

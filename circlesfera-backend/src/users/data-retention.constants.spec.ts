@@ -12,6 +12,7 @@ describe('DATA_RETENTION_POLICY', () => {
       'Promotion',
       'AdCampaignPayment',
       'AdCampaign',
+      'AdConsentProof',
       'DataExportRequest',
     ];
     for (const model of expectedModels) {
