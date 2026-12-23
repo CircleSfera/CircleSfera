@@ -2432,6 +2432,22 @@
       "blur": "Desenfoque",
       "darken": "Oscurecer",
       "templates": "Plantillas",
+      "template_names": {
+        "quote": "Cita",
+        "announce": "Anuncio",
+        "minimal": "Minimalista",
+        "gradient": "Degradado",
+        "neon": "Neón"
+      },
+      "template_texts": {
+        "quote": "«Tu cita aquí»",
+        "author": "— Autor",
+        "announcement": "ANUNCIO",
+        "details": "Toca para añadir los detalles…",
+        "your_text": "Tu texto",
+        "hello": "HOLA",
+        "glow": "BRILLA"
+      },
       "poll_title": "Encuesta",
       "poll_question_ph": "Escribe tu pregunta…",
       "poll_option_1": "Opción 1",
@@ -2441,7 +2457,7 @@
       "qna_prompt_ph": "Pregúntame lo que quieras…",
       "add_qna": "Añadir preguntas",
       "poll_question": "Pregunta",
-      "qna_prompt": "Prompt",
+      "qna_prompt": "Pregunta",
       "poll_create_hint": "Vista previa en vivo · 2 opciones",
       "qna_create_hint": "Vista previa en vivo · respuestas de la audiencia",
       "qna_preview_hint": "Escribe tu respuesta…",
@@ -6129,7 +6145,7 @@
     "cohost_invite": {
       "badge": "Invitación en directo",
       "body": "te invita a participar en su directo",
-      "join": "Unirme como invitado",
+      "join": "Unirme",
       "decline": "Rechazar"
     },
     "turn_camera": "Girar la cámara",
@@ -6377,12 +6393,13 @@
       "pause_preview": "Pausar vista previa",
       "back": "Atrás",
       "trim_title": "Elegir fragmento",
-      "trim_hint": "Arrastra para elegir dónde empieza el clip de {{seconds}}s en el track.",
+      "trim_hint": "Arrastra para elegir dónde empieza el clip de {{seconds}} s en la canción.",
       "trim_slider": "Inicio del clip",
       "trim_value": "{{start}}s – {{end}}s",
-      "preview_clip": "Previsualizar clip",
-      "confirm_clip": "Usar este clip",
-      "waveform_loading": "Cargando waveform…"
+      "preview_clip": "Escuchar",
+      "pause_clip": "Pausar",
+      "confirm_clip": "Usar clip",
+      "waveform_loading": "Cargando el sonido…"
     }
   },
   "frames": {

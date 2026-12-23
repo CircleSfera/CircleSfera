@@ -2432,6 +2432,22 @@
       "blur": "Blur",
       "darken": "Darken",
       "templates": "Templates",
+      "template_names": {
+        "quote": "Quote",
+        "announce": "Announcement",
+        "minimal": "Minimal",
+        "gradient": "Gradient",
+        "neon": "Neon"
+      },
+      "template_texts": {
+        "quote": "“Your quote here”",
+        "author": "— Author",
+        "announcement": "ANNOUNCEMENT",
+        "details": "Tap to add the details…",
+        "your_text": "Your text",
+        "hello": "HELLO",
+        "glow": "GLOW"
+      },
       "poll_title": "Poll",
       "poll_question_ph": "Ask a question…",
       "poll_option_1": "Option 1",
@@ -2441,7 +2457,7 @@
       "qna_prompt_ph": "Ask me anything…",
       "add_qna": "Add Q&A",
       "poll_question": "Question",
-      "qna_prompt": "Prompt",
+      "qna_prompt": "Question",
       "poll_create_hint": "Live preview · 2 options",
       "qna_create_hint": "Live preview · audience answers",
       "qna_preview_hint": "Write your answer…",
@@ -6129,7 +6145,7 @@
     "cohost_invite": {
       "badge": "Live invitation",
       "body": "invites you to join their live",
-      "join": "Join as a guest",
+      "join": "Join",
       "decline": "Decline"
     },
     "turn_camera": "Turn the camera",
@@ -6380,8 +6396,9 @@
       "trim_hint": "Drag to pick where the {{seconds}}s clip starts in the track.",
       "trim_slider": "Clip start position",
       "trim_value": "{{start}}s – {{end}}s",
-      "preview_clip": "Preview clip",
-      "confirm_clip": "Use this clip",
+      "preview_clip": "Listen",
+      "pause_clip": "Pause",
+      "confirm_clip": "Use clip",
       "waveform_loading": "Loading waveform…"
     }
   },

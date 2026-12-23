@@ -327,7 +327,7 @@ export default function MusicSubScreen({
                     {isTrimPreviewPlaying ? (
                       <>
                         <Pause className="w-4 h-4 fill-current" aria-hidden />
-                        {t('modals.audio.pause_preview')}
+                        {t('modals.audio.pause_clip')}
                       </>
                     ) : (
                       <>
