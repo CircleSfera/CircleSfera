@@ -42,7 +42,11 @@ describe('OverviewTab', () => {
       Promise.resolve(
         total(team?.target === 'past' ? 2 : status === 'OPEN' ? 4 : 1),
       )) as never);
-    vi.mocked(adminApi.getPromotions).mockResolvedValue(total(6) as never);
+    vi.mocked(adminApi.getPromotions).mockImplementation(((
+      _page: number,
+      _limit: number,
+      status: string,
+    ) => Promise.resolve(total(status === 'ACTIVE' ? 6 : 9))) as never);
     vi.mocked(adminApi.getOverviewWeek).mockImplementation(((part: string) =>
       Promise.resolve({
         data: {

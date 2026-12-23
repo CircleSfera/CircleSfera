@@ -211,18 +211,19 @@ export class ManagePromotionUseCase {
       }
     }
 
-    const updated = this.asRow(
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: {
-          status: PromotionStatus.CANCELLED,
-          endDate: new Date(),
-          ...(refundResult.status === 'succeeded'
-            ? { refundedAt: new Date() }
-            : {}),
-        },
-      }),
-    );
+    // Not over a rejection made since it was read: its owner was told of it,
+    // and may appeal it.
+    await this.prisma.promotion.updateMany({
+      where: { id: promotionId, status: { not: PromotionStatus.REJECTED } },
+      data: {
+        status: PromotionStatus.CANCELLED,
+        endDate: new Date(),
+        ...(refundResult.status === 'succeeded'
+          ? { refundedAt: new Date() }
+          : {}),
+      },
+    });
+    const updated = await this.requireOwnedPromotion(userId, promotionId);
 
     return { ...updated, refund: refundResult };
   }

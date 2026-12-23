@@ -479,6 +479,7 @@ export class UsersService {
           chargedAt: true,
           refundedAt: true,
           disputedAt: true,
+          rejectionRule: true,
           rejectionReason: true,
           reviewedAt: true,
           createdAt: true,

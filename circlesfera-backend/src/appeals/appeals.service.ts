@@ -627,8 +627,17 @@ export class AppealsService {
             },
           });
         }
-        if (appeal.targetType === 'PROMOTION_REJECTION') {
-          ad.next = 'PROMOTE_AGAIN';
+        if (appeal.targetType === 'PROMOTION_REJECTION' && appeal.targetId) {
+          // Money is told only when there is some to give back: not of one
+          // never paid, nor of a payment the bank is deciding on.
+          const promotion = await tx.promotion.findUnique({
+            where: { id: appeal.targetId },
+            select: { chargedAt: true, disputedAt: true },
+          });
+          ad.next =
+            promotion?.chargedAt && !promotion.disputedAt
+              ? 'PROMOTE_REFUNDED'
+              : 'PROMOTE_AGAIN';
         }
         if (appeal.targetType === 'BOT_LABEL') {
           await tx.user.update({

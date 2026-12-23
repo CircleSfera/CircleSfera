@@ -14,8 +14,10 @@ type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
 
 // What is left before an ad whose appeal was won is shown: staff check it, or
 // its campaign, whose payment was given back, is paid again.
-// PROMOTE_AGAIN is of a promotion: its money went back when it was rejected.
-export type AdAfterAppeal = 'REVIEW' | 'PAY_AGAIN' | 'PROMOTE_AGAIN';
+// The last two are of a promotion, which ended when it was rejected: with money
+// to give back, and with none.
+export type AdAfterAppeal =
+  'REVIEW' | 'PAY_AGAIN' | 'PROMOTE_REFUNDED' | 'PROMOTE_AGAIN';
 
 export const AD_NEXT = {
   en: {
@@ -24,6 +26,8 @@ export const AD_NEXT = {
     PAY_AGAIN:
       'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
     PROMOTE_AGAIN:
+      'Your promotion is not shown again by itself. You can promote the post once more.',
+    PROMOTE_REFUNDED:
       'What your promotion did not spend goes back to you, so it is not shown again. You can promote the post once more.',
   },
   es: {
@@ -32,6 +36,8 @@ export const AD_NEXT = {
     PAY_AGAIN:
       'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
     PROMOTE_AGAIN:
+      'Tu promoción no vuelve a mostrarse por sí sola. Puedes promocionar la publicación otra vez.',
+    PROMOTE_REFUNDED:
       'Te devolvemos lo que tu promoción no gastó, así que no vuelve a mostrarse. Puedes promocionar la publicación otra vez.',
   },
 } as const satisfies Record<string, Record<AdAfterAppeal, string>>;

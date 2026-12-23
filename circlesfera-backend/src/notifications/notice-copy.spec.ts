@@ -42,6 +42,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'REVIEW' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PAY_AGAIN' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_AGAIN' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_REFUNDED' },
   { key: 'account_suspended', until: day },
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },
