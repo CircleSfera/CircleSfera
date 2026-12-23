@@ -123,8 +123,11 @@ describe('the refunds left to staff', () => {
         kind: 'AD_CAMPAIGN',
         id: 'pay-1',
         amountCents: 2420,
+        refundedCents: 0,
+        takenBackCents: 0,
         currency: 'EUR',
         reason: 'FAILED',
+        canSettle: true,
         since: adPayment().refundSkippedAt,
         payer,
         stripePaymentIntentId: 'pi_a',
@@ -133,8 +136,11 @@ describe('the refunds left to staff', () => {
         kind: 'PROMOTION',
         id: 'promo-1',
         amountCents: 605,
+        refundedCents: 0,
+        takenBackCents: 0,
         currency: 'EUR',
         reason: 'FAILED',
+        canSettle: true,
         since: promotion().refundSkippedAt,
         payer,
         stripePaymentIntentId: 'pi_p',
@@ -169,8 +175,6 @@ describe('the refunds left to staff', () => {
   it.each([
     ['StripeInvalidRequestError: charge_disputed', 'WAITING_BANK'],
     ['refund_failed: charge_disputed', 'WAITING_BANK'],
-    ['refunded_outside', 'REFUNDED_OUTSIDE'],
-    ['disputed_in_part', 'DISPUTED_IN_PART'],
     ['StripeCardError: expired_card', 'FAILED'],
     [null, 'FAILED'],
   ])('says what %s asks of staff: %s', async (refundSkippedReason, reason) => {
@@ -185,29 +189,62 @@ describe('the refunds left to staff', () => {
   });
 
   it.each([
-    ['refunded by hand', { refundedCents: 5000 }, [], 1050],
-    ['taken back by the bank', {}, [lost(4000), lost(1000)], 1050],
-    ['taken back in another currency', {}, [lost(10, 'USD')], 0],
-    ['less than what was spent', { refundedCents: 100 }, [], 2420],
+    ['nothing was refunded', {}, [], 2420, 'FAILED'],
+    [
+      'a part was refunded',
+      { refundedCents: 1000 },
+      [],
+      1420,
+      'REFUNDED_OUTSIDE',
+    ],
+    ['more was refunded', { refundedCents: 3000 }, [], 0, 'REFUNDED_OUTSIDE'],
+    [
+      'the bank took back nearly all',
+      {},
+      [lost(4000), lost(1000)],
+      1050,
+      'DISPUTED_IN_PART',
+    ],
+    [
+      'the bank took back less than what was spent',
+      {},
+      [lost(1000)],
+      2420,
+      'DISPUTED_IN_PART',
+    ],
+    [
+      'it was taken back in another currency',
+      {},
+      [lost(10, 'USD')],
+      0,
+      'DISPUTED_IN_PART',
+    ],
   ])(
-    'owes no more than what is left of one %s',
-    async (_what, over, disputes, owed) => {
+    'says what is owed when %s',
+    async (_what, over, disputes, owed, reason) => {
       prisma.transaction.findMany.mockResolvedValue([paid(over)]);
       prisma.paymentDispute.findMany.mockResolvedValue(disputes);
 
       const { data } = await service.getRefunds();
 
-      expect(data[0].amountCents).toBe(owed);
+      expect(data[0]).toMatchObject({
+        amountCents: owed,
+        reason,
+        refundedCents: paid(over).refundedCents,
+        takenBackCents: disputes.reduce((sum, one) => sum + one.amountCents, 0),
+      });
     },
   );
 
   it('waits for the bank whatever left it to staff', async () => {
     prisma.paymentDispute.findMany.mockResolvedValue([
-      { ...lost(6050), status: 'under_review' },
+      lost(40),
+      { ...lost(6010), status: 'under_review' },
     ]);
 
     const { data } = await service.getRefunds();
 
+    expect(data[0].canSettle).toBe(false);
     expect(data.map(({ reason }) => reason)).toEqual([
       'WAITING_BANK',
       'FAILED',
@@ -302,21 +339,25 @@ describe('settling one', () => {
   });
 
   it.each([
-    ['PROVIDER' as const, 2420],
-    ['NOTHING_OWED' as const, 0],
+    ['nothing was owed', 0, { refundedCents: 0 }, 'nothing_owed'],
+    // The bank may still refuse that refund, and it is owed again.
+    ['the provider refunded it', 2420, {}, undefined],
   ])(
-    'writes no line of its own when it was %s: the provider tells of its refunds',
-    async (way, refundedCents) => {
-      await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', {
-        ...transfer,
-        way,
-      });
+    'writes no line in the ledger when %s',
+    async (_what, refundedCents, inAds, refundSkippedReason) => {
+      prisma.transaction.findUnique.mockResolvedValue(paid({ refundedCents }));
+      const none = { way: 'NOTHING_OWED' as const, note: transfer.note };
+
+      await service.settle('admin-1', 'AD_CAMPAIGN', 'pay-1', none);
+      await service.settle('admin-1', 'PROMOTION', 'promo-1', none);
 
       expect(prisma.transaction.create).not.toHaveBeenCalled();
-      expect(
-        prisma.adCampaignPayment.updateMany.mock.calls[0][0].data,
-      ).toMatchObject({ refundedCents });
-      expect(prisma.adminAuditLog.create).toHaveBeenCalledOnce();
+      expect(prisma.adCampaignPayment.updateMany.mock.calls[0][0].data).toEqual(
+        { closedAt: expect.any(Date), ...inAds },
+      );
+      const { data } = prisma.promotion.updateMany.mock.calls[0][0];
+      expect(data.refundSkippedReason).toBe(refundSkippedReason);
+      expect(prisma.adminAuditLog.create).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -335,6 +376,7 @@ describe('settling one', () => {
 
   it('refuses while the bank has not decided a dispute', async () => {
     prisma.paymentDispute.findMany.mockResolvedValue([
+      lost(40),
       { status: 'needs_response', amountCents: 6050, currency: 'EUR' },
     ]);
 
@@ -356,6 +398,13 @@ describe('settling one', () => {
       }),
     ).rejects.toMatchObject({ errorCode: ErrorCode.REFUND_WAITS_FOR_BANK });
     nothingWritten();
+
+    // With no dispute open, staff may still close it with nothing given back.
+    await service.settle('admin-1', 'PROMOTION', 'promo-1', {
+      way: 'NOTHING_OWED',
+      note: transfer.note,
+    });
+    expect(prisma.promotion.updateMany).toHaveBeenCalledOnce();
   });
 
   it('refuses to pay again what the bank gave back whole', async () => {
@@ -478,7 +527,7 @@ describe('AdminRefundsController', () => {
     ['no amount for a transfer', `PROMOTION/${id}`, { amountCents: undefined }],
     ['half a cent', `PROMOTION/${id}`, { amountCents: 1.5 }],
     ['no note', `PROMOTION/${id}`, { note: '          ' }],
-    ['a way that does not exist', `PROMOTION/${id}`, { way: 'CASH' }],
+    ['a way that does not exist', `PROMOTION/${id}`, { way: 'PROVIDER' }],
   ])('refuses %s', async (_what, path, over) => {
     refunds.settle.mockClear();
     await post(path, {

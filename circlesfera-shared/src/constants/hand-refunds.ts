@@ -6,13 +6,10 @@ export const HAND_REFUND_KINDS = ['PROMOTION', 'AD_CAMPAIGN'] as const;
 export type HandRefundKind = (typeof HAND_REFUND_KINDS)[number];
 
 // - BANK_TRANSFER: staff sent the money by bank transfer.
-// - PROVIDER: staff gave it back from the payment provider's own pages.
 // - NOTHING_OWED: looked at, there was nothing left to give back.
-export const HAND_REFUND_WAYS = [
-  'BANK_TRANSFER',
-  'PROVIDER',
-  'NOTHING_OWED',
-] as const;
+// One refunded from the payment provider's own pages is not written down: the
+// provider tells of it.
+export const HAND_REFUND_WAYS = ['BANK_TRANSFER', 'NOTHING_OWED'] as const;
 export type HandRefundWay = (typeof HAND_REFUND_WAYS)[number];
 
 // Why it was left to staff, told by what they have to do about it.

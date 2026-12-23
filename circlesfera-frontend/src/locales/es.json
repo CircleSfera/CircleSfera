@@ -5439,15 +5439,15 @@
     },
     "refunds": {
       "title": "Devoluciones a mano",
-      "subtitle": "Lo que no se pudo devolver de forma automática. Devuélvelo por transferencia o desde Stripe y anótalo aquí.",
+      "subtitle": "Lo que no se pudo devolver de forma automática. Si lo devuelves desde Stripe, desaparece de aquí; si haces una transferencia, anótala.",
       "kinds": {
         "PROMOTION": "Promoción",
         "AD_CAMPAIGN": "Campaña de publicidad"
       },
       "reasons": {
         "WAITING_BANK": "El banco está decidiendo una disputa de este pago. No devuelvas nada: responde a la disputa en Stripe.",
-        "REFUNDED_OUTSIDE": "Ya se devolvió una parte desde Stripe. Mira cuánto y devuelve solo lo que falte.",
-        "DISPUTED_IN_PART": "El banco devolvió solo una parte. Mira cuánto y devuelve solo lo que falte.",
+        "REFUNDED_OUTSIDE": "Ya se devolvió una parte desde Stripe. Devuelve solo lo que falta.",
+        "DISPUTED_IN_PART": "El banco devolvió solo una parte. Comprueba si aún falta algo por devolver.",
         "FAILED": "El banco o Stripe no pudieron hacer la devolución. Pide a la persona una cuenta donde recibir el dinero."
       },
       "since": "Pendiente desde el {{date}}",
@@ -5455,12 +5455,11 @@
       "open_in_stripe": "Ver el pago en Stripe",
       "settle": "Anotar devolución",
       "settle_title": "Anotar devolución",
-      "settle_hint": "Se deben como máximo {{amount}}, IVA incluido. Aquí no se mueve dinero: anota lo que ya has hecho. Si el pago tiene factura, emite también la rectificativa.",
+      "settle_hint": "Se deben como máximo {{amount}}, IVA incluido. Aquí no se mueve dinero: anota la transferencia que ya has hecho. Si el pago tiene factura, emite también la rectificativa.",
       "way": "Cómo se resolvió",
       "way_choose": "Elige una opción",
       "ways": {
         "BANK_TRANSFER": "Por transferencia bancaria",
-        "PROVIDER": "Desde Stripe",
         "NOTHING_OWED": "No había nada que devolver"
       },
       "amount": "Importe devuelto, en euros",
@@ -5472,7 +5471,9 @@
       "settle_failed": "No se pudo anotar la devolución",
       "empty_title": "No hay devoluciones pendientes",
       "empty_description": "Cuando una devolución no se pueda hacer de forma automática, aparecerá aquí.",
-      "load_failed": "No se pudieron cargar las devoluciones"
+      "load_failed": "No se pudieron cargar las devoluciones",
+      "refunded": "Devuelto desde Stripe: {{amount}}",
+      "taken_back": "Devuelto por el banco: {{amount}}"
     }
   },
   "collections": {

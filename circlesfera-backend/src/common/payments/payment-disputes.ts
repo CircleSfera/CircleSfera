@@ -12,8 +12,10 @@ export const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
 // - OPEN: the bank has not decided one yet.
 // - LOST: it took back what `lost` says.
 // - RELEASED: they are over, and the payment is left with us.
+// One lost weighs more than one still open: `isOpen` tells of the second.
 export type BankSide = {
   state: 'NONE' | 'OPEN' | 'LOST' | 'RELEASED';
+  isOpen: boolean;
   lost: { amountCents: number; currency: string }[];
 };
 
@@ -21,7 +23,7 @@ export async function bankSideOf(
   db: Pick<Prisma.TransactionClient, 'paymentDispute'>,
   stripePaymentIntentId: string | null | undefined,
 ): Promise<BankSide> {
-  if (!stripePaymentIntentId) return { state: 'NONE', lost: [] };
+  if (!stripePaymentIntentId) return { state: 'NONE', isOpen: false, lost: [] };
   return bankSideFrom(
     await db.paymentDispute.findMany({
       where: { stripePaymentIntentId },
@@ -37,13 +39,14 @@ export function bankSideFrom(
   // An inquiry, which the bank opens before any dispute, is none.
   const real = mirrored.filter(({ status }) => !status.startsWith('warning_'));
   const lost = real.filter(({ status }) => status === 'lost');
+  const isOpen = real.some(
+    ({ status }) => status !== 'lost' && !RELEASED_DISPUTE_STATUSES.has(status),
+  );
   let state: BankSide['state'] = 'RELEASED';
   if (real.length === 0) state = 'NONE';
   else if (lost.length > 0) state = 'LOST';
-  else if (real.some(({ status }) => !RELEASED_DISPUTE_STATUSES.has(status))) {
-    state = 'OPEN';
-  }
-  return { state, lost };
+  else if (isOpen) state = 'OPEN';
+  return { state, isOpen, lost };
 }
 
 // What is still with us of a payment, once what was refunded and what the bank

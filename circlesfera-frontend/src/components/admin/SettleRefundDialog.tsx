@@ -56,6 +56,12 @@ export function SettleRefundDialog({
     amountCents <= refund.amountCents;
   const hasAmount = way !== '' && way !== 'NOTHING_OWED';
   const proof = note.trim();
+  // Nothing is sent when nothing is left, or when a dispute stopped it.
+  const ways = HAND_REFUND_WAYS.filter(
+    (key) =>
+      key === 'NOTHING_OWED' ||
+      (refund.amountCents > 0 && refund.reason !== 'WAITING_BANK'),
+  );
 
   const settle = () => {
     if (!way) return;
@@ -79,7 +85,7 @@ export function SettleRefundDialog({
             onChange={(e) => setWay(e.target.value as HandRefundWay | '')}
           >
             <option value="">{t('admin.refunds.way_choose')}</option>
-            {HAND_REFUND_WAYS.map((key) => (
+            {ways.map((key) => (
               <option key={key} value={key}>
                 {t(`admin.refunds.ways.${key}`)}
               </option>

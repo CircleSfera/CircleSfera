@@ -27,6 +27,7 @@ import {
   TO_REFUND,
   undoAdRefund,
 } from './ad-campaign-checkout.js';
+import { reopenPromotionRefund, settleRefundedByHand } from './hand-refunds.js';
 
 // Stripe Checkout Session metadata.type values fulfilled here rather than by
 // PaymentsService's plan branch. STRIPE_SUBSCRIPTION is dead legacy metadata
@@ -466,6 +467,14 @@ export class PaymentEventsService {
     }
     const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
     if (!promotionId) {
+      if (payment?.promotionId) {
+        await reopenPromotionRefund(
+          db,
+          payment.promotionId,
+          isStopped && !isDue,
+        );
+        return true;
+      }
       // The refund of a campaign does not name it: its payment does.
       const adPaymentId = recorded?.adPaymentId ?? payment?.adPaymentId;
       return adPaymentId
@@ -575,6 +584,11 @@ export class PaymentEventsService {
     if (full && tx.promotionId) {
       await this.endRefundedPromotion(db, tx.promotionId);
     }
+    await settleRefundedByHand(
+      db,
+      tx,
+      Math.max(refundedCents, tx.refundedCents ?? 0),
+    );
   }
 
   // Nobody pays any more for a promotion whose payment was given back whole,
@@ -788,6 +802,7 @@ export class PaymentEventsService {
           id: true,
           status: true,
           disputedAt: true,
+          budgetCents: true,
           refundedAt: true,
           refundSkippedAt: true,
           refundSkippedReason: true,
@@ -826,7 +841,8 @@ export class PaymentEventsService {
       if (promotion.refundedAt) return [];
       const { refundSkippedAt, refundSkippedReason: reason } = promotion;
       const isPending = takenBackInPart(disputes, payment)
-        ? !refundSkippedAt || (!!reason && isStoppedByDispute(reason))
+        ? promotion.budgetCents > 0 &&
+          (!refundSkippedAt || (!!reason && isStoppedByDispute(reason)))
         : !!refundSkippedAt;
       return isPending ? disputes.slice(0, 1) : [];
     });

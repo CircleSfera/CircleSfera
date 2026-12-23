@@ -5439,15 +5439,15 @@
     },
     "refunds": {
       "title": "Refunds by hand",
-      "subtitle": "What could not be refunded automatically. Give it back by bank transfer or from Stripe, and write it down here.",
+      "subtitle": "What could not be refunded automatically. Refunded from Stripe, it leaves this list; if you make a bank transfer, write it down.",
       "kinds": {
         "PROMOTION": "Promotion",
         "AD_CAMPAIGN": "Advertising campaign"
       },
       "reasons": {
         "WAITING_BANK": "The bank is deciding a dispute of this payment. Give nothing back: answer the dispute in Stripe.",
-        "REFUNDED_OUTSIDE": "Part of it was already refunded from Stripe. Check how much and give back only what is left.",
-        "DISPUTED_IN_PART": "The bank took back only a part. Check how much and give back only what is left.",
+        "REFUNDED_OUTSIDE": "Part of it was already refunded from Stripe. Give back only what is left.",
+        "DISPUTED_IN_PART": "The bank took back only a part. Check whether anything is still to be given back.",
         "FAILED": "The bank or Stripe could not make the refund. Ask the person for an account to receive the money."
       },
       "since": "Waiting since {{date}}",
@@ -5455,12 +5455,11 @@
       "open_in_stripe": "See the payment in Stripe",
       "settle": "Record refund",
       "settle_title": "Record refund",
-      "settle_hint": "At most {{amount}} is owed, VAT included. No money moves here: write down what you have already done. If the payment has an invoice, issue its credit note too.",
+      "settle_hint": "At most {{amount}} is owed, VAT included. No money moves here: write down the transfer you have already made. If the payment has an invoice, issue its credit note too.",
       "way": "How it was settled",
       "way_choose": "Choose an option",
       "ways": {
         "BANK_TRANSFER": "By bank transfer",
-        "PROVIDER": "From Stripe",
         "NOTHING_OWED": "There was nothing to give back"
       },
       "amount": "Amount given back, in euros",
@@ -5472,7 +5471,9 @@
       "settle_failed": "The refund could not be recorded",
       "empty_title": "No refunds waiting",
       "empty_description": "When a refund cannot be made automatically, it will appear here.",
-      "load_failed": "Could not load the refunds"
+      "load_failed": "Could not load the refunds",
+      "refunded": "Refunded from Stripe: {{amount}}",
+      "taken_back": "Returned by the bank: {{amount}}"
     }
   },
   "collections": {

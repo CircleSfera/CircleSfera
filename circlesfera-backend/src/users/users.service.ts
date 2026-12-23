@@ -33,6 +33,7 @@ import {
 import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
+import { NOTHING_WAS_OWED } from '../common/payments/refund-errors.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
@@ -479,6 +480,7 @@ export class UsersService {
           clicks: true,
           chargedAt: true,
           refundedAt: true,
+          refundSkippedReason: true,
           disputedAt: true,
           rejectionRule: true,
           rejectionReason: true,
@@ -518,7 +520,18 @@ export class UsersService {
         },
       }),
     ]);
-    return { promotions, adPayments, disputes };
+    return {
+      promotions: promotions.map(({ refundSkippedReason, ...promotion }) => ({
+        ...promotion,
+        // Settled by staff with nothing to give back, there was no refund.
+        refundedAt:
+          refundSkippedReason === NOTHING_WAS_OWED
+            ? null
+            : promotion.refundedAt,
+      })),
+      adPayments,
+      disputes,
+    };
   }
 
   // The rest of what is kept about the person, for the export: warnings and

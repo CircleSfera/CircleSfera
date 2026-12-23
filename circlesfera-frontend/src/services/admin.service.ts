@@ -593,7 +593,12 @@ export interface AdminHandRefund {
   // The most that is owed, VAT included.
   amountCents: number;
   currency: string;
+  // Already back with the person: refunded by the provider, or by the bank.
+  refundedCents: number;
+  takenBackCents: number;
   reason: HandRefundReason;
+  // Not while the bank decides a dispute of the payment.
+  canSettle: boolean;
   since: string;
   payer: { id: string; email: string } | null;
   stripePaymentIntentId: string | null;

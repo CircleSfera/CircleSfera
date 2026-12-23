@@ -8,6 +8,18 @@ export const ENDED_AD_CAMPAIGN = [
   'CANCELLED',
 ] as const satisfies AdCampaignStatus[];
 
+// What is given back of a payment, with the share of the VAT charged on it.
+export function unspentWithVat(payment: {
+  refundBudgetCents: number | null;
+  budgetCents: number;
+  totalCents: number | null;
+}): number {
+  const unspent = payment.refundBudgetCents ?? 0;
+  const { totalCents, budgetCents } = payment;
+  if (!totalCents || budgetCents <= 0) return unspent;
+  return Math.round((unspent * totalCents) / budgetCents);
+}
+
 // Works out what is given back of each payment of a campaign the caller holds
 // and that spends nothing more: what its views did not use, before VAT, taken
 // from the last payment first. From here on they no longer pay for it, and

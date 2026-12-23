@@ -308,7 +308,9 @@ describe('UsersService', () => {
         },
       });
       expect(data.payments).toEqual({
-        promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
+        promotions: [
+          { status: 'ACTIVE', budgetCents: 500, refundedAt: undefined },
+        ],
         adPayments: [
           { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
         ],

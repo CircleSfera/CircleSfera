@@ -20,6 +20,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
   const prisma = {
     transaction: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
@@ -210,6 +211,73 @@ describe('PaymentEventsService: refunds and disputes', () => {
         }),
       );
       expect(told()).toBe(1);
+    });
+
+    describe('made by hand, of a promotion', () => {
+      beforeEach(() => {
+        line = null;
+        prisma.transaction.findUnique.mockImplementation(({ where }) =>
+          where.stripePaymentIntentId === 're_1'
+            ? null
+            : { ...PAYMENT, ...payment, promotionId: 'promo_1' },
+        );
+        prisma.transaction.findFirst.mockResolvedValue(null);
+      });
+
+      it.each([
+        ['declined', [], 'refund_failed'],
+        [
+          'charge_for_pending_refund_disputed',
+          [{ status: 'needs_response', amountCents: 1000, currency: 'EUR' }],
+          'refund_failed: charge_disputed',
+        ],
+        // The bank left the payment with us before it was known.
+        [
+          'charge_for_pending_refund_disputed',
+          [{ status: 'won', amountCents: 1000, currency: 'EUR' }],
+          'refund_failed',
+        ],
+      ])(
+        'is owed again when it fails (%s, %j)',
+        async (why, disputes, reason) => {
+          prisma.paymentDispute.findMany.mockResolvedValue(disputes);
+
+          await failed({}, why);
+
+          expect(prisma.promotion.updateMany.mock.calls).toEqual([
+            [
+              {
+                where: {
+                  id: 'promo_1',
+                  refundedAt: { not: null },
+                  budgetCents: { gt: 0 },
+                  // Not when staff said that nothing was owed.
+                  OR: [
+                    { refundSkippedReason: null },
+                    { refundSkippedReason: { not: 'nothing_owed' } },
+                  ],
+                },
+                data: {
+                  refundedAt: null,
+                  refundConfirmedAt: null,
+                  refundSkippedAt: expect.any(Date),
+                  refundSkippedReason: reason,
+                },
+              },
+            ],
+          ]);
+          expect(told()).toBe(1);
+        },
+      );
+
+      it('is not owed again when something else gave it back', async () => {
+        prisma.transaction.findFirst.mockResolvedValue({ id: 'tx_transfer' });
+
+        await failed();
+
+        expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+        expect(told()).toBe(1);
+      });
     });
 
     it('tells staff of one that is of no promotion', async () => {
@@ -494,10 +562,24 @@ describe('PaymentEventsService: refunds and disputes', () => {
         promotionId: 'promo_1',
       });
 
+      const settled = (refundedCents: number) => ({
+        where: {
+          id: 'promo_1',
+          refundSkippedAt: { not: null },
+          refundedAt: null,
+          budgetCents: { gt: 0, lte: refundedCents },
+        },
+        data: {
+          refundedAt: expect.any(Date),
+          refundConfirmedAt: expect.any(Date),
+        },
+      });
       await refund(400);
-      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+      // It only settles what was left to staff, once all of it is back.
+      expect(prisma.promotion.updateMany.mock.calls).toEqual([[settled(400)]]);
 
       await refund(1000);
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith(settled(1000));
       expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
         where: {
           id: 'promo_1',
@@ -826,7 +908,12 @@ describe('PaymentEventsService: refunds and disputes', () => {
               },
             ]);
             prisma.promotion.findMany.mockResolvedValue([
-              { id: 'promo_1', status: 'CANCELLED', disputedAt: new Date() },
+              {
+                id: 'promo_1',
+                status: 'CANCELLED',
+                disputedAt: new Date(),
+                budgetCents: 1000,
+              },
             ]);
 
             await service.applyMissedDisputes();
@@ -865,6 +952,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
               id: 'promo_1',
               status: 'CANCELLED',
               disputedAt: new Date(),
+              budgetCents: 1000,
               refundedAt: null,
               refundSkippedAt: new Date(),
               refundSkippedReason: 'refund_failed',

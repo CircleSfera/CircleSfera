@@ -1,6 +1,6 @@
 -- Staff write down a refund they made by hand, and what was agreed with
 -- someone whose bank took an advertising payment back. New values and a
--- nullable column only: additive, the image before this one never names them.
+-- nullable column only: additive, the image before this one never writes them.
 
 -- AlterEnum
 ALTER TYPE "AdminAction" ADD VALUE 'REFUND_SETTLED';

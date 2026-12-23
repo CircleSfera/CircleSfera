@@ -5,6 +5,7 @@ import {
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { AdminAction, type Prisma } from '@prisma/client';
+import { unspentWithVat } from '../common/ads/ad-refund.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   type BankSide,
@@ -12,18 +13,26 @@ import {
   bankSideOf,
   leftOfPayment,
 } from '../common/payments/payment-disputes.js';
-import { isStoppedByDispute } from '../common/payments/refund-errors.js';
+import {
+  isStoppedByDispute,
+  NOTHING_WAS_OWED,
+} from '../common/payments/refund-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SettleRefundDto } from './dto/admin-refunds.dto.js';
 
 export interface HandRefund {
   kind: HandRefundKind;
   id: string;
-  // The most that is owed, VAT included: what was not spent, or what is left
-  // of the payment when that is less.
+  // The most that is owed, VAT included: what was not spent less what was
+  // refunded already, or what is left of the payment when that is less.
   amountCents: number;
+  // What the provider refunded of the payment, and what the bank took back.
+  refundedCents: number;
+  takenBackCents: number;
   currency: string;
   reason: HandRefundReason;
+  // Not while the bank decides a dispute of the payment.
+  canSettle: boolean;
   // When it was left to staff.
   since: Date;
   // Null once the account is erased.
@@ -67,28 +76,16 @@ const AD_PAYMENT_SELECT = {
   user: PAYER,
 } satisfies Prisma.AdCampaignPaymentSelect;
 
-type AdPaymentRow = Prisma.AdCampaignPaymentGetPayload<{
-  select: typeof AD_PAYMENT_SELECT;
-}>;
-
 function reasonOf(
   code: string | null,
-  bank: BankSide['state'],
+  bank: BankSide,
+  refundedCents: number,
 ): HandRefundReason {
-  if (bank === 'OPEN') return 'WAITING_BANK';
+  if (bank.isOpen) return 'WAITING_BANK';
   // Stopped by a dispute whose end was not told yet.
   if (code && isStoppedByDispute(code)) return 'WAITING_BANK';
-  if (code === 'refunded_outside') return 'REFUNDED_OUTSIDE';
-  if (code === 'disputed_in_part') return 'DISPUTED_IN_PART';
-  return 'FAILED';
-}
-
-// The share of the VAT charged goes back with what was not spent.
-function adAmountOf(payment: AdPaymentRow): number {
-  const unspent = payment.refundBudgetCents ?? 0;
-  const { totalCents, budgetCents } = payment;
-  if (!totalCents || budgetCents <= 0) return unspent;
-  return Math.round((unspent * totalCents) / budgetCents);
+  if (bank.lost.length > 0) return 'DISPUTED_IN_PART';
+  return refundedCents > 0 ? 'REFUNDED_OUTSIDE' : 'FAILED';
 }
 
 const PAID_SELECT = {
@@ -104,13 +101,24 @@ const PAID_SELECT = {
 
 type PaidRow = Prisma.TransactionGetPayload<{ select: typeof PAID_SELECT }>;
 
-// Never more than what is still with us of the payment.
-const mostOwed = (
+// What is owed of a payment: what was not spent less what was refunded of it
+// already, and never more than what is still with us.
+function mostOwed(
   unspentCents: number,
   paid: PaidRow | null | undefined,
   bank: BankSide,
-) =>
-  paid ? Math.min(unspentCents, leftOfPayment(bank.lost, paid)) : unspentCents;
+): number {
+  if (!paid) return unspentCents;
+  return Math.max(
+    0,
+    Math.min(unspentCents - paid.refundedCents, leftOfPayment(bank.lost, paid)),
+  );
+}
+
+// Whether the provider refunded all that was owed: settled by that refund, it
+// is owed again if the bank refuses it later.
+const isRefunded = (unspentCents: number, paid: PaidRow | null) =>
+  !!paid && paid.refundedCents >= unspentCents;
 
 // What was owed of a payment that staff have just settled.
 interface Owed {
@@ -139,7 +147,8 @@ function checkOwed(
   owedCents: number,
   amountCents: number,
 ): void {
-  if (reasonOf(reason, bank.state) === 'WAITING_BANK') throw waitsForBank();
+  const isStopped = !!reason && isStoppedByDispute(reason);
+  if (bank.isOpen || (isStopped && amountCents > 0)) throw waitsForBank();
   if (amountCents > owedCents) {
     throw AppException.BadRequest(
       ErrorCode.REFUND_ABOVE_OWED,
@@ -196,7 +205,7 @@ export class AdminRefundsService {
       ...adPayments.map((payment) => ({
         kind: 'AD_CAMPAIGN' as const,
         id: payment.id,
-        amountCents: adAmountOf(payment),
+        amountCents: unspentWithVat(payment),
         currency: payment.currency,
         code: payment.refundSkippedReason,
         since: payment.refundSkippedAt as Date,
@@ -247,7 +256,13 @@ export class AdminRefundsService {
         return {
           ...row,
           amountCents: mostOwed(amountCents, payment, bank),
-          reason: reasonOf(code, bank.state),
+          refundedCents: payment?.refundedCents ?? 0,
+          takenBackCents: bank.lost.reduce(
+            (sum, one) => sum + one.amountCents,
+            0,
+          ),
+          canSettle: !bank.isOpen,
+          reason: reasonOf(code, bank, payment?.refundedCents ?? 0),
           stripePaymentIntentId,
         };
       }),
@@ -286,15 +301,13 @@ export class AdminRefundsService {
           })
         : null;
       const bank = await bankSideOf(tx, paid?.stripePaymentIntentId);
-      const most = (unspentCents: number) => mostOwed(unspentCents, paid, bank);
 
       const owed =
         kind === 'PROMOTION'
-          ? await this.closePromotion(tx, id, amountCents, bank, most)
-          : await this.closeAdPayment(tx, id, amountCents, bank, most);
+          ? await this.closePromotion(tx, id, amountCents, paid, bank)
+          : await this.closeAdPayment(tx, id, amountCents, paid, bank);
 
-      // A refund made at the provider writes its own line in the ledger's
-      // payment; money sent from the bank is only known from here.
+      // Money sent from the bank is only known from here.
       if (dto.way === 'BANK_TRANSFER') {
         await tx.transaction.create({
           data: {
@@ -340,21 +353,28 @@ export class AdminRefundsService {
     tx: Prisma.TransactionClient,
     id: string,
     amountCents: number,
+    paid: PaidRow | null,
     bank: BankSide,
-    most: (unspentCents: number) => number,
   ): Promise<Owed> {
     const promotion = await tx.promotion.findFirst({
       where: { id, ...PROMOTIONS_BY_HAND },
       select: { ...PROMOTION_SELECT, userId: true },
     });
     if (!promotion) throw settledAlready();
-    const owedCents = most(promotion.budgetCents);
+    const owedCents = mostOwed(promotion.budgetCents, paid, bank);
     checkOwed(promotion.refundSkippedReason, bank, owedCents, amountCents);
     const now = new Date();
     const { count } = await tx.promotion.updateMany({
       where: { id, ...PROMOTIONS_BY_HAND },
       // Confirmed as well: there is no refund of ours to ask the bank about.
-      data: { refundedAt: now, refundConfirmedAt: now },
+      data: {
+        refundedAt: now,
+        refundConfirmedAt: now,
+        ...(amountCents === 0 &&
+          !isRefunded(promotion.budgetCents, paid) && {
+            refundSkippedReason: NOTHING_WAS_OWED,
+          }),
+      },
     });
     if (count === 0) throw settledAlready();
     return {
@@ -369,21 +389,25 @@ export class AdminRefundsService {
     tx: Prisma.TransactionClient,
     id: string,
     amountCents: number,
+    paid: PaidRow | null,
     bank: BankSide,
-    most: (unspentCents: number) => number,
   ): Promise<Owed> {
     const payment = await tx.adCampaignPayment.findFirst({
       where: { id, ...AD_PAYMENTS_BY_HAND },
       select: { ...AD_PAYMENT_SELECT, userId: true },
     });
     if (!payment) throw settledAlready();
-    const owedCents = most(adAmountOf(payment));
+    const unspentCents = unspentWithVat(payment);
+    const owedCents = mostOwed(unspentCents, paid, bank);
     checkOwed(payment.refundSkippedReason, bank, owedCents, amountCents);
     const { count } = await tx.adCampaignPayment.updateMany({
       where: { id, ...AD_PAYMENTS_BY_HAND },
-      // With an amount, a refund of ours that is told late to have failed no
-      // longer opens it again.
-      data: { closedAt: new Date(), refundedCents: amountCents },
+      // With an amount, a refund told late to have failed no longer opens it
+      // again.
+      data: {
+        closedAt: new Date(),
+        ...(!isRefunded(unspentCents, paid) && { refundedCents: amountCents }),
+      },
     });
     if (count === 0) throw settledAlready();
     return {

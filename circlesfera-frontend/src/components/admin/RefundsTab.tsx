@@ -118,6 +118,28 @@ export default function RefundsTab({
                         date: formatDay(refund.since, i18n.language),
                       })}
                     </span>
+                    {refund.refundedCents > 0 && (
+                      <span>
+                        {t('admin.refunds.refunded', {
+                          amount: formatCents(
+                            refund.refundedCents,
+                            i18n.language,
+                            refund.currency,
+                          ),
+                        })}
+                      </span>
+                    )}
+                    {refund.takenBackCents > 0 && (
+                      <span>
+                        {t('admin.refunds.taken_back', {
+                          amount: formatCents(
+                            refund.takenBackCents,
+                            i18n.language,
+                            refund.currency,
+                          ),
+                        })}
+                      </span>
+                    )}
                     <span className="w-full text-white/80">
                       {t(`admin.refunds.reasons.${refund.reason}`)}
                     </span>
@@ -133,8 +155,7 @@ export default function RefundsTab({
                         label={t('admin.refunds.open_in_stripe')}
                       />
                     )}
-                    {/* While the bank decides there is nothing to give back. */}
-                    {refund.reason !== 'WAITING_BANK' && (
+                    {refund.canSettle && (
                       <Button
                         variant="secondary"
                         onClick={() => setSettling(refund)}

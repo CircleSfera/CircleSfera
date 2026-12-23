@@ -381,7 +381,7 @@ export async function undoAdRefund(
     data: {
       closedAt: null,
       refundSkippedAt: new Date(),
-      refundSkippedReason: refundFailedReason(isStopped),
+      refundSkippedReason: refundFailedReason(isStopped && !isDue),
     },
   });
   // Ours: told already, by the job that makes the refunds.

@@ -13,7 +13,10 @@ const refund = (overrides: Record<string, unknown> = {}) => ({
   id: 'pay-1',
   amountCents: 2420,
   currency: 'EUR',
+  refundedCents: 0,
+  takenBackCents: 0,
   reason: 'FAILED',
+  canSettle: true,
   since: '2026-12-01T00:00:00.000Z',
   payer: { id: 'u-1', email: 'ana@example.com' },
   stripePaymentIntentId: 'pi_1',
@@ -57,13 +60,35 @@ describe('RefundsTab', () => {
   });
 
   it('offers nothing to record while the bank decides', async () => {
-    list([refund({ reason: 'WAITING_BANK' })]);
+    list([refund({ reason: 'WAITING_BANK', canSettle: false })]);
     renderWithProviders(<RefundsTab onToast={onToast} />);
 
     expect(await screen.findByText(/Give nothing back/)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Record refund' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('says what is back already, and offers no transfer when nothing is left', async () => {
+    list([
+      refund({
+        reason: 'REFUNDED_OUTSIDE',
+        amountCents: 0,
+        refundedCents: 2420,
+        takenBackCents: 300,
+      }),
+    ]);
+    const dialog = await open();
+
+    expect(
+      screen.getByText(/Refunded from Stripe: .*24\.20/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Returned by the bank: .*3\.00/),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['Choose an option', 'There was nothing to give back']);
   });
 
   it('says that nothing waits', async () => {
@@ -134,7 +159,7 @@ describe('RefundsTab', () => {
     });
     const dialog = await open();
     fireEvent.change(dialog.getByLabelText('How it was settled'), {
-      target: { value: 'PROVIDER' },
+      target: { value: 'NOTHING_OWED' },
     });
     fireEvent.change(dialog.getByLabelText('What proves it'), {
       target: { value: NOTE },
