@@ -78,6 +78,7 @@
     }
   },
   "nav": {
+    "skip_to_content": "Skip to content",
     "home": "Home",
     "home_logo": "CircleSfera, home",
     "search": "Search",
@@ -2600,7 +2601,8 @@
       "and_others_other": "and {{count}} others"
     },
     "collab_invitations_cta": "See invitations",
-    "from_circlesfera": "CircleSfera"
+    "from_circlesfera": "CircleSfera",
+    "announced": "New notification. {{notice}}"
   },
   "chat": {
     "loading": "Loading chats...",

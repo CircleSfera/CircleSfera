@@ -233,7 +233,7 @@ describe('realtimeService', () => {
       content: 'followed you',
       sender: { username: 'luis' },
     });
-    line.receive('notification', { id: 'n-3', content: 'mentioned you' });
+    line.receive('notification', { id: 'n-3', content: 'Your post is back.' });
 
     expect(useNotificationsStore.getState().liveNotifications).toHaveLength(
       before + 3,
@@ -241,7 +241,7 @@ describe('realtimeService', () => {
     expect(vi.mocked(toast.success).mock.calls.map(([text]) => text)).toEqual([
       'Ana Pérez liked your post',
       'luis followed you',
-      'Someone mentioned you',
+      'CircleSfera: Your post is back.',
     ]);
   });
 

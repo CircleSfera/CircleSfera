@@ -26,9 +26,10 @@ vi.mock('../stores/socketStore', () => ({
 vi.mock('../stores/notificationsStore', () => ({
   useNotificationsStore: (
     selector: (s: { liveNotifications: unknown[] }) => unknown,
-  ) => selector({ liveNotifications: [] }),
+  ) => selector(arrived),
 }));
 
+const arrived = vi.hoisted(() => ({ liveNotifications: [] as unknown[] }));
 const story = vi.hoisted(() => ({ closeStories: vi.fn() }));
 
 vi.mock('../stores/storyStore', () => ({
@@ -69,7 +70,7 @@ vi.mock('../components/common/GlobalKeyboardShortcuts', () => ({
   GlobalKeyboardShortcuts: () => null,
 }));
 
-function renderFeed() {
+function renderFeed(lng?: 'es') {
   return renderWithProviders(
     <Routes>
       {['/', '/explore/map'].map((path) => (
@@ -84,7 +85,7 @@ function renderFeed() {
         />
       ))}
     </Routes>,
-    { routerProps: { initialEntries: ['/'] } },
+    { lng, routerProps: { initialEntries: ['/'] } },
   );
 }
 
@@ -96,5 +97,25 @@ describe('LayoutWrapper with a story open', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Puerta del Sol' }));
 
     expect(story.closeStories).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LayoutWrapper to a screen reader', () => {
+  it('announces a notice and offers the way past the menus in the language of the app', () => {
+    arrived.liveNotifications = [
+      { id: 'n-1', content: 'ha comentado', sender: { username: 'ana' } },
+    ];
+    try {
+      renderFeed('es');
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Nueva notificación. ana ha comentado',
+      );
+      expect(
+        screen.getByRole('link', { name: 'Saltar al contenido' }),
+      ).toHaveAttribute('href', '#main-content');
+    } finally {
+      arrived.liveNotifications = [];
+    }
   });
 });

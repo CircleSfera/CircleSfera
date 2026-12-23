@@ -4,6 +4,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
+import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { sealNumbers } from '../company-verification/company-numbers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -74,6 +75,8 @@ describe('ProfilesService', () => {
     block: {
       findFirst: vi.fn(),
     },
+    post: { count: vi.fn() },
+    follow: { count: vi.fn() },
     media: {
       create: vi.fn().mockResolvedValue({ id: 'media-1' }),
     },
@@ -110,6 +113,8 @@ describe('ProfilesService', () => {
 
     service = module.get<ProfilesService>(ProfilesService);
     vi.clearAllMocks();
+    mockPrismaService.post.count.mockResolvedValue(0);
+    mockPrismaService.follow.count.mockResolvedValue(0);
   });
 
   it('should be defined', () => {
@@ -118,13 +123,17 @@ describe('ProfilesService', () => {
 
   describe('getProfile', () => {
     it('should return cached profile if available', async () => {
-      const cached = { username: 'cacheduser', bio: 'Cached bio' };
+      const cached = { id: 'p-1', username: 'cacheduser', bio: 'Cached bio' };
       mockCacheManager.get.mockResolvedValue(cached);
 
       const result = await service.getProfile('cacheduser');
       expect(mockCacheManager.get).toHaveBeenCalledWith('profile:cacheduser');
       // The company mark is read fresh, never from the cache.
-      expect(result).toEqual({ ...cached, verifiedCompany: false });
+      expect(result).toEqual({
+        ...cached,
+        verifiedCompany: false,
+        _count: { posts: 0, followers: 0, following: 0 },
+      });
     });
 
     // A username is found whatever its case: the view read at /ana for "Ana"
@@ -408,8 +417,37 @@ describe('ProfilesService', () => {
       await expect(service.getProfile('cacheduser')).resolves.toEqual({
         id: 'p-target',
         username: 'cacheduser',
-        _count: { posts: 1, followers: 2, following: 3 },
+        _count: { posts: 0, followers: 0, following: 0 },
         verifiedCompany: false,
+      });
+    });
+
+    it('counts posts and follows again on every read, whatever the cached view says', async () => {
+      mockCacheManager.get.mockResolvedValue({
+        id: 'p-target',
+        username: 'cacheduser',
+        strikeCount: 1,
+        _count: { posts: 1, followers: 2, following: 3 },
+      });
+      mockPrismaService.post.count.mockResolvedValue(4);
+      mockPrismaService.follow.count.mockImplementation(
+        ({ where }: { where: { followingId?: string } }) =>
+          Promise.resolve(where.followingId ? 5 : 6),
+      );
+
+      const result = await service.getProfile('cacheduser');
+
+      expect(result._count).toEqual({ posts: 4, followers: 5, following: 6 });
+      expect(result.strikeCount).toBe(1);
+      // The same posts and follows as the first read counts.
+      expect(mockPrismaService.post.count).toHaveBeenCalledWith({
+        where: { profileId: 'p-target', ...LISTED_POST },
+      });
+      expect(mockPrismaService.follow.count).toHaveBeenCalledWith({
+        where: { followingId: 'p-target', status: 'ACCEPTED' },
+      });
+      expect(mockPrismaService.follow.count).toHaveBeenCalledWith({
+        where: { followerId: 'p-target', status: 'ACCEPTED' },
       });
     });
 
@@ -419,7 +457,11 @@ describe('ProfilesService', () => {
       mockPrismaService.block.findFirst.mockResolvedValue(null);
 
       const result = await service.getProfile('cacheduser', 'p-viewer');
-      expect(result).toEqual({ ...cached, verifiedCompany: false });
+      expect(result).toEqual({
+        ...cached,
+        verifiedCompany: false,
+        _count: { posts: 0, followers: 0, following: 0 },
+      });
     });
 
     it('skips the block check when the viewer is looking at their own profile', async () => {
@@ -427,7 +469,11 @@ describe('ProfilesService', () => {
       mockCacheManager.get.mockResolvedValue(cached);
 
       const result = await service.getProfile('cacheduser', 'p-self');
-      expect(result).toEqual({ ...cached, verifiedCompany: false });
+      expect(result).toEqual({
+        ...cached,
+        verifiedCompany: false,
+        _count: { posts: 0, followers: 0, following: 0 },
+      });
       expect(mockPrismaService.block.findFirst).not.toHaveBeenCalled();
     });
 
@@ -436,7 +482,11 @@ describe('ProfilesService', () => {
       mockCacheManager.get.mockResolvedValue(cached);
 
       const result = await service.getProfile('cacheduser');
-      expect(result).toEqual({ ...cached, verifiedCompany: false });
+      expect(result).toEqual({
+        ...cached,
+        verifiedCompany: false,
+        _count: { posts: 0, followers: 0, following: 0 },
+      });
       expect(mockPrismaService.block.findFirst).not.toHaveBeenCalled();
     });
   });

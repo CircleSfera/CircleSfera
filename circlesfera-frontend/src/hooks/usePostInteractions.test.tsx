@@ -401,6 +401,7 @@ describe('usePostInteractions', () => {
         'frames',
         'userFrames',
         'userTagged',
+        'profile',
       ]) {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
       }
