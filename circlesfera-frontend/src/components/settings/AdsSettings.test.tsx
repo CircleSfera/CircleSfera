@@ -196,6 +196,22 @@ describe('AdsSettings (Settings → Ads)', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    [false, 'ads-consent-minor'],
+    [true, 'ads-consent-no-birth-date'],
+  ])(
+    'who is shown no ads is told so with the ads flag off too (no date of birth: %s)',
+    async (dateOfBirthMissing, note) => {
+      act(() => useExperimentStore.getState().setFlags({}));
+      vi.mocked(adsConsentApi.status).mockResolvedValue(
+        status({ personalisationAllowed: false, dateOfBirthMissing }),
+      );
+      renderWithProviders(<AdsSettings />);
+
+      expect(await screen.findByTestId(note)).toBeInTheDocument();
+    },
+  );
+
   it('no date of birth: says that is why ads are general, and where to add it', async () => {
     vi.mocked(adsConsentApi.status).mockResolvedValue(
       status({ personalisationAllowed: false, dateOfBirthMissing: true }),

@@ -41,7 +41,7 @@ export class CryptoService {
         32,
       );
       this.logger.warn(
-        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Remove it after re-encrypting messages.',
+        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Remove it after re-encrypting messages, and keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.',
       );
     } else {
       this.legacyKey = null;
