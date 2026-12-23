@@ -33,6 +33,7 @@ import { EmptyState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
+import { Button } from '../ui';
 import { BUTTON_ROW } from '../ui/buttonWidth';
 import ChatDetailsModal from './ChatDetailsModal';
 import type { ChatPreferenceValues } from './ChatPreferences';
@@ -1548,20 +1549,20 @@ export default function ChatWindow() {
                 </p>
               </div>
               <div className={`${BUTTON_ROW} flex-wrap items-center gap-3`}>
-                <button
+                <Button
+                  variant="danger"
                   type="button"
                   onClick={handleDeclineRequest}
-                  className="min-h-11 py-2 px-4 rounded-xl text-sm font-semibold bg-white/10 text-rose-400 hover:bg-rose-500/20 transition-all border border-rose-500/20 cursor-pointer"
                 >
                   {t('chat.decline', 'Rechazar')}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="primary"
                   type="button"
                   onClick={handleAcceptRequest}
-                  className="min-h-11 py-2 px-4 rounded-xl text-sm font-semibold bg-linear-to-tr from-brand-primary to-brand-secondary text-white hover:opacity-90 shadow-md shadow-brand-primary/20 transition-all cursor-pointer"
                 >
                   {t('chat.accept', 'Aceptar')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

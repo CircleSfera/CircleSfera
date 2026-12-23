@@ -1,24 +1,15 @@
 import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import React, { forwardRef } from 'react';
+import { type ButtonSize, type ButtonVariant, buttonLook } from './buttonLook';
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?:
-    | 'primary'
-    | 'secondary'
-    | 'danger'
-    | 'ghost'
-    | 'outline'
-    | 'success'
-    | 'warning';
-  // An action, or a round one with only an icon.
-  size?: 'action' | 'icon';
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   isLoading?: boolean;
 }
 
-// Every action has the same height, that of a box to write in, so both line up.
-// The main one is told by its variant, never by its size.
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
@@ -28,68 +19,14 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       isLoading,
       children,
       disabled,
-      style,
       ...props
     },
     ref,
   ) => {
-    const baseStyles =
-      'inline-flex items-center justify-center rounded-xl font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none';
-
-    const variants: Record<
-      NonNullable<ButtonProps['variant']>,
-      { className: string; style?: React.CSSProperties }
-    > = {
-      primary: {
-        className:
-          'brand-fill text-white border border-brand-primary/30 focus-visible:ring-brand-primary/60',
-        style: {
-          boxShadow:
-            '0 4px 16px -2px rgba(var(--brand-primary-rgb), 0.45), inset 0 1px 0 rgba(255,255,255,0.18)',
-        },
-      },
-      secondary: {
-        className:
-          'bg-white/10 text-white hover:bg-white/18 focus-visible:ring-white/30 border border-white/8',
-      },
-      danger: {
-        className:
-          'bg-brand-secondary/10 text-brand-secondary hover:bg-brand-secondary/20 border border-brand-secondary/20 focus-visible:ring-brand-secondary/60',
-      },
-      ghost: {
-        className:
-          'bg-transparent text-white/70 hover:text-white hover:bg-white/6 focus-visible:ring-white/20',
-      },
-      outline: {
-        className:
-          'bg-transparent text-white border border-white/12 hover:bg-white/6 focus-visible:ring-white/20',
-      },
-      success: {
-        className:
-          'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white border border-emerald-500/20 focus-visible:ring-emerald-500/60',
-      },
-      warning: {
-        className:
-          'bg-brand-accent/10 text-brand-accent hover:bg-brand-accent hover:text-black border border-brand-accent/20 focus-visible:ring-brand-accent/60',
-      },
-    };
-
-    // Size classes include gap for icon + label layouts
-    const sizes = {
-      // A long label takes a second line, not a taller button.
-      action: 'h-12 px-5 text-center text-sm leading-tight gap-2', // 48px
-      icon: 'h-11 w-11 shrink-0', // 44×44px — icon buttons
-    };
-
-    const v = variants[variant];
-    const classes = `${baseStyles} ${v.className} ${sizes[size]} ${className}`;
-    const combinedStyle = { ...v.style, ...style };
-
     return (
       <motion.button
         ref={ref}
-        className={classes}
-        style={combinedStyle}
+        className={`${buttonLook(variant, size)} ${className}`}
         disabled={disabled || isLoading}
         aria-busy={isLoading}
         // Subtle press feedback — avoid dramatic movement

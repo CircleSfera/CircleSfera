@@ -1,5 +1,6 @@
 import { Check, ChevronLeft, Loader2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { buttonLook } from '../ui/buttonLook';
 
 /**
  * The one top bar of the content editor: composer steps, their sub-screens,
@@ -109,10 +110,9 @@ interface EditorHeaderActionProps {
 }
 
 const ACTION = {
-  final:
-    'bg-linear-to-r from-brand-primary to-brand-blue text-white shadow-md shadow-brand-primary/20',
-  step: 'text-brand-primary-text hover:text-white hover:bg-brand-primary/15 border border-brand-primary/35',
-  plain: 'bg-white/10 text-white hover:bg-white/16',
+  final: 'primary',
+  step: 'outline',
+  plain: 'secondary',
 } as const;
 
 export function EditorHeaderAction({
@@ -129,7 +129,7 @@ export function EditorHeaderAction({
       onClick={onClick}
       disabled={disabled || isPending}
       aria-label={label}
-      className={`min-w-14 min-h-11 px-3.5 flex items-center justify-center gap-1 rounded-full font-bold text-xs transition-all duration-200 shrink-0 disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${ACTION[kind]}`}
+      className={`shrink-0 ${buttonLook(ACTION[kind])}`}
     >
       {isPending ? (
         <Loader2 size={14} className="animate-spin" />

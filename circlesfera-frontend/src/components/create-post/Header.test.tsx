@@ -4,7 +4,7 @@ import { createTestI18n, renderWithProviders } from '../../test/test-utils';
 import Header from './Header';
 
 describe('Header density', () => {
-  it('uses the glass header with 44 px touch targets', () => {
+  it('uses the glass header with a 48 px action', () => {
     const i18n = createTestI18n('es');
     const { container } = renderWithProviders(
       <Header
@@ -30,10 +30,10 @@ describe('Header density', () => {
     const next = screen.getByRole('button', {
       name: i18n.t('createPost.header.next'),
     });
-    expect(next.className).toMatch(/min-h-11/);
+    expect(next.className).toMatch(/h-12/);
   });
 
-  it('keeps the share button at the same 44 px when sharing', () => {
+  it('keeps the share button at the same 48 px when sharing', () => {
     const i18n = createTestI18n('es');
     renderWithProviders(
       <Header
@@ -50,7 +50,7 @@ describe('Header density', () => {
     const share = screen.getByRole('button', {
       name: i18n.t('createPost.header.share'),
     });
-    expect(share.className).toMatch(/min-h-11/);
-    expect(share.className).toMatch(/from-brand-primary/);
+    expect(share.className).toMatch(/h-12/);
+    expect(share.className).toMatch(/to-brand-primary/);
   });
 });

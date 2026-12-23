@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SEO from '../components/common/SEO';
+import { buttonLook } from '../components/ui/buttonLook';
 
 export default function NotFound() {
   const { t } = useTranslation();
@@ -17,10 +18,7 @@ export default function NotFound() {
         {t('notFound.title')}
       </h1>
       <p className="text-zinc-400 mb-8 max-w-sm">{t('notFound.description')}</p>
-      <Link
-        to="/"
-        className="px-6 py-2.5 rounded-full bg-white/10 border border-white/10 text-white font-medium hover:bg-white/20 transition-colors"
-      >
+      <Link to="/" className={buttonLook('secondary')}>
         {t('common.back_home')}
       </Link>
     </div>

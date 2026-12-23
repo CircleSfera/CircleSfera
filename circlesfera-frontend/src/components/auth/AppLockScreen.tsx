@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
 import { useSecurityStore } from '../../stores/securityStore';
+import { Button } from '../ui';
 
 export const AppLockScreen: React.FC = () => {
   const { t } = useTranslation();
@@ -79,14 +80,15 @@ export const AppLockScreen: React.FC = () => {
         </div>
       )}
 
-      <button
+      <Button
+        variant="primary"
         type="button"
         onClick={attemptUnlock}
-        className="button-alone max-w-xs bg-brand-primary text-white font-medium py-4 px-6 rounded-2xl shadow-xl shadow-brand-primary/20 active:scale-[0.98] transition-transform flex items-center justify-center gap-2 mb-4"
+        className="button-alone mb-4"
       >
         <LockKeyhole className="w-5 h-5" />
         {t('settings.security.unlock_button')}
-      </button>
+      </Button>
 
       <button
         type="button"

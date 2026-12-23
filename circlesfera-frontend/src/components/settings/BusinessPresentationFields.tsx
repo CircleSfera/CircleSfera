@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import LocationSubScreen, {
   type PlaceSelection,
 } from '../create-post/LocationSubScreen';
-import { Input } from '../ui';
+import { Button, Input } from '../ui';
 
 /** A phone number as the server takes it: the digits after a +. */
 export function normalizeContactPhone(value: string): string {
@@ -141,14 +141,15 @@ export default function BusinessPresentationFields({
             </button>
           </div>
         ) : (
-          <button
+          <Button
+            variant="outline"
             type="button"
             onClick={() => setChoosingPlace(true)}
-            className="min-h-12 w-full flex items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 text-sm font-semibold text-white/80 hover:bg-white/5"
+            className="button-alone"
           >
             <MapPin size={16} aria-hidden />
             {t('settings.profile.business.add_address')}
-          </button>
+          </Button>
         )}
       </div>
 

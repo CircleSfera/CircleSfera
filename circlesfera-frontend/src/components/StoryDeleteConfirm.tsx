@@ -1,6 +1,8 @@
 import { Trash2 } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from './ui';
+import { BUTTON_PAIR } from './ui/buttonWidth';
 
 interface StoryDeleteConfirmProps {
   onConfirm: (e?: React.MouseEvent) => void;
@@ -37,21 +39,13 @@ export function StoryDeleteConfirm({
             {t('story.delete_warning')}
           </p>
 
-          <div className="flex flex-col gap-2 w-full">
-            <button
-              type="button"
-              onClick={onConfirm}
-              className="button-alone button-alone-wide py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg transition-colors"
-            >
-              {t('story.delete')}
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="button-alone button-alone-wide py-3 bg-white/5 hover:bg-white/10 text-white font-semibold rounded-lg transition-colors"
-            >
+          <div className={BUTTON_PAIR}>
+            <Button variant="secondary" type="button" onClick={onCancel}>
               {t('story.cancel')}
-            </button>
+            </Button>
+            <Button variant="danger" type="button" onClick={onConfirm}>
+              {t('story.delete')}
+            </Button>
           </div>
         </div>
       </div>

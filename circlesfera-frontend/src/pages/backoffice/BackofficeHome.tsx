@@ -7,6 +7,8 @@ import {
   StaffPasskeysDialog,
 } from '../../components/admin/StaffPasskeys';
 import { StaffPasswordNotice } from '../../components/admin/StaffPassword';
+import { Button } from '../../components/ui';
+import { buttonLook } from '../../components/ui/buttonLook';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { adminPanelOrigin } from '../../utils/adminPanel';
 
@@ -34,32 +36,29 @@ export default function BackofficeHome() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <a
-            href={adminPanelOrigin()}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/8 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/18 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={adminPanelOrigin()} className={buttonLook('secondary')}>
             {t('adminPanel.title')}
             <ExternalLink size={16} aria-hidden />
           </a>
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => setPasskeysOpen(true)}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/8 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/18 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
           >
             <Fingerprint size={16} aria-hidden />
             {t('adminPanel.passkeys.title')}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => {
               void logout();
             }}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/8 bg-white/10 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/18 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
           >
             <LogOut size={16} aria-hidden />
             {t('adminPanel.logout')}
-          </button>
+          </Button>
         </div>
       </header>
 

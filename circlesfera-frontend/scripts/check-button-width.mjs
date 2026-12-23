@@ -9,6 +9,9 @@
 // A shared button, and a box to write in or to choose from, has one height that
 // its screen does not change: a Button takes no height, padding, text size or weight
 // (a round one with only an icon apart), and a box is 48 px (`h-12`).
+// An action is drawn by the shared Button, or by `buttonLook` when it is a link:
+// one that draws its own background, border and padding is refused, but for the
+// few in DRAWN_BY_HAND, which are not actions.
 // Runs with `npm run lint`; kept out of the test suite so it does not count
 // towards coverage.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -23,14 +26,51 @@ const src = path.resolve(
 // Full width on purpose, as the platform does it.
 const ALLOWED = new Map([
   [
-    'components/profile/ProfileHeader.tsx',
-    'Follow and Message share a profile’s row, as on every social app',
-  ],
-  [
     'components/story/StoryShareRow.tsx',
     'on a phone, Your story and Close friends fill the bar under a new story',
   ],
 ]);
+
+// Controls that are not actions and draw themselves: how many there are in each
+// file, and what they are.
+const DRAWN_BY_HAND = new Map([
+  ['components/admin/AdminShell.tsx', [1, 'the account menu']],
+  ['components/audio/VoicePlayer.tsx', [1, 'the speed of a voice message']],
+  [
+    'components/audio/VoiceRecorder.tsx',
+    [1, 'the microphone of the message box'],
+  ],
+  ['components/chat/AudioPlayer.tsx', [1, 'the speed of a voice message']],
+  [
+    'components/chat/ChatPreferences.tsx',
+    [1, 'how long to mute, one of several'],
+  ],
+  [
+    'components/chat/NewChatModal.tsx',
+    [1, 'a chosen person, taken off with a tap'],
+  ],
+  [
+    'components/frames/FrameOverlayInfo.tsx',
+    [1, 'the template of a frame, over its picture'],
+  ],
+  ['components/interactive/QnaWidget.tsx', [1, 'send, inside a sticker']],
+  [
+    'components/marketing/LegalSubscreen.tsx',
+    [1, 'navigation between legal pages'],
+  ],
+  ['components/story/panels/StoryPollPanel.tsx', [1, 'suggested words']],
+  ['components/story/panels/StoryQnaPanel.tsx', [1, 'suggested words']],
+  [
+    'components/story/panels/StoryStickersPanel.tsx',
+    [1, 'the stickers to choose from'],
+  ],
+  ['components/studio/editor/EditorToolbar.tsx', [1, 'a tool of the rail']],
+  ['pages/FeaturesPage.tsx', [1, 'links to the sections of the page']],
+]);
+const OWN_SURFACE = /(^|[\s`'"])(bg-|border(?=[\s`'"-]|$))/;
+const OWN_PADDING = /(^|[\s`'"])px-\d/;
+const NOT_AN_ACTION = /\b(absolute|items-start)\b/;
+const CHOICE_ROLE = /\brole=("|\{')(tab|radio|option|switch)/;
 
 // `flex-1` at any breakpoint (`sm:flex-1`, `md:flex-1` too).
 const STRETCHED =
@@ -74,6 +114,7 @@ function openingTag(text, from) {
 const files = sourceFiles(src);
 const stretched = [];
 const resized = [];
+const drawn = [];
 for (const file of files) {
   const rel = path.relative(src, file).split(path.sep).join('/');
   const text = readFileSync(file, 'utf8');
@@ -92,6 +133,24 @@ for (const file of files) {
     if (wrong) {
       resized.push(`${rel}:${text.slice(0, m.index).split('\n').length}`);
     }
+  }
+  if (!rel.startsWith('components/ui/')) {
+    const own = [];
+    for (const m of text.matchAll(/<(button|Link|a|motion\.button)\b/g)) {
+      const tag = openingTag(text, m.index);
+      const classes = tag.match(/className=(\{[\s\S]*\}|"[^"]*")/)?.[1] ?? '';
+      if (
+        OWN_SURFACE.test(classes) &&
+        OWN_PADDING.test(classes) &&
+        !NOT_AN_ACTION.test(classes) &&
+        !LIST_ROW.test(classes) &&
+        !CHOICE.test(tag) &&
+        !CHOICE_ROLE.test(tag)
+      ) {
+        own.push(`${rel}:${text.slice(0, m.index).split('\n').length}`);
+      }
+    }
+    if (own.length !== (DRAWN_BY_HAND.get(rel)?.[0] ?? 0)) drawn.push(...own);
   }
   if (ALLOWED.has(rel)) continue;
   for (const m of text.matchAll(/<(button|Button)\b/g)) {
@@ -120,6 +179,12 @@ if (resized.length) {
   );
   process.exit(1);
 }
+if (drawn.length) {
+  console.error(
+    `Buttons drawn by hand (use Button, or buttonLook for a link):\n  ${drawn.join('\n  ')}`,
+  );
+  process.exit(1);
+}
 console.log(
-  `button width: ${files.length} files checked, no button stretched across its row, no button or box resized.`,
+  `button width: ${files.length} files checked, no button stretched across its row, no button or box resized, no action drawn by hand.`,
 );

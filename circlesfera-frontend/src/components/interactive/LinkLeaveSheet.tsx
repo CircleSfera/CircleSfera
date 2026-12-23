@@ -5,6 +5,8 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { reportsApi } from '../../services/reports.service';
 import { logger } from '../../utils/logger';
 import { PILL, PILL_TEXT } from '../story/storyInteractive';
+import { Button } from '../ui';
+import { BUTTON_STACK } from '../ui/buttonWidth';
 
 export interface StoryLink {
   url: string;
@@ -116,33 +118,36 @@ export function LinkLeaveSheet({
         <p className="mt-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-base font-semibold text-white break-all">
           {link.domain}
         </p>
-        <div className="mt-4 space-y-2">
-          <button
+        <div className={`${BUTTON_STACK} mx-auto mt-4`}>
+          <Button
+            variant="primary"
             type="button"
             onClick={open}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 text-sm font-semibold text-black"
+            className="w-full"
           >
             <ExternalLink size={18} aria-hidden />
             {t('story.link.open')}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             type="button"
             onClick={sendReport}
             disabled={report === 'sending' || report === 'sent'}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/8 px-4 text-sm font-semibold text-white disabled:opacity-60"
+            className="w-full"
           >
             <Flag size={18} aria-hidden />
             {report === 'sent'
               ? t('story.link.reported')
               : t('story.link.report')}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             type="button"
             onClick={onClose}
-            className="min-h-12 w-full rounded-2xl px-4 text-sm font-semibold text-white/70 hover:text-white"
+            className="w-full"
           >
             {t('story.link.cancel')}
-          </button>
+          </Button>
         </div>
         {report === 'failed' ? (
           <p role="alert" className="mt-2 text-center text-xs text-white/70">

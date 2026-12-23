@@ -1,12 +1,9 @@
 import { ShieldCheck, ShieldMinus, Trash2, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useRestriction } from '../../hooks/useRestriction';
-import {
-  CREATE_GLASS_CHIP,
-  CREATE_PANEL,
-  CREATE_PRIMARY,
-} from '../create-post/createStyles';
+import { CREATE_GLASS_CHIP, CREATE_PANEL } from '../create-post/createStyles';
 import UserAvatar from '../UserAvatar';
+import { buttonLook } from '../ui/buttonLook';
 import { Dialog } from '../ui/Dialog';
 import ChatPreferences, { type ChatPreferenceValues } from './ChatPreferences';
 
@@ -108,7 +105,7 @@ export default function ChatDetailsModal({
           <button
             type="button"
             onClick={onViewProfile}
-            className={`relative mt-6 button-alone ${CREATE_PRIMARY}`}
+            className={`relative mt-6 button-alone ${buttonLook('primary')}`}
           >
             <UserRound size={18} aria-hidden="true" />
             {t('chat.details.view_profile')}

@@ -2,6 +2,7 @@ import type { AdChoice } from '@circlesfera/shared';
 import { Check, ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../ui';
 
 // The two answers in the order the product spec gives them.
 const OPTIONS: { choice: AdChoice; key: 'personalised' | 'general' }[] = [
@@ -159,13 +160,9 @@ function AdsConsentExplanation({
         </ul>
       </div>
       <p>{t('adsConsent.explain.change')}</p>
-      <button
-        type="button"
-        onClick={onClose}
-        className="min-h-11 px-4 rounded-xl border border-white/15 bg-white/5 text-sm font-medium text-white hover:bg-white/10"
-      >
+      <Button variant="secondary" type="button" onClick={onClose}>
         {t('adsConsent.explain.close')}
-      </button>
+      </Button>
     </section>
   );
 }

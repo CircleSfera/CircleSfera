@@ -13,11 +13,11 @@ import {
   liveRecordingsApi,
   recordingLength,
 } from '../../services/liveRecordings';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from '../create-post/createStyles';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import LiveReplayPlayer from '../live/LiveReplayPlayer';
 import ConfirmModal from '../modals/ConfirmModal';
+import { buttonLook } from '../ui/buttonLook';
 
 interface ProfileLivesProps {
   profileId: string;
@@ -157,7 +157,7 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
                       type="button"
                       onClick={() => publish.mutate(recording.id)}
                       disabled={publish.isPending}
-                      className={`${CREATE_PRIMARY} w-full px-3`}
+                      className={`${buttonLook('primary')} w-full`}
                     >
                       {t('live.recording.publish_short')}
                     </button>
@@ -165,7 +165,7 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
                       type="button"
                       onClick={() => setToDelete(recording)}
                       aria-label={t('live.recording.delete')}
-                      className={`${CREATE_SECONDARY} w-full px-3`}
+                      className={`${buttonLook('secondary')} w-full`}
                     >
                       {t('live.recording.delete_short')}
                     </button>
@@ -224,7 +224,7 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
             type="button"
             onClick={() => published.fetchNextPage()}
             disabled={published.isFetchingNextPage}
-            className={`button-alone ${CREATE_SECONDARY} self-center`}
+            className={`button-alone ${buttonLook('secondary')} self-center`}
           >
             {t('profile.lives.more')}
           </button>

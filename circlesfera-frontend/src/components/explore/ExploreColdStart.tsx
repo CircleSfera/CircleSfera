@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { usersApi } from '../../services/users.service';
 import UserAvatar from '../UserAvatar';
+import { Button } from '../ui';
+import { BUTTON_STACK } from '../ui/buttonWidth';
 import VerificationBadge, {
   type VerificationLevel,
 } from '../VerificationBadge';
@@ -52,18 +54,21 @@ export default function ExploreColdStart({
             : t('explore.cold_start.desc_trending')}
         </p>
 
-        <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center items-center">
+        <div
+          className={`${BUTTON_STACK} mx-auto pt-2 sm:auto-cols-fr sm:grid-flow-col`}
+        >
           {activeTab === 'foryou' && (
-            <button
+            <Button
+              variant="secondary"
               type="button"
               onClick={() => setActiveTab('trending')}
-              className="px-5 py-2.5 text-sm bg-white/10 hover:bg-white/20 text-white rounded-lg font-bold transition-all flex items-center gap-2 active:scale-95 border border-white/5"
             >
               <TrendingUp size={16} />
               {t('explore.cold_start.view_trending')}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="primary"
             type="button"
             onClick={() => {
               // Open sidebar or navigate to create
@@ -71,11 +76,10 @@ export default function ExploreColdStart({
                 document.getElementById('desktop-create-btn');
               if (sidebarToggle) sidebarToggle.click();
             }}
-            className="px-5 py-2.5 text-sm bg-brand-primary hover:bg-brand-primary/90 text-white rounded-lg font-bold transition-all flex items-center gap-2 shadow-lg shadow-brand-primary/30 active:scale-95"
           >
             <Sparkles size={16} />
             {t('explore.cold_start.post_now')}
-          </button>
+          </Button>
         </div>
       </div>
 

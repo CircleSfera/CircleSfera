@@ -219,7 +219,6 @@ export const Support = () => {
                 <MarketingCTA
                   type="submit"
                   variant="primary"
-                  className="w-full"
                   disabled={status === 'loading'}
                 >
                   {status === 'loading'

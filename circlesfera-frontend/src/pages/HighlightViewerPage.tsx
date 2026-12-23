@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Button } from '../components/ui';
 import { highlightsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
@@ -109,13 +110,13 @@ export default function HighlightViewerPage() {
           <h2 className="text-xl font-bold mb-4">
             {t('story.highlight_not_found')}
           </h2>
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => navigate(-1)}
-            className="px-6 py-2 bg-white text-black rounded-full font-bold min-h-11"
           >
             {t('story.go_back')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -141,12 +142,9 @@ export default function HighlightViewerPage() {
                 className="min-h-12 bg-black/70 border border-white/20 rounded-xl px-3 text-base text-white"
                 placeholder={highlight.title}
               />
-              <button
-                type="submit"
-                className="px-4 min-h-11 rounded-lg bg-white text-black text-xs font-bold flex items-center justify-center"
-              >
+              <Button variant="primary" type="submit">
                 {t('common.save')}
-              </button>
+              </Button>
             </form>
           ) : (
             <>

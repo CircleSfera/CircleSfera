@@ -2,10 +2,8 @@ import { Music } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import {
-  CREATE_PRIMARY,
-  CREATE_SECONDARY,
-} from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import { buildMusicElement } from '../storyComposer.append';
 import type { MusicTrack } from '../storyShare.types';
 import { StoryStickerSetup } from './StoryStickerSetup';
@@ -57,7 +55,7 @@ export default function StoryMusicPanel({
         <button
           type="button"
           onClick={() => onAdd(buildMusicElement(track))}
-          className={`button-alone ${CREATE_PRIMARY}`}
+          className={`button-alone ${buttonLook('primary')}`}
         >
           {t('createPost.storyComposer.add_music_sticker', {
             title: track.title,
@@ -67,7 +65,7 @@ export default function StoryMusicPanel({
       <button
         type="button"
         onClick={choose}
-        className={`button-alone ${track ? CREATE_SECONDARY : CREATE_PRIMARY}`}
+        className={`button-alone ${track ? buttonLook('secondary') : buttonLook('primary')}`}
       >
         {t(
           track

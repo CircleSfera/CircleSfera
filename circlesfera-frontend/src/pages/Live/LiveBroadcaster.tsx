@@ -6,6 +6,8 @@ import {
   type LiveAudience,
   type LiveChatMessage,
 } from '@circlesfera/shared';
+import { Button } from '../../components/ui';
+import { buttonLook } from '../../components/ui/buttonLook';
 import '@livekit/components-styles';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import { useQuery } from '@tanstack/react-query';
@@ -25,10 +27,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import {
-  CREATE_PRIMARY,
-  CREATE_SECONDARY,
-} from '../../components/create-post/createStyles';
+
 import CinematicStage from '../../components/live/CinematicStage';
 import { LiveCameraPreview } from '../../components/live/LiveCameraPreview';
 import LiveGuestChips from '../../components/live/LiveGuestChips';
@@ -645,7 +644,7 @@ export default function LiveBroadcaster() {
           <button
             type="submit"
             disabled={isStarting || livesFull}
-            className={CREATE_PRIMARY}
+            className={`button-alone ${buttonLook('primary')}`}
           >
             {isStarting ? t('live.starting') : t('live.start_button')}
           </button>
@@ -705,7 +704,7 @@ export default function LiveBroadcaster() {
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className={`button-alone ${CREATE_SECONDARY}`}
+            className={`button-alone ${buttonLook('secondary')}`}
           >
             {t('live.close_summary')}
           </button>
@@ -928,20 +927,20 @@ export default function LiveBroadcaster() {
               {selectedMessage?.message}
             </p>
             <div className="flex flex-col gap-2">
-              <button
+              <Button
+                variant="secondary"
                 type="button"
                 onClick={handlePinMessage}
-                className="flex min-h-12 items-center gap-3 rounded-2xl bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white/15"
               >
                 <Pin size={18} aria-hidden /> {t('live.pin')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
                 type="button"
                 onClick={handleDeleteMessage}
-                className="flex min-h-12 items-center gap-3 rounded-2xl bg-white/10 px-4 text-sm font-semibold text-red-300 hover:bg-white/15"
               >
                 <Trash2 size={18} aria-hidden /> {t('live.delete_comment')}
-              </button>
+              </Button>
             </div>
           </LiveSheet>
           <LiveQnAPanel

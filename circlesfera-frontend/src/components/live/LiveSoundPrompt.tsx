@@ -2,6 +2,7 @@ import { useAudioPlayback } from '@livekit/components-react';
 import { VolumeX } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { buttonLook } from '../ui/buttonLook';
 
 /**
  * Turns on the sound of a live the browser keeps silent. A browser plays no
@@ -39,7 +40,7 @@ export default function LiveSoundPrompt() {
     // No handler of its own: a press on it is one of the taps heard above.
     <button
       type="button"
-      className="pointer-events-auto absolute top-[45%] left-1/2 z-50 flex min-h-12 -translate-x-1/2 -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-white px-5 text-sm font-semibold text-black shadow-[0_4px_24px_rgba(0,0,0,0.45)] transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+      className={`pointer-events-auto absolute top-[45%] left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap ${buttonLook('primary')}`}
     >
       <VolumeX className="h-5 w-5 shrink-0" aria-hidden />
       {t('live.sound_on')}

@@ -2,7 +2,8 @@ import { Hash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import { buildHashtagElement, cleanHashtag } from '../storyComposer.append';
 import { HASHTAG_MAX } from '../storyComposer.constants';
 import { HashtagStickerPreview } from '../storyInteractive';
@@ -53,7 +54,7 @@ export default function StoryHashtagPanel({
           if (el) onAdd(el);
         }}
         disabled={!tag}
-        className={`button-alone ${CREATE_PRIMARY}`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_hashtag')}
       </button>

@@ -8,6 +8,7 @@ import SEO from '../components/common/SEO';
 import ConfirmModal from '../components/modals/ConfirmModal';
 import { formatClock } from '../components/studio/editor/EditorTimeline';
 import TemplatesSection from '../components/studio/home/TemplatesSection';
+import { Button } from '../components/ui';
 import { type EditProject, editsService } from '../services/edits.service';
 import { useStudioStore } from '../stores/studioStore';
 import type { StudioProject } from '../types/studio';
@@ -161,15 +162,16 @@ export default function EditsHome() {
         </p>
       </header>
 
-      <button
+      <Button
+        variant="primary"
         type="button"
         onClick={() => void startNew()}
         disabled={starting}
-        className="mb-8 inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-black"
+        className="mb-8"
       >
         <Plus size={18} aria-hidden />
         {t('studio.home.new')}
-      </button>
+      </Button>
 
       {!projectsFirst && templates}
 

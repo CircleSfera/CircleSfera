@@ -5,6 +5,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { BrowserRouter } from 'react-router-dom';
 import { AppUpdateOnNavigation } from './components/AppUpdateOnNavigation';
 import { AppToaster } from './components/ui/AppToaster';
+import { buttonLook } from './components/ui/buttonLook';
 import { HistoryPlace, passOldGuards } from './hooks/useBackGuard';
 import { i18nReady } from './i18n';
 import { initSentry } from './sentry.ts';
@@ -70,7 +71,7 @@ const renderStartupError = () =>
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="min-h-12 px-6 rounded-full bg-brand-primary text-white text-sm font-bold"
+        className={buttonLook('primary')}
       >
         Try again · Reintentar
       </button>

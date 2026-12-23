@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useWhenLeftBehind } from '../../../hooks/useWhenLeftBehind';
 import { useStudioStore } from '../../../stores/studioStore';
 import { isLeftBehind } from '../../../utils/sharedSession';
+import { Button } from '../../ui';
 import { formatTimecode } from '../editor/EditorTransport';
 
 /** Seconds counted down before a recording starts. */
@@ -204,16 +205,13 @@ export default function VoicePanel({ onRecorded }: VoicePanelProps) {
               : t('studio.voice.hint', { time: formatTimecode(playhead) })}
       </p>
       {phase === 'recording' ? (
-        <button
-          type="button"
-          onClick={stop}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-secondary px-4 text-sm font-bold text-white"
-        >
+        <Button variant="danger" type="button" onClick={stop}>
           <Square size={16} aria-hidden />
           {t('studio.voice.stop')}
-        </button>
+        </Button>
       ) : (
-        <button
+        <Button
+          variant="primary"
           type="button"
           onClick={() => void start()}
           disabled={
@@ -221,11 +219,10 @@ export default function VoicePanel({ onRecorded }: VoicePanelProps) {
             phase === 'counting' ||
             playhead >= duration - 0.05
           }
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-black disabled:opacity-50"
         >
           <Mic size={16} aria-hidden />
           {t('studio.voice.record')}
-        </button>
+        </Button>
       )}
     </div>
   );

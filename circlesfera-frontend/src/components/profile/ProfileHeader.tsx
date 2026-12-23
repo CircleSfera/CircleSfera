@@ -36,6 +36,7 @@ import FollowButton from '../FollowButton';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import ProfileSwitcher from '../profiles/ProfileSwitcher';
 import UserAvatar from '../UserAvatar';
+import { Button } from '../ui';
 import VerificationBadge, {
   type VerificationLevel,
 } from '../VerificationBadge';
@@ -500,16 +501,17 @@ export default function ProfileHeader({
                 <>
                   <FollowButton username={profile.data.username} />
 
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     onClick={handleMessageClick}
                     disabled={isCreatingChat}
-                    className="px-6 h-11 bg-white/5 hover:bg-white/10 text-white rounded-full border border-white/5 text-sm font-semibold transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-[0_0_15px_rgba(255,255,255,0.1)] disabled:opacity-50 flex items-center justify-center"
+                    className="min-w-0"
                   >
                     {isCreatingChat
                       ? t('profile.actions.opening')
                       : t('profile.actions.message')}
-                  </button>
+                  </Button>
                   <div className="relative hidden md:block">
                     <ProfileOtherUserMenu
                       username={profile.data.username}
@@ -718,20 +720,21 @@ export default function ProfileHeader({
                 </button>
               </>
             ) : (
-              <div className="flex-1 flex gap-2 min-w-0">
-                <div className="flex-1 min-w-0">
+              <div className="flex-1 flex justify-center gap-2 min-w-0">
+                <div className="grid min-w-0 auto-cols-fr grid-flow-col gap-2">
                   <FollowButton username={profile.data.username} fill />
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={handleMessageClick}
+                    disabled={isCreatingChat}
+                    className="min-w-0"
+                  >
+                    {isCreatingChat
+                      ? t('profile.actions.opening')
+                      : t('profile.actions.message')}
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleMessageClick}
-                  disabled={isCreatingChat}
-                  className="flex-1 min-w-0 px-3 h-11 bg-white/5 hover:bg-white/10 text-white rounded-full border border-white/5 text-sm font-semibold transition-all flex items-center justify-center disabled:opacity-50"
-                >
-                  {isCreatingChat
-                    ? t('profile.actions.opening')
-                    : t('profile.actions.message')}
-                </button>
                 <ProfileOtherUserMenu
                   username={profile.data.username}
                   isOpen={showMenu}

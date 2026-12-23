@@ -15,7 +15,7 @@ import type { AspectRatioType } from '../../../types/studio';
 import { ducksUnderVoice } from '../../../utils/studioAudio';
 import { templateOf } from '../../../utils/studioTemplates';
 import { mainClips } from '../../../utils/studioTimeline';
-import { Input } from '../../ui';
+import { Button, Input } from '../../ui';
 
 const FORMATS: { value: AspectRatioType; icon: LucideIcon }[] = [
   { value: '9:16', icon: RectangleVertical },
@@ -110,15 +110,15 @@ export default function ProjectSettingsPanel() {
           {t('studio.templates.save_hint')}
         </p>
         {templateName === null ? (
-          <button
+          <Button
+            variant="secondary"
             type="button"
             disabled={!hasSlots}
             onClick={() => setTemplateName(project.name)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white/5 px-4 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-40"
           >
             <LayoutTemplate size={16} aria-hidden />
             {t('studio.templates.save')}
-          </button>
+          </Button>
         ) : (
           <form
             className="flex w-full flex-wrap items-end gap-2"
@@ -136,13 +136,13 @@ export default function ProjectSettingsPanel() {
                 onChange={(e) => setTemplateName(e.target.value)}
               />
             </div>
-            <button
+            <Button
+              variant="primary"
               type="submit"
               disabled={!templateName.trim() || save.isPending}
-              className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-black disabled:opacity-40"
             >
               {t('common.save')}
-            </button>
+            </Button>
           </form>
         )}
       </div>

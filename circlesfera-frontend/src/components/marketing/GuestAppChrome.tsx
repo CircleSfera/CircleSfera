@@ -98,12 +98,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
             {t('landing.nav.log_in')}
           </Link>
 
-          <MarketingCTA
-            to="/accounts/signup"
-            variant="primary"
-            size="md"
-            className="px-4! h-11! text-xs rounded-full font-bold shadow-lg shadow-brand-primary/20 hover:shadow-brand-primary/40 transition-all duration-300"
-          >
+          <MarketingCTA to="/accounts/signup" variant="primary">
             {t('landing.nav.sign_up')}
           </MarketingCTA>
 

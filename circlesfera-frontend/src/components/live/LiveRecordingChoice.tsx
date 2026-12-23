@@ -6,8 +6,9 @@ import {
   type LiveRecording,
   liveRecordingsApi,
 } from '../../services/liveRecordings';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
+import { buttonLook } from '../ui/buttonLook';
+import { BUTTON_STACK } from '../ui/buttonWidth';
 
 // How often the summary asks whether the recording is ready.
 const POLL_MS = 5000;
@@ -85,19 +86,19 @@ export default function LiveRecordingChoice({
         {line}
       </p>
       {canChoose && (
-        <div className="flex w-full flex-col gap-2">
+        <div className={`${BUTTON_STACK} mx-auto`}>
           <button
             type="button"
             onClick={() => publish.mutate()}
             disabled={publish.isPending}
-            className={CREATE_PRIMARY}
+            className={buttonLook('primary')}
           >
             {t('live.recording.publish')}
           </button>
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className={CREATE_SECONDARY}
+            className={buttonLook('secondary')}
           >
             {t('live.recording.delete')}
           </button>

@@ -18,7 +18,8 @@ import {
   offeredLiveStart,
   toLocalInputValue,
 } from '../../utils/liveSchedule';
-import { CREATE_PRIMARY } from '../create-post/createStyles';
+import { buttonLook } from '../ui/buttonLook';
+
 import { LiveSheet } from './LivePieces';
 
 const PROBLEM_KEYS: Record<LiveScheduleProblem, string> = {
@@ -152,7 +153,7 @@ export default function LiveScheduleSheet({
           <button
             type="submit"
             disabled={schedule.isPending}
-            className={`${CREATE_PRIMARY} w-full`}
+            className={`button-alone ${buttonLook('primary')}`}
           >
             {schedule.isPending
               ? t('live.schedule.submitting')
