@@ -77,6 +77,7 @@ export const LEGAL_PATHS = [
   '/terms',
   '/guidelines',
   '/report-illegal-content',
+  '/legal-notice',
 ] as const;
 
 // Signed in, a legal page is a screen of its own, like a setting: it has its
