@@ -591,16 +591,31 @@ describe('Ad campaigns (e2e)', () => {
     }
 
     // Disputed, the campaign stops, and nothing else is bought.
-    await prisma.paymentDispute.create({
-      data: {
-        stripeDisputeId: `dp_${id}`,
-        amountCents: 2420,
-        reason: 'fraudulent',
+    const tell = (name: string, type: string, object: object) =>
+      app.get(PaymentsService).processWebhookEvent({
+        id: `evt_${id}_${name}`,
+        type,
+        data: { object },
+      } as unknown as Stripe.Event);
+    const dispute = {
+      id: `dp_${id}`,
+      amount: 2420,
+      currency: 'eur',
+      reason: 'fraudulent',
+      payment_intent: `pi_${id}`,
+    };
+    await Promise.all([
+      tell('d1', 'charge.dispute.created', {
+        ...dispute,
+        status: 'warning_needs_response',
+      }),
+      tell('d2', 'charge.dispute.updated', {
+        ...dispute,
         status: 'needs_response',
-        openedAt: new Date(),
-        transaction: { connect: { stripePaymentIntentId: `pi_${id}` } },
-      },
-    });
+      }),
+    ]);
+    const stopped = await call('shop', 'get', `/${campaignId}`).expect(200);
+    expect(stopped.body.disputed).toBe(true);
     const blocked = await call(
       'shop',
       'post',
@@ -611,6 +626,23 @@ describe('Ad campaigns (e2e)', () => {
       },
     ).expect(403);
     expect(blocked.body.errorCode).toBe('AD_PAYMENT_DISPUTED');
+    // Won, and a part given back by hand: the campaign goes on.
+    await Promise.all([
+      tell('d3', 'charge.dispute.closed', { ...dispute, status: 'won' }),
+      tell('r1', 'charge.refunded', {
+        payment_intent: `pi_${id}`,
+        amount: 2420,
+        amount_refunded: 100,
+      }),
+    ]);
+    const goesOn = await call('shop', 'get', `/${campaignId}`).expect(200);
+    expect(goesOn.body).toMatchObject({ status: 'IN_REVIEW', disputed: false });
+    expect(
+      await prisma.transaction.findFirst({
+        where: { adPaymentId: open[0].id },
+        select: { status: true, refundedCents: true },
+      }),
+    ).toEqual({ status: 'COMPLETED', refundedCents: 100 });
     await prisma.paymentDispute.delete({
       where: { stripeDisputeId: `dp_${id}` },
     });

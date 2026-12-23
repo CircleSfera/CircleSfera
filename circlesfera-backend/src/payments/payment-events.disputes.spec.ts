@@ -135,6 +135,7 @@ describe('PaymentEventsService: disputes', () => {
 
     await service.syncDispute({ ...dispute, status: 'under_review' });
 
+    expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
     // Unless it was closed since it was read.
     expect(changed().where).toEqual({
       stripeDisputeId: 'dp_1',
@@ -142,6 +143,12 @@ describe('PaymentEventsService: disputes', () => {
     });
     expect(changed().data.status).toBe('under_review');
     expect(changed().data).not.toHaveProperty('openedAt');
+  });
+
+  it('never puts an inquiry in the place of a dispute written meanwhile', async () => {
+    await service.syncDispute({ ...dispute, status: 'warning_needs_response' });
+
+    expect(changed().where.status).toMatchObject({ startsWith: 'warning_' });
   });
 
   it('closes a dispute: no due day any more and the closing time set', async () => {

@@ -372,7 +372,7 @@ export class FakeAdCampaigns {
       $transaction: async <T>(work: (tx: unknown) => Promise<T>) => {
         const releases: Array<() => void> = [];
         const $queryRaw = async (sql: TemplateStringsArray, id: string) => {
-          if (!/FOR UPDATE\s*$/.test(sql.join('?'))) {
+          if (!/FOR (NO KEY )?UPDATE\s*$/.test(sql.join('?'))) {
             throw new Error('The fake only reads row locks');
           }
           while (this.held.has(id)) await this.held.get(id);

@@ -109,6 +109,14 @@ export class RefundPromotionUseCase {
         oncePer: 'promotionId',
       });
     } catch (err) {
+      if (err instanceof RefundedOutsideError && err.inFull) {
+        // Given back whole by hand: nothing is owed, so staff are not asked.
+        await this.prisma.promotion.updateMany({
+          where: { id: promotionId, refundClaimedAt: claimedAt },
+          data: { refundClaimedAt: null, refundedAt: new Date() },
+        });
+        return { refunded: false, reason: 'already_refunded' };
+      }
       if (err instanceof RefundedOutsideError) {
         return this.leaveToStaff(promo, claimedAt, release);
       }

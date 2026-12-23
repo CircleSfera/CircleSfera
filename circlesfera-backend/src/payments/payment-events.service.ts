@@ -76,6 +76,11 @@ const stripeId = (
   value: string | { id: string } | null | undefined,
 ): string | undefined => (typeof value === 'string' ? value : value?.id);
 
+// Holds a payment until the transaction ends, so its notices take turns. A
+// row that only refers to it, as a dispute does, is not kept waiting.
+const holdPayment = (db: Prisma.TransactionClient, paymentIntentId: string) =>
+  db.$queryRaw`SELECT id FROM "transactions" WHERE "stripePaymentIntentId" = ${paymentIntentId} FOR NO KEY UPDATE`;
+
 /**
  * Owns what the payment provider's notices do to CircleSfera's own one-time
  * sales and to the ledger: the checkout of a promotion or of an advertising
@@ -168,11 +173,11 @@ export class PaymentEventsService {
       }
 
       this.logger.log(`Recorded the payment of promotion ${promotionId}`);
-      await this.tellStaff(stripePaymentIntentId, alert);
+      void this.tellStaff(stripePaymentIntentId, alert);
     } else if (metadata?.type === AD_CAMPAIGN_CHECKOUT) {
       const alert = await recordAdPayment(this.prisma, session, refundedCents);
       if (alert) {
-        await this.tellStaff(
+        void this.tellStaff(
           stripeId(session.payment_intent) ?? session.id,
           alert,
         );
@@ -184,8 +189,9 @@ export class PaymentEventsService {
     await this.applyEarlierDisputes(session);
   }
 
-  // Tells staff of a payment, and that it is told. A failure is logged, not
-  // thrown: the payment is recorded, and the hourly task tells it again.
+  // Tells staff of a payment, and that it is told. Nobody waits for it and it
+  // never throws: the payment is recorded, and what could not be told stays
+  // pending for the hourly task.
   private async tellStaff(
     stripePaymentIntentId: string,
     alert: PaymentAlert,
@@ -201,7 +207,8 @@ export class PaymentEventsService {
           extra: { stripePaymentIntentId, description: alert.description },
         });
       }
-      this.eventEmitter?.emit('payment.alert', alert);
+      const told = await this.eventEmitter?.emitAsync('payment.alert', alert);
+      if (told?.some((reached) => reached !== true)) return;
       await this.prisma.transaction.updateMany({
         where: { stripePaymentIntentId },
         data: { pendingAlert: null },
@@ -214,19 +221,28 @@ export class PaymentEventsService {
     }
   }
 
-  // What staff were not told because the server stopped in between.
+  // What staff were not told: the server stopped in between, or the channel
+  // could not be reached. Each is taken first, so two servers never tell the
+  // same one; one that fails again waits for a later run.
   @Cron(CronExpression.EVERY_HOUR)
   async tellStaffWhatIsPending(): Promise<void> {
+    const waiting = {
+      pendingAlert: { not: null },
+      updatedAt: { lt: new Date(Date.now() - ALERT_MS) },
+    };
     const pending = await this.prisma.transaction.findMany({
-      where: {
-        pendingAlert: { not: null },
-        createdAt: { lt: new Date(Date.now() - ALERT_MS) },
-      },
+      where: waiting,
+      orderBy: { updatedAt: 'asc' },
       take: ALERTS_BATCH,
       select: { stripePaymentIntentId: true, pendingAlert: true },
     });
     for (const { stripePaymentIntentId, pendingAlert } of pending) {
-      if (stripePaymentIntentId && pendingAlert) {
+      if (!stripePaymentIntentId || !pendingAlert) continue;
+      const { count } = await this.prisma.transaction.updateMany({
+        where: { stripePaymentIntentId, ...waiting },
+        data: { updatedAt: new Date() },
+      });
+      if (count > 0) {
         await this.tellStaff(stripePaymentIntentId, JSON.parse(pendingAlert));
       }
     }
@@ -293,7 +309,19 @@ export class PaymentEventsService {
     if (!paymentIntentId || refunded <= 0) {
       return;
     }
-    const tx = await this.paymentOf(paymentIntentId);
+    await this.prisma.$transaction(async (db) => {
+      await holdPayment(db, paymentIntentId);
+      await this.applyRefund(db, paymentIntentId, charge, refunded);
+    });
+  }
+
+  private async applyRefund(
+    db: Prisma.TransactionClient,
+    paymentIntentId: string,
+    charge: StripeRefundedCharge,
+    refunded: number,
+  ): Promise<void> {
+    const tx = await this.paymentOf(paymentIntentId, db);
     if (!tx) {
       if (isOneTimeCheckoutType(charge.metadata?.type)) {
         throw new Error(
@@ -321,21 +349,24 @@ export class PaymentEventsService {
       ...(refundedCents > (tx.refundedCents ?? 0) && { refundedCents }),
     };
     if (Object.keys(data).length > 0) {
-      await this.prisma.transaction.update({ where: { id: tx.id }, data });
+      await db.transaction.update({ where: { id: tx.id }, data });
     }
     if (full && tx.adPaymentId) {
-      await followAdPayment(this.prisma, tx.adPaymentId, 'refunded');
+      await followAdPayment(db, tx.adPaymentId, 'refunded');
     }
     if (full && tx.promotionId) {
-      await this.endRefundedPromotion(tx.promotionId);
+      await this.endRefundedPromotion(db, tx.promotionId);
     }
   }
 
   // Nobody pays any more for a promotion whose payment was given back whole:
   // it is not shown. Whose refund it was, the app's or one made by hand, is
   // for the job that refunds cancelled promotions to find out and record.
-  private async endRefundedPromotion(promotionId: string): Promise<void> {
-    await this.prisma.promotion.updateMany({
+  private async endRefundedPromotion(
+    db: Prisma.TransactionClient,
+    promotionId: string,
+  ): Promise<void> {
+    await db.promotion.updateMany({
       where: {
         id: promotionId,
         status: { in: ['ACTIVE', 'PAUSED'] },
@@ -358,7 +389,7 @@ export class PaymentEventsService {
     // The state is read once the payment is held, so of two notices at the
     // same moment the later state is the one that stays.
     await this.prisma.$transaction(async (db) => {
-      await db.$queryRaw`SELECT id FROM "transactions" WHERE "stripePaymentIntentId" = ${paymentIntentId} FOR UPDATE`;
+      await holdPayment(db, paymentIntentId);
       await this.applyHeldDispute(db, id, paymentIntentId, status);
     });
   }
@@ -472,28 +503,37 @@ export class PaymentEventsService {
       closedAt: closed ? new Date() : null,
     };
 
-    if (existing && !closed) {
-      // Closed by another notice since it was read, it stays closed.
-      await this.prisma.paymentDispute.updateMany({
-        where: {
-          stripeDisputeId: dispute.id,
-          status: { notIn: [...CLOSED_DISPUTE_STATUSES] },
-        },
-        data,
+    const made = {
+      stripeDisputeId: dispute.id,
+      openedAt: dispute.created ? new Date(dispute.created * 1000) : new Date(),
+      ...data,
+    };
+    if (closed) {
+      await this.prisma.paymentDispute.upsert({
+        where: { stripeDisputeId: dispute.id },
+        create: made,
+        update: data,
       });
       return;
     }
-    await this.prisma.paymentDispute.upsert({
-      where: { stripeDisputeId: dispute.id },
-      create: {
+    if (!existing) {
+      await this.prisma.paymentDispute.upsert({
+        where: { stripeDisputeId: dispute.id },
+        create: made,
+        update: {},
+      });
+    }
+    // Another notice may have written it since it was read: closed, it stays
+    // closed, and an inquiry never takes the place of a dispute.
+    await this.prisma.paymentDispute.updateMany({
+      where: {
         stripeDisputeId: dispute.id,
-        openedAt: dispute.created
-          ? new Date(dispute.created * 1000)
-          : new Date(),
-        ...data,
+        status: {
+          notIn: [...CLOSED_DISPUTE_STATUSES],
+          ...(status.startsWith('warning_') && { startsWith: 'warning_' }),
+        },
       },
-      // Made meanwhile by another notice, an open state adds nothing to it.
-      update: closed ? data : {},
+      data,
     });
   }
 
@@ -510,10 +550,7 @@ export class PaymentEventsService {
 
   // The payment a provider payment intent made, with what a refund or a
   // dispute needs of it.
-  private paymentOf(
-    paymentIntentId: string,
-    db: Pick<Prisma.TransactionClient, 'transaction'> = this.prisma,
-  ) {
+  private paymentOf(paymentIntentId: string, db: Prisma.TransactionClient) {
     return db.transaction.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
       select: {

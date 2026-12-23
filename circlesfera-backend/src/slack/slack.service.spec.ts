@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -345,6 +346,37 @@ describe('SlackService', () => {
   });
 
   describe('sendPaymentAlert', () => {
+    // Through the real events: who keeps the alert waits for this answer.
+    it('answers whoever raised it whether the channel was told', async () => {
+      const raise = async (config: unknown) => {
+        const app = await Test.createTestingModule({
+          imports: [EventEmitterModule.forRoot()],
+          providers: [
+            SlackService,
+            { provide: PrismaService, useValue: mockPrismaService },
+            { provide: EmailService, useValue: mockEmailService },
+            { provide: AIService, useValue: mockAIService },
+            { provide: ConfigService, useValue: config },
+            { provide: SlackStaff, useValue: mockSlackStaff },
+            { provide: ReviewReportUseCase, useValue: mockReviews },
+          ],
+        }).compile();
+        await app.init();
+        const answers = await app
+          .get(EventEmitter2)
+          .emitAsync('payment.alert', { eventType: 'Promotion Payment' });
+        await app.close();
+        return answers;
+      };
+      expect(await raise(mockConfigService)).toEqual([true]);
+
+      (axios.post as any).mockRejectedValue(axiosErrorWithStatus(400));
+      (axios.isAxiosError as any).mockReturnValue(true);
+      expect(await raise(mockConfigService)).toEqual([false]);
+      // With no channel there is nobody to tell.
+      expect(await raise({ get: () => null })).toEqual([true]);
+    });
+
     it('sends payment alert with full metadata', async () => {
       await service.sendPaymentAlert({
         eventType: 'charge.succeeded',

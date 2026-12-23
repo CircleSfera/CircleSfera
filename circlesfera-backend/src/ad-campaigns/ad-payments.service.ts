@@ -190,9 +190,14 @@ export class AdPaymentsService {
         () => false,
       );
     }
-    // Asked for and not answered, it may have been made. Refused, it was not.
+    // Asked for and not answered, it may have been made. Refused, by us
+    // before asking or by the provider, it was not.
     const refusal = (error as { type?: string } | null)?.type;
-    return !asked || refusal === 'StripeInvalidRequestError';
+    return (
+      !asked ||
+      error instanceof AppException ||
+      refusal === 'StripeInvalidRequestError'
+    );
   }
 
   // The advertiser gives the open payment up, to change the draft. Like

@@ -346,6 +346,21 @@ describe('RefundPromotionUseCase', () => {
       ).resolves.toMatchObject({ refunded: true });
     });
 
+    it('takes one given back whole by hand as refunded, and asks nothing of staff', async () => {
+      mockStripeService.createRefundFromCheckoutSession.mockRejectedValue(
+        new RefundedOutsideError('pi_1', 're_by_hand', true),
+      );
+
+      await expect(
+        useCase.execute('promo-1', 'ended-unspent'),
+      ).resolves.toEqual({ refunded: false, reason: 'already_refunded' });
+      expect(row.refundedAt).toBeInstanceOf(Date);
+      expect(row.refundClaimedAt).toBeNull();
+      expect(row.refundSkippedAt).toBeFalsy();
+      expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      expect(mockPrismaService.transaction.create).not.toHaveBeenCalled();
+    });
+
     it('refunds nothing when its payment holds a refund made outside (by hand in the dashboard): left to staff once, on every path', async () => {
       // 100 paid, 70 spent, 30 refunded by hand earlier: the provider has
       // no refund under the promotion's key, but one stands on the payment.

@@ -32,6 +32,8 @@ export class RefundedOutsideError extends Error {
   constructor(
     readonly paymentIntentId: string,
     readonly refundId: string,
+    // Whether what stands refunded is the whole payment.
+    readonly inFull = false,
   ) {
     super(
       `Payment ${paymentIntentId} already holds refund ${refundId}, made outside this flow`,
@@ -297,6 +299,7 @@ export class StripeService implements OnModuleInit {
     const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
     if (onceKey && onceValue !== undefined) {
       let outside: string | undefined;
+      let refundedCents = 0;
       for await (const earlier of this.stripe.refunds.list({
         payment_intent: paymentIntent,
         limit: 100,
@@ -308,12 +311,17 @@ export class StripeService implements OnModuleInit {
           return earlier;
         }
         outside ??= earlier.id;
+        refundedCents += earlier.amount;
       }
       // A refund standing on the payment without the key (one made by hand
       // in the dashboard, for instance) gave back an amount nobody here
       // knows the reason of: refunding again could give back twice.
       if (outside) {
-        throw new RefundedOutsideError(paymentIntent, outside);
+        throw new RefundedOutsideError(
+          paymentIntent,
+          outside,
+          chargeable !== null && refundedCents >= chargeable,
+        );
       }
     }
 

@@ -2,9 +2,11 @@ import {
   AD_PAYMENT_STATUSES,
   AD_TERMS_VERSION,
   type AdBillingAddress,
+  ErrorCode,
 } from '@circlesfera/shared';
 import { $Enums } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppException } from '../common/errors/app.exception.js';
 import { FakeAdCampaigns } from '../common/testing/fake-ad-campaigns.js';
 import { askVies } from '../company-verification/company-checks.js';
 import { PaymentEventsService } from '../payments/payment-events.service.js';
@@ -243,8 +245,8 @@ describe('paying a campaign', () => {
     } as never);
     campaigns = new AdCampaignsService(prisma, access);
     adSets = new AdSetsService(prisma, access);
-    alerts = vi.fn();
-    events = new PaymentEventsService(prisma, { emit: alerts } as never);
+    alerts = vi.fn().mockResolvedValue([true]);
+    events = new PaymentEventsService(prisma, { emitAsync: alerts } as never);
     payments = new AdPaymentsService(
       prisma,
       access,
@@ -709,14 +711,23 @@ describe('paying a campaign', () => {
       provider.expireCheckoutSession = expireCheckoutSession;
     });
 
-    it('lets the draft change when the provider refused to make it', async () => {
+    it.each([
+      [
+        'the provider refused to make it',
+        Object.assign(new Error('x'), { type: 'StripeInvalidRequestError' }),
+      ],
+      [
+        'payments were paused meanwhile',
+        AppException.Forbidden(ErrorCode.PAYMENTS_PAUSED, 'paused'),
+      ],
+    ])('lets the draft change when %s', async (_, refusal) => {
       const campaign = ready();
       provider.createCheckoutSession = async () => {
-        throw Object.assign(new Error('x'), {
-          type: 'StripeInvalidRequestError',
-        });
+        throw refusal;
       };
-      await expect(payments.pay(owner, campaign.id, input)).rejects.toThrow();
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toBe(
+        refusal,
+      );
       expect(stored()).toBe('CANCELLED');
     });
   });
