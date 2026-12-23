@@ -40,13 +40,13 @@
       "parse5": "8.1.1"
     },
     "workbox-build": {
-      "glob": "15.0.9"
+      "glob": "15.0.10"
     }
   },
   "dependencies": {
     "@capacitor/app": "9.0.3",
     "@capacitor/camera": "9.0.2",
-    "@capacitor/core": "9.2.0",
+    "@capacitor/core": "9.2.1",
     "@capacitor/filesystem": "9.0.0",
     "@capacitor/haptics": "9.0.0",
     "@capacitor/keyboard": "9.0.0",
@@ -70,7 +70,7 @@
     "@simplewebauthn/browser": "14.2.0",
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-virtual": "3.15.4",
-    "axios": "1.22.0",
+    "axios": "1.23.0",
     "clsx": "2.1.1",
     "fabric": "7.4.0",
     "framer-motion": "15.0.3",
@@ -80,7 +80,7 @@
     "i18next-browser-languagedetector": "8.3.2",
     "konva": "10.14.0",
     "livekit-client": "2.26.3",
-    "lucide-react": "1.95.0",
+    "lucide-react": "1.96.0",
     "mapbox-gl": "3.37.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -101,11 +101,11 @@
     "zustand": "5.1.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@capacitor/android": "9.2.0",
+    "@biomejs/biome": "2.6.12",
+    "@capacitor/android": "9.2.1",
     "@capacitor/assets": "4.0.0",
-    "@capacitor/cli": "9.2.0",
-    "@capacitor/ios": "9.2.0",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/ios": "9.2.1",
     "@napi-rs/canvas": "1.2.1",
     "@playwright/test": "1.66.1",
     "@swc/core": "1.16.32",
