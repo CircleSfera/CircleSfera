@@ -400,7 +400,16 @@ function verifyAccessLogs(formats, servers) {
       ...block.matchAll(/^map (\S+) (\S+) \{([\s\S]*?)\n\}/gm),
     ].filter(([, , to]) => to === `$${target}`);
     const [, from, , rulesOf] = maps[0] ?? [];
-    const body = maps.length === 1 && from === `$${variable}` ? rulesOf : '';
+    // A line written in another way would be a rule the addresses below never
+    // meet, so there is none.
+    const readable = (line) =>
+      /^\s*(?:(?:default|"~[^"]+")\s+"[^"]*";)?$/.test(line);
+    const body =
+      maps.length === 1 &&
+      from === `$${variable}` &&
+      rulesOf.split('\n').every(readable)
+        ? rulesOf
+        : '';
     const rules = [...body.matchAll(/"~([^"]+)"\s+"([^"]*)";/g)];
     const fallback = /^\s*default "([^"]*)";/m.exec(body)?.[1];
     return (value) => {
@@ -469,6 +478,22 @@ function verifyAccessLogs(formats, servers) {
   const formatClean =
     variables.length > 0 && variables.every((name) => allowed.has(name));
 
+  // What the log writes gets its value in one place: a file with the format
+  // names each variable twice, in the map that gives it and in the format, and
+  // a file without it never does.
+  const givenElsewhere = Object.entries({ ...servers, ...formats })
+    .filter(([path, content]) => {
+      const text = content.replace(/^\s*#.*$/gm, '');
+      const times = (name) =>
+        [...text.matchAll(/\$\{?(\w+)/g)].filter((m) => m[1] === name).length;
+      const expected = path in formats ? 2 : 0;
+      return (
+        times('circlesfera_logged_uri') !== expected ||
+        times('circlesfera_logged_referer') !== expected
+      );
+    })
+    .map(([path]) => path);
+
   // What a server says itself, without the blocks in it.
   const ownText = (server) => {
     let depth = 1;
@@ -529,7 +554,11 @@ function verifyAccessLogs(formats, servers) {
     .map(([path]) => path);
 
   const passed =
-    sameEverywhere && !wrong && formatClean && otherwise.length === 0;
+    sameEverywhere &&
+    !wrong &&
+    formatClean &&
+    givenElsewhere.length === 0 &&
+    otherwise.length === 0;
   return [
     {
       rule: 'Logs Hold No Secret Of An Address',
@@ -540,6 +569,8 @@ function verifyAccessLogs(formats, servers) {
             !sameEverywhere && 'the format is not the same in every nginx',
             wrong && `"${wrong[0]}" is written for "${wrong[1]}"`,
             !formatClean && 'the format writes something else of the request',
+            givenElsewhere.length > 0 &&
+              `what the log writes may get its value elsewhere: ${givenElsewhere.join(', ')}`,
             otherwise.length > 0 &&
               `a server may log otherwise: ${otherwise.join(', ')}`,
           ]
