@@ -120,8 +120,10 @@ function serveBuild() {
   });
 }
 
-// How fast the machine was in each run so far.
+// How fast the machine was in each run so far, and by how much the processor
+// was slowed down in each run whose measures are used.
 const speeds = [];
+const slowdowns = [];
 
 // Read from the last few runs: a shared runner also changes as it goes.
 function slowdownNow() {
@@ -131,6 +133,7 @@ function slowdownNow() {
 }
 
 async function measureOnce(url, outputPath) {
+  const slowdown = slowdownNow();
   await run(
     process.execPath,
     [
@@ -141,7 +144,7 @@ async function measureOnce(url, outputPath) {
       `--output-path=${outputPath}`,
       '--chrome-flags=--headless=new --no-sandbox',
       '--quiet',
-      `--throttling.cpuSlowdownMultiplier=${slowdownNow().toFixed(2)}`,
+      `--throttling.cpuSlowdownMultiplier=${slowdown.toFixed(2)}`,
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   );
@@ -150,6 +153,7 @@ async function measureOnce(url, outputPath) {
     throw new Error(`${url}: ${report.runtimeError.message}`);
   }
   speeds.push(report.environment.benchmarkIndex);
+  slowdowns.push(slowdown);
   const requests = report.audits['network-requests']?.details?.items ?? [];
   const scriptBytes = requests
     .filter((request) => request.resourceType === 'Script')
@@ -224,6 +228,7 @@ async function main() {
       `${origin}${config.pages[0].path}`,
       join(REPORT_DIR, 'machine.json'),
     );
+    slowdowns.length = 0;
     for (const page of config.pages) {
       const runs = [];
       const medians = await measure(page, runs, config.runs);
@@ -249,7 +254,7 @@ async function main() {
   }
 
   const table = summaryTable(results);
-  const machine = `Speed of the machine: ${Math.round(median(speeds))} (budgets set at ${config.cpu.benchmarkIndex}); processor slowed down ${slowdownNow().toFixed(1)} times.`;
+  const machine = `Speed of the machine: ${Math.round(median(speeds))} (budgets set at ${config.cpu.benchmarkIndex}); processor slowed down ${Math.min(...slowdowns).toFixed(1)} to ${Math.max(...slowdowns).toFixed(1)} times.`;
   console.log(
     `\nMedian of the runs, measured / budget:\n\n${table}\n\n${machine}\n`,
   );
