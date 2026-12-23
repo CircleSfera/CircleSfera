@@ -49,6 +49,7 @@ describe('PostsService', () => {
       findMany: vi.fn().mockResolvedValue([]),
     },
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     // No ad shows the post unless a test says so.
     ad: { findMany: vi.fn().mockResolvedValue([]) },
     // No comment unless a test says so.
@@ -2236,6 +2237,48 @@ describe('PostsService', () => {
             }),
           );
         }
+      },
+    );
+
+    it('holds the post before it reads the caption it replaces', async () => {
+      mockPrismaService.post.update.mockResolvedValue({
+        id: 'post-1',
+        caption: 'new',
+        media: [],
+      });
+      await service.update('post-1', { caption: 'new' });
+      const [sql, id] = mockPrismaService.$queryRaw.mock.calls[0];
+      expect(sql.join('?')).toMatch(/"posts" WHERE id = \? FOR NO KEY UPDATE$/);
+      expect(id).toBe('post-1');
+      const [held] = mockPrismaService.$queryRaw.mock.invocationCallOrder;
+      const [read] = mockPrismaService.post.findUnique.mock.invocationCallOrder;
+      expect(held).toBeLessThan(read);
+    });
+
+    it.each([
+      ['its cover', () => mockFrameCover.choose],
+      ['its check', () => mockPostDistributionService.moderateEditedCaption],
+      ['its topic', () => mockPostDistributionService.reembedEditedCaption],
+    ])(
+      'asks for the rest and fails when %s cannot be asked for',
+      async (what, job) => {
+        mockPrismaService.post.update.mockResolvedValue({
+          id: 'post-1',
+          caption: 'new',
+          media: [],
+        });
+        const makeCover = vi.fn().mockResolvedValue(undefined);
+        mockFrameCover.choose.mockResolvedValue(makeCover);
+        const failing = what === 'its cover' ? makeCover : job();
+        failing.mockRejectedValueOnce(new Error('the queue is down'));
+        await expect(
+          service.update('post-1', { caption: 'new', coverTimeMs: 0 }),
+        ).rejects.toThrow('the queue is down');
+        expect(makeCover).toHaveBeenCalled();
+        const { moderateEditedCaption, reembedEditedCaption } =
+          mockPostDistributionService;
+        expect(moderateEditedCaption).toHaveBeenCalledWith('post-1', 'new');
+        expect(reembedEditedCaption).toHaveBeenCalledWith('post-1', 'new');
       },
     );
 

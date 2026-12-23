@@ -70,6 +70,7 @@ export type FakeAd = {
   reviewStatus: string;
   submittedAt: Date | null;
   reviewedAt: Date | null;
+  decidedVersion: Date | null;
   reviewedById: string | null;
   overturnedReviewerId: string | null;
   rejectionRule: string | null;
@@ -82,6 +83,7 @@ export const NOT_REVIEWED = {
   reviewStatus: 'PENDING',
   submittedAt: null,
   reviewedAt: null,
+  decidedVersion: null,
   reviewedById: null,
   overturnedReviewerId: null,
   rejectionRule: null,

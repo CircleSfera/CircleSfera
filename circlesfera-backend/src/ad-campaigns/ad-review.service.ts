@@ -34,6 +34,7 @@ export const AD_REVIEW_PAGE_DEFAULT = 20;
 
 const REVIEW_SELECT = {
   ...AD_SELECT,
+  decidedVersion: true,
   reviewedById: true,
   overturnedReviewerId: true,
   post: {
@@ -188,6 +189,7 @@ export class AdReviewService {
         data: {
           reviewStatus: decision,
           reviewedAt: new Date(),
+          decidedVersion: ad.submittedAt,
           reviewedById: adminId,
           rejectionRule: approve ? null : input.rule,
           rejectionReason: approve ? null : input.reason,
@@ -263,7 +265,7 @@ export class AdReviewService {
       (blocker) => blocker !== 'CAMPAIGN_DISPUTED',
     );
     if (blockers.includes('POLITICAL_AD')) throw this.notApprovable(blockers);
-    const changed = !!ad.submittedAt && ad.submittedAt > ad.reviewedAt;
+    const changed = ad.submittedAt?.getTime() !== ad.decidedVersion?.getTime();
     const again = changed || blockers.length > 0 || addressToCheck(ad);
     if (again) {
       await askForReview(tx, where, 'IN_REVIEW');

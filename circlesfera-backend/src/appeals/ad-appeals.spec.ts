@@ -89,6 +89,7 @@ describe('the appeal of a rejected ad', () => {
       submittedAt: new Date(REJECTED_AT.getTime() - 60_000),
       reviewStatus: 'REJECTED',
       reviewedAt: REJECTED_AT,
+      decidedVersion: new Date(REJECTED_AT.getTime() - 60_000),
       reviewedById: 'staff-1',
       rejectionRule: 'ALCOHOL',
       rejectionReason: 'It advertises beer',
@@ -251,6 +252,36 @@ describe('the appeal of a rejected ad', () => {
       service.update('appeal-1', { status: 'REJECTED' }, 'staff-3'),
     ]);
     expect(notify).toHaveBeenCalledTimes(1);
+    expect([db.appeals[0].status, ad.reviewStatus]).toEqual([
+      'APPROVED',
+      'APPROVED',
+    ]);
+  });
+
+  it.each([
+    ['APPROVED', 'REJECTED'],
+    ['APPROVED', 'APPROVED'],
+    ['APPROVED', 'PENDING'],
+    ['REJECTED', 'REJECTED'],
+    ['REJECTED', 'PENDING'],
+    ['WITHDRAWN', 'APPROVED'],
+    ['WITHDRAWN', 'REJECTED'],
+    ['WITHDRAWN', 'PENDING'],
+    ['PENDING', 'PENDING'],
+  ] as const)('%s, it is not changed to %s', async (status, next) => {
+    stored({ status });
+    if (status === 'APPROVED') ad.reviewStatus = 'APPROVED';
+    const before = structuredClone([db.appeals, db.ads]);
+    await expect(
+      service.update('appeal-1', { status: next }, 'staff-2'),
+    ).rejects.toMatchObject({ errorCode: 'AD_REVIEW_CLOSED' });
+    expect([db.appeals, db.ads]).toEqual(before);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('lost, it can still be granted', async () => {
+    stored({ status: 'REJECTED', resolvedAt: new Date() });
+    await service.update('appeal-1', { status: 'APPROVED' }, 'staff-2');
     expect([db.appeals[0].status, ad.reviewStatus]).toEqual([
       'APPROVED',
       'APPROVED',

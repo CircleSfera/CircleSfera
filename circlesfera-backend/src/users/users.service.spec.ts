@@ -811,6 +811,12 @@ describe('UsersService', () => {
                 payerName: true,
                 political: true,
                 politicalDeclaredAt: true,
+                // What staff decided about it, and why.
+                reviewStatus: true,
+                submittedAt: true,
+                reviewedAt: true,
+                rejectionRule: true,
+                rejectionReason: true,
               },
             },
           },

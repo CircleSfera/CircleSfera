@@ -613,6 +613,20 @@ describe('the review of ads', () => {
       ]);
     });
 
+    it('of a post whose campaign ends while it is waited for keeps its decision', async () => {
+      const { ads: made, campaign } = await approved();
+      await inTransaction((tx) => {
+        const waiting = async () => {
+          campaign.status = 'CANCELLED';
+        };
+        return reviewAdsOfPost(
+          { ...(tx as object), $queryRaw: waiting } as never,
+          'post-1',
+        );
+      });
+      expect(made[0].reviewStatus).toBe('APPROVED');
+    });
+
     it('of a post in a campaign that is over touches nothing', async () => {
       const { ads: made, campaign } = await approved();
       campaign.status = 'COMPLETED';
@@ -689,6 +703,15 @@ describe('the review of ads', () => {
       await win(made[0], appealedAt);
       expect(made[0].reviewStatus).toBe('PENDING');
       expect(campaign.status).toBe('IN_REVIEW');
+    });
+
+    it('sees that its post changed though the clocks say that it was before', async () => {
+      const { ads: made, appealedAt } = await rejected();
+      vi.setSystemTime(made[0].reviewedAt!.getTime() - 5);
+      await inTransaction((tx) => reviewAdsOfPost(tx, 'post-1'));
+      vi.setSystemTime(appealedAt.getTime() + 60_000);
+      expect(await win(made[0], appealedAt)).toBe('REVIEW');
+      expect(made[0].reviewStatus).toBe('PENDING');
     });
 
     it('with its payment given back and its post changed, waits to be paid before it waits for review', async () => {

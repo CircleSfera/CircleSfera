@@ -59,6 +59,7 @@ export async function askForReview(
       reviewStatus: 'PENDING',
       submittedAt: campaignStatus === 'DRAFT' ? null : new Date(),
       reviewedAt: null,
+      decidedVersion: null,
       reviewedById: null,
       rejectionRule: null,
       rejectionReason: null,
@@ -168,15 +169,20 @@ export async function reviewAdsOfPost(
       where: { id: campaignId },
       select: { status: true },
     });
-    const which = { postId, adSet: { campaignId } };
     if (!campaign) continue;
-    if (campaign.status === 'REJECTED') {
+    const { status } = campaign;
+    const which = { postId, adSet: { campaignId } };
+    if (status === 'REJECTED') {
       await tx.ad.updateMany({
         where: which,
         data: { submittedAt: new Date() },
       });
-    } else {
-      await askForReview(tx, which, campaign.status);
+    } else if (
+      status === 'DRAFT' ||
+      (RUNNING_AD_CAMPAIGN as readonly string[]).includes(status)
+    ) {
+      // One that ended while it was waited for keeps its decisions.
+      await askForReview(tx, which, status);
       await settleAdReview(tx, campaignId);
     }
   }

@@ -26,7 +26,8 @@ ALTER TYPE "AppealStatus" ADD VALUE 'WITHDRAWN';
 ALTER TYPE "AppealTargetType" ADD VALUE 'AD_REJECTION';
 
 -- AlterTable
-ALTER TABLE "ads" ADD COLUMN     "overturnedReviewerId" TEXT,
+ALTER TABLE "ads" ADD COLUMN     "decidedVersion" TIMESTAMP(3),
+ADD COLUMN     "overturnedReviewerId" TEXT,
 ADD COLUMN     "rejectionReason" TEXT,
 ADD COLUMN     "rejectionRule" "AdRejectionRule",
 ADD COLUMN     "reviewStatus" "AdReviewStatus" NOT NULL DEFAULT 'PENDING',

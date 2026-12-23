@@ -977,6 +977,9 @@ export class PostsService {
     const { coverTimeMs, coverImageUrl } = dto;
     const post = recheck
       ? await this.prisma.$transaction(async (tx) => {
+          // Held, so the caption it is compared with is the one it replaces,
+          // also when two changes arrive at once.
+          await tx.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR NO KEY UPDATE`;
           if (coverTimeMs !== undefined) {
             makeCover = await this.frameCover.choose(id, coverTimeMs, tx);
           }
@@ -994,21 +997,20 @@ export class PostsService {
           return changed;
         })
       : await this.prisma.post.update(change);
-    await makeCover?.();
-    // A changed caption or cover is checked again, as a new post is.
-    if (recheck) {
-      await this.postDistributionService.moderateEditedCaption(
-        id,
-        post.caption ?? '',
-      );
-    }
-    // A new caption is embedded again, and so its topic given again.
-    if (dto.caption !== undefined) {
-      await this.postDistributionService.reembedEditedCaption(
-        id,
-        post.caption ?? '',
-      );
-    }
+    // The change is written: each of these is tried though another fails, and
+    // the first failure is told.
+    const caption = post.caption ?? '';
+    const { postDistributionService } = this;
+    const asked = await Promise.allSettled([
+      makeCover?.(),
+      // A changed caption or cover is checked again, as a new post is.
+      recheck && postDistributionService.moderateEditedCaption(id, caption),
+      // A new caption is embedded again, and so its topic given again.
+      dto.caption !== undefined &&
+        postDistributionService.reembedEditedCaption(id, caption),
+    ]);
+    const failed = asked.find((one) => one.status === 'rejected');
+    if (failed) throw failed.reason;
     return { ...post, media: post.media.map(resolveMediaFields) };
   }
 

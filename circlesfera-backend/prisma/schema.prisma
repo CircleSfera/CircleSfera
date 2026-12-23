@@ -2263,6 +2263,9 @@ model Ad {
   // campaign is paid.
   submittedAt     DateTime?
   reviewedAt      DateTime?
+  // The submittedAt of what was decided: different, the ad has changed since.
+  // Kept instead of comparing times, which two servers may not agree on.
+  decidedVersion  DateTime?
   // Who decided: somebody else looks at the appeal.
   reviewedById    String?
   // Whose rejection of this ad an appeal overturned: they do not decide about

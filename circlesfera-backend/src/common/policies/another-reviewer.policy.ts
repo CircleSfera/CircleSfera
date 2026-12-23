@@ -4,7 +4,7 @@ import { AppException } from '../errors/app.exception.js';
 
 // Whoever took a decision decides neither its appeal, nor again what the
 // appeal overturned, while somebody else of the staff can: another identity
-// that works now and holds the permission, or every permission. Alone, the
+// that can sign in now, its second factor set up, and holds the permission, or every permission. Alone, the
 // same person decides it.
 export async function assertAnotherReviewer(
   prisma: Pick<Prisma.TransactionClient, 'adminIdentity'>,
@@ -17,6 +17,7 @@ export async function assertAnotherReviewer(
     where: {
       id: { not: adminId },
       status: 'ACTIVE',
+      totpEnabled: true,
       AND: [
         {
           OR: [

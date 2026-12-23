@@ -497,7 +497,19 @@ export class AppealsService {
 
   async update(id: string, dto: UpdateAppealDto, adminId: string) {
     const appeal = await this.findOne(id);
-    if (dto.status !== 'PENDING' && appeal.targetType === 'AD_REJECTION') {
+    if (appeal.targetType === 'AD_REJECTION') {
+      // Decided once, but for one lost that staff then grant. Won, or
+      // withdrawn, its rejection no longer stands: nothing is left to decide.
+      if (
+        dto.status === 'PENDING' ||
+        (appeal.status !== 'PENDING' &&
+          !(appeal.status === 'REJECTED' && dto.status === 'APPROVED'))
+      ) {
+        throw AppException.Conflict(
+          ErrorCode.AD_REVIEW_CLOSED,
+          'This appeal does not wait for this decision',
+        );
+      }
       const ad = await this.prisma.ad.findUnique({
         where: { id: appeal.targetId ?? '' },
         select: { reviewedById: true },
@@ -526,12 +538,7 @@ export class AppealsService {
       );
       // Before anything is written: the appeal of a rejection that no longer
       // stands is not decided, and one open is withdrawn.
-      if (
-        appeal.targetType === 'AD_REJECTION' &&
-        dto.status !== 'PENDING' &&
-        dto.status !== appeal.status &&
-        appeal.status !== 'APPROVED'
-      ) {
+      if (appeal.targetType === 'AD_REJECTION') {
         const outcome = await this.adReview.decideAppeal(
           tx,
           { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
