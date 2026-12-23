@@ -1,6 +1,8 @@
 import type {
   AdCampaignPage,
   AdCampaignView,
+  AdCheckout,
+  AdInvoiceLink,
   AdSetView,
   AdsAccess,
   AdView,
@@ -25,6 +27,7 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
+import { AdPaymentsService } from './ad-payments.service.js';
 import { AdSetsService } from './ad-sets.service.js';
 import { AdsService } from './ads.service.js';
 import { AdsAccessService } from './ads-access.service.js';
@@ -35,6 +38,7 @@ import {
 } from './dto/ad-campaign.dto.js';
 import { AdCampaignsQueryDto } from './dto/ad-campaigns-query.dto.js';
 import { CreateAdSetDto, UpdateAdSetDto } from './dto/ad-set.dto.js';
+import { PayAdCampaignDto } from './dto/pay-ad-campaign.dto.js';
 
 // The Ads Manager of the Business Profile in use, by its owner only: no
 // route here opens to a team member's session. No path says "ad" or "ads":
@@ -48,6 +52,7 @@ export class AdCampaignsController {
     private readonly campaigns: AdCampaignsService,
     private readonly adSets: AdSetsService,
     private readonly ads: AdsService,
+    private readonly payments: AdPaymentsService,
   ) {}
 
   // Whether the Ads Manager is open, and whether this Profile may use it.
@@ -104,6 +109,41 @@ export class AdCampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.campaigns.remove(user, id);
+  }
+
+  // The page to pay the whole budget of a draft on, plus VAT. Asked again, it
+  // gives another page and closes the one before.
+  @Post(':id/payment')
+  @Throttle({ short: { limit: 10, ttl: 60_000 } })
+  @ApiResponse({ status: 201 })
+  pay(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PayAdCampaignDto,
+  ): Promise<AdCheckout> {
+    return this.payments.pay(user, id, body);
+  }
+
+  // Gives the open payment up, so the draft can change.
+  @Delete(':id/payment')
+  @Throttle({ short: { limit: 10, ttl: 60_000 } })
+  @ApiResponse({ status: 200 })
+  giveUpPayment(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AdCampaignView> {
+    return this.payments.giveUp(user, id);
+  }
+
+  @Get(':id/payments/:paymentId/invoice')
+  @Throttle({ short: { limit: 20, ttl: 60_000 } })
+  @ApiResponse({ status: 200 })
+  invoice(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+  ): Promise<AdInvoiceLink> {
+    return this.payments.invoice(user, id, paymentId);
   }
 
   // A campaign may be built in one go: its ad sets and ads are written one

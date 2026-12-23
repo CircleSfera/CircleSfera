@@ -97,6 +97,29 @@ describe('StripeService.listSubscriptionsForCustomer', () => {
   });
 });
 
+describe('StripeService.getChargeOfPayment', () => {
+  it('answers the charge of the payment, or none', async () => {
+    const service = new StripeService({
+      get: vi.fn().mockReturnValue('sk_test_dummy'),
+    } as unknown as ConfigService);
+    const retrieve = vi.fn();
+    (
+      service.stripe.paymentIntents as unknown as { retrieve: unknown }
+    ).retrieve = retrieve;
+    retrieve.mockResolvedValueOnce({ latest_charge: { id: 'ch_1' } });
+    await expect(service.getChargeOfPayment('pi_1')).resolves.toEqual({
+      id: 'ch_1',
+    });
+    expect(retrieve).toHaveBeenCalledWith('pi_1', {
+      expand: ['latest_charge'],
+    });
+    for (const latest_charge of [null, 'ch_2']) {
+      retrieve.mockResolvedValueOnce({ latest_charge });
+      await expect(service.getChargeOfPayment('pi_1')).resolves.toBeNull();
+    }
+  });
+});
+
 describe('StripeService.getChargeCustomerId', () => {
   const service = new StripeService({
     get: vi.fn().mockReturnValue('sk_test_dummy'),

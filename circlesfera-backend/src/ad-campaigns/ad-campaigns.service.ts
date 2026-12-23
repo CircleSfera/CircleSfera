@@ -139,6 +139,11 @@ export class AdCampaignsService {
   async remove(who: Advertiser, id: string) {
     await this.prisma.$transaction(async (tx) => {
       await holdDraft(tx, who, id);
+      // A payment never made is erased with its draft; one with money in it
+      // stays, without the campaign.
+      await tx.adCampaignPayment.deleteMany({
+        where: { campaignId: id, status: 'CANCELLED' },
+      });
       await tx.adCampaign.delete({ where: { id } });
     });
     return { success: true };

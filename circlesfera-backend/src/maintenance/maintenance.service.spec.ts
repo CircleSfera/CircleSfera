@@ -83,6 +83,7 @@ describe('MaintenanceService', () => {
     appeal: { deleteMany: vi.fn() },
     adminAuditLog: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
+    adCampaignPayment: { deleteMany: vi.fn() },
     companyVerification: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
@@ -1078,6 +1079,7 @@ describe('MaintenanceService', () => {
         'adminAuditLog',
         'dataExportRequest',
         'companyVerification',
+        'adCampaignPayment',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -1118,6 +1120,16 @@ describe('MaintenanceService', () => {
         where: {
           status: 'FAILED',
           createdAt: { lt: new Date(now.getTime() - 7 * DAY) },
+        },
+      });
+      // Only what was closed unpaid: one still open may have been paid, and
+      // the rest is evidence of a sale.
+      expect(
+        mockPrismaService.adCampaignPayment.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: {
+          status: 'CANCELLED',
+          createdAt: { lt: new Date(now.getTime() - 30 * DAY) },
         },
       });
     });

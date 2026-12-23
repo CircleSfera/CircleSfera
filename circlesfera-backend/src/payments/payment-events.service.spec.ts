@@ -1,5 +1,6 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
+import * as Sentry from '@sentry/nestjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -7,10 +8,12 @@ import {
   PaymentEventsService,
 } from './payment-events.service.js';
 
+vi.mock('@sentry/nestjs', () => ({ captureMessage: vi.fn() }));
+
 describe('PaymentEventsService', () => {
   let service: PaymentEventsService;
   let prisma: any;
-  let eventEmitter: { emit: ReturnType<typeof vi.fn> };
+  let eventEmitter: { emitAsync: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -22,6 +25,7 @@ describe('PaymentEventsService', () => {
             transaction: {
               create: vi.fn(),
               findUnique: vi.fn(),
+              findMany: vi.fn(),
               update: vi.fn(),
               updateMany: vi.fn(),
             },
@@ -31,13 +35,16 @@ describe('PaymentEventsService', () => {
               findUnique: vi.fn().mockResolvedValue(null),
               updateMany: vi.fn(),
             },
-            promotion: { update: vi.fn(), updateMany: vi.fn() },
+            promotion: {
+              updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+            },
+            $queryRaw: vi.fn(),
             $transaction: vi.fn((callback) => callback(prisma)),
           },
         },
         {
           provide: EventEmitter2,
-          useValue: { emit: vi.fn() },
+          useValue: { emitAsync: vi.fn().mockResolvedValue([true]) },
         },
       ],
     }).compile();
@@ -71,7 +78,7 @@ describe('PaymentEventsService', () => {
 
       await service.handleCheckoutSessionCompleted(session);
 
-      expect(prisma.promotion.update).toHaveBeenCalledWith({
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
         where: { id: 'promo_test_id' },
         data: { status: 'ACTIVE', chargedAt: expect.any(Date) },
       });
@@ -86,9 +93,10 @@ describe('PaymentEventsService', () => {
           vatCents: 868,
           stripePaymentIntentId: 'pi_promo_1',
           description: 'Promotion checkout cs_promo_1',
+          pendingAlert: expect.stringContaining('promo_test_id'),
         },
       });
-      expect(eventEmitter.emit).toHaveBeenCalledWith('payment.alert', {
+      expect(eventEmitter.emitAsync).toHaveBeenCalledWith('payment.alert', {
         eventType: 'Promotion Payment',
         amount: 5000,
         currency: 'eur',
@@ -115,7 +123,7 @@ describe('PaymentEventsService', () => {
           stripePaymentIntentId: 'pi_obj',
         }),
       });
-      expect(eventEmitter.emit).toHaveBeenCalledWith(
+      expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
         'payment.alert',
         expect.objectContaining({ amount: 0, currency: 'eur' }),
       );
@@ -147,9 +155,120 @@ describe('PaymentEventsService', () => {
         where: { stripePaymentIntentId: 'pi_again' },
         select: { id: true },
       });
-      expect(prisma.promotion.update).not.toHaveBeenCalled();
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
       expect(prisma.transaction.create).not.toHaveBeenCalled();
-      expect(eventEmitter.emit).not.toHaveBeenCalled();
+      expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
+    });
+
+    it('records the money of a promotion erased meanwhile, and tells staff to refund it', async () => {
+      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await service.handleCheckoutSessionCompleted({
+        id: 'cs_promo_gone',
+        amount_total: 5000,
+        currency: 'eur',
+        payment_intent: 'pi_gone',
+        metadata: {
+          type: 'PROMOTION',
+          promotionId: 'promo_gone',
+          userId: 'user_gone',
+        },
+      } as any);
+
+      expect(prisma.transaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 5000,
+          senderId: null,
+          promotionId: null,
+          stripePaymentIntentId: 'pi_gone',
+        }),
+      });
+      expect(eventEmitter.emitAsync).toHaveBeenCalledWith(
+        'payment.alert',
+        expect.objectContaining({ eventType: 'Promotion Payment to refund' }),
+      );
+    });
+
+    it('keeps what staff must be told until they are, and tells it later when it failed', async () => {
+      const session = {
+        id: 'cs_promo_a',
+        amount_total: 5000,
+        currency: 'eur',
+        payment_intent: 'pi_a',
+        metadata: { type: 'PROMOTION', promotionId: 'promo_a' },
+      } as any;
+      const settle = () => new Promise((resolve) => setImmediate(resolve));
+      prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
+      eventEmitter.emitAsync.mockResolvedValueOnce([false]);
+
+      await service.handleCheckoutSessionCompleted(session);
+      await settle();
+
+      const { pendingAlert } = prisma.transaction.create.mock.calls[0][0].data;
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+
+      prisma.transaction.findMany.mockResolvedValue([
+        // One with no payment named could not be marked as told.
+        { stripePaymentIntentId: null, pendingAlert },
+        { stripePaymentIntentId: 'pi_a', pendingAlert },
+      ]);
+      // Failing or throwing, it stays pending; taken by another server, it is
+      // not told here.
+      const cleared = {
+        where: { stripePaymentIntentId: 'pi_a' },
+        data: { pendingAlert: null },
+      };
+      eventEmitter.emitAsync.mockRejectedValueOnce(new Error('down'));
+      await service.tellStaffWhatIsPending();
+      eventEmitter.emitAsync.mockResolvedValueOnce([]);
+      await service.tellStaffWhatIsPending();
+      const told = eventEmitter.emitAsync.mock.calls.length;
+      prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
+      await service.tellStaffWhatIsPending();
+      expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(told);
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalledWith(cleared);
+
+      await service.tellStaffWhatIsPending();
+
+      const waiting = {
+        pendingAlert: { not: null },
+        updatedAt: { lt: expect.any(Date) },
+      };
+      expect(prisma.transaction.findMany.mock.calls[0][0].where).toEqual(
+        waiting,
+      );
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { stripePaymentIntentId: 'pi_a', ...waiting },
+        data: { updatedAt: expect.any(Date) },
+      });
+      expect(eventEmitter.emitAsync).toHaveBeenLastCalledWith('payment.alert', {
+        eventType: 'Promotion Payment',
+        amount: 5000,
+        currency: 'eur',
+        description: 'Promotion ID: promo_a',
+      });
+      expect(prisma.transaction.updateMany).toHaveBeenLastCalledWith(cleared);
+    });
+
+    it('raises a payment to refund as an error once, however often it is told again', async () => {
+      vi.mocked(Sentry.captureMessage).mockClear();
+      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+      eventEmitter.emitAsync.mockResolvedValue([false]);
+      await service.handleCheckoutSessionCompleted({
+        id: 'cs_gone',
+        payment_intent: 'pi_gone',
+        metadata: { type: 'PROMOTION', promotionId: 'promo_gone' },
+      } as any);
+
+      prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
+      const { pendingAlert } = prisma.transaction.create.mock.calls[0][0].data;
+      prisma.transaction.findMany.mockResolvedValue([
+        { stripePaymentIntentId: 'pi_gone', pendingAlert },
+      ]);
+      await service.tellStaffWhatIsPending();
+
+      expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(2);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
     });
 
     it('throws BadRequest when PROMOTION metadata lacks promotionId', async () => {
@@ -173,7 +292,7 @@ describe('PaymentEventsService', () => {
       } as any);
 
       expect(prisma.transaction.create).toHaveBeenCalled();
-      expect(eventEmitter.emit).not.toHaveBeenCalled();
+      expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
     });
 
     describe('a dispute reported before its payment was recorded', () => {

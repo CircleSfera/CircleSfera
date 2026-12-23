@@ -21,6 +21,26 @@ export type FakeCampaign = {
   name: string;
   objective: AdObjective;
   status: string;
+  disputedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+export type FakePayment = {
+  id: string;
+  campaignId: string | null;
+  userId: string | null;
+  status: string;
+  currency: string;
+  budgetCents: number;
+  vatCents: number | null;
+  totalCents: number | null;
+  termsVersion: string;
+  termsAcceptedAt: Date;
+  billingCountry: string;
+  billingPostalCode: string | null;
+  customerId: string | null;
+  checkoutSessionId: string | null;
+  paidAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -64,8 +84,23 @@ export type FakePost = {
 type Row = Record<string, unknown> & { id: string };
 type Where = Record<string, unknown>;
 
+type Order =
+  Record<string, 'asc' | 'desc'> | Array<Record<string, 'asc' | 'desc'>>;
+
 const comparable = (value: unknown) =>
   value instanceof Date ? value.getTime() : value;
+
+// With no order asked for, as they were created.
+function sorted(list: Row[], orderBy: Order = []): Row[] {
+  const order = [orderBy].flat().flatMap((one) => Object.entries(one));
+  return list.sort((a, b) => {
+    for (const [field, direction] of order) {
+      const [x, y] = [a, b].map((row) => comparable(row[field]) as number);
+      if (x !== y) return x < y === (direction === 'asc') ? -1 : 1;
+    }
+    return 0;
+  });
+}
 
 export class FakeAdCampaigns {
   profiles: FakeProfile[] = [];
@@ -73,6 +108,10 @@ export class FakeAdCampaigns {
   adSets: FakeAdSet[] = [];
   ads: FakeAd[] = [];
   posts: FakePost[] = [];
+  payments: FakePayment[] = [];
+  users: Array<Record<string, unknown> & { id: string }> = [];
+  transactions: Array<Record<string, unknown> & { id: string }> = [];
+  disputes: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
   private made = 0;
@@ -90,6 +129,7 @@ export class FakeAdCampaigns {
       profile: [this.profiles, row.profileId],
       campaign: [this.campaigns, row.campaignId],
       adSet: [this.adSets, row.adSetId],
+      transaction: [this.transactions, row.transactionId],
     }[name] as [Row[], unknown] | undefined;
     return from?.[0].find((other) => other.id === from[1]);
   }
@@ -100,7 +140,15 @@ export class FakeAdCampaigns {
       if (key === 'OR') {
         return (wanted as Where[]).some((one) => this.matches(row, one));
       }
-      if (['profile', 'campaign', 'adSet'].includes(key)) {
+      if (key === 'payments') {
+        const { some } = wanted as { some: Where };
+        return this.payments.some(
+          (one) =>
+            one.campaignId === row.id &&
+            this.matches(one as unknown as Row, some),
+        );
+      }
+      if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
       }
@@ -114,6 +162,9 @@ export class FakeAdCampaigns {
       }
       return Object.entries(wanted).every(([operator, operand]) => {
         if (operator === 'in') return (operand as unknown[]).includes(value);
+        if (operator === 'notIn') {
+          return !(operand as unknown[]).includes(value);
+        }
         if (operator === 'not') return value !== comparable(operand);
         if (operator === 'lt') {
           return (value as number) < (comparable(operand) as number);
@@ -135,10 +186,26 @@ export class FakeAdCampaigns {
     const found = (where: Where = {}) =>
       rows().filter((row) => this.matches(row as unknown as Row, where));
     return {
-      findFirst: async ({ where }: { where: Where }) => {
+      findFirst: async ({
+        where,
+        orderBy,
+      }: {
+        where: Where;
+        orderBy?: Order;
+      }) => {
+        await turn();
+        return sorted(found(where).map(hydrate) as Row[], orderBy)[0] ?? null;
+      },
+      findUnique: async ({ where }: { where: Where }) => {
         await turn();
         const [row] = found(where);
         return row ? hydrate(row) : null;
+      },
+      findUniqueOrThrow: async ({ where }: { where: Where }) => {
+        await turn();
+        const [row] = found(where);
+        if (!row) throw new Error('Record not found');
+        return hydrate(row);
       },
       findMany: async ({
         where,
@@ -146,23 +213,24 @@ export class FakeAdCampaigns {
         take,
       }: {
         where: Where;
-        orderBy?: Array<Record<string, 'asc' | 'desc'>>;
+        orderBy?: Order;
         take?: number;
       }) => {
         await turn();
         const list = found(where).map(hydrate) as Row[];
-        // With no order asked for, as they were created.
-        const order = (orderBy ?? []).flatMap((one) => Object.entries(one));
-        list.sort((a, b) => {
-          for (const [field, direction] of order) {
-            const [x, y] = [a, b].map(
-              (row) => comparable(row[field]) as number,
-            );
-            if (x !== y) return x < y === (direction === 'asc') ? -1 : 1;
-          }
-          return 0;
-        });
-        return list.slice(0, take);
+        return sorted(list, orderBy).slice(0, take);
+      },
+      updateMany: async ({ where, data }: { where: Where; data: object }) => {
+        await turn();
+        const rowsFound = found(where);
+        for (const row of rowsFound) Object.assign(row, data);
+        return { count: rowsFound.length };
+      },
+      deleteMany: async ({ where }: { where: Where }) => {
+        await turn();
+        const rowsFound = found(where);
+        for (const row of rowsFound) drop(row.id);
+        return { count: rowsFound.length };
       },
       count: async ({ where }: { where: Where }) => {
         await turn();
@@ -206,6 +274,9 @@ export class FakeAdCampaigns {
     adSets: this.adSets
       .filter((adSet) => adSet.campaignId === campaign.id)
       .map(this.withAds),
+    payments: this.payments
+      .filter((payment) => payment.campaignId === campaign.id)
+      .reverse(),
   });
 
   private dropAdSets(which: (adSet: FakeAdSet) => boolean) {
@@ -236,8 +307,45 @@ export class FakeAdCampaigns {
         (id) => {
           this.campaigns = this.campaigns.filter((row) => row.id !== id);
           this.dropAdSets((adSet) => adSet.campaignId === id);
+          for (const payment of this.payments) {
+            if (payment.campaignId === id) payment.campaignId = null;
+          }
         },
-        { status: 'DRAFT' },
+        { status: 'DRAFT', disputedAt: null },
+      ),
+      adCampaignPayment: this.table(
+        () => this.payments,
+        (row) => ({
+          ...row,
+          campaign:
+            this.campaigns.find((one) => one.id === row.campaignId) ?? null,
+        }),
+        (id) => {
+          this.payments = this.payments.filter((row) => row.id !== id);
+        },
+        {
+          status: 'PENDING',
+          currency: 'EUR',
+          vatCents: null,
+          totalCents: null,
+          customerId: null,
+          checkoutSessionId: null,
+          paidAt: null,
+          // How long ago it was asked for matters: the moment it is.
+          createdAt: new Date(),
+        },
+      ),
+      user: this.table(
+        () => this.users,
+        (row) => ({ ...row }),
+      ),
+      transaction: this.table(
+        () => this.transactions,
+        (row) => ({ ...row }),
+      ),
+      paymentDispute: this.table(
+        () => this.disputes,
+        (row) => ({ ...row }),
       ),
       adSet: this.table(
         () => this.adSets,
@@ -264,7 +372,7 @@ export class FakeAdCampaigns {
       $transaction: async <T>(work: (tx: unknown) => Promise<T>) => {
         const releases: Array<() => void> = [];
         const $queryRaw = async (sql: TemplateStringsArray, id: string) => {
-          if (!/FOR UPDATE\s*$/.test(sql.join('?'))) {
+          if (!/FOR (NO KEY )?UPDATE\s*$/.test(sql.join('?'))) {
             throw new Error('The fake only reads row locks');
           }
           while (this.held.has(id)) await this.held.get(id);

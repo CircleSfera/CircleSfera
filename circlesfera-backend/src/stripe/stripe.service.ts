@@ -32,6 +32,8 @@ export class RefundedOutsideError extends Error {
   constructor(
     readonly paymentIntentId: string,
     readonly refundId: string,
+    // Whether what stands refunded is the whole payment.
+    readonly inFull = false,
   ) {
     super(
       `Payment ${paymentIntentId} already holds refund ${refundId}, made outside this flow`,
@@ -192,7 +194,7 @@ export class StripeService implements OnModuleInit {
     options?: Stripe.RequestOptions,
   ): Promise<Stripe.Checkout.Session> {
     // Every new payment starts here, so pausing payments stops them all:
-    // plans and promotions.
+    // plans, promotions and advertising campaigns.
     await this.assertPaymentsEnabled();
     return this.stripe.checkout.sessions.create(params, options);
   }
@@ -297,6 +299,7 @@ export class StripeService implements OnModuleInit {
     const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
     if (onceKey && onceValue !== undefined) {
       let outside: string | undefined;
+      let refundedCents = 0;
       for await (const earlier of this.stripe.refunds.list({
         payment_intent: paymentIntent,
         limit: 100,
@@ -308,12 +311,18 @@ export class StripeService implements OnModuleInit {
           return earlier;
         }
         outside ??= earlier.id;
+        // One pending on the bank may still fail.
+        if (earlier.status === 'succeeded') refundedCents += earlier.amount;
       }
       // A refund standing on the payment without the key (one made by hand
       // in the dashboard, for instance) gave back an amount nobody here
       // knows the reason of: refunding again could give back twice.
       if (outside) {
-        throw new RefundedOutsideError(paymentIntent, outside);
+        throw new RefundedOutsideError(
+          paymentIntent,
+          outside,
+          chargeable !== null && refundedCents >= chargeable,
+        );
       }
     }
 
@@ -336,6 +345,67 @@ export class StripeService implements OnModuleInit {
     return this.stripe.customers.create({ email, name }, options);
   }
 
+  // A company as a customer, made or brought up to date before each of its
+  // payments: its invoices carry this name, address and VAT number. An
+  // address the VAT cannot be worked out for is refused by the provider
+  // (customer_tax_location_invalid). Only `euVatId` stays among its tax
+  // numbers, or none: the provider takes the VAT off for any it holds.
+  async saveCompanyCustomer(params: {
+    customerId: string | null;
+    name: string;
+    email: string;
+    locale: string;
+    address: Stripe.AddressParam;
+    euVatId: string | null;
+    metadata: Stripe.MetadataParam;
+  }): Promise<string> {
+    const details = {
+      name: params.name,
+      email: params.email,
+      address: params.address,
+      preferred_locales: [params.locale],
+      metadata: params.metadata,
+      tax: { validate_location: 'immediately' as const },
+    };
+    const { id } =
+      (params.customerId &&
+        (await this.updateHeldCustomer(params.customerId, details))) ||
+      (await this.stripe.customers.create(details));
+
+    let held = false;
+    for await (const taxId of this.stripe.customers.listTaxIds(id, {
+      limit: 100,
+    })) {
+      if (taxId.type === 'eu_vat' && taxId.value === params.euVatId) {
+        held = true;
+      } else {
+        await this.stripe.customers.deleteTaxId(id, taxId.id);
+      }
+    }
+    if (params.euVatId && !held) {
+      await this.stripe.customers.createTaxId(id, {
+        type: 'eu_vat',
+        value: params.euVatId,
+      });
+    }
+    return id;
+  }
+
+  // Null when the provider no longer holds the customer.
+  private async updateHeldCustomer(
+    customerId: string,
+    details: Stripe.CustomerUpdateParams,
+  ): Promise<Stripe.Customer | null> {
+    try {
+      return await this.stripe.customers.update(customerId, details);
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'resource_missing') {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   async createPortalSession(
     customerId: string,
     returnUrl: string,
@@ -355,6 +425,17 @@ export class StripeService implements OnModuleInit {
       throw new Error('STRIPE_WEBHOOK_SECRET is not configured');
     }
     return this.stripe.webhooks.constructEvent(payload, sig, secret);
+  }
+
+  // The charge a payment made, with what was refunded of it so far.
+  async getChargeOfPayment(
+    paymentIntentId: string,
+  ): Promise<Stripe.Charge | null> {
+    const { latest_charge } = await this.stripe.paymentIntents.retrieve(
+      paymentIntentId,
+      { expand: ['latest_charge'] },
+    );
+    return typeof latest_charge === 'object' ? latest_charge : null;
   }
 
   // The customer a charge was made to, when it has one.

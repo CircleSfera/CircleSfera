@@ -1,0 +1,208 @@
+import type { PaymentAlertEvent } from '@circlesfera/shared';
+import type { Prisma } from '@prisma/client';
+import type Stripe from 'stripe';
+import type { PrismaService } from '../prisma/prisma.service.js';
+
+// The metadata.type of the checkout of an advertising campaign.
+export const AD_CAMPAIGN_CHECKOUT = 'AD_CAMPAIGN';
+
+// Disputes that no longer stop the person from buying: won, given back
+// before they counted, or only an inquiry of the bank. One lost leaves what
+// was shown unpaid.
+const SETTLED_DISPUTES = [
+  'won',
+  'prevented',
+  'warning_needs_response',
+  'warning_under_review',
+  'warning_closed',
+];
+
+// Whether the bank took back, or may take back, an advertising payment of
+// the person: they buy nothing more until that is settled.
+export async function hasUnsettledAdDispute(
+  db: Pick<Prisma.TransactionClient, 'paymentDispute'>,
+  userId: string,
+): Promise<boolean> {
+  const dispute = await db.paymentDispute.findFirst({
+    where: {
+      status: { notIn: SETTLED_DISPUTES },
+      transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
+    },
+    select: { id: true },
+  });
+  return dispute !== null;
+}
+
+// A campaign that is paid and not over: what stops it acts on these only.
+const RUNNING = ['IN_REVIEW', 'ACTIVE', 'PAUSED'] as const;
+
+// What staff are told of a payment; the ones they must give back end so.
+export type PaymentAlert = PaymentAlertEvent['payload'];
+export const TO_REFUND = ' to refund';
+
+const stripeId = (value: string | { id: string } | null | undefined) =>
+  typeof value === 'string' ? value : value?.id;
+
+// Records a campaign's checkout once it is paid: the payment, its line in
+// the ledger, and the campaign sent to review, together or not at all. The
+// money is recorded even when the campaign cannot take it (erased meanwhile,
+// no longer a draft, paid with another amount, or by a person whose other
+// payment the bank disputes since the page was opened): the payment is then
+// NOT_APPLIED, for staff to refund. What was refunded of it already is
+// written with it, so a payment given back never starts its campaign.
+// Answers what staff are to be told, kept with the payment until they are;
+// null for a notice that comes again, which changes nothing.
+export function recordAdPayment(
+  prisma: Pick<PrismaService, '$transaction'>,
+  session: Stripe.Checkout.Session,
+  refundedCents: number,
+): Promise<PaymentAlert | null> {
+  const stripePaymentIntentId = stripeId(session.payment_intent) ?? session.id;
+  const paymentId = session.metadata?.adPaymentId;
+  const vatCents = session.total_details?.amount_tax ?? 0;
+  const totalCents = session.amount_total ?? 0;
+  const currency = (session.currency ?? 'eur').toUpperCase();
+  const givenBack = totalCents > 0 && refundedCents >= totalCents;
+
+  return prisma.$transaction(async (tx) => {
+    // Everything is read once the campaign is held, so two notices of the
+    // same payment take turns.
+    const campaignId = await holdCampaignOf(tx, paymentId);
+    const recorded = await tx.transaction.findUnique({
+      where: { stripePaymentIntentId },
+      select: { id: true },
+    });
+    if (recorded) return null;
+
+    const payment = paymentId
+      ? await tx.adCampaignPayment.findUnique({
+          where: { id: paymentId },
+          select: {
+            id: true,
+            status: true,
+            userId: true,
+            budgetCents: true,
+            currency: true,
+            billingCountry: true,
+            campaign: { select: { status: true } },
+          },
+        })
+      : null;
+    const applies =
+      !!campaignId &&
+      payment?.status === 'PENDING' &&
+      payment.campaign?.status === 'DRAFT' &&
+      payment.budgetCents === totalCents - vatCents &&
+      payment.currency === currency &&
+      !(payment.userId && (await hasUnsettledAdDispute(tx, payment.userId)));
+
+    if (payment) {
+      await tx.adCampaignPayment.update({
+        where: { id: payment.id },
+        data: {
+          status: applies ? 'PAID' : 'NOT_APPLIED',
+          vatCents,
+          totalCents,
+          paidAt: new Date(),
+          // The page it was paid on, also when the request that made it
+          // stopped before writing it down.
+          checkoutSessionId: session.id,
+        },
+      });
+    }
+    if (applies) {
+      await tx.adCampaign.update({
+        where: { id: campaignId },
+        data: { status: givenBack ? 'CANCELLED' : 'IN_REVIEW' },
+      });
+    }
+    // Without VAT it is one more thing to look at before the campaign is
+    // approved: the postal code that decides it is the advertiser's own
+    // word. The country tells it from a sale that never has VAT.
+    const noVat = vatCents
+      ? ''
+      : `, without VAT (${payment?.billingCountry ?? 'country unknown'})`;
+    const alert: PaymentAlert = {
+      eventType: `Ad Campaign Payment${applies || givenBack ? '' : TO_REFUND}`,
+      amount: totalCents,
+      currency: currency.toLowerCase(),
+      description: `Ad payment ID: ${paymentId}${noVat}`,
+    };
+    await tx.transaction.create({
+      data: {
+        type: 'AD_CAMPAIGN_PAYMENT',
+        amount: totalCents,
+        vatCents,
+        currency,
+        status: givenBack ? 'REFUNDED' : 'COMPLETED',
+        refundedCents: Math.min(refundedCents, totalCents),
+        senderId: payment?.userId ?? null,
+        adPaymentId: payment?.id ?? null,
+        stripePaymentIntentId,
+        description: `Ad campaign checkout ${session.id}`,
+        pendingAlert: JSON.stringify(alert),
+      },
+    });
+    return alert;
+  });
+}
+
+// Holds the campaign of a payment until the transaction ends, as every write
+// to a campaign does.
+async function holdCampaignOf(
+  tx: Prisma.TransactionClient,
+  paymentId: string | undefined,
+): Promise<string | null> {
+  if (!paymentId) return null;
+  const payment = await tx.adCampaignPayment.findUnique({
+    where: { id: paymentId },
+    select: { campaignId: true },
+  });
+  if (!payment?.campaignId) return null;
+  await tx.$queryRaw`SELECT id FROM "ad_campaigns" WHERE id = ${payment.campaignId} FOR UPDATE`;
+  return payment.campaignId;
+}
+
+// Nobody paid on the page of a campaign: its draft may change again.
+export async function expireAdPayment(
+  prisma: Pick<PrismaService, 'adCampaignPayment'>,
+  paymentId: string,
+): Promise<void> {
+  await prisma.adCampaignPayment.updateMany({
+    where: { id: paymentId, status: 'PENDING' },
+    data: { status: 'CANCELLED' },
+  });
+}
+
+// What the bank, or a full refund, does to the campaign a payment paid for:
+// - disputed: it stops while the dispute is open.
+// - won: it goes on as it was.
+// - lost, refunded: it is over. Lost, it stays marked as disputed.
+// A payment the campaign did not take does nothing to it.
+export async function followAdPayment(
+  prisma: Pick<PrismaService, 'adCampaign'>,
+  adPaymentId: string,
+  what: 'disputed' | 'won' | 'lost' | 'refunded',
+): Promise<void> {
+  const campaign = {
+    payments: { some: { id: adPaymentId, status: 'PAID' } },
+  } satisfies Prisma.AdCampaignWhereInput;
+  if (what === 'disputed' || what === 'lost') {
+    await prisma.adCampaign.updateMany({
+      where: { ...campaign, disputedAt: null },
+      data: { disputedAt: new Date() },
+    });
+  }
+  if (what === 'won') {
+    await prisma.adCampaign.updateMany({
+      where: campaign,
+      data: { disputedAt: null },
+    });
+  }
+  if (what === 'lost' || what === 'refunded') {
+    await prisma.adCampaign.updateMany({
+      where: { ...campaign, status: { in: [...RUNNING] } },
+      data: { status: 'CANCELLED' },
+    });
+  }
+}

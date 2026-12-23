@@ -409,6 +409,7 @@ export class AdminStatsService {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
+        omit: { pendingAlert: true },
         include: {
           sender: {
             select: {

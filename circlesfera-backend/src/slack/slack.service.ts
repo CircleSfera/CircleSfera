@@ -314,10 +314,12 @@ export class SlackService {
     await this.sendMessage(this.moderationWebhookUrl, payload);
   }
 
-  @OnEvent('payment.alert', { async: true })
+  // Answers whether the channel was told, for who keeps the alert until it
+  // is. With no channel set up there is nobody to tell, now or later.
+  @OnEvent('payment.alert', { async: true, promisify: true })
   async sendPaymentAlert(
     paymentInfo: PaymentAlertEvent['payload'],
-  ): Promise<void> {
+  ): Promise<boolean> {
     const payload = {
       blocks: [
         {
@@ -348,7 +350,8 @@ export class SlackService {
         },
       ],
     };
-    await this.sendMessage(this.paymentsWebhookUrl, payload);
+    const sent = await this.sendMessage(this.paymentsWebhookUrl, payload);
+    return sent || !this.paymentsWebhookUrl;
   }
 
   @OnEvent('support.ticket_created', { async: true })

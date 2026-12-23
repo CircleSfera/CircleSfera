@@ -5,7 +5,11 @@ import { PaymentEventsService } from './payment-events.service.js';
 // step with what the provider reports.
 describe('PaymentEventsService: disputes', () => {
   const prisma = {
-    paymentDispute: { findUnique: vi.fn(), upsert: vi.fn() },
+    paymentDispute: {
+      findUnique: vi.fn(),
+      upsert: vi.fn(),
+      updateMany: vi.fn(),
+    },
     transaction: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
   };
@@ -23,6 +27,7 @@ describe('PaymentEventsService: disputes', () => {
     evidence_details: { due_by: 1_790_600_000 },
   };
   const saved = () => prisma.paymentDispute.upsert.mock.calls[0][0];
+  const changed = () => prisma.paymentDispute.updateMany.mock.calls[0][0];
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -73,7 +78,8 @@ describe('PaymentEventsService: disputes', () => {
     await service.syncDispute(dispute, findCustomerId);
 
     expect(saved().create.userId).toBe('user-1');
-    expect(saved().update.userId).toBe('user-1');
+    // Made by another notice at the same moment, it is left as it is.
+    expect(saved().update).toEqual({});
     expect(findCustomerId).not.toHaveBeenCalled();
   });
 
@@ -118,7 +124,7 @@ describe('PaymentEventsService: disputes', () => {
       findCustomerId,
     );
 
-    expect(saved().update.userId).toBe('user-2');
+    expect(changed().data.userId).toBe('user-2');
     expect(findCustomerId).not.toHaveBeenCalled();
   });
 
@@ -129,8 +135,20 @@ describe('PaymentEventsService: disputes', () => {
 
     await service.syncDispute({ ...dispute, status: 'under_review' });
 
-    expect(saved().update.status).toBe('under_review');
-    expect(saved().update).not.toHaveProperty('openedAt');
+    expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
+    // Unless it was closed since it was read.
+    expect(changed().where).toEqual({
+      stripeDisputeId: 'dp_1',
+      status: { notIn: ['won', 'lost', 'prevented', 'warning_closed'] },
+    });
+    expect(changed().data.status).toBe('under_review');
+    expect(changed().data).not.toHaveProperty('openedAt');
+  });
+
+  it('never puts an inquiry in the place of a dispute written meanwhile', async () => {
+    await service.syncDispute({ ...dispute, status: 'warning_needs_response' });
+
+    expect(changed().where.status).toMatchObject({ startsWith: 'warning_' });
   });
 
   it('closes a dispute: no due day any more and the closing time set', async () => {
@@ -147,6 +165,7 @@ describe('PaymentEventsService: disputes', () => {
     await service.syncDispute({ ...dispute, status: 'needs_response' });
 
     expect(prisma.paymentDispute.upsert).not.toHaveBeenCalled();
+    expect(prisma.paymentDispute.updateMany).not.toHaveBeenCalled();
   });
 
   it('ignores a payload without a dispute id or an amount', async () => {

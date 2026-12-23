@@ -3499,7 +3499,8 @@
       },
       "tx_type": {
         "STRIPE_SUBSCRIPTION": "Pago de un plan",
-        "PROMOTION_PAYMENT": "Pago de una promoción"
+        "PROMOTION_PAYMENT": "Pago de una promoción",
+        "AD_CAMPAIGN_PAYMENT": "Pago de una campaña de anuncios"
       },
       "tier_studio_pro": "Edits Studio Pro (complemento)"
     },
@@ -3653,7 +3654,10 @@
         "lost": "Perdida",
         "warning_needs_response": "Aviso: hay que responder",
         "warning_under_review": "Aviso en revisión",
-        "warning_closed": "Aviso cerrado"
+        "warning_closed": "Aviso cerrado",
+        "prevented": "Evitada con un reembolso",
+        "appeal_needs_response": "Apelación: hay que responder",
+        "appeal_under_review": "Apelación en revisión"
       },
       "reason": {
         "fraudulent": "Pago no reconocido (fraude)",
@@ -5214,7 +5218,8 @@
       "notice_child_abuse": "Denuncia abuso sexual infantil",
       "payment_type": {
         "STRIPE_SUBSCRIPTION": "Planes de la plataforma",
-        "PROMOTION_PAYMENT": "Promociones"
+        "PROMOTION_PAYMENT": "Promociones",
+        "AD_CAMPAIGN_PAYMENT": "Campañas de anuncios"
       },
       "payments_count_one": "{{count}} pago",
       "payments_count_other": "{{count}} pagos",
@@ -6650,6 +6655,15 @@
       "AD_DESTINATION_INVALID": "Escribe una dirección web pública que empiece por https://.",
       "AD_DESTINATION_NOT_ALLOWED": "Solo los anuncios para clics en un enlace llevan una dirección web.",
       "AD_OBJECTIVE_HAS_DESTINATIONS": "Algunos anuncios de esta campaña llevan a una dirección web. Quítala antes de cambiar el objetivo.",
+      "AD_CAMPAIGN_BEING_PAID": "Esta campaña tiene un pago abierto. Cancélalo para poder cambiarla.",
+      "AD_CAMPAIGN_NOT_READY": "A esta campaña le falta algo antes de poder pagarla. Revísala.",
+      "AD_TERMS_OUTDATED": "Las condiciones de publicidad han cambiado. Vuelve a cargar la app para leer las actuales.",
+      "AD_PAYMENT_DISPUTED": "Un pago de publicidad anterior está o estuvo en disputa con el banco. No puedes comprar otra campaña mientras siga abierta, ni si el banco devolvió el dinero.",
+      "AD_PAYMENT_IN_PROGRESS": "Estamos procesando un pago de esta campaña. Espera unos minutos y vuelve a mirar.",
+      "AD_PAYMENT_NOT_APPLIED": "Ya recibimos un pago de esta campaña, pero no coincide con ella y nuestro equipo lo revisará para devolvértelo. Si sigues, harás un pago nuevo.",
+      "AD_BILLING_ADDRESS_INVALID": "No podemos calcular el IVA con esta dirección. Revisa la dirección y el código postal.",
+      "AD_PAYMENT_NOT_FOUND": "No hemos encontrado ese pago.",
+      "AD_INVOICE_NOT_READY": "La factura aún no está lista. Vuelve a intentarlo en unos minutos.",
       "PASSWORD_LEAKED": "Esa contraseña aparece en listas de contraseñas filtradas. Elige otra.",
       "CURRENT_PASSWORD_INCORRECT": "Tu contraseña actual no es correcta.",
       "PASSWORD_UNCHANGED": "Elige una contraseña distinta de la actual.",

@@ -17,6 +17,9 @@ describe('PaymentEventsService: refunds and disputes', () => {
       updateMany: vi.fn(),
     },
     paymentDispute: { findUnique: vi.fn(), updateMany: vi.fn() },
+    promotion: { updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: (work: (tx: unknown) => Promise<void>) => work(prisma),
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.
@@ -186,6 +189,45 @@ describe('PaymentEventsService: refunds and disputes', () => {
       await refund(500);
 
       expect(prisma.transaction.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleChargeRefunded, of a promotion', () => {
+    const refund = (amount_refunded: number, type = 'PROMOTION') =>
+      service.handleChargeRefunded({
+        payment_intent: 'pi_1',
+        amount: 1000,
+        amount_refunded,
+        metadata: { type, promotionId: 'promo_1' },
+      });
+
+    it('is refused before its payment is recorded, for the provider to send it again', async () => {
+      prisma.transaction.findUnique.mockResolvedValue(null);
+
+      await expect(refund(1000)).rejects.toThrow(
+        'refunded before it was recorded',
+      );
+      // A payment that is not recorded here is not waited for.
+      await refund(1000, 'OTHER');
+    });
+
+    it('in full, ends it, and leaves who refunded it to the job of the refunds', async () => {
+      prisma.transaction.findUnique.mockResolvedValue({
+        ...PAYMENT,
+        promotionId: 'promo_1',
+      });
+
+      await refund(400);
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+
+      await refund(1000);
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'promo_1',
+          status: { in: ['ACTIVE', 'PAUSED'] },
+        },
+        data: { status: 'CANCELLED' },
+      });
     });
   });
 

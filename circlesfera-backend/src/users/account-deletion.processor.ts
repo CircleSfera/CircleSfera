@@ -151,6 +151,7 @@ export class AccountDeletionProcessor extends WorkerHost {
       //
       //   Transaction        — senderId SetNull (pre-existing)
       //   PlatformSubscription — userId SetNull (migration 20260916220736)
+      //   AdCampaignPayment  — userId and campaignId SetNull
       //
       // Cascade-deleted (OPERATIONAL, no retention obligation):
       //   Promotion, AdCampaign (with its AdSet and Ad), DataExportRequest

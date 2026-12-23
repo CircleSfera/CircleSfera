@@ -114,6 +114,7 @@ describe('PaymentsService', () => {
           useValue: {
             getSubscription: vi.fn(),
             getChargeCustomerId: vi.fn(),
+            getChargeOfPayment: vi.fn(),
             cancelSubscription: vi.fn().mockResolvedValue(undefined),
             resumeSubscription: vi.fn().mockResolvedValue(undefined),
             createCustomer: vi.fn(),
@@ -5425,6 +5426,32 @@ describe('PaymentsService', () => {
         paymentEvents.applyDisputeToPayment.mock.invocationCallOrder[0],
       );
       expect(paymentEvents.handleChargeRefunded).not.toHaveBeenCalled();
+      expect(stripeService.getChargeOfPayment).not.toHaveBeenCalled();
+    });
+
+    it('reads what was given back for a dispute settled before it counted', async () => {
+      const charge = { payment_intent: 'pi_p', amount: 5, amount_refunded: 5 };
+      const send = (id: string, object: Record<string, unknown>) =>
+        service.processWebhookEvent(
+          asEvent({ id, type: 'charge.dispute.closed', data: { object } }),
+        );
+      const prevented = { id: 'dp_p', amount: 5, status: 'prevented' };
+
+      stripeService.getChargeOfPayment.mockResolvedValue(charge);
+      await send('evt_p1', { ...prevented, payment_intent: 'pi_p' });
+      await send('evt_p2', { ...prevented, payment_intent: { id: 'pi_o' } });
+      expect(stripeService.getChargeOfPayment.mock.calls).toEqual([
+        ['pi_p'],
+        ['pi_o'],
+      ]);
+      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
+      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith(charge);
+
+      // Nothing charged, or no payment named: nothing given back.
+      stripeService.getChargeOfPayment.mockResolvedValue(null);
+      await send('evt_p3', { ...prevented, payment_intent: 'pi_p' });
+      await send('evt_p4', prevented);
+      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledTimes(2);
     });
 
     it('offers the mirror who was charged, read from the provider, and nobody when it cannot be read', async () => {

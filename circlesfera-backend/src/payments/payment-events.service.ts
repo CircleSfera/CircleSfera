@@ -1,15 +1,30 @@
-import { ErrorCode, type PaymentAlertEvent } from '@circlesfera/shared';
+import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
+import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  AD_CAMPAIGN_CHECKOUT,
+  expireAdPayment,
+  followAdPayment,
+  type PaymentAlert,
+  recordAdPayment,
+  TO_REFUND,
+} from './ad-campaign-checkout.js';
 
 // Stripe Checkout Session metadata.type values fulfilled here rather than by
 // PaymentsService's plan branch. STRIPE_SUBSCRIPTION is dead legacy metadata
 // (VIP subscriptions were removed): routed here so it stays a no-op instead
 // of falling through to plan checkout processing.
-const ONE_TIME_CHECKOUT_TYPES = new Set(['PROMOTION', 'STRIPE_SUBSCRIPTION']);
+const ONE_TIME_CHECKOUT_TYPES = new Set([
+  'PROMOTION',
+  AD_CAMPAIGN_CHECKOUT,
+  'STRIPE_SUBSCRIPTION',
+]);
 
 export function isOneTimeCheckoutType(type: string | undefined): boolean {
   return !!type && ONE_TIME_CHECKOUT_TYPES.has(type);
@@ -20,6 +35,8 @@ export interface StripeRefundedCharge {
   amount?: number;
   amount_refunded?: number;
   payment_intent?: string | { id: string } | null;
+  // What the checkout said of the payment.
+  metadata?: Record<string, string> | null;
 }
 
 // The fields of a provider dispute this service reads.
@@ -39,17 +56,35 @@ export interface StripeDisputePayload {
 const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   'won',
   'lost',
+  'prevented',
   'warning_closed',
 ]);
+
+// Disputes that end without taking the money back.
+const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
+  'won',
+  // Settled before it counted, usually with a refund, which is read apart.
+  'prevented',
+]);
+
+// An alert still pending after this was left by a server that stopped; and
+// how many are told at a time.
+const ALERT_MS = 5 * 60_000;
+const ALERTS_BATCH = 100;
 
 const stripeId = (
   value: string | { id: string } | null | undefined,
 ): string | undefined => (typeof value === 'string' ? value : value?.id);
 
+// Holds a payment until the transaction ends, so its notices take turns. A
+// row that only refers to it, as a dispute does, is not kept waiting.
+const holdPayment = (db: Prisma.TransactionClient, paymentIntentId: string) =>
+  db.$queryRaw`SELECT id FROM "transactions" WHERE "stripePaymentIntentId" = ${paymentIntentId} FOR NO KEY UPDATE`;
+
 /**
  * Owns what the payment provider's notices do to CircleSfera's own one-time
- * sales and to the ledger: a promotion's checkout paid or expired, a refund
- * of a payment, and a dispute of one, a plan invoice's included. Plan
+ * sales and to the ledger: the checkout of a promotion or of an advertising
+ * campaign (ad-campaign-checkout.ts) paid or expired, a refund of a payment, and a dispute of one, a plan invoice's included. Plan
  * subscriptions themselves stay in PaymentsService; both share the one
  * webhook endpoint, its signature check and its idempotency bookkeeping.
  */
@@ -62,8 +97,11 @@ export class PaymentEventsService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
+  // `refundedCents` is what was refunded of the payment already, when it is
+  // read from the provider instead of told by its notice.
   async handleCheckoutSessionCompleted(
     session: Stripe.Checkout.Session,
+    refundedCents = 0,
   ): Promise<void> {
     const metadata = session.metadata;
 
@@ -83,62 +121,137 @@ export class PaymentEventsService {
         typeof session.payment_intent === 'string'
           ? session.payment_intent
           : session.payment_intent?.id || session.id;
-      const recordedNow = await this.prisma.$transaction(async (tx) => {
+      const alert = await this.prisma.$transaction(async (tx) => {
         // A notice sent again after this committed finds the payment
         // recorded and changes nothing: the promotion is not turned on
         // again (it may have been cancelled or rejected since), and staff
         // are not told twice.
-        const recorded = await tx.transaction.findUnique({
+        const known = await tx.transaction.findUnique({
           where: { stripePaymentIntentId },
           select: { id: true },
         });
-        if (recorded) return false;
+        if (known) return null;
 
-        await tx.promotion.update({
+        // Erased with its account since the page was opened, nothing can be
+        // shown: the money is recorded all the same, for staff to refund.
+        const { count } = await tx.promotion.updateMany({
           where: { id: promotionId },
           data: {
             status: 'ACTIVE',
             chargedAt: new Date(),
           },
         });
+        const exists = count > 0;
+        const alert: PaymentAlert = {
+          eventType: `Promotion Payment${exists ? '' : TO_REFUND}`,
+          amount,
+          currency: currency.toLowerCase(),
+          description: `Promotion ID: ${promotionId}`,
+        };
         await tx.transaction.create({
           data: {
             type: 'PROMOTION_PAYMENT',
             amount,
             currency,
             status: 'COMPLETED',
-            senderId: metadata.userId || null,
-            promotionId,
+            senderId: (exists && metadata.userId) || null,
+            promotionId: exists ? promotionId : null,
             // The VAT inside the amount, as the provider worked it out.
             vatCents: session.total_details?.amount_tax ?? 0,
             stripePaymentIntentId,
             description: `Promotion checkout ${session.id}`,
+            pendingAlert: JSON.stringify(alert),
           },
         });
-        return true;
+        return alert;
       });
-      if (!recordedNow) {
+      if (!alert) {
         this.logger.log(
           `Promotion payment ${stripePaymentIntentId} was already recorded; nothing changed`,
         );
         return;
       }
 
-      this.logger.log(
-        `Successfully processed promotion payment for ${promotionId}`,
-      );
-      const promotionAlert: PaymentAlertEvent['payload'] = {
-        eventType: 'Promotion Payment',
-        amount,
-        currency: session.currency || 'eur',
-        description: `Promotion ID: ${promotionId}`,
-      };
-      this.eventEmitter?.emit('payment.alert', promotionAlert);
+      this.logger.log(`Recorded the payment of promotion ${promotionId}`);
+      void this.tellStaff(stripePaymentIntentId, alert);
+    } else if (metadata?.type === AD_CAMPAIGN_CHECKOUT) {
+      const alert = await recordAdPayment(this.prisma, session, refundedCents);
+      if (alert) {
+        void this.tellStaff(
+          stripeId(session.payment_intent) ?? session.id,
+          alert,
+        );
+      }
     } else if (metadata?.type === 'STRIPE_SUBSCRIPTION') {
       this.logger.debug('Legacy VIP Subscription event ignored.');
     }
 
     await this.applyEarlierDisputes(session);
+  }
+
+  // Tells staff of a payment, and that it is told. Nobody waits for it and it
+  // never throws: the payment is recorded, and what could not be told stays
+  // pending for the hourly task.
+  private async tellStaff(
+    stripePaymentIntentId: string,
+    alert: PaymentAlert,
+    again = false,
+  ): Promise<void> {
+    try {
+      if (!again && alert.eventType.endsWith(TO_REFUND)) {
+        // Money came in for something that cannot be given.
+        const message = `${alert.eventType}: nothing could take it; staff must give it back`;
+        this.logger.error(`${message} (${alert.description})`);
+        Sentry.captureMessage(message, {
+          level: 'error',
+          tags: { area: 'payment-to-refund' },
+          extra: { stripePaymentIntentId, description: alert.description },
+        });
+      }
+      const told = await this.eventEmitter?.emitAsync('payment.alert', alert);
+      // Nobody listens while the server stops: that is not told either.
+      if (!told?.length || told.some((reached) => reached !== true)) return;
+      await this.prisma.transaction.updateMany({
+        where: { stripePaymentIntentId },
+        data: { pendingAlert: null },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Staff could not be told of payment ${stripePaymentIntentId}`,
+        error,
+      );
+    }
+  }
+
+  // What staff were not told: the server stopped in between, or the channel
+  // could not be reached. Each is taken first, so two servers never tell the
+  // same one; one that fails again waits for a later run.
+  @Cron(CronExpression.EVERY_HOUR)
+  async tellStaffWhatIsPending(): Promise<void> {
+    const waiting = {
+      pendingAlert: { not: null },
+      updatedAt: { lt: new Date(Date.now() - ALERT_MS) },
+    };
+    const pending = await this.prisma.transaction.findMany({
+      where: waiting,
+      orderBy: { updatedAt: 'asc' },
+      take: ALERTS_BATCH,
+      select: { stripePaymentIntentId: true, pendingAlert: true },
+    });
+    for (const { stripePaymentIntentId, pendingAlert } of pending) {
+      if (!stripePaymentIntentId || !pendingAlert) continue;
+      const { count } = await this.prisma.transaction.updateMany({
+        where: { stripePaymentIntentId, ...waiting },
+        data: { updatedAt: new Date() },
+      });
+      if (count > 0) {
+        await this.tellStaff(
+          stripePaymentIntentId,
+          JSON.parse(pendingAlert),
+          true,
+        );
+      }
+    }
   }
 
   // A dispute can be reported before the payment it is about is recorded:
@@ -185,20 +298,42 @@ export class PaymentEventsService {
         data: { status: 'FAILED' },
       });
     }
+    if (metadata?.type === AD_CAMPAIGN_CHECKOUT && metadata.adPaymentId) {
+      await expireAdPayment(this.prisma, metadata.adPaymentId);
+    }
   }
 
   // A refund of a payment, in part or in full, made by the app or by staff
   // in the provider's Dashboard. The payment keeps what the buyer did not
   // get back; refunded in full, it is REFUNDED. A notice that comes again
-  // changes nothing.
+  // changes nothing. One that comes before the payment it is about is
+  // recorded is refused, so the provider sends it again: lost, what was
+  // refunded would then be sold as paid.
   async handleChargeRefunded(charge: StripeRefundedCharge): Promise<void> {
     const paymentIntentId = stripeId(charge.payment_intent);
     const refunded = charge.amount_refunded ?? 0;
     if (!paymentIntentId || refunded <= 0) {
       return;
     }
-    const tx = await this.paymentOf(paymentIntentId);
+    await this.prisma.$transaction(async (db) => {
+      await holdPayment(db, paymentIntentId);
+      await this.applyRefund(db, paymentIntentId, charge, refunded);
+    });
+  }
+
+  private async applyRefund(
+    db: Prisma.TransactionClient,
+    paymentIntentId: string,
+    charge: StripeRefundedCharge,
+    refunded: number,
+  ): Promise<void> {
+    const tx = await this.paymentOf(paymentIntentId, db);
     if (!tx) {
+      if (isOneTimeCheckoutType(charge.metadata?.type)) {
+        throw new Error(
+          `Payment ${paymentIntentId} was refunded before it was recorded`,
+        );
+      }
       return;
     }
     // A charge that never completed on our side has nothing to refund.
@@ -220,12 +355,34 @@ export class PaymentEventsService {
       ...(refundedCents > (tx.refundedCents ?? 0) && { refundedCents }),
     };
     if (Object.keys(data).length > 0) {
-      await this.prisma.transaction.update({ where: { id: tx.id }, data });
+      await db.transaction.update({ where: { id: tx.id }, data });
+    }
+    if (full && tx.adPaymentId) {
+      await followAdPayment(db, tx.adPaymentId, 'refunded');
+    }
+    if (full && tx.promotionId) {
+      await this.endRefundedPromotion(db, tx.promotionId);
     }
   }
 
+  // Nobody pays any more for a promotion whose payment was given back whole:
+  // it is not shown. Whose refund it was, the app's or one made by hand, is
+  // for the job that refunds cancelled promotions to find out and record.
+  private async endRefundedPromotion(
+    db: Prisma.TransactionClient,
+    promotionId: string,
+  ): Promise<void> {
+    await db.promotion.updateMany({
+      where: {
+        id: promotionId,
+        status: { in: ['ACTIVE', 'PAUSED'] },
+      },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
   // What a dispute does to its payment, once the dispute is mirrored. Open,
-  // the payment is held: it counts nowhere. Won, it counts again. Lost, it
+  // the payment is held: it counts nowhere. Released, it counts again. Lost, it
   // is REFUNDED. An inquiry, which the bank opens before any dispute,
   // changes nothing. The mirrored row holds the latest state, so a notice
   // arriving late never reopens a closed dispute.
@@ -234,26 +391,50 @@ export class PaymentEventsService {
     if (!dispute?.id || !paymentIntentId) {
       return;
     }
-    const mirrored = await this.prisma.paymentDispute.findUnique({
-      where: { stripeDisputeId: dispute.id },
+    const { id, status } = dispute;
+    // The state is read once the payment is held, so of two notices at the
+    // same moment the later state is the one that stays.
+    await this.prisma.$transaction(async (db) => {
+      await holdPayment(db, paymentIntentId);
+      await this.applyHeldDispute(db, id, paymentIntentId, status);
+    });
+  }
+
+  private async applyHeldDispute(
+    db: Prisma.TransactionClient,
+    stripeDisputeId: string,
+    paymentIntentId: string,
+    told: string | undefined,
+  ): Promise<void> {
+    const mirrored = await db.paymentDispute.findUnique({
+      where: { stripeDisputeId },
       select: { status: true },
     });
-    const status = mirrored?.status ?? dispute.status ?? '';
+    const status = mirrored?.status ?? told ?? '';
     if (status.startsWith('warning_')) {
       return;
     }
-    const tx = await this.paymentOf(paymentIntentId);
+    const tx = await this.paymentOf(paymentIntentId, db);
     if (!tx) {
       return;
     }
     // A dispute mirrored before its payment was recorded is tied to it now.
-    await this.prisma.paymentDispute.updateMany({
-      where: { stripeDisputeId: dispute.id, transactionId: null },
+    await db.paymentDispute.updateMany({
+      where: { stripeDisputeId, transactionId: null },
       data: { transactionId: tx.id },
     });
 
-    if (status === 'won') {
-      await this.prisma.transaction.updateMany({
+    const released = RELEASED_DISPUTE_STATUSES.has(status);
+    if (tx.adPaymentId) {
+      await followAdPayment(
+        db,
+        tx.adPaymentId,
+        released ? 'won' : status === 'lost' ? 'lost' : 'disputed',
+      );
+    }
+
+    if (released) {
+      await db.transaction.updateMany({
         where: { id: tx.id, status: 'DISPUTED' },
         data: { status: 'COMPLETED' },
       });
@@ -262,7 +443,7 @@ export class PaymentEventsService {
 
     if (status === 'lost') {
       if (tx.status !== 'REFUNDED' && tx.status !== 'FAILED') {
-        await this.prisma.transaction.update({
+        await db.transaction.update({
           where: { id: tx.id },
           data: { status: 'REFUNDED' },
         });
@@ -270,7 +451,7 @@ export class PaymentEventsService {
       return;
     }
 
-    await this.prisma.transaction.updateMany({
+    await db.transaction.updateMany({
       where: { id: tx.id, status: 'COMPLETED' },
       data: { status: 'DISPUTED' },
     });
@@ -328,16 +509,37 @@ export class PaymentEventsService {
       closedAt: closed ? new Date() : null,
     };
 
-    await this.prisma.paymentDispute.upsert({
-      where: { stripeDisputeId: dispute.id },
-      create: {
+    const made = {
+      stripeDisputeId: dispute.id,
+      openedAt: dispute.created ? new Date(dispute.created * 1000) : new Date(),
+      ...data,
+    };
+    if (closed) {
+      await this.prisma.paymentDispute.upsert({
+        where: { stripeDisputeId: dispute.id },
+        create: made,
+        update: data,
+      });
+      return;
+    }
+    if (!existing) {
+      await this.prisma.paymentDispute.upsert({
+        where: { stripeDisputeId: dispute.id },
+        create: made,
+        update: {},
+      });
+    }
+    // Another notice may have written it since it was read: closed, it stays
+    // closed, and an inquiry never takes the place of a dispute.
+    await this.prisma.paymentDispute.updateMany({
+      where: {
         stripeDisputeId: dispute.id,
-        openedAt: dispute.created
-          ? new Date(dispute.created * 1000)
-          : new Date(),
-        ...data,
+        status: {
+          notIn: [...CLOSED_DISPUTE_STATUSES],
+          ...(status.startsWith('warning_') && { startsWith: 'warning_' }),
+        },
       },
-      update: data,
+      data,
     });
   }
 
@@ -354,14 +556,16 @@ export class PaymentEventsService {
 
   // The payment a provider payment intent made, with what a refund or a
   // dispute needs of it.
-  private paymentOf(paymentIntentId: string) {
-    return this.prisma.transaction.findUnique({
+  private paymentOf(paymentIntentId: string, db: Prisma.TransactionClient) {
+    return db.transaction.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
       select: {
         id: true,
         status: true,
         amount: true,
         refundedCents: true,
+        adPaymentId: true,
+        promotionId: true,
       },
     });
   }

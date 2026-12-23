@@ -455,11 +455,12 @@ export class UsersService {
   }
 
   /**
-   * What the person paid to promote, and the disputes of what they paid.
+   * What the person paid to promote and to advertise, with the terms they
+   * accepted for it, and the disputes of what they paid.
    * The provider's own records of the account are read there.
    */
   private async paymentsOfTheAccount(userId: string) {
-    const [promotions, disputes] = await Promise.all([
+    const [promotions, adPayments, disputes] = await Promise.all([
       this.prisma.promotion.findMany({
         where: { userId },
         orderBy: { createdAt: 'asc' },
@@ -482,6 +483,24 @@ export class UsersService {
           createdAt: true,
         },
       }),
+      this.prisma.adCampaignPayment.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          status: true,
+          budgetCents: true,
+          vatCents: true,
+          totalCents: true,
+          currency: true,
+          termsVersion: true,
+          termsAcceptedAt: true,
+          billingCountry: true,
+          billingPostalCode: true,
+          paidAt: true,
+          createdAt: true,
+          campaign: { select: { name: true } },
+        },
+      }),
       this.prisma.paymentDispute.findMany({
         where: { userId },
         orderBy: { openedAt: 'asc' },
@@ -495,7 +514,7 @@ export class UsersService {
         },
       }),
     ]);
-    return { promotions, disputes };
+    return { promotions, adPayments, disputes };
   }
 
   // The rest of what is kept about the person, for the export: warnings and

@@ -74,6 +74,29 @@ export const AD_PAYER_NAME_MAX_LENGTH = 200;
 export const AD_DESTINATION_URL_MAX_LENGTH = 2048;
 
 /**
+ * The wording of the advertising terms accepted with each payment. It changes
+ * with the text: a payment asked for with another version is refused, so the
+ * app shows the new text first. A draft until the terms are approved; nothing
+ * is sold meanwhile.
+ */
+export const AD_TERMS_VERSION = 'draft-1';
+
+/** The longest parts of the billing address of a company. */
+export const AD_BILLING_LINE_MAX_LENGTH = 200;
+export const AD_BILLING_CITY_MAX_LENGTH = 100;
+export const AD_BILLING_POSTAL_CODE_MAX_LENGTH = 20;
+
+/** Where a payment of a campaign stands. Mirrors AdPaymentStatus. */
+export const AD_PAYMENT_STATUSES = [
+  'PENDING',
+  'PAID',
+  'CANCELLED',
+  'NOT_APPLIED',
+] as const;
+
+export type AdPaymentStatus = (typeof AD_PAYMENT_STATUSES)[number];
+
+/**
  * What a draft still lacks to be ready, or has and may not:
  *
  * - NO_AD_SETS: the campaign has none.
@@ -164,6 +187,52 @@ export interface AdSetView {
   ads: AdView[];
 }
 
+/**
+ * Where the company is, as its invoice says. Its country is not asked: it is
+ * the one its verification proved, and it decides the VAT.
+ */
+export interface AdBillingAddress {
+  line1: string;
+  line2?: string;
+  city: string;
+  /** Left out only where the country has none. */
+  postalCode?: string;
+  /** The province, region or state, where the country uses one. */
+  state?: string;
+}
+
+/** What POST /campaigns/:id/payment is given. */
+export interface PayAdCampaignInput {
+  /** AD_TERMS_VERSION: the wording the person read and accepts. */
+  termsVersion: string;
+  address: AdBillingAddress;
+}
+
+/** What it answers: the page of the payment provider to pay on. */
+export interface AdCheckout {
+  paymentId: string;
+  url: string;
+}
+
+/** What GET /campaigns/:id/payments/:paymentId/invoice answers. */
+export interface AdInvoiceLink {
+  url: string;
+}
+
+/** A payment of a campaign, as its owner reads it. */
+export interface AdPaymentView {
+  id: string;
+  /** Never CANCELLED: what was not paid is not listed. */
+  status: Exclude<AdPaymentStatus, 'CANCELLED'>;
+  /** Integer cents of euro, before VAT. */
+  budgetCents: number;
+  /** The VAT and the total charged; null until it is paid. */
+  vatCents: number | null;
+  totalCents: number | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
 /** A campaign in the list of its Profile. */
 export interface AdCampaignSummary {
   id: string;
@@ -174,6 +243,10 @@ export interface AdCampaignSummary {
   costCents: number;
   /** What it lacks to be ready; always empty once it is no longer a draft. */
   problems: AdCampaignProblem[];
+  /** Whether a payment is open: meanwhile the draft cannot be changed. */
+  beingPaid: boolean;
+  /** Whether the bank disputes a payment of it, which stops it. */
+  disputed: boolean;
   adSetCount: number;
   adCount: number;
   createdAt: string;
@@ -183,6 +256,8 @@ export interface AdCampaignSummary {
 /** A campaign with everything in it. */
 export interface AdCampaignView extends AdCampaignSummary {
   adSets: AdSetView[];
+  /** Newest first. */
+  payments: AdPaymentView[];
 }
 
 /** What GET /campaigns answers. */
