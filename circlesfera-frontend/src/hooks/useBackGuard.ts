@@ -151,6 +151,7 @@ export function passOldGuards(): () => void {
     }
     window.history.forward();
     // There may be nothing after it.
+    clearTimeout(nothingAfter);
     nothingAfter = setTimeout(() => {
       if (onGuard() && answers.length === 0) window.history.back();
     }, FORWARD_MS);
