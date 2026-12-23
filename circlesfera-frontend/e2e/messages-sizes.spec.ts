@@ -1,5 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
+import { FIXTURES } from './helpers/composer';
 import { undersizedControls } from './helpers/control-sizes';
+import { spaceAbove } from './helpers/notices';
 import { prepareAuthenticatedSession } from './helpers/session';
 
 /**
@@ -278,5 +280,29 @@ for (const [label, viewport] of [
         }
       }
     });
+  });
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+]) {
+  test(`a notice stands above the message field (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openInbox(page);
+    await page.route('**/api/v1/uploads**', (route) =>
+      route.fulfill({ status: 500, json: { message: 'no' } }),
+    );
+    await page.getByText('Ana Martín').first().click();
+    const field = page.locator('textarea');
+    await expect(field).toBeVisible();
+    await page
+      .locator('form input[type="file"]')
+      .setInputFiles(FIXTURES.postImage);
+    const space = await spaceAbove(page, field);
+    expect(space).toBeGreaterThanOrEqual(8);
+    expect(space).toBeLessThanOrEqual(40);
   });
 }

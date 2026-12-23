@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import toast, {
   resolveValue,
   type Toast,
@@ -6,17 +6,26 @@ import toast, {
   Toaster,
   useToasterStore,
 } from 'react-hot-toast';
+import { type NoticePlace, noticePlace } from './noticePlace';
 
 /** How many notices are on screen at once: a new one replaces the last. */
 export const MAX_VISIBLE = 1;
 /** How long a notice stays, in ms; an error is read more slowly. */
 export const NOTICE_MS = 3000;
 export const ERROR_NOTICE_MS = 5000;
-/** How far up a notice is swiped to close it, in px. */
+/** How far a notice is swiped to its edge to close it, in px. */
 export const SWIPE_CLOSE_PX = 24;
+/** How often the place of a notice on screen is checked again, in ms. */
+const PLACE_CHECK_MS = 200;
 
-/** One notice: closed by a tap, or by swiping it up. */
-function Notice({ notice }: { notice: Toast }) {
+/** One notice: closed by a tap, or by swiping it out by its edge. */
+function Notice({
+  notice,
+  edge,
+}: {
+  notice: Toast;
+  edge: NoticePlace['edge'];
+}) {
   const startY = useRef<number | null>(null);
   return (
     <ToastBar toast={notice}>
@@ -30,10 +39,8 @@ function Notice({ notice }: { notice: Toast }) {
             startY.current = e.clientY;
           }}
           onPointerUp={(e) => {
-            if (
-              startY.current !== null &&
-              startY.current - e.clientY > SWIPE_CLOSE_PX
-            ) {
+            const moved = e.clientY - (startY.current ?? e.clientY);
+            if ((edge === 'top' ? -moved : moved) > SWIPE_CLOSE_PX) {
               toast.dismiss(notice.id);
             }
             startY.current = null;
@@ -58,12 +65,41 @@ function Notice({ notice }: { notice: Toast }) {
 
 /**
  * The one place the short notices of the app appear: a compact pill at the
- * top centre, below the top bar when there is one, centred on the content
- * beside the sidebar on a wide screen. It never covers a bar at the bottom,
- * a toolbar, a text field or the buttons of a dialog.
+ * bottom centre, centred on the content beside the sidebar on a wide screen.
+ * It stands above whatever stays at the bottom, and goes to the top when
+ * there is no room: it never covers a bar, a toolbar, a text field or the
+ * buttons of a dialog.
  */
 export function AppToaster() {
   const { toasts } = useToasterStore();
+  const [place, setPlace] = useState<NoticePlace>({
+    edge: 'bottom',
+    offset: null,
+  });
+  const shown = toasts.find((one) => one.visible)?.id;
+
+  // Placed before it is painted, and again while it is on screen: the page
+  // under it may change, or the keyboard open. It never jumps to the bottom
+  // from the top.
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const check = (first: boolean) => {
+      const box = document
+        .querySelector('.app-toaster')
+        ?.getBoundingClientRect();
+      if (!box) return;
+      const next = noticePlace(box.left, box.right);
+      setPlace((now) =>
+        (!first && now.edge === 'top') ||
+        (now.edge === next.edge && now.offset === next.offset)
+          ? now
+          : next,
+      );
+    };
+    check(true);
+    const timer = setInterval(() => check(false), PLACE_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [shown]);
 
   useEffect(() => {
     toasts
@@ -77,12 +113,14 @@ export function AppToaster() {
 
   return (
     <Toaster
-      position="top-center"
+      position={`${place.edge}-center`}
       reverseOrder={false}
       gutter={8}
       containerClassName="app-toaster"
       containerStyle={{
         top: 'var(--app-toaster-top)',
+        bottom:
+          place.offset === null ? 'var(--app-toaster-bottom)' : place.offset,
         left: 'var(--app-toaster-left)',
         right: 'var(--app-toaster-right)',
       }}
@@ -110,7 +148,7 @@ export function AppToaster() {
         },
       }}
     >
-      {(notice) => <Notice notice={notice} />}
+      {(notice) => <Notice notice={notice} edge={place.edge} />}
     </Toaster>
   );
 }
