@@ -73,6 +73,24 @@ describe('the legal notice', () => {
     },
   );
 
+  it('is the only page that carries who it names', () => {
+    const sources = import.meta.glob<string>('../**/*.{ts,tsx}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    const users = Object.entries(sources)
+      .filter(([path]) => !path.includes('.test.'))
+      .filter(([, code]) =>
+        /legal\/seller'|\.\/seller'|VITE_SELLER_/.test(code),
+      )
+      .map(([path]) => path);
+    expect(users.sort()).toEqual([
+      '../components/legal/seller.ts',
+      './LegalNotice.tsx',
+    ]);
+  });
+
   it('is not linked where it does not exist', () => {
     vi.stubEnv('VITE_HAS_LEGAL_NOTICE', 'false');
     renderWithProviders(

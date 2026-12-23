@@ -45,16 +45,20 @@ ENV VITE_MAPBOX_ACCESS_TOKEN=$VITE_MAPBOX_ACCESS_TOKEN
 ENV VITE_LIVE_RECORDING_ENABLED=$VITE_LIVE_RECORDING_ENABLED
 ENV VITE_SENTRY_RELEASE=$VITE_SENTRY_RELEASE
 
+# Another in every run of a deploy: a secret that changes does not by itself
+# make a new build, which would then come from the cache with the old one.
+ARG BUILD_RUN
+
 # Build the application. Who provides the service comes as secrets, which the
-# image and the record of the build do not keep; without the three, the site
-# has no legal notice.
+# record of the build does not keep: they are only in the built page. Without
+# the three, the site has no legal notice.
 RUN --mount=type=secret,id=seller_name \
     --mount=type=secret,id=seller_tax_id \
     --mount=type=secret,id=seller_address \
     VITE_SELLER_NAME="$(cat /run/secrets/seller_name 2>/dev/null || true)" \
     VITE_SELLER_TAX_ID="$(cat /run/secrets/seller_tax_id 2>/dev/null || true)" \
     VITE_SELLER_ADDRESS="$(cat /run/secrets/seller_address 2>/dev/null || true)" \
-    npm run build
+    BUILD_RUN="$BUILD_RUN" npm run build
 
 # Production Stage
 FROM public.ecr.aws/docker/library/nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS production
