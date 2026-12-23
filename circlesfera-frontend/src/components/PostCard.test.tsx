@@ -242,7 +242,10 @@ describe('PostCard', () => {
       fireEvent.click(
         screen.getByRole('button', { name: 'Promoted. Why am I seeing this?' }),
       );
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('link'));
+      const dialog = within(screen.getByRole('dialog'));
+      // Its text is not the post: pressing it opens nothing.
+      fireEvent.click(dialog.getByText(/are not aimed by your interests/));
+      fireEvent.click(dialog.getByRole('link'));
       expect(clicks()).toBe(0);
     });
 
