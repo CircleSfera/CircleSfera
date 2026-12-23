@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -23,6 +24,7 @@ describe('Promoted posts in the feed (e2e)', () => {
   const country = `zz-${generateTestSuffix()}`;
   const userIds: string[] = [];
   let viewerId: string;
+  let viewerUserId: string;
   let advertiser: { userId: string; profileId: string };
 
   async function person() {
@@ -34,15 +36,23 @@ describe('Promoted posts in the feed (e2e)', () => {
     return { userId: user.id, profileId: profile.id };
   }
 
-  async function promote(by: typeof advertiser, contentRating = 'GENERAL') {
-    const post = await createPost(prisma, by.profileId, {
-      contentRating: contentRating as 'GENERAL' | 'MATURE',
-    });
+  async function promote(
+    by: typeof advertiser,
+    post: { contentRating?: 'MATURE'; caption?: string; checked?: false } = {},
+  ) {
+    const { checked = true, ...about } = post;
+    const { id: postId } = await createPost(prisma, by.profileId, about);
+    if (checked) {
+      await prisma.post.update({
+        where: { id: postId },
+        data: { moderationPassedAt: new Date() },
+      });
+    }
     const promotion = await prisma.promotion.create({
       data: {
         userId: by.userId,
         targetType: 'POST',
-        targetId: post.id,
+        targetId: postId,
         budgetCents: 1000,
         dailyBudgetCents: 500,
         status: 'ACTIVE',
@@ -50,7 +60,7 @@ describe('Promoted posts in the feed (e2e)', () => {
         endDate: new Date(Date.now() + 7 * 86_400_000),
       },
     });
-    return { postId: post.id, promotionId: promotion.id };
+    return { postId, promotionId: promotion.id };
   }
 
   const promotedIn = async () => {
@@ -63,6 +73,7 @@ describe('Promoted posts in the feed (e2e)', () => {
   beforeAll(async () => {
     const viewer = await person();
     viewerId = viewer.profileId;
+    viewerUserId = viewer.userId;
     await prisma.userSettings.update({
       where: { userId: viewer.userId },
       data: { country },
@@ -89,7 +100,21 @@ describe('Promoted posts in the feed (e2e)', () => {
     const { promotionId } = await promote(advertiser);
 
     // Newer ones, each kept from this person for a reason of its own.
-    await promote(advertiser, 'MATURE');
+    await promote(advertiser, { contentRating: 'MATURE' });
+    await promote(advertiser, { checked: false });
+    await promote(advertiser, { caption: 'All about zeppelins' });
+    await prisma.feedMutedKeyword.create({
+      data: { profileId: viewerId, keyword: 'zeppelins' },
+    });
+    const nowPrivate = await person();
+    await promote(nowPrivate);
+    await prisma.profile.update({
+      where: { id: nowPrivate.profileId },
+      data: { privacyLevel: 'PRIVATE' },
+    });
+    const blocker = await person();
+    await promote(blocker);
+    await createBlock(prisma, blocker.profileId, viewerId);
     const hidden = await person();
     await promote(hidden);
     await prisma.feedHiddenAuthor.create({
@@ -110,5 +135,30 @@ describe('Promoted posts in the feed (e2e)', () => {
     });
 
     expect(await promotedIn()).toEqual([promotionId]);
+  });
+
+  it('counts the view of the person it was shown to, and of no one else', async () => {
+    const { promotionId } = await promote(advertiser);
+    const views = new RecordPromotionInteractionUseCase(prisma);
+    const stranger = await person();
+
+    // Not shown yet: neither is counted.
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+    expect(await promotedIn()).toEqual([promotionId]);
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: true,
+    });
+    expect(await views.recordView(promotionId, stranger.userId)).toEqual({
+      success: false,
+    });
+
+    expect(
+      await prisma.promotion.findUniqueOrThrow({
+        where: { id: promotionId },
+        select: { reach: true, peopleReached: true },
+      }),
+    ).toEqual({ reach: 1, peopleReached: 1 });
   });
 });

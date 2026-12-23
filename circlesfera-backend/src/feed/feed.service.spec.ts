@@ -73,6 +73,7 @@ describe('FeedService', () => {
     },
     promotionView: {
       findMany: vi.fn().mockResolvedValue([]),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     userSettings: {
       findUnique: vi.fn().mockResolvedValue(null),
@@ -522,14 +523,18 @@ describe('FeedService', () => {
         mockPrismaService.follow.findMany.mockResolvedValue([
           { followingId: 'user-2' },
         ]);
-        mockPrismaService.post.findMany.mockResolvedValue(followed);
+        mockPrismaService.post.findMany.mockImplementation(async (args: any) =>
+          args.where.id?.in?.includes('promoted-f')
+            ? [{ id: 'promoted-f', likes: [], media: [] }]
+            : followed,
+        );
         mockPrismaService.post.count.mockResolvedValue(5);
         mockPrismaService.profile.findUnique.mockResolvedValue({
           userId: 'viewer-user',
           user: { dateOfBirth, signupCountry: null, settings: null },
         });
         mockPrismaService.promotion.findMany.mockResolvedValue([
-          { id: 'promo-f', targetId: 'post-3', countries: null },
+          { id: 'promo-f', targetId: 'promoted-f', countries: null },
         ]);
         try {
           const result = await service.getFollowingFeed('user-1', {
@@ -946,6 +951,7 @@ describe('FeedService', () => {
       promotedPost: Record<string, unknown> = {},
       planFeatures: string[] = [],
       dateOfBirth: Date | null = OF_AGE,
+      limit = 10,
     ) {
       mockCache.get.mockResolvedValue(null);
       // The plans are read only for someone who may be shown ads at all.
@@ -993,7 +999,7 @@ describe('FeedService', () => {
 
       return (await service.getHybridFeed('viewer-prof', {
         page: 1,
-        limit: 10,
+        limit,
       })) as any;
     }
 
@@ -1079,6 +1085,84 @@ describe('FeedService', () => {
       expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-next']);
     });
 
+    it('keeps as shown to this person only the promotions of the page, not yet seen', async () => {
+      mockPrismaService.promotionView.createMany.mockClear();
+      await feedSeenBy('BASIC', true);
+
+      expect(mockPrismaService.promotionView.createMany).toHaveBeenCalledTimes(
+        1,
+      );
+      const { data, skipDuplicates } =
+        mockPrismaService.promotionView.createMany.mock.calls[0][0];
+      expect(skipDuplicates).toBe(true);
+      expect(data).toHaveLength(1);
+      expect(data[0]).toMatchObject({ views: 0 });
+    });
+
+    it('shows one post once, though it has two promotions, and none of a post already on the page', async () => {
+      // Ten posts: room for two promoted ones.
+      const page = Array.from({ length: 10 }, (_, i) => ({
+        id: `post-${i + 1}`,
+      }));
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+        userId: 'viewer-user',
+        user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
+      });
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-listed', targetId: 'post-1', countries: null },
+        { id: 'promo-one', targetId: 'promoted-p1', countries: null },
+        { id: 'promo-two', targetId: 'promoted-p1', countries: null },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        ['post-1', 'promoted-p1'].map((id) => ({ id, likes: [], media: [] })),
+      );
+
+      const shown = await (service as any).injectPromotions(
+        page,
+        'viewer-prof',
+      );
+
+      const promoted = shown.filter((p: any) => p.isPromoted);
+      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-one']);
+    });
+
+    it('counts no promoted post among the posts there are', async () => {
+      const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE, 6);
+
+      // Five posts and a promoted one fill a page of six: there is no more.
+      expect(res.data).toHaveLength(6);
+      expect(res.meta.total).toBe(5);
+    });
+
+    it('gives its turn first to the promotion this person has seen least today', async () => {
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-twice', targetId: 'promoted-p1', countries: null },
+        { id: 'promo-once', targetId: 'promoted-p1', countries: null },
+      ]);
+      mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
+        { promotionId: 'promo-twice', views: 2 },
+        { promotionId: 'promo-once', views: 1 },
+      ]);
+      const res = await feedSeenBy('BASIC', true);
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValue([]);
+
+      const promoted = res.data.filter((p: any) => p.isPromoted);
+      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-once']);
+    });
+
+    it('promotes no post with a word this person muted', async () => {
+      mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+        hiddenPostIds: [],
+        hiddenAuthorIds: [],
+        mutedKeywords: ['buy'],
+      });
+      const res = await feedSeenBy('BASIC', true);
+
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+    });
+
     it('keeps from the promoted posts what this person hid and does not allow', async () => {
       mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
         hiddenPostIds: ['hidden-post'],
@@ -1094,6 +1178,8 @@ describe('FeedService', () => {
             profileId: { notIn: ['hidden-author'] },
             contentRating: 'GENERAL',
             moderationStatus: 'VISIBLE',
+            moderationPassedAt: { not: null },
+            profile: expect.objectContaining({ privacyLevel: 'PUBLIC' }),
           }),
         }),
       );
@@ -1157,7 +1243,7 @@ describe('FeedService', () => {
         { id: 'promo-fresh', targetId: 'promoted-p3', countries: null },
       ]);
       mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
-        { promotionId: 'promo-seen' },
+        { promotionId: 'promo-seen', views: 3 },
       ]);
 
       const res = (await service.getHybridFeed('viewer-prof', {
@@ -1169,7 +1255,6 @@ describe('FeedService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             userId: 'viewer-user',
-            views: { gte: 3 },
           }),
         }),
       );

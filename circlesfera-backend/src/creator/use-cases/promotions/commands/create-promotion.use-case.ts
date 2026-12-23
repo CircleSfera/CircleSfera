@@ -93,11 +93,26 @@ export class CreatePromotionUseCase {
           ...MODERATION_PASSED_POST,
           scheduledStatus: 'PUBLISHED',
         },
-        select: { id: true },
+        select: {
+          id: true,
+          visibility: true,
+          profile: { select: { privacyLevel: true } },
+        },
       });
       if (!post) {
         await this.assertNotAwaitingModeration('post', owned);
         throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
+      }
+      // The feed promotes only what everyone may see: nobody pays for what
+      // would be shown to no one.
+      if (
+        post.visibility !== 'PUBLIC' ||
+        post.profile.privacyLevel !== 'PUBLIC'
+      ) {
+        throw AppException.BadRequest(
+          ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,
+          'Only a public post of a public Profile can be promoted.',
+        );
       }
     } else if (targetType === 'story') {
       const story = await this.prisma.story.findFirst({

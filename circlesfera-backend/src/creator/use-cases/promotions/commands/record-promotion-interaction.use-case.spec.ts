@@ -12,6 +12,7 @@ function promo(over: Record<string, unknown> = {}) {
     budgetCents: 3500,
     userId: 'owner',
     status: 'ACTIVE',
+    endDate: new Date('2026-10-20T00:00:00Z'),
     dailyBudgetCents: 500,
     spendDay: TODAY,
     spentTodayCents: 10,
@@ -29,6 +30,8 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
   };
   let useCase: RecordPromotionInteractionUseCase;
   let user: { findUnique: ReturnType<typeof vi.fn> };
+  // What the feed kept as shown.
+  let shown: ReturnType<typeof vi.fn>;
 
   function answers(row: Record<string, unknown> | undefined, views = 1) {
     tx.$queryRaw
@@ -47,8 +50,10 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     };
     // A viewer 18 or older, unless a test says otherwise.
     user = { findUnique: vi.fn().mockResolvedValue({ dateOfBirth: OF_AGE }) };
+    shown = vi.fn().mockResolvedValue({ day: new Date(TODAY) });
     const prisma = {
       user,
+      promotionView: { findFirst: shown },
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
     };
     useCase = new RecordPromotionInteractionUseCase(prisma as never);
@@ -125,6 +130,8 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
         promotionId: 'promo-1',
         userId: 'viewer',
         day: { lt: new Date(`${TODAY}T00:00:00.000Z`) },
+        // Shown and not seen is not a view.
+        views: { gt: 0 },
       },
       select: { day: true },
     });
@@ -201,6 +208,34 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     expect(tx.promotion.update).not.toHaveBeenCalled();
   });
 
+  it('charges nothing once its end date has passed', async () => {
+    answers(promo({ endDate: new Date(`${TODAY}T11:59:59Z`) }));
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+  });
+
+  it('charges nothing for a person the feed did not show it to', async () => {
+    shown.mockResolvedValue(null);
+    answers(promo());
+
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    // Today, or yesterday for a page opened before midnight.
+    expect(shown).toHaveBeenCalledWith({
+      where: {
+        promotionId: 'promo-1',
+        userId: 'viewer',
+        day: { gte: new Date('2026-10-16T00:00:00.000Z') },
+      },
+      select: { day: true },
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+  });
+
   it('charges nothing for a guest, and asks nothing', async () => {
     expect(await useCase.recordView('promo-1', '')).toEqual({
       success: false,
@@ -251,6 +286,7 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
   let prisma: {
     user: { findUnique: ReturnType<typeof vi.fn> };
     promotion: { findUnique: ReturnType<typeof vi.fn> };
+    promotionView: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
@@ -274,9 +310,13 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
         findUnique: vi.fn().mockResolvedValue({
           id: 'promo-1',
           status: 'ACTIVE',
+          endDate: new Date('2026-10-20T00:00:00Z'),
           userId: 'owner',
           targetId: 'post-1',
         }),
+      },
+      promotionView: {
+        findFirst: vi.fn().mockResolvedValue({ day: new Date(TODAY) }),
       },
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
     };
@@ -310,6 +350,19 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     expect(prisma.promotion.findUnique).not.toHaveBeenCalled();
     expect(tx.promotion.update).not.toHaveBeenCalled();
     expect(tx.interactionEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('counts no click by a person the feed did not show it to, nor after it ended', async () => {
+    prisma.promotionView.findFirst.mockResolvedValueOnce(null);
+    expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+
+    vi.setSystemTime(new Date('2026-10-20T00:00:00Z'));
+    expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    expect(tx.promotion.update).not.toHaveBeenCalled();
   });
 
   it('counts no click without a signed-in person', async () => {

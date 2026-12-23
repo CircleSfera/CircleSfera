@@ -17,6 +17,7 @@ import {
 import { getBlockedProfileIds } from '../common/policies/block.policy.js';
 import {
   LISTED_POST,
+  MODERATION_PASSED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
 import {
@@ -394,8 +395,8 @@ export class FeedService {
 
       // HasMore-style total: avoid a fake fixed total for algorithmic feeds
       const total =
-        feedWithPromotions.length < limit
-          ? (page - 1) * limit + feedWithPromotions.length
+        formattedPosts.length < limit
+          ? (page - 1) * limit + formattedPosts.length
           : page * limit + 1;
       const result = {
         ...createPaginatedResult(feedWithPromotions, total, page, limit),
@@ -918,24 +919,34 @@ export class FeedService {
     // Not one whose budget for today is spent, nor one this person has
     // already seen as often as a day allows.
     const day = utcDay();
-    const seenEnough = new Set<string>();
+    const viewsToday = new Map<string, number>();
     if (viewerUserId && activePromotionsRaw.length > 0) {
       const seen = await this.prisma.promotionView.findMany({
         where: {
           userId: viewerUserId,
           day: new Date(`${day}T00:00:00.000Z`),
           promotionId: { in: activePromotionsRaw.map((p) => p.id) },
-          views: { gte: PROMOTION_VIEWS_PER_PERSON_PER_DAY },
         },
-        select: { promotionId: true },
+        select: { promotionId: true, views: true },
       });
-      for (const row of seen) seenEnough.add(row.promotionId);
+      for (const row of seen) viewsToday.set(row.promotionId, row.views);
     }
 
+    const timesSeen = (promo: { id: string }) => viewsToday.get(promo.id) ?? 0;
+    // Two promotions of one post are one post to who sees it, and one
+    // already on this page needs no promoting to them.
+    const taken = new Set(posts.map((post) => post.id));
     const candidates = activePromotionsRaw
       .filter((promo) => promotionReaches(promo.countries, viewerCountry))
       .filter((promo) => !dailyBudgetReached(promo, day))
-      .filter((promo) => !seenEnough.has(promo.id))
+      .filter((promo) => timesSeen(promo) < PROMOTION_VIEWS_PER_PERSON_PER_DAY)
+      // The least seen first, so that every one has its turn.
+      .sort((a, b) => timesSeen(a) - timesSeen(b))
+      .filter((promo) => {
+        if (taken.has(promo.targetId)) return false;
+        taken.add(promo.targetId);
+        return true;
+      })
       .slice(0, PROMOTIONS_CONSIDERED);
 
     if (candidates.length === 0) return posts;
@@ -953,13 +964,14 @@ export class FeedService {
         notIn: hidden.hiddenPostIds,
       },
       profileId: { notIn: hidden.hiddenAuthorIds },
-      // A promoted post that moderation hid or removed, or its author
-      // deleted or archived, is shown to nobody.
-      ...LISTED_POST,
-      moderationStatus: 'VISIBLE',
+      // The same as when it was bought: not one that moderation hid or has
+      // yet to check again, nor one its author deleted, archived or keeps
+      // from everyone since.
+      ...MODERATION_PASSED_POST,
       visibility: 'PUBLIC',
       ...matureWhere(content),
       profile: {
+        privacyLevel: 'PUBLIC',
         isAccountBanned: false,
         user: {
           isActive: true,
@@ -981,23 +993,47 @@ export class FeedService {
       include: this.postHydrationInclude(profileId),
     });
 
-    const promotedPosts = promotedPostsRaw.map((p) => {
-      const { likes, media, ...rest } = p;
-      const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
-      return {
-        ...rest,
-        collaborator: shownCollaborator(rest.collaborator),
-        media: media.map(resolveMediaFields),
-        isLiked,
-        shouldBlurSensitive: shouldBlur(p, content, profileId),
-        isPromoted: true,
-      };
-    });
+    const saysMutedWord = (caption: string | null) =>
+      hidden.mutedKeywords.some((word) =>
+        (caption ?? '').toLowerCase().includes(word),
+      );
+    const promotedPosts = promotedPostsRaw
+      .filter((p) => !saysMutedWord(p.caption))
+      .map((p) => {
+        const { likes, media, ...rest } = p;
+        const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
+        return {
+          ...rest,
+          collaborator: shownCollaborator(rest.collaborator),
+          media: media.map(resolveMediaFields),
+          isLiked,
+          shouldBlurSensitive: shouldBlur(p, content, profileId),
+          isPromoted: true,
+        };
+      });
     const promotedPostsDict = new Map(promotedPosts.map((p) => [p.id, p]));
     // One whose post this person is not shown leaves its place to the next.
     const activePromotions = candidates
       .filter((promo) => promotedPostsDict.has(promo.targetId))
       .slice(0, neededPromotions);
+
+    // Kept as shown, not yet seen: a view is only charged to a person the
+    // promotion was shown to. Without it they are not charged.
+    if (viewerUserId && activePromotions.length > 0) {
+      await this.prisma.promotionView
+        .createMany({
+          data: activePromotions.map((promo) => ({
+            promotionId: promo.id,
+            userId: viewerUserId,
+            day: new Date(`${day}T00:00:00.000Z`),
+            views: 0,
+          })),
+          skipDuplicates: true,
+        })
+        .catch((error) =>
+          this.logger.error('Could not keep the promotions shown', error),
+        );
+    }
 
     const finalPosts = [];
     let promoIndex = 0;

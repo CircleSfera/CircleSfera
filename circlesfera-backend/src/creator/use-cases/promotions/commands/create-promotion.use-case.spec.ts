@@ -73,7 +73,8 @@ describe('CreatePromotionUseCase', () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
     mockPrismaService.post.findFirst.mockResolvedValue({
       id: 'post-100',
-      profileId: 'p-1',
+      visibility: 'PUBLIC',
+      profile: { privacyLevel: 'PUBLIC' },
     });
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
@@ -101,7 +102,8 @@ describe('CreatePromotionUseCase', () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
     mockPrismaService.post.findFirst.mockResolvedValue({
       id: 'post-100',
-      profileId: 'p-1',
+      visibility: 'PUBLIC',
+      profile: { privacyLevel: 'PUBLIC' },
     });
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
@@ -137,7 +139,11 @@ describe('CreatePromotionUseCase', () => {
         archivedAt: null,
         scheduledStatus: 'PUBLISHED',
       },
-      select: { id: true },
+      select: {
+        id: true,
+        visibility: true,
+        profile: { select: { privacyLevel: true } },
+      },
     });
     expect(mockStripeService.createCheckoutSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -192,7 +198,8 @@ describe('CreatePromotionUseCase', () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
     mockPrismaService.post.findFirst.mockResolvedValue({
       id: 'post-100',
-      profileId: 'p-1',
+      visibility: 'PUBLIC',
+      profile: { privacyLevel: 'PUBLIC' },
     });
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
@@ -208,6 +215,29 @@ describe('CreatePromotionUseCase', () => {
     expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
     expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['a post for followers', 'FOLLOWERS', 'PUBLIC'],
+    ['a post of a private Profile', 'PUBLIC', 'PRIVATE'],
+  ])(
+    'sells no promotion of %s, which nobody would be shown',
+    async (_what, visibility, privacyLevel) => {
+      mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
+      mockPrismaService.post.findFirst.mockResolvedValue({
+        id: 'post-100',
+        visibility,
+        profile: { privacyLevel },
+      });
+
+      await expect(
+        useCase.execute('u-1', 'post', 'post-100', 7, 50),
+      ).rejects.toMatchObject({
+        errorCode: ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,
+      });
+      expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
+      expect(mockStripeService.createCheckoutSession).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects promotion when target post is not owned by user', async () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);

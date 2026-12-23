@@ -6709,6 +6709,7 @@
       "GIF_NOT_FOUND": "Ese GIF no está disponible. Elige otro.",
       "PAYMENTS_PAUSED": "Los pagos están en pausa por ahora. Vuelve a intentarlo más tarde.",
       "PROMOTIONS_NOT_ON_SALE": "Las promociones aún no están a la venta.",
+      "PROMOTION_CONTENT_NOT_PUBLIC": "Solo se puede promocionar una publicación pública de un perfil público.",
       "PAYER_UNDER_AGE": "Puedes pagar a partir de los {{minAge}} años, según la fecha de nacimiento de tu cuenta.",
       "AD_PERSONALISATION_UNDER_AGE": "Los anuncios nunca se personalizan para menores de {{minAge}} años.",
       "AD_CONSENT_TEXT_OUTDATED": "Estos textos han cambiado. Vuelve a cargar la app para ver los actuales.",

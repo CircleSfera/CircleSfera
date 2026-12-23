@@ -244,7 +244,7 @@ export default function Home() {
                           // same promotion on another page.
                           key={
                             post.isPromoted
-                              ? `promoted-${virtualItem.index}`
+                              ? `${post.promotionId}-${virtualItem.index}`
                               : post.id
                           }
                           ref={virtualizer.measureElement}

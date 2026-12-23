@@ -22,9 +22,14 @@ export class RecordPromotionInteractionUseCase {
   // that completes it), and nothing after; never more on a day
   // than the budget per day, nor more than what is left. A person under
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
-  // view they report is neither counted nor charged.
+  // view they report is neither counted nor charged, nor is one of a person
+  // the feed did not show it to, or of a promotion already ended.
   async recordView(promotionId: string, viewerId: string) {
-    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
+    if (
+      !viewerId ||
+      !(await this.mayBeShownAds(viewerId)) ||
+      !(await this.wasShown(promotionId, viewerId))
+    ) {
       return { success: false };
     }
 
@@ -35,13 +40,14 @@ export class RecordPromotionInteractionUseCase {
           budgetCents: number;
           userId: string;
           status: string;
+          endDate: Date;
           dailyBudgetCents: number | null;
           spendDay: string | null;
           spentTodayCents: number;
           reach: number;
         }>
       >`
-        SELECT id, "budgetCents", "userId", status::text AS status,
+        SELECT id, "budgetCents", "userId", status::text AS status, "endDate",
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
                "spentTodayCents", "reach"
         FROM promotions
@@ -50,7 +56,7 @@ export class RecordPromotionInteractionUseCase {
       `;
 
       const promo = rows[0];
-      if (promo?.status !== 'ACTIVE') {
+      if (promo?.status !== 'ACTIVE' || promo.endDate <= new Date()) {
         return { success: false };
       }
       if (promo.userId === viewerId) {
@@ -93,6 +99,7 @@ export class RecordPromotionInteractionUseCase {
           promotionId,
           userId: viewerId,
           day: { lt: new Date(`${day}T00:00:00.000Z`) },
+          views: { gt: 0 },
         },
         select: { day: true },
       });
@@ -121,7 +128,11 @@ export class RecordPromotionInteractionUseCase {
   // A click on a promotion, counted as a view is: never for someone who is
   // never shown one.
   async recordClick(promotionId: string, viewerId?: string) {
-    if (!viewerId || !(await this.mayBeShownAds(viewerId))) {
+    if (
+      !viewerId ||
+      !(await this.mayBeShownAds(viewerId)) ||
+      !(await this.wasShown(promotionId, viewerId))
+    ) {
       return { success: false };
     }
 
@@ -129,7 +140,7 @@ export class RecordPromotionInteractionUseCase {
       where: { id: promotionId },
     });
 
-    if (promo?.status !== 'ACTIVE') {
+    if (promo?.status !== 'ACTIVE' || promo.endDate <= new Date()) {
       return { success: false };
     }
 
@@ -154,6 +165,24 @@ export class RecordPromotionInteractionUseCase {
     });
 
     return { success: true };
+  }
+
+  // Whether the feed gave this person the promotion today or yesterday: a
+  // page opened before midnight is still read after it.
+  private async wasShown(
+    promotionId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const yesterday = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const shown = await this.prisma.promotionView.findFirst({
+      where: {
+        promotionId,
+        userId,
+        day: { gte: new Date(`${yesterday}T00:00:00.000Z`) },
+      },
+      select: { day: true },
+    });
+    return shown !== null;
   }
 
   private async mayBeShownAds(userId: string): Promise<boolean> {
