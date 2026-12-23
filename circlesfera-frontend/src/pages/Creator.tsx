@@ -44,9 +44,7 @@ const CreatorPlansTab = lazy(
 const CreatorPostsTab = lazy(
   () => import('../components/creator/CreatorPostsTab'),
 );
-const CreatorPromotionsTab = lazy(
-  () => import('../components/creator/CreatorPromotionsTab'),
-);
+const CreatorAdsTab = lazy(() => import('../components/creator/CreatorAdsTab'));
 const CreatorStoriesTab = lazy(
   () => import('../components/creator/CreatorStoriesTab'),
 );
@@ -151,9 +149,7 @@ export default function Creator() {
             {activeTab === 'plans' && (
               <CreatorPlansTab onToast={creatorToast} />
             )}
-            {activeTab === 'ads' && (
-              <CreatorPromotionsTab onToast={creatorToast} />
-            )}
+            {activeTab === 'ads' && <CreatorAdsTab onToast={creatorToast} />}
           </Suspense>
         </motion.div>
       </AnimatePresence>

@@ -3009,6 +3009,190 @@
     "pager": {
       "position": "Page {{page}} of {{total}}"
     },
+    "campaigns": {
+      "choose_view": "Promotions or campaigns",
+      "view": {
+        "promotions": "Promotions",
+        "campaigns": "Campaigns"
+      },
+      "view_hint": {
+        "promotions": "One of your posts, to more people: €5 for every thousand views, VAT included.",
+        "campaigns": "Ads of a verified company, with an invoice: €5 for every thousand views, plus VAT."
+      },
+      "about": "Ad campaigns",
+      "refusal": {
+        "NOT_OWNER": "Only the owner of the profile can create, pay for and cancel campaigns.",
+        "PROFILE_RESTRICTED": "This profile cannot advertise while it is banned or suspended.",
+        "BUSINESS_PROFILE_REQUIRED": "Campaigns are for Business profiles with a verified company.",
+        "COMPANY_NOT_VERIFIED": "To advertise, your profile must show “Verified company”."
+      },
+      "verify_company": "Verify my company",
+      "see_plans": "See the plans",
+      "empty": "No campaigns yet",
+      "new": "New campaign",
+      "more": "Show more",
+      "all": "All campaigns",
+      "creatives_one": "{{count}} ad",
+      "creatives_other": "{{count}} ads",
+      "payment_open": "Payment open",
+      "plus_vat": "{{amount}} + VAT",
+      "price": "Every thousand views cost €5, VAT not included. What is not spent is refunded.",
+      "state": {
+        "DRAFT": "Draft",
+        "IN_REVIEW": "In review",
+        "ACTIVE": "Running",
+        "PAUSED": "Paused",
+        "COMPLETED": "Ended",
+        "REJECTED": "Rejected",
+        "CANCELLED": "Cancelled"
+      },
+      "stopped": "Not shown",
+      "objective_hint": {
+        "REACH": "To be seen by as many people as possible.",
+        "PROFILE_VISITS": "To bring people to your profile.",
+        "LINK_CLICKS": "To have people open a web page. Each ad has its own.",
+        "MESSAGES": "To have people write to you."
+      },
+      "form": {
+        "new_title": "New campaign",
+        "edit_title": "Edit the campaign",
+        "name": "Name",
+        "name_hint": "For you to know it by: whoever sees the ad does not read it.",
+        "objective": "What do you want to achieve?"
+      },
+      "set_form": {
+        "new_title": "Days, budget and audience",
+        "edit_title": "Edit the ad set",
+        "edit_named": "Edit {{name}}",
+        "default_name": "Ad set {{n}}",
+        "budget": "Budget",
+        "type": {
+          "DAILY": "Per day",
+          "TOTAL": "In total"
+        },
+        "amount": {
+          "DAILY": "Euros a day",
+          "TOTAL": "Euros in total"
+        },
+        "amount_hint": "From €1 to €1,000 a day on average, VAT not included.",
+        "starts": "First day",
+        "ends": "Last day",
+        "days_hint": "Up to 90 days, both included. Days start and end in universal time (UTC).",
+        "topics": "Topics (optional)",
+        "topics_add": "Add a topic",
+        "topics_any": "Any topic",
+        "topics_hint": "The topic of what the person is looking at, or of what they chose as an interest.",
+        "cost_one": "{{count}} day",
+        "cost_other": "{{count}} days",
+        "views": "Up to {{views}} views",
+        "remove": "Remove the ad set",
+        "remove_message": "“{{name}}” and its ads are removed. Your posts do not change."
+      },
+      "creative_form": {
+        "choose_title": "Which post do you want to advertise?",
+        "choose_hint": "It has to be public, and so does your profile.",
+        "no_posts": "You have no posts to advertise yet.",
+        "new_title": "New ad",
+        "edit_title": "Edit the ad",
+        "edit_named": "Edit the ad {{name}}",
+        "destination": "Page it leads to",
+        "destination_hint": "A public address that starts with https://.",
+        "payer": "Who pays for the ad?",
+        "payer_us": "My company",
+        "payer_other": "Another person or company",
+        "payer_name": "Name of who pays",
+        "payer_hint": "It is shown on the ad.",
+        "political": "Is it political advertising?",
+        "political_hint": "It is if it deals with parties, elections, laws or social issues. We keep your answer, as the law asks.",
+        "remove": "Remove the ad",
+        "remove_message": "“{{name}}” is removed from the campaign. Your post does not change."
+      },
+      "reviewed_again": "If you change what is shown or to whom, the ad is reviewed again and is not shown meanwhile.",
+      "set_budget": {
+        "DAILY": "{{amount}} a day",
+        "TOTAL": "{{amount}} in total"
+      },
+      "set_days": "{{from}} to {{to}}",
+      "add_set": "Add days and budget",
+      "add_other_set": "Add another ad set",
+      "add_creative": "Add an ad",
+      "cost": "The campaign costs",
+      "missing": "Before you pay",
+      "problems": {
+        "NO_AD_SETS": "Choose the days and the budget.",
+        "AD_SET_WITHOUT_ADS": "Add at least one ad to each ad set.",
+        "START_DAY_PASSED": "The first day of an ad set has passed. Choose another.",
+        "TOPIC_NOT_AVAILABLE": "One of the topics chosen can no longer be used. Remove it.",
+        "POST_NOT_AVAILABLE": "The post of an ad can no longer be advertised: it was deleted, is not public or did not pass the automatic check. Choose another.",
+        "POLITICAL_AD": "CircleSfera shows no political advertising.",
+        "DESTINATION_MISSING": "Write the page each ad leads to.",
+        "COST_OVER_LIMIT": "A campaign can cost up to €10,000, VAT not included."
+      },
+      "pay": "Pay for the campaign",
+      "pay_form": {
+        "title": "Pay for the campaign",
+        "address": "Address of the company",
+        "address_hint": "It goes on the invoice. The country is the one of your verified company.",
+        "line1": "Street and number",
+        "line2": "Floor, door (optional)",
+        "postalCode": "Postal code",
+        "city": "City",
+        "state": "Province or region (optional)",
+        "total": "You pay now",
+        "vat_hint": "VAT is worked out from this address. You see the total on the payment page, before you pay.",
+        "terms": "I have read and accept the <terms>advertising terms</terms> on behalf of my company.",
+        "continue": "Go to payment"
+      },
+      "raise": {
+        "open": "Raise the budget",
+        "title": "Raise the budget",
+        "hint": "You pay only the difference. A daily budget is charged for the days left, today included. The days do not change. Leave blank what you do not want to raise.",
+        "new_budget": "New budget",
+        "now": {
+          "DAILY": "Now: {{amount}} a day, VAT not included.",
+          "TOTAL": "Now: {{amount}} in total, VAT not included."
+        }
+      },
+      "being_paid": "A payment is open. If you have paid already, we will confirm it in a moment. If not, you can cancel it and pay later.",
+      "give_up_payment": "Cancel the payment",
+      "confirming_payment": "We are confirming your payment",
+      "unpaid": "You have not paid. Your campaign is as it was.",
+      "in_review": "We review every ad before it is shown, usually within 24 hours.",
+      "rejected": "We approved none of its ads, so the campaign is not shown. We refund what it did not spend. You can appeal each rejection.",
+      "disputed": "The campaign is not shown because the bank disputes a payment.",
+      "appeal": "Appeal",
+      "stop": "Cancel the campaign",
+      "stop_yes": "Cancel it",
+      "stop_message": "It stops being shown for good. We refund what it did not spend, with its VAT, within 14 days.",
+      "stop_disputed_message": "It stops being shown for good. We refund nothing while the bank decides on the disputed payment.",
+      "cancelled": "Campaign cancelled",
+      "delete": "Delete the draft",
+      "delete_message": "Its ad sets and its ads are deleted. Your posts do not change.",
+      "deleted": "Draft deleted",
+      "payments": {
+        "title": "Payments",
+        "whole": "Payment of the campaign",
+        "raise": "Budget raise",
+        "vat": "{{amount}} of VAT",
+        "not_applied": "This payment was not used for the campaign. We refund it in full.",
+        "refund": {
+          "DUE": "We are refunding {{amount}} of budget, plus its VAT.",
+          "MADE": "We refunded {{amount}}.",
+          "BY_HAND": "We could not refund {{amount}} to your card. Our team will do it by bank transfer, with its VAT."
+        },
+        "invoice": "Invoice",
+        "credit_note": "Credit note",
+        "paper_failed": "We could not open it. Try again in a few minutes."
+      },
+      "save": "Save",
+      "saved": "Saved",
+      "next": "Next",
+      "cancel": "Cancel",
+      "remove": "Remove",
+      "go_back": "Go back",
+      "save_failed": "It could not be saved. Try again.",
+      "load_failed": "We could not load the campaign."
+    },
     "promote": {
       "title": "Promote a post",
       "choose_title": "Which post do you want to promote?",

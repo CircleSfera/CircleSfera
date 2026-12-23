@@ -232,6 +232,13 @@ export interface AdView {
   name: string;
   /** The post it shows; null once the post is erased. */
   postId: string | null;
+  /** What is seen of that post in a list. */
+  post: {
+    type: string;
+    caption: string | null;
+    /** Its first picture, or the cover of its video; null without one. */
+    thumbnailUrl: string | null;
+  } | null;
   /** Where it leads, only in a campaign for clicks on a link. */
   destinationUrl: string | null;
   /** Who pays, when it is not the verified company. */
