@@ -5439,7 +5439,7 @@
     },
     "refunds": {
       "title": "Devoluciones a mano",
-      "subtitle": "Lo que no se pudo devolver de forma automática. Si lo devuelves desde Stripe, desaparece de aquí; si haces una transferencia, anótala.",
+      "subtitle": "Lo que no se pudo devolver de forma automática. Anota aquí solo las transferencias.",
       "kinds": {
         "PROMOTION": "Promoción",
         "AD_CAMPAIGN": "Campaña de publicidad"

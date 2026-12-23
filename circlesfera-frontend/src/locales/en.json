@@ -5439,7 +5439,7 @@
     },
     "refunds": {
       "title": "Refunds by hand",
-      "subtitle": "What could not be refunded automatically. Refunded from Stripe, it leaves this list; if you make a bank transfer, write it down.",
+      "subtitle": "What could not be refunded automatically. Write down here only bank transfers.",
       "kinds": {
         "PROMOTION": "Promotion",
         "AD_CAMPAIGN": "Advertising campaign"
