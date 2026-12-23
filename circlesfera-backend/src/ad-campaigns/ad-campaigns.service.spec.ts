@@ -799,6 +799,29 @@ describe('the Ads Manager', () => {
       });
     });
 
+    it('carry the picture of their post, the cover of its video, or nothing', async () => {
+      const { c } = oneOfEach();
+      const pictured = async (...media: object[]) => {
+        Object.assign(db.posts[0], { media });
+        return (await campaigns.get(owner, c)).adSets[0].ads[0].post;
+      };
+      const image = { type: 'image', url: 'https://m/1.jpg', media: null };
+      expect(await pictured(image)).toEqual({
+        type: 'POST',
+        caption: null,
+        thumbnailUrl: 'https://m/1.jpg',
+      });
+      const video = { type: 'video', url: 'https://m/1.mp4', media: null };
+      expect((await pictured(video))?.thumbnailUrl).toBeNull();
+      const covered = { ...video, thumbnailUrl: 'https://m/cover.jpg' };
+      expect((await pictured(covered))?.thumbnailUrl).toBe(
+        'https://m/cover.jpg',
+      );
+      expect((await pictured())?.thumbnailUrl).toBeNull();
+      db.ads[0].postId = null;
+      expect((await campaigns.get(owner, c)).adSets[0].ads[0].post).toBeNull();
+    });
+
     it('renew when it was given only as the political answer changes', async () => {
       const { a } = oneOfEach();
       await ads.update(owner, a, { name: 'New', political: false });

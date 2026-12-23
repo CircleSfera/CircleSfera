@@ -352,7 +352,9 @@ export class FakeAdCampaigns {
   private withAds = (adSet: FakeAdSet) => ({
     notChargedCents: 0,
     ...adSet,
-    ads: this.ads.filter((ad) => ad.adSetId === adSet.id),
+    ads: this.ads
+      .filter((ad) => ad.adSetId === adSet.id)
+      .map((ad) => ({ ...ad, post: this.withMedia(ad.postId) })),
   });
 
   private withAdSets = (campaign: FakeCampaign) => ({

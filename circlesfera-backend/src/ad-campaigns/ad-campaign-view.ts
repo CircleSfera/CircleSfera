@@ -14,6 +14,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { budgetRaisesOf } from '../common/ads/ad-budget-raise.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
+import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { usesDestination } from './ad-destination.js';
 import { ADVERTISABLE_POST } from './ad-post.js';
 import { costCentsOf, dayOf, daysOf } from './ad-schedule.js';
@@ -43,6 +44,13 @@ export const AD_SELECT = {
   rejectionReason: true,
   createdAt: true,
   updatedAt: true,
+  post: {
+    select: {
+      type: true,
+      caption: true,
+      media: { orderBy: { order: 'asc' }, take: 1, include: { media: true } },
+    },
+  },
 } satisfies Prisma.AdSelect;
 
 export const AD_SET_SELECT = {
@@ -170,11 +178,24 @@ export function reviewView(
   };
 }
 
+// The first picture of a post, or the cover of its video.
+function thumbnailOf(post: NonNullable<AdRow['post']>): string | null {
+  const [first] = post.media.map(resolveMediaFields);
+  if (!first) return null;
+  const isVideo = first.type.toLowerCase().startsWith('video');
+  return first.thumbnailUrl ?? (isVideo ? null : first.url);
+}
+
 export function adView(ad: AdRow): AdView {
   return {
     id: ad.id,
     name: ad.name,
     postId: ad.postId,
+    post: ad.post && {
+      type: ad.post.type,
+      caption: ad.post.caption,
+      thumbnailUrl: thumbnailOf(ad.post),
+    },
     destinationUrl: ad.destinationUrl,
     payerName: ad.payerName,
     political: ad.political,

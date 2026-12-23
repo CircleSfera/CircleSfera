@@ -1,0 +1,526 @@
+import type {
+  AdCampaignView,
+  AdPaymentView,
+  AdSetView,
+  AdView,
+} from '@circlesfera/shared';
+import { AD_TERMS_VERSION } from '@circlesfera/shared';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { campaignsApi } from '../../services/campaigns.service';
+import { creatorApi } from '../../services/creator.service';
+import { renderWithProviders } from '../../test/test-utils';
+import { universalDay } from '../../utils/universalDay';
+import CreatorAdsTab from './CreatorAdsTab';
+
+const sells = vi.hoisted(() => ({ value: true }));
+vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
+vi.mock('./CreatorPromotionsTab', () => ({
+  default: () => <p>the promotions</p>,
+}));
+vi.mock('../../services/campaigns.service', () => ({
+  campaignsApi: {
+    access: vi.fn(),
+    list: vi.fn(),
+    get: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
+    createSet: vi.fn(),
+    updateSet: vi.fn(),
+    removeSet: vi.fn(),
+    createCreative: vi.fn(),
+    updateCreative: vi.fn(),
+    removeCreative: vi.fn(),
+    pay: vi.fn(),
+    raiseBudget: vi.fn(),
+    giveUpPayment: vi.fn(),
+    cancel: vi.fn(),
+    invoice: vi.fn(),
+    creditNote: vi.fn(),
+  },
+}));
+vi.mock('../../services/creator.service', () => ({
+  creatorApi: { getPosts: vi.fn() },
+}));
+
+const api = vi.mocked(campaignsApi);
+const AT = '2026-03-10T12:00:00.000Z';
+
+const ad = (over: Partial<AdView> = {}): AdView => ({
+  id: 'ad-1',
+  name: 'Coats',
+  postId: 'post-1',
+  post: { type: 'POST', caption: 'New coats', thumbnailUrl: 'https://m/1.jpg' },
+  destinationUrl: null,
+  payerName: null,
+  political: false,
+  politicalDeclaredAt: AT,
+  review: null,
+  createdAt: AT,
+  updatedAt: AT,
+  ...over,
+});
+const adSet = (over: Partial<AdSetView> = {}): AdSetView => ({
+  id: 'set-1',
+  name: 'Cities',
+  budgetType: 'DAILY',
+  budgetCents: 1000,
+  startsOn: universalDay(-2),
+  endsOn: universalDay(4),
+  days: 7,
+  costCents: 7000,
+  countries: ['ES'],
+  topics: ['fashion'],
+  placements: ['FEED'],
+  createdAt: AT,
+  updatedAt: AT,
+  ads: [ad()],
+  ...over,
+});
+const payment = (over: Partial<AdPaymentView> = {}): AdPaymentView => ({
+  id: 'pay-1',
+  status: 'PAID',
+  budgetCents: 7000,
+  raises: [],
+  vatCents: 1470,
+  totalCents: 8470,
+  paidAt: AT,
+  refund: null,
+  createdAt: AT,
+  ...over,
+});
+const campaign = (over: Partial<AdCampaignView> = {}): AdCampaignView => ({
+  id: 'c-1',
+  name: 'Winter',
+  objective: 'REACH',
+  status: 'DRAFT',
+  costCents: 7000,
+  problems: [],
+  beingPaid: false,
+  disputed: false,
+  adSetCount: 1,
+  adCount: 1,
+  createdAt: AT,
+  updatedAt: AT,
+  adSets: [adSet()],
+  payments: [],
+  ...over,
+});
+
+const goTo = vi.fn();
+const onToast = vi.fn();
+const LIST = '/creator/ads?view=campaigns';
+
+function show(initialRoute = LIST) {
+  return renderWithProviders(<CreatorAdsTab onToast={onToast} />, {
+    routerProps: { initialEntries: [initialRoute], useTransitions: false },
+  });
+}
+async function showCampaign(over: Partial<AdCampaignView> = {}) {
+  api.get.mockResolvedValue(campaign(over));
+  show(`${LIST}&id=c-1`);
+  await screen.findByRole('heading', { name: 'Winter' });
+}
+const press = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+const write = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const dialog = () => within(screen.getByRole('dialog'));
+
+describe('CreatorAdsTab', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sells.value = true;
+    vi.stubGlobal('location', {
+      ...window.location,
+      assign: goTo,
+    });
+    api.access.mockResolvedValue({ open: true, allowed: true, reason: null });
+    api.list.mockResolvedValue({ data: [campaign()] });
+    vi.mocked(creatorApi.getPosts).mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 'post-9',
+            type: 'POST',
+            caption: 'Umbrellas',
+            media: [{ url: 'https://m/9.jpg' }],
+          },
+        ],
+        meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+      },
+    } as never);
+  });
+
+  describe('what is shown', () => {
+    it('only the promotions while the Ads Manager is closed', async () => {
+      api.access.mockResolvedValue({
+        open: false,
+        allowed: true,
+        reason: null,
+      });
+      api.list.mockResolvedValue({ data: [] });
+      show();
+      expect(await screen.findByText('the promotions')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Campaigns' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('the campaigns there are, though it has closed since, with no way to write more', async () => {
+      api.access.mockResolvedValue({
+        open: false,
+        allowed: true,
+        reason: null,
+      });
+      show();
+      expect(await screen.findByText('Winter')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'New campaign' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('both, once it is open, and the address says which', async () => {
+      show('/creator/ads');
+      expect(await screen.findByText('the promotions')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Campaigns' }));
+      expect(await screen.findByText('Winter')).toBeInTheDocument();
+      expect(screen.queryByText('the promotions')).not.toBeInTheDocument();
+      press('Promotions');
+      expect(await screen.findByText('the promotions')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['COMPANY_NOT_VERIFIED', 'Verify my company'],
+      ['BUSINESS_PROFILE_REQUIRED', 'See the plans'],
+    ] as const)('what is missing to advertise: %s', async (reason, button) => {
+      api.access.mockResolvedValue({ open: true, allowed: false, reason });
+      api.list.mockResolvedValue({ data: [] });
+      show();
+      expect(
+        await screen.findByRole('button', { name: button }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'New campaign' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('in the apps, nothing to buy: what there is, and its end', async () => {
+      sells.value = false;
+      await showCampaign({ status: 'ACTIVE' });
+      expect(
+        screen.queryByRole('button', { name: 'Raise the budget' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Cancel the campaign' }),
+      ).toBeInTheDocument();
+    });
+
+    it('the campaign that comes back from the payment page, and says nothing was paid when it was not', async () => {
+      api.get.mockResolvedValue(campaign());
+      show('/creator/ads?campaign=unpaid&id=c-1');
+      expect(
+        await screen.findByRole('heading', { name: 'Winter' }),
+      ).toBeInTheDocument();
+      expect(onToast).toHaveBeenCalledTimes(1);
+      expect(onToast).toHaveBeenCalledWith(
+        'You have not paid. Your campaign is as it was.',
+        'info',
+      );
+    });
+  });
+
+  describe('a draft', () => {
+    it('is made with a name and an objective, and opens', async () => {
+      api.create.mockResolvedValue(campaign());
+      api.get.mockResolvedValue(campaign());
+      show();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'New campaign' }),
+      );
+      expect(dialog().getByRole('button', { name: 'Next' })).toBeDisabled();
+      write('Name', ' Winter ');
+      press('Clicks on a link');
+      press('Next');
+      await screen.findByRole('heading', { name: 'Winter' });
+      expect(api.create.mock.calls[0][0]).toEqual({
+        name: 'Winter',
+        objective: 'LINK_CLICKS',
+      });
+    });
+
+    it('says what it lacks, and is not paid until it lacks nothing', async () => {
+      await showCampaign({
+        adSets: [],
+        adSetCount: 0,
+        problems: ['NO_AD_SETS'],
+      });
+      expect(
+        screen.getByText('Choose the days and the budget.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Pay for the campaign' }),
+      ).toBeDisabled();
+    });
+
+    it('takes an ad set, with what it costs in sight, and goes on to its first ad', async () => {
+      api.createSet.mockResolvedValue(adSet({ id: 'set-9' }));
+      api.createCreative.mockResolvedValue(ad());
+      await showCampaign({ adSets: [], adSetCount: 0 });
+      press('Add days and budget');
+      write('Euros a day', '12,50');
+      write('First day', universalDay(1));
+      write('Last day', universalDay(4));
+      expect(dialog().getByText('€50.00 + VAT')).toBeInTheDocument();
+      expect(dialog().getByText('Up to 10,000 views')).toBeInTheDocument();
+      press('Stories');
+      write('Countries (optional)', 'PT');
+      write('Topics (optional)', 'travel');
+      press('Next');
+      fireEvent.click(await screen.findByText('Umbrellas'));
+      expect(api.createSet).toHaveBeenCalledWith('c-1', {
+        name: 'Ad set 1',
+        budgetType: 'DAILY',
+        budgetCents: 1250,
+        startsOn: universalDay(1),
+        endsOn: universalDay(4),
+        countries: ['PT'],
+        topics: ['travel'],
+        placements: ['FEED', 'FRAMES'],
+      });
+
+      // Whether it is political is asked, never answered for them.
+      expect(screen.getByLabelText('Name')).toHaveValue('Umbrellas');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      press('No');
+      press('Another person or company');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      write('Name of who pays', 'Acme Group');
+      press('Save');
+      await waitFor(() =>
+        expect(api.createCreative).toHaveBeenCalledWith('set-9', {
+          name: 'Umbrellas',
+          postId: 'post-9',
+          destinationUrl: null,
+          payerName: 'Acme Group',
+          political: false,
+        }),
+      );
+    });
+
+    it('asks each ad for its page only when it is for clicks', async () => {
+      api.updateCreative.mockResolvedValue(ad());
+      await showCampaign({ objective: 'LINK_CLICKS' });
+      press('Edit the ad Coats');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      write('Page it leads to', 'https://shop.example.com');
+      press('Save');
+      await waitFor(() =>
+        expect(api.updateCreative).toHaveBeenCalledWith(
+          'ad-1',
+          expect.objectContaining({
+            postId: 'post-1',
+            destinationUrl: 'https://shop.example.com',
+          }),
+        ),
+      );
+    });
+
+    it('is paid with the address and the terms accepted, on the page of the provider', async () => {
+      api.pay.mockResolvedValue({ paymentId: 'p', url: 'https://pay/1' });
+      await showCampaign();
+      press('Pay for the campaign');
+      write('Street and number', 'Main Street 1');
+      write('City', 'Valencia');
+      write('Postal code', '46001');
+      const go = dialog().getByRole('button', { name: 'Go to payment' });
+      expect(go).toBeDisabled();
+      fireEvent.click(dialog().getByRole('checkbox'));
+      fireEvent.click(go);
+      await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://pay/1'));
+      expect(api.pay).toHaveBeenCalledWith('c-1', {
+        termsVersion: AD_TERMS_VERSION,
+        address: {
+          line1: 'Main Street 1',
+          city: 'Valencia',
+          postalCode: '46001',
+        },
+      });
+    });
+
+    it('does not change while its payment is open, which can be given up', async () => {
+      api.giveUpPayment.mockResolvedValue(campaign());
+      await showCampaign({ beingPaid: true });
+      expect(
+        screen.queryByRole('button', { name: /Edit|Add|Pay|Delete/ }),
+      ).not.toBeInTheDocument();
+      press('Cancel the payment');
+      await waitFor(() =>
+        expect(api.giveUpPayment).toHaveBeenCalledWith('c-1'),
+      );
+    });
+
+    it('is deleted only when it is confirmed', async () => {
+      api.remove.mockResolvedValue({});
+      await showCampaign();
+      press('Delete the draft');
+      expect(api.remove).not.toHaveBeenCalled();
+      press('Remove');
+      // Back to the list, once it is gone.
+      expect(
+        await screen.findByRole('button', { name: 'New campaign' }),
+      ).toBeInTheDocument();
+      expect(api.remove).toHaveBeenCalledWith('c-1');
+    });
+
+    it.each([
+      ['Edit Cities', 'Remove the ad set', 'removeSet', 'set-1'],
+      ['Edit the ad Coats', 'Remove the ad', 'removeCreative', 'ad-1'],
+    ] as const)('%s, then removes it', async (edit, remove, method, id) => {
+      api[method].mockResolvedValue({});
+      await showCampaign();
+      press(edit);
+      press(remove);
+      expect(api[method]).not.toHaveBeenCalled();
+      press('Remove');
+      await waitFor(() =>
+        expect(vi.mocked(api[method]).mock.calls[0][0]).toBe(id),
+      );
+    });
+  });
+
+  describe('a paid campaign', () => {
+    it('changes who it is aimed at, never its days nor its budget', async () => {
+      api.updateSet.mockResolvedValue(adSet());
+      await showCampaign({ status: 'ACTIVE' });
+      expect(
+        screen.queryByRole('button', { name: /^Add|Edit the campaign/ }),
+      ).not.toBeInTheDocument();
+      press('Edit Cities');
+      expect(screen.queryByLabelText('Euros a day')).not.toBeInTheDocument();
+      press('Frames');
+      press('Save');
+      await waitFor(() =>
+        expect(api.updateSet).toHaveBeenCalledWith('set-1', {
+          name: 'Cities',
+          countries: ['ES'],
+          topics: ['fashion'],
+          placements: ['FEED', 'FRAMES'],
+        }),
+      );
+    });
+
+    it('says why an ad was rejected and where to appeal', async () => {
+      await showCampaign({
+        status: 'ACTIVE',
+        adSets: [
+          adSet({
+            ads: [
+              ad({
+                review: {
+                  status: 'REJECTED',
+                  reviewedAt: AT,
+                  rejectionRule: 'MISLEADING',
+                  rejectionReason: 'The discount is not on the page.',
+                },
+              }),
+            ],
+          }),
+        ],
+      });
+      expect(
+        screen.getByText(/The discount is not on the page/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Appeal' })).toHaveAttribute(
+        'href',
+        '/accounts/appeals?targetType=AD_REJECTION&targetId=ad-1',
+      );
+    });
+
+    it('makes a daily budget larger for the days left, today included', async () => {
+      api.raiseBudget.mockResolvedValue({ paymentId: 'p', url: 'https://pay' });
+      await showCampaign({
+        status: 'ACTIVE',
+        adSets: [
+          adSet(),
+          // Over: its budget does not grow.
+          adSet({ id: 'set-2', name: 'Past', endsOn: universalDay(-1) }),
+        ],
+      });
+      press('Raise the budget');
+      expect(screen.queryByLabelText('Past')).not.toBeInTheDocument();
+      write('Street and number', 'Main Street 1');
+      write('City', 'Valencia');
+      fireEvent.click(dialog().getByRole('checkbox'));
+      const go = dialog().getByRole('button', { name: 'Go to payment' });
+      write('Cities', '10');
+      expect(go).toBeDisabled();
+      write('Cities', '15');
+      // Five euros more a day, for today and the four days after it.
+      expect(dialog().getByText('€25.00 + VAT')).toBeInTheDocument();
+      fireEvent.click(go);
+      await waitFor(() =>
+        expect(api.raiseBudget).toHaveBeenCalledWith(
+          'c-1',
+          expect.objectContaining({
+            adSets: [{ id: 'set-1', budgetCents: 1500 }],
+          }),
+        ),
+      );
+    });
+
+    it('ends for good only when it is confirmed', async () => {
+      api.cancel.mockResolvedValue(campaign({ status: 'CANCELLED' }));
+      await showCampaign({ status: 'IN_REVIEW' });
+      press('Cancel the campaign');
+      expect(api.cancel).not.toHaveBeenCalled();
+      press('Cancel it');
+      await waitFor(() => expect(api.cancel).toHaveBeenCalledWith('c-1'));
+    });
+
+    it('stopped by the bank says so, and its budget does not grow', async () => {
+      await showCampaign({ status: 'ACTIVE', disputed: true });
+      expect(screen.getAllByText('Not shown')).not.toHaveLength(0);
+      expect(
+        screen.queryByRole('button', { name: 'Raise the budget' }),
+      ).not.toBeInTheDocument();
+      press('Cancel the campaign');
+      expect(
+        dialog().getByText(/We refund nothing while the bank decides/),
+      ).toBeInTheDocument();
+    });
+
+    it('lists its payments with what was given back, and opens their papers', async () => {
+      api.creditNote.mockResolvedValue({ url: 'https://paper' });
+      await showCampaign({
+        status: 'COMPLETED',
+        payments: [
+          payment({ id: 'pay-3', status: 'PENDING' }),
+          payment({ id: 'pay-2', status: 'NOT_APPLIED' }),
+          payment({
+            refund: {
+              status: 'MADE',
+              budgetCents: 1000,
+              totalCents: 1210,
+              hasCreditNote: true,
+            },
+          }),
+        ],
+      });
+      expect(screen.getAllByRole('button', { name: 'Invoice' })).toHaveLength(
+        2,
+      );
+      expect(
+        screen.getByText(/This payment was not used for the campaign/),
+      ).toBeInTheDocument();
+      expect(screen.getByText('We refunded €12.10.')).toBeInTheDocument();
+      press('Credit note');
+      await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://paper'));
+      expect(api.creditNote).toHaveBeenCalledWith('c-1', 'pay-1');
+      expect(
+        screen.queryByRole('button', { name: /Cancel|Raise|Edit/ }),
+      ).not.toBeInTheDocument();
+    });
+  });
+});
