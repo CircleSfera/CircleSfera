@@ -90,8 +90,8 @@ export const AD_INTERESTS_MAX = 10;
 export const AD_INTERESTS_MIN_AGE = 18;
 
 /**
- * The feature flag that shows Settings → Ads, where interests are chosen:
- * the same flag as the ads consent (`ads_consent`). While it is off
+ * The feature flag that shows the interests in Settings → Ads: the same flag
+ * as the ads consent (`ads_consent`). While it is off
  * no interest is taken and none is used.
  */
 export const AD_INTERESTS_FLAG = 'ads_consent';

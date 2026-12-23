@@ -45,9 +45,10 @@ export const AD_PERSONALISATION_MIN_AGE = 18;
 export const ADS_MIN_AGE = 18;
 
 /**
- * The feature flag (Admin → Experiments) that shows the screen and
- * Settings → Ads. Off until the legal review is done; while it is
- * off nothing is shown to anyone. The server rules apply either way.
+ * The feature flag (Admin → Experiments) that shows the screen, and the same
+ * choice in Settings → Ads. Off until the legal review is done; while it is
+ * off nobody is asked. The objection to ads chosen by context does not wait
+ * for it, and the server rules apply either way.
  */
 export const ADS_CONSENT_FLAG = 'ads_consent';
 
