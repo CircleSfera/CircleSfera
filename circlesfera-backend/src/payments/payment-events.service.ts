@@ -195,9 +195,10 @@ export class PaymentEventsService {
   private async tellStaff(
     stripePaymentIntentId: string,
     alert: PaymentAlert,
+    again = false,
   ): Promise<void> {
     try {
-      if (alert.eventType.endsWith(TO_REFUND)) {
+      if (!again && alert.eventType.endsWith(TO_REFUND)) {
         // Money came in for something that cannot be given.
         const message = `${alert.eventType}: nothing could take it; staff must give it back`;
         this.logger.error(`${message} (${alert.description})`);
@@ -208,7 +209,8 @@ export class PaymentEventsService {
         });
       }
       const told = await this.eventEmitter?.emitAsync('payment.alert', alert);
-      if (told?.some((reached) => reached !== true)) return;
+      // Nobody listens while the server stops: that is not told either.
+      if (!told?.length || told.some((reached) => reached !== true)) return;
       await this.prisma.transaction.updateMany({
         where: { stripePaymentIntentId },
         data: { pendingAlert: null },
@@ -243,7 +245,11 @@ export class PaymentEventsService {
         data: { updatedAt: new Date() },
       });
       if (count > 0) {
-        await this.tellStaff(stripePaymentIntentId, JSON.parse(pendingAlert));
+        await this.tellStaff(
+          stripePaymentIntentId,
+          JSON.parse(pendingAlert),
+          true,
+        );
       }
     }
   }

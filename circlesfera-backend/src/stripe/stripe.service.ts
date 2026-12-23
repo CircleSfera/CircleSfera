@@ -311,7 +311,8 @@ export class StripeService implements OnModuleInit {
           return earlier;
         }
         outside ??= earlier.id;
-        refundedCents += earlier.amount;
+        // One pending on the bank may still fail.
+        if (earlier.status === 'succeeded') refundedCents += earlier.amount;
       }
       // A refund standing on the payment without the key (one made by hand
       // in the dashboard, for instance) gave back an amount nobody here

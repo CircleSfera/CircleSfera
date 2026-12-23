@@ -950,13 +950,19 @@ describe('StripeService refund of a checkout', () => {
       });
     }
     // The rest given back by hand too: nothing of the payment is left.
-    client.refunds.list.mockReturnValue(
-      refundsOf([
-        { id: 're_a', amount: 3000, status: 'succeeded', metadata: {} },
-        { id: 're_b', amount: 7000, status: 'succeeded', metadata: {} },
-      ]),
-    );
-    await expect(ask()).rejects.toMatchObject({ inFull: true });
+    for (const [status, inFull] of [
+      ['succeeded', true],
+      // It may still fail at the bank.
+      ['pending', false],
+    ]) {
+      client.refunds.list.mockReturnValue(
+        refundsOf([
+          { id: 're_a', amount: 3000, status: 'succeeded', metadata: {} },
+          { id: 're_b', amount: 7000, status, metadata: {} },
+        ]),
+      );
+      await expect(ask()).rejects.toMatchObject({ inFull });
+    }
     expect(client.refunds.create).not.toHaveBeenCalled();
 
     // One made by hand that gave nothing back does not count.

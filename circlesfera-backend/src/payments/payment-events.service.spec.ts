@@ -1,11 +1,14 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
+import * as Sentry from '@sentry/nestjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   isOneTimeCheckoutType,
   PaymentEventsService,
 } from './payment-events.service.js';
+
+vi.mock('@sentry/nestjs', () => ({ captureMessage: vi.fn() }));
 
 describe('PaymentEventsService', () => {
   let service: PaymentEventsService;
@@ -215,6 +218,8 @@ describe('PaymentEventsService', () => {
       };
       eventEmitter.emitAsync.mockRejectedValueOnce(new Error('down'));
       await service.tellStaffWhatIsPending();
+      eventEmitter.emitAsync.mockResolvedValueOnce([]);
+      await service.tellStaffWhatIsPending();
       const told = eventEmitter.emitAsync.mock.calls.length;
       prisma.transaction.updateMany.mockResolvedValueOnce({ count: 0 });
       await service.tellStaffWhatIsPending();
@@ -241,6 +246,27 @@ describe('PaymentEventsService', () => {
         description: 'Promotion ID: promo_a',
       });
       expect(prisma.transaction.updateMany).toHaveBeenLastCalledWith(cleared);
+    });
+
+    it('raises a payment to refund as an error once, however often it is told again', async () => {
+      vi.mocked(Sentry.captureMessage).mockClear();
+      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+      eventEmitter.emitAsync.mockResolvedValue([false]);
+      await service.handleCheckoutSessionCompleted({
+        id: 'cs_gone',
+        payment_intent: 'pi_gone',
+        metadata: { type: 'PROMOTION', promotionId: 'promo_gone' },
+      } as any);
+
+      prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
+      const { pendingAlert } = prisma.transaction.create.mock.calls[0][0].data;
+      prisma.transaction.findMany.mockResolvedValue([
+        { stripePaymentIntentId: 'pi_gone', pendingAlert },
+      ]);
+      await service.tellStaffWhatIsPending();
+
+      expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(2);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
     });
 
     it('throws BadRequest when PROMOTION metadata lacks promotionId', async () => {
