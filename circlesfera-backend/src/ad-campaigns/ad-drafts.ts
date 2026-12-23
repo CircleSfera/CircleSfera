@@ -1,5 +1,6 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
+import { closeAdPayments } from '../common/ads/ad-refund.js';
 import {
   holdAdCampaign,
   RUNNING_AD_CAMPAIGN,
@@ -91,6 +92,27 @@ export async function holdEditable(
   return (RUNNING_AD_CAMPAIGN as readonly string[]).includes(campaign.status)
     ? campaign
     : assertDraft(tx, campaign);
+}
+
+// Ends a campaign that is paid and not over, for good: it is not shown any
+// more, and what it did not spend is worked out to be given back.
+export async function cancelOwn(
+  tx: Prisma.TransactionClient,
+  who: Advertiser,
+  campaignId: string,
+): Promise<void> {
+  const { status } = await holdOwn(tx, who, campaignId);
+  if (!(RUNNING_AD_CAMPAIGN as readonly string[]).includes(status)) {
+    throw AppException.Conflict(
+      ErrorCode.AD_CAMPAIGN_NOT_RUNNING,
+      'Only a paid campaign that is not over is cancelled',
+    );
+  }
+  await tx.adCampaign.update({
+    where: { id: campaignId },
+    data: { status: 'CANCELLED' },
+  });
+  await closeAdPayments(tx, campaignId);
 }
 
 async function holdOwn(

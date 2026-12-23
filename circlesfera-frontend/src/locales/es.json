@@ -6788,6 +6788,7 @@
       "AD_SET_NOT_FOUND": "No hemos encontrado ese conjunto de anuncios.",
       "AD_NOT_FOUND": "No hemos encontrado ese anuncio.",
       "AD_CAMPAIGN_NOT_DRAFT": "Solo se puede cambiar o eliminar un borrador.",
+      "AD_CAMPAIGN_NOT_RUNNING": "Esta campaña no está en marcha: no hay nada que cancelar.",
       "AD_CAMPAIGN_DRAFTS_FULL": "Ya tienes {{max}} borradores. Elimina uno para crear otro.",
       "AD_SETS_FULL": "Una campaña puede tener hasta {{max}} conjuntos de anuncios.",
       "ADS_FULL": "Un conjunto puede tener hasta {{max}} anuncios.",

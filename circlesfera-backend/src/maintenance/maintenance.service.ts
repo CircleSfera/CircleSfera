@@ -14,6 +14,7 @@ import {
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
 } from '../common/constants/data-retention.constants.js';
+import { errorCode, refusedForGood } from '../common/payments/refund-errors.js';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
@@ -43,23 +44,6 @@ const UNSPENT_REFUND_REASON: Record<string, string> = {
   CANCELLED: 'user-cancel',
   REJECTED: 'admin-reject',
 };
-
-// A refusal of a refund that will not change by trying again: the card or
-// its bank refuses it, or the payment cannot be refunded (too old, for
-// instance). One the bank disputes can be, once that ends.
-function refusedForGood(error: unknown): boolean {
-  const { type, code } = (error ?? {}) as { type?: string; code?: string };
-  return (
-    type === 'StripeCardError' ||
-    (type === 'StripeInvalidRequestError' && code !== 'charge_disputed')
-  );
-}
-
-// The provider's error, never its message: what staff are told.
-function errorCode(error: unknown): string {
-  const { type, code } = (error ?? {}) as { type?: string; code?: string };
-  return [type ?? 'unknown', code].filter(Boolean).join(': ');
-}
 
 @Injectable()
 export class MaintenanceService {

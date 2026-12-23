@@ -836,6 +836,8 @@ describe('UsersService', () => {
     const conversation = { findUnique: vi.fn() };
     const message = { create: vi.fn() };
     beforeEach(() => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
+      heldModels.adCampaign.findMany.mockResolvedValue([]);
       message.create.mockImplementation(
         ({ data }: { data: { conversationId: string; senderId: string } }) =>
           Promise.resolve({ id: 'notice-1', ...data }),
@@ -910,7 +912,7 @@ describe('UsersService', () => {
       participant.findMany.mockResolvedValueOnce([
         { conversationId: 'group-1' },
       ]);
-      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
       mockEventEmitter.emit.mockClear();
 
       await expect(service.deleteScheduledUser('u_back')).resolves.toBe(false);
@@ -961,10 +963,31 @@ describe('UsersService', () => {
       expect(batches).toEqual([500, 500, 201]);
     });
 
-    it('queues no file when the account was restored meanwhile', async () => {
-      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 0 });
+    it('works out what its campaigns did not spend before they are gone, and only once the account is held', async () => {
+      await service.deleteScheduledUser('u_sched');
+
+      const { updateMany, deleteMany } = mockPrismaService.user;
+      const { findMany } = heldModels.adCampaign;
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ profile: { userId: 'u_sched' } }),
+        }),
+      );
+      const [held, ended, deleted] = [updateMany, findMany, deleteMany].map(
+        (query) => query.mock.invocationCallOrder.at(-1) ?? 0,
+      );
+      expect(held).toBeLessThan(ended);
+      expect(ended).toBeLessThan(deleted);
+    });
+
+    it('erases nothing when the account was restored meanwhile', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.deleteMany.mockClear();
+      heldModels.adCampaign.findMany.mockClear();
       const res = await service.deleteScheduledUser('u_restored');
       expect(res).toBe(false);
+      expect(mockPrismaService.user.deleteMany).not.toHaveBeenCalled();
+      expect(heldModels.adCampaign.findMany).not.toHaveBeenCalled();
       expect(mockUploadsService.scheduleMediaDeletion).not.toHaveBeenCalled();
     });
   });

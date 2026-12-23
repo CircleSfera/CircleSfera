@@ -285,6 +285,8 @@ export enum ErrorCode {
   AD_NOT_FOUND = 'AD_NOT_FOUND',
   // Only a draft is changed or deleted.
   AD_CAMPAIGN_NOT_DRAFT = 'AD_CAMPAIGN_NOT_DRAFT',
+  // Only a paid campaign that is not over is cancelled.
+  AD_CAMPAIGN_NOT_RUNNING = 'AD_CAMPAIGN_NOT_RUNNING',
   // The Profile has as many drafts, the campaign as many ad sets, or the ad
   // set as many ads as it may; details carry the most.
   AD_CAMPAIGN_DRAFTS_FULL = 'AD_CAMPAIGN_DRAFTS_FULL',

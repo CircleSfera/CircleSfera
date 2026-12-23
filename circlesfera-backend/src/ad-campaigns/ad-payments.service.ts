@@ -38,7 +38,13 @@ import {
   problemsOf,
 } from './ad-campaign-view.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
-import { campaignNotFound, campaignsOf, holdDraft } from './ad-drafts.js';
+import {
+  campaignNotFound,
+  campaignsOf,
+  cancelOwn,
+  holdDraft,
+} from './ad-drafts.js';
+import { AdRefundsService } from './ad-refunds.service.js';
 import { AdsAccessService, type Advertiser } from './ads-access.service.js';
 
 const MINUTE_MS = 60_000;
@@ -91,6 +97,7 @@ export class AdPaymentsService {
     @Inject(AdCampaignsService)
     private readonly campaigns: AdCampaignsService,
     @Inject(StripeService) private readonly stripe: StripeService,
+    @Inject(AdRefundsService) private readonly refunds: AdRefundsService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(PaymentEventsService)
@@ -208,12 +215,37 @@ export class AdPaymentsService {
     return this.campaigns.get(who, campaignId);
   }
 
-  // The invoice of a payment, on the provider's page.
-  async invoice(
+  // Ends a paid campaign and gives back what it did not spend. The refund is
+  // tried at once; what fails is tried again later without the advertiser.
+  // Asks only that the campaign is one's own, so that nobody who may no
+  // longer advertise is left paying.
+  async cancel(who: Advertiser, campaignId: string): Promise<AdCampaignView> {
+    await this.prisma.$transaction((tx) => cancelOwn(tx, who, campaignId));
+    await this.refunds.refundCampaign(campaignId);
+    return this.campaigns.get(who, campaignId);
+  }
+
+  // The document that corrects the invoice of a payment given back.
+  async creditNote(
     who: Advertiser,
     campaignId: string,
     paymentId: string,
   ): Promise<AdInvoiceLink> {
+    const { creditNoteId } = await this.paidPayment(who, campaignId, paymentId);
+    if (!creditNoteId) {
+      throw AppException.NotFound(
+        ErrorCode.AD_INVOICE_NOT_READY,
+        'The credit note is not ready yet',
+      );
+    }
+    return { url: await this.stripe.getCreditNotePdf(creditNoteId) };
+  }
+
+  private async paidPayment(
+    who: Advertiser,
+    campaignId: string,
+    paymentId: string,
+  ) {
     const payment = await this.prisma.adCampaignPayment.findFirst({
       where: {
         id: paymentId,
@@ -221,7 +253,7 @@ export class AdPaymentsService {
         campaign: campaignsOf(who),
         status: { in: ['PAID', 'NOT_APPLIED'] },
       },
-      select: { checkoutSessionId: true },
+      select: { checkoutSessionId: true, creditNoteId: true },
     });
     if (!payment?.checkoutSessionId) {
       throw AppException.NotFound(
@@ -229,6 +261,16 @@ export class AdPaymentsService {
         'No paid payment of this campaign has this id',
       );
     }
+    return { ...payment, checkoutSessionId: payment.checkoutSessionId };
+  }
+
+  // The invoice of a payment, on the provider's page.
+  async invoice(
+    who: Advertiser,
+    campaignId: string,
+    paymentId: string,
+  ): Promise<AdInvoiceLink> {
+    const payment = await this.paidPayment(who, campaignId, paymentId);
     const { invoice } = await this.stripe.getCheckoutSession(
       payment.checkoutSessionId,
       { expand: ['invoice'] },

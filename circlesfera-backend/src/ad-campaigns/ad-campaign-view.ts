@@ -5,6 +5,7 @@ import {
   type AdCampaignSummary,
   type AdCampaignView,
   type AdPaymentView,
+  type AdRefundView,
   type AdReviewView,
   type AdSetView,
   type AdView,
@@ -61,6 +62,10 @@ const AD_PAYMENT_SELECT = {
   vatCents: true,
   totalCents: true,
   paidAt: true,
+  refundBudgetCents: true,
+  refundedCents: true,
+  creditNoteId: true,
+  closedAt: true,
   createdAt: true,
 } satisfies Prisma.AdCampaignPaymentSelect;
 
@@ -187,6 +192,25 @@ export function adSetView(adSet: AdSetRow): AdSetView {
   };
 }
 
+// What is given back of a payment: null while nothing is, or when the bank
+// or staff settled it some other way.
+function refundView(
+  payment: Pick<
+    AdCampaignRow['payments'][number],
+    'refundBudgetCents' | 'refundedCents' | 'creditNoteId' | 'closedAt'
+  >,
+): AdRefundView | null {
+  const { refundBudgetCents, refundedCents, creditNoteId } = payment;
+  if (!refundBudgetCents) return null;
+  if (refundedCents === null && payment.closedAt) return null;
+  return {
+    status: refundedCents === null ? 'DUE' : 'MADE',
+    budgetCents: refundBudgetCents,
+    totalCents: refundedCents,
+    hasCreditNote: creditNoteId !== null,
+  };
+}
+
 function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
   return campaign.payments.flatMap(({ status, ...payment }) =>
     status === 'CANCELLED'
@@ -198,6 +222,7 @@ function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
           vatCents: payment.vatCents,
           totalCents: payment.totalCents,
           paidAt: payment.paidAt?.toISOString() ?? null,
+          refund: refundView(payment),
           createdAt: payment.createdAt.toISOString(),
         },
   );

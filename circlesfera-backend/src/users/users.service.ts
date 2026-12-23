@@ -30,6 +30,7 @@ import {
   announceAdminNotices,
   ensureGroupAdmin,
 } from '../chat/services/group-admin-succession.service.js';
+import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
@@ -499,6 +500,7 @@ export class UsersService {
           billingCountry: true,
           billingPostalCode: true,
           paidAt: true,
+          refundedCents: true,
           createdAt: true,
           campaign: { select: { name: true } },
         },
@@ -781,17 +783,25 @@ export class UsersService {
         },
         select: { conversationId: true },
       });
-      const result = await tx.user.deleteMany({
-        where: {
-          id: userId,
-          isActive: false,
-          OR: [
-            { scheduledDeletionAt: { not: null } },
-            { deletedAt: { not: null } },
-          ],
-        },
+      const due = {
+        id: userId,
+        isActive: false,
+        OR: [
+          { scheduledDeletionAt: { not: null } },
+          { deletedAt: { not: null } },
+        ],
+      } satisfies Prisma.UserWhereInput;
+      // Changes nothing, and holds the account: it cannot be restored from
+      // here on, so what follows is never done to one that stays.
+      const held = await tx.user.updateMany({
+        where: due,
+        data: { isActive: false },
       });
-      if (result.count === 0) return false;
+      if (held.count === 0) return false;
+      // Its payments outlive its campaigns: what those did not spend is
+      // worked out while it still can be, and given back later.
+      await endAdCampaignsOf(tx, userId);
+      await tx.user.deleteMany({ where: due });
       for (const { conversationId } of administered) {
         const notice = await ensureGroupAdmin(tx, conversationId);
         if (notice) notices.push(notice);

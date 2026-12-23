@@ -1,0 +1,63 @@
+import type { AdCampaignStatus, Prisma } from '@prisma/client';
+import { holdAdCampaign, LIVE_AD_PAYMENT } from './ad-review.js';
+
+// A campaign that is over: nothing more of it is shown or spent.
+export const ENDED_AD_CAMPAIGN = [
+  'COMPLETED',
+  'REJECTED',
+  'CANCELLED',
+] as const satisfies AdCampaignStatus[];
+
+// Works out what is given back of each payment of a campaign the caller holds
+// and that spends nothing more: what its views did not use, before VAT, taken
+// from the last payment first. From here on they no longer pay for it, and
+// the amount never changes, however often the refund is tried. One spent
+// whole is closed: nothing of it is owed.
+export async function closeAdPayments(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+): Promise<void> {
+  const [campaign, payments] = await Promise.all([
+    tx.adCampaign.findUnique({
+      where: { id: campaignId },
+      select: { spentCents: true },
+    }),
+    tx.adCampaignPayment.findMany({
+      where: { campaignId, ...LIVE_AD_PAYMENT },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, budgetCents: true },
+    }),
+  ]);
+  const paid = payments.reduce((sum, payment) => sum + payment.budgetCents, 0);
+  let unspent = Math.max(0, paid - (campaign?.spentCents ?? 0));
+  for (const { id, budgetCents } of payments) {
+    const refundBudgetCents = Math.min(budgetCents, unspent);
+    unspent -= refundBudgetCents;
+    await tx.adCampaignPayment.update({
+      where: { id },
+      data: {
+        refundBudgetCents,
+        ...(refundBudgetCents === 0 && { closedAt: new Date() }),
+      },
+    });
+  }
+}
+
+// Ends every paid campaign of a person who is being erased, and works out
+// what is given back of each: the payments are kept, their campaigns are not.
+export async function endAdCampaignsOf(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<void> {
+  const campaigns = await tx.adCampaign.findMany({
+    where: { profile: { userId }, payments: { some: LIVE_AD_PAYMENT } },
+    // Always in the same order, so two changes at once never wait for each
+    // other.
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+  for (const { id } of campaigns) {
+    await holdAdCampaign(tx, id);
+    await closeAdPayments(tx, id);
+  }
+}

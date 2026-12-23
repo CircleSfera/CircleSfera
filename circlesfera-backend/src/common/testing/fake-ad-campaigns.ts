@@ -22,6 +22,7 @@ export type FakeCampaign = {
   objective: AdObjective;
   status: string;
   disputedAt: Date | null;
+  spentCents?: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -40,6 +41,14 @@ export type FakePayment = {
   billingPostalCode: string | null;
   customerId: string | null;
   checkoutSessionId: string | null;
+  refundBudgetCents: number | null;
+  refundClaimedAt: Date | null;
+  refundAttempts: number | null;
+  refundSkippedAt: Date | null;
+  refundSkippedReason: string | null;
+  refundedCents: number | null;
+  creditNoteId: string | null;
+  closedAt: Date | null;
   paidAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -89,6 +98,17 @@ export const NOT_REVIEWED = {
   rejectionRule: null,
   rejectionReason: null,
 } satisfies Partial<FakeAd>;
+// How a payment starts: nothing of it is given back.
+export const NOT_GIVEN_BACK = {
+  refundBudgetCents: null,
+  refundClaimedAt: null,
+  refundAttempts: null,
+  refundSkippedAt: null,
+  refundSkippedReason: null,
+  refundedCents: null,
+  creditNoteId: null,
+  closedAt: null,
+} satisfies Partial<FakePayment>;
 export type FakePost = {
   id: string;
   profileId: string;
@@ -160,6 +180,14 @@ export class FakeAdCampaigns {
     return from?.[0].find((other) => other.id === from[1]);
   }
 
+  // The rows a campaign has of another table.
+  private listed(row: Row, name: string): Row[] | undefined {
+    const from = { adSets: this.adSets, payments: this.payments }[name] as
+      | Row[]
+      | undefined;
+    return from?.filter((other) => other.campaignId === row.id);
+  }
+
   private matches(row: Row, where: Where): boolean {
     return Object.entries(where).every(([key, wanted]) => {
       if (wanted === undefined) return true;
@@ -172,6 +200,13 @@ export class FakeAdCampaigns {
       if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
+      }
+      const { some, none } = (wanted ?? {}) as { some?: Where; none?: Where };
+      if (some || none) {
+        const has = (this.listed(row, key) ?? []).some((other) =>
+          this.matches(other, (some ?? none) as Where),
+        );
+        return some ? has : !has;
       }
       const value = comparable(row[key]);
       if (
@@ -187,6 +222,12 @@ export class FakeAdCampaigns {
           return !(operand as unknown[]).includes(value);
         }
         if (operator === 'not') return value !== comparable(operand);
+        if (operator === 'gt') {
+          return (value as number) > (comparable(operand) as number);
+        }
+        if (operator === 'endsWith') {
+          return String(value ?? '').endsWith(String(operand));
+        }
         if (operator === 'gte') {
           return (value as number) >= (comparable(operand) as number);
         }
@@ -383,6 +424,7 @@ export class FakeAdCampaigns {
           totalCents: null,
           customerId: null,
           checkoutSessionId: null,
+          ...NOT_GIVEN_BACK,
           paidAt: null,
           // How long ago it was asked for matters: the moment it is.
           createdAt: new Date(),

@@ -6788,6 +6788,7 @@
       "AD_SET_NOT_FOUND": "We couldn't find that ad set.",
       "AD_NOT_FOUND": "We couldn't find that ad.",
       "AD_CAMPAIGN_NOT_DRAFT": "Only a draft can be changed or deleted.",
+      "AD_CAMPAIGN_NOT_RUNNING": "This campaign is not running, so there is nothing to cancel.",
       "AD_CAMPAIGN_DRAFTS_FULL": "You already have {{max}} drafts. Delete one to create another.",
       "AD_SETS_FULL": "A campaign can have up to {{max}} ad sets.",
       "ADS_FULL": "An ad set can have up to {{max}} ads.",

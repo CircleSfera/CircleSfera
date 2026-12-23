@@ -294,6 +294,18 @@ export interface AdInvoiceLink {
   url: string;
 }
 
+/** What is given back of a payment once its campaign is over. */
+export interface AdRefundView {
+  /** DUE: worked out, and on its way. MADE: given back. */
+  status: 'DUE' | 'MADE';
+  /** Integer cents of euro, before VAT. */
+  budgetCents: number;
+  /** What was given back, VAT included; null until it is. */
+  totalCents: number | null;
+  /** Whether GET /campaigns/:id/payments/:paymentId/credit-note has it. */
+  hasCreditNote: boolean;
+}
+
 /** A payment of a campaign, as its owner reads it. */
 export interface AdPaymentView {
   id: string;
@@ -305,6 +317,8 @@ export interface AdPaymentView {
   vatCents: number | null;
   totalCents: number | null;
   paidAt: string | null;
+  /** Null while nothing of it is given back. */
+  refund: AdRefundView | null;
   createdAt: string;
 }
 

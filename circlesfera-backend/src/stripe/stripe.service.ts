@@ -42,6 +42,31 @@ export class RefundedOutsideError extends Error {
   }
 }
 
+// A refund made with the credit note that corrects its invoice. Integer
+// cents: the total is what the buyer gets back, its VAT included.
+export interface CreditedRefund {
+  creditNoteId: string;
+  refundId: string;
+  status: string | null;
+  totalCents: number;
+  vatCents: number;
+  currency: string;
+}
+
+function creditedRefund(note: Stripe.CreditNote): CreditedRefund {
+  const [made] = note.refunds;
+  if (!made) throw new Error(`Credit note ${note.id} has no refund`);
+  const { refund } = made;
+  return {
+    creditNoteId: note.id,
+    refundId: typeof refund === 'string' ? refund : refund.id,
+    status: typeof refund === 'string' ? null : refund.status,
+    totalCents: note.total,
+    vatCents: note.total - (note.total_excluding_tax ?? note.subtotal),
+    currency: note.currency,
+  };
+}
+
 // The newest paid invoice of a subscription. Amounts are integer cents:
 // `totalCents` is what the invoice came to (0 for a free one),
 // `amountPaidCents` what was paid of it by a payment (not from the
@@ -353,6 +378,104 @@ export class StripeService implements OnModuleInit {
       },
       { idempotencyKey },
     );
+  }
+
+  // Gives back part of a payment that has an invoice, with the credit note
+  // that corrects it: one call makes both, so neither is ever left without
+  // the other. The amount is before tax; the provider works out the tax of
+  // that part. With `oncePer`, a metadata key: the credit note already made
+  // with the same value of it is returned instead of a second one, also after
+  // the provider has forgotten the idempotency key. A refund on the payment
+  // made some other way throws RefundedOutsideError, for staff to decide.
+  // Throws too while the session has no invoice: it is made after paying.
+  async refundWithCreditNote(params: {
+    checkoutSessionId: string;
+    amountBeforeTaxCents: number;
+    memo: string;
+    idempotencyKey: string;
+    metadata: Record<string, string>;
+    oncePer: string;
+  }): Promise<CreditedRefund> {
+    const session = await this.getCheckoutSession(params.checkoutSessionId, {
+      expand: ['invoice'],
+    });
+    const { invoice } = session;
+    const paymentIntent =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id;
+    const line =
+      typeof invoice === 'object' ? invoice?.lines.data[0] : undefined;
+    if (!line || !invoice || typeof invoice === 'string' || !paymentIntent) {
+      throw new Error(
+        `Checkout session ${params.checkoutSessionId} has no invoice yet`,
+      );
+    }
+
+    for await (const note of this.stripe.creditNotes.list({
+      invoice: invoice.id,
+      limit: 100,
+      expand: ['data.refunds.refund'],
+    })) {
+      const same =
+        note.metadata?.[params.oncePer] === params.metadata[params.oncePer];
+      if (same && note.status !== 'void') return creditedRefund(note);
+    }
+    await this.assertNotRefunded(paymentIntent, session.amount_total);
+
+    const lines = [
+      {
+        type: 'invoice_line_item' as const,
+        invoice_line_item: line.id,
+        amount: params.amountBeforeTaxCents,
+      },
+    ];
+    const { total } = await this.stripe.creditNotes.preview({
+      invoice: invoice.id,
+      lines,
+    });
+    return creditedRefund(
+      await this.stripe.creditNotes.create(
+        {
+          invoice: invoice.id,
+          lines,
+          refund_amount: total,
+          memo: params.memo,
+          metadata: params.metadata,
+          expand: ['refunds.refund'],
+        },
+        { idempotencyKey: params.idempotencyKey },
+      ),
+    );
+  }
+
+  private async assertNotRefunded(
+    paymentIntent: string,
+    chargedCents: number | null,
+  ): Promise<void> {
+    let outside: string | undefined;
+    let refundedCents = 0;
+    for await (const refund of this.stripe.refunds.list({
+      payment_intent: paymentIntent,
+      limit: 100,
+    })) {
+      if (refund.status === 'failed' || refund.status === 'canceled') continue;
+      outside ??= refund.id;
+      // One pending on the bank may still fail.
+      if (refund.status === 'succeeded') refundedCents += refund.amount;
+    }
+    if (outside) {
+      throw new RefundedOutsideError(
+        paymentIntent,
+        outside,
+        chargedCents !== null && refundedCents >= chargedCents,
+      );
+    }
+  }
+
+  // The credit note of a refund, as a document to download.
+  async getCreditNotePdf(creditNoteId: string): Promise<string> {
+    return (await this.stripe.creditNotes.retrieve(creditNoteId)).pdf;
   }
 
   async createCustomer(

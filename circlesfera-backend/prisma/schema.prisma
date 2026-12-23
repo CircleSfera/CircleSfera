@@ -2123,6 +2123,8 @@ model AdCampaign {
   // Set while the bank disputes a payment of it, and kept if the bank gives
   // the money back: a campaign with it is neither approved nor shown.
   disputedAt DateTime?
+  // What its views have cost, before VAT, since it was last paid as a draft.
+  spentCents Int             @default(0)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
@@ -2140,7 +2142,7 @@ model AdCampaign {
 // - PAID: paid, and the campaign took it.
 // - CANCELLED: never paid; the page expired or the advertiser gave it up.
 // - NOT_APPLIED: paid, but the campaign could not take it (it was erased
-//   meanwhile, for instance): staff refund it.
+//   meanwhile, for instance): it is refunded whole.
 enum AdPaymentStatus {
   PENDING
   PAID
@@ -2177,6 +2179,24 @@ model AdCampaignPayment {
   // The payment page at the provider, once it is made.
   checkoutSessionId String?   @unique
   paidAt            DateTime?
+  // What is given back of it, before VAT: worked out once, when its campaign
+  // is over or could not take it, and never changed. Null while it still
+  // pays for its campaign.
+  refundBudgetCents Int?
+  // Taken by whoever is refunding it, so two never do.
+  refundClaimedAt   DateTime?
+  // The tries that failed, and when and why it was left to staff to do it by
+  // hand. The reason is a code, never the provider's message.
+  refundAttempts      Int?
+  refundSkippedAt     DateTime?
+  refundSkippedReason String?
+  // What the advertiser got back, VAT included, and the provider's credit
+  // note that corrects the invoice.
+  refundedCents     Int?
+  creditNoteId      String?
+  // Nothing more of it is owed: given back, spent whole, or taken back by
+  // the bank.
+  closedAt          DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -2187,6 +2207,8 @@ model AdCampaignPayment {
   // its migration.
   @@index([campaignId])
   @@index([userId])
+  // The refunds still due, the ones tried longest ago first.
+  @@index([closedAt, updatedAt])
   @@map("ad_campaign_payments")
 }
 

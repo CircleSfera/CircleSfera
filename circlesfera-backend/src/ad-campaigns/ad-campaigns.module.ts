@@ -4,6 +4,7 @@ import { StripeModule } from '../stripe/stripe.module.js';
 import { AdCampaignsController } from './ad-campaigns.controller.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
 import { AdPaymentsService } from './ad-payments.service.js';
+import { AdRefundsService } from './ad-refunds.service.js';
 import { AdReviewController } from './ad-review.controller.js';
 import { AdReviewService } from './ad-review.service.js';
 import { AdSetsService } from './ad-sets.service.js';
@@ -19,6 +20,7 @@ import { AdsAccessService } from './ads-access.service.js';
     AdSetsService,
     AdsService,
     AdPaymentsService,
+    AdRefundsService,
     AdReviewService,
   ],
   exports: [AdReviewService],

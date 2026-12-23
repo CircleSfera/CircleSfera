@@ -128,6 +128,9 @@ const holdPayment = (db: Prisma.TransactionClient, paymentIntentId: string) =>
  * subscriptions themselves stay in PaymentsService; both share the one
  * webhook endpoint, its signature check and its idempotency bookkeeping.
  */
+// What the bank took back only in part: staff check what else is owed.
+type PartlyLost = { kind: 'promotion' | 'ad-payment'; id: string };
+
 @Injectable()
 export class PaymentEventsService {
   private readonly logger = new Logger(PaymentEventsService.name);
@@ -699,13 +702,13 @@ export class PaymentEventsService {
     if (toRefund) this.askToRefundTheRest(toRefund);
   }
 
-  private askToRefundTheRest(promotionId: string): void {
-    const message = `The bank took back a part of the payment of promotion ${promotionId}; staff must check what is left to refund of its unspent budget`;
+  private askToRefundTheRest({ kind, id }: PartlyLost): void {
+    const message = `The bank took back a part of the payment of ${kind} ${id}; staff must check what is left to refund of its unspent budget`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'warning',
-      tags: { area: 'promotion-unspent-refund' },
-      fingerprint: ['promotion-unspent-refund-skipped', promotionId],
+      tags: { area: `${kind}-unspent-refund` },
+      fingerprint: [`${kind}-unspent-refund-skipped`, id],
     });
   }
 
@@ -784,7 +787,7 @@ export class PaymentEventsService {
     stripeDisputeId: string,
     paymentIntentId: string,
     told: string | undefined,
-  ): Promise<string | null> {
+  ): Promise<PartlyLost | null> {
     const mirrored = await db.paymentDispute.findUnique({
       where: { stripeDisputeId },
       select: { status: true },
@@ -811,14 +814,19 @@ export class PaymentEventsService {
       own,
     );
     const released = RELEASED_DISPUTE_STATUSES.has(status);
-    if (tx.adPaymentId) {
-      await followAdPayment(
+    let toRefund: PartlyLost | null = null;
+    if (
+      tx.adPaymentId &&
+      (await followAdPayment(
         db,
         tx.adPaymentId,
         released ? 'won' : status === 'lost' ? 'lost' : 'disputed',
-      );
+        lostInPart,
+      ))
+    ) {
+      toRefund = { kind: 'ad-payment', id: tx.adPaymentId };
     }
-    const toRefund =
+    if (
       tx.promotionId &&
       (await this.followPromotionDispute(
         db,
@@ -826,8 +834,9 @@ export class PaymentEventsService {
         status,
         lostInPart,
       ))
-        ? tx.promotionId
-        : null;
+    ) {
+      toRefund = { kind: 'promotion', id: tx.promotionId };
+    }
 
     if (released) {
       await db.transaction.updateMany({
