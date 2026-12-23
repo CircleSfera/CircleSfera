@@ -1,14 +1,16 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
-import { AppException } from '../common/errors/app.exception.js';
+import { AppException } from '../errors/app.exception.js';
 
-// Whoever took a decision does not decide its appeal while somebody else of
-// the staff can: another identity that works now and holds the permission,
-// or every permission. Alone, the same person decides it.
+// Whoever took a decision decides neither its appeal, nor again what the
+// appeal overturned, while somebody else of the staff can: another identity
+// that works now and holds the permission, or every permission. Alone, the
+// same person decides it.
 export async function assertAnotherReviewer(
   prisma: Pick<Prisma.TransactionClient, 'adminIdentity'>,
   decidedById: string | null | undefined,
   adminId: string,
+  permission: 'appeals' | 'content',
 ): Promise<void> {
   if (decidedById !== adminId) return;
   const other = await prisma.adminIdentity.findFirst({
@@ -32,7 +34,7 @@ export async function assertAnotherReviewer(
                     permissions: {
                       some: {
                         permission: {
-                          key: { in: ['appeals', 'admins.manage'] },
+                          key: { in: [permission, 'admins.manage'] },
                         },
                       },
                     },
@@ -49,7 +51,7 @@ export async function assertAnotherReviewer(
   if (other) {
     throw AppException.Conflict(
       ErrorCode.APPEAL_NEEDS_ANOTHER_REVIEWER,
-      'Somebody else of the staff decides this appeal',
+      'Somebody else of the staff decides this',
     );
   }
 }

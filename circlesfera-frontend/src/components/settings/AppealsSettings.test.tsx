@@ -355,5 +355,6 @@ describe('AppealsSettings form and list', () => {
     said(rows[4], tr('type_restriction'));
     said(rows[5], tr('type_ad'));
     said(rows[5], tr('status_withdrawn'));
+    said(rows[5], tr('withdrawn_hint'));
   });
 });

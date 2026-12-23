@@ -603,7 +603,8 @@
       "type_restriction": "Restricción temporal de actividad",
       "type_promotion": "Promoción rechazada",
       "type_ad": "Anuncio rechazado",
-      "status_withdrawn": "Cerrada: la decisión ha cambiado"
+      "status_withdrawn": "Cerrada",
+      "withdrawn_hint": "El anuncio ha cambiado, así que la decisión que apelaste ya no se aplica."
     },
     "reports": {
       "title": "Reportes",
@@ -3565,7 +3566,9 @@
         "APPROVED": "Aprobado",
         "REJECTED": "Rechazado"
       },
-      "toast_withdrawn": "El anuncio ha cambiado desde entonces, así que esta apelación no necesita decisión"
+      "toast_withdrawn": "El anuncio ha cambiado desde entonces, así que esta apelación no necesita decisión",
+      "status_withdrawn": "Retiradas",
+      "rejected_for": "Rechazado por"
     },
     "trust": {
       "title": "Cola de confianza",
@@ -5236,7 +5239,8 @@
       },
       "payments_count_one": "{{count}} pago",
       "payments_count_other": "{{count}} pagos",
-      "refunded": "{{amount}} reembolsado"
+      "refunded": "{{amount}} reembolsado",
+      "closed_on": "Cerrada el {{date}}"
     },
     "company_verifications": {
       "title": "Verificación de empresas",
@@ -6839,7 +6843,7 @@
       "AD_REVIEW_CLOSED": "Este anuncio ya no espera esta decisión.",
       "AD_NOT_APPROVABLE": "Ahora no se puede aprobar este anuncio.",
       "AD_ADDRESS_UNCHECKED": "Comprueba la dirección de la empresa antes de aprobar: no se le ha cobrado IVA.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que otra persona del equipo decide la apelación."
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo."
     },
     "generic": {
       "network": "No hay conexión o ha fallado. Compruébala e inténtalo de nuevo.",

@@ -131,6 +131,10 @@ export class FakeAdCampaigns {
   appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
+  // The permission each search for another member of staff asked for; one is
+  // always found.
+  staffAsked: string[] = [];
+
   private made = 0;
   private readonly held = new Map<string, Promise<void>>();
 
@@ -379,6 +383,13 @@ export class FakeAdCampaigns {
           createdAt: new Date(),
         },
       ),
+      adminIdentity: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const asked = JSON.stringify(where).match(/"in":\["(\w+)"/);
+          this.staffAsked.push(asked?.[1] ?? '');
+          return { id: 'somebody-else' };
+        },
+      },
       adminAuditLog: this.table(
         () => this.auditLogs,
         (row) => ({ ...row }),

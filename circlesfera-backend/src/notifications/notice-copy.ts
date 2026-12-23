@@ -37,7 +37,13 @@ export type Notice =
       automated?: boolean;
     }
   | { key: 'report_updated'; reportType: string; status: string }
-  | { key: 'appeal_decided'; outcome: string; notes?: string }
+  | {
+      key: 'appeal_decided';
+      outcome: string;
+      notes?: string;
+      // The ad of the appeal is reviewed again before it is shown.
+      reviewedAgain?: boolean;
+    }
   | { key: 'account_suspended'; until: Date; reason?: string }
   | { key: 'account_warned'; reason?: string }
   | { key: 'live_host_warned'; reason: string }
@@ -425,7 +431,9 @@ function renderEn(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? 'Your appeal was approved.'
+          ? n.reviewedAgain
+            ? 'Your appeal was approved. We still have to check your ad before it is shown.'
+            : 'Your appeal was approved.'
           : n.outcome === 'REJECTED'
             ? 'Your appeal was reviewed and the decision stays in place.'
             : 'Your appeal is pending review again.',
@@ -574,7 +582,9 @@ function renderEs(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? 'Tu apelación ha sido aprobada.'
+          ? n.reviewedAgain
+            ? 'Tu apelación ha sido aprobada. Aún tenemos que comprobar tu anuncio antes de mostrarlo.'
+            : 'Tu apelación ha sido aprobada.'
           : n.outcome === 'REJECTED'
             ? 'Hemos revisado tu apelación y la decisión se mantiene.'
             : 'Tu apelación vuelve a estar pendiente de revisión.',

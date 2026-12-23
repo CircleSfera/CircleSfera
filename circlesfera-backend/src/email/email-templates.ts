@@ -402,14 +402,16 @@ export const EmailTemplates = {
     name: string,
     approved: boolean,
     notes: string | undefined,
+    reviewedAgain = false,
   ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
+    const again = reviewedAgain ? `<br><br>${copy.appealReviewedAgain}` : '';
     const text = approved ? copy.appealApproved : copy.appealRejected;
     return {
       subject: text.subject,
       html: layout(ctx, copy, {
         title: text.title,
-        content: fill(text.body, {
+        content: fill(text.body + again, {
           name: escapeHtml(name),
           notes: escapeHtml(notes?.trim() || copy.appealDefaultNotes),
         }),

@@ -152,6 +152,7 @@ export default function AppealsTab() {
             { value: 'PENDING', label: t('admin.appeals.status_pending') },
             { value: 'APPROVED', label: t('admin.appeals.status_approved') },
             { value: 'REJECTED', label: t('admin.appeals.status_rejected') },
+            { value: 'WITHDRAWN', label: t('admin.appeals.status_withdrawn') },
             { value: '', label: t('admin.appeals.status_all') },
           ]}
         />
@@ -231,7 +232,13 @@ export default function AppealsTab() {
                   </CaseLine>
                 )}
                 {aboutLine(selected) && (
-                  <CaseLine label={t('admin.appeals.target_preview')}>
+                  <CaseLine
+                    label={t(
+                      selected.targetPreview?.adRejection
+                        ? 'admin.appeals.rejected_for'
+                        : 'admin.appeals.target_preview',
+                    )}
+                  >
                     {aboutLine(selected)}
                   </CaseLine>
                 )}

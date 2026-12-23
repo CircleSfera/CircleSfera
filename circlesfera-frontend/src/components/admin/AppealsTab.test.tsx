@@ -66,6 +66,7 @@ describe('AppealsTab', () => {
     expect(
       within(panel).getByText('Alcohol · It advertises beer'),
     ).toBeInTheDocument();
+    expect(within(panel).getByText('Rejected for')).toBeInTheDocument();
   });
 
   it('opens on what waits and says when the queue is empty', async () => {

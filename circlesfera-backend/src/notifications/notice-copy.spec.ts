@@ -39,6 +39,7 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'content_moderated', contentType: 'POST', status: 'removed' },
   { key: 'report_updated', reportType: 'USER', status: 'REVIEWING' },
   { key: 'appeal_decided', outcome: 'APPROVED' },
+  { key: 'appeal_decided', outcome: 'APPROVED', reviewedAgain: true },
   { key: 'account_suspended', until: day },
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },

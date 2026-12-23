@@ -311,6 +311,11 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       <p className="text-sm text-white/70 leading-relaxed line-clamp-3">
         {appeal.reason}
       </p>
+      {appeal.status === 'WITHDRAWN' ? (
+        <p className="text-xs text-white/60">
+          {t('settings.appeals.withdrawn_hint')}
+        </p>
+      ) : null}
       {appeal.adminNotes ? (
         <div className="p-2.5 rounded-lg bg-brand-primary/10 border border-brand-primary/15">
           <p className="text-xs font-medium text-brand-primary-text mb-1">

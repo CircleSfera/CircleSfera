@@ -345,6 +345,8 @@ export class EmailService {
     name: string | null | undefined,
     approved: boolean,
     notes?: string,
+    // The ad of the appeal is reviewed again before it is shown.
+    reviewedAgain = false,
   ) {
     const ctx = await this.contextFor(email);
     await this.send(
@@ -354,6 +356,7 @@ export class EmailService {
         this.nameOr(ctx, name),
         approved,
         notes,
+        reviewedAgain,
       ),
     );
   }

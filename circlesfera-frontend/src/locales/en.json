@@ -603,7 +603,8 @@
       "type_restriction": "Temporary activity restriction",
       "type_promotion": "Rejected promotion",
       "type_ad": "Rejected ad",
-      "status_withdrawn": "Closed: the decision changed"
+      "status_withdrawn": "Closed",
+      "withdrawn_hint": "The ad changed, so the decision you appealed no longer applies."
     },
     "reports": {
       "title": "Reports",
@@ -3565,7 +3566,9 @@
         "APPROVED": "Approved",
         "REJECTED": "Rejected"
       },
-      "toast_withdrawn": "The ad changed since, so this appeal needs no decision"
+      "toast_withdrawn": "The ad changed since, so this appeal needs no decision",
+      "status_withdrawn": "Withdrawn",
+      "rejected_for": "Rejected for"
     },
     "trust": {
       "title": "Trust queue",
@@ -5236,7 +5239,8 @@
       },
       "payments_count_one": "{{count}} payment",
       "payments_count_other": "{{count}} payments",
-      "refunded": "{{amount}} refunded"
+      "refunded": "{{amount}} refunded",
+      "closed_on": "Closed {{date}}"
     },
     "company_verifications": {
       "title": "Company verification",
@@ -6839,7 +6843,7 @@
       "AD_REVIEW_CLOSED": "This ad no longer waits for this decision.",
       "AD_NOT_APPROVABLE": "This ad cannot be approved now.",
       "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides the appeal."
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now."
     },
     "generic": {
       "network": "You're offline or the connection failed. Check it and try again.",

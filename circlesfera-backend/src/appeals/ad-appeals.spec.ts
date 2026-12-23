@@ -18,6 +18,7 @@ describe('the appeal of a rejected ad', () => {
   let notify: ReturnType<typeof vi.fn>;
   let otherReviewer: { id: string } | null;
   let emit: ReturnType<typeof vi.fn>;
+  let email: ReturnType<typeof vi.fn>;
 
   const appeal = {
     targetType: 'AD_REJECTION' as const,
@@ -121,10 +122,12 @@ describe('the appeal of a rejected ad', () => {
     const prisma = { ...base, ...tables };
     notify = vi.fn().mockResolvedValue(undefined);
     emit = vi.fn();
+    email = vi.fn().mockResolvedValue(undefined);
+    db.users.push({ id: 'ana', email: 'ana@example.com', profiles: [{}] });
     service = new AppealsService(
       prisma as never,
       { create: notify } as never,
-      {} as never,
+      { sendAppealDecisionEmail: email } as never,
       { emit } as never,
       { invalidateProfileCache: vi.fn() } as never,
       {} as never,
@@ -189,6 +192,28 @@ describe('the appeal of a rejected ad', () => {
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({ recipientId: 'shop' }),
     );
+  });
+
+  it('won with something left to check, the advertiser is told so, and somebody else reviews it', async () => {
+    stored();
+    db.profiles[0].isAccountBanned = true;
+    await service.update('appeal-1', { status: 'APPROVED' }, 'staff-2');
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notice: expect.objectContaining({ reviewedAgain: true }),
+      }),
+    );
+    expect(email).toHaveBeenCalledWith(
+      'ana@example.com',
+      undefined,
+      true,
+      undefined,
+      true,
+    );
+    expect(ad).toMatchObject({
+      reviewStatus: 'PENDING',
+      reviewedById: 'staff-1',
+    });
   });
 
   it('lost, the ad stays rejected with its reason', async () => {

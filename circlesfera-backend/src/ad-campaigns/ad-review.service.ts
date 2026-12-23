@@ -21,6 +21,7 @@ import {
   type PaginatedResult,
 } from '../common/dto/pagination.dto.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import type { Notice } from '../notifications/notice-copy.js';
@@ -33,6 +34,7 @@ export const AD_REVIEW_PAGE_DEFAULT = 20;
 
 const REVIEW_SELECT = {
   ...AD_SELECT,
+  reviewedById: true,
   post: {
     select: {
       id: true,
@@ -171,6 +173,10 @@ export class AdReviewService {
           'The ad has changed since it was looked at',
         );
       }
+      // Waiting, it names whose rejection an appeal overturned.
+      if (ad.reviewStatus === 'PENDING') {
+        await assertAnotherReviewer(tx, ad.reviewedById, adminId, 'content');
+      }
       if (approve) await this.assertApprovable(tx, ad, input);
 
       await tx.ad.update({
@@ -216,20 +222,20 @@ export class AdReviewService {
   // look at; it is reviewed anew if it changed after it was rejected, if the
   // company's address has to be checked, or if it cannot be approved now.
   // A political ad is never shown, so its appeal cannot be won.
-  // Answers false when the rejection appealed no longer stands: the ad is
-  // gone, or was changed or decided again since.
+  // STALE: the rejection appealed no longer stands, for the ad is gone, or was
+  // changed or decided again since.
   async decideAppeal(
     tx: Prisma.TransactionClient,
     appeal: { adId: string; appealedAt: Date },
     won: boolean,
     adminId: string,
-  ): Promise<boolean> {
+  ): Promise<'STALE' | 'DECIDED' | 'REVIEWED_AGAIN'> {
     const where = { id: appeal.adId };
     const found = await tx.ad.findUnique({
       where,
       select: { adSet: { select: { campaignId: true } } },
     });
-    if (!found) return false;
+    if (!found) return 'STALE';
     const { campaignId } = found.adSet;
     await holdAdCampaign(tx, campaignId);
     const ad = await tx.ad.findUnique({ where, select: REVIEW_SELECT });
@@ -238,9 +244,9 @@ export class AdReviewService {
       !ad.reviewedAt ||
       ad.reviewedAt > appeal.appealedAt
     ) {
-      return false;
+      return 'STALE';
     }
-    if (!won) return true;
+    if (!won) return 'DECIDED';
 
     // A dispute stops the campaign, not the decision about the ad.
     const blockers = (await this.blockers(tx, ad)).filter(
@@ -248,8 +254,13 @@ export class AdReviewService {
     );
     if (blockers.includes('POLITICAL_AD')) throw this.notApprovable(blockers);
     const changed = !!ad.submittedAt && ad.submittedAt > ad.reviewedAt;
-    if (changed || blockers.length > 0 || addressToCheck(ad)) {
+    const again = changed || blockers.length > 0 || addressToCheck(ad);
+    if (again) {
       await askForReview(tx, where, 'IN_REVIEW');
+      await tx.ad.update({
+        where,
+        data: { reviewedById: ad.reviewedById },
+      });
     } else {
       await tx.ad.update({
         where,
@@ -263,7 +274,7 @@ export class AdReviewService {
       });
     }
     await settleAdReview(tx, campaignId);
-    return true;
+    return again ? 'REVIEWED_AGAIN' : 'DECIDED';
   }
 
   private notApprovable(blockers: AdApprovalBlocker[]) {

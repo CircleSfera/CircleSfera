@@ -12,6 +12,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppealStatus, NotificationType, type Prisma } from '@prisma/client';
 import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
 import { EmailService } from '../email/email.service.js';
@@ -20,7 +21,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
 import { ActionLimitsService } from '../trust/action-limits.service.js';
 import { RiskDetectorService } from '../trust/risk-detector.service.js';
-import { assertAnotherReviewer } from './another-reviewer.js';
 import { appealDeadline } from './appeal-window.js';
 import { CreateAppealDto } from './dto/create-appeal.dto.js';
 import { UpdateAppealDto } from './dto/update-appeal.dto.js';
@@ -501,13 +501,21 @@ export class AppealsService {
         where: { id: appeal.targetId ?? '' },
         select: { reviewedById: true },
       });
-      await assertAnotherReviewer(this.prisma, ad?.reviewedById, adminId);
+      await assertAnotherReviewer(
+        this.prisma,
+        ad?.reviewedById,
+        adminId,
+        'appeals',
+      );
     }
 
     // Profiles whose public view changes, to drop their cache afterwards.
     const affectedProfileIds: string[] = [];
     // Profiles whose protective restriction is lifted, to clear their caps.
     const liftedRestrictionIds: string[] = [];
+    // An ad whose appeal is won may have something left to check before it is
+    // shown: the person is told so.
+    const ad = { reviewedAgain: false };
     const updatedAppeal = await this.prisma.$transaction(async (tx) => {
       const resolvedAt = resolvedAtOnStatusChange(
         dto.status,
@@ -523,13 +531,14 @@ export class AppealsService {
         dto.status !== appeal.status &&
         appeal.status !== 'APPROVED'
       ) {
-        const stands = await this.adReview.decideAppeal(
+        const outcome = await this.adReview.decideAppeal(
           tx,
           { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
           dto.status === 'APPROVED',
           adminId,
         );
-        if (!stands) {
+        ad.reviewedAgain = outcome === 'REVIEWED_AGAIN';
+        if (outcome === 'STALE') {
           await tx.appeal.updateMany({
             where: { id, status: 'PENDING' },
             data: { status: 'WITHDRAWN', resolvedAt: new Date() },
@@ -672,6 +681,7 @@ export class AppealsService {
             key: 'appeal_decided',
             outcome: dto.status,
             notes: dto.adminNotes,
+            ...(ad.reviewedAgain && ad),
           },
           postId:
             appeal.targetType === 'POST_REMOVAL'
@@ -700,6 +710,7 @@ export class AppealsService {
           profile?.fullName || profile?.username,
           dto.status === 'APPROVED',
           dto.adminNotes,
+          ad.reviewedAgain,
         )
         .catch((e) => console.error(e));
     }

@@ -34,6 +34,8 @@ export function hasAddressToCheck(
 // approved again. An appeal still open against one of those decisions has
 // nothing left to decide. In a draft nobody reviews them yet: they are sent
 // when it is paid.
+// Who decided is forgotten with the decision; an ad that waits already keeps
+// whose rejection an appeal overturned, until somebody decides it again.
 export async function askForReview(
   tx: Prisma.TransactionClient,
   ads: Prisma.AdWhereInput,
@@ -54,12 +56,15 @@ export async function askForReview(
     });
   }
   await tx.ad.updateMany({
+    where: { AND: [ads, { reviewStatus: { not: 'PENDING' } }] },
+    data: { reviewedById: null },
+  });
+  await tx.ad.updateMany({
     where: ads,
     data: {
       reviewStatus: 'PENDING',
       submittedAt: campaignStatus === 'DRAFT' ? null : new Date(),
       reviewedAt: null,
-      reviewedById: null,
       rejectionRule: null,
       rejectionReason: null,
     },

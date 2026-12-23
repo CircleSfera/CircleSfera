@@ -140,6 +140,16 @@ describe('EmailTemplates', () => {
     );
   });
 
+  it('an approved appeal says when its ad is still to be checked', () => {
+    for (const ctx of [en, es]) {
+      const { appealReviewedAgain } = EMAIL_COPY[ctx.locale];
+      const said = (again?: boolean) =>
+        EmailTemplates.appealDecision(ctx, 'Ana', true, 'ok', again).html;
+      expect(said(true)).toContain(appealReviewedAgain);
+      expect(said()).not.toContain(appealReviewedAgain);
+    }
+  });
+
   it('approved and rejected appeals read differently', () => {
     expect(EmailTemplates.appealDecision(es, 'Ana', true, 'ok').subject).toBe(
       'Tu apelación ha sido aprobada',

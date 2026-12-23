@@ -727,6 +727,35 @@ describe('the review of ads', () => {
       expect(made.campaign.status).toBe('IN_REVIEW');
     });
 
+    it('and reviewed anew, is not decided again by who rejected it while somebody else can', async () => {
+      const { ads: made, payment, appealedAt } = await rejected(2);
+      payment.vatCents = 0;
+      for (const ad of made) {
+        expect(await win(ad, appealedAt)).toBe('REVIEWED_AGAIN');
+      }
+      // A change of the advertiser meanwhile gives it back to nobody.
+      await ads.update(owner, made[0].id, { postId: 'post-2' });
+      const decisions = [
+        rejection(made[0]),
+        approval(made[0], { addressChecked: true }),
+      ];
+      for (const decision of decisions) {
+        await expect(
+          review.decide('staff-1', made[0].id, decision),
+        ).rejects.toEqual(failsWith('APPEAL_NEEDS_ANOTHER_REVIEWER'));
+      }
+      expect(db.staffAsked).toEqual(['content', 'content']);
+      await review.decide('staff-2', made[0].id, decisions[0]);
+      expect(made[0]).toMatchObject({
+        reviewStatus: 'REJECTED',
+        reviewedById: 'staff-2',
+      });
+      // Corrected, that rejection is of the past: anybody reviews it.
+      later();
+      await ads.update(owner, made[0].id, { postId: 'post-1' });
+      expect(made[0].reviewedById).toBeNull();
+    });
+
     it('of a political ad is refused', async () => {
       const { ads: made, campaign, appealedAt } = await rejected();
       made[0].political = true;
@@ -793,6 +822,16 @@ describe('the review of ads', () => {
         new Date(),
       ]);
       expect((await review.list()).data).toHaveLength(2);
+    });
+
+    it('of a campaign erased since changes nothing', async () => {
+      const { payment } = paidCampaign();
+      payment.campaignId = null;
+      const before = structuredClone(db.campaigns);
+      for (const what of ['disputed', 'won', 'lost', 'refunded'] as const) {
+        await inTransaction((tx) => followAdPayment(tx, payment.id, what));
+      }
+      expect(db.campaigns).toEqual(before);
     });
 
     // A campaign given back, paid again and running.

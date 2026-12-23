@@ -76,6 +76,8 @@ export interface EmailCopy {
   postsRemoved: { subject: string; title: string; body: string };
   appealApproved: { subject: string; title: string; body: string };
   appealRejected: { subject: string; title: string; body: string };
+  // Said of an ad whose appeal was won and has something left to check.
+  appealReviewedAgain: string;
   appealDefaultNotes: string;
   moderationReason: string;
   contactSupport: string;
@@ -254,6 +256,8 @@ const en: EmailCopy = {
     title: 'Decision upheld',
     body: 'Hello {name},<br><br>We reviewed your appeal and the decision stays in place.<br><br><strong>Notes:</strong> {notes}<br><br>Each decision can be appealed once, so this one cannot be appealed again. You can still turn to a certified out-of-court dispute settlement body or to the courts.',
   },
+  appealReviewedAgain:
+    'We still have to check your ad before it is shown. We will tell you when that is done.',
   appealDefaultNotes: 'Your appeal was reviewed under our Terms of Service.',
   moderationReason: 'Violation of the community guidelines',
   contactSupport: 'Contact support',
@@ -439,6 +443,8 @@ const es: EmailCopy = {
     title: 'Decisión mantenida',
     body: 'Hola {name},<br><br>Hemos revisado tu apelación y la decisión se mantiene.<br><br><strong>Notas:</strong> {notes}<br><br>Cada decisión se puede apelar una vez, así que esta no se puede volver a apelar. Aún puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
   },
+  appealReviewedAgain:
+    'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
   appealDefaultNotes:
     'Se ha revisado tu apelación según nuestros Términos de Servicio.',
   moderationReason: 'Incumplimiento de las normas de la comunidad',
