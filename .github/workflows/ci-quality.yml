@@ -93,14 +93,19 @@ jobs:
       # The server makes and reads real videos with it. Without it the tests
       # that do so could only be skipped.
       - name: "Backend: Install FFmpeg"
-        timeout-minutes: 10
-        # Tried again when the package mirror does not answer: a deploy waits
-        # for these tests too.
+        timeout-minutes: 12
+        # Tried again when the package mirror does not answer, or stops
+        # answering halfway: a deploy waits for these tests too. Each try has
+        # its own limit, so that one that hangs leaves time for the next.
         run: |
+          apt() { sudo timeout --kill-after=10 "$1" apt-get -qq -o DPkg::Lock::Timeout=30 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "${@:2}"; }
           for try in 1 2 3; do
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg && break
+            apt 45 update && apt 120 install -y --no-install-recommends ffmpeg && break
+            echo "Try $try did not install it."
             [ "$try" = 3 ] && exit 1
-            sleep $((try * 15))
+            sleep $((try * 10))
+            # One cut short may leave packages half set up.
+            sudo timeout --kill-after=10 30 dpkg --configure -a || true
           done
           ffmpeg -version | head -1
 
