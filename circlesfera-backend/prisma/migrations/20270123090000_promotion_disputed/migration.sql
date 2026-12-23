@@ -17,6 +17,20 @@ WHERE t."promotionId" = p."id"
   AND d."status" NOT LIKE 'warning\_%'
   AND d."status" NOT IN ('won', 'prevented');
 
+-- A refund that failed on a payment the bank disputed may have failed for that:
+-- it is told apart from the others. One the bank refused for another reason is
+-- found at the provider when it is asked for again, and left to staff again.
+UPDATE "promotions" AS p
+SET "refundSkippedReason" = 'refund_failed: charge_disputed'
+FROM "transactions" AS t
+JOIN "payment_disputes" AS d
+  ON d."transactionId" = t."id"
+  OR d."stripePaymentIntentId" = t."stripePaymentIntentId"
+WHERE t."promotionId" = p."id"
+  AND t."type" = 'PROMOTION_PAYMENT'
+  AND p."refundSkippedReason" = 'refund_failed'
+  AND d."status" NOT LIKE 'warning\_%';
+
 -- A refund given up because the bank disputed the payment is due again where
 -- the bank left the payment with us.
 UPDATE "promotions"

@@ -53,6 +53,31 @@ export interface StripeDisputePayload {
   evidence_details?: { due_by?: number | null } | null;
 }
 
+// A promotion's refund that a dispute of its payment stopped, whether it was
+// refused or failed on the way.
+const STOPPED_BY_DISPUTE = { endsWith: 'charge_disputed' };
+
+// What is left of a promotion, that nobody has to give back yet.
+const REST_UNSETTLED: Prisma.PromotionWhereInput = {
+  budgetCents: { gt: 0 },
+  refundedAt: null,
+  OR: [{ refundSkippedAt: null }, { refundSkippedReason: STOPPED_BY_DISPUTE }],
+};
+
+// Whether the bank took back less than what was left of a payment. Told in
+// another currency, the two cannot be compared and it counts as all of it.
+function takenBackInPart(
+  lost: { amountCents: number; currency: string }[],
+  payment: { amount: number; refundedCents: number; currency: string },
+): boolean {
+  return (
+    lost.length > 0 &&
+    lost.every((dispute) => dispute.currency === payment.currency) &&
+    lost.reduce((sum, one) => sum + one.amountCents, 0) <
+      payment.amount - payment.refundedCents
+  );
+}
+
 // States in which the provider expects nothing more from us.
 const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   'won',
@@ -366,13 +391,13 @@ export class PaymentEventsService {
           (await readRefunds(paymentIntentId)).refundedCents,
         );
       }
-      return this.undoRefund(db, refund);
+      return this.undoRefund(db, refund, paymentIntentId);
     }, REFUND_READ);
     if (!news) return;
     // Disputed meanwhile, the bank gives the money back if the buyer wins.
     const message =
       refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
-        ? `Refund ${refund.id} failed: the buyer disputed the payment; staff must answer the dispute, never refund it besides`
+        ? `Refund ${refund.id} failed: the buyer disputed the payment; while the dispute is open staff must answer it, never refund it besides`
         : `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
@@ -391,6 +416,7 @@ export class PaymentEventsService {
   private async undoRefund(
     db: Prisma.TransactionClient,
     refund: FailedRefund,
+    paymentIntentId: string | null | undefined,
   ): Promise<boolean> {
     const recorded = await db.transaction.findUnique({
       where: { stripePaymentIntentId: refund.id },
@@ -405,6 +431,10 @@ export class PaymentEventsService {
     }
     const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
     if (!promotionId) return true;
+    const isStopped = refund.failure_reason === REFUND_STOPPED_BY_DISPUTE;
+    // When the bank has left the payment with us already, it is due again at
+    // once, and staff have nothing to answer.
+    const isDue = isStopped && (await this.isLeftWithUs(db, paymentIntentId));
     const { count } = await db.promotion.updateMany({
       where: {
         id: promotionId,
@@ -416,22 +446,50 @@ export class PaymentEventsService {
         refundedAt: null,
         refundConfirmedAt: null,
         refundClaimedAt: null,
-        refundSkippedAt: new Date(),
-        // One the dispute of its payment stopped is due again if the bank
-        // leaves the payment with us.
-        refundSkippedReason:
-          refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
-            ? 'refund_failed: charge_disputed'
-            : 'refund_failed',
+        ...(isDue
+          ? {
+              refundAttempts: null,
+              refundSkippedAt: null,
+              refundSkippedReason: null,
+            }
+          : {
+              refundSkippedAt: new Date(),
+              // One a dispute stopped is due again if the bank leaves the
+              // payment with us.
+              refundSkippedReason: isStopped
+                ? 'refund_failed: charge_disputed'
+                : 'refund_failed',
+            }),
       },
     });
-    if (recorded || count > 0) return true;
+    if (count > 0) return !isDue;
+    if (recorded) return true;
     // Settled already, unless the promotion was erased since.
     const known = await db.promotion.findUnique({
       where: { id: promotionId },
       select: { id: true },
     });
     return known === null;
+  }
+
+  // Whether the disputes of a payment are over, and none was lost. One not
+  // told yet is not over.
+  private async isLeftWithUs(
+    db: Prisma.TransactionClient,
+    stripePaymentIntentId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!stripePaymentIntentId) return false;
+    const disputes = await db.paymentDispute.findMany({
+      where: { stripePaymentIntentId },
+      select: { status: true },
+    });
+    const real = disputes.filter(
+      ({ status }) => !status.startsWith('warning_'),
+    );
+    return (
+      real.length > 0 &&
+      real.every(({ status }) => RELEASED_DISPUTE_STATUSES.has(status))
+    );
   }
 
   // The payment counts again what the refund had taken off it. One the bank
@@ -526,8 +584,7 @@ export class PaymentEventsService {
 
   // Where a payment stands with the bank, whose disputes can be several: one
   // lost weighs more than one open, and one open more than one released. And
-  // whether the bank took back less than what was left of it: told in another
-  // currency, the two cannot be compared and it counts as all of it.
+  // whether the bank took back less than what was left of it.
   private async disputesOf(
     db: Prisma.TransactionClient,
     stripePaymentIntentId: string,
@@ -545,7 +602,6 @@ export class PaymentEventsService {
       },
     });
     const lost = mirrored.filter((dispute) => dispute.status === 'lost');
-    const lostCents = lost.reduce((sum, one) => sum + one.amountCents, 0);
     const statuses = [
       own,
       ...mirrored
@@ -561,10 +617,7 @@ export class PaymentEventsService {
         statuses.find((status) => status === 'lost') ??
         statuses.find((status) => !RELEASED_DISPUTE_STATUSES.has(status)) ??
         own,
-      lostInPart:
-        lost.length > 0 &&
-        lost.every((dispute) => dispute.currency === payment.currency) &&
-        lostCents < payment.amount - payment.refundedCents,
+      lostInPart: takenBackInPart(lost, payment),
     };
   }
 
@@ -590,7 +643,7 @@ export class PaymentEventsService {
         where: {
           id: promotionId,
           refundedAt: null,
-          refundSkippedReason: { endsWith: 'charge_disputed' },
+          refundSkippedReason: STOPPED_BY_DISPUTE,
         },
         data: {
           refundAttempts: null,
@@ -608,12 +661,7 @@ export class PaymentEventsService {
     await this.endRefundedPromotion(db, promotionId);
     if (!lostInPart) return false;
     const { count } = await db.promotion.updateMany({
-      where: {
-        id: promotionId,
-        budgetCents: { gt: 0 },
-        refundedAt: null,
-        refundSkippedAt: null,
-      },
+      where: { id: promotionId, ...REST_UNSETTLED },
       data: {
         refundSkippedAt: new Date(),
         refundSkippedReason: 'disputed_in_part',
@@ -659,7 +707,12 @@ export class PaymentEventsService {
   async endPromotionsTakenBack(): Promise<void> {
     const lost = await this.prisma.paymentDispute.findMany({
       where: { status: 'lost', stripePaymentIntentId: { not: null } },
-      select: { stripeDisputeId: true, stripePaymentIntentId: true },
+      select: {
+        stripeDisputeId: true,
+        stripePaymentIntentId: true,
+        amountCents: true,
+        currency: true,
+      },
     });
     if (lost.length === 0) return;
     const payments = await this.prisma.transaction.findMany({
@@ -669,7 +722,13 @@ export class PaymentEventsService {
         },
         promotionId: { not: null },
       },
-      select: { stripePaymentIntentId: true, promotionId: true },
+      select: {
+        stripePaymentIntentId: true,
+        promotionId: true,
+        amount: true,
+        refundedCents: true,
+        currency: true,
+      },
     });
     const unsettled = await this.prisma.promotion.findMany({
       where: {
@@ -677,24 +736,29 @@ export class PaymentEventsService {
         OR: [
           { status: { in: ['ACTIVE', 'PAUSED'] } },
           { disputedAt: null },
-          {
-            budgetCents: { gt: 0 },
-            refundedAt: null,
-            refundSkippedAt: null,
-          },
+          REST_UNSETTLED,
         ],
       },
-      select: { id: true },
+      select: { id: true, status: true, disputedAt: true },
     });
-    const ids = new Set(unsettled.map(({ id }) => id));
+    const found = new Map(
+      unsettled.map((promotion) => [promotion.id, promotion]),
+    );
     for (const payment of payments) {
-      if (!payment.promotionId || !ids.has(payment.promotionId)) continue;
-      const dispute = lost.find(
+      const promotion = found.get(payment.promotionId ?? '');
+      if (!promotion) continue;
+      const disputes = lost.filter(
         (one) => one.stripePaymentIntentId === payment.stripePaymentIntentId,
       );
+      // Over already, and all of its money with the buyer: nothing to do.
+      const isOver =
+        promotion.disputedAt !== null &&
+        promotion.status !== 'ACTIVE' &&
+        promotion.status !== 'PAUSED';
+      if (isOver && !takenBackInPart(disputes, payment)) continue;
       try {
         await this.applyDisputeToPayment({
-          id: dispute?.stripeDisputeId,
+          id: disputes[0]?.stripeDisputeId,
           payment_intent: payment.stripePaymentIntentId,
           status: 'lost',
         });
