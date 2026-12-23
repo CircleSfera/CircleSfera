@@ -88,5 +88,25 @@ describe('authStore.switchProfile', () => {
     await checking;
 
     expect(useAuthStore.getState().profile).toEqual({ id: 'p-new' });
+
+    // Nor one that a save on its way brings.
+    useAuthStore.getState().setProfile({ id: 'p-old' } as never);
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p-new' });
+  });
+
+  it('loads the page again when the browser shows it as it was before', async () => {
+    vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+      data: { id: 'p-new' },
+    } as never);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    await useAuthStore.getState().switchProfile?.('p-new');
+
+    const shown = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    shown(false);
+    expect(reload).not.toHaveBeenCalled();
+    shown(true);
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

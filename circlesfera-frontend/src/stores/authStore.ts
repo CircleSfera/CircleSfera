@@ -45,6 +45,26 @@ const LONGEST_ASK_AGAIN_MS = 60_000;
 // Goes up when the session becomes someone else's or ends: what was asked
 // about the one before is not taken.
 let sessionTurn = 0;
+// The Profile this page switched to. The page is about to be loaded again:
+// until then, what was on its way for another Profile is not kept.
+let switchedTo: string | null = null;
+
+// A page the browser kept as it was and shows again (Back) still holds the
+// Profile before the switch.
+function reloadIfShownAgain(event: PageTransitionEvent) {
+  if (event.persisted) window.location.reload();
+}
+
+// Runs `ask` after a wait, or as soon as there is a connection again.
+function askLater(ask: () => void, wait: number) {
+  const now = () => {
+    clearTimeout(timer);
+    window.removeEventListener('online', now);
+    ask();
+  };
+  const timer = setTimeout(now, wait);
+  window.addEventListener('online', now);
+}
 
 // Drops the Service Worker cache of API responses, which belong to whoever
 // was signed in when they were fetched.
@@ -106,7 +126,10 @@ export const useAuthStore = create<AuthState>()(
       isCheckingSession: false,
       setCreatorMode: (active) => set({ isCreatorModeActive: active }),
       setAuthenticated: () => set({ isAuthenticated: true }),
-      setProfile: (profile) => set({ profile }),
+      setProfile: (profile) => {
+        if (switchedTo && profile?.id !== switchedTo) return;
+        set({ profile });
+      },
       switchProfile: async (profileId: string) => {
         // Responses cached for the previous Profile must never reach the new
         // one, so the cache goes first and a failure stops the switch.
@@ -115,6 +138,8 @@ export const useAuthStore = create<AuthState>()(
         }
         sessionTurn += 1;
         await profileApi.switchProfile(profileId);
+        switchedTo = profileId;
+        window.addEventListener('pageshow', reloadIfShownAgain);
         // From here the session belongs to the new Profile, and nothing of
         // the one before is shown as if it were it. The caller reloads the
         // app, which loads the new one if this refresh fails.
@@ -173,7 +198,7 @@ export const useAuthStore = create<AuthState>()(
             if (get().profile) {
               set({ isSessionChecked: true, isCheckingSession: false });
             }
-            setTimeout(() => {
+            askLater(() => {
               if (turn !== sessionTurn || !get().isAuthenticated) return;
               void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
             }, wait);
@@ -185,6 +210,7 @@ export const useAuthStore = create<AuthState>()(
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
         forgetSessionRenewals();
         sessionTurn += 1;
+        switchedTo = null;
         set({
           profile: null,
           isAuthenticated: false,

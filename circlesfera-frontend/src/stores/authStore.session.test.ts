@@ -135,11 +135,15 @@ describe('authStore session check', () => {
       isSessionChecked: false,
     });
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    // As soon as there is a connection, without waiting for its turn.
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
     expect(useAuthStore.getState()).toMatchObject({
       profile: { id: 'p2' },
       isSessionChecked: true,
     });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(profileApi.getMyProfile).toHaveBeenCalledTimes(3);
     vi.useRealTimers();
   });
 

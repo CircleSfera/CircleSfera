@@ -33,7 +33,10 @@ export function profileLimit(
 }
 
 export const profileApi = {
-  getMyProfile: () => apiClient.get<ProfileWithUser>('profiles/me'),
+  // The app opens with this one: on a connection that is dead, it is given up
+  // and asked again instead of waited for.
+  getMyProfile: () =>
+    apiClient.get<ProfileWithUser>('profiles/me', { timeout: 20_000 }),
 
   getProfile: (username: string) =>
     apiClient.get<ProfileWithUser>(`/profiles/${username}`),
