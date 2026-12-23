@@ -132,7 +132,7 @@ test('without the camera allowed, offers the gallery and a text story instead', 
   await expect(shutter(page)).toHaveCount(0);
 });
 
-test('closing the editor lets the photo go and comes back to the camera', async ({
+test('closing the editor asks before a photo just taken is let go, and comes back to the camera', async ({
   page,
 }) => {
   await prepareComposerSession(page);
@@ -142,8 +142,11 @@ test('closing the editor lets the photo go and comes back to the camera', async 
   const close = page.getByRole('button', { name: 'Cerrar', exact: true });
   await expect(close).toBeVisible({ timeout: 15_000 });
 
-  // Nothing added: back to the camera at once.
+  // Nothing added, but the photo is nowhere else.
   await close.click();
+  const question = page.getByRole('dialog');
+  await expect(question).toContainText('¿Descartar esta historia?');
+  await question.getByRole('button', { name: 'Descartar' }).click();
   await expect(shutter(page)).toBeVisible();
   await expect(page.getByText('Añadir a Historia')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
