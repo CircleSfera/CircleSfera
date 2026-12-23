@@ -2,7 +2,8 @@
 # Give the host nginx the access log format of the CircleSfera sites
 # (nginx/00-circlesfera-access-log.conf). Run by apply-production-site.sh and
 # apply-environments.sh before they install a site, which names the format;
-# on its own it changes no site and no log. Safe to run again.
+# on its own it changes no site and no log. Safe to run again: it always
+# tests and reloads, so a run that was cut short is finished by the next.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -14,29 +15,35 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE="${HERE}/nginx/00-circlesfera-access-log.conf"
 TARGET=/etc/nginx/conf.d/00-circlesfera-access-log.conf
 
-if cmp -s "${TARGET}" "${SOURCE}"; then
-  echo "The access log format is already the repository's."
-  exit 0
-fi
-
-previous=""
+previous="$(mktemp)"
+existed=0
 if [ -f "${TARGET}" ]; then
-  previous="$(mktemp)"
+  existed=1
   cp "${TARGET}" "${previous}"
 fi
-install -m 0644 "${SOURCE}" "${TARGET}"
-if ! nginx -t 2> /dev/null; then
-  # nginx never reloads a configuration that does not pass its own test.
-  nginx -t || true
-  if [ -n "${previous}" ]; then
+
+# Until nginx has taken the file, any way out leaves it as it was: a file it
+# rejects would stop the reloads of every site on this server.
+leave_as_it_was() {
+  if [ "${existed}" -eq 1 ]; then
     cat "${previous}" > "${TARGET}"
-    rm -f "${previous}"
   else
     rm -f "${TARGET}"
   fi
-  echo "nginx rejected the access log format; it was put back as it was." >&2
+  rm -f "${previous}"
+  echo "The access log format was left as it was." >&2
+}
+trap leave_as_it_was EXIT
+trap 'exit 1' HUP INT TERM
+
+install -m 0644 "${SOURCE}" "${TARGET}"
+if ! nginx -t 2> /dev/null; then
+  nginx -t || true
+  echo "nginx rejected its configuration with the access log format." >&2
   exit 1
 fi
-[ -z "${previous}" ] || rm -f "${previous}"
 systemctl reload nginx
-echo "Access log format installed."
+
+trap - EXIT HUP INT TERM
+rm -f "${previous}"
+echo "Access log format: the repository's."

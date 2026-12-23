@@ -42,6 +42,11 @@ map $http_origin $media_grant_origin {
 # other forms (percent-encoded, doubled slashes), so every part is looked at.
 # With one long part the rest of the path is kept; with more than one, it is
 # cut at the first. The rules are tried in order.
+#
+# The error log cannot leave them out: it writes the request line, and the page
+# it comes from, as they came. So the sites write to it only what is critical:
+# a request that fails because the server behind does not answer, or because a
+# file is not there, is in the access log with its status (502, 504, 404).
 map $request_uri $circlesfera_logged_uri {
     default "-";
     "~^(?<circlesfera_log_head>(?:[^/?]{0,99}/)*)[^/?]{100,}(?<circlesfera_log_tail>(?:/[^/?]{0,99})*)(?:\?|\z)" "${circlesfera_log_head}-${circlesfera_log_tail}";
@@ -67,9 +72,7 @@ server {
     # same headers and routes, and are checked as production will be.
     server_name circlesfera.com www.circlesfera.com staging.circlesfera.com dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    # The error log writes the request line as it came: a file that is not
-    # there is left to the access log's 404.
-    log_not_found off;
+    error_log /var/log/nginx/error.log crit;
 
     # The site has one address: a page asked on www moves to circlesfera.com.
     # The API, the sockets and the app-link files still answer on www: the
@@ -356,9 +359,7 @@ server {
     listen 80 default_server;
     server_name localhost 127.0.0.1;
     access_log /var/log/nginx/access.log circlesfera;
-    # The error log writes the request line as it came: a file that is not
-    # there is left to the access log's 404.
-    log_not_found off;
+    error_log /var/log/nginx/error.log crit;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -534,9 +535,7 @@ server {
     listen 80;
     server_name admin.circlesfera.com admin.staging.circlesfera.com admin.dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    # The error log writes the request line as it came: a file that is not
-    # there is left to the access log's 404.
-    log_not_found off;
+    error_log /var/log/nginx/error.log crit;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -704,9 +703,7 @@ server {
     listen 80;
     server_name backoffice.circlesfera.com backoffice.staging.circlesfera.com backoffice.dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    # The error log writes the request line as it came: a file that is not
-    # there is left to the access log's 404.
-    log_not_found off;
+    error_log /var/log/nginx/error.log crit;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;

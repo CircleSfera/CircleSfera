@@ -25,7 +25,8 @@
  *    for every address but a file the app ships.
  * 8. The three nginx an address goes through (the host's, in infra/host, this
  *    one and the web app's) write their access log in one format, without
- *    the tokens and grants an address may carry.
+ *    the tokens and grants an address may carry, and only what is critical
+ *    to the error log, which would write them.
  *
  * Usage:
  *   node scripts/test-nginx-config.mjs
@@ -376,7 +377,7 @@ function verifyTrafficPolicies(content) {
   return findings;
 }
 
-// Check 14: no access log holds what an address may carry to get into an
+// Check 14: no log holds what an address may carry to get into an
 // account (the token of an emailed link or of a live, the grant of a stored
 // file). The nginx an address goes through share one format that leaves it
 // out, and every server names it. `formats` holds the files that define it,
@@ -459,40 +460,42 @@ function verifyAccessLogs(formats, servers) {
   const formatClean =
     variables.length > 0 && variables.every((name) => allowed.has(name));
 
-  // Every server names the format, and nothing names another.
-  const LOG = /^\s*access_log (.*);\s*$/gm;
-  const unnamed = Object.entries(servers)
+  // Every server names the format once and writes to the error log only what
+  // is critical, as that one writes the request as it came. Nothing else in
+  // its file says otherwise, wherever it is written.
+  const OWN = [
+    'access_log /var/log/nginx/access.log circlesfera',
+    'error_log /var/log/nginx/error.log crit',
+  ];
+  const otherwise = Object.entries(servers)
     .filter(([, content]) => {
-      const parts = content.split(/^server \{/m).slice(1);
+      const text = content.replace(/(^|\s)#.*$/gm, '$1');
+      const parts = text.split(/^server \{/m).slice(1);
+      const said = [
+        ...text.matchAll(
+          /(?<![\w$-])((?:access_log|error_log|log_not_found)\s[^;]*);/g,
+        ),
+      ].map((m) => m[1].trim());
       return !(
         parts.length > 0 &&
-        parts.every((server) => /^ {4}access_log /m.test(server)) &&
-        [...content.matchAll(LOG)].every(
-          (m) => m[1] === '/var/log/nginx/access.log circlesfera',
-        )
+        parts.every((server) =>
+          OWN.every(
+            (line) =>
+              server.split('\n').filter((l) => l === `    ${line};`).length ===
+              1,
+          ),
+        ) &&
+        said.length === parts.length * OWN.length &&
+        said.every((directive) => OWN.includes(directive))
       );
     })
     .map(([path]) => path);
 
-  // The error log writes the request line as it came, whatever the format: a
-  // file that is not there is left out of it where files are served.
-  const missingLogged = ['proxy', 'webApp'].filter(
-    (path) =>
-      !servers[path]
-        .split(/^server \{/m)
-        .slice(1)
-        .every((server) => /^ {4}log_not_found off;\s*$/m.test(server)),
-  );
-
   const passed =
-    missingLogged.length === 0 &&
-    sameEverywhere &&
-    !wrong &&
-    formatClean &&
-    unnamed.length === 0;
+    sameEverywhere && !wrong && formatClean && otherwise.length === 0;
   return [
     {
-      rule: 'Access Logs Hold No Secret Of An Address',
+      rule: 'Logs Hold No Secret Of An Address',
       passed,
       details: passed
         ? `${blocks.length} nginx share the format, and every server names it`
@@ -500,10 +503,8 @@ function verifyAccessLogs(formats, servers) {
             !sameEverywhere && 'the format is not the same in every nginx',
             wrong && `"${wrong[0]}" is written for "${wrong[1]}"`,
             !formatClean && 'the format writes something else of the request',
-            missingLogged.length > 0 &&
-              `a missing file goes to the error log: ${missingLogged.join(', ')}`,
-            unnamed.length > 0 &&
-              `a server logs in another format: ${unnamed.join(', ')}`,
+            otherwise.length > 0 &&
+              `a server may log otherwise: ${otherwise.join(', ')}`,
           ]
             .filter(Boolean)
             .join('; '),
