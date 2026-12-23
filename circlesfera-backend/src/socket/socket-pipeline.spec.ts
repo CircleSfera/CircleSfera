@@ -846,6 +846,9 @@ describe('a realtime message, over a real socket', () => {
 
     it('is taken up again by a device that lost its connection, and by no other', async () => {
       await answer();
+      ana.emit('call:signal', { targetId: 'bea', signal: offer });
+      await vi.waitFor(() => expect(bea.names()).toContain('call:signal'));
+      bea.received.length = 0;
       ana.close();
       await settle();
       expect(bea.names()).not.toContain('call:ended');
@@ -868,10 +871,32 @@ describe('a realtime message, over a real socket', () => {
       );
 
       // The call goes on between the new connection and the other person's.
+      await new Promise((done) => setTimeout(done, 2_000));
       back.emit('call:signal', { targetId: 'bea', signal: offer });
       await vi.waitFor(() => expect(bea.names()).toContain('call:signal'));
       bea.emit('call:signal', { targetId: 'ana', signal: { type: 'answer' } });
       await vi.waitFor(() => expect(back.names()).toContain('call:signal'));
+    });
+
+    it('is told of an answer that went to a connection that was lost', async () => {
+      const placed = await join('cris');
+      const { pass } = (await placed.ask('call:invite', {
+        recipientId: 'dani',
+        type: 'audio',
+      })) as { pass: CallPass };
+      const dani = await join('dani');
+      const back = await join('cris');
+      // The server does not know yet that the first one is gone.
+      dani.emit('call:accept', { callerId: 'cris' });
+      await vi.waitFor(() => expect(placed.names()).toContain('call:accepted'));
+
+      expect(await back.ask('call:resume', pass)).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(back.received.at(-1)).toEqual([
+          'call:accepted',
+          { receiverId: 'dani', pass },
+        ]),
+      );
     });
 
     it('goes on when the connection that was replaced is found to be gone', async () => {

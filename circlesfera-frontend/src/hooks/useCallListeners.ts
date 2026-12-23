@@ -19,7 +19,11 @@ export const useCallListeners = () => {
   const { status, setIncomingCall, resetCall } = useCallStore();
 
   useEffect(() => {
-    if (!socket) return;
+    if (!socket) {
+      // Signed out, perhaps while there was no connection to be told by.
+      webrtcService.serverLost('io client disconnect');
+      return;
+    }
 
     const handleIncoming = ({
       caller,
@@ -48,6 +52,8 @@ export const useCallListeners = () => {
     }) => {
       logger.log('Call accepted by:', receiverId);
       const { status, remoteUser, callType } = useCallStore.getState();
+      // Told again after a loss of connection.
+      if (status === 'active' && remoteUser?.id === receiverId) return;
       if (status !== 'ringing' || remoteUser?.id !== receiverId || !callType) {
         // They answered just as this side gave up: they are told, or they
         // would stay in a call with no one.
@@ -113,7 +119,8 @@ export const useCallListeners = () => {
     };
 
     const handlePeerResumed = () => webrtcService.peerResumed();
-    const handleConnect = () => webrtcService.resume();
+    const handleConnect = () =>
+      webrtcService.serverBack(() => toast(t('chat.call_unavailable')));
     const handleDisconnect = (reason: string) =>
       webrtcService.serverLost(reason);
 

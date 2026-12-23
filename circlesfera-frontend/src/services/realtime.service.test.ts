@@ -1,3 +1,4 @@
+import { AxiosError } from 'axios';
 import { toast } from 'react-hot-toast';
 import { io } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -243,6 +244,75 @@ describe('realtimeService', () => {
       'luis followed you',
       'Someone mentioned you',
     ]);
+  });
+
+  describe('a connection the server closes', () => {
+    beforeEach(() => {
+      vi.mocked(renewSession).mockReset().mockResolvedValue(undefined);
+      realtimeService.connect();
+      line.socket.connected = false;
+      line.socket.connect.mockClear();
+    });
+    const closed = () => line.receive('disconnect', 'io server disconnect');
+    const refused = (status: number) =>
+      new AxiosError('refused', '', undefined, undefined, {
+        status,
+      } as never);
+
+    it('renews the session and connects again, as when it ran out in the background', async () => {
+      closed();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(renewSession).toHaveBeenCalledWith('/auth/refresh');
+      expect(line.socket.connect).toHaveBeenCalledOnce();
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('waits longer each time it is closed again, and starts over once it has stayed up', async () => {
+      const tries = async (ms: number) => {
+        line.socket.connected = false;
+        line.socket.connect.mockClear();
+        closed();
+        await vi.advanceTimersByTimeAsync(ms);
+        return line.socket.connect.mock.calls.length;
+      };
+      expect(await tries(1_000)).toBe(1);
+      line.receive('connect');
+      expect(await tries(999)).toBe(0);
+      await vi.advanceTimersByTimeAsync(1_001);
+      expect(await tries(1_999)).toBe(0);
+      await vi.advanceTimersByTimeAsync(2_001);
+
+      line.receive('connect');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await tries(1_000)).toBe(1);
+    });
+
+    it('signs out only when the session is over, not when it could not be asked', async () => {
+      vi.mocked(renewSession).mockRejectedValueOnce(new Error('offline'));
+      closed();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(logout).not.toHaveBeenCalled();
+      expect(line.socket.connect).toHaveBeenCalledOnce();
+
+      vi.mocked(renewSession).mockRejectedValueOnce(refused(401));
+      line.socket.connected = false;
+      closed();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(logout).toHaveBeenCalledOnce();
+      expect(line.socket.connect).toHaveBeenCalledOnce();
+    });
+
+    it('does not come back after signing out, nor for a loss that is not the server closing it', async () => {
+      closed();
+      realtimeService.disconnect();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(line.socket.connect).not.toHaveBeenCalled();
+
+      vi.mocked(renewSession).mockClear();
+      realtimeService.connect();
+      line.receive('disconnect', 'transport close');
+      expect(renewSession).not.toHaveBeenCalled();
+    });
   });
 
   describe('a refused connection', () => {

@@ -368,6 +368,7 @@ describe('WebrtcSignalingService', () => {
     });
 
     it('is no longer waited for once it is back, on the connection it has now', () => {
+      service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer');
       lose();
       vi.advanceTimersByTime(CALL_GRACE_MS - 1);
       expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
@@ -387,6 +388,35 @@ describe('WebrtcSignalingService', () => {
       expect(
         service.authorizeSignal('user-1', 'user-2', 'phone-1', 'candidate').ok,
       ).toBe(false);
+    });
+
+    it('does not have the other person told each time it changes connection', () => {
+      service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer');
+      const told = () =>
+        ['a', 'b', 'a', 'b'].filter(
+          (id) => service.resumeCall('user-1', id, caller).peer,
+        ).length;
+      expect(told()).toBe(1);
+      vi.advanceTimersByTime(2_000);
+      expect(told()).toBe(1);
+    });
+
+    it('takes the answer to the last offer though one to an earlier offer comes first', () => {
+      const offer = (restart: number) =>
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer', restart)
+          .ok;
+      const reply = (restart: number) =>
+        service.authorizeSignal(
+          'user-2',
+          'user-1',
+          'phone-2',
+          'answer',
+          restart,
+        ).ok;
+      expect(offer(1)).toBe(true);
+      vi.advanceTimersByTime(2_000);
+      expect(offer(2)).toBe(true);
+      expect([reply(1), reply(2), reply(2)]).toEqual([false, true, false]);
     });
 
     it('leaves nothing waiting when the other person hangs up meanwhile', () => {
@@ -419,6 +449,31 @@ describe('WebrtcSignalingService', () => {
         if (offer()) made += 1;
       }
       expect(made).toBe(100);
+    });
+
+    it('is told that they answered when it lost the connection while it rang', async () => {
+      service.authorizeAndEndCall('user-1', 'user-2', 'phone-1');
+      const { session } = await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      const { callId = '', callerPass = '', calleePass } = session ?? {};
+      const mine = { callId, pass: callerPass };
+      // Who is called has none until they answer.
+      expect(
+        service.resumeCall('user-2', 'x', { callId, pass: calleePass }).ok,
+      ).toBe(false);
+
+      expect(service.resumeCall('user-1', 'phone-1b', mine)).toEqual({
+        ok: true,
+      });
+      service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
+      expect(service.resumeCall('user-1', 'phone-1c', mine)).toEqual({
+        ok: true,
+        answeredBy: 'user-2',
+      });
     });
 
     it('ends a call that was still ringing at once', async () => {

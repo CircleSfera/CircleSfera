@@ -46,6 +46,10 @@ export interface CallSession {
   offers: number;
   lastOfferAt: number;
   awaitsAnswer: boolean;
+  // Which offer that is, as its caller numbers them.
+  awaited: unknown;
+  // When the other side was last told that someone is back.
+  lastBackAt: number;
   // The Profiles whose connection was lost, and until when each is waited for.
   lost: Map<string, NodeJS.Timeout>;
 }
@@ -178,6 +182,8 @@ export class WebrtcSignalingService {
       offers: 0,
       lastOfferAt: 0,
       awaitsAnswer: false,
+      awaited: undefined,
+      lastBackAt: 0,
       lost: new Map(),
     };
 
@@ -242,6 +248,7 @@ export class WebrtcSignalingService {
     targetId: string,
     senderSocketId: string,
     kind: unknown,
+    restart?: unknown,
   ): { ok: boolean; peerSocketId?: string } {
     const call = this.callOf(senderId, senderSocketId);
     if (
@@ -254,7 +261,7 @@ export class WebrtcSignalingService {
       );
       return { ok: false };
     }
-    if (!this.mayPass(call.session, senderId, kind)) {
+    if (!this.mayPass(call.session, senderId, kind, restart)) {
       this.logger.warn(
         `Call signal rejected: not one ${senderId} may send now`,
       );
@@ -309,15 +316,16 @@ export class WebrtcSignalingService {
   }
 
   /**
-   * Takes an answered call up again from another connection of the same
-   * device, which shows the pass it was given. Returns whom to tell, when it
-   * was on another connection until now.
+   * Takes a call up again from another connection of the same device, which
+   * shows the pass it was given. Returns whom to tell, when it was on another
+   * connection until now; and `answeredBy` when they answered while this
+   * device, which placed the call, has made no offer yet: it may not know.
    */
   resumeCall(
     profileId: string,
     socketId: string,
     held: Partial<CallPass> | undefined,
-  ): { ok: boolean; peer?: CallPeer } {
+  ): { ok: boolean; peer?: CallPeer; answeredBy?: string } {
     const call = this.callHeld(profileId, held);
     if (!call) return { ok: false };
 
@@ -328,6 +336,14 @@ export class WebrtcSignalingService {
       session.callerId === profileId ? 'callerSocketId' : 'calleeSocketId';
     if (session[side] === socketId) return { ok: true };
     session[side] = socketId;
+    if (session.state !== 'ACTIVE') return { ok: true };
+    if (side === 'callerSocketId' && session.offers === 0) {
+      return { ok: true, answeredBy: session.calleeId };
+    }
+    // Now and then only: each time makes the other app work.
+    const now = Date.now();
+    if (now - session.lastBackAt < OFFER_EVERY_MS) return { ok: true };
+    session.lastBackAt = now;
     return { ok: true, peer: this.peerOf(session, profileId) };
   }
 
@@ -357,6 +373,7 @@ export class WebrtcSignalingService {
     session: CallSession,
     senderId: string,
     kind: unknown,
+    restart: unknown,
   ): boolean {
     // Ways to reach the other side, and whether what is seen is a screen.
     if (kind === 'candidate' || kind === 'screen') return true;
@@ -372,9 +389,17 @@ export class WebrtcSignalingService {
       session.offers += 1;
       session.lastOfferAt = now;
       session.awaitsAnswer = true;
+      session.awaited = restart;
       return true;
     }
-    if (kind !== 'answer' || !session.awaitsAnswer) return false;
+    // One to an offer that another has replaced does not take its place.
+    if (
+      kind !== 'answer' ||
+      !session.awaitsAnswer ||
+      session.awaited !== restart
+    ) {
+      return false;
+    }
     session.awaitsAnswer = false;
     return true;
   }
@@ -385,18 +410,20 @@ export class WebrtcSignalingService {
       : { peerId: session.callerId, peerSocketId: session.callerSocketId };
   }
 
-  /** The answered call a pass is for, when it is the one of this Profile. */
+  /** The call a pass is for, when it is the one of this Profile. */
   private callHeld(
     profileId: string,
     held: Partial<CallPass> | undefined,
   ): (CallPeer & { session: CallSession }) | undefined {
     const session = this.getSessionForUser(profileId);
-    if (session?.state !== 'ACTIVE' || session.callId !== held?.callId) {
+    if (!session || session.callId !== held?.callId) {
       return undefined;
     }
     const own =
       session.callerId === profileId ? session.callerPass : session.calleePass;
-    if (held.pass !== own) return undefined;
+    // Who is called has one only once they answer.
+    const given = session.state === 'ACTIVE' || session.callerId === profileId;
+    if (!given || held.pass !== own) return undefined;
     return { session, ...this.peerOf(session, profileId) };
   }
 

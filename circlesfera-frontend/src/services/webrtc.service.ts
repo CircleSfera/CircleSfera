@@ -307,6 +307,11 @@ class WebRTCService {
     useCallStore.setState({ isReconnecting: true });
     this.giveUp = setTimeout(() => this.end(), GRACE_MS);
     this.retry = setInterval(() => this.resume(), RETRY_MS);
+    // The way through a relay may need new credentials by now.
+    const { pc } = this;
+    void this.fetchIceServers().then(() => {
+      if (pc && this.pc === pc) pc.setConfiguration(this.rtcConfig);
+    });
     this.resume();
   }
 
@@ -324,11 +329,15 @@ class WebRTCService {
    * connection it has now, and looks for the way to the other person again.
    * A phone that changes network may keep a dead connection to the server for
    * most of a minute: one that does not answer is replaced.
+   *
+   * A call that still rings is told too, as its answer may have gone to a
+   * connection that was lost; `onUnanswered` runs if it no longer rings.
    */
-  resume() {
+  resume(onUnanswered?: () => void) {
     const { socket } = useSocketStore.getState();
     const { status, pass } = useCallStore.getState();
-    if (status !== 'active' || !pass || !socket?.connected) return;
+    if (status !== 'active' && status !== 'ringing') return;
+    if (!pass || !socket?.connected) return;
     const { id } = socket;
     socket
       .timeout(ANSWER_MS)
@@ -345,11 +354,25 @@ class WebRTCService {
             this.sayWhatIsSeen();
             if (this.pc?.connectionState !== 'connected') this.restart();
           } else {
-            this.forgotten = true;
-            if (this.pc?.connectionState !== 'connected') this.end();
+            const wasRinging = useCallStore.getState().status === 'ringing';
+            this.forget();
+            if (wasRinging) onUnanswered?.();
           }
         },
       );
+  }
+
+  /** There is a connection to the server again, a new one. */
+  serverBack(onUnanswered?: () => void) {
+    const { status, pass } = useCallStore.getState();
+    // Without a pass there is no way to say which call this device is in.
+    if (status === 'active' && !pass) this.forget();
+    else this.resume(onUnanswered);
+  }
+
+  private forget() {
+    this.forgotten = true;
+    if (this.pc?.connectionState !== 'connected') this.end();
   }
 
   /** The other person is back, from another connection. */
@@ -360,14 +383,15 @@ class WebRTCService {
 
   /** The connection to the server was closed; the call may go on without. */
   serverLost(reason: string) {
-    if (useCallStore.getState().status !== 'active') return;
-    // Signed out, here or by the server, which has ended the call.
-    if (
-      reason === 'io client disconnect' ||
-      reason === 'io server disconnect'
+    const { status } = useCallStore.getState();
+    // Signed out. One the server closed may come back, once its session is
+    // renewed; if the server ended the call, it says so then.
+    if (reason === 'io client disconnect') {
+      if (status === 'active' || status === 'ringing') this.end();
+    } else if (
+      status === 'active' &&
+      this.pc?.connectionState !== 'connected'
     ) {
-      this.end();
-    } else if (this.pc?.connectionState !== 'connected') {
       this.lose();
     }
   }

@@ -73,7 +73,16 @@ export const useCallStore = create<CallState>((set, get) => ({
     if (!socket) return;
 
     set({ status: 'ringing', callType: type, remoteUser });
-    socket.emit('call:invite', { recipientId: targetUserId, type });
+    socket.emit(
+      'call:invite',
+      { recipientId: targetUserId, type },
+      (answer?: { pass?: CallPass }) => {
+        const { status, remoteUser: called, pass } = get();
+        if (status === 'ringing' && called === remoteUser && !pass) {
+          set({ pass: answer?.pass ?? null });
+        }
+      },
+    );
   },
 
   setIncomingCall: (caller, type) => {

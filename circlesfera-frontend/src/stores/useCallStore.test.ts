@@ -38,10 +38,16 @@ describe('useCallStore', () => {
       callType: 'video',
       remoteUser: ana,
     });
-    expect(emit).toHaveBeenCalledWith('call:invite', {
-      recipientId: 'u-ana',
-      type: 'video',
-    });
+    expect(emit).toHaveBeenCalledWith(
+      'call:invite',
+      { recipientId: 'u-ana', type: 'video' },
+      expect.any(Function),
+    );
+
+    // Its pass, for when the connection is lost while it rings.
+    const [, , placed] = emit.mock.calls.at(-1) ?? [];
+    placed({ pass: { callId: 'c-1', pass: 'mine' } });
+    expect(call().pass).toEqual({ callId: 'c-1', pass: 'mine' });
   });
 
   it('starts no call without a connection', () => {

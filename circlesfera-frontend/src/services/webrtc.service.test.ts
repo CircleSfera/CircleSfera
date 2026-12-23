@@ -45,6 +45,7 @@ class FakeConnection {
   senders: { track: Track; replaceTrack: ReturnType<typeof vi.fn> }[] = [];
   addIceCandidate = vi.fn().mockResolvedValue(undefined);
   close = vi.fn();
+  setConfiguration = vi.fn();
   onicecandidate: ((e: { candidate: unknown }) => void) | null = null;
   ontrack: ((e: { streams?: FakeStream[]; track: Track }) => void) | null =
     null;
@@ -523,6 +524,50 @@ describe('webrtcService', () => {
       expect(asked).toEqual([]);
     });
 
+    it('asks for the relay servers again, whose credentials may have run out', async () => {
+      await talking('caller');
+      const fresh = [{ urls: 'turn:relay.example', username: 'fresh' }];
+      vi.mocked(api.get).mockResolvedValueOnce({ data: fresh } as never);
+      turn('disconnected');
+      await flush();
+      expect(FakeConnection.last.setConfiguration).toHaveBeenCalledWith(
+        expect.objectContaining({ iceServers: fresh }),
+      );
+    });
+
+    it('a call that still rings is told of the loss, and stops if it no longer does', async () => {
+      const unanswered = vi.fn();
+      useCallStore.setState({
+        status: 'ringing',
+        remoteUser: { id: 'u-ana', profile: { username: 'ana' } },
+        pass,
+      });
+      webrtcService.serverLost('transport close');
+      expect(call()).toMatchObject({
+        status: 'ringing',
+        isReconnecting: false,
+      });
+
+      webrtcService.serverBack(unanswered);
+      await reply({ ok: true });
+      expect([call().status, unanswered.mock.calls]).toEqual(['ringing', []]);
+
+      webrtcService.serverBack(unanswered);
+      await reply({ ok: false });
+      expect(call().status).toBe('idle');
+      expect(unanswered).toHaveBeenCalledOnce();
+    });
+
+    it('one with no pass goes on only while the two are connected', async () => {
+      await talking('called');
+      useCallStore.setState({ pass: null });
+      webrtcService.serverBack();
+      expect(call().status).toBe('active');
+      expect(asked).toEqual([]);
+      turn('disconnected');
+      expect(call().status).toBe('idle');
+    });
+
     it('takes only the answer to its last offer', async () => {
       await talking('caller');
       turn('disconnected');
@@ -620,6 +665,8 @@ describe('webrtcService', () => {
       await talking('caller');
       line.connected = false;
       webrtcService.serverLost('transport close');
+      // As when the session ran out: it is renewed, and the call goes on.
+      webrtcService.serverLost('io server disconnect');
       expect(call()).toMatchObject({ status: 'active', isReconnecting: false });
 
       // The first contact is not made yet: it is waited for, not for ever.
