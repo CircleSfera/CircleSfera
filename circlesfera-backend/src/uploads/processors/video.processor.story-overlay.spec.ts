@@ -14,7 +14,10 @@ import {
   it,
   vi,
 } from 'vitest';
-import { hasFfmpeg } from '../../common/testing/real-ffmpeg.js';
+import {
+  hasFfmpeg,
+  REAL_RUN_TIMEOUT_MS,
+} from '../../common/testing/real-ffmpeg.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { LocalStorageProvider } from '../providers/local.provider.js';
 import type { UploadsService } from '../uploads.service.js';
@@ -101,6 +104,7 @@ describe('VideoProcessor: the painted layer of a video story', () => {
 // the server image carries it.
 describe.skipIf(!hasFfmpeg)(
   'a video story joined to its layer, for real',
+  { timeout: REAL_RUN_TIMEOUT_MS },
   () => {
     const uploadsDir = path.resolve(process.cwd(), 'uploads');
     const made: string[] = [];

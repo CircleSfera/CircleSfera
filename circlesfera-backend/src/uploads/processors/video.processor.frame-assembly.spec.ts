@@ -6,7 +6,10 @@ import * as path from 'node:path';
 import type { Job } from 'bullmq';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { hasFfmpeg } from '../../common/testing/real-ffmpeg.js';
+import {
+  hasFfmpeg,
+  REAL_RUN_TIMEOUT_MS,
+} from '../../common/testing/real-ffmpeg.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { LocalStorageProvider } from '../providers/local.provider.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
@@ -21,10 +24,6 @@ import { VideoProcessor } from './video.processor.js';
 
 const job = (data: FrameAssemblyJobData) =>
   ({ name: 'frame-assembly', data }) as unknown as Job<{ url: string }>;
-
-// A Frame lasts at least fifteen seconds: encoding one takes a few seconds,
-// more while other tests run beside it.
-const REAL_RUN_TIMEOUT_MS = 60_000;
 
 describe.skipIf(!hasFfmpeg)(
   'a Frame put together from its clips, for real',

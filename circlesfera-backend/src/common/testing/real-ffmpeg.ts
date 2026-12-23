@@ -13,3 +13,6 @@ export const hasFfmpeg =
 if (!hasFfmpeg && process.env.CI) {
   throw new Error('ffmpeg is not installed: the tests that need it would skip');
 }
+
+/** Time for a test that makes real videos: a busy machine takes many seconds. */
+export const REAL_RUN_TIMEOUT_MS = 60_000;
