@@ -922,6 +922,24 @@ describe('StripeService refund of a checkout', () => {
     client.refunds.list.mockReturnValue(refundsOf([]));
     client.refunds.create.mockResolvedValue({ id: 're_new' });
     await expect(ask()).resolves.toEqual({ id: 're_new' });
+
+    // Stopped by a dispute of the payment: owed again, with a key of its
+    // own, unless the bank refused another one.
+    const stopped = {
+      ...standing,
+      id: 're_stopped',
+      status: 'failed',
+      failure_reason: 'charge_for_pending_refund_disputed',
+    };
+    client.refunds.list.mockReturnValue(refundsOf([stopped]));
+    await expect(ask()).resolves.toEqual({ id: 're_new' });
+    expect(client.refunds.create).toHaveBeenLastCalledWith(expect.anything(), {
+      idempotencyKey: 'refund-key-after-re_stopped',
+    });
+    const refused = { ...standing, id: 're_refused', status: 'failed' };
+    client.refunds.list.mockReturnValue(refundsOf([stopped, refused]));
+    await expect(ask()).resolves.toBe(refused);
+    expect(client.refunds.create).toHaveBeenCalledTimes(2);
   });
 
   it('refunds nothing when the payment holds a refund made outside, as by hand in the dashboard, and says which', async () => {

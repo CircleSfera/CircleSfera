@@ -71,6 +71,10 @@ export interface SubscriptionPaymentRefund {
   refundedCents: number;
 }
 
+// Why the provider fails a refund still pending on the bank when the buyer
+// disputes its payment.
+export const REFUND_STOPPED_BY_DISPUTE = 'charge_for_pending_refund_disputed';
+
 @Injectable()
 export class StripeService implements OnModuleInit {
   public readonly stripe: Stripe;
@@ -256,7 +260,8 @@ export class StripeService implements OnModuleInit {
   // when it was asked with another amount; when none does but another refund
   // stands on the payment, nothing is refunded and RefundedOutsideError is
   // thrown, for staff to decide. One with that value that failed is returned
-  // as it is, never made again.
+  // as it is, never made again, unless it failed because the buyer disputed the
+  // payment: once the bank leaves the payment with us, it is owed again.
   async createRefundFromCheckoutSession(params: {
     checkoutSessionId: string;
     amountInCents: number;
@@ -296,11 +301,13 @@ export class StripeService implements OnModuleInit {
       return null;
     }
 
+    let { idempotencyKey } = params;
     const onceKey = params.oncePer;
     const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
     if (onceKey && onceValue !== undefined) {
       let outside: string | undefined;
       let failed: Stripe.Refund | undefined;
+      let stopped: Stripe.Refund | undefined;
       let refundedCents = 0;
       for await (const earlier of this.stripe.refunds.list({
         payment_intent: paymentIntent,
@@ -308,7 +315,11 @@ export class StripeService implements OnModuleInit {
       })) {
         const own = earlier.metadata?.[onceKey] === String(onceValue);
         if (earlier.status === 'failed' || earlier.status === 'canceled') {
-          if (own) failed ??= earlier;
+          if (own && earlier.failure_reason === REFUND_STOPPED_BY_DISPUTE) {
+            stopped ??= earlier;
+          } else if (own) {
+            failed ??= earlier;
+          }
           continue;
         }
         if (own) return earlier;
@@ -329,6 +340,8 @@ export class StripeService implements OnModuleInit {
       // It was asked for and the bank refused it. Another could be made
       // while staff give the money back some other way.
       if (failed) return failed;
+      // The provider may still answer the key of the one that was stopped.
+      if (stopped) idempotencyKey = `${idempotencyKey}-after-${stopped.id}`;
     }
 
     return this.stripe.refunds.create(
@@ -338,7 +351,7 @@ export class StripeService implements OnModuleInit {
         reason: params.reason ?? 'requested_by_customer',
         metadata: params.metadata,
       },
-      { idempotencyKey: params.idempotencyKey },
+      { idempotencyKey },
     );
   }
 

@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { REFUND_STOPPED_BY_DISPUTE } from '../stripe/stripe.service.js';
 import {
   AD_CAMPAIGN_CHECKOUT,
   expireAdPayment,
@@ -370,7 +371,7 @@ export class PaymentEventsService {
     if (!news) return;
     // Disputed meanwhile, the bank gives the money back if the buyer wins.
     const message =
-      refund.failure_reason === 'charge_for_pending_refund_disputed'
+      refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
         ? `Refund ${refund.id} failed: the buyer disputed the payment; staff must answer the dispute, never refund it besides`
         : `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
     this.logger.error(message);
@@ -416,7 +417,12 @@ export class PaymentEventsService {
         refundConfirmedAt: null,
         refundClaimedAt: null,
         refundSkippedAt: new Date(),
-        refundSkippedReason: 'refund_failed',
+        // One the dispute of its payment stopped is due again if the bank
+        // leaves the payment with us.
+        refundSkippedReason:
+          refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
+            ? 'refund_failed: charge_disputed'
+            : 'refund_failed',
       },
     });
     if (recorded || count > 0) return true;

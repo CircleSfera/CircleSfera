@@ -140,6 +140,14 @@ describe('PaymentEventsService: refunds and disputes', () => {
         expect.stringContaining('must answer the dispute, never refund it'),
         expect.anything(),
       );
+      // Kept with the reason that a dispute settled for us takes away.
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'promo_1' },
+        data: {
+          ...undone,
+          refundSkippedReason: expect.stringMatching(/charge_disputed$/),
+        },
+      });
     });
 
     it('tells staff of one that is of no promotion', async () => {

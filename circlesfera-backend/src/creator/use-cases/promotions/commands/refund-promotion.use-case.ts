@@ -157,17 +157,7 @@ export class RefundPromotionUseCase {
       refund &&
       (refund.status === 'failed' || refund.status === 'canceled')
     ) {
-      return this.leaveToStaff(
-        promo,
-        claimedAt,
-        release,
-        'refund_failed',
-        // Disputed meanwhile, the bank gives the money back if the buyer
-        // wins.
-        refund.failure_reason === 'charge_for_pending_refund_disputed'
-          ? 'staff must answer the dispute of its payment, never refund it besides'
-          : undefined,
-      );
+      return this.leaveToStaff(promo, claimedAt, release, 'refund_failed');
     }
 
     // Asked for, and the bank has not given it back yet: it may still fail.
@@ -261,7 +251,6 @@ export class RefundPromotionUseCase {
     claimedAt: Date,
     release: () => Promise<unknown>,
     reason: 'refunded_outside' | 'refund_failed' = 'refunded_outside',
-    task = 'staff must refund it',
   ): Promise<RefundPromotionResult> {
     const { count } = await this.prisma.promotion.updateMany({
       where: {
@@ -280,7 +269,7 @@ export class RefundPromotionUseCase {
       await release();
       return { refunded: false, reason };
     }
-    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); ${task}`;
+    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); staff must refund it`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'warning',
