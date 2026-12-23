@@ -23,6 +23,7 @@ import {
   useAdminQueueUserFilter,
 } from './AdminUserFilterChip';
 import { useBulkDelete } from './useBulkDelete';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -63,6 +64,7 @@ export default function CommentsTab({ onToast }: Props) {
         )
         .then((r) => r.data as PaginatedResponse<AdminComment>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const comments = data?.data ?? [];
   // A comment that left the list (hidden, another page) is no longer open.

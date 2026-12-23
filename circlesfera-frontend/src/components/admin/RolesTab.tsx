@@ -42,6 +42,7 @@ import {
   switchRole,
   toDateField,
 } from './operatorAccess';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -118,6 +119,7 @@ export default function RolesTab({ onToast }: Props) {
         )
         .then((r) => r.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const selected = useMemo(
     () => data?.data.find((o) => o.id === selectedId) ?? null,

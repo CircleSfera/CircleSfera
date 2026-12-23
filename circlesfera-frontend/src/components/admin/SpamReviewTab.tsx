@@ -33,6 +33,7 @@ import { Pagination } from './AdminTable';
 import { adminTabPath } from './adminNav';
 import { adminToast } from './adminToast';
 import StatCard from './StatCard';
+import { usePageInRange } from './usePageInRange';
 
 const DECISIONS: Array<{
   decision: RiskCaseDecision;
@@ -65,6 +66,7 @@ export default function SpamReviewTab() {
     queryKey: ['admin', 'risk-cases', status, page],
     queryFn: () => adminApi.getRiskCases(status, page),
   });
+  usePageInRange(page, data?.meta, setPage);
   const { data: stats } = useQuery({
     queryKey: ['admin', 'risk-cases', 'stats'],
     queryFn: adminApi.getRiskCaseStats,

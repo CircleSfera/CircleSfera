@@ -25,6 +25,7 @@ import { AdminFilterBar } from './AdminFilterBar';
 import { AdminPageHeader } from './AdminPageHeader';
 import { FilterDropdown, Pagination } from './AdminTable';
 import { adminToast } from './adminToast';
+import { usePageInRange } from './usePageInRange';
 
 function MetricCell({
   label,
@@ -97,6 +98,7 @@ export default function SystemHealthTab() {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
+  usePageInRange(webhookPage, webhookData?.meta, setWebhookPage);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);

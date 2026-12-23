@@ -24,6 +24,7 @@ import {
   Pagination,
   SearchInput,
 } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 type ModerationEntityType = AdminModerationItem['entityType'];
 
@@ -65,6 +66,7 @@ export default function ModerationTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminModerationItem>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const items = data?.data || [];
   const selectedItem = items.find((i) => itemKey(i) === selectedItemKey);

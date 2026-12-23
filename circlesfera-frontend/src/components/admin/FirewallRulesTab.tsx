@@ -20,6 +20,7 @@ import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination } from './AdminTable';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -58,6 +59,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
         .getFirewallRules(page, 20, debouncedSearch)
         .then((res) => res.data as PaginatedResponse<AdminModerationRule>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const items = data?.data || [];
   const selectedItem =

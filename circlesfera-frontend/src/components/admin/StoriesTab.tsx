@@ -23,6 +23,7 @@ import {
   AdminUserFilterChip,
   useAdminQueueUserFilter,
 } from './AdminUserFilterChip';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -82,6 +83,7 @@ export default function StoriesTab({ onToast }: Props) {
         })
         .then((r) => r.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteStory(id),

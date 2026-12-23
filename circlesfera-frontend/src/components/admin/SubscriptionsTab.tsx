@@ -18,6 +18,7 @@ import {
 import { AdminPageHeader } from './AdminPageHeader';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { FilterDropdown, Pagination, SearchInput } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 const STATUSES = [
   'ACTIVE',
@@ -71,6 +72,7 @@ export default function SubscriptionsTab() {
         })
         .then((res) => res.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   // The plan filter needs the catalogue, which has its own permission: staff
   // without it get no filter and no refused request.

@@ -15,6 +15,7 @@ import { AdminPageHeader } from './AdminPageHeader';
 import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { Pagination } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -52,6 +53,7 @@ export default function DisputesTab() {
         })
         .then((res) => res.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const now = Date.now();
 

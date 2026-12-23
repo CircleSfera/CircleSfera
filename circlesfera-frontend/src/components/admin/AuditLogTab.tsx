@@ -21,6 +21,7 @@ import {
   useAdminQueueUserFilter,
 } from './AdminUserFilterChip';
 import { adminToast } from './adminToast';
+import { usePageInRange } from './usePageInRange';
 
 const AUDIT_ACTION_KEYS = [
   'BAN_USER',
@@ -133,6 +134,7 @@ export default function AuditLogTab() {
         })
         .then((r) => r.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const logs = data?.data ?? [];
   const selected = logs.find((l) => l.id === selectedId) ?? null;

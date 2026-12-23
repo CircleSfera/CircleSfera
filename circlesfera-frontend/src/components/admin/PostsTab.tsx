@@ -34,6 +34,7 @@ import {
 } from './AdminUserFilterChip';
 import PostDetailPanel from './PostDetailPanel';
 import { useBulkDelete } from './useBulkDelete';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -89,6 +90,7 @@ export default function PostsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminPost>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const posts = data?.data ?? [];
   const selectedPost = posts.find((p) => p.id === selectedPostId) ?? null;

@@ -17,6 +17,7 @@ import { AdminPageHeader } from './AdminPageHeader';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination, SearchInput } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 interface AudioTabProps {
   onToast: (message: string, type: 'success' | 'error') => void;
@@ -59,6 +60,7 @@ export default function AudioTab({ onToast }: AudioTabProps) {
       return res.data;
     },
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const tracks = data?.data ?? [];
   const meta = data?.meta;

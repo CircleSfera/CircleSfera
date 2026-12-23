@@ -22,6 +22,7 @@ import { AdminPageHeader } from '../AdminPageHeader';
 import { AdminSegmentedControl } from '../AdminSegmentedControl';
 import { AdminListSkeleton } from '../AdminSkeletons';
 import { Pagination } from '../AdminTable';
+import { usePageInRange } from '../usePageInRange';
 import {
   ReviewFigure,
   ReviewIntro,
@@ -48,6 +49,7 @@ export default function ReviewComplianceTab() {
         .enforcement({ kind, page, limit: PAGE_SIZE })
         .then((res) => res.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const day = (value: string | null) =>
     value ? formatDay(value, i18n.language) : null;

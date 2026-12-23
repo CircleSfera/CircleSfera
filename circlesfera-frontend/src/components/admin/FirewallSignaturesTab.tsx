@@ -15,6 +15,7 @@ import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination } from './AdminTable';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -59,6 +60,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
         .getFirewallSignatures(page, 20)
         .then((res) => res.data as PaginatedResponse<FirewallSignature>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const items = data?.data || [];
   const selectedItem =

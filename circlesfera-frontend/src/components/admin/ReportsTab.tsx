@@ -45,6 +45,7 @@ import {
   useAdminQueueUserFilter,
 } from './AdminUserFilterChip';
 import { adminTabPath } from './adminNav';
+import { usePageInRange } from './usePageInRange';
 
 // Where the reported post or profile is seen by participants. The staff
 // sites do not serve those pages, and the other kinds have no page of
@@ -128,6 +129,7 @@ export default function ReportsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminReport>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const reports = data?.data ?? [];
   const selectedReport = reports.find((r) => r.id === selectedReportId);

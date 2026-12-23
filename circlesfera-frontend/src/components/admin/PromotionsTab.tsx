@@ -32,6 +32,7 @@ import {
   SearchInput,
   StatusBadge,
 } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 interface AdminPromotion {
   id: string;
@@ -83,6 +84,7 @@ export default function PromotionsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminPromotion>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const promos = data?.data || [];
   const selectedPromo = promos.find((p) => p.id === selectedPromoId);

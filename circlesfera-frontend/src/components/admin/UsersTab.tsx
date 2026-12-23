@@ -43,6 +43,7 @@ import {
 } from './AdminTable';
 import UserDetailPanel from './UserDetailPanel';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -141,6 +142,7 @@ export default function Dashboard({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminUser>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const clearConfirm = () =>
     setConfirmAction({ type: null, id: null, username: '' });

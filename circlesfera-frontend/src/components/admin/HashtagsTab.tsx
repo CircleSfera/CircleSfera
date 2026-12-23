@@ -15,6 +15,7 @@ import { AdminPageHeader } from './AdminPageHeader';
 import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { Pagination, SearchInput, Table } from './AdminTable';
 import { adminToast } from './adminToast';
+import { usePageInRange } from './usePageInRange';
 
 export default function HashtagsTab() {
   const { t, i18n } = useTranslation();
@@ -33,6 +34,7 @@ export default function HashtagsTab() {
         .getHashtags(page, 20, debouncedSearch || undefined, hiddenOnly)
         .then((r) => r.data),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const mutation = useMutation({
     mutationFn: ({ tag, hidden }: { tag: AdminHashtag; hidden: boolean }) =>

@@ -23,6 +23,7 @@ import {
 } from './AdminUserFilterChip';
 import { adminToast } from './adminToast';
 import LiveStreamDetailPanel from './LiveStreamDetailPanel';
+import { usePageInRange } from './usePageInRange';
 
 export default function LiveStreamsTab() {
   const { t, i18n } = useTranslation();
@@ -51,6 +52,7 @@ export default function LiveStreamsTab() {
         .getLiveStreams(page, 10, statusFilter || undefined, userId)
         .then((res) => res.data as PaginatedResponse<AdminLiveStream>),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const streams = data?.data ?? [];
   const activeStreams = streams.filter((s) => s.status === 'LIVE');

@@ -38,6 +38,7 @@ import { FilterDropdown, Pagination } from './AdminTable';
 import { staffTabHref } from './adminNav';
 import { SavedReplies } from './SavedReplies';
 import { SupportFigures } from './SupportFigures';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -329,6 +330,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
         )
         .then((res) => res.data as SupportTicketsPage),
   });
+  usePageInRange(page, data?.meta, setPage);
 
   const selectedTicket = data?.data.find((t) => t.id === selectedTicketId);
   const requesterName = selectedTicket?.user?.profile?.username

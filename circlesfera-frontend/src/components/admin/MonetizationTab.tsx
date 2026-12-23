@@ -25,6 +25,7 @@ import {
 import { adminToast } from './adminToast';
 import { RecurringIncomeDays } from './RecurringIncomeDays';
 import StatCard from './StatCard';
+import { usePageInRange } from './usePageInRange';
 
 export default function MonetizationTab() {
   const { t, i18n } = useTranslation();
@@ -56,6 +57,7 @@ export default function MonetizationTab() {
         )
         .then((res) => res.data),
   });
+  usePageInRange(txPage, txData?.meta, setTxPage);
 
   const handleExportLedger = async () => {
     try {

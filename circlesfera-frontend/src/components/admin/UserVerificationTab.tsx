@@ -33,6 +33,7 @@ import {
   StatusBadge,
 } from './AdminTable';
 import StatCard from './StatCard';
+import { usePageInRange } from './usePageInRange';
 
 export default function UserVerificationTab({
   onToast,
@@ -61,6 +62,7 @@ export default function UserVerificationTab({
         kycFilter || undefined,
       ),
   });
+  usePageInRange(page, usersData?.data?.meta, setPage);
 
   const { data: statsData } = useQuery({
     queryKey: ['admin-kyc-stats'],
