@@ -76,24 +76,21 @@ export async function openComposer(
   mode: ComposerMode,
 ): Promise<void> {
   await page.goto(`/create?mode=${mode}`);
-  // On a phone creating starts on the camera; the gallery is a tap away.
-  // Where there is no camera at all the screen goes to the gallery itself,
-  // which can happen while the tap is on its way: either way ends there.
+  // On a phone creating starts on the camera, whose gallery button opens the
+  // picker of the device over it: the file input is there already. Where
+  // there is no camera at all the screen goes on to the upload step itself,
+  // once it has looked for one.
   const capture = page.getByTestId('story-capture');
   const composer = composerShell(page);
   await expect(capture.or(composer)).toBeVisible();
-  if (!(await composer.isVisible())) {
-    await capture
-      .getByRole('button', { name: es.story.capture.gallery })
-      .first()
-      .click({ timeout: 5_000 })
-      .catch(() => undefined);
+  await expect(page.getByText(es.story.capture.starting)).toHaveCount(0);
+  if (await composer.isVisible()) {
+    await expect(composer).toHaveAttribute(
+      'data-create-mode',
+      mode === 'frame' ? 'FRAME' : 'POST',
+    );
   }
-  const expected = mode === 'frame' ? 'FRAME' : 'POST';
-  await expect(composerShell(page)).toHaveAttribute(
-    'data-create-mode',
-    expected,
-  );
+  await expect(page.locator('input[type="file"]')).toBeAttached();
 }
 
 export async function uploadFixture(

@@ -25,8 +25,22 @@ export function useMediaUpload() {
       remoteUrl?: string;
     }[],
     altTextMap: Record<number, string>,
+    /** Told how much of all the files has been sent, from 0 to 1. */
+    onProgress?: (sent: number) => void,
   ): Promise<UploadResult[]> => {
     setIsUploading(true);
+    const sizes = mediaFiles.map((item) =>
+      item.remoteUrl ? 0 : item.file.size,
+    );
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    const sent = sizes.map(() => 0);
+    const tellSent = (idx: number, fraction: number) => {
+      sent[idx] = sizes[idx] * Math.min(1, fraction);
+      if (total > 0) {
+        onProgress?.(sent.reduce((sum, size) => sum + size, 0) / total);
+      }
+    };
+    if (total > 0) onProgress?.(0);
     try {
       const results = await Promise.all(
         mediaFiles.map(async (item, idx) => {
@@ -56,7 +70,11 @@ export function useMediaUpload() {
               Omit<UploadResult, 'filter' | 'altText'>
             >('/uploads', formData, {
               headers: { 'Content-Type': 'multipart/form-data' },
+              onUploadProgress: ({ loaded, total: size }) => {
+                if (size) tellSent(idx, loaded / size);
+              },
             });
+            tellSent(idx, 1);
 
             return {
               ...response.data,

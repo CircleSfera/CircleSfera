@@ -35,6 +35,7 @@ import {
 import { frameLookOf } from './create-post/frameLook';
 import Header from './create-post/Header';
 import { hasPostWork } from './create-post/postWork';
+import ShareProgress from './create-post/ShareProgress';
 import StepAnimationWrapper from './create-post/StepAnimationWrapper.tsx';
 import StoryControlsBar from './create-post/StoryControlsBar';
 import SubScreenRouter from './create-post/SubScreenRouter';
@@ -152,6 +153,7 @@ export default function ContentComposerPage() {
     setIsComposed,
     interactiveDraft,
     isPending,
+    shareStep,
     setMediaFiles,
     takeAssembledFrame,
   } = composer;
@@ -568,6 +570,9 @@ export default function ContentComposerPage() {
       <ComposerProvider value={composer}>
         <SEO title={documentTitle} noIndex />
         {editorOverlay}
+        {showStoryComposer && shareStep ? (
+          <ShareProgress step={shareStep} />
+        ) : null}
         {/* Music, place and close friends open over the story editor, which
             stays as it is underneath. */}
         {showStoryComposer && subScreen !== 'none' ? (
@@ -619,9 +624,9 @@ export default function ContentComposerPage() {
             )
           }
           onOpenGallery={() => {
-            // A post or a Frame picks on the upload step, with its own
-            // gallery and its limits; a story on the device's gallery.
-            if (!isStoryMode || hasDeviceGallery()) setShowPicker(true);
+            // The app's own gallery where it has one; elsewhere, the picker of
+            // the device at once, with no other screen before it.
+            if (hasDeviceGallery()) setShowPicker(true);
             else fileInputRef.current?.click();
           }}
           onCreate={() => setShowStoryComposer(true)}
@@ -643,7 +648,8 @@ export default function ContentComposerPage() {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*,video/*"
+          accept={mode === 'FRAME' ? 'video/*' : 'image/*,video/*'}
+          multiple={mode === 'POST'}
           className="hidden"
           onChange={handleFileSelect}
         />
@@ -731,6 +737,7 @@ export default function ContentComposerPage() {
                   onMoveFile={handleMoveFile}
                   onApplyFilter={handleQuickFilter}
                   fileInputRef={fileInputRef}
+                  onAddFiles={handleFileSelect}
                   allowModeSwitch={!modeLockedFromEntry}
                   postShape={postShape}
                   onPostShapeChange={setPostShape}
@@ -776,6 +783,7 @@ export default function ContentComposerPage() {
         </div>
       </ComposerChrome>
 
+      {shareStep ? <ShareProgress step={shareStep} /> : null}
       {dialogs}
     </ComposerProvider>
   );

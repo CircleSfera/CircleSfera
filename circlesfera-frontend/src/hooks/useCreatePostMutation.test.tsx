@@ -1,6 +1,6 @@
 import { DEFAULT_POST_SHAPE, POST_SHAPES } from '@circlesfera/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { toast } from 'react-hot-toast';
 import { I18nextProvider } from 'react-i18next';
@@ -96,7 +96,11 @@ function setup(overrides: Record<string, unknown> = {}) {
   const { result } = renderHook(() => useCreatePostMutation(deps as never), {
     wrapper,
   });
-  return { deps, submit: () => act(() => result.current.handleSubmit()) };
+  return {
+    deps,
+    result,
+    submit: () => act(() => result.current.handleSubmit()),
+  };
 }
 
 describe('useCreatePostMutation', () => {
@@ -200,6 +204,49 @@ describe('useCreatePostMutation', () => {
       expect(sent.templateId).toBeUndefined();
       expect(studioTemplatesApi.create).not.toHaveBeenCalled();
     });
+  });
+
+  it('says where the sharing is, and nothing once it is over, well or not', async () => {
+    const { result, deps } = setup();
+    expect(result.current.shareStep).toBeNull();
+    let tell: (sent: number) => void = () => {};
+    let finish: (value: unknown) => void = () => {};
+    let fail: (reason: unknown) => void = () => {};
+    vi.mocked(deps.uploadFiles).mockImplementation(
+      (_files, _alt, onProgress) => {
+        tell = onProgress;
+        return new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        });
+      },
+    );
+
+    let sharing: Promise<void> = Promise.resolve();
+    act(() => {
+      sharing = result.current.handleSubmit();
+    });
+    expect(result.current.shareStep).toEqual({ kind: 'preparing' });
+    await waitFor(() => expect(deps.uploadFiles).toHaveBeenCalled());
+    act(() => tell(0.4));
+    expect(result.current.shareStep).toEqual({ kind: 'uploading', sent: 0.4 });
+    act(() => tell(1));
+    expect(result.current.shareStep).toEqual({ kind: 'publishing' });
+    await act(async () => {
+      finish(UPLOADED);
+      await sharing;
+    });
+    expect(result.current.shareStep).toBeNull();
+
+    act(() => {
+      sharing = result.current.handleSubmit();
+    });
+    await waitFor(() => expect(deps.uploadFiles).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      fail(new Error('offline'));
+      await sharing;
+    });
+    expect(result.current.shareStep).toBeNull();
   });
 
   it('does nothing without media', async () => {

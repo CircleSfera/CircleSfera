@@ -4,6 +4,7 @@ import {
   type PostShape,
 } from '@circlesfera/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
+import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
 import EditStep, { fitAspectBox } from './EditStep';
@@ -64,6 +65,35 @@ describe('EditStep', () => {
     vi.restoreAllMocks();
   });
 
+  it('adds what is picked with the button at the end of the strip', () => {
+    const onAddFiles = vi.fn();
+    const { container } = renderWithProviders(
+      <EditStep
+        mediaFiles={mediaFiles}
+        mode="POST"
+        setMode={vi.fn()}
+        setCurrentEditIndex={vi.fn()}
+        handleRemoveFile={vi.fn()}
+        fileInputRef={createRef<HTMLInputElement>()}
+        onAddFiles={onAddFiles}
+      />,
+      { lng: 'es' },
+    );
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('no file input');
+    const click = vi.spyOn(input, 'click').mockImplementation(() => {});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir más medios' }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(input.multiple).toBe(true);
+
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'more.jpg', { type: 'image/jpeg' })] },
+    });
+    expect(onAddFiles).toHaveBeenCalledTimes(1);
+  });
+
   describe('the row of filters', () => {
     const renderStep = (
       props: Partial<React.ComponentProps<typeof EditStep>> = {},
@@ -77,6 +107,7 @@ describe('EditStep', () => {
           setCurrentEditIndex={vi.fn()}
           handleRemoveFile={vi.fn()}
           fileInputRef={{ current: null }}
+          onAddFiles={vi.fn()}
           onApplyFilter={onApplyFilter}
           {...props}
         />,
@@ -150,6 +181,7 @@ describe('EditStep', () => {
         setCurrentEditIndex={setCurrentEditIndex}
         handleRemoveFile={handleRemoveFile}
         fileInputRef={fileInputRef}
+        onAddFiles={vi.fn()}
       />,
       { lng: 'es' },
     );
@@ -191,6 +223,7 @@ describe('EditStep', () => {
         setCurrentEditIndex={vi.fn()}
         handleRemoveFile={vi.fn()}
         fileInputRef={{ current: null }}
+        onAddFiles={vi.fn()}
       />,
       { lng: 'es' },
     );
@@ -207,6 +240,7 @@ describe('EditStep', () => {
         setCurrentEditIndex={vi.fn()}
         handleRemoveFile={vi.fn()}
         fileInputRef={{ current: null }}
+        onAddFiles={vi.fn()}
       />,
       { lng: 'es' },
     );
@@ -238,6 +272,7 @@ describe('EditStep', () => {
         onChooseEditorTab={onChooseEditorTab}
         handleRemoveFile={vi.fn()}
         fileInputRef={{ current: null }}
+        onAddFiles={vi.fn()}
       />,
       { lng: 'es' },
     );
@@ -279,6 +314,7 @@ describe('EditStep', () => {
         setCurrentEditIndex={vi.fn()}
         handleRemoveFile={vi.fn()}
         fileInputRef={{ current: null }}
+        onAddFiles={vi.fn()}
       />,
       { lng: 'es' },
     );
@@ -308,6 +344,7 @@ describe('EditStep', () => {
           setCurrentEditIndex={vi.fn()}
           handleRemoveFile={vi.fn()}
           fileInputRef={{ current: null }}
+          onAddFiles={vi.fn()}
           postShape={postShape}
           onPostShapeChange={onPostShapeChange}
         />,
@@ -359,6 +396,7 @@ describe('EditStep', () => {
           handleRemoveFile={vi.fn()}
           onMoveFile={onMoveFile}
           fileInputRef={{ current: null }}
+          onAddFiles={vi.fn()}
         />,
         { lng: 'es' },
       );
@@ -428,6 +466,7 @@ describe('EditStep', () => {
           handleRemoveFile={vi.fn()}
           onMoveFile={vi.fn()}
           fileInputRef={{ current: null }}
+          onAddFiles={vi.fn()}
         />,
         { lng: 'es' },
       );

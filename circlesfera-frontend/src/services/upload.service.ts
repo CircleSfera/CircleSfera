@@ -1,4 +1,5 @@
 import type { FrameLook } from '@circlesfera/shared';
+import type { AxiosProgressEvent } from 'axios';
 import { apiClient } from './api';
 
 /** Where a Frame being put together on the server is. */
@@ -16,9 +17,10 @@ export interface FrameAssemblyClip {
 
 const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
 
-/** What a request can be given: a signal that cancels it. */
+/** What a request can be given: a signal that cancels it, and who follows it. */
 export interface RequestOptions {
   signal?: AbortSignal;
+  onUploadProgress?: (event: AxiosProgressEvent) => void;
 }
 
 export const uploadApi = {
