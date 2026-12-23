@@ -296,8 +296,11 @@ export interface AdInvoiceLink {
 
 /** What is given back of a payment once its campaign is over. */
 export interface AdRefundView {
-  /** DUE: worked out, and on its way. MADE: given back. */
-  status: 'DUE' | 'MADE';
+  /**
+   * DUE: worked out, and on its way. MADE: given back. BY_HAND: it could not
+   * be given back to the card, and staff do it some other way.
+   */
+  status: 'DUE' | 'MADE' | 'BY_HAND';
   /** Integer cents of euro, before VAT. */
   budgetCents: number;
   /** What was given back, VAT included; null until it is. */

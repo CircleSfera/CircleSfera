@@ -724,8 +724,9 @@ export class PaymentEventsService {
     });
   }
 
-  // What the bank decides is applied when its notice comes. A notice that
-  // changed nothing, or was lost, is made up for here.
+  // What the bank decides is applied when its notice comes. One that was
+  // written down and changed nothing is made up for here; of one that never
+  // came, nothing is known.
   @Cron(CronExpression.EVERY_HOUR)
   async applyMissedDisputes(): Promise<void> {
     const missed = [
@@ -816,7 +817,8 @@ export class PaymentEventsService {
   }
 
   // One dispute of each payment still held though the bank has decided all of
-  // them: nothing would ever let go of its money.
+  // them: nothing would ever let go of its money. Not when one ended before
+  // it counted: that is usually with a refund, which only the provider tells.
   private async heldForNothing(): Promise<MissedDispute[]> {
     const held = await this.prisma.transaction.findMany({
       where: { status: 'DISPUTED', stripePaymentIntentId: { not: null } },
@@ -836,7 +838,7 @@ export class PaymentEventsService {
       const own = disputes.filter(
         (one) => one.stripePaymentIntentId === stripePaymentIntentId,
       );
-      return own.every(({ status }) => CLOSED_DISPUTE_STATUSES.has(status))
+      return own.every(({ status }) => status === 'won' || status === 'lost')
         ? own.slice(0, 1)
         : [];
     });

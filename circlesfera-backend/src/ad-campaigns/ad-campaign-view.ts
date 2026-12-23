@@ -65,6 +65,7 @@ const AD_PAYMENT_SELECT = {
   refundBudgetCents: true,
   refundedCents: true,
   creditNoteId: true,
+  refundSkippedAt: true,
   closedAt: true,
   createdAt: true,
 } satisfies Prisma.AdCampaignPaymentSelect;
@@ -197,14 +198,21 @@ export function adSetView(adSet: AdSetRow): AdSetView {
 function refundView(
   payment: Pick<
     AdCampaignRow['payments'][number],
-    'refundBudgetCents' | 'refundedCents' | 'creditNoteId' | 'closedAt'
+    | 'refundBudgetCents'
+    | 'refundedCents'
+    | 'creditNoteId'
+    | 'refundSkippedAt'
+    | 'closedAt'
   >,
 ): AdRefundView | null {
   const { refundBudgetCents, refundedCents, creditNoteId } = payment;
   if (!refundBudgetCents) return null;
   if (refundedCents === null && payment.closedAt) return null;
+  let status: AdRefundView['status'] = 'DUE';
+  if (refundedCents !== null) status = 'MADE';
+  else if (payment.refundSkippedAt) status = 'BY_HAND';
   return {
-    status: refundedCents === null ? 'DUE' : 'MADE',
+    status,
     budgetCents: refundBudgetCents,
     totalCents: refundedCents,
     hasCreditNote: creditNoteId !== null,

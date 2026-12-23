@@ -1208,8 +1208,11 @@ describe('paying a campaign', () => {
         ],
       ])('%s, is left to staff at once', async (_case, error, reason) => {
         provider.refundWithCreditNote.mockRejectedValue(error);
-        await cancelled();
+        const campaign = await cancelled();
         await refunds.refundWhatIsDue();
+        expect(
+          (await campaigns.get(owner, campaign.id)).payments[0].refund,
+        ).toMatchObject({ status: 'BY_HAND', totalCents: null });
         expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);
         expect(paymentRow()).toMatchObject({
           closedAt: null,
@@ -1360,7 +1363,7 @@ describe('paying a campaign', () => {
       ['lost', 'CANCELLED', 0],
       ['won', 'CANCELLED', 1],
     ])(
-      'follows a dispute %s whose notice never came',
+      'follows a dispute %s whose notice changed nothing',
       async (status, ended, given) => {
         const { campaign, session } = await paid();
         await dispute(session, 'needs_response');
@@ -1526,6 +1529,10 @@ describe('paying a campaign', () => {
       expect((await campaigns.get(owner, campaign.id)).status).toBe(
         'CANCELLED',
       );
+      // Nothing more is owed, nor asked of the provider.
+      expect(db.payments[0].closedAt).toEqual(expect.any(Date));
+      await refunds.refundWhatIsDue();
+      expect(provider.refundWithCreditNote).not.toHaveBeenCalled();
     });
 
     it('of a payment the campaign did not take, leaves the one that paid it', async () => {

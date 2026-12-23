@@ -840,7 +840,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
         };
 
         it('is let go of later', async () => {
-          disputes('won', 'prevented');
+          disputes('won', 'won');
           await service.applyMissedDisputes();
           expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
           expect(prisma.transaction.updateMany).toHaveBeenCalledWith(released);
@@ -848,6 +848,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
         it.each([
           ['one of them is still open', ['won', 'needs_response']],
+          ['one ended with what may be a refund', ['won', 'prevented']],
           ['none is known', []],
         ])('stays held while %s', async (_case, statuses) => {
           disputes(...statuses);
