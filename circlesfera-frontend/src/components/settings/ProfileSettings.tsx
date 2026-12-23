@@ -428,6 +428,7 @@ export default function ProfileSettings() {
                 thumbnailUrl={profile?.thumbnailUrl}
                 standardUrl={profile?.standardUrl}
                 alt=""
+                name={profile?.username}
                 size="full"
                 className="w-full h-full object-cover"
               />

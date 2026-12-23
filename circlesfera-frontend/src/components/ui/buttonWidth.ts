@@ -23,6 +23,13 @@ export const BUTTON_PAIR =
   'mx-auto grid w-fit max-w-full auto-cols-fr grid-flow-col gap-3';
 
 /**
+ * The same pair at the end of a row of a list, beside the name it answers:
+ * under the name on a phone, and from tablet width at the end of the row, so
+ * the buttons of every row line up however long the names are.
+ */
+export const BUTTON_PAIR_END = `${BUTTON_PAIR} shrink-0 sm:mr-0`;
+
+/**
  * The actions of a record or of a form that may be more than two, or appear
  * and go: all of one width, in the middle, as many in a row as fit.
  */

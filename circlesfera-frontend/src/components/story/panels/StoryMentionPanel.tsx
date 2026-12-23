@@ -59,6 +59,7 @@ export default function StoryMentionPanel({
                 src={person.avatar || undefined}
                 thumbnailUrl={person.thumbnailUrl || undefined}
                 alt=""
+                name={person.username}
                 size="md"
               />
               <span className="min-w-0 flex-1">

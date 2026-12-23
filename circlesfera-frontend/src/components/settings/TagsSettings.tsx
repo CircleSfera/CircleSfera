@@ -11,7 +11,7 @@ import {
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 const tagsKey = (status: PostTagStatus) => ['postTags', status] as const;
@@ -78,7 +78,7 @@ export default function TagsSettings() {
           >
             {picture}
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-white truncate">
+              <span className="text-sm font-semibold text-white line-clamp-2 break-words">
                 {t('settings.tags.by', { username: author })}
               </span>
               {post.caption ? (
@@ -97,7 +97,7 @@ export default function TagsSettings() {
             </span>
           </div>
         )}
-        <div className={`${BUTTON_PAIR} shrink-0`}>
+        <div className={BUTTON_PAIR_END}>
           {tag.status === 'PENDING' && tag.canOpen ? (
             <Button
               onClick={() => approve.mutate(post.id)}

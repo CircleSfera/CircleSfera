@@ -10,6 +10,9 @@ interface UserAvatarProps {
   thumbnailUrl?: string | null;
   standardUrl?: string | null;
   alt: string;
+  // Whose picture it is, for the initials shown without a photo. Only needed
+  // when `alt` is empty because the name is already written beside it.
+  name?: string | null;
   // Xs=24 sm=32 md=40 lg=56 xl=80 profile=96 full=100% — tokens --avatar-*
   size?: 'xs' | 'sm' | 'compact' | 'md' | 'lg' | 'xl' | 'full' | 'profile';
   className?: string;
@@ -51,6 +54,7 @@ export default memo(function UserAvatar({
   thumbnailUrl,
   standardUrl,
   alt,
+  name,
   size = 'md',
   className = '',
   style,
@@ -63,7 +67,7 @@ export default memo(function UserAvatar({
   const [isLoaded, setIsLoaded] = useState(false);
 
   // No photo: the initials, drawn here. Nothing is asked of another site.
-  const defaultAvatar = initialsAvatarUrl(alt);
+  const defaultAvatar = initialsAvatarUrl(name || alt);
   const sanitizedSrc = sanitizeUrl(src);
   const blurUrl =
     getBlurFallbackUrl(sanitizedSrc) || getBlurFallbackUrl(thumbnailUrl);

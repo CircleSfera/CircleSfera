@@ -7,7 +7,7 @@ import type { ProfileWithUser } from '../../types';
 import { EmptyState } from '../ErrorEmptyStates';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 export default function RequestsSettings() {
@@ -77,7 +77,7 @@ export default function RequestsSettings() {
                     </p>
                   </div>
                 </Link>
-                <div className={BUTTON_PAIR}>
+                <div className={BUTTON_PAIR_END}>
                   <Button
                     onClick={() =>
                       user.username &&

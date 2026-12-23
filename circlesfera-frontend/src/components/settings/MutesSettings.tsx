@@ -8,7 +8,7 @@ import { EmptyState } from '../ErrorEmptyStates';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 function formatMuteExpiry(
@@ -156,9 +156,10 @@ export default function MutesSettings() {
     return (
       <li
         key={user.id}
-        className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/2 p-3"
+        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center rounded-xl border border-white/5 bg-white/2 p-3"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Never narrower than a name: the buttons go under it instead. */}
+        <div className="flex min-w-0 items-center gap-3 sm:min-w-56 sm:flex-1">
           <UserAvatar
             src={user.avatar || undefined}
             thumbnailUrl={user.thumbnailUrl}
@@ -181,7 +182,7 @@ export default function MutesSettings() {
             </p>
           </div>
         </div>
-        <div className={`${BUTTON_PAIR} shrink-0`}>
+        <div className={BUTTON_PAIR_END}>
           <Button
             onClick={() => user.username && setDurationUsername(user.username)}
             variant="outline"

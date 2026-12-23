@@ -57,7 +57,7 @@ function FlagStatusBadge({
 
   if (!isEnabled) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-400">
         <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
         {t('admin.experiments.status_off')}
       </span>
@@ -66,7 +66,7 @@ function FlagStatusBadge({
 
   if (percentage === 100) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
         <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
         {t('admin.experiments.status_full_rollout')}
       </span>
@@ -75,7 +75,7 @@ function FlagStatusBadge({
 
   if (percentage === 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-yellow-500/10 border border-yellow-500/20 text-xs font-semibold text-yellow-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-yellow-500/10 border border-yellow-500/20 text-xs font-semibold text-yellow-400">
         <span className="w-1.5 h-1.5 rounded-full bg-yellow-400" />
         {t('admin.experiments.status_no_reach')}
       </span>
@@ -83,7 +83,7 @@ function FlagStatusBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
       <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
       {t('admin.experiments.status_active')} · {percentage}%
     </span>
@@ -113,19 +113,22 @@ function PercentageSlider({
         max={100}
         value={value}
         onChange={(e) => onChange(clamp(Number(e.target.value)))}
-        className="flex-1 h-1.5 rounded-full appearance-none bg-white/10 accent-brand-primary cursor-pointer [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-brand-primary [&::-webkit-slider-thumb]:shadow-lg"
+        className="min-w-0 flex-1 h-1.5 rounded-full appearance-none bg-white/10 accent-brand-primary cursor-pointer [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-brand-primary [&::-webkit-slider-thumb]:shadow-lg"
         aria-label={t('admin.experiments.percentage')}
       />
-      <Input
-        id={id}
-        type="number"
-        min={0}
-        max={100}
-        value={value}
-        onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
-        aria-label={id ? undefined : t('admin.experiments.percentage')}
-        className="w-20 text-center"
-      />
+      {/* The box takes the width of this wrapper: three digits. */}
+      <div className="w-24 shrink-0">
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          max={100}
+          value={value}
+          onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
+          aria-label={id ? undefined : t('admin.experiments.percentage')}
+          className="text-center"
+        />
+      </div>
       <span className="text-xs text-white/60 shrink-0">%</span>
     </div>
   );
@@ -584,6 +587,7 @@ export default function ExperimentsTab() {
                                 onClick={() => setSelectedFlagId(flag.id)}
                                 label={t('admin.experiments.edit_flag')}
                                 variant="ghost"
+                                iconOnly
                               />
                               <ActionButton
                                 icon={Trash2}
@@ -592,6 +596,7 @@ export default function ExperimentsTab() {
                                 }
                                 label={t('admin.experiments.delete_flag')}
                                 variant="ghost"
+                                iconOnly
                               />
                             </div>
                           </div>

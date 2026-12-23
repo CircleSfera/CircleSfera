@@ -14,7 +14,7 @@ import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { sellsInApp } from '../../utils/sellsInApp';
 import UserAvatar from '../UserAvatar';
 import { Button, Input, Select } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 import TeamActivity from './TeamActivity';
 
@@ -117,7 +117,7 @@ export default function TeamSettings() {
           </p>
         </div>
       </div>
-      <div className={`${BUTTON_PAIR} shrink-0`}>
+      <div className={BUTTON_PAIR_END}>
         <Button
           onClick={() => accept.mutate(inv.id)}
           isLoading={accept.isPending && accept.variables === inv.id}
