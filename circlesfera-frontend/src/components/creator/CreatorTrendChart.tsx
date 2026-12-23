@@ -43,9 +43,12 @@ export default function CreatorTrendChart<T extends object>({
   bare = false,
 }: Props<T>) {
   const Frame = bare ? 'div' : Card;
+  const drawn = data.length >= MIN_POINTS;
+  // The sentence in place of a chart takes the width of its words.
+  const card = drawn ? 'p-4' : 'mx-auto w-fit max-w-full px-6';
   return (
-    <Frame {...(bare ? {} : { variant: 'glass' as const, className: 'p-4' })}>
-      {data.length >= MIN_POINTS ? (
+    <Frame {...(bare ? {} : { variant: 'glass' as const, className: card })}>
+      {drawn ? (
         <div className="h-52 w-full">
           <SafeResponsiveContainer width="100%" height="100%">
             <AreaChart
@@ -103,7 +106,7 @@ export default function CreatorTrendChart<T extends object>({
                   borderRadius: '12px',
                 }}
                 itemStyle={{ fontSize: '12px', fontWeight: 600 }}
-                labelStyle={{ color: '#a1a1aa', fontSize: '11px' }}
+                labelStyle={{ color: '#a1a1aa', fontSize: '12px' }}
                 labelFormatter={(value) => formatX(String(value), true)}
                 formatter={
                   formatY ? (value) => formatY(Number(value)) : undefined

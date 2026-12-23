@@ -17,7 +17,7 @@ export function LandingHero() {
 
   return (
     <section className="relative w-full overflow-hidden text-white pt-12 sm:pt-16 lg:pt-24 pb-16 lg:pb-24">
-      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <motion.h1
             initial={{ opacity: 0, y: 16 }}
@@ -53,7 +53,7 @@ export function LandingHero() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.18, ease: EASE }}
-            className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row`}
+            className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row lg:mx-0`}
           >
             <MarketingCTA
               to="/accounts/signup"

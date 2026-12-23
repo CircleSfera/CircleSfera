@@ -60,18 +60,18 @@ export const ContentCalendar: React.FC = () => {
                 <p className="text-xs font-semibold text-white">
                   {post.caption}
                 </p>
-                <div className="flex items-center space-x-2 text-[11px] text-gray-400">
+                <div className="flex items-center space-x-2 text-xs text-gray-400">
                   <Clock className="w-3.5 h-3.5 text-accent-blue" />
                   <span>{formatDateTime(post.scheduledAt, i18n.language)}</span>
                   {post.peakHourSuggested && (
-                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[10px] font-bold rounded-full">
+                    <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-xs font-bold rounded-full">
                       Hora Pico Optimizada
                     </span>
                   )}
                 </div>
               </div>
 
-              <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-bold rounded-lg">
+              <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold rounded-lg">
                 Agendado
               </span>
             </div>

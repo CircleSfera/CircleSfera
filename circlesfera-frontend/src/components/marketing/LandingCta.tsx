@@ -8,8 +8,8 @@ export function LandingCta() {
   const { t } = useTranslation();
 
   return (
-    <section className="px-4 pb-16 pt-4 sm:px-6 sm:pb-24">
-      <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl border border-white/10 bg-surface-elevated px-6 py-12 text-center sm:py-16">
+    <section className="px-6 pb-16 pt-4 sm:px-6 sm:pb-24">
+      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-surface-elevated px-6 py-12 text-center sm:py-16">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(var(--brand-primary-rgb),0.35),transparent_65%)] pointer-events-none" />
         <div className="relative">
           <p className={`mb-3 ${EYEBROW}`}>

@@ -69,7 +69,7 @@ export function LegalDocumentLayout({
   return (
     <MarketingPage>
       <SEO title={seoTitle} noIndex={noIndex} />
-      <div className="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
           align="center"
@@ -185,7 +185,7 @@ function LegalBody({
           </section>
         ))}
 
-        <section className="rounded-3xl border border-brand-primary/25 bg-brand-primary/8 p-6 sm:p-8">
+        <section className="mx-auto w-fit max-w-full rounded-3xl border border-brand-primary/25 bg-brand-primary/8 p-6 sm:p-8">
           <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
             {t('legal.help_title')}
           </h2>

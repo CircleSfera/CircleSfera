@@ -51,7 +51,7 @@ export default function FeatureDetailPage() {
         description={t(`explore.features.${slug}.seo_desc`)}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 pb-14 sm:pb-20">
+      <div className="mx-auto w-full max-w-6xl px-6 sm:px-6 pb-14 sm:pb-20">
         <Link
           to="/features"
           className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-white/55 hover:text-white mt-5 sm:mt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 rounded-full"

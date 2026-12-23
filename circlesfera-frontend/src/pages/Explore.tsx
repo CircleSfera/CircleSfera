@@ -288,7 +288,7 @@ export default function Explore() {
                                 {profile.fullName}
                               </div>
                               {typeof profile.similarityScore === 'number' && (
-                                <div className="text-[10px] font-bold text-sky-400 uppercase tracking-wide mt-0.5">
+                                <div className="text-xs font-bold text-sky-400 uppercase tracking-wide mt-0.5">
                                   {t('explore.match')}{' '}
                                   {Math.round(profile.similarityScore * 100)}%
                                 </div>

@@ -70,7 +70,7 @@ export const Support = () => {
         description={t('supportPage.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-12"
           align="center"

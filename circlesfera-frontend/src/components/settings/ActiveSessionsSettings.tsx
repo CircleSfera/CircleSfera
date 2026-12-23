@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { authApi } from '../../services/auth.service';
 import { formatDate } from '../../utils/format';
 import { logger } from '../../utils/logger';
+import { Button } from '../ui';
 
 interface ActiveSession {
   id: string;
@@ -117,7 +118,7 @@ export const ActiveSessionsSettings: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6">
+      <div className="flex flex-col gap-4">
         <div className="flex items-center space-x-3">
           <div className="p-2.5 bg-accent-blue/10 text-accent-blue rounded-xl">
             <Shield className="w-5 h-5" />
@@ -133,11 +134,11 @@ export const ActiveSessionsSettings: React.FC = () => {
         </div>
 
         {!loadFailed && knowsCurrent && sessions.length > 1 && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
             onClick={handleRevokeOthers}
             disabled={revokingOthers}
-            className="flex items-center justify-center space-x-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 min-h-11 text-xs font-semibold rounded-full transition-colors disabled:opacity-50 shrink-0"
+            className="button-alone"
           >
             {revokingOthers ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -145,7 +146,7 @@ export const ActiveSessionsSettings: React.FC = () => {
               <LogOut className="w-3.5 h-3.5" />
             )}
             <span>{t('settings.security.revoke_others')}</span>
-          </button>
+          </Button>
         )}
       </div>
 

@@ -984,7 +984,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       aria-label={t('admin.support.account.title')}
                       className="rounded-xl border border-white/10 bg-white/3 p-3"
                     >
-                      <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-2">
+                      <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2">
                         {t('admin.support.account.title')}
                       </p>
                       <dl className="space-y-1.5 text-sm">
@@ -1041,7 +1041,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     aria-label={t('admin.support.conversation')}
                     className="space-y-2"
                   >
-                    <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide">
+                    <p className="text-xs font-semibold text-white/50 uppercase tracking-wide">
                       {t('admin.support.conversation')}
                     </p>
                     {/* Until the conversation loads, what the requester wrote */}

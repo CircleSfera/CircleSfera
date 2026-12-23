@@ -25,6 +25,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useNotificationsStore } from '../../stores/notificationsStore';
 import { useUIStore } from '../../stores/uiStore';
 import { sellsInApp } from '../../utils/sellsInApp';
+import { CountBadge } from '../ui/CountBadge';
 
 // Collapsed (md): 68px (--nav-sidebar-collapsed)
 // Expanded (xl): 260px (--nav-sidebar-width)
@@ -185,18 +186,10 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
                 />
 
                 {/* Badge — collapsed mode */}
-                {item.badge > 0 && (
-                  <span
-                    className={`${wide('xl:hidden')} absolute -top-1.5 -right-1.5 min-w-4 h-4 flex items-center justify-center font-bold text-white rounded-full px-1`}
-                    style={{
-                      fontSize: '9px',
-                      background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                      boxShadow: '0 2px 6px rgba(239,68,68,0.5)',
-                    }}
-                  >
-                    {item.badge > 99 ? '99+' : item.badge}
-                  </span>
-                )}
+                <CountBadge
+                  count={item.badge}
+                  className={`${wide('xl:hidden')} absolute -top-1.5 -right-1.5 flex`}
+                />
               </div>
 
               {/* Label — font-medium (500) for nav labels */}
@@ -208,18 +201,10 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
               </span>
 
               {/* Badge — expanded mode */}
-              {item.badge > 0 && (
-                <span
-                  className={`hidden ${wide('xl:flex')} ml-auto min-w-4 h-4 items-center justify-center font-bold text-white rounded-full px-1`}
-                  style={{
-                    fontSize: '9px',
-                    background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                    boxShadow: '0 2px 6px rgba(239,68,68,0.5)',
-                  }}
-                >
-                  {item.badge > 99 ? '99+' : item.badge}
-                </span>
-              )}
+              <CountBadge
+                count={item.badge}
+                className={`hidden ${wide('xl:flex')} ml-auto`}
+              />
             </>
           );
 

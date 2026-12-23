@@ -294,7 +294,7 @@ export default function ExploreMapPage() {
             {showSearchArea ? (
               <Button
                 type="button"
-                variant="white"
+                variant="primary"
                 onClick={handleSearchArea}
                 disabled={isFetching}
                 className="pointer-events-auto rounded-full shadow-lg"

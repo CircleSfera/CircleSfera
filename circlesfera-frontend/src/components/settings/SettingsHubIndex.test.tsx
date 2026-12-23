@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { profileApi } from '../../services';
 import { paymentsApi } from '../../services/payments.service';
 import { useExperimentStore } from '../../stores/useExperimentStore';
-import { renderWithProviders } from '../../test/test-utils';
+import { createTestI18n, renderWithProviders } from '../../test/test-utils';
 import SettingsHubIndex from './SettingsHubIndex';
+import SettingsSection from './SettingsSection';
 import SettingsShell from './SettingsShell';
 
 vi.mock('../../services', () => ({
@@ -127,7 +128,7 @@ describe('SettingsShell', () => {
       }),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('settings-column')).toHaveClass(
-      'max-w-xl',
+      'max-w-md',
       'mx-auto',
     );
   });
@@ -150,7 +151,10 @@ describe('SettingsShell', () => {
         name: i18n!.t('settings.hub.back'),
       }),
     ).toHaveAttribute('href', '/accounts');
-    expect(screen.getByTestId('settings-column')).toHaveClass('max-w-5xl');
+    expect(screen.getByTestId('settings-column')).toHaveClass(
+      'max-w-3xl',
+      'mx-auto',
+    );
   });
 
   it('leaves Ads out of the section rail while its flag is off', () => {
@@ -173,5 +177,27 @@ describe('SettingsShell', () => {
         hidden: true,
       }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('SettingsSection', () => {
+  it('writes a title that repeats the one of the page for screen readers only', () => {
+    const i18n = createTestI18n('en');
+    const title = i18n.t('settings.security.title');
+    renderWithProviders(
+      <SettingsShell section="security">
+        <SettingsSection title="Another title">one</SettingsSection>
+        <SettingsSection title={title}>two</SettingsSection>
+      </SettingsShell>,
+      { i18n },
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title);
+    expect(screen.getByRole('heading', { level: 2, name: title })).toHaveClass(
+      'sr-only',
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Another title' }),
+    ).not.toHaveClass('sr-only');
   });
 });

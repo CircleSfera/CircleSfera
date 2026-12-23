@@ -157,7 +157,7 @@ export default function StatCard({
 
       <div className="flex items-start justify-between gap-2 sm:gap-3 relative z-10">
         <div className="min-w-0">
-          <p className="text-white/50 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-0.5 leading-tight line-clamp-2">
+          <p className="text-white/60 text-xs font-medium mb-0.5 leading-tight line-clamp-2">
             {label}
           </p>
           {/* From sm the growth sits on the line of the figure, so a row of
@@ -177,7 +177,7 @@ export default function StatCard({
             {growth !== undefined && growth !== null && (
               <div
                 className={clsx(
-                  'flex items-center gap-1 mt-0.5 sm:mt-0 text-[10px] sm:text-xs font-bold',
+                  'flex items-center gap-1 mt-0.5 sm:mt-0 text-xs font-bold',
                   growth > 0 && 'text-emerald-400',
                   growth < 0 && 'text-rose-400',
                   growth === 0 && 'text-white/50',
@@ -194,7 +194,7 @@ export default function StatCard({
             )}
           </div>
           {subtitle && (
-            <p className="text-white/50 text-[10px] sm:text-xs mt-0.5 line-clamp-2">
+            <p className="text-white/50 text-xs mt-0.5 line-clamp-2">
               {subtitle}
             </p>
           )}

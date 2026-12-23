@@ -104,7 +104,7 @@ export default function ConfirmModal({
           onClick={() => onConfirm(showInput ? inputValue.trim() : undefined)}
           isLoading={isLoading}
           disabled={!canConfirm}
-          variant={isDestructive ? 'danger' : 'white'}
+          variant={isDestructive ? 'danger' : 'primary'}
         >
           {confirmText ?? t('common.confirm')}
         </Button>

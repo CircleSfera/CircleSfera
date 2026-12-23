@@ -10,10 +10,8 @@ export interface ButtonProps
     | 'danger'
     | 'ghost'
     | 'outline'
-    | 'white'
     | 'success'
-    | 'warning'
-    | 'gradient';
+    | 'warning';
   // An action, or a round one with only an icon.
   size?: 'action' | 'icon';
   isLoading?: boolean;
@@ -68,14 +66,6 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         className:
           'bg-transparent text-white border border-white/12 hover:bg-white/6 focus-visible:ring-white/20',
       },
-      white: {
-        className: 'text-black font-bold focus-visible:ring-white/60',
-        style: {
-          background: 'linear-gradient(135deg, #ffffff 0%, #f0f0f0 100%)',
-          boxShadow:
-            '0 4px 20px rgba(255,255,255,0.2), inset 0 1px 0 rgba(255,255,255,0.9)',
-        },
-      },
       success: {
         className:
           'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500 hover:text-white border border-emerald-500/20 focus-visible:ring-emerald-500/60',
@@ -83,16 +73,6 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       warning: {
         className:
           'bg-brand-accent/10 text-brand-accent hover:bg-brand-accent hover:text-black border border-brand-accent/20 focus-visible:ring-brand-accent/60',
-      },
-      gradient: {
-        className:
-          'text-white border-0 focus-visible:ring-brand-primary/60 btn-gradient-brand',
-        style: {
-          background:
-            'linear-gradient(90deg, var(--brand-secondary) 0%, var(--brand-primary) 100%)',
-          boxShadow:
-            '0 6px 24px -4px rgba(var(--brand-primary-rgb), 0.5), inset 0 1px 0 rgba(255,255,255,0.2)',
-        },
       },
     };
 
@@ -119,9 +99,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         whileHover={
           disabled || isLoading
             ? undefined
-            : variant === 'primary' ||
-                variant === 'gradient' ||
-                variant === 'white'
+            : variant === 'primary'
               ? { scale: 1.02, y: -1 }
               : { scale: 1.01 }
         }

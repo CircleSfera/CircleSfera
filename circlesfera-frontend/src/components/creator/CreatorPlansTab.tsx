@@ -142,7 +142,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
       <div className="space-y-6">
         <Card
           variant="glass"
-          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="mx-auto p-4 flex w-fit max-w-full flex-col sm:flex-row sm:items-center gap-4 sm:gap-10"
         >
           <div className="min-w-0">
             <p className="text-xs text-white/60">
@@ -199,7 +199,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                   <div className="flex items-center justify-between mb-4">
                     {getTierIcon(plan.name)}
                     {active && (
-                      <span className="px-2.5 py-0.5 rounded-lg bg-brand-primary/15 text-brand-primary-text text-[11px] font-medium">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-brand-primary/15 text-brand-primary-text text-xs font-medium">
                         {t('creator.plans.active')}
                       </span>
                     )}

@@ -32,7 +32,7 @@ export function MarketingSection({
     <section id={id} className={clsx('relative py-14 sm:py-20', className)}>
       <div
         className={clsx(
-          'mx-auto px-4 sm:px-5',
+          'mx-auto px-6',
           narrow ? 'max-w-2xl' : wide ? 'max-w-6xl' : 'max-w-3xl',
         )}
       >

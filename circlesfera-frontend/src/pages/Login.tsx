@@ -452,7 +452,7 @@ export default function Login() {
                   <Button
                     type="submit"
                     data-testid="login-submit-button"
-                    variant="white"
+                    variant="primary"
                     isLoading={loginMutation.isPending}
                     disabled={loginMutation.isPending || passkeyLoading}
                     className={BUTTON_FIT_WIDE}

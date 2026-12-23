@@ -3,6 +3,9 @@
 @import "tailwindcss";
 
 @theme {
+  /* The typeface of the brand, also for what asks for the sans one by class. */
+  --font-sans: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
+
   --color-brand-primary: var(--brand-primary);
   --color-brand-primary-text: var(--brand-primary-text);
   --color-brand-secondary: var(--brand-secondary);
@@ -779,7 +782,7 @@ video {
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: linear-gradient(90deg, #dc2626, #b91c1c);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
