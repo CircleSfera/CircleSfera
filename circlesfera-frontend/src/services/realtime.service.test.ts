@@ -8,6 +8,7 @@ import { useSocketStore } from '../stores/socketStore';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
 import { realtimeService } from './realtime.service';
+import { forgetSessionRenewals, markSessionRenewed } from './sessionFreshness';
 
 vi.mock('socket.io-client', () => ({ io: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ toast: { success: vi.fn() } }));
@@ -285,6 +286,20 @@ describe('realtimeService', () => {
       line.receive('connect');
       await vi.advanceTimersByTimeAsync(20_000);
       expect(await tries(1_000)).toBe(1);
+    });
+
+    it('does not renew over and over a session that is not the reason', async () => {
+      vi.mocked(renewSession).mockImplementation(async (path) =>
+        markSessionRenewed(path),
+      );
+      for (let times = 0; times < 4; times++) {
+        line.socket.connected = false;
+        closed();
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+      expect(line.socket.connect).toHaveBeenCalledTimes(4);
+      expect(renewSession).toHaveBeenCalledOnce();
+      forgetSessionRenewals();
     });
 
     it('signs out only when the session is over, not when it could not be asked', async () => {

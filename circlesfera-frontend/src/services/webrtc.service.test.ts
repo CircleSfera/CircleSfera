@@ -558,10 +558,25 @@ describe('webrtcService', () => {
       expect(unanswered).toHaveBeenCalledOnce();
     });
 
+    it('one answered without a connection waits for the server to take the answer', async () => {
+      useCallStore.setState({
+        status: 'active',
+        callType: 'audio',
+        remoteUser: { id: 'u-ana', profile: { username: 'ana' } },
+        pass: null,
+      });
+      webrtcService.serverBack();
+      expect(call().status).toBe('active');
+      useCallStore.setState({ pass });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(call().status).toBe('active');
+    });
+
     it('one with no pass goes on only while the two are connected', async () => {
       await talking('called');
       useCallStore.setState({ pass: null });
       webrtcService.serverBack();
+      await vi.advanceTimersByTimeAsync(10_000);
       expect(call().status).toBe('active');
       expect(asked).toEqual([]);
       turn('disconnected');

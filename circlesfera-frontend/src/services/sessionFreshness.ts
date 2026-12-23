@@ -1,3 +1,14 @@
+/**
+ * Whether a renewal failed because the session is over. One that could not be
+ * asked for (no connection, a server that is down, too many tries) says
+ * nothing about the session, and nobody is signed out for it.
+ */
+export function isSessionOver(renewalError: unknown): boolean {
+  const status = (renewalError as { response?: { status?: number } } | null)
+    ?.response?.status;
+  return status === 401 || status === 403;
+}
+
 // The address that renews each kind of session: a participant's or staff's.
 export type RenewalPath = '/auth/refresh' | '/admin-auth/refresh';
 

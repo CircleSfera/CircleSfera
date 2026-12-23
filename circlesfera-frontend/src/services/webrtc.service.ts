@@ -8,6 +8,10 @@ import { logger } from '../utils/logger';
 const GRACE_MS = 30_000;
 // How often it is tried again meanwhile.
 const RETRY_MS = 5_000;
+// How long the server has to say that an answered call is this device's. The
+// answer may only be on its way: one given without a connection is sent when
+// there is one.
+const PASS_MS = 10_000;
 // How long the server has to answer before its connection is taken for dead.
 const ANSWER_MS = 4_000;
 // The least time between two offers: the server drops one made sooner.
@@ -47,6 +51,7 @@ class WebRTCService {
   // While the connection is lost.
   private giveUp: ReturnType<typeof setTimeout> | undefined;
   private retry: ReturnType<typeof setInterval> | undefined;
+  private awaitingPass: ReturnType<typeof setTimeout> | undefined;
   // The server no longer knows the call: if it is lost, it is over.
   private forgotten = false;
 
@@ -365,9 +370,16 @@ class WebRTCService {
   /** There is a connection to the server again, a new one. */
   serverBack(onUnanswered?: () => void) {
     const { status, pass } = useCallStore.getState();
+    if (status !== 'active' || pass) {
+      this.resume(onUnanswered);
+      return;
+    }
     // Without a pass there is no way to say which call this device is in.
-    if (status === 'active' && !pass) this.forget();
-    else this.resume(onUnanswered);
+    clearTimeout(this.awaitingPass);
+    this.awaitingPass = setTimeout(() => {
+      const { status: now, pass: given } = useCallStore.getState();
+      if (now === 'active' && !given) this.forget();
+    }, PASS_MS);
   }
 
   private forget() {
@@ -521,6 +533,7 @@ class WebRTCService {
     this.askingForScreen = false;
     this.found();
     clearTimeout(this.restarting);
+    clearTimeout(this.awaitingPass);
     this.wasConnected = false;
     this.forgotten = false;
     this.isCaller = false;

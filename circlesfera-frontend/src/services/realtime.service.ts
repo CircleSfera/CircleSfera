@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios';
 import { toast } from 'react-hot-toast';
 import { io, type Socket } from 'socket.io-client';
 import { useAuthStore } from '../stores/authStore';
@@ -8,6 +7,7 @@ import { logger } from '../utils/logger';
 import { signInPathFor } from '../utils/returnPath';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
+import { isSessionOver, msUntilRenewalDue } from './sessionFreshness';
 
 interface SocketWithRetry extends Socket {
   _refreshRetryCount?: number;
@@ -81,7 +81,7 @@ class RealtimeService {
       clearTimeout(this.settled);
       useSocketStore.setState({ isConnected: false });
       // Any other loss is connected again by itself.
-      if (reason === 'io server disconnect') void this.comeBack();
+      if (reason === 'io server disconnect') this.comeBack();
     });
 
     // Chat Events
@@ -241,29 +241,34 @@ class RealtimeService {
 
   /**
    * The server closed the connection, as it does with one whose session ran
-   * out, which it finds only once connected. The session is renewed and the
-   * connection opened again, waiting longer each time; if the session is
-   * over, the person signs in again.
+   * out, which it finds only once connected. After a wait, longer each time,
+   * the session is renewed and the connection opened again; if the session is
+   * over, the person signs in again. The first wait lets a sign-out that is
+   * on its way go first.
    */
-  private async comeBack() {
+  private comeBack() {
     const { socket } = this;
     const isOver = () => !socket || this.socket !== socket || socket.connected;
     this.refusals += 1;
-    try {
-      await renewSession('/auth/refresh');
-    } catch (error) {
-      if (isOver()) return;
-      logger.error('Socket: Session refresh failed', error);
-      if (isAxiosError(error) && error.response?.status === 401) {
-        signOutToReturn();
-        return;
-      }
-    }
-    if (isOver()) return;
+    // Closed again with a session just renewed: that was not the reason, so
+    // it is renewed only when it is due.
+    const renew =
+      this.refusals === 1 || msUntilRenewalDue('/auth/refresh') === 0;
     const wait = Math.min(1_000 * 2 ** (this.refusals - 1), LONGEST_WAIT_MS);
     clearTimeout(this.comingBack);
     this.comingBack = setTimeout(
-      () => {
+      async () => {
+        if (isOver()) return;
+        try {
+          if (renew) await renewSession('/auth/refresh');
+        } catch (error) {
+          if (isOver()) return;
+          logger.error('Socket: Session refresh failed', error);
+          if (isSessionOver(error)) {
+            signOutToReturn();
+            return;
+          }
+        }
         if (!isOver()) socket?.connect();
       },
       wait * (0.5 + Math.random() / 2),

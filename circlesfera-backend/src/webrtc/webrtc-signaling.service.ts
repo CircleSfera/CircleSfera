@@ -48,8 +48,8 @@ export interface CallSession {
   awaitsAnswer: boolean;
   // Which offer that is, as its caller numbers them.
   awaited: unknown;
-  // When the other side was last told that someone is back.
-  lastBackAt: number;
+  // When the other side is told, or was last told, that each Profile is back.
+  toldAt: Map<string, number>;
   // The Profiles whose connection was lost, and until when each is waited for.
   lost: Map<string, NodeJS.Timeout>;
 }
@@ -183,7 +183,7 @@ export class WebrtcSignalingService {
       lastOfferAt: 0,
       awaitsAnswer: false,
       awaited: undefined,
-      lastBackAt: 0,
+      toldAt: new Map(),
       lost: new Map(),
     };
 
@@ -317,15 +317,17 @@ export class WebrtcSignalingService {
 
   /**
    * Takes a call up again from another connection of the same device, which
-   * shows the pass it was given. Returns whom to tell, when it was on another
-   * connection until now; and `answeredBy` when they answered while this
+   * shows the pass it was given. When it was on another connection until now,
+   * `onBack` is given whom to tell, once in a while at most, as each time
+   * makes the other app work. Returns `answeredBy` when they answered while this
    * device, which placed the call, has made no offer yet: it may not know.
    */
   resumeCall(
     profileId: string,
     socketId: string,
     held: Partial<CallPass> | undefined,
-  ): { ok: boolean; peer?: CallPeer; answeredBy?: string } {
+    onBack: (peer: CallPeer) => void,
+  ): { ok: boolean; answeredBy?: string } {
     const call = this.callHeld(profileId, held);
     if (!call) return { ok: false };
 
@@ -340,11 +342,24 @@ export class WebrtcSignalingService {
     if (side === 'callerSocketId' && session.offers === 0) {
       return { ok: true, answeredBy: session.calleeId };
     }
-    // Now and then only: each time makes the other app work.
     const now = Date.now();
-    if (now - session.lastBackAt < OFFER_EVERY_MS) return { ok: true };
-    session.lastBackAt = now;
-    return { ok: true, peer: this.peerOf(session, profileId) };
+    const at = Math.max(
+      now,
+      (session.toldAt.get(profileId) ?? 0) + OFFER_EVERY_MS,
+    );
+    if (at === now) {
+      session.toldAt.set(profileId, now);
+      onBack(this.peerOf(session, profileId));
+    } else if ((session.toldAt.get(profileId) ?? 0) <= now) {
+      // Too soon after the last one: told later, and only once.
+      session.toldAt.set(profileId, at);
+      setTimeout(() => {
+        if (this.sessions.has(session.callId)) {
+          onBack(this.peerOf(session, profileId));
+        }
+      }, at - now).unref();
+    }
+    return { ok: true };
   }
 
   /**

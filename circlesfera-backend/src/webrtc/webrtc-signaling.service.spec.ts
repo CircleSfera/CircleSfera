@@ -327,7 +327,9 @@ describe('WebrtcSignalingService', () => {
 
   describe('a device in an answered call that loses its connection', () => {
     const over = vi.fn();
+    const back = vi.fn();
     let caller: CallPass;
+    let callee: CallPass;
 
     beforeEach(async () => {
       vi.useFakeTimers();
@@ -346,6 +348,8 @@ describe('WebrtcSignalingService', () => {
         callId: session?.callId ?? '',
         pass: session?.callerPass ?? '',
       };
+      callee = { ...caller, pass: session?.calleePass ?? '' };
+      back.mockClear();
     });
     afterEach(() => vi.useRealTimers());
 
@@ -362,7 +366,7 @@ describe('WebrtcSignalingService', () => {
       expect(over.mock.calls).toEqual([
         [{ peerId: 'user-2', peerSocketId: 'phone-2' }],
       ]);
-      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+      expect(service.resumeCall('user-1', 'phone-1b', caller, back)).toEqual({
         ok: false,
       });
     });
@@ -371,16 +375,19 @@ describe('WebrtcSignalingService', () => {
       service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer');
       lose();
       vi.advanceTimersByTime(CALL_GRACE_MS - 1);
-      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+      expect(service.resumeCall('user-1', 'phone-1b', caller, back)).toEqual({
         ok: true,
-        peer: { peerId: 'user-2', peerSocketId: 'phone-2' },
       });
+      expect(back.mock.calls).toEqual([
+        [{ peerId: 'user-2', peerSocketId: 'phone-2' }],
+      ]);
       // Asked again from the same one, the other side is not told again.
-      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+      expect(service.resumeCall('user-1', 'phone-1b', caller, back)).toEqual({
         ok: true,
       });
 
       vi.advanceTimersByTime(CALL_GRACE_MS);
+      expect(back).toHaveBeenCalledOnce();
       expect([busy(), over.mock.calls]).toEqual([true, []]);
       expect(
         service.authorizeSignal('user-2', 'user-1', 'phone-2', 'candidate'),
@@ -390,15 +397,26 @@ describe('WebrtcSignalingService', () => {
       ).toBe(false);
     });
 
-    it('does not have the other person told each time it changes connection', () => {
+    it('has the other person told once in a while at most, and never misses the last one', () => {
       service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer');
-      const told = () =>
-        ['a', 'b', 'a', 'b'].filter(
-          (id) => service.resumeCall('user-1', id, caller).peer,
-        ).length;
-      expect(told()).toBe(1);
+      for (const id of ['a', 'b', 'a', 'b']) {
+        service.resumeCall('user-1', id, caller, back);
+      }
+      expect(back).toHaveBeenCalledOnce();
+      // The other side coming back is told at once all the same.
+      service.resumeCall('user-2', 'phone-2b', callee, back);
+      expect(back.mock.lastCall).toEqual([
+        { peerId: 'user-1', peerSocketId: 'b' },
+      ]);
+
       vi.advanceTimersByTime(2_000);
-      expect(told()).toBe(1);
+      expect(back).toHaveBeenCalledTimes(3);
+      // To the connection the other one has by then.
+      expect(back.mock.lastCall).toEqual([
+        { peerId: 'user-2', peerSocketId: 'phone-2b' },
+      ]);
+      vi.advanceTimersByTime(10_000);
+      expect(back).toHaveBeenCalledTimes(3);
     });
 
     it('takes the answer to the last offer though one to an earlier offer comes first', () => {
@@ -463,14 +481,15 @@ describe('WebrtcSignalingService', () => {
       const mine = { callId, pass: callerPass };
       // Who is called has none until they answer.
       expect(
-        service.resumeCall('user-2', 'x', { callId, pass: calleePass }).ok,
+        service.resumeCall('user-2', 'x', { callId, pass: calleePass }, back)
+          .ok,
       ).toBe(false);
 
-      expect(service.resumeCall('user-1', 'phone-1b', mine)).toEqual({
+      expect(service.resumeCall('user-1', 'phone-1b', mine, back)).toEqual({
         ok: true,
       });
       service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-2');
-      expect(service.resumeCall('user-1', 'phone-1c', mine)).toEqual({
+      expect(service.resumeCall('user-1', 'phone-1c', mine, back)).toEqual({
         ok: true,
         answeredBy: 'user-2',
       });

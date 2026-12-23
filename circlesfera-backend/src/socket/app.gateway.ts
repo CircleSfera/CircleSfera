@@ -664,18 +664,20 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const profileId = client.data.user?.profileId;
     if (!profileId) return { ok: false };
 
-    const { ok, peer, answeredBy } = this.webrtcSignalingService.resumeCall(
+    const { ok, answeredBy } = this.webrtcSignalingService.resumeCall(
       profileId,
       client.id,
       payload,
+      // The other device looks for the way to it again.
+      ({ peerSocketId }) => {
+        if (peerSocketId) {
+          this.server.to(peerSocketId).emit('call:peer_resumed');
+        }
+      },
     );
     // The answer may have gone to the connection that was lost.
     if (answeredBy) {
       client.emit('call:accepted', { receiverId: answeredBy, pass: payload });
-    }
-    // The other device looks for the way to it again.
-    if (peer?.peerSocketId) {
-      this.server.to(peer.peerSocketId).emit('call:peer_resumed');
     }
     return { ok };
   }
