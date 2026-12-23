@@ -427,14 +427,19 @@ describe('apiClient', () => {
     async (_, response) => {
       csrf('t-6b');
       vi.spyOn(axios, 'post').mockRejectedValue(
-        Object.assign(new Error('not now'), { response }),
+        new AxiosError('not now', '', undefined, undefined, response as never),
       );
       const signedOut = vi.fn();
       window.addEventListener('auth:unauthorized', signedOut);
       const before = location.href;
       serve([{ status: 401 }]);
 
-      await expect(apiClient.get('/feed')).rejects.toThrow('not now');
+      // In the shape the screens read, to say what went wrong.
+      await expect(apiClient.get('/feed')).rejects.toMatchObject({
+        message: 'not now',
+        status: response?.status,
+        isNetworkError: !response,
+      });
       expect(signedOut).not.toHaveBeenCalled();
       expect(location.href).toBe(before);
       window.removeEventListener('auth:unauthorized', signedOut);

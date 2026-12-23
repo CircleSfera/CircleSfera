@@ -164,7 +164,9 @@ describe('AuthGuard', () => {
   });
 
   it('signs out a remembered session the server no longer accepts', async () => {
-    vi.mocked(profileApi.getMyProfile).mockRejectedValue(new Error('401'));
+    vi.mocked(profileApi.getMyProfile).mockRejectedValue(
+      Object.assign(new Error('401'), { status: 401 }),
+    );
     useAuthStore.setState({
       isAuthenticated: true,
       profile: profile(true) as never,

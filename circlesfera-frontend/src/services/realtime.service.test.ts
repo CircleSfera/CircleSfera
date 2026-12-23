@@ -357,7 +357,9 @@ describe('realtimeService', () => {
     });
 
     it('signs the person out when the session cannot be renewed', async () => {
-      vi.mocked(renewSession).mockRejectedValue(new Error('refresh failed'));
+      vi.mocked(renewSession).mockRejectedValue(
+        Object.assign(new Error('refused'), { response: { status: 401 } }),
+      );
 
       window.history.pushState({}, '', '/ana?tab=tagged');
 

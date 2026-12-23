@@ -878,6 +878,19 @@ describe('a realtime message, over a real socket', () => {
       await vi.waitFor(() => expect(back.names()).toContain('call:signal'));
     });
 
+    it('tells nobody twice of an answer that is said twice', async () => {
+      const eva = await join('eva');
+      await eva.ask('call:invite', { recipientId: 'fran', type: 'audio' });
+      const fran = await join('fran');
+      const first = await fran.ask('call:accept', { callerId: 'eva' });
+      expect(await fran.ask('call:accept', { callerId: 'eva' })).toEqual(first);
+      await settle();
+      expect(fran.names()).not.toContain('call:ended');
+      expect(eva.names().filter((name) => name === 'call:accepted')).toEqual([
+        'call:accepted',
+      ]);
+    });
+
     it('is told of an answer that went to a connection that was lost', async () => {
       const placed = await join('cris');
       const { pass } = (await placed.ask('call:invite', {

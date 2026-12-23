@@ -640,19 +640,21 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    this.logger.log(
-      `Call accepted by ${receiverId} (Caller: ${payload.callerId})`,
-    );
     // Each of the two devices is given its own pass, to take the call up
     // again if its connection is lost.
     const { callId, callerPass, calleePass } = auth.session;
+    const answer = { pass: { callId, pass: calleePass } };
+    if (auth.known) return answer;
+    this.logger.log(
+      `Call accepted by ${receiverId} (Caller: ${payload.callerId})`,
+    );
     this.server.to(auth.session.callerSocketId).emit('call:accepted', {
       receiverId,
       pass: { callId, pass: callerPass },
     });
     // The other devices of whoever answered stop ringing.
     client.to(`user:${receiverId}`).emit('call:ended');
-    return { pass: { callId, pass: calleePass } };
+    return answer;
   }
 
   // A device in an answered call comes back on another connection.

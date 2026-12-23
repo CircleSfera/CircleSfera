@@ -198,12 +198,21 @@ export class WebrtcSignalingService {
    * Authorizes call acceptance by the callee, from one of their devices. The
    * call is from then on between that device and the one that placed it.
    * State check: Must have an active RINGING call session where caller matches payload.
+   * A device that says so again is `known`: nobody is to be told twice.
    */
   authorizeAndAcceptCall(
     receiverId: string,
     callerId: string,
     receiverSocketId: string,
-  ): { ok: boolean; session?: CallSession } {
+  ): { ok: boolean; session?: CallSession; known?: boolean } {
+    const current = this.getSessionForUser(receiverId);
+    if (
+      current?.state === 'ACTIVE' &&
+      current.callerId === callerId &&
+      current.calleeSocketId === receiverSocketId
+    ) {
+      return { ok: true, session: current, known: true };
+    }
     const session = this.ringing(receiverId, callerId);
     if (!session) {
       this.logger.warn(

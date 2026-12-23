@@ -565,7 +565,9 @@ describe('webrtcService', () => {
         remoteUser: { id: 'u-ana', profile: { username: 'ana' } },
         pass: null,
       });
+      const sayAccepted = vi.spyOn(call(), 'sayAccepted');
       webrtcService.serverBack();
+      expect(sayAccepted).toHaveBeenCalledOnce();
       expect(call().status).toBe('active');
       useCallStore.setState({ pass });
       await vi.advanceTimersByTimeAsync(10_000);

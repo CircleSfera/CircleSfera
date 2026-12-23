@@ -36,6 +36,8 @@ export interface CallState {
 
   setIncomingCall: (user: CallUser, type: CallType) => void;
   acceptCall: () => void;
+  // Tells the server that this device answered; harmless if it knows already.
+  sayAccepted: () => void;
   declineCall: () => void;
   endCall: () => void;
   initiateCall: (
@@ -100,18 +102,25 @@ export const useCallStore = create<CallState>((set, get) => ({
     const { remoteUser } = get();
     if (socket && remoteUser) {
       set({ status: 'active' });
-      socket.emit(
+      get().sayAccepted();
+    }
+  },
+
+  sayAccepted: () => {
+    const { remoteUser } = get();
+    useSocketStore
+      .getState()
+      .socket?.emit(
         'call:accept',
-        { callerId: remoteUser.id },
+        { callerId: remoteUser?.id },
         (answer?: { pass?: CallPass }) => {
           // Unless the call was over by then.
           const { status, remoteUser: other } = get();
-          if (status === 'active' && other === remoteUser) {
-            set({ pass: answer?.pass ?? null });
+          if (answer?.pass && status === 'active' && other === remoteUser) {
+            set({ pass: answer.pass });
           }
         },
       );
-    }
   },
 
   declineCall: () => {

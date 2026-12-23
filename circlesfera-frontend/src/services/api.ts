@@ -240,7 +240,7 @@ class ApiClient {
             return this.client(originalRequest);
           } catch (refreshError) {
             if (!isSessionOver(refreshError)) {
-              return Promise.reject(refreshError);
+              return handleApiError(refreshError);
             }
             if (adminPanel) {
               window.dispatchEvent(new CustomEvent('auth:admin_unauthorized'));

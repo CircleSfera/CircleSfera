@@ -80,7 +80,9 @@ describe('authStore session check', () => {
 
   it('forgets a session the server rejects', async () => {
     reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
-    vi.mocked(profileApi.getMyProfile).mockRejectedValue(new Error('401'));
+    vi.mocked(profileApi.getMyProfile).mockRejectedValue(
+      Object.assign(new Error('401'), { status: 401 }),
+    );
 
     await useAuthStore.getState().checkSession();
 
@@ -90,6 +92,33 @@ describe('authStore session check', () => {
       isSessionChecked: true,
     });
   });
+
+  it.each([
+    ['there is no connection', undefined],
+    ['the server is down', 503],
+    ['there were too many requests', 429],
+  ])(
+    'keeps the person signed in when %s, and asks again later',
+    async (_, status) => {
+      vi.useFakeTimers();
+      reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+      vi.mocked(profileApi.getMyProfile)
+        .mockRejectedValueOnce(Object.assign(new Error('not now'), { status }))
+        .mockResolvedValueOnce({ data: { id: 'p1', bio: 'new' } } as never);
+
+      await useAuthStore.getState().checkSession();
+      expect(useAuthStore.getState()).toMatchObject({
+        isAuthenticated: true,
+        profile: { id: 'p1' },
+        isSessionChecked: true,
+        isCheckingSession: false,
+      });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(useAuthStore.getState().profile).toEqual({ id: 'p1', bio: 'new' });
+      vi.useRealTimers();
+    },
+  );
 
   it('signs out locally even when the server cannot be reached', async () => {
     reset({

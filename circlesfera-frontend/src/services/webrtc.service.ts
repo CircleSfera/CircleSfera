@@ -374,6 +374,8 @@ class WebRTCService {
       this.resume(onUnanswered);
       return;
     }
+    // The answer may have gone to a connection the server did not recognise.
+    if (!this.pc) useCallStore.getState().sayAccepted();
     // Without a pass there is no way to say which call this device is in.
     clearTimeout(this.awaitingPass);
     this.awaitingPass = setTimeout(() => {

@@ -213,11 +213,11 @@ describe('WebrtcSignalingService', () => {
       expect(result.ok).toBe(true);
       expect(result.session?.state).toBe('ACTIVE');
 
-      // Cannot accept a second time (already active)
+      // Another device cannot accept it too (already active)
       const secondAccept = service.authorizeAndAcceptCall(
         'user-2',
         'user-1',
-        'phone-2',
+        'phone-3',
       );
       expect(secondAccept.ok).toBe(false);
     });
@@ -467,6 +467,13 @@ describe('WebrtcSignalingService', () => {
         if (offer()) made += 1;
       }
       expect(made).toBe(100);
+    });
+
+    it('may say twice that it answered, from the same connection only', () => {
+      const accept = (socketId: string) =>
+        service.authorizeAndAcceptCall('user-2', 'user-1', socketId);
+      expect(accept('phone-2')).toMatchObject({ ok: true, known: true });
+      expect(accept('phone-3').ok).toBe(false);
     });
 
     it('is told that they answered when it lost the connection while it rang', async () => {

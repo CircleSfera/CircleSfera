@@ -211,7 +211,8 @@ class RealtimeService {
           );
         } catch (refreshErr) {
           logger.error('Socket: Session refresh failed', refreshErr);
-          signOutToReturn();
+          if (isSessionOver(refreshErr)) signOutToReturn();
+          else this.comeBack();
         }
       } else if (isAuthError) {
         logger.error('Socket: Max refresh attempts reached. Logging out.');

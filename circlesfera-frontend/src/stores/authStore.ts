@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
-import { forgetSessionRenewals } from '../services/sessionFreshness';
+import {
+  forgetSessionRenewals,
+  isSessionOver,
+} from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
 import { forgetNativePushToken } from '../utils/nativePush';
 
@@ -34,6 +37,9 @@ interface AuthState {
   // Flight or once it has already completed for this app load.
   checkSession: () => Promise<void>;
 }
+
+// How long after the server could not be asked about the session.
+const ASK_AGAIN_MS = 10_000;
 
 // Drops the Service Worker cache of API responses, which belong to whoever
 // was signed in when they were fetched.
@@ -132,8 +138,24 @@ export const useAuthStore = create<AuthState>()(
             isSessionChecked: true,
             isCheckingSession: false,
           });
-        } catch {
-          // Session cookie is missing/expired (401) or backend unreachable.
+        } catch (error) {
+          // The server could not be asked (no connection, or it is down): the
+          // person stays signed in with what was remembered, as the server
+          // checks each request anyway, and is asked about again later.
+          if (!isSessionOver(error)) {
+            set({ isSessionChecked: true, isCheckingSession: false });
+            setTimeout(() => {
+              if (!get().isAuthenticated) return;
+              void profileApi
+                .getMyProfile()
+                .then(({ data }) => {
+                  if (get().isAuthenticated) set({ profile: data });
+                })
+                .catch(() => {});
+            }, ASK_AGAIN_MS);
+            return;
+          }
+          // The session is missing or over.
           // Clear local auth state so guards stop treating the user as logged in.
           // No backend logout call here: the session is already invalid, and
           // The apiClient's own 401 interceptor already handles revocation
