@@ -15,6 +15,16 @@ import { webrtcService } from '../../services/webrtc.service';
 import { useCallStore } from '../../stores/useCallStore';
 import UserAvatar from '../UserAvatar';
 
+/**
+ * Shows a stream in a player, once: given again on every render, the player
+ * would start over and lose the picture it holds.
+ */
+const play = (player: HTMLMediaElement | null, stream: MediaStream | null) => {
+  if (player && stream && player.srcObject !== stream) {
+    player.srcObject = stream;
+  }
+};
+
 export const CallOverlay: React.FC = () => {
   const {
     status,
@@ -107,9 +117,7 @@ export const CallOverlay: React.FC = () => {
         <audio
           ref={(el) => {
             remoteAudioRef.current = el;
-            if (el && remoteStream && callType === 'audio') {
-              el.srcObject = remoteStream;
-            }
+            if (callType === 'audio') play(el, remoteStream);
           }}
           autoPlay
           playsInline
@@ -125,9 +133,7 @@ export const CallOverlay: React.FC = () => {
             <video
               ref={(el) => {
                 remoteVideoRef.current = el;
-                if (el && remoteStream) {
-                  el.srcObject = remoteStream;
-                }
+                play(el, remoteStream);
               }}
               autoPlay
               playsInline
@@ -186,9 +192,7 @@ export const CallOverlay: React.FC = () => {
               <video
                 ref={(el) => {
                   localVideoRef.current = el;
-                  if (el && localStream) {
-                    el.srcObject = localStream;
-                  }
+                  play(el, localStream);
                 }}
                 autoPlay
                 playsInline

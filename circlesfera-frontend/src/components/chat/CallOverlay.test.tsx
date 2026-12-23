@@ -142,12 +142,20 @@ describe('CallOverlay', () => {
       remoteStream: { getTracks: () => [] } as never,
     });
     const { container } = renderWithProviders(<CallOverlay />);
-    const theirs = container.querySelector('video');
+    const theirs = container.querySelector('video') as HTMLVideoElement;
     expect(theirs).toHaveClass('object-cover');
+    // The player is given the stream once, or it would lose the picture.
+    const given = vi.fn();
+    const stream = theirs.srcObject;
+    Object.defineProperty(theirs, 'srcObject', {
+      get: () => stream,
+      set: given,
+    });
 
     act(() => useCallStore.setState({ isRemoteScreen: true }));
     expect(theirs).toHaveClass('object-contain');
     expect(theirs).not.toHaveClass('object-cover');
+    expect(given).not.toHaveBeenCalled();
   });
 
   it('hanging up closes the connection and stops capture before freeing the line, and tells the other person', () => {
