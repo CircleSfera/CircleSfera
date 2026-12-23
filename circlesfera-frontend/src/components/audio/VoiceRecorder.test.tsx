@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../services/api';
 import { renderWithProviders } from '../../test/test-utils';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import { VoiceRecorder } from './VoiceRecorder';
 
 vi.mock('../../services/api', () => ({ apiClient: { post: vi.fn() } }));
@@ -107,6 +108,24 @@ describe('VoiceRecorder', () => {
     });
     expect(screen.getByText('0:00')).toBeInTheDocument();
     expect(screen.getByTitle('Stop recording')).toBeInTheDocument();
+  });
+
+  it('stops when the tab is left behind by another one, and keeps the note', async () => {
+    show();
+    await start();
+    act(() =>
+      useTabLeftBehind.setState({
+        now: { signedIn: true, username: 'dos', before: 'uno' },
+      }),
+    );
+    expect(recorder.stop).toHaveBeenCalledOnce();
+    act(() => recorder.finish());
+    expect(track.stop).toHaveBeenCalled();
+    act(() => useTabLeftBehind.setState({ now: null }));
+    expect(screen.queryByTitle('Stop recording')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Record voice' }),
+    ).not.toBeInTheDocument();
   });
 
   it('stays idle when the microphone is refused', async () => {

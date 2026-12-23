@@ -1,7 +1,9 @@
 import { Mic, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWhenLeftBehind } from '../../../hooks/useWhenLeftBehind';
 import { useStudioStore } from '../../../stores/studioStore';
+import { isLeftBehind } from '../../../utils/sharedSession';
 import { formatTimecode } from '../editor/EditorTransport';
 
 /** Seconds counted down before a recording starts. */
@@ -92,6 +94,14 @@ export default function VoicePanel({ onRecorded }: VoicePanelProps) {
     if (recorder.current?.state === 'recording') recorder.current.stop();
   };
 
+  // The video stops with it, which ends a recording and keeps it; the count
+  // before one is dropped.
+  useWhenLeftBehind(() => {
+    if (phase !== 'counting') return;
+    release();
+    setPhase('idle');
+  });
+
   // A recording follows the video as it plays: it ends at the end of the
   // video, when the video stops, or when the playhead jumps elsewhere. Its
   // length is how far the video played, read before any of that.
@@ -155,8 +165,9 @@ export default function VoicePanel({ onRecorded }: VoicePanelProps) {
       if (open.current) setPhase('denied');
       return;
     }
-    if (!open.current) {
+    if (!open.current || isLeftBehind()) {
       for (const track of mic.getTracks()) track.stop();
+      if (open.current) setPhase('idle');
       return;
     }
     stream.current = mic;

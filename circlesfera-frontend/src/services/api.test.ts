@@ -57,6 +57,8 @@ function serve(replies: Reply[]) {
 const csrf = (token: string) =>
   vi.spyOn(axios, 'get').mockResolvedValue({ data: { csrfToken: token } });
 
+const elsewhere = { signedIn: true, username: 'dos', before: 'uno' };
+
 const originalLocation = window.location;
 const location = {
   origin: 'https://circlesfera.com',
@@ -88,16 +90,40 @@ describe('apiClient', () => {
     });
   });
 
-  it('writes nothing from a tab left behind by another one, but a sign-out', async () => {
+  it('writes nothing from a tab left behind by another one, but a sign-out and the end of its live', async () => {
     csrf('t-0');
-    const sent = serve([{ status: 200 }, { status: 200 }]);
-    useTabLeftBehind.setState({
-      now: { signedIn: true, username: 'dos', before: 'uno' },
-    });
+    const sent = serve([]);
+    useTabLeftBehind.setState({ now: elsewhere });
     await expect(apiClient.post('/posts', {})).rejects.toThrow();
     await apiClient.get('/feed');
+    await apiClient.post('/live/end', { streamId: 's1' });
     await apiClient.post('/auth/logout', {});
-    expect(sent.map((one) => one.url)).toEqual(['/feed', '/auth/logout']);
+    expect(sent.map((one) => one.url)).toEqual([
+      '/feed',
+      '/live/end',
+      '/auth/logout',
+    ]);
+    useTabLeftBehind.setState({ now: null });
+  });
+
+  it('writes nothing when the tab is left behind while the token is on its way', async () => {
+    // A sign-in response clears any token left by an earlier test.
+    serve([]);
+    csrf('t-0');
+    await apiClient.post('/auth/login', {});
+    let answer: (value: unknown) => void = () => {};
+    const get = vi.spyOn(axios, 'get').mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const sent = serve([]);
+    const writing = apiClient.post('/posts', {});
+    await vi.waitFor(() => expect(get).toHaveBeenCalled());
+    useTabLeftBehind.setState({ now: elsewhere });
+    answer({ data: { csrfToken: 't-1' } });
+    await expect(writing).rejects.toThrow();
+    expect(sent).toEqual([]);
     useTabLeftBehind.setState({ now: null });
   });
 

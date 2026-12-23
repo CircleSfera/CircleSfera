@@ -27,6 +27,7 @@ import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { logger } from '../../utils/logger';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
+import { isLeftBehind, useTabLeftBehind } from '../../utils/sharedSession';
 import { VoiceRecorder } from '../audio/VoiceRecorder';
 import { EmptyState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
@@ -360,6 +361,27 @@ export default function ChatWindow() {
 
   const currentProfileId = profile?.id || '';
 
+  /** Tells the server, and the other person, that the chat was read. */
+  const sayRead = useCallback(
+    (conv: Conversation) => {
+      if (!conv.id) return;
+      chatApi
+        .markAsRead(conv.id)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ['unreadMessages'] });
+        })
+        .catch((err) => {
+          logger.error('Failed to mark conversation as read', err);
+        });
+      if (conv.isGroup) return;
+      const other = conv.participants?.find(
+        (p: Participant) => p.profileId !== currentProfileId,
+      );
+      if (other) markRead(conv.id, other.profileId);
+    },
+    [currentProfileId, markRead, queryClient],
+  );
+
   useEffect(() => {
     if (!id || !currentProfileId) return;
     let cancelled = false;
@@ -400,25 +422,7 @@ export default function ChatWindow() {
             (p: Participant) => p.profileId === currentProfileId,
           );
 
-          if (myParticipant?.hasAccepted !== false) {
-            chatApi
-              .markAsRead(id)
-              .then(() => {
-                queryClient.invalidateQueries({ queryKey: ['unreadMessages'] });
-              })
-              .catch((err) => {
-                logger.error('Failed to mark conversation as read', err);
-              });
-
-            if (!conv.isGroup && conv.participants) {
-              const other = conv.participants.find(
-                (p: Participant) => p.profileId !== currentProfileId,
-              );
-              if (other) {
-                markRead(id, other.profileId);
-              }
-            }
-          }
+          if (myParticipant?.hasAccepted !== false) sayRead(conv);
         }
       })
       .catch((err) => {
@@ -428,7 +432,43 @@ export default function ChatWindow() {
     return () => {
       cancelled = true;
     };
-  }, [id, currentProfileId, markRead, queryClient]);
+  }, [id, currentProfileId, sayRead]);
+
+  // Back from being left behind by another tab: what came meanwhile is read
+  // now, and the rest of the chat stays as it was.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
+  const wasLeft = useRef(false);
+  const shown = useRef(conversation);
+  shown.current = conversation;
+  useEffect(() => {
+    if (isLeft) {
+      wasLeft.current = true;
+      return;
+    }
+    if (!wasLeft.current || !id) return;
+    wasLeft.current = false;
+    let cancelled = false;
+    chatApi
+      .getMessages(id)
+      .then((res) => {
+        if (cancelled) return;
+        // Older ones are read again from here as the person scrolls up.
+        olderReadRef.current += 1;
+        loadingOlderRef.current = false;
+        setIsLoadingOlder(false);
+        setHasOlder(res.data.length >= MESSAGE_PAGE);
+        setMessages((prev) =>
+          mergeServerMessagesWithOptimistic(res.data, prev),
+        );
+        if (shown.current && !isPendingRequestRef.current) {
+          sayRead(shown.current);
+        }
+      })
+      .catch((err) => logger.error('Failed to load messages', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [isLeft, id, sayRead]);
 
   useEffect(() => {
     if (!socket || !id) return;
@@ -467,7 +507,8 @@ export default function ChatWindow() {
           return [...prev, msg];
         });
 
-        if (!isPendingRequestRef.current) {
+        // Nobody reads it in a tab left behind by another one.
+        if (!isPendingRequestRef.current && !isLeftBehind()) {
           // Persist read status in database on new message while window is open
           chatApi
             .markAsRead(id)
