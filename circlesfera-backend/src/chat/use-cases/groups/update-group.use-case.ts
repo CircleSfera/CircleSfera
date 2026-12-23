@@ -4,6 +4,7 @@ import {
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import type { Prisma } from '@prisma/client';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
@@ -53,7 +54,7 @@ export class UpdateGroupUseCase {
       }
     }
 
-    const data: any = {};
+    const data: Prisma.ConversationUpdateInput = {};
     if (name !== undefined) data.name = name;
     if (avatarUrl !== undefined) data.avatarUrl = avatarUrl;
 

@@ -42,6 +42,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.12",
+    "@circlesfera/typescript-classic": "npm:typescript@6.0.3",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@playwright/test": "1.66.1",
@@ -49,8 +50,7 @@
     "husky": "9.1.7",
     "lighthouse": "13.9.1",
     "otplib": "13.6.0",
-    "typescript": "7.1.2",
-    "typescript-classic": "npm:typescript@6.0.3"
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=26.0.0 <27.0.0"

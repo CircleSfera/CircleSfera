@@ -68,7 +68,7 @@ const installed = (dir, pkg) =>
 // 1. The root tools, then Biome on the changed files, as CI does on all.
 if (
   !installed(root, '@biomejs/biome') ||
-  !installed(root, 'typescript-classic')
+  !installed(root, '@circlesfera/typescript-classic')
 ) {
   run('Install the root tools', root, 'npm ci --ignore-scripts');
 }

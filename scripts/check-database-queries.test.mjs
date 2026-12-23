@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import ts from 'typescript-classic';
+import ts from '@circlesfera/typescript-classic';
 import { checkQueries, configOf } from './check-database-queries.mjs';
 
 const { options } = configOf(process.cwd());
@@ -15,9 +15,13 @@ const FILE = resolve(process.cwd(), 'src/queries.sample.ts').replaceAll(
   '/',
 );
 
+// `file:line what`, where only what matters here.
+const withoutPlace = (part) => part.replace(/^\S+ /, '');
+
 function check(body) {
   const source = `import type { Prisma, PrismaClient } from '@prisma/client';
 declare const db: PrismaClient;
+declare const maybe: PrismaClient | undefined;
 declare const id: string;
 declare const ids: string[];
 declare const some: boolean;
@@ -41,8 +45,8 @@ ${body}
   );
   return {
     calls,
-    unread,
-    problems: problems.map((problem) => problem.replace(/^.* /, '')),
+    unread: unread.map(withoutPlace),
+    problems: problems.map(withoutPlace),
   };
 }
 
@@ -83,20 +87,68 @@ test('takes the queries that name what there is', () => {
     data: { ...(some && { caption: 'x' }), deletedAt: null },
   }));
   await db.user.findUnique({ where: { id }, ...(some ? { select: { id: true } } : {}) });
+  const column = some ? 'url' as const : 'standardUrl' as const;
+  const named = <C extends string>(name: C) =>
+    ({ [name]: { contains: id } }) as { [K in C]?: { contains: string } };
+  await db.postMedia.findMany({ where: { OR: [{ [column]: id }, named('thumbnailUrl')] } });
 `);
   assert.deepEqual(problems, []);
-  assert.equal(calls, 3);
-  assert.equal(unread, 0);
+  assert.equal(calls, 4);
+  assert.deepEqual(unread, []);
 });
 
-test('counts what it cannot read, and leaves other functions alone', () => {
+test('a date beside a wrong field does not hide it', () => {
+  const { problems } = check(`
+  const built = { nobody: id, createdAt: { lt: new Date() } };
+  await db.post.findMany({ where: { ...built } });
+  const rows = ids.map((followerId) => ({ followerId, followingId: id, createdAt: new Date(), since: 1 }));
+  await db.follow.createMany({ data: rows });
+  const whole = { where: { id }, data: { deletedAt: new Date(), gone: true } };
+  await maybe?.post.updateMany(whole);
+`);
+  assert.deepEqual(problems.sort(), [
+    'FollowCreateManyArgs.data[].since',
+    'PostFindManyArgs.where.nobody',
+    'PostUpdateManyArgs.data.gone',
+  ]);
+});
+
+test('finds a value a closed list does not have, and a computed field', () => {
+  const { problems } = check(`
+  await db.post.count({ where: { visibility: 'EVERYONE' } as any });
+  const order = { createdAt: some ? 'desc' : 'down' } as const;
+  await db.post.findMany({ orderBy: order as never });
+  const column = some ? 'url' as const : 'address' as const;
+  await db.postMedia.findMany({ where: { [column]: id } });
+  const named = <C extends string>(name: C) =>
+    ({ [name]: { contains: id } }) as { [K in C]?: { contains: string } };
+  await db.postMedia.findMany({ where: { OR: [named('picture')] } });
+`);
+  assert.deepEqual(problems.sort(), [
+    "PostCountArgs.where.visibility = 'EVERYONE'",
+    "PostFindManyArgs.orderBy.createdAt = 'down'",
+    'PostMediaFindManyArgs.where.OR[].picture',
+    'PostMediaFindManyArgs.where.address',
+  ]);
+});
+
+test('says what it cannot read, and leaves other functions alone', () => {
   const { calls, unread, problems } = check(`
   await db.post.count({ where: loose });
+  const record: Record<string, unknown> = { nobody: id };
+  await db.post.count({ where: record });
+  await db.post.count({ where: { id, ...(record as object as { profile: any }) } });
+  await db.post.count({ where: { [id]: id } });
   const list = { count: (options: { anything: string }) => options };
   list.count({ anything: id });
   new Map([[id, 1]]).delete(id);
 `);
   assert.deepEqual(problems, []);
-  assert.equal(calls, 1);
-  assert.equal(unread, 1);
+  assert.equal(calls, 4);
+  assert.deepEqual(unread, [
+    'PostCountArgs.where',
+    'PostCountArgs.where',
+    'PostCountArgs.where',
+    'PostCountArgs.where',
+  ]);
 });

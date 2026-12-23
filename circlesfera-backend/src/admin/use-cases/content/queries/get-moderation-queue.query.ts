@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { $Enums } from '@prisma/client';
+import { $Enums, type Prisma } from '@prisma/client';
 import { containsIgnoringCase } from '../../../../common/utils/like-filter.util.js';
 import { toAdminUser } from '../../../../common/utils/user-profile-shape.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -53,7 +53,7 @@ export class GetModerationQueueQuery {
     const fetchComments = entityFilter === null || entityFilter === 'COMMENT';
 
     if (fetchPosts) {
-      const where: Record<string, unknown> = { ...statusWhere };
+      const where: Prisma.PostWhereInput = { ...statusWhere };
       if (search) {
         where.OR = [
           { caption: containsIgnoringCase(search) },
@@ -83,7 +83,7 @@ export class GetModerationQueueQuery {
     }
 
     if (fetchStories) {
-      const where: Record<string, unknown> = { ...statusWhere };
+      const where: Prisma.StoryWhereInput = { ...statusWhere };
       if (search) {
         where.OR = [{ profile: { username: containsIgnoringCase(search) } }];
       }
@@ -119,7 +119,7 @@ export class GetModerationQueueQuery {
     }
 
     if (fetchComments) {
-      const where: Record<string, unknown> = { ...statusWhere };
+      const where: Prisma.CommentWhereInput = { ...statusWhere };
       if (search) {
         where.OR = [
           { content: containsIgnoringCase(search) },
