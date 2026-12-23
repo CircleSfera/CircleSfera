@@ -176,6 +176,26 @@ describe('PaymentEventsService: refunds and disputes', () => {
       },
     );
 
+    it('leaves to staff one the dispute stopped whose payment is not told', async () => {
+      await service.handleRefundFailed(
+        {
+          id: 're_1',
+          payment_intent: null,
+          metadata: {},
+          failure_reason: 'charge_for_pending_refund_disputed',
+        },
+        async () => ({ refundedCents: 0, someFailed: true }),
+      );
+
+      expect(prisma.paymentDispute.findMany).not.toHaveBeenCalled();
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ refundSkippedAt: expect.any(Date) }),
+        }),
+      );
+      expect(told()).toBe(1);
+    });
+
     it('tells staff of one that is of no promotion', async () => {
       line = null;
       await failed();

@@ -233,7 +233,12 @@ export class MaintenanceService {
         },
       });
       if (count === 0) return;
-      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); staff must refund it`;
+      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); ${
+        // Given back by hand as well, it would be refunded twice.
+        reason.endsWith('charge_disputed')
+          ? 'staff must answer the dispute, never refund it besides: it is refunded by itself if the bank leaves the payment with us'
+          : 'staff must refund it'
+      }`;
       this.logger.error(message);
       Sentry.captureMessage(message, {
         level: 'warning',

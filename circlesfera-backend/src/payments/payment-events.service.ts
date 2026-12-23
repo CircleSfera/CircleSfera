@@ -463,7 +463,6 @@ export class PaymentEventsService {
       },
     });
     if (count > 0) return !isDue;
-    if (recorded) return true;
     // Settled already, unless the promotion was erased since.
     const known = await db.promotion.findUnique({
       where: { id: promotionId },

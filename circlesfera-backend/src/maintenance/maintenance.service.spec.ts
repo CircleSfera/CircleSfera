@@ -631,6 +631,31 @@ describe('MaintenanceService', () => {
         expect(mockSentry.captureMessage).not.toHaveBeenCalled();
       });
 
+      it('given up while the bank disputes the payment, staff are told never to refund it besides', async () => {
+        rows = [
+          promo({
+            id: 'disputed',
+            status: 'COMPLETED',
+            budgetCents: 300,
+            refundAttempts: 47,
+          }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('Charge is disputed'), {
+            type: 'StripeInvalidRequestError',
+            code: 'charge_disputed',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining('never refund it besides'),
+          expect.anything(),
+        );
+      });
+
       it('a refund that keeps failing is given up after the last try, and staff are told once', async () => {
         rows = [
           promo({
