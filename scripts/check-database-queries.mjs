@@ -12,8 +12,10 @@
  * what it names, since nothing can tell whether that part is right.
  *
  * Not seen: a call through an interface written by hand in place of the
- * client's own types, raw SQL, and whether a text only known when it runs is
- * a value of a closed list.
+ * client's own types, or an operation taken off its model first; raw SQL; a
+ * field added against the type of a query (`Object.assign`, a cast where it
+ * is assigned); an object cast into the place of a plain value; and whether a
+ * text only known when it runs is a value of a closed list.
  *
  * It reads the types with the classic edition of the TypeScript compiler
  * (`@circlesfera/typescript-classic`, another name for `typescript` 6): the
@@ -66,6 +68,25 @@ function bare(expression) {
     : expression;
 }
 
+// The cast given to an empty `{}` or `[]`, which is filled later: only the
+// cast may say with what.
+function castOfEmpty(expression) {
+  if (ts.isParenthesizedExpression(expression)) {
+    return castOfEmpty(expression.expression);
+  }
+  if (
+    !ts.isAsExpression(expression) ||
+    ts.isConstTypeReference(expression.type)
+  ) {
+    return undefined;
+  }
+  const inside = bare(expression);
+  const isEmpty =
+    (ts.isObjectLiteralExpression(inside) && inside.properties.length === 0) ||
+    (ts.isArrayLiteralExpression(inside) && inside.elements.length === 0);
+  return isEmpty ? expression : undefined;
+}
+
 // Whether an expression says by itself which fields it names, whatever comes
 // after it. A cast hides them, and an empty list is filled later.
 function isWritten(expression) {
@@ -89,12 +110,15 @@ function isWritten(expression) {
   );
 }
 
-// What a class gives its instances is not copied with their fields.
+// What a class gives its instances, and what it keeps private, is not copied
+// with their fields.
 const isOfClass = (property) =>
   property.declarations?.some(
     (declaration) =>
       ts.isClassLike(declaration.parent) &&
-      (ts.isMethodDeclaration(declaration) || ts.isAccessor(declaration)),
+      (ts.isMethodDeclaration(declaration) ||
+        ts.isAccessor(declaration) ||
+        (declaration.name && ts.isPrivateIdentifier(declaration.name))),
   ) ?? false;
 
 /**
@@ -260,6 +284,11 @@ export function checkQueries(program, isChecked) {
 
   // Compares an expression with the types Prisma takes in its place.
   function compare(written, expected, trail) {
+    const cast = castOfEmpty(written);
+    if (cast) {
+      compareType(checker.getTypeAtLocation(cast), expected, cast, trail);
+      return;
+    }
     const expression = bare(written);
     if (ts.isConditionalExpression(expression)) {
       compare(expression.whenTrue, expected, trail);
@@ -379,10 +408,7 @@ export function checkQueries(program, isChecked) {
         calls += 1;
         const args = checker.typeToString(types[0]).split('<')[0];
         compare(node.arguments[0], types, args);
-      } else if (
-        isRecord(checker.getTypeAtLocation(bare(node.arguments[0]))) &&
-        checker.getTypeAtLocation(node.expression).flags & LOOSE
-      ) {
+      } else if (checker.getTypeAtLocation(node.expression).flags & LOOSE) {
         note(unread, node, `the client of ${name}`);
       }
     }
@@ -444,7 +470,7 @@ function main() {
   };
   report('Queries that name what the schema does not have:', problems);
   report(
-    'Parts of a query whose type does not say what they name (any, unknown, Record<string, …>). Give them their Prisma type:',
+    'Parts of a query whose type does not say what they name (any, unknown, Record<string, …>). Give them, or the client, their own type:',
     unread,
   );
   if (problems.length + unread.length > 0) process.exit(1);

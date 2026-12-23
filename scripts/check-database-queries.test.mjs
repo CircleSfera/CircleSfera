@@ -163,6 +163,10 @@ test('a cast, a later change or a helper type does not hide a field', () => {
   const and = [];
   and.push({ nobody: id });
   await db.post.count({ where: { AND: and } as any });
+  const lists = { id, AND: [] as any[] };
+  await db.post.count({ where: lists });
+  const args = { where: {} as any, take: 5 };
+  await db.post.findMany(args);
   const anything = async (where: object) => db.post.count({ where });
   await anything({});
   const inside: { profile: { is: Record<string, unknown> } } = loose;
@@ -178,18 +182,21 @@ test('a cast, a later change or a helper type does not hide a field', () => {
     'PostCountArgs.where',
     'PostCountArgs.where',
     'PostCountArgs.where',
+    'PostCountArgs.where.AND[]',
     'PostCountArgs.where.profile.is',
+    'PostFindManyArgs.where',
   ]);
 });
 
 test('sees a client typed as any, an operation in brackets and listed names', () => {
   const { unread, problems } = check(`
   await loose.post.findMany({ where: { nobody: id } });
+  await loose.post.count(loose);
   await db.post['findMany']({ where: { nobody: id } as any });
   await db.post.findMany({ distinct: ['nobody'] as any });
   await db.post.groupBy({ by: ['none'], _count: true } as any);
 `);
-  assert.deepEqual(unread, ['the client of findMany']);
+  assert.deepEqual(unread, ['the client of findMany', 'the client of count']);
   assert.deepEqual(problems.sort(), [
     "PostFindManyArgs.distinct[] = 'nobody'",
     'PostFindManyArgs.where.nobody',
@@ -207,7 +214,7 @@ test('takes a value as it is where it is used', () => {
   await db.user.updateMany({ data: { isActive: loose instanceof Date } });
   const chosen = loose.chosen as '' | 'PUBLIC';
   await db.post.count({ where: { visibility: chosen || 'PUBLIC' } });
-  class Owner { constructor(readonly profileId: string) {} name() { return id; } }
+  class Owner { #secret = 1; constructor(readonly profileId: string) {} name() { return id; } }
   await db.post.count({ where: { ...new Owner(id) } });
 `);
   assert.deepEqual(problems, []);
