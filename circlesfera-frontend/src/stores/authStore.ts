@@ -7,6 +7,7 @@ import {
   isSessionOver,
 } from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
+import { reloadKeptPageOfAnother } from '../utils/keptPage';
 import { forgetNativePushToken } from '../utils/nativePush';
 
 // Auth state store.
@@ -59,26 +60,6 @@ let switchedTo: string | null = null;
 // Profile before the switch.
 function reloadIfShownAgain(event: PageTransitionEvent) {
   if (event.persisted) window.location.reload();
-}
-
-// The same for a page kept from before someone else signed in, the Profile was
-// switched or the person signed out on a page opened after it: what it holds
-// is no longer whose session this is.
-function reloadIfSomeoneElse(event: PageTransitionEvent) {
-  if (!event.persisted) return;
-  const { isAuthenticated, profile } = useAuthStore.getState();
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    const now = stored?.state;
-    if (
-      Boolean(now?.isAuthenticated) !== isAuthenticated ||
-      now?.profile?.id !== profile?.id
-    ) {
-      window.location.reload();
-    }
-  } catch {
-    // Nothing can be read, so nothing says it is someone else's.
-  }
 }
 
 // Runs `ask` after a wait, or as soon as there is a connection again.
@@ -209,19 +190,24 @@ export const useAuthStore = create<AuthState>()(
             };
           });
           window.addEventListener('online', onBack);
-          const opens = setTimeout(openWithRemembered, OPEN_WITHIN_MS);
           try {
             const { data } = await Promise.race([
               profileApi.getMyProfile(),
               back,
             ]);
             if (turn !== sessionTurn) return;
+            const { isSessionChecked: isOpen, profile: shown } = get();
             set({
               profile: data,
               isAuthenticated: true,
               isSessionChecked: true,
               isCheckingSession: false,
             });
+            // Already open as another Profile: its screens start over.
+            if (isOpen && shown?.id !== data.id) {
+              await clearApiCache();
+              window.location.reload();
+            }
           } catch (error) {
             if (turn !== sessionTurn) return;
             if (isBack) return ask(wait);
@@ -247,11 +233,14 @@ export const useAuthStore = create<AuthState>()(
               void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
             }, wait);
           } finally {
-            clearTimeout(opens);
             window.removeEventListener('online', onBack);
           }
         };
+        // Once for all the times it is asked, however often the connection
+        // comes and goes.
+        const opens = setTimeout(openWithRemembered, OPEN_WITHIN_MS);
         await ask(ASK_AGAIN_MS);
+        clearTimeout(opens);
       },
       logout: async (notice, returnTo) => {
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
@@ -298,7 +287,9 @@ export const useAuthStore = create<AuthState>()(
 );
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pageshow', reloadIfSomeoneElse);
+  reloadKeptPageOfAnother(STORAGE_KEY, useAuthStore.getState, (state) =>
+    state.isAuthenticated ? `signed in as ${state.profile?.id}` : null,
+  );
   // A session that ran out: signed out, then to sign in and back to the
   // page it ran out on, which the event names.
   window.addEventListener('auth:unauthorized', (event) => {

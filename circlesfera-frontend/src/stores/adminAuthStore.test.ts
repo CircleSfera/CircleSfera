@@ -37,6 +37,27 @@ describe('adminAuthStore', () => {
     });
   });
 
+  it.each([
+    ['nobody', { isAuthenticated: false, admin: null }, 1],
+    ['another person', { isAuthenticated: true, admin: { id: 'a2' } }, 1],
+    ['the same person', { isAuthenticated: true, admin: { id: 'a1' } }, 0],
+  ])(
+    'a page the browser kept, with the session now of %s',
+    (_, state, times) => {
+      const reload = vi.fn();
+      Object.assign(window.location, { reload });
+      useAdminAuthStore.setState({
+        isAuthenticated: true,
+        admin: staff([], []),
+      });
+      localStorage.setItem('circlesfera-admin-auth', JSON.stringify({ state }));
+      window.dispatchEvent(
+        Object.assign(new Event('pageshow'), { persisted: true }),
+      );
+      expect(reload).toHaveBeenCalledTimes(times);
+    },
+  );
+
   it('confirms the staff session once with the server', async () => {
     vi.mocked(adminAuthApi.me).mockResolvedValue({
       data: staff(['MODERATOR'], ['reports.review']),

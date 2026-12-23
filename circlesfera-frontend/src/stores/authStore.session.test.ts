@@ -193,6 +193,68 @@ describe('authStore session check', () => {
     expect(profileApi.getMyProfile).toHaveBeenCalledTimes(2);
   });
 
+  it('opens in the same time however often the connection comes and goes', async () => {
+    vi.useFakeTimers();
+    vi.mocked(profileApi.getMyProfile).mockReturnValue(
+      new Promise(() => {}) as never,
+    );
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    void useAuthStore.getState().checkSession();
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(3_000);
+      window.dispatchEvent(new Event('online'));
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(profileApi.getMyProfile).toHaveBeenCalledTimes(4);
+    expect(useAuthStore.getState().isSessionChecked).toBe(true);
+    vi.mocked(profileApi.getMyProfile).mockReset();
+    vi.useRealTimers();
+  });
+
+  it('does not open as who signed out while the server took long', async () => {
+    vi.useFakeTimers();
+    vi.mocked(authApi.logout).mockResolvedValue({} as never);
+    vi.mocked(profileApi.getMyProfile).mockReturnValueOnce(
+      new Promise(() => {}) as never,
+    );
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    void useAuthStore.getState().checkSession();
+    await useAuthStore.getState().logout();
+    // Someone else signing in, not checked yet.
+    reset({ isAuthenticated: true, profile: { id: 'p2' } as never });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(useAuthStore.getState().isSessionChecked).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('starts over when it had opened as a Profile the session is not of', async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    Object.assign(window.location, { reload });
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(profileApi.getMyProfile).mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      }) as never,
+    );
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    const checking = useAuthStore.getState().checkSession();
+    await vi.advanceTimersByTimeAsync(10_000);
+    answer({ data: { id: 'p2' } });
+    await checking;
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p2' });
+    expect(reload).toHaveBeenCalledOnce();
+
+    // In time, nothing had been shown yet.
+    vi.mocked(profileApi.getMyProfile).mockResolvedValueOnce({
+      data: { id: 'p2' },
+    } as never);
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    await useAuthStore.getState().checkSession();
+    expect(reload).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
   it.each([
     ['another Profile', { isAuthenticated: true, profile: { id: 'p2' } }, true],
     ['nobody', { isAuthenticated: false, profile: null }, true],
