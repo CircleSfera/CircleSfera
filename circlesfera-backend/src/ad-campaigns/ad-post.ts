@@ -6,14 +6,15 @@ import {
   MODERATION_PASSED_POST,
 } from '../common/policies/removed-content.policy.js';
 
-// What an ad may show: a post or Frame already published, for everyone, that
-// automatic moderation checked and passed, and that is not removed, deleted
+// What an ad may show: a post or Frame already published, for everyone, of a
+// public Profile, that automatic moderation checked and passed, and that is not removed, deleted
 // or archived. The same rule as what may be promoted, and as what the feed
 // shows of it.
 export const ADVERTISABLE_POST = {
   ...MODERATION_PASSED_POST,
   visibility: 'PUBLIC',
   scheduledStatus: 'PUBLISHED',
+  profile: { privacyLevel: 'PUBLIC' },
 } as const satisfies Prisma.PostWhereInput;
 
 // The post is the Profile's own and may be advertised. One only waiting for

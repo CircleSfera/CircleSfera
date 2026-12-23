@@ -27,6 +27,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { IsOneLine } from './one-line.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -45,6 +46,7 @@ export class CreateAdSetDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(AD_NAME_MAX_LENGTH)
+  @IsOneLine()
   name!: string;
 
   @ApiProperty({

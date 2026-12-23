@@ -179,6 +179,8 @@ describe('AdCampaignsController', () => {
     ['no name', { name: undefined }],
     ['a blank name', { name: '  ' }],
     ['a name of 101 characters', { name: 'x'.repeat(101) }],
+    ['a name the database does not store', { name: 'Spring\u0000sale' }],
+    ['a name of two lines', { name: 'Spring\nsale' }],
     ['an unknown objective', { objective: 'SALES' }],
     ['a status', { status: 'ACTIVE' }],
     ['a cost', { costCents: 1 }],

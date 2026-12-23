@@ -87,6 +87,19 @@ describe('Ad campaigns (e2e)', () => {
   const newCampaign = async (objective = 'REACH'): Promise<string> =>
     (await call('shop', 'post', '', { name: 'Spring', objective }).expect(201))
       .body.id;
+  // Written straight to the database: how many a person may create in a
+  // minute is not what these tests are about.
+  const storedCampaign = async (): Promise<string> =>
+    (
+      await prisma.adCampaign.create({
+        data: {
+          profileId: profileIdOf.shop,
+          name: 'Spring',
+          objective: 'REACH',
+        },
+        select: { id: true },
+      })
+    ).id;
   const newAdSet = async (campaignId: string): Promise<string> =>
     (await call('shop', 'post', `/${campaignId}/sets`, adSet()).expect(201))
       .body.id;
@@ -396,6 +409,48 @@ describe('Ad campaigns (e2e)', () => {
       201, 201, 409, 409, 409,
     ]);
     expect(await prisma.adSet.count({ where: { campaignId } })).toBe(10);
+  });
+
+  it('never holds more ads than it may, nor costs more, when created at the same moment', async () => {
+    const setId = await newAdSet(await storedCampaign());
+    const postId = await passedPost('shop');
+    await prisma.ad.createMany({
+      data: Array.from({ length: 8 }, (_, i) => ({
+        adSetId: setId,
+        name: `Ad ${i}`,
+        postId,
+        political: false,
+        politicalDeclaredAt: new Date(),
+      })),
+    });
+    const ads = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        call('shop', 'post', `/sets/${setId}/creatives`, {
+          name: 'One more',
+          postId,
+          political: false,
+        }),
+      ),
+    );
+    expect(ads.map((res) => res.status).sort()).toEqual([
+      201, 201, 409, 409, 409,
+    ]);
+    expect(await prisma.ad.count({ where: { adSetId: setId } })).toBe(10);
+
+    // Each takes 4,000 euros of the 10,000 a campaign may cost.
+    const dear = await storedCampaign();
+    const sets = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        call(
+          'shop',
+          'post',
+          `/${dear}/sets`,
+          adSet({ budgetType: 'TOTAL', budgetCents: 400_000 }),
+        ),
+      ),
+    );
+    expect(sets.filter((res) => res.status === 201)).toHaveLength(2);
+    expect(await prisma.adSet.count({ where: { campaignId: dear } })).toBe(2);
   });
 
   it('lists the newest first, a page at a time', async () => {

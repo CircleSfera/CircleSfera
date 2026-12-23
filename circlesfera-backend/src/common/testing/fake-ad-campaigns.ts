@@ -11,6 +11,7 @@ export type FakeProfile = {
   userId: string;
   accountType: string;
   verificationLevel: string;
+  privacyLevel: string;
   isAccountBanned: boolean;
   suspendedUntil: Date | null;
 };
@@ -146,19 +147,22 @@ export class FakeAdCampaigns {
         take,
       }: {
         where: Where;
-        orderBy?: unknown;
+        orderBy?: Array<Record<string, 'asc' | 'desc'>>;
         take?: number;
       }) => {
         await turn();
         const list = found(where).map(hydrate) as Row[];
-        // The only order asked for of several rows: newest first.
-        if (orderBy) {
-          list.sort(
-            (a, b) =>
-              (comparable(b.createdAt) as number) -
-                (comparable(a.createdAt) as number) || (b.id > a.id ? 1 : -1),
-          );
-        }
+        // With no order asked for, as they were created.
+        const order = (orderBy ?? []).flatMap((one) => Object.entries(one));
+        list.sort((a, b) => {
+          for (const [field, direction] of order) {
+            const [x, y] = [a, b].map(
+              (row) => comparable(row[field]) as number,
+            );
+            if (x !== y) return x < y === (direction === 'asc') ? -1 : 1;
+          }
+          return 0;
+        });
         return list.slice(0, take);
       },
       count: async ({ where }: { where: Where }) => {

@@ -10,9 +10,15 @@ import { PUBLIC_DOMAIN_PATTERN } from '../company-verification/company-domain.js
 export const usesDestination = (objective: AdObjective) =>
   objective === 'LINK_CLICKS';
 
+// Last labels that are no public site: kept for private networks, for tests
+// and for other networks.
+const PRIVATE_ENDINGS =
+  /\.(localhost|local|localdomain|internal|intranet|lan|home|corp|private|test|invalid|onion|arpa)$/;
+
 // An address an ad may lead to, in its normal form; null when it is not one:
-// https only, no user or password, and a public host name (never an IP
-// address, however it is written, nor localhost).
+// https only and on its own port, no user or password, and a public host name
+// (never an IP address, however it is written, nor a name of a private
+// network).
 export function normalizeDestination(raw: string): string | null {
   let url: URL;
   try {
@@ -20,9 +26,10 @@ export function normalizeDestination(raw: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  if (url.protocol !== 'https:' || url.port) return null;
+  if (url.username || url.password) return null;
   const host = url.hostname.replace(/\.$/, '');
-  if (!PUBLIC_DOMAIN_PATTERN.test(host) || host.endsWith('.localhost')) {
+  if (!PUBLIC_DOMAIN_PATTERN.test(host) || PRIVATE_ENDINGS.test(host)) {
     return null;
   }
   url.hostname = host;

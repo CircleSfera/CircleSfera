@@ -13,6 +13,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import { IsOneLine } from './one-line.js';
 
 const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -23,6 +24,7 @@ export class CreateAdDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(AD_NAME_MAX_LENGTH)
+  @IsOneLine()
   name!: string;
 
   @ApiProperty({
@@ -58,6 +60,7 @@ export class CreateAdDto {
   @IsOptional()
   @IsString()
   @MaxLength(AD_PAYER_NAME_MAX_LENGTH)
+  @IsOneLine()
   payerName?: string | null;
 
   @ApiProperty({

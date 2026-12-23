@@ -425,6 +425,7 @@ describe('Domain Authorization Policy Matrix (15 Domains)', () => {
       const shop = {
         accountType: 'BUSINESS',
         verificationLevel: 'BUSINESS',
+        privacyLevel: 'PUBLIC',
         isAccountBanned: false,
         suspendedUntil: null,
       };

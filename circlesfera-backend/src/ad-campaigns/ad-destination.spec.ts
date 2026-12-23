@@ -27,6 +27,10 @@ describe('the destination of an ad', () => {
     ['an IPv4 address in hexadecimal', 'https://0x7f.0.0.1'],
     ['an IPv4 address as one number', 'https://2130706433'],
     ['an IPv6 address', 'https://[2606:2800:220:1::1]'],
+    ['a printer of the network', 'https://printer.local/'],
+    ['a machine of the company', 'https://router.internal./'],
+    ['a name for tests', 'https://a.test/'],
+    ['another port', 'https://example.com:8443/'],
     ['nothing', ''],
   ])('refuses %s', (_case, raw) => {
     expect(normalizeDestination(raw)).toBeNull();

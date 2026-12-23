@@ -45,6 +45,7 @@ describe('the Ads Manager', () => {
     userId: 'ana',
     accountType: 'BUSINESS',
     verificationLevel: 'BUSINESS',
+    privacyLevel: 'PUBLIC',
     isAccountBanned: false,
     suspendedUntil: null,
     ...change,
@@ -796,6 +797,17 @@ describe('the Ads Manager', () => {
       await expect(ads.update(owner, a, { postId: 'post-2' })).rejects.toThrow(
         notFound,
       );
+    });
+
+    it('never show a post while the Profile is private, and say so of those chosen before', async () => {
+      const { s } = oneOfEach();
+      const [shop] = db.profiles.filter((one) => one.id === 'shop');
+      shop.privacyLevel = 'PRIVATE';
+      await expect(ads.create(owner, s, newAd())).rejects.toThrow(
+        failsWith('POST_NOT_FOUND', 404),
+      );
+      const [campaign] = (await campaigns.list(owner, undefined, 10)).data;
+      expect(campaign.problems).toContain('POST_NOT_AVAILABLE');
     });
 
     it('wait for a post that moderation has not checked yet', async () => {
