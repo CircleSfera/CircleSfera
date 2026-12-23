@@ -18,12 +18,14 @@
  * 4. The web app's page policy is not added to API answers.
  * 5. Stored files (/uploads/, and /uploads/g/<grant>/ for the native apps)
  *    are checked per viewer and cached privately; a granted file is readable
- *    from a script by named origins only, and its pattern ends at \z. No
- *    grant in a stored file's address is written to a log.
+ *    from a script by named origins only, and its pattern ends at \z.
  * 6. The site map parts that exist reach /api/v1/sitemap/<kind>/<page>.
  * 7. The web app's nginx (circlesfera-frontend/nginx.conf) lists only the
  *    feature pages of FEATURE_SLUGS, and sends crawlers to the preview page
  *    for every address but a file the app ships.
+ * 8. The three nginx an address goes through (the host's, in infra/host, this
+ *    one and the web app's) write their access log in one format, without
+ *    the tokens and grants an address may carry.
  *
  * Usage:
  *   node scripts/test-nginx-config.mjs
@@ -341,69 +343,6 @@ function verifyTrafficPolicies(content) {
       : 'An /uploads/ or granted-file location skips the access check, may be kept by a shared cache, matches before a final line break, or lets any origin read it',
   });
 
-  // Check 14: a grant in the address of a stored file is never written to a
-  // log. Every stored-file location writes its access log in the
-  // stored_file format, whose address is the one with the grant written as
-  // "-"; a granted-file location leaves a missing file out of the error
-  // log, which writes the request line as it came.
-  const storedFileFormat =
-    /log_format stored_file ([^;]*);/.exec(content)?.[1] ?? '';
-  // The map's own rule, run on addresses that carry a grant however the
-  // way to it is spelled, and on one that carries none, which is written
-  // as it came.
-  const logMap =
-    /map \$request_uri \$stored_file_logged_uri \{([\s\S]*?)\n\}/.exec(
-      content,
-    )?.[1] ?? '';
-  // nginx tries a map's regular expressions in order; PCRE's \z is the
-  // end of the address, which JavaScript writes as $ without the m flag.
-  const maskRules = [...logMap.matchAll(/"~([^"]+)"\s+"([^"]*)";/g)];
-  const logged = (uri) => {
-    for (const [, pattern, value] of maskRules) {
-      const match = new RegExp(pattern.replace(/\\z$/, '$')).exec(uri);
-      if (match) {
-        return value.replace(
-          /\$\{(\w+)\}/g,
-          (_, name) => match.groups?.[name] ?? '',
-        );
-      }
-    }
-    return uri;
-  };
-  const sampleGrant = 'A'.repeat(108);
-  const maskHidesGrant =
-    [
-      `/uploads/g/${sampleGrant}/posts/a.jpg`,
-      `/uploads/%67/${sampleGrant}/posts/a.jpg`,
-      `/uploads/g%2F${sampleGrant}/posts/a.jpg`,
-      `/%75ploads/g/${sampleGrant}/posts/a.jpg`,
-      `//uploads/g/${sampleGrant}/posts/a.jpg`,
-      `/uploads/${'X'.repeat(100)}/../g/${sampleGrant}/posts/a.jpg`,
-    ].every((uri) => !logged(uri).includes(sampleGrant.slice(0, 100))) &&
-    logged(`/uploads/g/${sampleGrant}/posts/a.jpg`) ===
-      '/uploads/g/-/posts/a.jpg' &&
-    logged('/uploads/posts/a.jpg?x=1') === '/uploads/posts/a.jpg?x=1' &&
-    /^\s*default \$request_uri;\s*$/m.test(logMap);
-  const formatHidesGrant =
-    storedFileFormat.includes('$stored_file_logged_uri') &&
-    !/\$request(?![_a-z])|\$request_uri|\$uri\b|\$document_uri|\$args/.test(
-      storedFileFormat,
-    ) &&
-    maskHidesGrant;
-  const logsWithoutGrant =
-    formatHidesGrant &&
-    [...uploadBlocks, ...grantedBlocks].every((block) =>
-      /^\s*access_log \S+ stored_file;\s*$/m.test(block),
-    ) &&
-    grantedBlocks.every((block) => /^\s*log_not_found off;\s*$/m.test(block));
-  findings.push({
-    rule: 'Stored File Addresses Logged Without Grants',
-    passed: logsWithoutGrant,
-    details: logsWithoutGrant
-      ? 'Stored-file locations log the address with any grant written as "-"'
-      : 'A stored-file location may write a grant to a log',
-  });
-
   // Check 13: the site map has parts of pages, Profiles and posts only.
   // Any other part answers 404: otherwise it would reach the app
   // and answer its page with 200. nginx tries regular expressions in order,
@@ -435,6 +374,141 @@ function verifyTrafficPolicies(content) {
   });
 
   return findings;
+}
+
+// Check 14: no access log holds what an address may carry to get into an
+// account (the token of an emailed link or of a live, the grant of a stored
+// file). The nginx an address goes through share one format that leaves it
+// out, and every server names it. `formats` holds the files that define it,
+// `servers` those with servers, both by path.
+function verifyAccessLogs(formats, servers) {
+  const blockOf = (content) =>
+    /# begin access log without secrets\n([\s\S]*?)# end access log without secrets\n/.exec(
+      content.replaceAll('\r\n', '\n'),
+    )?.[1];
+  const blocks = Object.values(formats).map(blockOf);
+  const [block = ''] = blocks;
+  const sameEverywhere = blocks.every((b) => b !== undefined && b === block);
+
+  // The rules of a map, run on addresses. nginx tries them in order; PCRE's
+  // \z is the end of the address, which JavaScript writes as $ without the
+  // m flag.
+  const written = (variable) => {
+    const body =
+      new RegExp(`map \\$${variable} [^{]*\\{([\\s\\S]*?)\\n\\}`).exec(
+        block,
+      )?.[1] ?? '';
+    const rules = [...body.matchAll(/"~([^"]+)"\s+"([^"]*)";/g)];
+    const fallback = /^\s*default "([^"]*)";/m.exec(body)?.[1];
+    return (value) => {
+      for (const [, pattern, result] of rules) {
+        const match = new RegExp(pattern.replaceAll('\\z', '$')).exec(value);
+        if (match) {
+          return result.replace(
+            /\$\{(\w+)\}/g,
+            (_, name) => match.groups?.[name] ?? '',
+          );
+        }
+      }
+      return fallback;
+    };
+  };
+  const uri = written('request_uri');
+  const referer = written('http_referer');
+  const grant = 'A'.repeat(108);
+  const file = `/uploads/g/${grant}/posts/a.jpg`;
+  const samples = [
+    [uri(file), '/uploads/g/-/posts/a.jpg'],
+    [uri(`${file}?x=1`), '/uploads/g/-/posts/a.jpg'],
+    [uri(`/uploads/%67/${grant}/posts/a.jpg`), '/uploads/%67/-/posts/a.jpg'],
+    [uri(`/uploads/g%2F${grant}/posts/a.jpg`), '/uploads/-/posts/a.jpg'],
+    [uri(`/%75ploads/g/${grant}/posts/a.jpg`), '/%75ploads/g/-/posts/a.jpg'],
+    [uri(`//uploads/g/${grant}/posts/a.jpg`), '//uploads/g/-/posts/a.jpg'],
+    [uri(`/uploads/${'X'.repeat(100)}/../g/${grant}/a.jpg`), '/uploads/-'],
+    [uri('/uploads/posts/a.jpg'), '/uploads/posts/a.jpg'],
+    [uri('/reset-password?token=secret'), '/reset-password'],
+    [uri('/rtc/v1?access_token=secret&a=/b?c'), '/rtc/v1'],
+    [uri(`/verify-email?token=${grant}/x`), '/verify-email'],
+    [uri('/'), '/'],
+    [uri('?token=secret'), '-'],
+    [
+      referer('https://circlesfera.com/reset?token=s'),
+      'https://circlesfera.com',
+    ],
+    [referer('https://circlesfera.com?token=s'), 'https://circlesfera.com'],
+    [referer(''), '-'],
+    [referer('token=s'), '-'],
+  ];
+  const wrong = samples.find(([got, expected]) => got !== expected);
+
+  const format = /log_format circlesfera ([^;]*);/.exec(block)?.[1] ?? '';
+  const variables = [...format.matchAll(/\$(\w+)/g)].map((m) => m[1]);
+  const allowed = new Set([
+    'remote_addr',
+    'remote_user',
+    'time_local',
+    'request_method',
+    'circlesfera_logged_uri',
+    'server_protocol',
+    'status',
+    'body_bytes_sent',
+    'circlesfera_logged_referer',
+    'http_user_agent',
+    'http_x_forwarded_for',
+  ]);
+  const formatClean =
+    variables.length > 0 && variables.every((name) => allowed.has(name));
+
+  // Every server names the format, and nothing names another.
+  const LOG = /^\s*access_log (.*);\s*$/gm;
+  const unnamed = Object.entries(servers)
+    .filter(([, content]) => {
+      const parts = content.split(/^server \{/m).slice(1);
+      return !(
+        parts.length > 0 &&
+        parts.every((server) => /^ {4}access_log /m.test(server)) &&
+        [...content.matchAll(LOG)].every(
+          (m) => m[1] === '/var/log/nginx/access.log circlesfera',
+        )
+      );
+    })
+    .map(([path]) => path);
+
+  // The error log writes the request line as it came, whatever the format: a
+  // file that is not there is left out of it where files are served.
+  const missingLogged = ['proxy', 'webApp'].filter(
+    (path) =>
+      !servers[path]
+        .split(/^server \{/m)
+        .slice(1)
+        .every((server) => /^ {4}log_not_found off;\s*$/m.test(server)),
+  );
+
+  const passed =
+    missingLogged.length === 0 &&
+    sameEverywhere &&
+    !wrong &&
+    formatClean &&
+    unnamed.length === 0;
+  return [
+    {
+      rule: 'Access Logs Hold No Secret Of An Address',
+      passed,
+      details: passed
+        ? `${blocks.length} nginx share the format, and every server names it`
+        : [
+            !sameEverywhere && 'the format is not the same in every nginx',
+            wrong && `"${wrong[0]}" is written for "${wrong[1]}"`,
+            !formatClean && 'the format writes something else of the request',
+            missingLogged.length > 0 &&
+              `a missing file goes to the error log: ${missingLogged.join(', ')}`,
+            unnamed.length > 0 &&
+              `a server logs in another format: ${unnamed.join(', ')}`,
+          ]
+            .filter(Boolean)
+            .join('; '),
+    },
+  ];
 }
 
 // The web app's own nginx (circlesfera-frontend/nginx.conf): which of its
@@ -507,9 +581,24 @@ function main() {
     process.exit(1);
   }
 
+  // The host nginx, in front of both.
+  const host = (path) =>
+    readFileSync(resolve(process.cwd(), 'infra/host/nginx', path), 'utf8');
+  const hostLog = host('00-circlesfera-access-log.conf');
+  const hostSites = Object.fromEntries(
+    ['production', 'staging', 'dev'].map((name) => [
+      `the ${name} site`,
+      host(`sites/circlesfera-${name}.conf`),
+    ]),
+  );
+
   const findings = [
     ...verifyTrafficPolicies(content),
     ...verifyWebAppPolicies(webApp, sharedFeatureSlugs()),
+    ...verifyAccessLogs(
+      { host: hostLog, proxy: content, webApp },
+      { proxy: content, webApp, ...hostSites },
+    ),
   ];
   const allPassed = findings.every((f) => f.passed);
 
