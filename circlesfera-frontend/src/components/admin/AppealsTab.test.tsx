@@ -48,6 +48,26 @@ describe('AppealsTab', () => {
     return screen.findByRole('region', { name: 'Appeal' });
   };
 
+  it('says why an ad was rejected, as its advertiser was told', async () => {
+    vi.mocked(getAdminAppeals).mockResolvedValue(
+      page([
+        appeal({
+          targetType: 'AD_REJECTION',
+          targetPreview: {
+            moderationStatus: 'REJECTED',
+            type: 'AD',
+            adRejection: { rule: 'ALCOHOL', reason: 'It advertises beer' },
+          },
+        }),
+      ]) as never,
+    );
+    renderWithProviders(<AppealsTab />);
+    const panel = await openCase();
+    expect(
+      within(panel).getByText('Alcohol · It advertises beer'),
+    ).toBeInTheDocument();
+  });
+
   it('opens on what waits and says when the queue is empty', async () => {
     vi.mocked(getAdminAppeals).mockResolvedValue(page([]) as never);
     const { i18n } = renderWithProviders(<AppealsTab />);

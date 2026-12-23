@@ -18,6 +18,7 @@ import {
 import { tellAuthorOfRemoval } from '../admin/utils/tell-author-of-removal.js';
 import { AIService, type ContentModerationResult } from '../ai/ai.service.js';
 import { AnalyticsService } from '../analytics/analytics.service.js';
+import { reviewAdsOfPost } from '../common/ads/ad-review.js';
 import {
   loadViewerContent,
   matureWhere,
@@ -952,7 +953,9 @@ export class PostsService {
       dto.caption !== undefined ||
       dto.coverTimeMs !== undefined ||
       dto.coverImageUrl !== undefined;
-    const post = await this.prisma.post.update({
+    const newCover =
+      dto.coverTimeMs !== undefined || dto.coverImageUrl !== undefined;
+    const change = {
       where: { id },
       data: {
         caption: dto.caption,
@@ -971,7 +974,22 @@ export class PostsService {
         },
         media: { include: { media: true } },
       },
-    });
+    } satisfies Prisma.PostUpdateArgs;
+    // An ad that shows it is reviewed again with its new content, or the
+    // post does not change.
+    const post = recheck
+      ? await this.prisma.$transaction(async (tx) => {
+          const before = await tx.post.findUnique({
+            where: { id },
+            select: { caption: true },
+          });
+          const changed = await tx.post.update(change);
+          if (newCover || changed.caption !== before?.caption) {
+            await reviewAdsOfPost(tx, id);
+          }
+          return changed;
+        })
+      : await this.prisma.post.update(change);
     // A changed caption or cover is checked again, as a new post is.
     if (recheck) {
       await this.postDistributionService.moderateEditedCaption(

@@ -8,6 +8,7 @@ import {
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { askForReview, settleAdReview } from '../common/ads/ad-review.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -16,7 +17,7 @@ import {
   adSetView,
   campaignCostCents,
 } from './ad-campaign-view.js';
-import { holdAdSet, holdDraft } from './ad-drafts.js';
+import { holdAdSet, holdDraft, holdEditable } from './ad-drafts.js';
 import {
   type AdSetBudget,
   type AdSetDays,
@@ -38,9 +39,16 @@ export type AdSetInput = {
   placements: AdPlacement[];
 };
 
+// Who sees its ads and where, in any order.
+const sameAudience = (a: AdSetRow, b: AdSetRow) =>
+  (['countries', 'topics', 'placements'] as const).every(
+    (field) => [...a[field]].sort().join() === [...b[field]].sort().join(),
+  );
+
 // The ad sets of a campaign: where, when and for how much its ads show. What
 // they cost is worked out here from the budget and the days, never taken
-// from the request.
+// from the request. Once paid, its days and budget stay as they are; its
+// audience may change, and its ads are then reviewed again.
 @Injectable()
 export class AdSetsService {
   constructor(
@@ -95,7 +103,12 @@ export class AdSetsService {
   ): Promise<AdSetView> {
     await this.access.assertMayWrite(who);
     const adSet = await this.prisma.$transaction(async (tx) => {
-      const { campaign, adSet: current } = await holdAdSet(tx, who, id);
+      const { campaign, adSet: current } = await holdAdSet(
+        tx,
+        who,
+        id,
+        holdEditable,
+      );
       const plan = {
         budgetType: input.budgetType ?? current.budgetType,
         budgetCents: input.budgetCents ?? current.budgetCents,
@@ -111,11 +124,17 @@ export class AdSetsService {
         plan.budgetType !== current.budgetType ||
         plan.budgetCents !== current.budgetCents
       ) {
+        if (campaign.status !== 'DRAFT') {
+          throw AppException.Conflict(
+            ErrorCode.AD_CAMPAIGN_ALREADY_PAID,
+            'The days and the budget of a paid campaign do not change',
+          );
+        }
         assertAdSetDays(plan, { startIsNew, now: new Date() });
         assertAdSetBudget(plan);
         await this.assertCampaignCost(tx, campaign.id, plan, current);
       }
-      return tx.adSet.update({
+      const changed = await tx.adSet.update({
         where: { id },
         data: {
           name: input.name,
@@ -124,6 +143,13 @@ export class AdSetsService {
           topics: input.topics,
           placements: input.placements,
         },
+        select: AD_SET_SELECT,
+      });
+      if (sameAudience(current, changed)) return changed;
+      await askForReview(tx, { adSetId: id }, campaign.status);
+      await settleAdReview(tx, campaign.id);
+      return tx.adSet.findUniqueOrThrow({
+        where: { id },
         select: AD_SET_SELECT,
       });
     });

@@ -7,8 +7,11 @@ import cookieParser from 'cookie-parser';
 import type Stripe from 'stripe';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AdReviewService } from '../src/ad-campaigns/ad-review.service.js';
 import { AppModule } from '../src/app.module.js';
+import { AppealsService } from '../src/appeals/appeals.service.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
+import { PostsService } from '../src/posts/posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { StripeService } from '../src/stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../src/system-settings/system-settings.constants.js';
@@ -190,6 +193,9 @@ describe('Ad campaigns (e2e)', () => {
       where: { externalId: { startsWith: `evt_${id}` } },
     });
     await prisma.user.deleteMany({ where: { email: { in: emails } } });
+    await prisma.adminIdentity.deleteMany({
+      where: { email: { startsWith: `adc_staff_${id}` } },
+    });
     await app.close();
   });
 
@@ -649,6 +655,142 @@ describe('Ad campaigns (e2e)', () => {
     await prisma.paymentDispute.delete({
       where: { stripeDisputeId: `dp_${id}` },
     });
+  });
+
+  it('shows no ad that staff have not approved as it is now', async () => {
+    const review = app.get(AdReviewService);
+    const appeals = app.get(AppealsService);
+    const newStaff = (n: number) =>
+      prisma.adminIdentity.create({
+        data: {
+          email: `adc_staff_${id}_${n}@example.com`,
+          displayName: 'Staff',
+          passwordHash: 'unused',
+        },
+        select: { id: true },
+      });
+    const [staff, other] = [await newStaff(1), await newStaff(2)];
+    const postId = await passedPost('shop');
+    const campaignId = await storedCampaign();
+    const setId = await newAdSet(campaignId);
+    for (const name of ['One', 'Two']) {
+      await call('shop', 'post', `/sets/${setId}/creatives`, {
+        name,
+        postId,
+        political: false,
+      }).expect(201);
+    }
+    // Paid straight in the database: how it is paid is tested above.
+    await prisma.adCampaignPayment.create({
+      data: {
+        campaignId,
+        userId: userIdOf.shop,
+        status: 'PAID',
+        budgetCents: 2000,
+        vatCents: 0,
+        totalCents: 2000,
+        billingCountry: 'ES',
+        billingPostalCode: '35001',
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date(),
+        checkoutSessionId: `cs_${id}_review`,
+        paidAt: new Date(),
+      },
+    });
+    await prisma.ad.updateMany({
+      where: { adSetId: setId },
+      data: { submittedAt: new Date() },
+    });
+    await prisma.adCampaign.update({
+      where: { id: campaignId },
+      data: { status: 'IN_REVIEW' },
+    });
+    const waiting = async () =>
+      (await review.list('PENDING', 1, 100)).data.filter(
+        (ad) => ad.campaign.id === campaignId,
+      );
+    const status = async () =>
+      (await call('shop', 'get', `/${campaignId}`).expect(200)).body.status;
+
+    const [one, two] = await waiting();
+    expect(one).toMatchObject({
+      advertiser: { companyName: 'Company shop' },
+      payment: { country: 'ES', postalCode: '35001', vatCents: 0 },
+      post: { id: postId },
+      addressToCheck: true,
+      blockers: [],
+    });
+    const approve = (ad: typeof one) =>
+      review.decide(staff.id, ad.id, {
+        decision: 'APPROVED',
+        submittedAt: ad.submittedAt,
+        addressChecked: true,
+      });
+
+    // Approved while its audience changes at the same moment: whichever comes
+    // first, it is not left approved with an audience nobody looked at.
+    await Promise.allSettled([
+      approve(one),
+      call('shop', 'patch', `/sets/${setId}`, { countries: ['PT'] }),
+    ]);
+    expect(await waiting()).toHaveLength(2);
+
+    for (const ad of await waiting()) await approve(ad);
+    expect(await status()).toBe('ACTIVE');
+
+    // What the post says changes: both are reviewed again.
+    await app.get(PostsService).update(postId, { caption: 'Something else' });
+    expect(await status()).toBe('IN_REVIEW');
+    await prisma.post.update({
+      where: { id: postId },
+      data: { moderationPassedAt: new Date() },
+    });
+
+    for (const ad of await waiting()) {
+      await review.decide(staff.id, ad.id, {
+        decision: 'REJECTED',
+        submittedAt: ad.submittedAt,
+        rule: 'MISLEADING',
+        reason: 'It says free and it is not',
+      });
+    }
+    const rejected = await call('shop', 'get', `/${campaignId}`).expect(200);
+    expect(rejected.body.status).toBe('REJECTED');
+    expect(rejected.body.adSets[0].ads[0].review).toMatchObject({
+      status: 'REJECTED',
+      rejectionRule: 'MISLEADING',
+      rejectionReason: 'It says free and it is not',
+    });
+
+    // Its appeal, taken from its advertiser only. The payment has no line in
+    // the ledger here, as one given back: won, it is a draft to pay again.
+    const appeal = {
+      targetType: 'AD_REJECTION' as const,
+      targetId: two.id,
+      reason: 'The ad follows every rule',
+    };
+    await expect(appeals.create(userIdOf.rival, appeal)).rejects.toMatchObject({
+      errorCode: 'AD_NOT_FOUND',
+    });
+    const { id: appealId } = await appeals.create(userIdOf.shop, appeal);
+    await appeals.update(appealId, { status: 'APPROVED' }, other.id);
+    expect(await status()).toBe('DRAFT');
+    expect(
+      await prisma.ad.findUnique({
+        where: { id: two.id },
+        select: { reviewStatus: true, reviewedById: true },
+      }),
+    ).toEqual({ reviewStatus: 'APPROVED', reviewedById: other.id });
+
+    // Who reviewed it may leave the staff; the decision stays.
+    await prisma.adminIdentity.delete({ where: { id: other.id } });
+    expect(
+      await prisma.ad.findUnique({
+        where: { id: two.id },
+        select: { reviewStatus: true, reviewedById: true },
+      }),
+    ).toEqual({ reviewStatus: 'APPROVED', reviewedById: null });
+    await prisma.adCampaignPayment.deleteMany({ where: { campaignId } });
   });
 
   it('lists the newest first, a page at a time', async () => {

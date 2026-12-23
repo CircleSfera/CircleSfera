@@ -439,7 +439,7 @@ describe('AuditLogTab', () => {
       screen.getByRole('combobox', { name: 'Action' }),
     ).getAllByRole('option');
     expect(options[0]).toHaveTextContent('All actions');
-    expect(options).toHaveLength(30);
+    expect(options).toHaveLength(32);
     expect(options.map((o) => o.textContent)).toContain('Deleted post');
   });
 

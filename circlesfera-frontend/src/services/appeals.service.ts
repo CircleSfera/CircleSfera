@@ -1,3 +1,4 @@
+import type { AdRejectionRule } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
 
@@ -7,7 +8,8 @@ export type AppealTargetType =
   | 'BOT_LABEL'
   | 'STRIKE'
   | 'RESTRICTION'
-  | 'PROMOTION_REJECTION';
+  | 'PROMOTION_REJECTION'
+  | 'AD_REJECTION';
 export type AppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface Appeal {
@@ -28,6 +30,8 @@ export interface Appeal {
     type?: string;
     strike?: { kind: string; reason: string; consequence: string };
     restriction?: { score: number; restrictedUntil: string | null };
+    // What staff told the advertiser: the rule, and the facts as written.
+    adRejection?: { rule: AdRejectionRule; reason: string | null };
   } | null;
   user?: {
     id: string;

@@ -81,7 +81,8 @@ export default function AppealsTab() {
       defaultValue: appeal.targetType,
     });
   // What the appeal is about, from the facts the server gives: a strike is
-  // its kind, the rule broken and what it brought; a restriction its score.
+  // its kind, the rule broken and what it brought; a restriction its score;
+  // an ad the rule it was rejected for and what its advertiser was told.
   const aboutLine = (appeal: Appeal) => {
     const preview = appeal.targetPreview;
     if (preview?.strike) {
@@ -96,6 +97,10 @@ export default function AppealsTab() {
       ]
         .filter(Boolean)
         .join(' · ');
+    }
+    if (preview?.adRejection) {
+      const { rule, reason } = preview.adRejection;
+      return [t(`admin.ad_rules.${rule}`), reason].filter(Boolean).join(' · ');
     }
     if (preview?.restriction) {
       const { score, restrictedUntil } = preview.restriction;

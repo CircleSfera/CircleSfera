@@ -26,6 +26,7 @@ const APPEAL_TYPES: AppealTargetType[] = [
   'STRIKE',
   'RESTRICTION',
   'PROMOTION_REJECTION',
+  'AD_REJECTION',
 ];
 
 function parseAppealTargetType(value: string | null): AppealTargetType | null {
@@ -165,6 +166,9 @@ export default function AppealsSettings() {
               <option value="PROMOTION_REJECTION">
                 {t('settings.appeals.type_promotion')}
               </option>
+              <option value="AD_REJECTION">
+                {t('settings.appeals.type_ad')}
+              </option>
             </Select>
           </div>
 
@@ -278,7 +282,9 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
             ? t('settings.appeals.type_restriction')
             : appeal.targetType === 'PROMOTION_REJECTION'
               ? t('settings.appeals.type_promotion')
-              : t('settings.appeals.type_post');
+              : appeal.targetType === 'AD_REJECTION'
+                ? t('settings.appeals.type_ad')
+                : t('settings.appeals.type_post');
 
   return (
     <li className="rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-2">

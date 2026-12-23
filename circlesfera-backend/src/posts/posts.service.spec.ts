@@ -49,6 +49,8 @@ describe('PostsService', () => {
       findMany: vi.fn().mockResolvedValue([]),
     },
     $transaction: vi.fn(),
+    // No ad shows the post unless a test says so.
+    ad: { findMany: vi.fn().mockResolvedValue([]) },
     // No comment unless a test says so.
     comment: { findMany: vi.fn().mockResolvedValue([]) },
     post: {
@@ -2199,6 +2201,42 @@ describe('PostsService', () => {
   });
 
   describe('update', () => {
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation(async (work) =>
+        work(mockPrismaService),
+      );
+      mockPrismaService.post.findUnique.mockResolvedValue({ caption: 'old' });
+    });
+
+    it.each([
+      ['a new caption', { caption: 'new' }, 'new', true],
+      ['a new cover', { coverTimeMs: 0 }, 'old', true],
+      ['the same caption sent again', { caption: 'old' }, 'old', false],
+      ['who may comment', { turnOffComments: true }, 'old', false],
+    ])(
+      'with %s, the ads that show it are reviewed again or not',
+      async (_what, dto, caption, again) => {
+        mockPrismaService.post.update.mockResolvedValue({
+          id: 'post-1',
+          caption,
+          media: [],
+        });
+
+        await service.update('post-1', dto);
+
+        expect(mockPrismaService.ad.findMany).toHaveBeenCalledTimes(
+          again ? 1 : 0,
+        );
+        if (again) {
+          expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: expect.objectContaining({ postId: 'post-1' }),
+            }),
+          );
+        }
+      },
+    );
+
     it('keeps a post with a collaborator public', async () => {
       mockPrismaService.postCollaborator.findUnique.mockResolvedValueOnce({
         postId: 'post-1',

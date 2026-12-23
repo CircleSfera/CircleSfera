@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { NotificationType, type Prisma } from '@prisma/client';
+import { acceptAdAppeal } from '../common/ads/ad-review.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
@@ -19,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
 import { ActionLimitsService } from '../trust/action-limits.service.js';
 import { RiskDetectorService } from '../trust/risk-detector.service.js';
+import { assertAnotherReviewer } from './another-reviewer.js';
 import { appealDeadline } from './appeal-window.js';
 import { CreateAppealDto } from './dto/create-appeal.dto.js';
 import { UpdateAppealDto } from './dto/update-appeal.dto.js';
@@ -157,6 +159,24 @@ export class AppealsService {
           recordedAt: promotion.reviewedAt,
           latestAt: promotion.updatedAt,
         };
+      }
+      case 'AD_REJECTION': {
+        if (!targetId) throw new BadRequestException('targetId is required');
+        const ad = await this.prisma.ad.findFirst({
+          where: {
+            id: targetId,
+            reviewStatus: 'REJECTED',
+            adSet: { campaign: { profile: { userId } } },
+          },
+          select: { reviewedAt: true, updatedAt: true },
+        });
+        if (!ad) {
+          throw AppException.NotFound(
+            ErrorCode.AD_NOT_FOUND,
+            'No rejected ad of yours has this id',
+          );
+        }
+        return { targetId, recordedAt: ad.reviewedAt, latestAt: ad.updatedAt };
       }
       default:
         return { targetId: undefined, recordedAt: null, latestAt: null };
@@ -316,6 +336,8 @@ export class AppealsService {
           type?: string;
           strike?: { kind: string; reason: string; consequence: string };
           restriction?: { score: number; restrictedUntil: Date | null };
+          // What staff told the advertiser, as they wrote it.
+          adRejection?: { rule: string; reason: string | null };
         } | null = null;
 
         const primaryProfile = appeal.user?.profiles?.[0];
@@ -414,6 +436,29 @@ export class AppealsService {
               type: 'PROMOTION',
             };
           }
+        } else if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
+          const ad = await this.prisma.ad.findUnique({
+            where: { id: appeal.targetId },
+            select: {
+              reviewStatus: true,
+              rejectionRule: true,
+              rejectionReason: true,
+              post: { select: { caption: true } },
+            },
+          });
+          if (ad) {
+            targetPreview = {
+              text: ad.post?.caption?.slice(0, 160) ?? null,
+              moderationStatus: ad.reviewStatus,
+              type: 'AD',
+              ...(ad.rejectionRule && {
+                adRejection: {
+                  rule: ad.rejectionRule,
+                  reason: ad.rejectionReason,
+                },
+              }),
+            };
+          }
         }
 
         return {
@@ -450,6 +495,13 @@ export class AppealsService {
 
   async update(id: string, dto: UpdateAppealDto, adminId: string) {
     const appeal = await this.findOne(id);
+    if (dto.status !== 'PENDING' && appeal.targetType === 'AD_REJECTION') {
+      const ad = await this.prisma.ad.findUnique({
+        where: { id: appeal.targetId ?? '' },
+        select: { reviewedById: true },
+      });
+      await assertAnotherReviewer(this.prisma, ad?.reviewedById, adminId);
+    }
 
     // Profiles whose public view changes, to drop their cache afterwards.
     const affectedProfileIds: string[] = [];
@@ -479,6 +531,9 @@ export class AppealsService {
             appeal.targetId,
           );
           if (profileId) liftedRestrictionIds.push(profileId);
+        }
+        if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
+          await acceptAdAppeal(tx, appeal.targetId, appeal.createdAt, adminId);
         }
         if (appeal.targetType === 'STRIKE' && appeal.targetId) {
           const profileId = await this.strikesService.revokeForAppeal(
@@ -682,6 +737,15 @@ export class AppealsService {
           })
         : null;
       if (post) return { id: post.profileId };
+    }
+    if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
+      const ad = await this.prisma.ad.findUnique({
+        where: { id: appeal.targetId },
+        select: {
+          adSet: { select: { campaign: { select: { profileId: true } } } },
+        },
+      });
+      if (ad) return { id: ad.adSet.campaign.profileId };
     }
     return this.prisma.profile.findFirst({
       where: { userId: appeal.userId },

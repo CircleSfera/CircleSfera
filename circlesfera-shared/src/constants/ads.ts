@@ -121,6 +121,60 @@ export const AD_CAMPAIGN_PROBLEMS = [
 
 export type AdCampaignProblem = (typeof AD_CAMPAIGN_PROBLEMS)[number];
 
+/** What staff decided about an ad. Mirrors AdReviewStatus in the database. */
+export const AD_REVIEW_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+
+export type AdReviewStatus = (typeof AD_REVIEW_STATUSES)[number];
+
+/**
+ * The rule a rejected ad breaks, one for each rule of the advertising terms.
+ * Mirrors AdRejectionRule in the database.
+ */
+export const AD_REJECTION_RULES = [
+  'ILLEGAL',
+  'WEAPONS',
+  'DRUGS',
+  'TOBACCO',
+  'ALCOHOL',
+  'GAMBLING',
+  'SEXUAL',
+  'POLITICAL',
+  'MISLEADING',
+  'MALWARE',
+  'IMPERSONATION',
+  'MINORS',
+  'RISKY_FINANCE',
+  'CRYPTO',
+  'PERSONAL_ATTRIBUTES',
+  'DESTINATION',
+  'PAYER',
+  'COMMUNITY_GUIDELINES',
+] as const;
+
+export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
+
+/** How long the facts of a rejection are, at least and at most. */
+export const AD_REJECTION_REASON_MIN_LENGTH = 10;
+export const AD_REJECTION_REASON_MAX_LENGTH = 500;
+
+/**
+ * Why staff cannot approve an ad now, whatever they think of it:
+ *
+ * - CAMPAIGN_DISPUTED: the bank disputes, or took back, its payment.
+ * - ADVERTISER_NOT_ALLOWED: the Profile no longer meets what advertising
+ *   asks for (banned, suspended, or its company no longer verified).
+ * - POST_NOT_AVAILABLE: its post is gone, or may not be advertised.
+ * - POLITICAL_AD: it was declared political.
+ */
+export const AD_APPROVAL_BLOCKERS = [
+  'CAMPAIGN_DISPUTED',
+  'ADVERTISER_NOT_ALLOWED',
+  'POST_NOT_AVAILABLE',
+  'POLITICAL_AD',
+] as const;
+
+export type AdApprovalBlocker = (typeof AD_APPROVAL_BLOCKERS)[number];
+
 /**
  * Why a Profile cannot write campaigns, the first that applies in this order:
  *
@@ -148,6 +202,16 @@ export interface AdsAccess {
   reason: AdsAccessRefusal | null;
 }
 
+/** How the review of an ad stands, as its owner reads it. */
+export interface AdReviewView {
+  status: AdReviewStatus;
+  /** When it was decided; null while it waits. */
+  reviewedAt: string | null;
+  /** Only of a rejection: the rule it breaks and the facts. */
+  rejectionRule: AdRejectionRule | null;
+  rejectionReason: string | null;
+}
+
 /** An ad, as its owner reads it. */
 export interface AdView {
   id: string;
@@ -161,6 +225,8 @@ export interface AdView {
   political: boolean;
   /** When the political answer was given or last changed (ISO 8601). */
   politicalDeclaredAt: string;
+  /** Null until its campaign is paid: nobody reviews a draft. */
+  review: AdReviewView | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -258,6 +324,72 @@ export interface AdCampaignView extends AdCampaignSummary {
   adSets: AdSetView[];
   /** Newest first. */
   payments: AdPaymentView[];
+}
+
+/** An ad as staff review it. */
+export interface AdReviewItem {
+  id: string;
+  name: string;
+  review: AdReviewView;
+  /**
+   * When what is reviewed was last sent or changed (ISO 8601). The decision
+   * names it, and is refused when the ad has changed since.
+   */
+  submittedAt: string;
+  post: {
+    id: string;
+    type: string;
+    caption: string | null;
+    media: Array<{ id: string; url: string; type: string }>;
+  } | null;
+  destinationUrl: string | null;
+  payerName: string | null;
+  political: boolean;
+  adSet: {
+    startsOn: string;
+    endsOn: string;
+    countries: string[];
+    topics: string[];
+    placements: AdPlacement[];
+  };
+  campaign: {
+    id: string;
+    name: string;
+    objective: AdObjective;
+    status: AdCampaignStatus;
+  };
+  advertiser: {
+    profileId: string;
+    username: string;
+    /** The legal name of its verified company. */
+    companyName: string | null;
+  };
+  /** Its last payment: where the company said it is, and the VAT charged. */
+  payment: {
+    country: string;
+    postalCode: string | null;
+    vatCents: number;
+    totalCents: number;
+  } | null;
+  /**
+   * Whether approving it asks staff to say that they checked the company's
+   * address: a Spanish company was charged no VAT.
+   */
+  addressToCheck: boolean;
+  /** What keeps it from being approved now; empty when nothing does. */
+  blockers: AdApprovalBlocker[];
+}
+
+/** What PATCH /admin/creatives/:id is given. */
+export interface DecideAdInput {
+  decision: Exclude<AdReviewStatus, 'PENDING'>;
+  /** The submittedAt of what was looked at. */
+  submittedAt: string;
+  /** Asked for to reject. */
+  rule?: AdRejectionRule;
+  reason?: string;
+  /** Asked for to approve one with addressToCheck. */
+  addressChecked?: boolean;
 }
 
 /** What GET /campaigns answers. */

@@ -601,7 +601,8 @@
         "SEXUAL_CONTENT": "Nudity or sexual content"
       },
       "type_restriction": "Temporary activity restriction",
-      "type_promotion": "Rejected promotion"
+      "type_promotion": "Rejected promotion",
+      "type_ad": "Rejected ad"
     },
     "reports": {
       "title": "Reports",
@@ -3557,7 +3558,10 @@
         "REVOKED": "Withdrawn",
         "EXPIRED": "Expired",
         "RESTRICTED": "Restricted",
-        "LABELED": "Labelled"
+        "LABELED": "Labelled",
+        "PENDING": "Waiting for review",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
       }
     },
     "trust": {
@@ -4001,7 +4005,9 @@
         "UPDATE_SETTINGS": "Changed the settings",
         "BLOCK": "Blocked content",
         "IGNORE": "Dismissed a case",
-        "STRIKE": "Issued a strike"
+        "STRIKE": "Issued a strike",
+        "AD_APPROVED": "Approved ad",
+        "AD_REJECTED": "Rejected ad"
       },
       "targets": {
         "USER": "Account",
@@ -4026,7 +4032,9 @@
         "PROFILE_STRIKE": "Profile strike",
         "PROFILE_SUSPENSION": "Profile suspension",
         "PROFILE_WARNING": "Profile warning",
-        "ACCOUNT_BOT_LABEL": "Bot label"
+        "ACCOUNT_BOT_LABEL": "Bot label",
+        "AD": "Ad",
+        "AD_REJECTION": "Ad rejection"
       }
     },
     "stats": {
@@ -5182,7 +5190,8 @@
         "BOT_LABEL": "Automated account label",
         "STRIKE": "Strike",
         "RESTRICTION": "Restriction",
-        "PROMOTION_REJECTION": "Rejected promotion"
+        "PROMOTION_REJECTION": "Rejected promotion",
+        "AD_REJECTION": "Rejected ad"
       },
       "strike_kind": {
         "WARNING": "Warning",
@@ -5281,6 +5290,26 @@
       "identity_name_none": "No verified name to read",
       "identity_name_failed": "The verified name could not be read",
       "document_blocked": "The browser blocked the new tab. Allow pop-ups for the Backoffice."
+    },
+    "ad_rules": {
+      "ILLEGAL": "Illegal product or service",
+      "WEAPONS": "Weapons and explosives",
+      "DRUGS": "Drugs",
+      "TOBACCO": "Tobacco",
+      "ALCOHOL": "Alcohol",
+      "GAMBLING": "Gambling",
+      "SEXUAL": "Sexual content",
+      "POLITICAL": "Political or social issue",
+      "MISLEADING": "Misleading",
+      "MALWARE": "Harmful software",
+      "IMPERSONATION": "Identity or brand of somebody else",
+      "MINORS": "Aimed at people under 18",
+      "RISKY_FINANCE": "High-risk finance",
+      "CRYPTO": "Crypto-assets",
+      "PERSONAL_ATTRIBUTES": "Sensitive personal attributes",
+      "DESTINATION": "Link that fails or does not match",
+      "PAYER": "Does not say who pays",
+      "COMMUNITY_GUIDELINES": "Community guidelines"
     }
   },
   "collections": {
@@ -6800,7 +6829,13 @@
       "COMPANY_DOCUMENT_INVALID": "Upload a PDF, JPG or PNG of up to 5 MB.",
       "COMPANY_DOCUMENTS_FULL": "You can upload up to 3 documents.",
       "COMPANY_EMAIL_CODE_WAIT": "Wait a moment before asking for a new code. A day allows 5 codes.",
-      "WITHDRAWAL_PERIOD_ENDED": "The 14 days to withdraw from this plan ended on {{deadline, datetime(dateStyle: long)}}. You can still cancel it at the end of its period."
+      "WITHDRAWAL_PERIOD_ENDED": "The 14 days to withdraw from this plan ended on {{deadline, datetime(dateStyle: long)}}. You can still cancel it at the end of its period.",
+      "AD_CAMPAIGN_ALREADY_PAID": "The days and the budget of a paid campaign cannot be changed.",
+      "AD_CHANGED_SINCE_REVIEW": "The advertiser changed this ad while you were looking at it. Look at it again before deciding.",
+      "AD_REVIEW_CLOSED": "This ad no longer waits for this decision.",
+      "AD_NOT_APPROVABLE": "This ad cannot be approved now.",
+      "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides the appeal."
     },
     "generic": {
       "network": "You're offline or the connection failed. Check it and try again.",
