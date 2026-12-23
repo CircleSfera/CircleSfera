@@ -3,6 +3,8 @@
 // The email is read from the standard input, so it stays out of the command
 // line and its history; what is printed is personal data and goes only to who
 // asked for it.
+// Proofs made before the encryption key was last replaced need the one before
+// it too (ENCRYPTION_KEY_LEGACY): it says with how many keys it looked.
 // Usage, in the backend container:
 // node dist/scripts/find-ad-consent-proof.js   (then type the email)
 import { createInterface } from 'node:readline/promises';
@@ -27,24 +29,32 @@ async function main() {
   input.close();
   if (!email?.trim()) throw new ScriptError('An email is needed');
 
-  const key = CryptoService.deriveKey(secret);
+  const legacy = process.env.ENCRYPTION_KEY_LEGACY;
+  const keys = [secret, ...(legacy ? [legacy] : [])].map((one) =>
+    CryptoService.deriveKey(one),
+  );
   const pool = new Pool({ connectionString: databaseUrl });
   const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
   try {
     const proofs = await prisma.adConsentProof.findMany({
       where: {
-        personKey: adConsentProofKey(
-          {
-            fingerprint: (purpose, value) =>
-              CryptoService.fingerprintWithKey(purpose, value, key),
-          },
-          email,
-        ),
+        personKey: {
+          in: keys.map((key) =>
+            adConsentProofKey(
+              {
+                fingerprint: (purpose, value) =>
+                  CryptoService.fingerprintWithKey(purpose, value, key),
+              },
+              email,
+            ),
+          ),
+        },
       },
       orderBy: { answeredAt: 'asc' },
       select: { choice: true, textVersion: true, answeredAt: true },
     });
     console.log(JSON.stringify(proofs, null, 2));
+    console.error(`${proofs.length} found, looking with ${keys.length} key(s)`);
   } finally {
     await prisma.$disconnect();
     await pool.end();

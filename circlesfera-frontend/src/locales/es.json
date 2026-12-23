@@ -7096,7 +7096,7 @@
   },
   "adsObjection": {
     "title": "Anuncios según lo que estás viendo",
-    "description": "Para elegir tus anuncios usamos el tema de lo que estás viendo, tu país y los intereses que tú eliges. Nunca usamos datos sensibles. Puedes oponerte cuando quieras, sin dar ningún motivo: seguirás viendo anuncios, pero elegidos sin nada de eso.",
+    "description": "Para elegir tus anuncios podemos usar el tema de lo que estás viendo, tu país y los intereses que tú elijas. Nunca usamos datos sensibles. Puedes oponerte cuando quieras, sin dar ningún motivo: seguirás viendo anuncios, pero elegidos sin nada de eso.",
     "label": "Usar el tema de lo que veo, mi país y mis intereses",
     "objected": "Te opusiste el {{date}}. No usamos nada de eso para tus anuncios, ni tampoco tu actividad en las webs y apps de los anunciantes. Tus intereses siguen guardados por si cambias de idea.",
     "saved": "Tu elección se ha guardado",
@@ -7135,7 +7135,6 @@
       "nature_outdoors": "Naturaleza y aire libre",
       "pets_animals": "Animales y mascotas",
       "sports": "Deportes",
-      "fitness": "Fitness y entrenamiento",
       "motoring": "Motor",
       "technology": "Tecnología",
       "gaming": "Videojuegos",
@@ -7143,10 +7142,8 @@
       "learning": "Educación y aprendizaje",
       "books": "Libros y lectura",
       "business": "Negocios y emprendimiento",
-      "personal_finance": "Finanzas personales",
       "crafts_diy": "Manualidades y bricolaje",
       "gardening": "Jardinería",
-      "parenting": "Familia y crianza",
       "weddings_events": "Bodas y eventos",
       "shopping_deals": "Compras y ofertas",
       "local_culture": "Cultura y planes locales"

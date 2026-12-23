@@ -119,9 +119,10 @@ describe('the closed list of post topics', () => {
     expect(Object.values(PostTopic).sort()).toEqual([...POST_TOPICS].sort());
   });
 
-  it('offers every topic but `other` as an interest, in the order of the list', () => {
+  it('offers as an interest every topic but `other` and those never used for ads, in the order of the list', () => {
+    const left = ['other', 'fitness', 'parenting', 'personal_finance'];
     expect([...AD_INTEREST_TOPICS]).toEqual(
-      POST_TOPICS.filter((t) => t !== 'other'),
+      POST_TOPICS.filter((t) => !left.includes(t)),
     );
   });
 

@@ -1,4 +1,3 @@
-import { ADS_CONSENT_FLAG } from '@circlesfera/shared';
 import {
   Archive,
   Bell,
@@ -54,9 +53,6 @@ export interface SettingsNavItem {
   id: SettingsSectionId;
   labelKey: string;
   icon: LucideIcon;
-  // A feature flag the section waits for: while it is off the section is not
-  // listed and its address goes back to the hub.
-  flag?: string;
 }
 
 export interface SettingsNavGroup {
@@ -170,12 +166,9 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
         icon: EyeOff,
       },
       {
-        // How the person's ads are chosen: hidden until the legal review of
-        // ads turns the flag on.
         id: 'ads',
         labelKey: 'settings.tabs.ads.label',
         icon: Megaphone,
-        flag: ADS_CONSENT_FLAG,
       },
       {
         id: 'close_friends',
@@ -257,25 +250,6 @@ export function findSettingsNavItem(
     if (item) return item;
   }
   return undefined;
-}
-
-/** Whether a section is shown with these feature flags. */
-export function isSettingsSectionShown(
-  id: SettingsSectionId,
-  flags: Record<string, boolean>,
-): boolean {
-  const flag = findSettingsNavItem(id)?.flag;
-  return !flag || flags[flag] === true;
-}
-
-/** The groups and sections shown with these feature flags. */
-export function visibleSettingsNavGroups(
-  flags: Record<string, boolean>,
-): SettingsNavGroup[] {
-  return SETTINGS_NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.flag || flags[item.flag]),
-  })).filter((group) => group.items.length > 0);
 }
 
 export function getAllSettingsNavItems(): SettingsNavItem[] {

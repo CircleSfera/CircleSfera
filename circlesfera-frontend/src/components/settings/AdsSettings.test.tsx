@@ -52,6 +52,17 @@ const answered = (choice: 'PERSONALISED' | 'GENERAL') =>
 describe('AdsSettings (Settings → Ads)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(adInterestsApi.status).mockResolvedValue({
+      interests: [],
+      maxInterests: 10,
+      allowed: true,
+      dateOfBirthMissing: false,
+      updatedAt: null,
+    });
+    useExperimentStore.getState().setFlags({ [ADS_CONSENT_FLAG]: true });
+  });
+  afterEach(() => {
+    act(() => useExperimentStore.getState().setFlags({}));
   });
 
   it('shows the answer in force and withdraws it with one tap on the other', async () => {
@@ -271,14 +282,7 @@ describe('AdsSettings (Settings → Ads)', () => {
   });
 
   describe('your interests', () => {
-    afterEach(() => {
-      act(() => useExperimentStore.getState().setFlags({}));
-    });
-
     it('come after how ads are chosen, with the ads flag on', async () => {
-      act(() =>
-        useExperimentStore.getState().setFlags({ [ADS_CONSENT_FLAG]: true }),
-      );
       vi.mocked(adsConsentApi.status).mockResolvedValue(status());
       vi.mocked(adInterestsApi.status).mockResolvedValue({
         interests: ['travel'],
@@ -298,14 +302,17 @@ describe('AdsSettings (Settings → Ads)', () => {
       ).toBeTruthy();
     });
 
-    it('are not there while the ads flag is off', async () => {
+    it('are not there while the ads flag is off, nor the choice of ads: only the objection', async () => {
       act(() =>
         useExperimentStore.getState().setFlags({ [ADS_CONSENT_FLAG]: false }),
       );
       vi.mocked(adsConsentApi.status).mockResolvedValue(status());
       renderWithProviders(<AdsSettings />);
 
-      await screen.findByTestId('ads-consent-general');
+      expect(await screen.findByTestId('ads-objection-switch')).toBeEnabled();
+      expect(
+        screen.queryByTestId('ads-consent-general'),
+      ).not.toBeInTheDocument();
       expect(screen.queryByTestId('ad-interests')).not.toBeInTheDocument();
       expect(adInterestsApi.status).not.toHaveBeenCalled();
     });
