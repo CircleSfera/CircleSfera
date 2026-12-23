@@ -54,6 +54,8 @@ export enum ErrorCode {
   PAYMENTS_PAUSED = 'PAYMENTS_PAUSED',
   // Promotions are not on sale (the promotions_on_sale setting is off).
   PROMOTIONS_NOT_ON_SALE = 'PROMOTIONS_NOT_ON_SALE',
+  // Only a public post of a public Profile is promoted.
+  PROMOTION_CONTENT_NOT_PUBLIC = 'PROMOTION_CONTENT_NOT_PUBLIC',
   // Paying for anything needs a verified identity of someone 18 or older.
   PAYER_UNDER_AGE = 'PAYER_UNDER_AGE',
 

@@ -73,6 +73,7 @@ describe('FeedService', () => {
     },
     promotionView: {
       findMany: vi.fn().mockResolvedValue([]),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     userSettings: {
       findUnique: vi.fn().mockResolvedValue(null),
@@ -522,14 +523,18 @@ describe('FeedService', () => {
         mockPrismaService.follow.findMany.mockResolvedValue([
           { followingId: 'user-2' },
         ]);
-        mockPrismaService.post.findMany.mockResolvedValue(followed);
+        mockPrismaService.post.findMany.mockImplementation(async (args: any) =>
+          args.where.id?.in?.includes('promoted-f')
+            ? [{ id: 'promoted-f', likes: [], media: [] }]
+            : followed,
+        );
         mockPrismaService.post.count.mockResolvedValue(5);
         mockPrismaService.profile.findUnique.mockResolvedValue({
           userId: 'viewer-user',
           user: { dateOfBirth, signupCountry: null, settings: null },
         });
         mockPrismaService.promotion.findMany.mockResolvedValue([
-          { id: 'promo-f', targetId: 'post-3', countries: null },
+          { id: 'promo-f', targetId: 'promoted-f', countries: null },
         ]);
         try {
           const result = await service.getFollowingFeed('user-1', {
@@ -946,6 +951,7 @@ describe('FeedService', () => {
       promotedPost: Record<string, unknown> = {},
       planFeatures: string[] = [],
       dateOfBirth: Date | null = OF_AGE,
+      limit = 10,
     ) {
       mockCache.get.mockResolvedValue(null);
       // The plans are read only for someone who may be shown ads at all.
@@ -993,7 +999,7 @@ describe('FeedService', () => {
 
       return (await service.getHybridFeed('viewer-prof', {
         page: 1,
-        limit: 10,
+        limit,
       })) as any;
     }
 
@@ -1064,6 +1070,150 @@ describe('FeedService', () => {
         );
       },
     );
+
+    it('gives the place of a promotion whose post is not shown to the next one', async () => {
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-gone', targetId: 'post-gone', countries: null },
+        { id: 'promo-next', targetId: 'promoted-p1', countries: null },
+      ]);
+      const res = await feedSeenBy('BASIC', true);
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValue([]);
+
+      const promoted = res.data.filter((p: any) => p.isPromoted);
+      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-next']);
+    });
+
+    it('keeps as shown to this person only the promotions of the page, not yet seen', async () => {
+      mockPrismaService.promotionView.createMany.mockClear();
+      await feedSeenBy('BASIC', true);
+
+      expect(mockPrismaService.promotionView.createMany).toHaveBeenCalledTimes(
+        1,
+      );
+      const { data, skipDuplicates } =
+        mockPrismaService.promotionView.createMany.mock.calls[0][0];
+      expect(skipDuplicates).toBe(true);
+      expect(data).toEqual([
+        {
+          promotionId: 'promo-1',
+          userId: 'viewer-user',
+          day: new Date(
+            `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
+          ),
+          views: 0,
+        },
+      ]);
+    });
+
+    it('still gives the feed when what was shown cannot be kept', async () => {
+      mockPrismaService.promotionView.createMany.mockRejectedValueOnce(
+        new Error('no connection'),
+      );
+      const res = await feedSeenBy('BASIC', true);
+
+      expect(res.data).toHaveLength(6);
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
+    });
+
+    it('shows one post once, though it has two promotions, and none of a post already on the page', async () => {
+      // Ten posts: room for two promoted ones.
+      const page = Array.from({ length: 10 }, (_, i) => ({
+        id: `post-${i + 1}`,
+      }));
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+        userId: 'viewer-user',
+        user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
+      });
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-listed', targetId: 'post-1', countries: null },
+        { id: 'promo-one', targetId: 'promoted-p1', countries: null },
+        { id: 'promo-two', targetId: 'promoted-p1', countries: null },
+      ]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        ['post-1', 'promoted-p1'].map((id) => ({ id, likes: [], media: [] })),
+      );
+
+      const shown = await (service as any).injectPromotions(
+        page,
+        'viewer-prof',
+      );
+
+      const promoted = shown.filter((p: any) => p.isPromoted);
+      expect(promoted).toHaveLength(1);
+      expect(promoted[0].id).toBe('promoted-p1');
+    });
+
+    it('counts no promoted post among the posts there are', async () => {
+      const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE, 6);
+
+      // Five posts and a promoted one fill a page of six: there is no more.
+      expect(res.data).toHaveLength(6);
+      expect(res.meta.total).toBe(5);
+    });
+
+    it('gives every promotion its turn, and the same one when a page is read again', async () => {
+      const ids = ['promoted-p1', 'promoted-p2', 'promoted-p3'];
+      const promotedOn = async (firstPost: string) => {
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
+        });
+        mockPrismaService.promotion.findMany.mockResolvedValueOnce(
+          ids.map((targetId) => ({ id: targetId, targetId, countries: null })),
+        );
+        mockPrismaService.post.findMany.mockResolvedValueOnce(
+          ids.map((id) => ({ id, likes: [], media: [] })),
+        );
+        const page = [firstPost, 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+        const shown = await (service as any).injectPromotions(
+          page,
+          'viewer-prof',
+        );
+        return shown.find((p: any) => p.isPromoted).id;
+      };
+
+      const turns = new Set<string>();
+      for (let at = 0; at < 40; at += 1) {
+        turns.add(await promotedOn(`post-${at}`));
+      }
+      expect([...turns].sort()).toEqual(ids);
+      expect(await promotedOn('post-1')).toBe(await promotedOn('post-1'));
+    });
+
+    it('promotes no post with a word this person muted', async () => {
+      mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+        hiddenPostIds: [],
+        hiddenAuthorIds: [],
+        mutedKeywords: ['buy'],
+      });
+      const res = await feedSeenBy('BASIC', true);
+
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+    });
+
+    it('keeps from the promoted posts what this person hid and does not allow', async () => {
+      mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+        hiddenPostIds: ['hidden-post'],
+        hiddenAuthorIds: ['hidden-author'],
+        mutedKeywords: [],
+      });
+      await feedSeenBy('BASIC', true);
+
+      expect(mockPrismaService.post.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { in: ['promoted-p1'], notIn: ['hidden-post'] },
+            profileId: { notIn: ['hidden-author'] },
+            contentRating: 'GENERAL',
+            moderationStatus: 'VISIBLE',
+            moderationPassedAt: { not: null },
+            profile: expect.objectContaining({ privacyLevel: 'PUBLIC' }),
+          }),
+        }),
+      );
+    });
 
     it('shows promoted posts to someone who turned 18 today', async () => {
       const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);
@@ -1211,7 +1361,7 @@ describe('FeedService', () => {
           where: expect.objectContaining({
             deletedAt: null,
             visibility: 'PUBLIC',
-            author: expect.objectContaining({
+            profile: expect.objectContaining({
               isAccountBanned: false,
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },

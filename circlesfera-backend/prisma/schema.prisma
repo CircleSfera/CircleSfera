@@ -2039,9 +2039,10 @@ model Promotion {
   @@map("promotions")
 }
 
-// How many times one person saw one promotion on one day (UTC). It caps how
-// often they see it, and makes them count, and cost, once a day. Kept a few
-// days, then purged.
+// How many times one person saw one promotion on one day (UTC); none yet when
+// the feed gave it to them and they have not seen it. It caps how often they
+// see it, makes them count, and cost, once a day, and lets only a person it
+// was given to count at all. Kept a few days after it ends, then purged.
 model PromotionView {
   promotionId String
   userId      String

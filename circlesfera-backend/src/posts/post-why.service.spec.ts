@@ -17,7 +17,8 @@ describe('PostWhyService', () => {
     bookmark: { findMany: vi.fn() },
     comment: { count: vi.fn() },
     postHashtag: { findMany: vi.fn() },
-    promotion: { findFirst: vi.fn() },
+    promotionView: { findFirst: vi.fn() },
+    platformSubscription: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
   };
@@ -43,7 +44,8 @@ describe('PostWhyService', () => {
     prisma.like.findMany.mockResolvedValue([]);
     prisma.comment.count.mockResolvedValue(0);
     prisma.postHashtag.findMany.mockResolvedValue([]);
-    prisma.promotion.findFirst.mockResolvedValue(null);
+    prisma.promotionView.findFirst.mockResolvedValue(null);
+    prisma.platformSubscription.findMany.mockResolvedValue([]);
     prisma.profile.findUnique.mockResolvedValue(null);
     prisma.$queryRaw.mockResolvedValue([]);
   });
@@ -193,12 +195,10 @@ describe('PostWhyService', () => {
     expect(await codes('viewer')).toEqual(['popular', 'new']);
   });
 
-  const OF_AGE = new Date('1990-05-01T00:00:00.000Z');
-
-  it('explains a promotion that reaches the viewer, with who paid and where', async () => {
-    prisma.promotion.findFirst.mockResolvedValue({ countries: 'ES,PT' });
-    prisma.profile.findUnique.mockResolvedValue({
-      user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
+  it('explains a promotion the feed gave this person, with who paid and where', async () => {
+    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
+    prisma.promotionView.findFirst.mockResolvedValue({
+      promotion: { countries: 'ES,PT' },
     });
 
     const { reasons } = await service.why('post-1', 'viewer');
@@ -208,17 +208,25 @@ describe('PostWhyService', () => {
       username: 'ana',
       countries: ['ES', 'PT'],
     });
+    // Of this post, and shown to the person who asks.
+    expect(prisma.promotionView.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'viewer-user',
+          promotion: { targetType: 'POST', targetId: 'post-1' },
+        }),
+      }),
+    );
   });
 
-  it('leaves out a promotion aimed elsewhere, and says it to anyone 18 or older when aimed everywhere', async () => {
-    prisma.promotion.findFirst.mockResolvedValue({ countries: 'FR' });
-    prisma.profile.findUnique.mockResolvedValue({
-      user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
+  it('says no country for a promotion aimed everywhere', async () => {
+    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
+    prisma.promotionView.findFirst.mockResolvedValue({
+      promotion: { countries: null },
     });
-    expect(await codes('viewer')).not.toContain('promoted');
 
-    prisma.promotion.findFirst.mockResolvedValue({ countries: null });
     const { reasons } = await service.why('post-1', 'viewer');
+
     expect(reasons).toContainEqual({
       code: 'promoted',
       username: 'ana',
@@ -226,14 +234,19 @@ describe('PostWhyService', () => {
     });
   });
 
-  it.each([
-    ['under 18', new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000)],
-    ['without a date of birth', null],
-  ])('never says "promoted" to a viewer %s', async (_label, dateOfBirth) => {
-    prisma.promotion.findFirst.mockResolvedValue({ countries: null });
-    prisma.profile.findUnique.mockResolvedValue({
-      user: { dateOfBirth, signupCountry: 'ES', settings: null },
+  it('never says "promoted" to a Profile whose plan has no promoted posts', async () => {
+    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
+    prisma.promotionView.findFirst.mockResolvedValue({
+      promotion: { countries: null },
     });
+    prisma.platformSubscription.findMany.mockResolvedValue([
+      { plan: { features: ['no_promoted_content'] } },
+    ]);
+    expect(await codes('viewer')).not.toContain('promoted');
+  });
+
+  it('never says "promoted" to someone the feed gave no promotion of it', async () => {
+    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
     expect(await codes('viewer')).not.toContain('promoted');
   });
 });

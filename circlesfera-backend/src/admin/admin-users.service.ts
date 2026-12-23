@@ -531,7 +531,6 @@ export class AdminUsersService {
         id: true,
         identityVerifiedAt: true,
         stripeIdentitySessionId: true,
-        verificationLevel: true,
       },
     });
     return { ...result, user };

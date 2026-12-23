@@ -1,0 +1,178 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
+import { FeedService } from '../src/feed/feed.service.js';
+import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createBlock, createPost, createProfile } from './factories/index.js';
+import { createUser, generateTestSuffix } from './factories/user.factory.js';
+
+// A promotion that was paid for reaches the feed, asked of a real database:
+// the query names the relations of a post, and a wrong name makes the whole
+// feed fail for everyone the promotion is for.
+const prisma = new PrismaService(process.env.DATABASE_URL as string);
+const feed = new FeedService(
+  prisma,
+  { get: async () => undefined, set: async () => undefined } as never,
+  {} as never,
+  { getInbox: async () => null } as never,
+  new FeedPreferencesService(prisma),
+  {} as never,
+);
+
+describe('Promoted posts in the feed (e2e)', () => {
+  // A country no one else has, so that only this viewer is reached.
+  const country = `zz-${generateTestSuffix()}`;
+  const userIds: string[] = [];
+  // What this file puts on sale, and what of it this person is shown.
+  const onSale = new Set<string>();
+  const shown: string[] = [];
+  let viewerId: string;
+  let viewerUserId: string;
+  let advertiser: { userId: string; profileId: string };
+
+  async function person() {
+    const user = await createUser(prisma, {
+      dateOfBirth: new Date('1990-03-10T00:00:00Z'),
+    });
+    userIds.push(user.id);
+    const profile = await createProfile(prisma, user.id);
+    return { userId: user.id, profileId: profile.id };
+  }
+
+  async function promote(
+    by: typeof advertiser,
+    post: { contentRating?: 'MATURE'; caption?: string; checked?: false } = {},
+  ) {
+    const { checked = true, ...about } = post;
+    const { id: postId } = await createPost(prisma, by.profileId, about);
+    if (checked) {
+      await prisma.post.update({
+        where: { id: postId },
+        data: { moderationPassedAt: new Date() },
+      });
+    }
+    const promotion = await prisma.promotion.create({
+      data: {
+        userId: by.userId,
+        targetType: 'POST',
+        targetId: postId,
+        budgetCents: 1000,
+        dailyBudgetCents: 500,
+        status: 'ACTIVE',
+        countries: country,
+        endDate: new Date(Date.now() + 7 * 86_400_000),
+      },
+    });
+    onSale.add(promotion.id);
+    return { postId, promotionId: promotion.id };
+  }
+
+  const promotedIn = async () => {
+    const page = await feed.getFollowingFeed(viewerId, { page: 1, limit: 100 });
+    return (page.data as { isPromoted?: boolean; promotionId?: string }[])
+      .filter((post) => post.isPromoted)
+      .map((post) => post.promotionId as string)
+      .filter((id) => onSale.has(id))
+      .sort();
+  };
+
+  beforeAll(async () => {
+    const viewer = await person();
+    viewerId = viewer.profileId;
+    viewerUserId = viewer.userId;
+    await prisma.userSettings.update({
+      where: { userId: viewer.userId },
+      data: { country },
+    });
+    // Its own posts fill the page: one promoted post for every five, so there
+    // is room for each one put on sale here, and none is left out by chance.
+    for (let at = 0; at < 75; at += 1) await createPost(prisma, viewerId);
+    advertiser = await person();
+  }, 60_000);
+
+  afterAll(async () => {
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  it('shows the promoted post to someone it is aimed at', async () => {
+    shown.push((await promote(advertiser)).promotionId);
+    expect(await promotedIn()).toEqual(shown);
+  });
+
+  it('leaves out each one this person is not to be shown', async () => {
+    // Each kept from this person for a reason of its own.
+    await promote(advertiser, { contentRating: 'MATURE' });
+    await promote(advertiser, { checked: false });
+    await promote(advertiser, { caption: 'All about zeppelins' });
+    await prisma.feedMutedKeyword.create({
+      data: { profileId: viewerId, keyword: 'zeppelins' },
+    });
+    const nowPrivate = await person();
+    await promote(nowPrivate);
+    await prisma.profile.update({
+      where: { id: nowPrivate.profileId },
+      data: { privacyLevel: 'PRIVATE' },
+    });
+    const blocker = await person();
+    await promote(blocker);
+    await createBlock(prisma, blocker.profileId, viewerId);
+    const hidden = await person();
+    await promote(hidden);
+    await prisma.feedHiddenAuthor.create({
+      data: { profileId: viewerId, authorId: hidden.profileId },
+    });
+    const blocked = await person();
+    await promote(blocked);
+    await createBlock(prisma, viewerId, blocked.profileId);
+    const muted = await person();
+    await promote(muted);
+    await prisma.mute.create({
+      data: { muterId: viewerId, mutedId: muted.profileId },
+    });
+    const { postId } = await promote(advertiser);
+    await prisma.post.update({
+      where: { id: postId },
+      data: { deletedAt: new Date() },
+    });
+
+    expect(await promotedIn()).toEqual(shown);
+  });
+
+  it('counts the view of the person it was shown to, and of no one else', async () => {
+    const { promotionId } = await promote(advertiser);
+    const views = new RecordPromotionInteractionUseCase(prisma);
+    const stranger = await person();
+
+    // Not shown yet: neither is counted.
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+    expect(await promotedIn()).toEqual([...shown, promotionId].sort());
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: true,
+    });
+    expect(await views.recordView(promotionId, stranger.userId)).toEqual({
+      success: false,
+    });
+
+    expect(
+      await prisma.promotion.findUniqueOrThrow({
+        where: { id: promotionId },
+        select: { reach: true, peopleReached: true },
+      }),
+    ).toEqual({ reach: 1, peopleReached: 1 });
+
+    // The next day, without being shown it again: not counted.
+    await prisma.promotionView.updateMany({
+      where: { promotionId },
+      data: { day: new Date(Date.now() - 86_400_000) },
+    });
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+  });
+});

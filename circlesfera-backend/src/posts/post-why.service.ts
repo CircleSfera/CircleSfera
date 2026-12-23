@@ -1,4 +1,4 @@
-import { ADS_MIN_AGE, ErrorCode } from '@circlesfera/shared';
+import { ErrorCode } from '@circlesfera/shared';
 import {
   ForbiddenException,
   Inject,
@@ -8,11 +8,8 @@ import {
 import { Prisma } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
-import {
-  promotionReaches,
-  viewerCountryOf,
-} from '../common/promotions/promotion-country.js';
-import { adAgeFrom } from '../common/utils/ad-age.util.js';
+import { utcDay } from '../common/promotions/promotion-pacing.js';
+import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // How far back the viewer's own activity counts as a reason.
@@ -220,47 +217,38 @@ export class PostWhyService {
     return score != null && Number(score) > SIMILAR_SCORE;
   }
 
-  // A promotion of this post that reaches this viewer: who paid and where
-  // it is aimed, as the promoted post itself says.
+  // The promotion of this post the feed gave this person: who paid and where
+  // it is aimed, as the promoted post itself says. Read from what was shown,
+  // so it is never said to someone who is shown no promotions.
   private async promotionReason(
     postId: string,
     viewer: string,
     author: string,
   ): Promise<WhyReason | null> {
-    const promotion = await this.prisma.promotion.findFirst({
-      where: {
-        status: 'ACTIVE',
-        targetType: 'POST',
-        targetId: postId,
-        budgetCents: { gt: 0 },
-        endDate: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { countries: true },
-    });
-    if (!promotion) return null;
-    // A promotion never reaches anyone under ADS_MIN_AGE or an account
-    // without a date of birth: for them the post is not shown as promoted,
-    // so the reason is not "promoted" either.
     const profile = await this.prisma.profile.findUnique({
       where: { id: viewer },
-      select: {
-        user: {
-          select: {
-            dateOfBirth: true,
-            signupCountry: true,
-            settings: { select: { country: true } },
-          },
-        },
-      },
+      select: { userId: true },
     });
-    if (!adAgeFrom(profile?.user?.dateOfBirth, ADS_MIN_AGE).ofAge) return null;
-    const viewerCountry = viewerCountryOf(profile?.user);
-    if (!promotionReaches(promotion.countries, viewerCountry)) return null;
+    if (!profile) return null;
+    // Kept by person: their Profile whose plan leaves promoted posts out was
+    // not the one shown it.
+    const features = await profilePlanFeatures(this.prisma, viewer);
+    if (features.has('no_promoted_content')) return null;
+    const yesterday = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const shown = await this.prisma.promotionView.findFirst({
+      where: {
+        userId: profile.userId,
+        day: { gte: new Date(`${yesterday}T00:00:00.000Z`) },
+        promotion: { targetType: 'POST', targetId: postId },
+      },
+      orderBy: { day: 'desc' },
+      select: { promotion: { select: { countries: true } } },
+    });
+    if (!shown) return null;
     return {
       code: 'promoted',
       username: author,
-      countries: (promotion.countries ?? '').split(',').filter(Boolean),
+      countries: (shown.promotion.countries ?? '').split(',').filter(Boolean),
     };
   }
 }
