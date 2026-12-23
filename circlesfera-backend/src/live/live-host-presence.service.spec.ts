@@ -16,6 +16,7 @@ describe('LiveHostPresenceService', () => {
   let rooms: Map<string, string[] | null> | null;
   let endStream: ReturnType<typeof vi.fn>;
   let findMany: ReturnType<typeof vi.fn>;
+  let isInRoom: ReturnType<typeof vi.fn>;
   let service: LiveHostPresenceService;
   let time: number;
 
@@ -39,12 +40,13 @@ describe('LiveHostPresenceService', () => {
       return { success: true, endedCount: before - lives.length };
     });
     findMany = vi.fn(async () => lives);
+    isInRoom = vi.fn(async (id: string, identity: string) => {
+      const people = rooms?.get(id);
+      return people ? people.includes(identity) : null;
+    });
     const recording = {
       openRooms: vi.fn(async () => rooms && new Set(rooms.keys())),
-      isInRoom: vi.fn(async (id: string, identity: string) => {
-        const people = rooms?.get(id);
-        return people ? people.includes(identity) : null;
-      }),
+      isInRoom,
     };
     service = new LiveHostPresenceService(
       { liveStream: { findMany } } as unknown as PrismaService,
@@ -120,6 +122,25 @@ describe('LiveHostPresenceService', () => {
 
     findMany.mockRejectedValueOnce(new Error('down'));
     await expect(look()).resolves.toBe(0);
+  });
+
+  it('looks for every host, some at a time', async () => {
+    lives = Array.from({ length: 23 }, (_, i) => ({
+      id: `s${i}`,
+      hostId: `h${i}`,
+    }));
+    rooms = new Map(lives.map(({ id }) => [id, []]));
+    let asked = 0;
+    let most = 0;
+    isInRoom.mockImplementation(async () => {
+      asked += 1;
+      most = Math.max(most, asked);
+      await Promise.resolve();
+      asked -= 1;
+      return false;
+    });
+    await expect(look(LOOKS_TO_END)).resolves.toBe(23);
+    expect(most).toBe(10);
   });
 
   it('does not count a live its host ended at the same moment', async () => {

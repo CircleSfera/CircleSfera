@@ -15,6 +15,8 @@ export const HOST_MISSING_MS = 4 * 60 * 1000;
  * With more time between them, unseen, the count starts again.
  */
 export const LOOKS_APART_MS = 90 * 1000;
+/** How many hosts are looked for at once: one gone takes seconds to say. */
+const AT_ONCE = 10;
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -64,14 +66,11 @@ export class LiveHostPresenceService {
       if (lives.length === 0) return 0;
       const rooms = await this.recording.openRooms();
       if (!rooms) return 0;
-      for (const live of lives) {
-        try {
-          if (await this.checkOne(live, rooms, now)) ended++;
-        } catch (error: unknown) {
-          this.logger.warn(
-            `The host of stream ${live.id} could not be looked for: ${errorText(error)}`,
-          );
-        }
+      for (let from = 0; from < lives.length; from += AT_ONCE) {
+        const looks = lives
+          .slice(from, from + AT_ONCE)
+          .map((live) => this.checkSafely(live, rooms, now));
+        ended += (await Promise.all(looks)).filter(Boolean).length;
       }
     } catch (error: unknown) {
       this.logger.error(
@@ -81,6 +80,22 @@ export class LiveHostPresenceService {
       this.checking = false;
     }
     return ended;
+  }
+
+  // One that cannot be looked for leaves the others to be.
+  private async checkSafely(
+    live: { id: string; hostId: string },
+    rooms: Set<string>,
+    now: Date,
+  ): Promise<boolean> {
+    try {
+      return await this.checkOne(live, rooms, now);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `The host of stream ${live.id} could not be looked for: ${errorText(error)}`,
+      );
+      return false;
+    }
   }
 
   private async checkOne(

@@ -48,9 +48,11 @@ const START_LOST_MS = 2 * 60 * 1000;
 // ago (or ran past its longest), is given up.
 const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
-// How long the live service is given to list its rooms, or to look for
-// someone in one.
+// How long the live service is given to list its rooms.
 const ROOMS_ANSWER_MS = 3000;
+// How long it is given to look for someone in a room. It asks their
+// connection three times, a second each, before it says that nobody answers.
+const PERSON_ANSWER_MS = 7000;
 // What a broadcast that ends has to stop its recording and close its room
 // itself, before the room counts as left open.
 const ROOM_CLOSING_MS = 30_000;
@@ -96,17 +98,14 @@ const alreadyStopped = (error: unknown): boolean =>
       error.message,
     ));
 
-/** An answer of the live service, given up after ROOMS_ANSWER_MS. */
-async function inTime<T>(answer: Promise<T>): Promise<T> {
+/** An answer of the live service, given up after a while. */
+async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       answer,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('no answer')),
-          ROOMS_ANSWER_MS,
-        );
+        timer = setTimeout(() => reject(new Error('no answer')), ms);
       }),
     ]);
   } finally {
@@ -196,7 +195,7 @@ export class LiveRecordingService {
     const [key, secret] = this.credentials();
     if (!key || !secret || !this.apiUrl()) return null;
     try {
-      const rooms = await inTime(this.rooms().listRooms());
+      const rooms = await inTime(this.rooms().listRooms(), ROOMS_ANSWER_MS);
       return new Set(rooms.map((room) => room.name));
     } catch (error: unknown) {
       this.logger.warn(
@@ -208,7 +207,7 @@ export class LiveRecordingService {
 
   /**
    * Whether a Profile is connected to a broadcast's room now, or null when
-   * the live service did not answer within ROOMS_ANSWER_MS. Never throws.
+   * the live service did not answer within PERSON_ANSWER_MS. Never throws.
    *
    * Asked with a change of nothing, which their own connection answers. The
    * list of those in the room is a copy the live service keeps: one it was
@@ -216,7 +215,10 @@ export class LiveRecordingService {
    */
   async isInRoom(streamId: string, identity: string): Promise<boolean | null> {
     try {
-      await inTime(this.rooms().updateParticipant(streamId, identity, {}));
+      await inTime(
+        this.rooms().updateParticipant(streamId, identity, {}),
+        PERSON_ANSWER_MS,
+      );
       return true;
     } catch (error: unknown) {
       // Not in the room, or in the copy only, with no connection to answer.
