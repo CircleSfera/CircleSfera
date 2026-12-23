@@ -19,6 +19,8 @@ interface UseStoryPlaybackProps {
   getDurationMs?: (index: number) => number;
   /** Per-story audio clip; resolved with the active index. */
   getAudioClip?: (index: number) => StoryAudioClip | null | undefined;
+  /** The one that plays after another; the next in the list when absent. */
+  getNextIndex?: (index: number) => number;
   isPausedOverride?: boolean;
 }
 
@@ -30,6 +32,7 @@ export function useStoryPlayback({
   progressInterval = 50,
   getDurationMs,
   getAudioClip,
+  getNextIndex,
   isPausedOverride = false,
 }: UseStoryPlaybackProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -42,6 +45,8 @@ export function useStoryPlayback({
   getAudioClipRef.current = getAudioClip;
   const getDurationMsRef = useRef(getDurationMs);
   getDurationMsRef.current = getDurationMs;
+  const getNextIndexRef = useRef(getNextIndex);
+  getNextIndexRef.current = getNextIndex;
 
   const resolveDurationMs = useCallback(
     (index: number) => {
@@ -58,7 +63,11 @@ export function useStoryPlayback({
 
   const handleNext = useCallback(() => {
     if (currentIndex < totalStories - 1) {
-      setCurrentIndex((prev) => prev + 1);
+      // The same however many times it is asked: the clock below asks it from
+      // within a change of state, which may run twice.
+      setCurrentIndex(
+        getNextIndexRef.current?.(currentIndex) ?? currentIndex + 1,
+      );
       setProgress(0);
     } else {
       onClose();
@@ -159,6 +168,11 @@ export function useStoryPlayback({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isPausedOverride) return;
+      // A button or a link with the focus takes the space for itself.
+      const onControl =
+        e.target instanceof Element &&
+        e.target.closest('button, a[href], [role="button"]') !== null;
+      if (e.key === ' ' && onControl) return;
       switch (e.key) {
         case 'ArrowRight':
         case ' ':

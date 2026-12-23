@@ -22,6 +22,8 @@ import {
 
 interface GestureOptions {
   containerRef: React.RefObject<HTMLDivElement | null>;
+  /** How large the canvas shows, against its size at rest. */
+  canvasScale?: number;
   elements: StoryElement[];
   selectedElementId: string | null;
   /** Gestures are off while the canvas is drawn on or text is written. */
@@ -251,10 +253,15 @@ export function useStoryGestures(o: GestureOptions) {
       }
       if (!g.moved) return;
 
+      // A piece keeps its place in the pixels of the canvas at rest; the photo
+      // in shares of the canvas as it is.
+      const shown = g.id === PHOTO ? 1 : (opts.canvasScale ?? 1);
+      const inPieces = (fingers: Map<number, Point>) =>
+        firstTwo(fingers).map((p) => ({ x: p.x / shown, y: p.y / shown }));
       const raw = transformFromFingers(
         g.base,
-        firstTwo(g.fingersAtBase),
-        firstTwo(g.fingers),
+        inPieces(g.fingersAtBase),
+        inPieces(g.fingers),
         g.limits,
       );
       const { piece, vertical, horizontal } = snapPiece(raw);

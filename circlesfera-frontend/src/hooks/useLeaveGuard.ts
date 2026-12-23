@@ -67,16 +67,25 @@ export function useLeaveGuard(active: boolean, ask: Ask) {
 
 /**
  * While it is active, closing the tab or loading the page again asks first,
- * in the browser's own words.
+ * in the browser's own words. What can only be told at that moment, as
+ * whether anything is drawn, is given as a question.
  */
-export function useUnloadGuard(active: boolean) {
+export function useUnloadGuard(active: boolean | (() => boolean)) {
+  const latest = useRef(active);
   useEffect(() => {
-    if (!active) return;
+    latest.current = active;
+  });
+
+  const listens = active !== false;
+  useEffect(() => {
+    if (!listens) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const asks = latest.current;
+      if (typeof asks === 'function' && !asks()) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [active]);
+  }, [listens]);
 }

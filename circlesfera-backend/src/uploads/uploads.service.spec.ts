@@ -223,10 +223,11 @@ describe('UploadsService', () => {
       });
     });
 
-    it('has the stream that failed at its upload asked for again, in place of the failed job', async () => {
-      const job = (failed: boolean, data = {}) => ({
+    it('has the stream of a video that still has none asked for again once the job of its upload is over', async () => {
+      const job = (state: 'active' | 'failed' | 'completed', data = {}) => ({
         data,
-        isFailed: vi.fn().mockResolvedValue(failed),
+        isFailed: vi.fn().mockResolvedValue(state === 'failed'),
+        isCompleted: vi.fn().mockResolvedValue(state === 'completed'),
         remove: vi.fn().mockResolvedValue(undefined),
       });
       const recover = async (kept: ReturnType<typeof job>) => {
@@ -234,14 +235,20 @@ describe('UploadsService', () => {
         return service.recoverTranscode('/uploads/v.mp4');
       };
 
-      const atUpload = job(true);
-      expect(await recover(atUpload)).toBe(true);
-      // The queue ignores a job whose id is taken.
-      expect(atUpload.remove).toHaveBeenCalledTimes(1);
-      expect(mockVideoQueue.add).toHaveBeenCalledTimes(1);
+      for (const over of [job('failed'), job('completed')]) {
+        mockVideoQueue.add.mockClear();
+        expect(await recover(over)).toBe(true);
+        // The queue ignores a job whose id is taken.
+        expect(over.remove).toHaveBeenCalledTimes(1);
+        expect(mockVideoQueue.add).toHaveBeenCalledTimes(1);
+      }
 
-      // One on its way or done, and one asked for again that failed too.
-      for (const kept of [job(false), job(true, { recovery: true })]) {
+      // One on its way, and one asked for again, however it ended.
+      for (const kept of [
+        job('active'),
+        job('failed', { recovery: true }),
+        job('completed', { recovery: true }),
+      ]) {
         expect(await recover(kept)).toBe(false);
         expect(kept.remove).not.toHaveBeenCalled();
       }
@@ -285,6 +292,7 @@ describe('UploadsService', () => {
       mockVideoQueue.getJob.mockResolvedValueOnce({
         id: 'kept',
         isFailed: vi.fn().mockResolvedValue(false),
+        isCompleted: vi.fn().mockResolvedValue(false),
       });
       await expect(service.recoverTranscode('/uploads/v.mp4')).resolves.toBe(
         false,

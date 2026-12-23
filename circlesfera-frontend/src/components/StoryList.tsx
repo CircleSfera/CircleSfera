@@ -8,6 +8,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
 import type { Story } from '../types';
 import { asList } from '../utils/asList';
+import { firstToSee, inPlayOrder } from '../utils/storyOrder';
 import UserAvatar from './UserAvatar';
 import type { VerificationLevel } from './VerificationBadge';
 
@@ -54,7 +55,7 @@ export default function StoryList() {
     return grouped.map((group, index) => ({
       originalIndex: index,
       profile: group.profile,
-      stories: group.stories,
+      stories: inPlayOrder(group.stories),
     }));
   }, [storiesResponse]);
 
@@ -68,7 +69,10 @@ export default function StoryList() {
     for (let i = 0; i < userIndex; i++) {
       storyIndex += groupedStories[i].stories.length;
     }
-    openStories(allStories, storyIndex);
+    openStories(
+      allStories,
+      storyIndex + firstToSee(groupedStories[userIndex].stories),
+    );
   };
 
   return (
@@ -148,6 +152,7 @@ export default function StoryList() {
               <button
                 type="button"
                 onClick={() => handleStoryClick(myStoriesIndex)}
+                aria-label={t('story.yours')}
                 className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 rounded-lg"
                 style={{ width: 52 }}
               >
@@ -160,7 +165,8 @@ export default function StoryList() {
                       src={profile?.avatar}
                       thumbnailUrl={profile?.thumbnailUrl}
                       standardUrl={profile?.standardUrl}
-                      alt={t('story.yours')}
+                      // Its initials stand in for a photo.
+                      alt={profile?.username || ''}
                       size="md"
                       hasStory={false}
                       verificationLevel={
@@ -196,7 +202,7 @@ export default function StoryList() {
                         src={profile.avatar}
                         thumbnailUrl={profile.thumbnailUrl}
                         standardUrl={profile.standardUrl}
-                        alt={t('story.yours')}
+                        alt={profile.username || ''}
                         size="full"
                         hasStory={false}
                       />

@@ -23,16 +23,20 @@ export function wholeClip(clip: { file: File; ms: number }): FrameClip {
 /**
  * The clips of a Frame as they were recorded, whole. A recording stops at the
  * longest Frame by the clock, and its file may last a little more: the last
- * clip ends where the longest Frame does.
+ * clip ends where the longest Frame does. What a short last clip cannot give
+ * is taken from the ones before it.
  */
 export function wholeClips(
   recorded: { file: File; ms: number }[],
 ): FrameClip[] {
   const clips = recorded.map(wholeClip);
-  const over = clipsLength(clips) - FRAME_MAX_DURATION_SEC * 1000;
-  const last = clips.at(-1);
-  if (over <= 0 || !last) return clips;
-  return [...clips.slice(0, -1), trimClip(last, { endMs: last.endMs - over })];
+  let over = clipsLength(clips) - FRAME_MAX_DURATION_SEC * 1000;
+  for (let i = clips.length - 1; i >= 0 && over > 0; i--) {
+    const { endMs } = clips[i];
+    clips[i] = trimClip(clips[i], { endMs: endMs - over });
+    over -= endMs - clips[i].endMs;
+  }
+  return clips;
 }
 
 /** Whether they are the same clips, cut the same, in the same order. */

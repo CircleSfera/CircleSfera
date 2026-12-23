@@ -71,6 +71,33 @@ describe('useStoryPlayback', () => {
     expect(result.current.progress).toBeLessThan(20);
   });
 
+  it('goes on to the story it is told, by the clock and by hand', () => {
+    const { result } = play({
+      totalStories: 5,
+      getNextIndex: (index) => index + 2,
+    });
+    pass(1200);
+    expect(result.current.currentIndex).toBe(2);
+    act(() => result.current.handleNext());
+    expect(result.current.currentIndex).toBe(4);
+  });
+
+  it('goes on with the space, but not from a button, which takes it', () => {
+    const { result } = play();
+    const button = document.body.appendChild(document.createElement('button'));
+    const space = (on: EventTarget) =>
+      act(() => {
+        on.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+        );
+      });
+    space(button);
+    expect(result.current.currentIndex).toBe(0);
+    space(document.body);
+    expect(result.current.currentIndex).toBe(1);
+    button.remove();
+  });
+
   it('closes after the last story', () => {
     play({ totalStories: 1 });
 

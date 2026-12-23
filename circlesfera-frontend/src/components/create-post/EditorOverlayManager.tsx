@@ -148,6 +148,7 @@ export default function EditorOverlayManager({
       >
         <StoryComposer
           initialMedia={originalStoryMedia?.file}
+          initialMediaTaken={originalStoryMedia?.taken}
           onClose={() => {
             setShowStoryComposer(false);
             discardStory();

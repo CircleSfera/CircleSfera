@@ -1,3 +1,4 @@
+import { DEFAULT_POST_SHAPE } from '@circlesfera/shared';
 import type { MediaFile } from '../../hooks/useCreatePostState';
 import { defaultFrameWindow } from '../../utils/frameClip';
 import type { Composer } from './ComposerContext';
@@ -7,6 +8,7 @@ export type PostWork = Pick<
   Composer,
   | 'caption'
   | 'mediaFiles'
+  | 'postShape'
   | 'frameSourceDurationSec'
   | 'altTextMap'
   | 'tagsMap'
@@ -21,9 +23,18 @@ export type PostWork = Pick<
   | 'isSensitive'
 >;
 
-/** Whether a file was edited: a filter, a crop, something painted, a trim. */
-function isEdited(file: MediaFile, sourceSec: number): boolean {
-  if (file.filter || file.cropData || file.overlayDataUrl || file.canvasEdit) {
+/**
+ * Whether a file would be lost: one just taken, or one edited with a filter, a
+ * crop, something painted or a trim.
+ */
+function isWork(file: MediaFile, sourceSec: number): boolean {
+  if (
+    file.taken ||
+    file.filter ||
+    file.cropData ||
+    file.overlayDataUrl ||
+    file.canvasEdit
+  ) {
     return true;
   }
   // A Frame comes with the longest window it may have: another is a trim.
@@ -39,14 +50,15 @@ function isEdited(file: MediaFile, sourceSec: number): boolean {
 }
 
 /**
- * Whether anything was written, edited or chosen for a post or a Frame, which
- * is lost by leaving. The files alone are still in the gallery.
+ * Whether anything was taken, written, edited or chosen for a post or a Frame,
+ * which is lost by leaving. The files of the gallery alone are still there.
  */
 export function hasPostWork(post: PostWork): boolean {
   if (post.mediaFiles.length === 0) return post.caption.trim() !== '';
   return (
     post.caption.trim() !== '' ||
-    post.mediaFiles.some((m) => isEdited(m, post.frameSourceDurationSec)) ||
+    post.mediaFiles.some((m) => isWork(m, post.frameSourceDurationSec)) ||
+    post.postShape !== DEFAULT_POST_SHAPE ||
     Object.values(post.altTextMap).some((text) => text.trim() !== '') ||
     Object.values(post.tagsMap).some((tags) => tags.length > 0) ||
     post.location !== '' ||

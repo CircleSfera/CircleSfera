@@ -49,6 +49,8 @@ export interface MediaFile {
   file: File;
   url: string; // Blob URL
   type: 'image' | 'video';
+  /** Taken with the camera of the composer: it is in no gallery. */
+  taken?: boolean;
   filter?: string;
   cropData?: CropData;
   overlayDataUrl?: string;
@@ -151,6 +153,7 @@ export function useCreatePostState() {
     file: File;
     url: string;
     type: 'image' | 'video';
+    taken?: boolean;
   } | null>(null);
 
   return {

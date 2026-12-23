@@ -105,6 +105,27 @@ describe('the clips of a Frame', () => {
     expect(wholeClips([recorded[1]])[0].endMs).toBe(5040);
   });
 
+  it('take from the ones before what a short last clip cannot give', () => {
+    const max = FRAME_MAX_DURATION_SEC * 1000;
+    const clips = wholeClips([
+      { file: file('a'), ms: max - 1000 },
+      { file: file('b'), ms: 600 },
+      { file: file('c'), ms: 500 },
+    ]);
+    // The last keeps the shortest piece there is, the one before gives what
+    // it can, and the first the rest.
+    expect(clips.map((c) => c.endMs)).toEqual([max - 1000, 500, 500]);
+    expect(clipsMakeAFrame(clips)).toBe(true);
+
+    const further = wholeClips([
+      { file: file('a'), ms: max - 700 },
+      { file: file('b'), ms: 500 },
+      { file: file('c'), ms: 500 },
+    ]);
+    expect(further.map((c) => c.endMs)).toEqual([max - 1000, 500, 500]);
+    expect(clipsMakeAFrame(further)).toBe(true);
+  });
+
   it('are the same only with the same files, cuts and order', () => {
     const [a, b] = [clip(4000), clip(3000)];
     expect(sameClips([a, b], [{ ...a }, { ...b }])).toBe(true);

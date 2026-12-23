@@ -195,6 +195,7 @@ function compose(
     step: 'upload',
     subScreen: 'none',
     mediaFiles: [],
+    postShape: 'PORTRAIT',
     currentEditIndex: null,
     showFrameTrim: false,
     showDiscardConfirm: false,
@@ -499,8 +500,9 @@ describe('ContentComposerPage', () => {
 
       const file = new File(['x'], 'story.jpg', { type: 'image/jpeg' });
       act(() => seen.capture.onCapture(file));
-      const [[event]] = hook.handleFileSelect.mock.calls;
+      const [[event, options]] = hook.handleFileSelect.mock.calls;
       expect(Array.from(event.target.files)).toEqual([file]);
+      expect(options).toEqual({ taken: true });
 
       act(() => seen.capture.onClose());
       expect(hook.reset).toHaveBeenCalled();
@@ -722,6 +724,23 @@ describe('ContentComposerPage', () => {
         ['location'],
         ['close_friends'],
       ]);
+    });
+
+    it('goes back from the music, the place or the close friends to the story under them', async () => {
+      await historyAtRest();
+      const { hook } = compose({
+        mode: 'STORY',
+        step: 'edit',
+        mediaFiles: [photo],
+        subScreen: 'music',
+      });
+      expect(await screen.findByTestId('sub-screen')).toBeInTheDocument();
+
+      await goBack();
+
+      expect(hook.setSubScreen).toHaveBeenCalledExactlyOnceWith('none');
+      expect(screen.getByTestId('editor')).toBeInTheDocument();
+      expect(hook.reset).not.toHaveBeenCalled();
     });
 
     it('only loads the close friends for a story', () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
+import { stepOffBackGuard } from '../../hooks/useBackGuard';
 import type { StoryElement } from '../../types';
 import type { StoryCanvasRef, StoryStroke } from './Editor/StoryCanvas';
 import {
@@ -35,11 +36,14 @@ import type { StoryPhotoEdit } from './storyPhoto';
 import { isIdentityPhoto } from './storyPhoto';
 import type { StoryAudience, StoryShareOptions } from './storyShare.types';
 import { useStoryBackground } from './useStoryBackground';
+import { useStoryCanvasScale } from './useStoryCanvasScale';
 import { useStoryElements } from './useStoryElements';
 import { useStoryTextTakeover } from './useStoryTextTakeover';
 
 export function useStoryComposerState(props: {
   initialMedia?: File | null;
+  /** It was just taken with the camera: it is nowhere else. */
+  initialMediaTaken?: boolean;
   onPost: (
     blob: Blob,
     canvas: StoryCanvasSize,
@@ -96,7 +100,11 @@ export function useStoryComposerState(props: {
   const [brush, setBrush] = useState<StoryBrush>('pen');
   const [brushWidth, setBrushWidth] = useState(DEFAULT_BRUSH_WIDTH);
   const storyCanvasRef = useRef<StoryCanvasRef>(null);
-  const [confirmingClose, setConfirmingClose] = useState(false);
+  // Asked before what is made is lost; `leave` is where the person was going,
+  // when it is out of the composer.
+  const [closing, setClosing] = useState<{ leave?: () => void } | null>(null);
+  // Told to leave: nothing more is asked on the way out.
+  const left = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const bg = useStoryBackground({
@@ -337,8 +345,15 @@ export function useStoryComposerState(props: {
         bgStyle: bg.bgStyle,
         elementCount: elements.length,
         layerOnly: backgroundVideo !== null,
-        onPost: (blob, canvas) =>
-          onPost(blob, canvas, audience, backgroundVideo, strokes),
+        onPost: (blob, canvas) => {
+          // The size the pieces are placed on, which is the canvas at rest.
+          const shown = readScale();
+          const atRest = {
+            width: canvas.width / shown,
+            height: canvas.height / shown,
+          };
+          return onPost(blob, atRest, audience, backgroundVideo, strokes);
+        },
       });
     } catch (err: unknown) {
       reportStoryExportError(err);
@@ -362,6 +377,10 @@ export function useStoryComposerState(props: {
   const stageFill = panelOpen || textTakeoverActive;
   const cardSizeClass = getStoryCardSizeClass(stageFill, props.frame);
   const stageFitClass = getStoryStageFitClass(stageFill);
+  const { scale: canvasScale, readScale } = useStoryCanvasScale(
+    containerRef,
+    stageFill,
+  );
   const canPost = Boolean(bg.background || bg.bgStyle) && chromePointerArmed;
 
   // Closing a story lets all of it go; a Frame or a post keeps what it had
@@ -376,7 +395,9 @@ export function useStoryComposerState(props: {
     music: props.share?.musicTitle ?? null,
     place: props.share?.placeName ?? null,
   });
-  const requestClose = () => {
+  /** Whether closing the editor now loses anything. */
+  const losesWork = (): boolean => {
+    if (left.current) return false;
     const opened = openedWith.current;
     const drawing = storyCanvasRef.current;
     const added = props.share
@@ -384,28 +405,44 @@ export function useStoryComposerState(props: {
       : JSON.stringify(elements) !== JSON.stringify(opened.elements) ||
         JSON.stringify(photo) !== JSON.stringify(opened.photo) ||
         drawing?.isChanged();
-    if (
+    return (
       added ||
+      Boolean(props.initialMediaTaken) ||
+      // A text still being written.
+      (textTakeoverActive && textPublic.textInput.trim() !== '') ||
       bg.bgStyle !== opened.style ||
       bg.background !== opened.background ||
       bg.bgBlur !== opened.blur ||
       bg.bgDarken !== opened.darken ||
       (props.share?.musicTitle ?? null) !== opened.music ||
       (props.share?.placeName ?? null) !== opened.place
-    ) {
-      setConfirmingClose(true);
-    } else {
+    );
+  };
+  /** Closes the editor, or leaves it for another screen of the app. */
+  const goOut = (leave?: () => void) => {
+    if (!leave) {
       onClose();
+      return;
     }
+    left.current = true;
+    void stepOffBackGuard().then(leave);
+  };
+  /** Asks first when something is lost. */
+  const requestClose = (leave?: () => void) => {
+    if (losesWork()) setClosing({ leave });
+    else goOut(leave);
   };
 
   return {
-    onClose: requestClose,
-    confirmingClose,
-    cancelClose: () => setConfirmingClose(false),
+    onClose: () => requestClose(),
+    /** On the way to another screen: `leave` goes there. */
+    requestLeave: (leave: () => void) => requestClose(leave),
+    losesWork,
+    confirmingClose: closing !== null,
+    cancelClose: () => setClosing(null),
     confirmClose: () => {
-      setConfirmingClose(false);
-      onClose();
+      setClosing(null);
+      goOut(closing?.leave);
     },
     background: bg.background,
     backgroundUrl: bg.backgroundUrl,
@@ -452,6 +489,7 @@ export function useStoryComposerState(props: {
     setBrushWidth,
     storyCanvasRef,
     containerRef,
+    canvasScale,
     fileInputRef: bg.fileInputRef,
     undo,
     redo,

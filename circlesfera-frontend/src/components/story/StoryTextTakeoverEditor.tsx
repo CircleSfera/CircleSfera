@@ -73,6 +73,8 @@ interface StoryTextTakeoverEditorProps {
   textAlign: 'left' | 'center' | 'right';
   textWidth: number;
   previewCss: CSSProperties;
+  /** How large the canvas shows, against its size at rest. */
+  canvasScale?: number;
   textTakeover: 'create' | 'edit';
   selectedElementId: string | null;
   onTextChange: (value: string) => void;
@@ -90,6 +92,7 @@ export default function StoryTextTakeoverEditor({
   textAlign,
   textWidth,
   previewCss,
+  canvasScale = 1,
   textTakeover,
   selectedElementId,
   onTextChange,
@@ -102,12 +105,18 @@ export default function StoryTextTakeoverEditor({
   return (
     <div
       ref={wrapperRef}
-      className="absolute left-1/2 top-1/2 z-[120] -translate-x-1/2 -translate-y-1/2 pointer-events-auto max-w-[90%] transition-[top] duration-200"
+      className="absolute left-1/2 top-1/2 z-[120] -translate-x-1/2 -translate-y-1/2 pointer-events-auto transition-[top] duration-200"
       data-export-ignore="true"
       data-story-text-keep=""
       data-testid="story-text-editor"
       style={{
-        width: textWidth ? `${textWidth}px` : undefined,
+        // As wide as the text, up to the edges: placed from the middle, it
+        // would only be given the half of the canvas to its right.
+        width: textWidth ? `${textWidth}px` : 'max-content',
+        // In the pixels of the canvas at rest, shown as small as the pieces
+        // already placed.
+        maxWidth: `${90 / canvasScale}%`,
+        transform: `scale(${canvasScale})`,
         top: centreTop ?? undefined,
       }}
     >

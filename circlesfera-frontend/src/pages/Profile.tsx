@@ -38,6 +38,7 @@ import { apiErrorCode } from '../utils/apiErrorMessage';
 import { asList } from '../utils/asList';
 import { profilePreviewImage } from '../utils/previewImage';
 import { profileColor, profileColorStyle } from '../utils/profileColors';
+import { firstToSee, inPlayOrder } from '../utils/storyOrder';
 
 const CreateCollectionModal = lazy(
   () => import('../components/collections/CreateCollectionModal'),
@@ -534,7 +535,8 @@ export default function Profile() {
           isFollowing={!!isFollowing}
           onOpenStories={() => {
             if (hasActiveStories && activeStories?.length) {
-              openStories(activeStories, 0);
+              const inOrder = inPlayOrder(activeStories);
+              openStories(inOrder, firstToSee(inOrder));
             }
           }}
           showMenu={showMenu}

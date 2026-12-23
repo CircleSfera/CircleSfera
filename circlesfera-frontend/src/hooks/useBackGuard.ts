@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 
 /** Marks the history entry a guard adds, among the ones of the router. */
 const GUARD = 'backGuard';
+
+/** How long a step forward is given to be taken. */
+const FORWARD_MS = 200;
 
 /** What answers the back button, the last one mounted first. */
 const answers: { run: () => void }[] = [];
@@ -12,6 +16,24 @@ let release: ReturnType<typeof setTimeout> | undefined;
 let steppedOff: (() => void) | null = null;
 
 const onGuard = () => Boolean(window.history.state?.[GUARD]);
+
+/** Where the page is in the history, by the router's count; a guard is just after its screen. */
+let place: number | undefined;
+function readPlace(): number | undefined {
+  const { idx } = window.history.state ?? {};
+  if (typeof idx !== 'number') return undefined;
+  return onGuard() ? idx + 0.5 : idx;
+}
+
+/** Keeps count of the screens gone on to, for `passOldGuards`. Goes within the router. */
+export function HistoryPlace() {
+  const location = useLocation();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each visit is another place
+  useEffect(() => {
+    place = readPlace();
+  }, [location]);
+  return null;
+}
 
 function addGuard() {
   guarded = window.history.state?.key;
@@ -57,6 +79,41 @@ export function stepOffBackGuard(): Promise<void> {
       resolve();
     };
     if (!before) window.history.back();
+  });
+}
+
+/**
+ * Goes past the guards nobody holds any more: one the page was loaded again
+ * on, or one left behind by a screen the person went on from and now comes
+ * back to. It looks the same as the screen under it, so stopping on it, a
+ * back would seem to do nothing. To be called once, before the router starts.
+ */
+export function passOldGuards() {
+  place = readPlace();
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      const from = place;
+      place = readPlace();
+      if (!event.state?.[GUARD] || answers.length > 0) return;
+      event.stopImmediatePropagation();
+      const goesForward =
+        from !== undefined && place !== undefined && place > from;
+      if (!goesForward) {
+        window.history.back();
+        return;
+      }
+      window.history.forward();
+      // There may be nothing after it.
+      setTimeout(() => {
+        if (onGuard() && answers.length === 0) window.history.back();
+      }, FORWARD_MS);
+    },
+    { capture: true },
+  );
+  void stepOffBackGuard().then(() => {
+    // One became active meanwhile.
+    if (answers.length > 0) addGuard();
   });
 }
 

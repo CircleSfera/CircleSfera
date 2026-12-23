@@ -17,6 +17,7 @@ const video = (over = {}) =>
 const post = (over: Partial<PostWork> = {}): PostWork => ({
   caption: '',
   mediaFiles: [photo],
+  postShape: 'PORTRAIT',
   frameSourceDurationSec: 0,
   altTextMap: {},
   tagsMap: {},
@@ -45,6 +46,8 @@ describe('hasPostWork', () => {
   it.each<[string, Partial<PostWork>]>([
     ['a text', { caption: 'Hola' }],
     ['a text with no file', { caption: 'Hola', mediaFiles: [] }],
+    ['a photo just taken', { mediaFiles: [{ ...photo, taken: true }] }],
+    ['another shape', { postShape: 'SQUARE' }],
     ['a filter', { mediaFiles: [{ ...photo, filter: 'sepia' }] }],
     [
       'something painted',

@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   screen,
   waitFor,
@@ -8,7 +9,9 @@ import {
 import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveScreen } from '../../hooks/useLeaveGuard';
 import { searchApi } from '../../services';
+import { goBack, historyAtRest } from '../../test/history';
 import { renderWithProviders } from '../../test/test-utils';
 import type { StoryElement } from '../../types';
 import StoryComposer from './StoryComposer';
@@ -787,6 +790,110 @@ describe('StoryComposer', () => {
         '¿Descartar esta historia?',
       );
       expect(onClose).not.toHaveBeenCalled();
+    });
+
+    describe('on the way out', () => {
+      beforeEach(historyAtRest);
+      afterEach(async () => {
+        cleanup();
+        await historyAtRest();
+      });
+
+      const closesAtOnce = () =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      const wave = {
+        id: 'k',
+        type: 'sticker',
+        content: '🌊',
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+      } as StoryElement;
+      const question = () => screen.queryByRole('dialog');
+      const answer = (name: string) =>
+        fireEvent.click(screen.getByRole('button', { name }));
+
+      it('asks before a story with anything on it is left, by back, by a link or by closing the page', async () => {
+        const { onClose } = renderComposer({
+          share: share(),
+          elements: [wave],
+        });
+        expect(closesAtOnce()).toBe(false);
+
+        await goBack();
+        expect(question()).toHaveTextContent('¿Descartar esta historia?');
+        // Back again takes the question away.
+        await goBack();
+        expect(question()).toBeNull();
+
+        const leave = vi.fn();
+        act(() => leaveScreen(leave));
+        expect(question()).toHaveTextContent('¿Descartar esta historia?');
+        answer('Cancelar');
+        expect(leave).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+
+        act(() => leaveScreen(leave));
+        answer('Descartar');
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+        // On its way elsewhere: nothing more is asked, nor is it closed here.
+        expect(closesAtOnce()).toBe(true);
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('asks nothing when nothing would be lost', async () => {
+        const { onClose } = renderComposer({ share: share() });
+        expect(closesAtOnce()).toBe(true);
+        const leave = vi.fn();
+        act(() => leaveScreen(leave));
+        await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+        expect(question()).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('asks before a photo just taken is left, with nothing on it', async () => {
+        const { onClose } = renderComposer({
+          share: share(),
+          initialMediaTaken: true,
+        });
+        expect(closesAtOnce()).toBe(false);
+        await goBack();
+        expect(question()).toHaveTextContent('¿Descartar esta historia?');
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('goes back with nothing on it to where it was opened from', async () => {
+        const { onClose } = renderComposer({ share: share() });
+        await goBack();
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('counts a text still being written, which back puts on the story', async () => {
+        const { lastElements } = renderComposer({
+          share: share(),
+          bgStyle: GRADIENTS[0],
+        });
+        fireEvent.click(tool('Texto'));
+        typeStoryText('Hola');
+        expect(closesAtOnce()).toBe(false);
+
+        await goBack();
+        expect(lastElements()).toMatchObject([
+          { type: 'text', content: 'Hola' },
+        ]);
+        expect(question()).toBeNull();
+      });
+
+      it('stays while the story is being shared, and asks before the page is closed', async () => {
+        const { onClose } = renderComposer({
+          share: share({ isSharing: true }),
+        });
+        await goBack();
+        expect(question()).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(closesAtOnce()).toBe(false);
+      });
     });
 
     it('keeps both buttons busy while the story is being shared', () => {

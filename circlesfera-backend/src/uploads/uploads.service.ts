@@ -520,9 +520,10 @@ export class UploadsService {
 
   /**
    * Makes the stream of a stored video when no job for it is on its way:
-   * lost before it was queued, gone from the queue, or failed at its upload,
-   * whose few tries are seconds apart. A job done, or one of this kind that
-   * failed too, is left as it is. It is made for the owner of the file, as
+   * lost before it was queued, gone from the queue, or over since its upload:
+   * failed, as its few tries are seconds apart, or done with the video still
+   * without its stream, as when the storage did not say that it was made by
+   * the time the video was published. One of this kind is left as it is. It is made for the owner of the file, as
    * at its upload: not while that person is banned or suspended. Always after
    * the new uploads, and outside the count that refuses them when too many
    * wait: many asked for at once, as after an outage, would refuse everyone's.
@@ -530,7 +531,8 @@ export class UploadsService {
   async recoverTranscode(url: string): Promise<boolean> {
     const job = await this.transcodeJob(url);
     if (job) {
-      if (job.data?.recovery || !(await job.isFailed())) return false;
+      const over = (await job.isFailed()) || (await job.isCompleted());
+      if (job.data?.recovery || !over) return false;
       // Its id is the one the new job takes.
       await job.remove();
     }

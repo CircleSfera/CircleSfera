@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
 import { Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import {
   profileApi,
   storiesApi,
 } from '../services';
+import { useStoryStore } from '../stores/storyStore';
 import { renderWithProviders } from '../test/test-utils';
 import Profile from './Profile';
 
@@ -36,6 +37,8 @@ vi.mock('../components/common/SEO', () => ({
 vi.mock('../components/profile/ProfileHeader', () => ({
   default: (props: {
     handleMessageClick: () => void;
+    hasActiveStories: boolean;
+    onOpenStories: () => void;
     isMe: boolean;
     setShowReportModal: (show: boolean) => void;
     setShowFollowsModal: (list: 'followers' | 'following') => void;
@@ -45,6 +48,11 @@ vi.mock('../components/profile/ProfileHeader', () => ({
       <button type="button" onClick={props.handleMessageClick}>
         message
       </button>
+      {props.hasActiveStories && (
+        <button type="button" onClick={props.onOpenStories}>
+          stories
+        </button>
+      )}
       <button type="button" onClick={() => props.setShowReportModal(true)}>
         report
       </button>
@@ -137,6 +145,23 @@ describe('Profile', () => {
     expect(await screen.findByText('grid:post-1')).toBeInTheDocument();
     expect(screen.getByText('other header')).toBeInTheDocument();
     expect(postsApi.getByUser).toHaveBeenCalledWith('ana', 1, 18, 'POST');
+  });
+
+  it('plays the stories of the profile in the order they were published, from the first one not seen', async () => {
+    vi.mocked(storiesApi.getByUser).mockResolvedValue({
+      data: [
+        { id: 's3', createdAt: '2026-05-03T10:00:00Z' },
+        { id: 's2', createdAt: '2026-05-02T10:00:00Z' },
+        { id: 's1', createdAt: '2026-05-01T10:00:00Z', isViewed: true },
+      ],
+    } as never);
+    renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'stories' }));
+
+    const { stories, initialIndex, closeStories } = useStoryStore.getState();
+    expect(stories.map((s) => s.id)).toEqual(['s1', 's2', 's3']);
+    expect(initialIndex).toBe(1);
+    act(closeStories);
   });
 
   // A stored file needs a session, which a link preview never has: the

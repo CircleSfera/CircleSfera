@@ -92,6 +92,21 @@ describe('useCreatePostMedia', () => {
       expect(page.setShowFrameTrim).not.toHaveBeenCalled();
     });
 
+    it('knows a photo taken with the camera from one of the gallery', async () => {
+      const { pick, media } = setup();
+      await pick(photo());
+      await act(() =>
+        media().handleFileSelect(
+          { target: { files: [photo('b.jpg')] } } as never,
+          { taken: true },
+        ),
+      );
+      expect(media().mediaFiles.map((m) => Boolean(m.taken))).toEqual([
+        false,
+        true,
+      ]);
+    });
+
     it('adds to what was already chosen', async () => {
       const { pick, media } = setup();
 
