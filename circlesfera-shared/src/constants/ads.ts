@@ -340,7 +340,13 @@ export interface AdReviewItem {
     id: string;
     type: string;
     caption: string | null;
-    media: Array<{ id: string; url: string; type: string }>;
+    media: Array<{
+      id: string;
+      url: string;
+      type: string;
+      /** The cover of a video, as it is shown now. */
+      thumbnailUrl: string | null;
+    }>;
   } | null;
   destinationUrl: string | null;
   payerName: string | null;

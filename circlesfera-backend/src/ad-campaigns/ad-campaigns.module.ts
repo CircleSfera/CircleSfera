@@ -21,5 +21,6 @@ import { AdsAccessService } from './ads-access.service.js';
     AdPaymentsService,
     AdReviewService,
   ],
+  exports: [AdReviewService],
 })
 export class AdCampaignsModule {}

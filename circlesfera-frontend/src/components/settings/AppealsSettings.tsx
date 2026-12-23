@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle, Clock, XCircle } from 'lucide-react';
+import { CheckCircle, Clock, MinusCircle, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -258,11 +258,13 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       ? t('settings.appeals.status_pending')
       : appeal.status === 'APPROVED'
         ? t('settings.appeals.status_approved')
-        : t('settings.appeals.status_rejected');
+        : appeal.status === 'WITHDRAWN'
+          ? t('settings.appeals.status_withdrawn')
+          : t('settings.appeals.status_rejected');
   const statusClass =
     appeal.status === 'PENDING'
       ? 'text-brand-accent bg-brand-accent/10 border-brand-accent/20'
-      : appeal.status === 'APPROVED'
+      : appeal.status === 'APPROVED' || appeal.status === 'WITHDRAWN'
         ? 'text-white bg-white/10 border-white/15'
         : 'text-brand-secondary bg-brand-secondary/10 border-brand-secondary/20';
   const StatusIcon =
@@ -270,7 +272,9 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       ? Clock
       : appeal.status === 'APPROVED'
         ? CheckCircle
-        : XCircle;
+        : appeal.status === 'WITHDRAWN'
+          ? MinusCircle
+          : XCircle;
   const typeLabel =
     appeal.targetType === 'ACCOUNT_BAN'
       ? t('settings.appeals.type_ban')

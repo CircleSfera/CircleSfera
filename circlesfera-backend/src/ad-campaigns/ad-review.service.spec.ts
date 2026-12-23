@@ -6,7 +6,6 @@ import {
 import { $Enums } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  acceptAdAppeal,
   askForReview,
   reviewAdsOfPost,
   settleAdReview,
@@ -557,6 +556,25 @@ describe('the review of ads', () => {
       });
     });
 
+    it('withdraws the appeal still open of the rejection it corrects, and no other', async () => {
+      const { ads: made } = paidCampaign(3);
+      for (const ad of made.slice(0, 2)) {
+        await review.decide('staff-1', ad.id, rejection(ad));
+      }
+      const appeal = { targetType: 'AD_REJECTION', resolvedAt: null };
+      db.appeals.push(
+        { ...appeal, id: 'open', targetId: made[0].id, status: 'PENDING' },
+        { ...appeal, id: 'lost', targetId: made[0].id, status: 'REJECTED' },
+        { ...appeal, id: 'other', targetId: made[1].id, status: 'PENDING' },
+      );
+      await ads.update(owner, made[0].id, { postId: 'post-2' });
+      expect(db.appeals.map(({ status }) => status)).toEqual([
+        'WITHDRAWN',
+        'REJECTED',
+        'PENDING',
+      ]);
+    });
+
     it('leaves a paused campaign paused', async () => {
       const { ads: made, campaign } = await approved();
       campaign.status = 'PAUSED';
@@ -602,7 +620,9 @@ describe('the review of ads', () => {
       return { ...made, appealedAt };
     };
     const win = (ad: FakeAd, appealedAt: Date) =>
-      inTransaction((tx) => acceptAdAppeal(tx, ad.id, appealedAt, 'staff-2'));
+      inTransaction((tx) =>
+        review.decideAppeal(tx, { adId: ad.id, appealedAt }, true, 'staff-2'),
+      );
 
     it('approves the ad, and the campaign runs if its payment is still ours', async () => {
       const { ads: made, campaign, appealedAt } = await rejected();
@@ -680,6 +700,64 @@ describe('the review of ads', () => {
       expect(db.ads).toEqual(before);
     });
 
+    it.each<[string, (made: Awaited<ReturnType<typeof rejected>>) => void]>([
+      [
+        'the address of its company was never checked',
+        ({ payment }) => {
+          payment.vatCents = 0;
+        },
+      ],
+      [
+        'its advertiser is banned',
+        () => {
+          db.profiles[0].isAccountBanned = true;
+        },
+      ],
+      [
+        'its post is not checked yet',
+        () => {
+          db.posts[0].moderationPassedAt = null;
+        },
+      ],
+    ])('is reviewed anew, not shown, when %s', async (_what, spoil) => {
+      const made = await rejected();
+      spoil(made);
+      await win(made.ads[0], made.appealedAt);
+      expect(made.ads[0].reviewStatus).toBe('PENDING');
+      expect(made.campaign.status).toBe('IN_REVIEW');
+    });
+
+    it('of a political ad is refused', async () => {
+      const { ads: made, campaign, appealedAt } = await rejected();
+      made[0].political = true;
+      await expect(win(made[0], appealedAt)).rejects.toEqual(
+        failsWith('AD_NOT_APPROVABLE', { blockers: ['POLITICAL_AD'] }),
+      );
+      expect(campaign.status).toBe('REJECTED');
+    });
+
+    it('while its payment is given back never leaves the campaign running', async () => {
+      const { ads: made, campaign, payment, appealedAt } = await rejected();
+      // The refund comes once the appeal approved the ad and before it reads
+      // the ledger, which does not show the refund until that ends.
+      let refund: Promise<void> | undefined;
+      let reviewStatus = made[0].reviewStatus;
+      Object.defineProperty(made[0], 'reviewStatus', {
+        enumerable: true,
+        get: () => reviewStatus,
+        set: (next: string) => {
+          reviewStatus = next;
+          refund ??= inTransaction((tx) =>
+            followAdPayment(tx, payment.id, 'refunded'),
+          );
+        },
+      });
+      await win(made[0], appealedAt);
+      await refund;
+      expect(reviewStatus).toBe('APPROVED');
+      expect(campaign.status).toBe('CANCELLED');
+    });
+
     it('while the bank disputes the payment the campaign waits; won, it runs', async () => {
       const { ads: made, campaign, payment, appealedAt } = await rejected();
       await inTransaction((tx) => followAdPayment(tx, payment.id, 'disputed'));
@@ -715,6 +793,60 @@ describe('the review of ads', () => {
         new Date(),
       ]);
       expect((await review.list()).data).toHaveLength(2);
+    });
+
+    // A campaign given back, paid again and running.
+    const paidAgain = () => {
+      const made = paidCampaign();
+      made.ads[0].reviewStatus = 'APPROVED';
+      made.campaign.status = 'ACTIVE';
+      db.transactions[0].status = 'REFUNDED';
+      const second = {
+        ...made.payment,
+        ...db.stamp(),
+        checkoutSessionId: 'cs_2',
+      };
+      db.payments.push(second);
+      return { ...made, second };
+    };
+
+    it.each(['disputed', 'lost', 'refunded'] as const)(
+      'given back before, and %s later, does nothing to the campaign paid again',
+      async (what) => {
+        const { campaign, payment } = paidAgain();
+        await inTransaction((tx) => followAdPayment(tx, payment.id, what));
+        expect(campaign).toMatchObject({ status: 'ACTIVE', disputedAt: null });
+      },
+    );
+
+    it('won, one given back before does not lift the dispute of the last', async () => {
+      const { campaign, payment, second } = paidAgain();
+      await inTransaction((tx) => followAdPayment(tx, second.id, 'disputed'));
+      await inTransaction((tx) => followAdPayment(tx, payment.id, 'won'));
+      expect(campaign.disputedAt).not.toBeNull();
+    });
+
+    it('that brings an address to check sends the approved ads to review too', async () => {
+      const { campaign, ads: made, payment } = paidCampaign();
+      made[0].reviewStatus = 'APPROVED';
+      // Disputed once, and given back: the new payment starts anew.
+      Object.assign(campaign, { status: 'DRAFT', disputedAt: new Date() });
+      Object.assign(payment, { status: 'PENDING', paidAt: null });
+      db.transactions = [];
+      await recordAdPayment(
+        db.prisma() as never,
+        {
+          id: 'cs_1',
+          metadata: { adPaymentId: payment.id },
+          payment_intent: 'pi_1',
+          amount_total: 5000,
+          total_details: { amount_tax: 0 },
+          currency: 'eur',
+        } as never,
+        0,
+      );
+      expect(made[0].reviewStatus).toBe('PENDING');
+      expect(campaign).toMatchObject({ status: 'IN_REVIEW', disputedAt: null });
     });
 
     it('a change in a draft approved before asks for a new review once it is paid', async () => {

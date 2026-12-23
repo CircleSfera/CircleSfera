@@ -3361,6 +3361,8 @@ enum AppealStatus {
   PENDING
   APPROVED
   REJECTED
+  // The decision appealed no longer stands, so nobody decides it.
+  WITHDRAWN
 }
 
 enum AppealTargetType {

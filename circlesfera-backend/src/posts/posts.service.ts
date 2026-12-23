@@ -349,7 +349,11 @@ export class PostsService {
     );
 
     if (dto.coverTimeMs !== undefined) {
-      await this.frameCover.choose(createdPost.id, dto.coverTimeMs);
+      const makeCover = await this.frameCover.choose(
+        createdPost.id,
+        dto.coverTimeMs,
+      );
+      await makeCover();
     }
     if (dto.coverImageUrl !== undefined) {
       await this.frameCover.chooseImage(createdPost.id, dto.coverImageUrl);
@@ -938,15 +942,6 @@ export class PostsService {
       }
     }
 
-    // The cover is chosen first: a post with no cover to choose is refused
-    // before its caption changes.
-    if (dto.coverTimeMs !== undefined) {
-      await this.frameCover.choose(id, dto.coverTimeMs);
-    }
-    if (dto.coverImageUrl !== undefined) {
-      await this.frameCover.chooseImage(id, dto.coverImageUrl);
-    }
-
     // A new caption or cover is checked again before the post is sold or
     // tipped again: until then it is off sale.
     const recheck =
@@ -976,9 +971,18 @@ export class PostsService {
       },
     } satisfies Prisma.PostUpdateArgs;
     // An ad that shows it is reviewed again with its new content, or the
-    // post does not change.
+    // post does not change. The cover is chosen first: a post with no cover
+    // to choose is refused before its caption changes.
+    let makeCover: (() => Promise<void>) | undefined;
+    const { coverTimeMs, coverImageUrl } = dto;
     const post = recheck
       ? await this.prisma.$transaction(async (tx) => {
+          if (coverTimeMs !== undefined) {
+            makeCover = await this.frameCover.choose(id, coverTimeMs, tx);
+          }
+          if (coverImageUrl !== undefined) {
+            await this.frameCover.chooseImage(id, coverImageUrl, tx);
+          }
           const before = await tx.post.findUnique({
             where: { id },
             select: { caption: true },
@@ -990,6 +994,7 @@ export class PostsService {
           return changed;
         })
       : await this.prisma.post.update(change);
+    await makeCover?.();
     // A changed caption or cover is checked again, as a new post is.
     if (recheck) {
       await this.postDistributionService.moderateEditedCaption(

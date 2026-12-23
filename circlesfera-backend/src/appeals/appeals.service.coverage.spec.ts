@@ -63,6 +63,7 @@ function build() {
     strikes as never,
     risk as never,
     limits as never,
+    { decideAppeal: vi.fn() } as never,
   );
   return { service, prisma, notifications, email, events, strikes, limits };
 }

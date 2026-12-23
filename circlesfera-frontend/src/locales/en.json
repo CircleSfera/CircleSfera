@@ -602,7 +602,8 @@
       },
       "type_restriction": "Temporary activity restriction",
       "type_promotion": "Rejected promotion",
-      "type_ad": "Rejected ad"
+      "type_ad": "Rejected ad",
+      "status_withdrawn": "Closed: the decision changed"
     },
     "reports": {
       "title": "Reports",
@@ -3545,7 +3546,8 @@
       "state": {
         "PENDING": "Pending",
         "APPROVED": "Approved",
-        "REJECTED": "Rejected"
+        "REJECTED": "Rejected",
+        "WITHDRAWN": "Withdrawn"
       },
       "context_state": {
         "ACTIVE": "In force",
@@ -3562,7 +3564,8 @@
         "PENDING": "Waiting for review",
         "APPROVED": "Approved",
         "REJECTED": "Rejected"
-      }
+      },
+      "toast_withdrawn": "The ad changed since, so this appeal needs no decision"
     },
     "trust": {
       "title": "Trust queue",
@@ -5215,7 +5218,8 @@
         "FAILED": "Failed",
         "REFUNDED": "Refunded",
         "DISPUTED": "Disputed",
-        "FLAGGED": "Flagged by moderation"
+        "FLAGGED": "Flagged by moderation",
+        "WITHDRAWN": "Withdrawn"
       },
       "received_on": "Received {{date}}",
       "decided_on": "Decided {{date}}",

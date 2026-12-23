@@ -20,6 +20,9 @@ ALTER TYPE "AdminAction" ADD VALUE 'AD_APPROVED';
 ALTER TYPE "AdminAction" ADD VALUE 'AD_REJECTED';
 
 -- AlterEnum
+ALTER TYPE "AppealStatus" ADD VALUE 'WITHDRAWN';
+
+-- AlterEnum
 ALTER TYPE "AppealTargetType" ADD VALUE 'AD_REJECTION';
 
 -- AlterTable

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
+import { AdsAccessService } from '../ad-campaigns/ads-access.service.js';
 import {
   type FakeAd,
   FakeAdCampaigns,
@@ -15,7 +17,7 @@ describe('the appeal of a rejected ad', () => {
   let service: AppealsService;
   let notify: ReturnType<typeof vi.fn>;
   let otherReviewer: { id: string } | null;
-  let appeals: Array<Record<string, unknown>>;
+  let emit: ReturnType<typeof vi.fn>;
 
   const appeal = {
     targetType: 'AD_REJECTION' as const,
@@ -23,7 +25,7 @@ describe('the appeal of a rejected ad', () => {
     reason: 'The ad follows every rule',
   };
   const stored = (change: object = {}) => {
-    appeals.push({
+    db.appeals.push({
       ...appeal,
       id: 'appeal-1',
       userId: 'ana',
@@ -77,7 +79,7 @@ describe('the appeal of a rejected ad', () => {
       id: 'ad-1',
       adSetId: 'set-1',
       name: 'Photo',
-      postId: null,
+      postId: 'post-1',
       destinationUrl: null,
       payerName: null,
       political: false,
@@ -92,57 +94,56 @@ describe('the appeal of a rejected ad', () => {
     };
     db.ads.push(ad);
 
-    appeals = [];
+    db.companies.push({
+      profileId: 'shop',
+      status: 'APPROVED',
+      legalName: 'Acme SL',
+      country: 'ES',
+      taxId: 'B12345674',
+      registrationNumber: null,
+      domain: 'acme.es',
+    });
+    db.posts.push({
+      id: 'post-1',
+      profileId: 'shop',
+      visibility: 'PUBLIC',
+      scheduledStatus: 'PUBLISHED',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: REJECTED_AT,
+      deletedAt: null,
+      archivedAt: null,
+    });
     otherReviewer = { id: 'staff-2' };
     const tables = {
-      appeal: {
-        findFirst: async ({ where }: any) =>
-          appeals.find(
-            (one) =>
-              one.targetId === where.targetId &&
-              (one.createdAt as Date) >= where.createdAt.gte,
-          ) ?? null,
-        findUnique: async () => (appeals[0] ? { ...appeals[0] } : null),
-        findMany: async () => appeals,
-        count: async () => appeals.length,
-        create: async ({ data }: any) => {
-          appeals.push({ id: 'appeal-1', createdAt: new Date(), ...data });
-          return appeals[0];
-        },
-        update: async ({ data }: any) => Object.assign(appeals[0], data),
-      },
-      user: { findUnique: async () => null },
       adminIdentity: { findFirst: vi.fn(async () => otherReviewer) },
     };
     const base = db.prisma();
-    const prisma = {
-      ...base,
-      ...tables,
-      $transaction: (work: (tx: unknown) => Promise<unknown>) =>
-        base.$transaction((tx) =>
-          work({
-            ...(tx as object),
-            ...tables,
-            // The lock on the person is not of these tables.
-            $queryRaw: async () => [{ id: 'locked' }],
-          }),
-        ),
-    };
+    const prisma = { ...base, ...tables };
     notify = vi.fn().mockResolvedValue(undefined);
+    emit = vi.fn();
     service = new AppealsService(
       prisma as never,
       { create: notify } as never,
       {} as never,
-      { emit: vi.fn() } as never,
+      { emit } as never,
       { invalidateProfileCache: vi.fn() } as never,
       {} as never,
       {} as never,
+      new AdReviewService(
+        prisma as never,
+        new AdsAccessService(
+          prisma as never,
+          { decrypt: (text: string) => text } as never,
+          {} as never,
+        ),
+        {} as never,
+      ),
     );
   });
 
   it('is taken from its advertiser, once for each rejection', async () => {
     await service.create('ana', appeal);
-    expect(appeals).toMatchObject([{ userId: 'ana', targetId: 'ad-1' }]);
+    expect(db.appeals).toMatchObject([{ userId: 'ana', targetId: 'ad-1' }]);
     await expect(service.create('ana', appeal)).rejects.toMatchObject({
       errorCode: 'APPEAL_ALREADY_MADE',
     });
@@ -156,7 +157,7 @@ describe('the appeal of a rejected ad', () => {
     await expect(
       service.create('ana', { ...appeal, targetId: undefined }),
     ).rejects.toThrow('targetId is required');
-    expect(appeals).toEqual([]);
+    expect(db.appeals).toEqual([]);
   });
 
   it.each(['APPROVED', 'REJECTED'] as const)(
@@ -166,7 +167,7 @@ describe('the appeal of a rejected ad', () => {
       await expect(
         service.update('appeal-1', { status }, 'staff-1'),
       ).rejects.toMatchObject({ errorCode: 'APPEAL_NEEDS_ANOTHER_REVIEWER' });
-      expect(appeals[0].status).toBe('PENDING');
+      expect(db.appeals[0].status).toBe('PENDING');
       expect(ad.reviewStatus).toBe('REJECTED');
     },
   );
@@ -198,6 +199,48 @@ describe('the appeal of a rejected ad', () => {
       rejectionReason: 'It advertises beer',
       reviewedById: 'staff-1',
     });
+  });
+
+  it('of an ad corrected meanwhile is withdrawn, and nobody is told it was won', async () => {
+    stored();
+    ad.reviewStatus = 'PENDING';
+    const answer = await service.update(
+      'appeal-1',
+      { status: 'APPROVED' },
+      'staff-2',
+    );
+    expect(answer).toMatchObject({ status: 'WITHDRAWN' });
+    expect(db.appeals).toMatchObject([
+      { status: 'WITHDRAWN', resolvedAt: expect.any(Date) },
+    ]);
+    expect(ad.reviewStatus).toBe('PENDING');
+    expect(notify).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+    expect(db.auditLogs).toEqual([]);
+  });
+
+  it('decided by two at the same moment is decided once', async () => {
+    stored();
+    await Promise.all([
+      service.update('appeal-1', { status: 'APPROVED' }, 'staff-2'),
+      service.update('appeal-1', { status: 'REJECTED' }, 'staff-3'),
+    ]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect([db.appeals[0].status, ad.reviewStatus]).toEqual([
+      'APPROVED',
+      'APPROVED',
+    ]);
+  });
+
+  it('of a political ad cannot be won, and stays open', async () => {
+    stored();
+    ad.political = true;
+    await expect(
+      service.update('appeal-1', { status: 'APPROVED' }, 'staff-2'),
+    ).rejects.toMatchObject({ errorCode: 'AD_NOT_APPROVABLE' });
+    expect(db.appeals[0].status).toBe('PENDING');
+    await service.update('appeal-1', { status: 'REJECTED' }, 'staff-2');
+    expect(db.appeals[0].status).toBe('REJECTED');
   });
 
   it('shows staff what the advertiser was told', async () => {

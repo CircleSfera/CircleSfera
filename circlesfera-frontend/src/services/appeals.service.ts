@@ -10,7 +10,8 @@ export type AppealTargetType =
   | 'RESTRICTION'
   | 'PROMOTION_REJECTION'
   | 'AD_REJECTION';
-export type AppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+// WITHDRAWN: the decision appealed no longer stands, so nobody decides it.
+export type AppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
 export interface Appeal {
   id: string;

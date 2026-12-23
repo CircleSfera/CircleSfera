@@ -10,6 +10,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, type Prisma } from '@prisma/client';
 import {
+  askForReview,
+  hasAddressToCheck,
   holdAdCampaign,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
@@ -209,19 +211,76 @@ export class AdReviewService {
     return this.item(row);
   }
 
+  // The appeal of a rejection is decided, in the transaction that writes it.
+  // Lost, the rejection stays. Won, the ad is approved if nothing is left to
+  // look at; it is reviewed anew if it changed after it was rejected, if the
+  // company's address has to be checked, or if it cannot be approved now.
+  // A political ad is never shown, so its appeal cannot be won.
+  // Answers false when the rejection appealed no longer stands: the ad is
+  // gone, or was changed or decided again since.
+  async decideAppeal(
+    tx: Prisma.TransactionClient,
+    appeal: { adId: string; appealedAt: Date },
+    won: boolean,
+    adminId: string,
+  ): Promise<boolean> {
+    const where = { id: appeal.adId };
+    const found = await tx.ad.findUnique({
+      where,
+      select: { adSet: { select: { campaignId: true } } },
+    });
+    if (!found) return false;
+    const { campaignId } = found.adSet;
+    await holdAdCampaign(tx, campaignId);
+    const ad = await tx.ad.findUnique({ where, select: REVIEW_SELECT });
+    if (
+      ad?.reviewStatus !== 'REJECTED' ||
+      !ad.reviewedAt ||
+      ad.reviewedAt > appeal.appealedAt
+    ) {
+      return false;
+    }
+    if (!won) return true;
+
+    // A dispute stops the campaign, not the decision about the ad.
+    const blockers = (await this.blockers(tx, ad)).filter(
+      (blocker) => blocker !== 'CAMPAIGN_DISPUTED',
+    );
+    if (blockers.includes('POLITICAL_AD')) throw this.notApprovable(blockers);
+    const changed = !!ad.submittedAt && ad.submittedAt > ad.reviewedAt;
+    if (changed || blockers.length > 0 || addressToCheck(ad)) {
+      await askForReview(tx, where, 'IN_REVIEW');
+    } else {
+      await tx.ad.update({
+        where,
+        data: {
+          reviewStatus: 'APPROVED',
+          reviewedAt: new Date(),
+          reviewedById: adminId,
+          rejectionRule: null,
+          rejectionReason: null,
+        },
+      });
+    }
+    await settleAdReview(tx, campaignId);
+    return true;
+  }
+
+  private notApprovable(blockers: AdApprovalBlocker[]) {
+    return AppException.Conflict(
+      ErrorCode.AD_NOT_APPROVABLE,
+      'This ad cannot be approved now',
+      { blockers },
+    );
+  }
+
   private async assertApprovable(
     tx: Prisma.TransactionClient,
     ad: ReviewRow,
     { addressChecked }: DecideAdInput,
   ): Promise<void> {
     const blockers = await this.blockers(tx, ad);
-    if (blockers.length > 0) {
-      throw AppException.Conflict(
-        ErrorCode.AD_NOT_APPROVABLE,
-        'This ad cannot be approved now',
-        { blockers },
-      );
-    }
+    if (blockers.length > 0) throw this.notApprovable(blockers);
     if (addressToCheck(ad) && !addressChecked) {
       throw AppException.Conflict(
         ErrorCode.AD_ADDRESS_UNCHECKED,
@@ -314,7 +373,12 @@ export class AdReviewService {
         caption: ad.post.caption,
         media: ad.post.media
           .map(resolveMediaFields)
-          .map(({ id, url, type }) => ({ id, url, type })),
+          .map(({ id, url, type, thumbnailUrl }) => ({
+            id,
+            url,
+            type,
+            thumbnailUrl,
+          })),
       },
       destinationUrl: ad.destinationUrl,
       payerName: ad.payerName,
@@ -354,9 +418,5 @@ export class AdReviewService {
   }
 }
 
-// A company of Spain pays VAT unless its postal code is of the Canary
-// Islands, Ceuta or Melilla, and that code is its own word.
-function addressToCheck(ad: ReviewRow): boolean {
-  const [payment] = ad.adSet.campaign.payments;
-  return payment?.billingCountry === 'ES' && !payment.vatCents;
-}
+const addressToCheck = (ad: ReviewRow) =>
+  hasAddressToCheck(ad.adSet.campaign.payments[0]);

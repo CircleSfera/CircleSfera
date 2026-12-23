@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
 import {
   askForReview,
+  hasAddressToCheck,
   holdAdCampaign,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
@@ -116,14 +117,25 @@ export function recordAdPayment(
     if (applies) {
       await tx.adCampaign.update({
         where: { id: campaignId },
-        data: { status: givenBack ? 'CANCELLED' : 'IN_REVIEW' },
+        // It lives on this payment now: a dispute of one given back before
+        // no longer stops it.
+        data: {
+          status: givenBack ? 'CANCELLED' : 'IN_REVIEW',
+          disputedAt: null,
+        },
       });
       // An ad approved before, whose campaign is paid again, needs no new
-      // review.
+      // review, unless this payment brings an address to check.
       if (!givenBack) {
+        const { billingCountry } = payment;
         await askForReview(
           tx,
-          { reviewStatus: { not: 'APPROVED' }, adSet: { campaignId } },
+          {
+            adSet: { campaignId },
+            ...(!hasAddressToCheck({ billingCountry, vatCents }) && {
+              reviewStatus: { not: 'APPROVED' },
+            }),
+          },
           'IN_REVIEW',
         );
         await settleAdReview(tx, campaignId);
@@ -191,38 +203,41 @@ export async function expireAdPayment(
 // - disputed: it stops while the dispute is open.
 // - won: it goes on, with what staff decided of its ads meanwhile.
 // - lost, refunded: it is over. Lost, it stays marked as disputed.
-// A payment the campaign did not take does nothing to it.
+// Only its last payment does anything to it: one it did not take, or one given
+// back before it was paid again, no longer pays for it.
 export async function followAdPayment(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
   what: 'disputed' | 'won' | 'lost' | 'refunded',
 ): Promise<void> {
-  const campaign = {
-    payments: { some: { id: adPaymentId, status: 'PAID' } },
-  } satisfies Prisma.AdCampaignWhereInput;
+  // Held whatever happened, so an appeal decided at the same moment sees
+  // what became of the payment, or is seen here.
+  const campaignId = await holdCampaignOf(tx, adPaymentId);
+  if (!campaignId) return;
+  const last = await tx.adCampaignPayment.findFirst({
+    where: { campaignId, status: 'PAID' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+  if (last?.id !== adPaymentId) return;
+
+  if (what === 'won') {
+    await tx.adCampaign.update({
+      where: { id: campaignId },
+      data: { disputedAt: null },
+    });
+    await settleAdReview(tx, campaignId);
+    return;
+  }
   if (what === 'disputed' || what === 'lost') {
     await tx.adCampaign.updateMany({
-      where: { ...campaign, disputedAt: null },
+      where: { id: campaignId, disputedAt: null },
       data: { disputedAt: new Date() },
     });
   }
-  if (what === 'won') {
-    const paid = await tx.adCampaign.findFirst({
-      where: campaign,
-      select: { id: true },
-    });
-    if (paid) {
-      await holdAdCampaign(tx, paid.id);
-      await tx.adCampaign.update({
-        where: { id: paid.id },
-        data: { disputedAt: null },
-      });
-      await settleAdReview(tx, paid.id);
-    }
-  }
   if (what === 'lost' || what === 'refunded') {
     await tx.adCampaign.updateMany({
-      where: { ...campaign, status: { in: [...RUNNING_AD_CAMPAIGN] } },
+      where: { id: campaignId, status: { in: [...RUNNING_AD_CAMPAIGN] } },
       data: { status: 'CANCELLED' },
     });
   }

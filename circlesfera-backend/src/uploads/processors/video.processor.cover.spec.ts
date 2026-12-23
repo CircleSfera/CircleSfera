@@ -52,6 +52,9 @@ describe('VideoProcessor: the cover of a frame', () => {
   const prisma = {
     postMedia: { findUnique: vi.fn(), updateMany: vi.fn() },
     media: { updateMany: vi.fn() },
+    // No ad shows the frame unless a test says so.
+    ad: { findMany: vi.fn().mockResolvedValue([]) },
+    $transaction: vi.fn((work) => work(prisma)),
   };
   const storage = { upload: vi.fn(), delete: vi.fn() };
   const media = {
@@ -59,6 +62,7 @@ describe('VideoProcessor: the cover of a frame', () => {
     url: 'https://cdn.example.com/video.mp4',
     coverTimeMs: 4200,
     mediaId: 'm-1',
+    postId: 'frame-1',
     post: { profileId: 'p-1' },
   };
   const storedFiles = { record: vi.fn().mockResolvedValue(undefined) };
@@ -147,6 +151,21 @@ describe('VideoProcessor: the cover of a frame', () => {
     );
     expect(storedFiles.record.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.postMedia.updateMany.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('sends the ads that show the frame to review again, with the cover or not at all', async () => {
+    const at = { adSet: { campaignId: 'campaign-1' } };
+    prisma.ad.findMany.mockResolvedValueOnce([at] as never);
+    const failed = new Error('the campaign cannot be held');
+    prisma.$transaction.mockImplementationOnce(async (work) =>
+      work({ ...prisma, $queryRaw: vi.fn().mockRejectedValue(failed) }),
+    );
+    await expect(processor.process(job('pm-1'))).rejects.toThrow(failed);
+    expect(prisma.ad.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ postId: 'frame-1' }),
+      }),
     );
   });
 

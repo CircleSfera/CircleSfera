@@ -17,15 +17,42 @@ export async function holdAdCampaign(
   await tx.$queryRaw`SELECT id FROM "ad_campaigns" WHERE id = ${campaignId} FOR UPDATE`;
 }
 
+// A company of Spain pays VAT unless its postal code is of the Canary
+// Islands, Ceuta or Melilla, and that code is its own word: charged none,
+// staff check its address before anything of it is shown.
+export function hasAddressToCheck(
+  payment:
+    | { billingCountry: string; vatCents: number | null }
+    | null
+    | undefined,
+): boolean {
+  return payment?.billingCountry === 'ES' && !payment.vatCents;
+}
+
 // Sends ads of a campaign the caller holds to review: whatever staff decided
 // of them before no longer counts, and they are not shown until they are
-// approved again. In a draft nobody reviews them yet: they are sent when it is
-// paid.
+// approved again. An appeal still open against one of those decisions has
+// nothing left to decide. In a draft nobody reviews them yet: they are sent
+// when it is paid.
 export async function askForReview(
   tx: Prisma.TransactionClient,
   ads: Prisma.AdWhereInput,
   campaignStatus: AdCampaignStatus,
 ): Promise<void> {
+  const rejected = await tx.ad.findMany({
+    where: { AND: [ads, { reviewStatus: 'REJECTED' }] },
+    select: { id: true },
+  });
+  if (rejected.length > 0) {
+    await tx.appeal.updateMany({
+      where: {
+        targetType: 'AD_REJECTION',
+        targetId: { in: rejected.map(({ id }) => id) },
+        status: 'PENDING',
+      },
+      data: { status: 'WITHDRAWN', resolvedAt: new Date() },
+    });
+  }
   await tx.ad.updateMany({
     where: ads,
     data: {
@@ -153,49 +180,4 @@ export async function reviewAdsOfPost(
       await settleAdReview(tx, campaignId);
     }
   }
-}
-
-// An appeal against the rejection of an ad was won. The ad is approved, or
-// reviewed anew if it changed after it was rejected. Nothing happens to one
-// that is gone, or that is no longer rejected by the decision appealed.
-export async function acceptAdAppeal(
-  tx: Prisma.TransactionClient,
-  adId: string,
-  appealedAt: Date,
-  adminId: string,
-): Promise<void> {
-  const where = { id: adId };
-  const found = await tx.ad.findUnique({
-    where,
-    select: { adSet: { select: { campaignId: true } } },
-  });
-  if (!found) return;
-  const { campaignId } = found.adSet;
-  await holdAdCampaign(tx, campaignId);
-  const ad = await tx.ad.findUnique({
-    where,
-    select: { reviewStatus: true, reviewedAt: true, submittedAt: true },
-  });
-  if (
-    ad?.reviewStatus !== 'REJECTED' ||
-    !ad.reviewedAt ||
-    ad.reviewedAt > appealedAt
-  ) {
-    return;
-  }
-  if (ad.submittedAt && ad.submittedAt > ad.reviewedAt) {
-    await askForReview(tx, where, 'IN_REVIEW');
-  } else {
-    await tx.ad.update({
-      where,
-      data: {
-        reviewStatus: 'APPROVED',
-        reviewedAt: new Date(),
-        reviewedById: adminId,
-        rejectionRule: null,
-        rejectionReason: null,
-      },
-    });
-  }
-  await settleAdReview(tx, campaignId);
 }

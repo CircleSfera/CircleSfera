@@ -762,34 +762,49 @@ describe('Ad campaigns (e2e)', () => {
       rejectionReason: 'It says free and it is not',
     });
 
-    // Its appeal, taken from its advertiser only. The payment has no line in
-    // the ledger here, as one given back: won, it is a draft to pay again.
-    const appeal = {
+    // Their appeals, taken from their advertiser only. The payment has no
+    // line in the ledger here, as one given back: won, it is a draft to pay
+    // again, and the ad waits, for nobody checked this company's address.
+    const appeal = (targetId: string) => ({
       targetType: 'AD_REJECTION' as const,
-      targetId: two.id,
+      targetId,
       reason: 'The ad follows every rule',
-    };
-    await expect(appeals.create(userIdOf.rival, appeal)).rejects.toMatchObject({
-      errorCode: 'AD_NOT_FOUND',
     });
-    const { id: appealId } = await appeals.create(userIdOf.shop, appeal);
-    await appeals.update(appealId, { status: 'APPROVED' }, other.id);
+    await expect(
+      appeals.create(userIdOf.rival, appeal(two.id)),
+    ).rejects.toMatchObject({ errorCode: 'AD_NOT_FOUND' });
+    const corrected = await appeals.create(userIdOf.shop, appeal(one.id));
+    const won = await appeals.create(userIdOf.shop, appeal(two.id));
+    await appeals.update(won.id, { status: 'APPROVED' }, other.id);
     expect(await status()).toBe('DRAFT');
-    expect(
-      await prisma.ad.findUnique({
-        where: { id: two.id },
-        select: { reviewStatus: true, reviewedById: true },
-      }),
-    ).toEqual({ reviewStatus: 'APPROVED', reviewedById: other.id });
+    const stored = (adId: string) =>
+      prisma.ad.findUnique({
+        where: { id: adId },
+        select: { reviewStatus: true, submittedAt: true, reviewedById: true },
+      });
+    expect(await stored(two.id)).toEqual({
+      reviewStatus: 'PENDING',
+      submittedAt: null,
+      reviewedById: null,
+    });
 
-    // Who reviewed it may leave the staff; the decision stays.
-    await prisma.adminIdentity.delete({ where: { id: other.id } });
+    // Who reviewed the other may leave the staff; the decision stays.
+    expect(await stored(one.id)).toMatchObject({ reviewedById: staff.id });
+    await prisma.adminIdentity.delete({ where: { id: staff.id } });
+    expect(await stored(one.id)).toMatchObject({
+      reviewStatus: 'REJECTED',
+      reviewedById: null,
+    });
+    // Corrected, the appeal of its rejection has nothing left to decide.
+    await call('shop', 'patch', `/creatives/${one.id}`, {
+      political: true,
+    }).expect(200);
     expect(
-      await prisma.ad.findUnique({
-        where: { id: two.id },
-        select: { reviewStatus: true, reviewedById: true },
+      await prisma.appeal.findUnique({
+        where: { id: corrected.id },
+        select: { status: true, resolvedAt: true },
       }),
-    ).toEqual({ reviewStatus: 'APPROVED', reviewedById: null });
+    ).toEqual({ status: 'WITHDRAWN', resolvedAt: expect.any(Date) });
     await prisma.adCampaignPayment.deleteMany({ where: { campaignId } });
   });
 

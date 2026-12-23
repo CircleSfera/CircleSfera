@@ -115,8 +115,10 @@ describe('PostsService', () => {
     reembedEditedCaption: vi.fn().mockResolvedValue(undefined),
   };
 
+  // Asks for the image of a chosen cover.
+  const mockMakeCover = vi.fn();
   const mockFrameCover = {
-    choose: vi.fn(),
+    choose: vi.fn(async () => mockMakeCover),
     chooseImage: vi.fn(),
     assertImage: vi.fn(),
   };
@@ -2269,6 +2271,7 @@ describe('PostsService', () => {
       expect(mockFrameCover.chooseImage).toHaveBeenCalledWith(
         'post-1',
         '/uploads/cover.webp',
+        mockPrismaService,
       );
       expect(mockPrismaService.post.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2409,8 +2412,17 @@ describe('PostsService', () => {
 
     it('chooses the cover of a frame before changing its caption', async () => {
       const order: string[] = [];
-      mockFrameCover.choose.mockImplementation(async () => {
+      mockFrameCover.choose.mockImplementationOnce(async () => {
         order.push('cover');
+        return mockMakeCover;
+      });
+      mockMakeCover.mockImplementationOnce(async () => {
+        order.push('image asked for');
+      });
+      mockPrismaService.$transaction.mockImplementationOnce(async (work) => {
+        const done = await work(mockPrismaService);
+        order.push('written');
+        return done;
       });
       mockPrismaService.post.update.mockImplementation(async () => {
         order.push('caption');
@@ -2419,8 +2431,13 @@ describe('PostsService', () => {
 
       await service.update('frame-1', { caption: 'New', coverTimeMs: 3000 });
 
-      expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 3000);
-      expect(order).toEqual(['cover', 'caption']);
+      // In the transaction of the caption, and of what it does to the ads.
+      expect(mockFrameCover.choose).toHaveBeenCalledWith(
+        'frame-1',
+        3000,
+        mockPrismaService,
+      );
+      expect(order).toEqual(['cover', 'caption', 'written', 'image asked for']);
     });
 
     it('chooses an image as the cover of a frame before changing its caption', async () => {
@@ -2441,6 +2458,7 @@ describe('PostsService', () => {
       expect(mockFrameCover.chooseImage).toHaveBeenCalledWith(
         'frame-1',
         '/uploads/cover.webp',
+        mockPrismaService,
       );
       expect(mockFrameCover.choose).not.toHaveBeenCalled();
       expect(order).toEqual(['cover', 'caption']);
@@ -2468,11 +2486,15 @@ describe('PostsService', () => {
 
       await service.update('frame-1', { coverTimeMs: 0 });
 
-      expect(mockFrameCover.choose).toHaveBeenCalledWith('frame-1', 0);
+      expect(mockFrameCover.choose).toHaveBeenCalledWith(
+        'frame-1',
+        0,
+        mockPrismaService,
+      );
     });
 
     it('leaves the caption alone when the post has no cover to choose', async () => {
-      mockFrameCover.choose.mockRejectedValue(
+      mockFrameCover.choose.mockRejectedValueOnce(
         new BadRequestException('Only a frame has a cover to choose'),
       );
 

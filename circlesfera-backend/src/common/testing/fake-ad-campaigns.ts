@@ -128,6 +128,7 @@ export class FakeAdCampaigns {
   transactions: Array<Record<string, unknown> & { id: string }> = [];
   disputes: Array<Record<string, unknown> & { id: string }> = [];
   auditLogs: Array<Record<string, unknown> & { id: string }> = [];
+  appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
   private made = 0;
@@ -156,13 +157,8 @@ export class FakeAdCampaigns {
       if (key === 'OR') {
         return (wanted as Where[]).some((one) => this.matches(row, one));
       }
-      if (key === 'payments') {
-        const { some } = wanted as { some: Where };
-        return this.payments.some(
-          (one) =>
-            one.campaignId === row.id &&
-            this.matches(one as unknown as Row, some),
-        );
+      if (key === 'AND') {
+        return (wanted as Where[]).every((one) => this.matches(row, one));
       }
       if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
         const other = this.related(row, key);
@@ -182,6 +178,9 @@ export class FakeAdCampaigns {
           return !(operand as unknown[]).includes(value);
         }
         if (operator === 'not') return value !== comparable(operand);
+        if (operator === 'gte') {
+          return (value as number) >= (comparable(operand) as number);
+        }
         if (operator === 'lt') {
           return (value as number) < (comparable(operand) as number);
         }
@@ -383,6 +382,12 @@ export class FakeAdCampaigns {
       adminAuditLog: this.table(
         () => this.auditLogs,
         (row) => ({ ...row }),
+      ),
+      appeal: this.table(
+        () => this.appeals,
+        (row) => ({ ...row }),
+        undefined,
+        { status: 'PENDING', resolvedAt: null, createdAt: new Date() },
       ),
       user: this.table(
         () => this.users,

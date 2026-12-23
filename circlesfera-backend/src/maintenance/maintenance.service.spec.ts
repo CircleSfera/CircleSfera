@@ -1104,7 +1104,7 @@ describe('MaintenanceService', () => {
       expect(mockHelpdeskData.deleteEndedBefore).toHaveBeenCalledWith(twoYears);
       expect(mockPrismaService.appeal.deleteMany).toHaveBeenCalledWith({
         where: {
-          status: { in: ['APPROVED', 'REJECTED'] },
+          status: { in: ['APPROVED', 'REJECTED', 'WITHDRAWN'] },
           OR: [
             { resolvedAt: { lt: twoYears } },
             { resolvedAt: null, updatedAt: { lt: twoYears } },
@@ -1143,7 +1143,7 @@ describe('MaintenanceService', () => {
       expect(mockPrismaService.supportTicket.deleteMany).not.toHaveBeenCalled();
       expect(
         mockPrismaService.appeal.deleteMany.mock.calls[0][0].where.status,
-      ).toEqual({ in: ['APPROVED', 'REJECTED'] });
+      ).toEqual({ in: ['APPROVED', 'REJECTED', 'WITHDRAWN'] });
     });
 
     it('one failing job does not stop the others', async () => {

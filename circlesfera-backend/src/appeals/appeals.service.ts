@@ -9,8 +9,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { NotificationType, type Prisma } from '@prisma/client';
-import { acceptAdAppeal } from '../common/ads/ad-review.js';
+import { AppealStatus, NotificationType, type Prisma } from '@prisma/client';
+import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
@@ -45,6 +45,7 @@ export class AppealsService {
     private readonly riskDetector: RiskDetectorService,
     @Inject(ActionLimitsService)
     private readonly actionLimits: ActionLimitsService,
+    @Inject(AdReviewService) private readonly adReview: AdReviewService,
   ) {}
 
   // The appealed item must belong to the appellant: approving an appeal
@@ -293,9 +294,9 @@ export class AppealsService {
   // Admin Methods
   async findAll(page = 1, limit = 20, status?: string) {
     const skip = (page - 1) * limit;
-    const where: { status?: 'PENDING' | 'APPROVED' | 'REJECTED' } = {};
-    if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
-      where.status = status as 'PENDING' | 'APPROVED' | 'REJECTED';
+    const where: Prisma.AppealWhereInput = {};
+    if (status && Object.hasOwn(AppealStatus, status)) {
+      where.status = status as AppealStatus;
     }
 
     const [rows, total] = await Promise.all([
@@ -514,6 +515,28 @@ export class AppealsService {
         ['APPROVED', 'REJECTED'],
         'PENDING',
       );
+      // Before anything is written: the appeal of a rejection that no longer
+      // stands is not decided, and one open is withdrawn.
+      if (
+        appeal.targetType === 'AD_REJECTION' &&
+        dto.status !== 'PENDING' &&
+        dto.status !== appeal.status &&
+        appeal.status !== 'APPROVED'
+      ) {
+        const stands = await this.adReview.decideAppeal(
+          tx,
+          { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
+          dto.status === 'APPROVED',
+          adminId,
+        );
+        if (!stands) {
+          await tx.appeal.updateMany({
+            where: { id, status: 'PENDING' },
+            data: { status: 'WITHDRAWN', resolvedAt: new Date() },
+          });
+          return null;
+        }
+      }
       const res = await tx.appeal.update({
         where: { id },
         data: {
@@ -531,9 +554,6 @@ export class AppealsService {
             appeal.targetId,
           );
           if (profileId) liftedRestrictionIds.push(profileId);
-        }
-        if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
-          await acceptAdAppeal(tx, appeal.targetId, appeal.createdAt, adminId);
         }
         if (appeal.targetType === 'STRIKE' && appeal.targetId) {
           const profileId = await this.strikesService.revokeForAppeal(
@@ -603,6 +623,10 @@ export class AppealsService {
 
       return res;
     });
+    // Nothing was decided, so nobody is told of a decision.
+    if (!updatedAppeal) {
+      return this.prisma.appeal.findUnique({ where: { id } });
+    }
     await this.strikesService.invalidateProfileCache(affectedProfileIds);
     // A ban or a bot label taken back changes every Profile of the account.
     if (

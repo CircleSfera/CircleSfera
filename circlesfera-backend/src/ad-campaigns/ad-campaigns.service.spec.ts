@@ -451,14 +451,14 @@ describe('the Ads Manager', () => {
       const before = structuredClone([db.campaigns, db.adSets, db.ads]);
 
       for (const write of [
-        campaigns.update(owner, ids.c, { name: 'x' }),
-        campaigns.remove(owner, ids.c),
-        adSets.create(owner, ids.c, newAdSet()),
-        adSets.remove(owner, ids.s),
-        ads.create(owner, ids.s, newAd()),
-        ads.remove(owner, ids.a),
+        () => campaigns.update(owner, ids.c, { name: 'x' }),
+        () => campaigns.remove(owner, ids.c),
+        () => adSets.create(owner, ids.c, newAdSet()),
+        () => adSets.remove(owner, ids.s),
+        () => ads.create(owner, ids.s, newAd()),
+        () => ads.remove(owner, ids.a),
       ]) {
-        await expect(write).rejects.toThrow(locked);
+        await expect(write()).rejects.toThrow(locked);
       }
       for (const change of [
         { budgetCents: 400 },

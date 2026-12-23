@@ -9,6 +9,7 @@ import {
   getAdminAppeals,
   updateAdminAppeal,
 } from '../../services/appeals.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatWaiting } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -30,6 +31,7 @@ const PILL: Record<AppealStatus, string> = {
   PENDING: 'pending',
   APPROVED: 'resolved',
   REJECTED: 'dismissed',
+  WITHDRAWN: 'dismissed',
 };
 
 export default function AppealsTab() {
@@ -62,8 +64,13 @@ export default function AppealsTab() {
         status: params.status,
         adminNotes: params.adminNotes,
       }),
-    onSuccess: () => {
-      adminToast(t('admin.appeals.toast_updated'), 'success');
+    onSuccess: ({ status }) => {
+      adminToast(
+        status === 'WITHDRAWN'
+          ? t('admin.appeals.toast_withdrawn')
+          : t('admin.appeals.toast_updated'),
+        'success',
+      );
       queryClient.invalidateQueries({ queryKey: ['admin', 'appeals'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       // The case is decided: it closes, so it cannot be decided twice from
@@ -71,8 +78,11 @@ export default function AppealsTab() {
       setSelectedId(null);
       setReview(null);
     },
-    onError: () => {
-      adminToast(t('admin.appeals.toast_error'), 'error');
+    onError: (error) => {
+      adminToast(
+        apiErrorMessage(error, t, 'admin.appeals.toast_error'),
+        'error',
+      );
     },
   });
 
