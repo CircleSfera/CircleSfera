@@ -1055,6 +1055,16 @@
     }
   },
   "auth": {
+    "other_tab": {
+      "switched_title": "You're now using CircleSfera as @{{username}}",
+      "switched_message": "The profile changed in another tab. If you had something unfinished here, switch back to @{{username}} in the other tab to continue.",
+      "switched_action": "Continue as @{{username}}",
+      "switching_title": "You switched profiles",
+      "switching_action": "Continue",
+      "signed_out_title": "You're logged out",
+      "signed_out_message": "You were logged out in another tab, or your session expired. Log in to continue.",
+      "signed_out_action": "Log in"
+    },
     "security_check": {
       "unavailable": "The security check is not available. Reload the page in a minute and try again.",
       "reset": "Reset the security check"

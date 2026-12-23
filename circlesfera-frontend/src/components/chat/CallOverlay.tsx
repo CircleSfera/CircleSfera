@@ -106,6 +106,7 @@ export const CallOverlay: React.FC = () => {
   return (
     <AnimatePresence>
       <motion.div
+        data-call-ui
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

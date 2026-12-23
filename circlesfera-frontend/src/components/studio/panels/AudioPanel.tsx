@@ -3,6 +3,7 @@ import { Music, Pause, Play, Plus, Search, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useWhenLeftBehind } from '../../../hooks/useWhenLeftBehind';
 import { audioApi } from '../../../services/audio.service';
 import type { Audio } from '../../../types';
 import { formatClock } from '../editor/EditorTimeline';
@@ -47,6 +48,11 @@ export default function AudioPanel({
     },
     [],
   );
+
+  useWhenLeftBehind(() => {
+    previewRef.current?.pause();
+    setHearing(null);
+  });
 
   const hear = (audio: Audio) => {
     previewRef.current?.pause();

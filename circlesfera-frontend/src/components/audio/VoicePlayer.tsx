@@ -2,6 +2,7 @@ import { Pause, Play } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 
 interface VoicePlayerProps {
   voiceUrl: string;
@@ -65,6 +66,11 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       audioRef.current = null;
     };
   }, [voiceUrl]);
+
+  useWhenLeftBehind(() => {
+    audioRef.current?.pause();
+    setIsPlaying(false);
+  });
 
   const handleBarClick = (idx: number) => {
     if (!duration || duration <= 0) return;

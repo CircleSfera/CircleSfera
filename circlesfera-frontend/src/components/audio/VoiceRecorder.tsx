@@ -2,8 +2,10 @@ import { Loader2, Mic, Pause, Play, Send, Square, Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { apiClient } from '../../services/api';
 import { logger } from '../../utils/logger';
+import { isLeftBehind } from '../../utils/sharedSession';
 
 interface VoiceRecorderProps {
   onSendVoice: (voiceData: {
@@ -91,6 +93,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (isLeftBehind()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       streamRef.current = stream;
       discardRef.current = false;
       audioChunksRef.current = [];
@@ -182,6 +188,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
       if (timerRef.current) clearInterval(timerRef.current);
     }
   };
+
+  // What was recorded is kept, to be sent once the Profile is back.
+  useWhenLeftBehind(() => {
+    stopRecording();
+    previewAudioRef.current?.pause();
+    setIsPreviewPlaying(false);
+  });
 
   const cancelRecording = () => {
     // A recording in progress is thrown away, not kept for sending.

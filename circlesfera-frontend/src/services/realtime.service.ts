@@ -7,6 +7,7 @@ import { useSocketStore } from '../stores/socketStore';
 import { logger } from '../utils/logger';
 import { noticeLine } from '../utils/noticeSender';
 import { signInPathFor } from '../utils/returnPath';
+import { isLeftBehind } from '../utils/sharedSession';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
 import { isSessionOver, msUntilRenewalDue } from './sessionFreshness';
@@ -90,6 +91,8 @@ class RealtimeService {
     this.socket.on('receiveMessage', async () => {
       try {
         const res = await chatApi.getUnreadCount();
+        // Of the Profile in use in another tab, not of the one shown here.
+        if (isLeftBehind()) return;
         useNotificationsStore.getState().setUnreadMessagesCount(res.data.count);
       } catch (err) {
         logger.error('Failed to update unread count', err);
@@ -99,6 +102,7 @@ class RealtimeService {
     this.socket.on('messages_read', async () => {
       try {
         const res = await chatApi.getUnreadCount();
+        if (isLeftBehind()) return;
         useNotificationsStore.getState().setUnreadMessagesCount(res.data.count);
       } catch (err) {
         logger.error('Failed to update unread count', err);
@@ -159,6 +163,7 @@ class RealtimeService {
     // Notification Events
     this.socket.on('notification', (notification) => {
       logger.log('Received notification:', notification);
+      if (isLeftBehind()) return;
       useNotificationsStore.getState().addNotification(notification);
 
       toast.success(noticeLine(notification, i18n.t), {
@@ -272,6 +277,12 @@ class RealtimeService {
       },
       wait * (0.5 + Math.random() / 2),
     );
+  }
+
+  /** Connects again, as whoever the session is of now. */
+  public startOver() {
+    this.socket?.disconnect();
+    this.socket?.connect();
   }
 
   public disconnect() {

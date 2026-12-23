@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCallStore } from '../../stores/useCallStore';
 import { logger } from '../../utils/logger';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import UserAvatar from '../UserAvatar';
 import { Dialog } from '../ui/Dialog';
 
@@ -12,6 +13,8 @@ export const IncomingCallModal: React.FC = () => {
     useCallStore();
   const { t } = useTranslation();
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Over the notice of a tab left behind; under the lock of the app always.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
   const isIncoming = status === 'incoming' && !!remoteUser;
 
   useEffect(() => {
@@ -37,13 +40,16 @@ export const IncomingCallModal: React.FC = () => {
           ? 'chat.incoming_video_call'
           : 'chat.incoming_audio_call',
       )}
-      overlayClassName="z-[100]"
+      overlayClassName={isLeft ? 'z-9999!' : 'z-[100]'}
       className="overflow-hidden"
     >
-      <audio ref={audioRef} src="/ringtone.mp3" loop preload="auto">
-        <track kind="captions" />
-      </audio>
-      <div className="flex flex-col items-center text-center px-4 pt-8 pb-4">
+      <div
+        data-call-ui
+        className="flex flex-col items-center text-center px-4 pt-8 pb-4"
+      >
+        <audio ref={audioRef} src="/ringtone.mp3" loop preload="auto">
+          <track kind="captions" />
+        </audio>
         <div className="relative mb-6">
           <div
             aria-hidden

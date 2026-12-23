@@ -1,6 +1,7 @@
 {
   "runs": 3,
   "confirmRuns": 4,
+  "cpu": { "benchmarkIndex": 2400, "slowdown": 4 },
   "pages": [
     {
       "name": "login",

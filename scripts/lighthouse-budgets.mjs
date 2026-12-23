@@ -18,6 +18,13 @@
  * and the median is taken over all the runs of that page. A real regression
  * is still over the budget; a slow moment of the runner is not.
  *
+ * The times are of a phone, had by slowing the processor down. A fixed
+ * slowdown would measure the runner too: the same code blocks the page more
+ * than twice as long on the slowest shared runner than on a usual one. So the
+ * slowdown follows the speed Lighthouse finds in the machine, which it says
+ * in every report, and the phone is the same on all of them. `cpu` in the
+ * budgets file is the speed the budgets were set at, and its slowdown.
+ *
  * Budgets start at the measured baseline and only tighten. A page with no
  * budgets is measured and reported but cannot fail.
  *
@@ -41,7 +48,8 @@ const run = promisify(execFile);
 const ROOT = process.cwd();
 const DIST = resolve(ROOT, 'circlesfera-frontend/dist');
 const REPORT_DIR = resolve(ROOT, 'lighthouse-report');
-const LIGHTHOUSE = resolve(ROOT, 'node_modules/.bin/lighthouse');
+// Run with Node itself: the command npm links is not one Windows can start.
+const LIGHTHOUSE = resolve(ROOT, 'node_modules/lighthouse/cli/index.js');
 const config = JSON.parse(
   readFileSync(resolve(ROOT, 'lighthouse-budgets.json'), 'utf8'),
 );
@@ -112,16 +120,31 @@ function serveBuild() {
   });
 }
 
+// How fast the machine was in each run so far, and by how much the processor
+// was slowed down in each run whose measures are used.
+const speeds = [];
+const slowdowns = [];
+
+// Read from the last few runs: a shared runner also changes as it goes.
+function slowdownNow() {
+  const { benchmarkIndex, slowdown } = config.cpu;
+  if (speeds.length === 0) return slowdown;
+  return Math.max(1, (slowdown * median(speeds.slice(-5))) / benchmarkIndex);
+}
+
 async function measureOnce(url, outputPath) {
+  const slowdown = slowdownNow();
   await run(
-    LIGHTHOUSE,
+    process.execPath,
     [
+      LIGHTHOUSE,
       url,
       '--only-categories=performance',
       '--output=json',
       `--output-path=${outputPath}`,
       '--chrome-flags=--headless=new --no-sandbox',
       '--quiet',
+      `--throttling.cpuSlowdownMultiplier=${slowdown.toFixed(2)}`,
     ],
     { maxBuffer: 64 * 1024 * 1024 },
   );
@@ -129,6 +152,8 @@ async function measureOnce(url, outputPath) {
   if (report.runtimeError) {
     throw new Error(`${url}: ${report.runtimeError.message}`);
   }
+  speeds.push(report.environment.benchmarkIndex);
+  slowdowns.push(slowdown);
   const requests = report.audits['network-requests']?.details?.items ?? [];
   const scriptBytes = requests
     .filter((request) => request.resourceType === 'Script')
@@ -198,6 +223,12 @@ async function main() {
     });
 
   try {
+    // One run only to know the machine: its measures are not used.
+    await measureOnce(
+      `${origin}${config.pages[0].path}`,
+      join(REPORT_DIR, 'machine.json'),
+    );
+    slowdowns.length = 0;
     for (const page of config.pages) {
       const runs = [];
       const medians = await measure(page, runs, config.runs);
@@ -223,11 +254,14 @@ async function main() {
   }
 
   const table = summaryTable(results);
-  console.log(`\nMedian of the runs, measured / budget:\n\n${table}\n`);
+  const machine = `Speed of the machine: ${Math.round(median(speeds))} (budgets set at ${config.cpu.benchmarkIndex}); processor slowed down ${Math.min(...slowdowns).toFixed(1)} to ${Math.max(...slowdowns).toFixed(1)} times.`;
+  console.log(
+    `\nMedian of the runs, measured / budget:\n\n${table}\n\n${machine}\n`,
+  );
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Performance budgets\n\nMedian of the runs, measured / budget.\n\n${table}\n`,
+      `## Performance budgets\n\nMedian of the runs, measured / budget.\n\n${table}\n\n${machine}\n`,
     );
   }
 

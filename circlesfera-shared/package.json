@@ -15,7 +15,7 @@
     "check:deps": "node ../scripts/check-module-boundaries.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@swc/core": "1.16.32",
     "dependency-cruiser": "18.9.1",
     "typescript": "7.1.2"
