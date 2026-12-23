@@ -5,6 +5,8 @@ import axios, {
 } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useTabLeftBehind } from '../utils/sharedSession';
+
 const adminPanel = vi.hoisted(() => ({ value: false }));
 vi.mock('../utils/adminPanel', () => ({
   // The client asks whether it is on a staff site: the Admin Panel or the
@@ -84,6 +86,19 @@ describe('apiClient', () => {
       configurable: true,
       value: originalLocation,
     });
+  });
+
+  it('writes nothing from a tab left behind by another one, but a sign-out', async () => {
+    csrf('t-0');
+    const sent = serve([{ status: 200 }, { status: 200 }]);
+    useTabLeftBehind.setState({
+      now: { signedIn: true, username: 'dos', before: 'uno' },
+    });
+    await expect(apiClient.post('/posts', {})).rejects.toThrow();
+    await apiClient.get('/feed');
+    await apiClient.post('/auth/logout', {});
+    expect(sent.map((one) => one.url)).toEqual(['/feed', '/auth/logout']);
+    useTabLeftBehind.setState({ now: null });
   });
 
   it('sends a CSRF token only on writes, fetching it once for concurrent writes', async () => {

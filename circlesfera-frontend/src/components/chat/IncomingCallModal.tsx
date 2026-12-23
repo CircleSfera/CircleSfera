@@ -37,13 +37,16 @@ export const IncomingCallModal: React.FC = () => {
           ? 'chat.incoming_video_call'
           : 'chat.incoming_audio_call',
       )}
-      overlayClassName="z-[100]"
+      overlayClassName="z-9999!"
       className="overflow-hidden"
     >
-      <audio ref={audioRef} src="/ringtone.mp3" loop preload="auto">
-        <track kind="captions" />
-      </audio>
-      <div className="flex flex-col items-center text-center px-4 pt-8 pb-4">
+      <div
+        data-call-ui
+        className="flex flex-col items-center text-center px-4 pt-8 pb-4"
+      >
+        <audio ref={audioRef} src="/ringtone.mp3" loop preload="auto">
+          <track kind="captions" />
+        </audio>
         <div className="relative mb-6">
           <div
             aria-hidden

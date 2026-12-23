@@ -77,6 +77,41 @@ describe('TabLeftBehind', () => {
     expect(reloadAsNewProfile).not.toHaveBeenCalled();
   });
 
+  it('stops what plays on the page and what starts to, but not a call', () => {
+    const media = (inCall: boolean) => {
+      const video = document.createElement('video');
+      let paused = false;
+      Object.defineProperty(video, 'paused', { get: () => paused });
+      video.pause = vi.fn(() => {
+        paused = true;
+      });
+      video.play = vi.fn(async () => {
+        paused = false;
+      });
+      const place = document.createElement('div');
+      if (inCall) place.dataset.callUi = '';
+      place.append(video);
+      document.body.append(place);
+      return video;
+    };
+    const playing = media(false);
+    const call = media(true);
+    show();
+    set(switched);
+    expect(playing.pause).toHaveBeenCalledOnce();
+    expect(call.pause).not.toHaveBeenCalled();
+
+    const later = media(false);
+    fireEvent.play(later);
+    expect(later.pause).toHaveBeenCalledOnce();
+
+    set(null);
+    expect(playing.play).toHaveBeenCalledOnce();
+    fireEvent.play(later);
+    expect(later.pause).toHaveBeenCalledOnce();
+    for (const one of [playing, call, later]) one.parentElement?.remove();
+  });
+
   it('lets no key through to the page under it, but those of a call', () => {
     show();
     const heard = vi.fn();
@@ -89,17 +124,27 @@ describe('TabLeftBehind', () => {
     expect(heard).not.toHaveBeenCalled();
     expect(screen.getByRole('button')).toHaveFocus();
 
+    // In a call the notice waits, and the keys go round the call only.
+    const call = document.createElement('div');
+    call.dataset.callUi = '';
+    call.innerHTML = '<button>Mute</button><button>Hang up</button>';
+    document.body.append(call);
     act(() => useCallStore.setState({ status: 'active' }));
-    press('Backspace');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(press('Enter')).toBe(false);
+    for (const name of ['Mute', 'Hang up', 'Mute']) {
+      press('Tab');
+      expect(screen.getByRole('button', { name })).toHaveFocus();
+    }
+    expect(press('Enter')).toBe(true);
     expect(heard).not.toHaveBeenCalled();
-    press('Tab');
-    expect(heard).toHaveBeenCalledOnce();
+    call.remove();
 
     // The connection of a call that goes on is left alone.
     set(null);
     expect(realtimeService.startOver).not.toHaveBeenCalled();
     press('Backspace');
-    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard).toHaveBeenCalledOnce();
     window.removeEventListener('keydown', heard);
   });
 });

@@ -1,4 +1,4 @@
-import { Activity, lazy, type ReactNode, Suspense, useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import {
   NavigationType,
   Outlet,
@@ -57,20 +57,14 @@ function GlobalCreateHighlightModal() {
   );
 }
 
-// Where something is made that a pause could lose: it stays as it is, covered.
-const EDITORS = ['/create', '/edits/editor'];
-
 /**
- * The screen, paused while the tab is left behind by another one: it keeps
- * what was written in it, but plays, sends and hears nothing. A live is closed
- * instead, as its camera must not stay on with nobody seeing it.
+ * The screen, but for a live while the tab is left behind by another one: its
+ * camera must not stay on with nobody seeing it.
  */
-function PausableScreen({ children }: { children: ReactNode }) {
+function CurrentScreen() {
   const { pathname } = useLocation();
   const isLeft = useTabLeftBehind((state) => state.now !== null);
-  if (isLeft && pathname.startsWith('/live/')) return null;
-  const isPaused = isLeft && !EDITORS.includes(pathname);
-  return <Activity mode={isPaused ? 'hidden' : 'visible'}>{children}</Activity>;
+  return isLeft && pathname.startsWith('/live/') ? null : <Outlet />;
 }
 
 export default function AppShell() {
@@ -100,9 +94,7 @@ export default function AppShell() {
             </div>
           }
         >
-          <PausableScreen>
-            <Outlet />
-          </PausableScreen>
+          <CurrentScreen />
         </Suspense>
       </ErrorBoundary>
     </LayoutWrapper>

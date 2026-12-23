@@ -163,6 +163,7 @@ class RealtimeService {
     // Notification Events
     this.socket.on('notification', (notification) => {
       logger.log('Received notification:', notification);
+      if (isLeftBehind()) return;
       useNotificationsStore.getState().addNotification(notification);
 
       toast.success(noticeLine(notification, i18n.t), {

@@ -224,9 +224,8 @@ describe('AppShell while the tab is left behind by another one', () => {
     );
 
   it.each([
-    ['pauses a screen, and keeps what was written', '/ana', 1, 'Precio'],
     ['closes a live', '/live/broadcast', 1, ''],
-    ['leaves an editor as it is', '/create', 0, 'Precio'],
+    ['leaves any other screen as it is', '/ana', 0, 'Precio'],
   ])('%s', async (_, path, stops, kept) => {
     vi.clearAllMocks();
     const user = userEvent.setup();

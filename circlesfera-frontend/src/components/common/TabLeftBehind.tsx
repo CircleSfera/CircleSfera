@@ -11,8 +11,46 @@ import { Button } from '../ui';
 import { Dialog } from '../ui/Dialog';
 
 const stay = () => {};
-/** What the buttons of a call, which stays over the notice, are used with. */
-const CONTROL_KEYS = ['Tab', 'Enter', ' '];
+const CALL = '[data-call-ui]';
+const BUTTONS = 'button:not([disabled]), input:not([disabled]), [tabindex="0"]';
+
+/** Goes from one button of the call to the next, and to no other thing. */
+function moveWithinCall(isBackwards: boolean) {
+  const buttons = [
+    ...document.querySelectorAll<HTMLElement>(
+      BUTTONS.split(', ')
+        .map((button) => `${CALL} ${button}`)
+        .join(', '),
+    ),
+  ];
+  const at = buttons.indexOf(document.activeElement as HTMLElement);
+  const next = isBackwards ? (at <= 0 ? buttons.length : at) - 1 : at + 1;
+  buttons[next % buttons.length]?.focus();
+}
+
+/**
+ * Stops what plays on the page, and what would start to, but for a call.
+ * Returns the function that lets it go on.
+ */
+function hushPage(): () => void {
+  const hushed: HTMLMediaElement[] = [];
+  const hush = (media: HTMLMediaElement) => {
+    if (media.paused || media.closest(CALL)) return;
+    media.pause();
+    hushed.push(media);
+  };
+  const onPlay = ({ target }: Event) => {
+    if (target instanceof HTMLMediaElement) hush(target);
+  };
+  document.querySelectorAll<HTMLMediaElement>('video, audio').forEach(hush);
+  document.addEventListener('play', onPlay, { capture: true });
+  return () => {
+    document.removeEventListener('play', onPlay, { capture: true });
+    for (const media of new Set(hushed)) {
+      if (media.isConnected) media.play().catch(() => {});
+    }
+  };
+}
 
 /**
  * Covers a tab whose session became someone else's in another one: nothing is
@@ -27,22 +65,31 @@ export default function TabLeftBehind() {
   const now = useTabLeftBehind((state) => state.now);
   const action = useRef<HTMLDivElement>(null);
   const isLeft = now !== null;
+  const inCall = useCallStore((state) => state.status !== 'idle');
 
   useEffect(() => {
     if (!isLeft) return;
     // The shortcuts of the page under it are heard on the window: none gets
     // there. A button still answers to its keys by itself.
     const onKeyDown = (event: KeyboardEvent) => {
-      const inCall = useCallStore.getState().status !== 'idle';
-      if (inCall && CONTROL_KEYS.includes(event.key)) return;
       event.stopImmediatePropagation();
-      if (event.key !== 'Tab') return;
+      const isTab = event.key === 'Tab';
+      const focused = document.activeElement;
+      if (useCallStore.getState().status !== 'idle') {
+        // Only what is of the call is pressed.
+        if (isTab || !focused?.closest(CALL)) event.preventDefault();
+        if (isTab) moveWithinCall(event.shiftKey);
+        return;
+      }
+      if (!isTab) return;
       event.preventDefault();
       action.current?.querySelector('button')?.focus();
     };
+    const letPlay = hushPage();
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => {
       window.removeEventListener('keydown', onKeyDown, { capture: true });
+      letPlay();
       // Back to the Profile before: what came meanwhile was of the other.
       void queryClient.invalidateQueries();
       if (useCallStore.getState().status === 'idle') {
@@ -52,6 +99,8 @@ export default function TabLeftBehind() {
   }, [isLeft, queryClient]);
 
   if (!now) return null;
+  // Said once the call is over: its button would end it.
+  if (inCall) return <div className="fixed inset-0 z-9998 bg-black" />;
 
   const { signedIn, username, before } = now;
   const texts = signedIn

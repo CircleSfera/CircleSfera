@@ -5,6 +5,7 @@ import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
+import { isLeftBehind } from '../utils/sharedSession';
 import {
   isSessionOver,
   markSessionRenewed,
@@ -142,6 +143,11 @@ class ApiClient {
       async (config: InternalAxiosRequestConfig) => {
         const method = config.method?.toUpperCase();
         if (method && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+          // Nothing is done as the Profile of another tab by a tab that
+          // still shows the one before. Signing out is of all of them.
+          if (isLeftBehind() && !config.url?.includes('/auth/')) {
+            throw new Error('The session is of another Profile now');
+          }
           if (!this.csrfToken) {
             await getCSRFToken();
           }
