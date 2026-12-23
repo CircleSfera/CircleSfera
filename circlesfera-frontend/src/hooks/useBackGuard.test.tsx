@@ -108,6 +108,44 @@ describe('useBackGuard', () => {
     expect(visits).not.toHaveBeenCalled();
   });
 
+  // A browser goes past an entry that added another with no tap on it.
+  it('answers one back after another without adding to the history', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    const push = vi.spyOn(window.history, 'pushState');
+    await back();
+    await back();
+    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(window.history.state?.backGuard).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
+  it('answers too when the guard is no longer in the history', async () => {
+    fireEvent.click(screen.getByText('toggle'));
+    const forward = vi
+      .spyOn(window.history, 'forward')
+      .mockImplementation(() => {});
+    await back();
+    await vi.waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    expect(window.history.state?.backGuard).toBe(true);
+    forward.mockRestore();
+  });
+
+  it('leaves on purpose from the answer to a back, with no step behind', async () => {
+    onBack.mockImplementationOnce(() =>
+      fireEvent.click(screen.getByText('leave on purpose')),
+    );
+    fireEvent.click(screen.getByText('toggle'));
+    await back();
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/elsewhere'));
+    await settle();
+    await back();
+    await settle();
+    expect(window.location.pathname).toBe('/create');
+    await back();
+    expect(window.location.pathname).toBe('/home');
+  });
+
   it('lets one back leave once what it guarded is closed', async () => {
     fireEvent.click(screen.getByText('toggle'));
     fireEvent.click(screen.getByText('toggle'));

@@ -19,6 +19,7 @@ const native = vi.hoisted(() => ({
   setOverlaysWebView: vi.fn(),
   hideSplash: vi.fn(),
   setAccessoryBarVisible: vi.fn(),
+  minimizeApp: vi.fn(),
   failListeners: false,
 }));
 
@@ -30,6 +31,7 @@ vi.mock('@capacitor/core', () => ({
 }));
 vi.mock('@capacitor/app', () => ({
   App: {
+    minimizeApp: native.minimizeApp,
     addListener: (name: string, run: Listener) => {
       if (native.failListeners) return Promise.reject(new Error('no bridge'));
       const entry = {
@@ -140,7 +142,7 @@ describe('useNativeApp', () => {
 
     start();
     await settled();
-    await waitFor(() => expect(console.warn).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(console.warn).toHaveBeenCalledTimes(6));
   });
 
   describe('a link that opens the app', () => {
@@ -209,6 +211,23 @@ describe('useNativeApp', () => {
     expect(where).toBe('/ana');
   });
 
+  it("goes back in the app with Android's button, and out of it from its first screen", async () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    start();
+    await settled();
+    await waitFor(() => expect(live('backButton')).toHaveLength(1));
+    const [button] = live('backButton');
+
+    button.run({ canGoBack: true });
+    expect(back).toHaveBeenCalledOnce();
+    expect(native.minimizeApp).not.toHaveBeenCalled();
+
+    button.run({ canGoBack: false });
+    expect(back).toHaveBeenCalledOnce();
+    expect(native.minimizeApp).toHaveBeenCalledOnce();
+    back.mockRestore();
+  });
+
   it('removes its listeners when the app shell goes away', async () => {
     const { unmount } = start();
     await waitFor(() => expect(live('appStateChange')).toHaveLength(1));
@@ -218,7 +237,7 @@ describe('useNativeApp', () => {
     await waitFor(() =>
       expect(native.listeners.every((l) => l.removed)).toBe(true),
     );
-    expect(native.listeners).toHaveLength(2);
+    expect(native.listeners).toHaveLength(3);
   });
 
   describe('leaving the app', () => {
