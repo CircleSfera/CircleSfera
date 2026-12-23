@@ -133,34 +133,38 @@ export function stepOffBackGuard(): Promise<void> {
  * on, or one left behind by a screen the person went on from and now comes
  * back to. It looks the same as the screen under it, so stopping on it, a
  * back would seem to do nothing. To be called once, before the router starts.
+ * It lasts as long as the page; what it gives back stops it sooner.
  */
-export function passOldGuards() {
+export function passOldGuards(): () => void {
   place = readPlace();
-  window.addEventListener(
-    'popstate',
-    (event) => {
-      const from = place;
-      place = readPlace();
-      if (!event.state?.[GUARD] || answers.length > 0 || returning) return;
-      event.stopImmediatePropagation();
-      const goesForward =
-        from !== undefined && place !== undefined && place > from;
-      if (!goesForward) {
-        window.history.back();
-        return;
-      }
-      window.history.forward();
-      // There may be nothing after it.
-      setTimeout(() => {
-        if (onGuard() && answers.length === 0) window.history.back();
-      }, FORWARD_MS);
-    },
-    { capture: true },
-  );
+  let nothingAfter: ReturnType<typeof setTimeout> | undefined;
+  const pass = (event: PopStateEvent) => {
+    const from = place;
+    place = readPlace();
+    if (!event.state?.[GUARD] || answers.length > 0 || returning) return;
+    event.stopImmediatePropagation();
+    const goesForward =
+      from !== undefined && place !== undefined && place > from;
+    if (!goesForward) {
+      window.history.back();
+      return;
+    }
+    window.history.forward();
+    // There may be nothing after it.
+    clearTimeout(nothingAfter);
+    nothingAfter = setTimeout(() => {
+      if (onGuard() && answers.length === 0) window.history.back();
+    }, FORWARD_MS);
+  };
+  window.addEventListener('popstate', pass, { capture: true });
   void stepOffBackGuard().then(() => {
     // One became active meanwhile.
     if (answers.length > 0) addGuard();
   });
+  return () => {
+    clearTimeout(nothingAfter);
+    window.removeEventListener('popstate', pass, { capture: true });
+  };
 }
 
 /**
