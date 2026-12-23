@@ -147,6 +147,41 @@ describe('authStore session check', () => {
     vi.useRealTimers();
   });
 
+  it('asks no more once the person has signed out, whatever was on its way', async () => {
+    vi.useFakeTimers();
+    vi.mocked(authApi.logout).mockResolvedValue({} as never);
+    const refused = Object.assign(new Error('401'), { status: 401 });
+
+    // Signed out while it waits to ask again.
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    vi.mocked(profileApi.getMyProfile).mockRejectedValueOnce(
+      new Error('offline'),
+    );
+    await useAuthStore.getState().checkSession();
+    await useAuthStore.getState().logout();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(profileApi.getMyProfile).toHaveBeenCalledOnce();
+
+    // Signed out, and in again, while the server was being asked.
+    let refuse: (error: Error) => void = () => {};
+    vi.mocked(profileApi.getMyProfile).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }) as never,
+    );
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    const checking = useAuthStore.getState().checkSession();
+    await useAuthStore.getState().logout();
+    reset({ isAuthenticated: true, profile: { id: 'p2' } as never });
+    refuse(refused);
+    await checking;
+    expect(useAuthStore.getState()).toMatchObject({
+      isAuthenticated: true,
+      profile: { id: 'p2' },
+    });
+    vi.useRealTimers();
+  });
+
   it('signs out locally even when the server cannot be reached', async () => {
     reset({
       isAuthenticated: true,
