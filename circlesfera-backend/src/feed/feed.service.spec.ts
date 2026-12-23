@@ -1065,6 +1065,40 @@ describe('FeedService', () => {
       },
     );
 
+    it('gives the place of a promotion whose post is not shown to the next one', async () => {
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-gone', targetId: 'post-gone', countries: null },
+        { id: 'promo-next', targetId: 'promoted-p1', countries: null },
+      ]);
+      const res = await feedSeenBy('BASIC', true);
+      mockPrismaService.promotion.findMany.mockReset();
+      mockPrismaService.promotion.findMany.mockResolvedValue([]);
+
+      const promoted = res.data.filter((p: any) => p.isPromoted);
+      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-next']);
+    });
+
+    it('keeps from the promoted posts what this person hid and does not allow', async () => {
+      mockFeedPreferences.getFilterSets.mockResolvedValueOnce({
+        hiddenPostIds: ['hidden-post'],
+        hiddenAuthorIds: ['hidden-author'],
+        mutedKeywords: [],
+      });
+      await feedSeenBy('BASIC', true);
+
+      expect(mockPrismaService.post.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { in: ['promoted-p1'], notIn: ['hidden-post'] },
+            profileId: { notIn: ['hidden-author'] },
+            contentRating: 'GENERAL',
+            moderationStatus: 'VISIBLE',
+          }),
+        }),
+      );
+    });
+
     it('shows promoted posts to someone who turned 18 today', async () => {
       const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);
 
@@ -1211,7 +1245,7 @@ describe('FeedService', () => {
           where: expect.objectContaining({
             deletedAt: null,
             visibility: 'PUBLIC',
-            author: expect.objectContaining({
+            profile: expect.objectContaining({
               isAccountBanned: false,
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },

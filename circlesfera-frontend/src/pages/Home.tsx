@@ -240,7 +240,13 @@ export default function Home() {
                       const post = posts[virtualItem.index];
                       return (
                         <div
-                          key={post.id}
+                          // A post may come again as a promotion, and the
+                          // same promotion on another page.
+                          key={
+                            post.isPromoted
+                              ? `promoted-${virtualItem.index}`
+                              : post.id
+                          }
                           ref={virtualizer.measureElement}
                           data-index={virtualItem.index}
                           style={{

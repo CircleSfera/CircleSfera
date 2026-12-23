@@ -1,7 +1,7 @@
 import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Visibility } from '@prisma/client';
+import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { AIService } from '../ai/ai.service.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
@@ -44,6 +44,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
+
+// The most promotions looked at to fill the places of a page.
+const PROMOTIONS_CONSIDERED = 30;
 
 @Injectable()
 export class FeedService {
@@ -929,39 +932,52 @@ export class FeedService {
       for (const row of seen) seenEnough.add(row.promotionId);
     }
 
-    const activePromotions = activePromotionsRaw
+    const candidates = activePromotionsRaw
       .filter((promo) => promotionReaches(promo.countries, viewerCountry))
       .filter((promo) => !dailyBudgetReached(promo, day))
       .filter((promo) => !seenEnough.has(promo.id))
-      .slice(0, neededPromotions);
+      .slice(0, PROMOTIONS_CONSIDERED);
 
-    if (activePromotions.length === 0) return posts;
+    if (candidates.length === 0) return posts;
 
-    const promotedPostIds = activePromotions.map((p) => p.targetId);
-    const promotedPostsRaw = await this.prisma.post.findMany({
-      where: {
-        id: { in: promotedPostIds },
-        // A promoted post that moderation removed, or its author deleted or
-        // archived, is shown to nobody.
-        ...LISTED_POST,
-        visibility: 'PUBLIC',
-        author: {
-          isAccountBanned: false,
-          user: {
-            isActive: true,
-            isTestAccount: await isTestViewerProfile(this.prisma, profileId),
-          },
-          blockedBy: { none: { blockerId: profileId } },
-          blocking: { none: { blockedId: profileId } },
-          // A mute that has ended no longer hides the author's promotions.
-          mutedBy: {
-            none: {
-              muterId: profileId,
-              OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-            },
+    const [content, hidden, isTestAccount] = await Promise.all([
+      this.getViewerContentSettings(profileId),
+      this.feedPreferences.getFilterSets(profileId),
+      isTestViewerProfile(this.prisma, profileId),
+    ]);
+    // Its type is written out: a field the posts do not have would make the
+    // whole feed fail, and the call alone does not check it.
+    const shownToViewer: Prisma.PostWhereInput = {
+      id: {
+        in: candidates.map((p) => p.targetId),
+        notIn: hidden.hiddenPostIds,
+      },
+      profileId: { notIn: hidden.hiddenAuthorIds },
+      // A promoted post that moderation hid or removed, or its author
+      // deleted or archived, is shown to nobody.
+      ...LISTED_POST,
+      moderationStatus: 'VISIBLE',
+      visibility: 'PUBLIC',
+      ...matureWhere(content),
+      profile: {
+        isAccountBanned: false,
+        user: {
+          isActive: true,
+          isTestAccount,
+        },
+        blockedBy: { none: { blockerId: profileId } },
+        blocking: { none: { blockedId: profileId } },
+        // A mute that has ended no longer hides the author's promotions.
+        mutedBy: {
+          none: {
+            muterId: profileId,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
           },
         },
       },
+    };
+    const promotedPostsRaw = await this.prisma.post.findMany({
+      where: shownToViewer,
       include: this.postHydrationInclude(profileId),
     });
 
@@ -973,10 +989,15 @@ export class FeedService {
         collaborator: shownCollaborator(rest.collaborator),
         media: media.map(resolveMediaFields),
         isLiked,
+        shouldBlurSensitive: shouldBlur(p, content, profileId),
         isPromoted: true,
       };
     });
     const promotedPostsDict = new Map(promotedPosts.map((p) => [p.id, p]));
+    // One whose post this person is not shown leaves its place to the next.
+    const activePromotions = candidates
+      .filter((promo) => promotedPostsDict.has(promo.targetId))
+      .slice(0, neededPromotions);
 
     const finalPosts = [];
     let promoIndex = 0;

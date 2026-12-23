@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUsersService } from './admin-users.service.js';
 
@@ -54,6 +55,36 @@ describe('AdminUsersService: identity check', () => {
 
   it('no filter: every account', async () => {
     expect(await whereFor()).toEqual({});
+  });
+
+  it('answers a sync with what the account has now, asking only for what accounts have', async () => {
+    const account = {
+      id: 'u1',
+      identityVerifiedAt: null,
+      stripeIdentitySessionId: 'vs_1',
+    };
+    const findUnique = vi.fn().mockResolvedValue(account);
+    Object.assign(service, {
+      prisma: { user: { findUnique } },
+      usersService: {
+        syncIdentitySession: vi
+          .fn()
+          .mockResolvedValue({ status: 'processing' }),
+      },
+      logAction: vi.fn(),
+      invalidateProfileCache: vi.fn(),
+    });
+
+    expect(await service.syncUserKYC('staff', 'u1')).toEqual({
+      status: 'processing',
+      user: account,
+    });
+    const known = new Set<string>(Object.values(Prisma.UserScalarFieldEnum));
+    expect(
+      Object.keys(findUnique.mock.calls[0][0].select).filter(
+        (field) => !known.has(field),
+      ),
+    ).toEqual([]);
   });
 
   it('counts each state, and the three add up to the total', async () => {
