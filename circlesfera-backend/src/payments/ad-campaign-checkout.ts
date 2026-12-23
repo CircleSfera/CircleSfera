@@ -1,6 +1,13 @@
 import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
+import {
+  askForReview,
+  hasAddressToCheck,
+  holdAdCampaign,
+  RUNNING_AD_CAMPAIGN,
+  settleAdReview,
+} from '../common/ads/ad-review.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 // The metadata.type of the checkout of an advertising campaign.
@@ -32,9 +39,6 @@ export async function hasUnsettledAdDispute(
   });
   return dispute !== null;
 }
-
-// A campaign that is paid and not over: what stops it acts on these only.
-const RUNNING = ['IN_REVIEW', 'ACTIVE', 'PAUSED'] as const;
 
 // What staff are told of a payment; the ones they must give back end so.
 export type PaymentAlert = PaymentAlertEvent['payload'];
@@ -113,8 +117,29 @@ export function recordAdPayment(
     if (applies) {
       await tx.adCampaign.update({
         where: { id: campaignId },
-        data: { status: givenBack ? 'CANCELLED' : 'IN_REVIEW' },
+        // It lives on this payment now: a dispute of one given back before
+        // no longer stops it.
+        data: {
+          status: givenBack ? 'CANCELLED' : 'IN_REVIEW',
+          disputedAt: null,
+        },
       });
+      // An ad approved before, whose campaign is paid again, needs no new
+      // review, unless this payment brings an address to check.
+      if (!givenBack) {
+        const { billingCountry } = payment;
+        await askForReview(
+          tx,
+          {
+            adSet: { campaignId },
+            ...(!hasAddressToCheck({ billingCountry, vatCents }) && {
+              reviewStatus: { not: 'APPROVED' },
+            }),
+          },
+          'IN_REVIEW',
+        );
+        await settleAdReview(tx, campaignId);
+      }
     }
     // Without VAT it is one more thing to look at before the campaign is
     // approved: the postal code that decides it is the advertiser's own
@@ -159,7 +184,7 @@ async function holdCampaignOf(
     select: { campaignId: true },
   });
   if (!payment?.campaignId) return null;
-  await tx.$queryRaw`SELECT id FROM "ad_campaigns" WHERE id = ${payment.campaignId} FOR UPDATE`;
+  await holdAdCampaign(tx, payment.campaignId);
   return payment.campaignId;
 }
 
@@ -176,32 +201,43 @@ export async function expireAdPayment(
 
 // What the bank, or a full refund, does to the campaign a payment paid for:
 // - disputed: it stops while the dispute is open.
-// - won: it goes on as it was.
+// - won: it goes on, with what staff decided of its ads meanwhile.
 // - lost, refunded: it is over. Lost, it stays marked as disputed.
-// A payment the campaign did not take does nothing to it.
+// Only its last payment does anything to it: one it did not take, or one given
+// back before it was paid again, no longer pays for it.
 export async function followAdPayment(
-  prisma: Pick<PrismaService, 'adCampaign'>,
+  tx: Prisma.TransactionClient,
   adPaymentId: string,
   what: 'disputed' | 'won' | 'lost' | 'refunded',
 ): Promise<void> {
-  const campaign = {
-    payments: { some: { id: adPaymentId, status: 'PAID' } },
-  } satisfies Prisma.AdCampaignWhereInput;
+  // Held whatever happened, so an appeal decided at the same moment sees
+  // what became of the payment, or is seen here.
+  const campaignId = await holdCampaignOf(tx, adPaymentId);
+  if (!campaignId) return;
+  const last = await tx.adCampaignPayment.findFirst({
+    where: { campaignId, status: 'PAID' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+  if (last?.id !== adPaymentId) return;
+
+  if (what === 'won') {
+    await tx.adCampaign.update({
+      where: { id: campaignId },
+      data: { disputedAt: null },
+    });
+    await settleAdReview(tx, campaignId);
+    return;
+  }
   if (what === 'disputed' || what === 'lost') {
-    await prisma.adCampaign.updateMany({
-      where: { ...campaign, disputedAt: null },
+    await tx.adCampaign.updateMany({
+      where: { id: campaignId, disputedAt: null },
       data: { disputedAt: new Date() },
     });
   }
-  if (what === 'won') {
-    await prisma.adCampaign.updateMany({
-      where: campaign,
-      data: { disputedAt: null },
-    });
-  }
   if (what === 'lost' || what === 'refunded') {
-    await prisma.adCampaign.updateMany({
-      where: { ...campaign, status: { in: [...RUNNING] } },
+    await tx.adCampaign.updateMany({
+      where: { id: campaignId, status: { in: [...RUNNING_AD_CAMPAIGN] } },
       data: { status: 'CANCELLED' },
     });
   }

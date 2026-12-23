@@ -176,6 +176,13 @@ describe('ReviewComplianceTab', () => {
                 status: 'APPROVED',
                 resolvedAt: '2026-11-04T00:00:00.000Z',
               },
+              {
+                id: 'a-2',
+                createdAt: '2026-11-01T00:00:00.000Z',
+                targetType: 'AD_REJECTION',
+                status: 'WITHDRAWN',
+                resolvedAt: '2026-11-04T00:00:00.000Z',
+              },
             ])
           : kind === 'notices'
             ? page([
@@ -201,6 +208,10 @@ describe('ReviewComplianceTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Appeals' }));
     expect(await screen.findByText('Post removal')).toBeInTheDocument();
     expect(screen.getByText('Upheld')).toBeInTheDocument();
+    expect(screen.getByText(/^Decided/)).toBeInTheDocument();
+    // One withdrawn closed by itself: nobody decided it.
+    expect(screen.getByText('Rejected ad')).toBeInTheDocument();
+    expect(screen.getByText(/^Closed/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Notices' }));
     expect(

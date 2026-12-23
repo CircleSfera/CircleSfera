@@ -1,5 +1,9 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
+import {
+  holdAdCampaign,
+  RUNNING_AD_CAMPAIGN,
+} from '../common/ads/ad-review.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   AD_SELECT,
@@ -38,7 +42,7 @@ export function campaignsOf(who: Advertiser) {
 }
 
 export type HeldCampaign = Prisma.AdCampaignGetPayload<{
-  select: { id: true; objective: true };
+  select: { id: true; objective: true; status: true };
 }>;
 
 // Holds a campaign until the transaction ends, for a write to it, its ad
@@ -50,12 +54,13 @@ export async function holdDraft(
   who: Advertiser,
   campaignId: string,
 ): Promise<HeldCampaign> {
-  await tx.$queryRaw`SELECT id FROM "ad_campaigns" WHERE id = ${campaignId} AND "profileId" = ${who.profileId} FOR UPDATE`;
-  const campaign = await tx.adCampaign.findFirst({
-    where: { id: campaignId, ...campaignsOf(who) },
-    select: { id: true, objective: true, status: true },
-  });
-  if (!campaign) throw campaignNotFound();
+  return assertDraft(tx, await holdOwn(tx, who, campaignId));
+}
+
+async function assertDraft(
+  tx: Prisma.TransactionClient,
+  campaign: HeldCampaign,
+): Promise<HeldCampaign> {
   if (campaign.status !== 'DRAFT') {
     throw AppException.Conflict(
       ErrorCode.AD_CAMPAIGN_NOT_DRAFT,
@@ -63,7 +68,7 @@ export async function holdDraft(
     );
   }
   const open = await tx.adCampaignPayment.findFirst({
-    where: { campaignId, status: 'PENDING' },
+    where: { campaignId: campaign.id, status: 'PENDING' },
     select: { id: true },
   });
   if (open) {
@@ -75,11 +80,44 @@ export async function holdDraft(
   return campaign;
 }
 
-// An ad set of a draft, held with its campaign and read once it is held.
+// The same for what may also change once it is paid: an ad and its audience,
+// which are then reviewed again. Not in a campaign that is over.
+export async function holdEditable(
+  tx: Prisma.TransactionClient,
+  who: Advertiser,
+  campaignId: string,
+): Promise<HeldCampaign> {
+  const campaign = await holdOwn(tx, who, campaignId);
+  return (RUNNING_AD_CAMPAIGN as readonly string[]).includes(campaign.status)
+    ? campaign
+    : assertDraft(tx, campaign);
+}
+
+async function holdOwn(
+  tx: Prisma.TransactionClient,
+  who: Advertiser,
+  campaignId: string,
+): Promise<HeldCampaign> {
+  const where = { id: campaignId, ...campaignsOf(who) };
+  // Somebody else's is never held.
+  const own = await tx.adCampaign.findFirst({ where, select: { id: true } });
+  if (!own) throw campaignNotFound();
+  await holdAdCampaign(tx, campaignId);
+  const campaign = await tx.adCampaign.findFirst({
+    where,
+    select: { id: true, objective: true, status: true },
+  });
+  if (!campaign) throw campaignNotFound();
+  return campaign;
+}
+
+// An ad set, held with its campaign and read once it is held: of a draft, or
+// of one that may be edited when the caller says so.
 export async function holdAdSet(
   tx: Prisma.TransactionClient,
   who: Advertiser,
   adSetId: string,
+  hold: typeof holdDraft = holdDraft,
 ): Promise<{ campaign: HeldCampaign; adSet: AdSetRow }> {
   const where = { id: adSetId, campaign: campaignsOf(who) };
   const found = await tx.adSet.findFirst({
@@ -87,17 +125,18 @@ export async function holdAdSet(
     select: { campaignId: true },
   });
   if (!found) throw adSetNotFound();
-  const campaign = await holdDraft(tx, who, found.campaignId);
+  const campaign = await hold(tx, who, found.campaignId);
   const adSet = await tx.adSet.findFirst({ where, select: AD_SET_SELECT });
   if (!adSet) throw adSetNotFound();
   return { campaign, adSet };
 }
 
-// An ad of a draft, held with its campaign and read once it is held.
+// The same for an ad.
 export async function holdAd(
   tx: Prisma.TransactionClient,
   who: Advertiser,
   adId: string,
+  hold: typeof holdDraft = holdDraft,
 ): Promise<{ campaign: HeldCampaign; ad: AdRow }> {
   const where = { id: adId, adSet: { campaign: campaignsOf(who) } };
   const found = await tx.ad.findFirst({
@@ -105,7 +144,7 @@ export async function holdAd(
     select: { adSet: { select: { campaignId: true } } },
   });
   if (!found) throw adNotFound();
-  const campaign = await holdDraft(tx, who, found.adSet.campaignId);
+  const campaign = await hold(tx, who, found.adSet.campaignId);
   const ad = await tx.ad.findFirst({ where, select: AD_SELECT });
   if (!ad) throw adNotFound();
   return { campaign, ad };

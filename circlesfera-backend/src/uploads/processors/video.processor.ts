@@ -11,6 +11,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
 import sharp from 'sharp';
+import { reviewAdsOfPost } from '../../common/ads/ad-review.js';
 import { assertMediaDurationInRange } from '../../common/constants/media-duration.constants.js';
 import {
   getWorkerOptions,
@@ -551,6 +552,7 @@ export class VideoProcessor extends WorkerHost {
         url: true,
         coverTimeMs: true,
         mediaId: true,
+        postId: true,
         post: { select: { profileId: true } },
       },
     });
@@ -590,19 +592,26 @@ export class VideoProcessor extends WorkerHost {
         throw error;
       }
       // Written only if the author has not chosen another moment meanwhile.
-      const written = await this.prisma.postMedia.updateMany({
-        where: { id: media.id, coverTimeMs: media.coverTimeMs },
-        data: { thumbnailUrl: stored.url },
-      });
-      if (written.count === 0) {
-        await this.storageProvider.delete(stored.url).catch(() => {});
-        return;
-      }
-      if (media.mediaId) {
-        await this.prisma.media.updateMany({
-          where: { id: media.mediaId },
+      // An ad approved while the image was being made was approved with the
+      // cover before: it is reviewed again with this one.
+      const written = await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.postMedia.updateMany({
+          where: { id: media.id, coverTimeMs: media.coverTimeMs },
           data: { thumbnailUrl: stored.url },
         });
+        if (count === 0) return false;
+        if (media.mediaId) {
+          await tx.media.updateMany({
+            where: { id: media.mediaId },
+            data: { thumbnailUrl: stored.url },
+          });
+        }
+        await reviewAdsOfPost(tx, media.postId);
+        return true;
+      });
+      if (!written) {
+        await this.storageProvider.delete(stored.url).catch(() => {});
+        return;
       }
       this.logger.log(`Cover made for frame media ${media.id}`);
     } finally {

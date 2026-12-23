@@ -84,7 +84,12 @@ const isRemovalNotice = (notif: Notification) =>
  */
 function offersAppeal(notif: Notification): boolean {
   if (notif.type !== 'MODERATION') return false;
-  if (notif.targetType === 'promotion_approved') return false;
+  if (
+    notif.targetType === 'promotion_approved' ||
+    notif.targetType === 'ad_campaign_approved'
+  ) {
+    return false;
+  }
   if (isRemovalNotice(notif)) {
     return (
       notif.targetType === 'post_removed' &&
@@ -405,6 +410,10 @@ export default function Notifications() {
     // A rejected promotion is appealed as such, once.
     if (notif.targetType === 'promotion_rejected' && notif.targetId) {
       return `/accounts/appeals?targetType=PROMOTION_REJECTION&targetId=${encodeURIComponent(notif.targetId)}`;
+    }
+    // So is a rejected ad.
+    if (notif.targetType === 'ad_rejected' && notif.targetId) {
+      return `/accounts/appeals?targetType=AD_REJECTION&targetId=${encodeURIComponent(notif.targetId)}`;
     }
     const content = (notif.content || '').toLowerCase();
     if (notif.postId) {

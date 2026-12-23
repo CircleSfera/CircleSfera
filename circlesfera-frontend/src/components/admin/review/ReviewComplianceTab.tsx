@@ -153,9 +153,13 @@ export default function ReviewComplianceTab() {
                 </span>
                 {appeal.resolvedAt && (
                   <span className="text-white/60">
-                    {t('admin.review.decided_on', {
-                      date: day(appeal.resolvedAt),
-                    })}
+                    {/* One withdrawn closed by itself: nobody decided it. */}
+                    {t(
+                      appeal.status === 'WITHDRAWN'
+                        ? 'admin.review.closed_on'
+                        : 'admin.review.decided_on',
+                      { date: day(appeal.resolvedAt) },
+                    )}
                   </span>
                 )}
               </>

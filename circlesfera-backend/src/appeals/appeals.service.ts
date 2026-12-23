@@ -9,11 +9,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { NotificationType, type Prisma } from '@prisma/client';
+import { AppealStatus, NotificationType, type Prisma } from '@prisma/client';
+import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
 import { EmailService } from '../email/email.service.js';
+import type { AdAfterAppeal } from '../notifications/notice-copy.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
@@ -43,6 +46,7 @@ export class AppealsService {
     private readonly riskDetector: RiskDetectorService,
     @Inject(ActionLimitsService)
     private readonly actionLimits: ActionLimitsService,
+    @Inject(AdReviewService) private readonly adReview: AdReviewService,
   ) {}
 
   // The appealed item must belong to the appellant: approving an appeal
@@ -157,6 +161,24 @@ export class AppealsService {
           recordedAt: promotion.reviewedAt,
           latestAt: promotion.updatedAt,
         };
+      }
+      case 'AD_REJECTION': {
+        if (!targetId) throw new BadRequestException('targetId is required');
+        const ad = await this.prisma.ad.findFirst({
+          where: {
+            id: targetId,
+            reviewStatus: 'REJECTED',
+            adSet: { campaign: { profile: { userId } } },
+          },
+          select: { reviewedAt: true, updatedAt: true },
+        });
+        if (!ad) {
+          throw AppException.NotFound(
+            ErrorCode.AD_NOT_FOUND,
+            'No rejected ad of yours has this id',
+          );
+        }
+        return { targetId, recordedAt: ad.reviewedAt, latestAt: ad.updatedAt };
       }
       default:
         return { targetId: undefined, recordedAt: null, latestAt: null };
@@ -273,9 +295,9 @@ export class AppealsService {
   // Admin Methods
   async findAll(page = 1, limit = 20, status?: string) {
     const skip = (page - 1) * limit;
-    const where: { status?: 'PENDING' | 'APPROVED' | 'REJECTED' } = {};
-    if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
-      where.status = status as 'PENDING' | 'APPROVED' | 'REJECTED';
+    const where: Prisma.AppealWhereInput = {};
+    if (status && Object.hasOwn(AppealStatus, status)) {
+      where.status = status as AppealStatus;
     }
 
     const [rows, total] = await Promise.all([
@@ -316,6 +338,8 @@ export class AppealsService {
           type?: string;
           strike?: { kind: string; reason: string; consequence: string };
           restriction?: { score: number; restrictedUntil: Date | null };
+          // What staff told the advertiser, as they wrote it.
+          adRejection?: { rule: string; reason: string | null };
         } | null = null;
 
         const primaryProfile = appeal.user?.profiles?.[0];
@@ -414,6 +438,29 @@ export class AppealsService {
               type: 'PROMOTION',
             };
           }
+        } else if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
+          const ad = await this.prisma.ad.findUnique({
+            where: { id: appeal.targetId },
+            select: {
+              reviewStatus: true,
+              rejectionRule: true,
+              rejectionReason: true,
+              post: { select: { caption: true } },
+            },
+          });
+          if (ad) {
+            targetPreview = {
+              text: ad.post?.caption?.slice(0, 160) ?? null,
+              moderationStatus: ad.reviewStatus,
+              type: 'AD',
+              ...(ad.rejectionRule && {
+                adRejection: {
+                  rule: ad.rejectionRule,
+                  reason: ad.rejectionReason,
+                },
+              }),
+            };
+          }
         }
 
         return {
@@ -450,11 +497,38 @@ export class AppealsService {
 
   async update(id: string, dto: UpdateAppealDto, adminId: string) {
     const appeal = await this.findOne(id);
+    if (appeal.targetType === 'AD_REJECTION') {
+      // Decided once, but for one lost that staff then grant. Won, or
+      // withdrawn, its rejection no longer stands: nothing is left to decide.
+      if (
+        dto.status === 'PENDING' ||
+        (appeal.status !== 'PENDING' &&
+          !(appeal.status === 'REJECTED' && dto.status === 'APPROVED'))
+      ) {
+        throw AppException.Conflict(
+          ErrorCode.AD_REVIEW_CLOSED,
+          'This appeal does not wait for this decision',
+        );
+      }
+      const ad = await this.prisma.ad.findUnique({
+        where: { id: appeal.targetId ?? '' },
+        select: { reviewedById: true },
+      });
+      await assertAnotherReviewer(
+        this.prisma,
+        ad?.reviewedById,
+        adminId,
+        'appeals',
+      );
+    }
 
     // Profiles whose public view changes, to drop their cache afterwards.
     const affectedProfileIds: string[] = [];
     // Profiles whose protective restriction is lifted, to clear their caps.
     const liftedRestrictionIds: string[] = [];
+    // An ad whose appeal is won may have something left before it is shown:
+    // the person is told so.
+    const ad: { next?: AdAfterAppeal } = {};
     const updatedAppeal = await this.prisma.$transaction(async (tx) => {
       const resolvedAt = resolvedAtOnStatusChange(
         dto.status,
@@ -462,6 +536,24 @@ export class AppealsService {
         ['APPROVED', 'REJECTED'],
         'PENDING',
       );
+      // Before anything is written: the appeal of a rejection that no longer
+      // stands is not decided, and one open is withdrawn.
+      if (appeal.targetType === 'AD_REJECTION') {
+        const outcome = await this.adReview.decideAppeal(
+          tx,
+          { adId: appeal.targetId ?? '', appealedAt: appeal.createdAt },
+          dto.status === 'APPROVED',
+          adminId,
+        );
+        if (outcome === 'STALE') {
+          await tx.appeal.updateMany({
+            where: { id, status: 'PENDING' },
+            data: { status: 'WITHDRAWN', resolvedAt: new Date() },
+          });
+          return null;
+        }
+        if (outcome) ad.next = outcome;
+      }
       const res = await tx.appeal.update({
         where: { id },
         data: {
@@ -548,6 +640,10 @@ export class AppealsService {
 
       return res;
     });
+    // Nothing was decided, so nobody is told of a decision.
+    if (!updatedAppeal) {
+      return this.prisma.appeal.findUnique({ where: { id } });
+    }
     await this.strikesService.invalidateProfileCache(affectedProfileIds);
     // A ban or a bot label taken back changes every Profile of the account.
     if (
@@ -593,6 +689,7 @@ export class AppealsService {
             key: 'appeal_decided',
             outcome: dto.status,
             notes: dto.adminNotes,
+            ...(ad.next && { adNext: ad.next }),
           },
           postId:
             appeal.targetType === 'POST_REMOVAL'
@@ -621,6 +718,7 @@ export class AppealsService {
           profile?.fullName || profile?.username,
           dto.status === 'APPROVED',
           dto.adminNotes,
+          ad.next,
         )
         .catch((e) => console.error(e));
     }
@@ -682,6 +780,15 @@ export class AppealsService {
           })
         : null;
       if (post) return { id: post.profileId };
+    }
+    if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
+      const ad = await this.prisma.ad.findUnique({
+        where: { id: appeal.targetId },
+        select: {
+          adSet: { select: { campaign: { select: { profileId: true } } } },
+        },
+      });
+      if (ad) return { id: ad.adSet.campaign.profileId };
     }
     return this.prisma.profile.findFirst({
       where: { userId: appeal.userId },

@@ -1,4 +1,5 @@
 import type { Locale } from '@prisma/client';
+import { AD_NEXT, type AdAfterAppeal } from '../notifications/notice-copy.js';
 import { EMAIL_COPY, type EmailCopy, escapeHtml, fill } from './email-copy.js';
 
 // Transactional emails in the CircleSfera identity: dark surfaces, the coral
@@ -402,14 +403,16 @@ export const EmailTemplates = {
     name: string,
     approved: boolean,
     notes: string | undefined,
+    adNext?: AdAfterAppeal,
   ): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
+    const next = adNext ? `<br><br>${AD_NEXT[ctx.locale][adNext]}` : '';
     const text = approved ? copy.appealApproved : copy.appealRejected;
     return {
       subject: text.subject,
       html: layout(ctx, copy, {
         title: text.title,
-        content: fill(text.body, {
+        content: fill(text.body + next, {
           name: escapeHtml(name),
           notes: escapeHtml(notes?.trim() || copy.appealDefaultNotes),
         }),

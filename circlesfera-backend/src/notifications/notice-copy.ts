@@ -1,4 +1,5 @@
 import type {
+  AdRejectionRule,
   CompanyRejectionReason,
   Locale,
   ReportReason,
@@ -10,6 +11,25 @@ import type {
 // ("liked your post"): the app and the push title show who did it.
 
 type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
+
+// What is left before an ad whose appeal was won is shown: staff check it, or
+// its campaign, whose payment was given back, is paid again.
+export type AdAfterAppeal = 'REVIEW' | 'PAY_AGAIN';
+
+export const AD_NEXT = {
+  en: {
+    REVIEW:
+      'We still have to check your ad before it is shown. We will tell you when that is done.',
+    PAY_AGAIN:
+      'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
+  },
+  es: {
+    REVIEW:
+      'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
+    PAY_AGAIN:
+      'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
+  },
+} as const satisfies Record<string, Record<AdAfterAppeal, string>>;
 
 export type Notice =
   | { key: 'post_liked' }
@@ -36,7 +56,12 @@ export type Notice =
       automated?: boolean;
     }
   | { key: 'report_updated'; reportType: string; status: string }
-  | { key: 'appeal_decided'; outcome: string; notes?: string }
+  | {
+      key: 'appeal_decided';
+      outcome: string;
+      notes?: string;
+      adNext?: AdAfterAppeal;
+    }
   | { key: 'account_suspended'; until: Date; reason?: string }
   | { key: 'account_warned'; reason?: string }
   | { key: 'live_host_warned'; reason: string }
@@ -82,6 +107,16 @@ export type Notice =
   // To a Profile that asked to be reminded of a scheduled live.
   | { key: 'live_starting_soon'; title: string }
   | { key: 'scheduled_live_started'; title: string }
+  // Staff reviewed the ads of a campaign.
+  | { key: 'ad_campaign_approved'; campaign: string }
+  | {
+      key: 'ad_rejected';
+      ad: string;
+      rule: AdRejectionRule;
+      reason: string;
+      // Whether the whole campaign was rejected with it.
+      campaignRejected: boolean;
+    }
   // Someone who saw what the Profile shared is worried about it.
   | { key: 'support_resources' }
   // Staff decided on the Profile's company verification.
@@ -126,6 +161,52 @@ const CONTENT: Record<Locale, Record<ContentType, string>> = {
     story: 'historia',
     message: 'mensaje',
     account: 'cuenta',
+  },
+};
+
+// The rule of advertising an ad breaks, after "was rejected:".
+const AD_RULE: Record<Locale, Record<AdRejectionRule, string>> = {
+  en: {
+    ILLEGAL: 'it advertises something illegal',
+    WEAPONS: 'weapons, ammunition and explosives are not advertised',
+    DRUGS: 'drugs and unauthorised substances are not advertised',
+    TOBACCO: 'tobacco and electronic cigarettes are not advertised',
+    ALCOHOL: 'alcoholic drinks are not advertised',
+    GAMBLING: 'gambling and betting are not advertised',
+    SEXUAL: 'sexual content and services are not advertised',
+    POLITICAL: 'political and social issue ads are not allowed',
+    MISLEADING: 'it is misleading',
+    MALWARE: 'it leads to software that spies, harms or deceives',
+    IMPERSONATION: 'it uses the identity or the brand of somebody else',
+    MINORS: 'it is aimed at people under 18',
+    RISKY_FINANCE: 'high-risk financial products are not advertised',
+    CRYPTO: 'crypto-assets are not advertised',
+    PERSONAL_ATTRIBUTES: 'it suggests sensitive facts about whoever sees it',
+    DESTINATION:
+      'its link does not work, does not match the ad or asks for data deceptively',
+    PAYER: 'it does not say who pays for it',
+    COMMUNITY_GUIDELINES: 'it breaks the community guidelines',
+  },
+  es: {
+    ILLEGAL: 'anuncia algo ilegal',
+    WEAPONS: 'no se anuncian armas, munición ni explosivos',
+    DRUGS: 'no se anuncian drogas ni sustancias no autorizadas',
+    TOBACCO: 'no se anuncian tabaco ni cigarrillos electrónicos',
+    ALCOHOL: 'no se anuncian bebidas alcohólicas',
+    GAMBLING: 'no se anuncian juegos de azar ni apuestas',
+    SEXUAL: 'no se anuncian contenido ni servicios sexuales',
+    POLITICAL: 'no se permiten anuncios políticos ni sobre asuntos sociales',
+    MISLEADING: 'es engañoso',
+    MALWARE: 'lleva a un programa que espía, daña o engaña',
+    IMPERSONATION: 'usa la identidad o la marca de otra persona o empresa',
+    MINORS: 'se dirige a menores de 18 años',
+    RISKY_FINANCE: 'no se anuncian productos financieros de alto riesgo',
+    CRYPTO: 'no se anuncian criptoactivos',
+    PERSONAL_ATTRIBUTES: 'insinúa datos sensibles de quien lo ve',
+    DESTINATION:
+      'su enlace no funciona, no corresponde al anuncio o pide datos de forma engañosa',
+    PAYER: 'no dice quién lo paga',
+    COMMUNITY_GUIDELINES: 'incumple las normas de la comunidad',
   },
 };
 
@@ -368,7 +449,7 @@ function renderEn(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? 'Your appeal was approved.'
+          ? `Your appeal was approved.${n.adNext ? ` ${AD_NEXT.en[n.adNext]}` : ''}`
           : n.outcome === 'REJECTED'
             ? 'Your appeal was reviewed and the decision stays in place.'
             : 'Your appeal is pending review again.',
@@ -441,6 +522,10 @@ function renderEn(n: Notice): string {
       return `is going live soon: "${n.title}"`;
     case 'scheduled_live_started':
       return `started the live you asked to be reminded of: "${n.title}"`;
+    case 'ad_campaign_approved':
+      return `Your campaign "${n.campaign}" was reviewed and its approved ads can now be shown.`;
+    case 'ad_rejected':
+      return `${endSentence(`Your ad "${n.ad}" was rejected: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No ad of its campaign was approved, so the campaign will not run.' : ''} ${APPEAL.en}`;
     case 'company_verified':
       return 'Your company is verified. This profile shows "Verified company" while it has the Business plan.';
     case 'company_rejected':
@@ -513,7 +598,7 @@ function renderEs(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? 'Tu apelación ha sido aprobada.'
+          ? `Tu apelación ha sido aprobada.${n.adNext ? ` ${AD_NEXT.es[n.adNext]}` : ''}`
           : n.outcome === 'REJECTED'
             ? 'Hemos revisado tu apelación y la decisión se mantiene.'
             : 'Tu apelación vuelve a estar pendiente de revisión.',
@@ -598,6 +683,10 @@ function renderEs(n: Notice): string {
       return `va a empezar un directo en breve: «${n.title}»`;
     case 'scheduled_live_started':
       return `ha empezado el directo del que pediste que te avisáramos: «${n.title}»`;
+    case 'ad_campaign_approved':
+      return `Hemos revisado tu campaña «${n.campaign}» y sus anuncios aprobados ya pueden mostrarse.`;
+    case 'ad_rejected':
+      return `${endSentence(`Hemos rechazado tu anuncio «${n.ad}»: ${AD_RULE.es[n.rule]}. ${n.reason}`)}${n.campaignRejected ? ' No se ha aprobado ningún anuncio de su campaña, así que no se mostrará.' : ''} ${APPEAL.es}`;
     case 'company_verified':
       return 'Tu empresa está verificada. Este perfil muestra «Empresa verificada» mientras tenga el plan Business.';
     case 'company_rejected':

@@ -330,4 +330,17 @@ export enum ErrorCode {
   AD_PAYMENT_NOT_FOUND = 'AD_PAYMENT_NOT_FOUND',
   // The payment provider has not made the invoice yet.
   AD_INVOICE_NOT_READY = 'AD_INVOICE_NOT_READY',
+  // The days and the budget of a campaign do not change once it is paid.
+  AD_CAMPAIGN_ALREADY_PAID = 'AD_CAMPAIGN_ALREADY_PAID',
+  // The ad changed since the member of staff looked at it.
+  AD_CHANGED_SINCE_REVIEW = 'AD_CHANGED_SINCE_REVIEW',
+  // Its campaign is over, or not paid, or the ad was decided already.
+  AD_REVIEW_CLOSED = 'AD_REVIEW_CLOSED',
+  // It cannot be approved now; details carry why (AD_APPROVAL_BLOCKERS).
+  AD_NOT_APPROVABLE = 'AD_NOT_APPROVABLE',
+  // A Spanish company was charged no VAT: its address is checked first.
+  AD_ADDRESS_UNCHECKED = 'AD_ADDRESS_UNCHECKED',
+  // Whoever took the decision does not decide its appeal while somebody else
+  // of the staff can.
+  APPEAL_NEEDS_ANOTHER_REVIEWER = 'APPEAL_NEEDS_ANOTHER_REVIEWER',
 }

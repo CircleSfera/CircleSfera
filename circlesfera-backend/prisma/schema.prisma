@@ -2209,7 +2209,38 @@ model AdSet {
   @@map("ad_sets")
 }
 
-// An ad: a published post of the Profile, shown as advertising.
+// What staff decided about an ad. Mirrors AD_REVIEW_STATUSES of
+// circlesfera-shared.
+enum AdReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// The rule an ad breaks. Mirrors AD_REJECTION_RULES of circlesfera-shared.
+enum AdRejectionRule {
+  ILLEGAL
+  WEAPONS
+  DRUGS
+  TOBACCO
+  ALCOHOL
+  GAMBLING
+  SEXUAL
+  POLITICAL
+  MISLEADING
+  MALWARE
+  IMPERSONATION
+  MINORS
+  RISKY_FINANCE
+  CRYPTO
+  PERSONAL_ATTRIBUTES
+  DESTINATION
+  PAYER
+  COMMUNITY_GUIDELINES
+}
+
+// An ad: a published post of the Profile, shown as advertising once staff
+// approve it.
 model Ad {
   id                  String   @id @default(uuid())
   adSetId             String
@@ -2225,14 +2256,37 @@ model Ad {
   // who can give it.
   political           Boolean
   politicalDeclaredAt DateTime
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
 
-  adSet AdSet @relation(fields: [adSetId], references: [id], onDelete: Cascade)
-  post  Post? @relation(fields: [postId], references: [id], onDelete: SetNull)
+  reviewStatus    AdReviewStatus   @default(PENDING)
+  // When what staff review was last sent to them or changed: a decision
+  // names it, so nothing is approved but what was looked at. Null until its
+  // campaign is paid.
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  // The submittedAt of what was decided: different, the ad has changed since.
+  // Kept instead of comparing times, which two servers may not agree on.
+  decidedVersion  DateTime?
+  // Who decided: somebody else looks at the appeal.
+  reviewedById    String?
+  // Whose rejection of this ad an appeal overturned: they do not decide about
+  // it again while somebody else can.
+  overturnedReviewerId String?
+  // Only of a rejection: the rule, and the facts the advertiser reads.
+  rejectionRule   AdRejectionRule?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  adSet      AdSet          @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+  post       Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  reviewedBy AdminIdentity? @relation("AdReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  overturnedReviewer AdminIdentity? @relation("AdOverturnedReviewer", fields: [overturnedReviewerId], references: [id], onDelete: SetNull)
 
   @@index([adSetId])
   @@index([postId])
+  // What waits for a decision, oldest first.
+  @@index([reviewStatus, submittedAt])
   @@map("ads")
 }
 
@@ -2367,6 +2421,8 @@ model AdminIdentity {
   passkeyChallenges     AdminPasskeyChallenge[]
   auditLogs             AdminAuditLog[]
   assignedReports       Report[]                @relation("ReportAssignedAdmin")
+  reviewedAds           Ad[] @relation("AdReviewedBy")
+  overturnedAds         Ad[] @relation("AdOverturnedReviewer")
   issuedStrikes         ProfileStrike[]
   reviewedRiskCases     RiskCase[]
   staffNotes            StaffNote[]
@@ -3263,6 +3319,8 @@ enum AdminAction {
   SUBSCRIPTION_ADJUSTED
   SUBSCRIPTION_CANCELLED
   PROMOTION_REJECTED
+  AD_APPROVED
+  AD_REJECTED
   CREATE_AUDIO
   UPDATE_AUDIO
   DELETE_AUDIO
@@ -3311,6 +3369,8 @@ enum AppealStatus {
   PENDING
   APPROVED
   REJECTED
+  // The decision appealed no longer stands, so nobody decides it.
+  WITHDRAWN
 }
 
 enum AppealTargetType {
@@ -3320,6 +3380,7 @@ enum AppealTargetType {
   STRIKE
   RESTRICTION
   PROMOTION_REJECTION
+  AD_REJECTION
 }
 
 // A warning is the notice for a first minor violation; it has no consequence.

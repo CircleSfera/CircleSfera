@@ -601,7 +601,10 @@
         "SEXUAL_CONTENT": "Desnudos o contenido sexual"
       },
       "type_restriction": "Restricción temporal de actividad",
-      "type_promotion": "Promoción rechazada"
+      "type_promotion": "Promoción rechazada",
+      "type_ad": "Anuncio rechazado",
+      "status_withdrawn": "Cerrada",
+      "withdrawn_hint": "El anuncio ha cambiado, así que la decisión que apelaste ya no se aplica."
     },
     "reports": {
       "title": "Reportes",
@@ -3544,7 +3547,8 @@
       "state": {
         "PENDING": "Pendiente",
         "APPROVED": "Aprobada",
-        "REJECTED": "Rechazada"
+        "REJECTED": "Rechazada",
+        "WITHDRAWN": "Retirada"
       },
       "context_state": {
         "ACTIVE": "En vigor",
@@ -3557,8 +3561,14 @@
         "REVOKED": "Retirada tras apelación",
         "EXPIRED": "Caducada",
         "RESTRICTED": "Restringida",
-        "LABELED": "Etiquetada"
-      }
+        "LABELED": "Etiquetada",
+        "PENDING": "Pendiente de revisión",
+        "APPROVED": "Aprobado",
+        "REJECTED": "Rechazado"
+      },
+      "toast_withdrawn": "El anuncio ha cambiado desde entonces, así que esta apelación no necesita decisión",
+      "status_withdrawn": "Retiradas",
+      "rejected_for": "Rechazado por"
     },
     "trust": {
       "title": "Cola de confianza",
@@ -4001,7 +4011,9 @@
         "UPDATE_SETTINGS": "Cambió la configuración",
         "BLOCK": "Bloqueó contenido",
         "IGNORE": "Descartó un caso",
-        "STRIKE": "Puso un aviso"
+        "STRIKE": "Puso un aviso",
+        "AD_APPROVED": "Aprobó anuncio",
+        "AD_REJECTED": "Rechazó anuncio"
       },
       "targets": {
         "USER": "Cuenta",
@@ -4026,7 +4038,9 @@
         "PROFILE_STRIKE": "Aviso a un perfil",
         "PROFILE_SUSPENSION": "Suspensión de perfil",
         "PROFILE_WARNING": "Advertencia a un perfil",
-        "ACCOUNT_BOT_LABEL": "Marca de bot"
+        "ACCOUNT_BOT_LABEL": "Marca de bot",
+        "AD": "Anuncio",
+        "AD_REJECTION": "Rechazo de anuncio"
       }
     },
     "stats": {
@@ -5182,7 +5196,8 @@
         "BOT_LABEL": "Etiqueta de cuenta automatizada",
         "STRIKE": "Strike",
         "RESTRICTION": "Restricción",
-        "PROMOTION_REJECTION": "Promoción rechazada"
+        "PROMOTION_REJECTION": "Promoción rechazada",
+        "AD_REJECTION": "Anuncio rechazado"
       },
       "strike_kind": {
         "WARNING": "Aviso",
@@ -5206,7 +5221,8 @@
         "FAILED": "Fallido",
         "REFUNDED": "Reembolsado",
         "DISPUTED": "En disputa",
-        "FLAGGED": "Marcado por moderación"
+        "FLAGGED": "Marcado por moderación",
+        "WITHDRAWN": "Retirada"
       },
       "received_on": "Recibido el {{date}}",
       "decided_on": "Decidido el {{date}}",
@@ -5223,7 +5239,8 @@
       },
       "payments_count_one": "{{count}} pago",
       "payments_count_other": "{{count}} pagos",
-      "refunded": "{{amount}} reembolsado"
+      "refunded": "{{amount}} reembolsado",
+      "closed_on": "Cerrada el {{date}}"
     },
     "company_verifications": {
       "title": "Verificación de empresas",
@@ -5281,6 +5298,26 @@
       "identity_name_none": "No hay nombre verificado que leer",
       "identity_name_failed": "No se pudo leer el nombre verificado",
       "document_blocked": "El navegador bloqueó la pestaña nueva. Permite ventanas emergentes para el Backoffice."
+    },
+    "ad_rules": {
+      "ILLEGAL": "Producto o servicio ilegal",
+      "WEAPONS": "Armas y explosivos",
+      "DRUGS": "Drogas",
+      "TOBACCO": "Tabaco",
+      "ALCOHOL": "Alcohol",
+      "GAMBLING": "Juego y apuestas",
+      "SEXUAL": "Contenido sexual",
+      "POLITICAL": "Política o asuntos sociales",
+      "MISLEADING": "Engañoso",
+      "MALWARE": "Programa dañino",
+      "IMPERSONATION": "Identidad o marca de otro",
+      "MINORS": "Dirigido a menores de 18",
+      "RISKY_FINANCE": "Finanzas de alto riesgo",
+      "CRYPTO": "Criptoactivos",
+      "PERSONAL_ATTRIBUTES": "Datos personales sensibles",
+      "DESTINATION": "Enlace que falla o no corresponde",
+      "PAYER": "No dice quién paga",
+      "COMMUNITY_GUIDELINES": "Normas de la comunidad"
     }
   },
   "collections": {
@@ -6800,7 +6837,13 @@
       "COMPANY_DOCUMENT_INVALID": "Sube un PDF, JPG o PNG de hasta 5 MB.",
       "COMPANY_DOCUMENTS_FULL": "Puedes subir hasta 3 documentos.",
       "COMPANY_EMAIL_CODE_WAIT": "Espera un momento antes de pedir otro código. Se pueden pedir 5 al día.",
-      "WITHDRAWAL_PERIOD_ENDED": "Los 14 días para desistir de este plan terminaron el {{deadline, datetime(dateStyle: long)}}. Aún puedes cancelarlo al final de su periodo."
+      "WITHDRAWAL_PERIOD_ENDED": "Los 14 días para desistir de este plan terminaron el {{deadline, datetime(dateStyle: long)}}. Aún puedes cancelarlo al final de su periodo.",
+      "AD_CAMPAIGN_ALREADY_PAID": "Los días y el presupuesto de una campaña pagada no se pueden cambiar.",
+      "AD_CHANGED_SINCE_REVIEW": "El anunciante ha cambiado este anuncio mientras lo mirabas. Vuelve a mirarlo antes de decidir.",
+      "AD_REVIEW_CLOSED": "Este anuncio ya no espera esta decisión.",
+      "AD_NOT_APPROVABLE": "Ahora no se puede aprobar este anuncio.",
+      "AD_ADDRESS_UNCHECKED": "Comprueba la dirección de la empresa antes de aprobar: no se le ha cobrado IVA.",
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo."
     },
     "generic": {
       "network": "No hay conexión o ha fallado. Compruébala e inténtalo de nuevo.",

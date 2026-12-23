@@ -5,6 +5,7 @@ import {
   type AdCampaignSummary,
   type AdCampaignView,
   type AdPaymentView,
+  type AdReviewView,
   type AdSetView,
   type AdView,
 } from '@circlesfera/shared';
@@ -28,6 +29,11 @@ export const AD_SELECT = {
   payerName: true,
   political: true,
   politicalDeclaredAt: true,
+  reviewStatus: true,
+  submittedAt: true,
+  reviewedAt: true,
+  rejectionRule: true,
+  rejectionReason: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.AdSelect;
@@ -133,6 +139,20 @@ export function campaignCostCents(
   return adSets.reduce((total, adSet) => total + costCentsOf(adSet), 0);
 }
 
+export function reviewView(
+  ad: Pick<
+    AdRow,
+    'reviewStatus' | 'reviewedAt' | 'rejectionRule' | 'rejectionReason'
+  >,
+): AdReviewView {
+  return {
+    status: ad.reviewStatus,
+    reviewedAt: ad.reviewedAt?.toISOString() ?? null,
+    rejectionRule: ad.rejectionRule,
+    rejectionReason: ad.rejectionReason,
+  };
+}
+
 export function adView(ad: AdRow): AdView {
   return {
     id: ad.id,
@@ -142,6 +162,7 @@ export function adView(ad: AdRow): AdView {
     payerName: ad.payerName,
     political: ad.political,
     politicalDeclaredAt: ad.politicalDeclaredAt.toISOString(),
+    review: ad.submittedAt ? reviewView(ad) : null,
     createdAt: ad.createdAt.toISOString(),
     updatedAt: ad.updatedAt.toISOString(),
   };

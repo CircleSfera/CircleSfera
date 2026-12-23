@@ -9,6 +9,7 @@ import {
   getAdminAppeals,
   updateAdminAppeal,
 } from '../../services/appeals.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay, formatWaiting } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
 import { Button } from '../ui';
@@ -30,6 +31,7 @@ const PILL: Record<AppealStatus, string> = {
   PENDING: 'pending',
   APPROVED: 'resolved',
   REJECTED: 'dismissed',
+  WITHDRAWN: 'dismissed',
 };
 
 export default function AppealsTab() {
@@ -62,8 +64,13 @@ export default function AppealsTab() {
         status: params.status,
         adminNotes: params.adminNotes,
       }),
-    onSuccess: () => {
-      adminToast(t('admin.appeals.toast_updated'), 'success');
+    onSuccess: ({ status }) => {
+      adminToast(
+        status === 'WITHDRAWN'
+          ? t('admin.appeals.toast_withdrawn')
+          : t('admin.appeals.toast_updated'),
+        'success',
+      );
       queryClient.invalidateQueries({ queryKey: ['admin', 'appeals'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'trust-queue'] });
       // The case is decided: it closes, so it cannot be decided twice from
@@ -71,8 +78,11 @@ export default function AppealsTab() {
       setSelectedId(null);
       setReview(null);
     },
-    onError: () => {
-      adminToast(t('admin.appeals.toast_error'), 'error');
+    onError: (error) => {
+      adminToast(
+        apiErrorMessage(error, t, 'admin.appeals.toast_error'),
+        'error',
+      );
     },
   });
 
@@ -81,7 +91,8 @@ export default function AppealsTab() {
       defaultValue: appeal.targetType,
     });
   // What the appeal is about, from the facts the server gives: a strike is
-  // its kind, the rule broken and what it brought; a restriction its score.
+  // its kind, the rule broken and what it brought; a restriction its score;
+  // an ad the rule it was rejected for and what its advertiser was told.
   const aboutLine = (appeal: Appeal) => {
     const preview = appeal.targetPreview;
     if (preview?.strike) {
@@ -96,6 +107,10 @@ export default function AppealsTab() {
       ]
         .filter(Boolean)
         .join(' · ');
+    }
+    if (preview?.adRejection) {
+      const { rule, reason } = preview.adRejection;
+      return [t(`admin.ad_rules.${rule}`), reason].filter(Boolean).join(' · ');
     }
     if (preview?.restriction) {
       const { score, restrictedUntil } = preview.restriction;
@@ -137,6 +152,7 @@ export default function AppealsTab() {
             { value: 'PENDING', label: t('admin.appeals.status_pending') },
             { value: 'APPROVED', label: t('admin.appeals.status_approved') },
             { value: 'REJECTED', label: t('admin.appeals.status_rejected') },
+            { value: 'WITHDRAWN', label: t('admin.appeals.status_withdrawn') },
             { value: '', label: t('admin.appeals.status_all') },
           ]}
         />
@@ -216,7 +232,13 @@ export default function AppealsTab() {
                   </CaseLine>
                 )}
                 {aboutLine(selected) && (
-                  <CaseLine label={t('admin.appeals.target_preview')}>
+                  <CaseLine
+                    label={t(
+                      selected.targetPreview?.adRejection
+                        ? 'admin.appeals.rejected_for'
+                        : 'admin.appeals.target_preview',
+                    )}
+                  >
                     {aboutLine(selected)}
                   </CaseLine>
                 )}

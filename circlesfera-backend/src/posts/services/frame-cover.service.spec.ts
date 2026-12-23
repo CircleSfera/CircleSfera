@@ -37,7 +37,10 @@ describe('FrameCoverService', () => {
   it('records the moment on the video of the frame, drops a chosen image and asks for its image', async () => {
     prisma.post.findUnique.mockResolvedValue(frame());
 
-    await service.choose('frame-1', 4200);
+    const makeImage = await service.choose('frame-1', 4200);
+    // Not before the change is written: it would find the moment before.
+    expect(queue.add).not.toHaveBeenCalled();
+    await makeImage();
 
     expect(prisma.post.findUnique.mock.calls[0][0]).toMatchObject({
       where: { id: 'frame-1' },

@@ -9,7 +9,11 @@ import {
   toSupportedLocale,
 } from '../common/constants/locale.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
-import { type Notice, renderNotice } from '../notifications/notice-copy.js';
+import {
+  type AdAfterAppeal,
+  type Notice,
+  renderNotice,
+} from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EMAIL_COPY } from './email-copy.js';
 import {
@@ -345,6 +349,8 @@ export class EmailService {
     name: string | null | undefined,
     approved: boolean,
     notes?: string,
+    // What is left before the ad of the appeal is shown.
+    adNext?: AdAfterAppeal,
   ) {
     const ctx = await this.contextFor(email);
     await this.send(
@@ -354,6 +360,7 @@ export class EmailService {
         this.nameOr(ctx, name),
         approved,
         notes,
+        adNext,
       ),
     );
   }

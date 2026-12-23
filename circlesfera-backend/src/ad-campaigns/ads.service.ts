@@ -4,11 +4,12 @@ import {
   ErrorCode,
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
+import { askForReview, settleAdReview } from '../common/ads/ad-review.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AD_SELECT, adView } from './ad-campaign-view.js';
+import { AD_SELECT, type AdRow, adView } from './ad-campaign-view.js';
 import { destinationFor } from './ad-destination.js';
-import { holdAd, holdAdSet } from './ad-drafts.js';
+import { holdAd, holdAdSet, holdEditable } from './ad-drafts.js';
 import { assertAdvertisable } from './ad-post.js';
 import { AdsAccessService, type Advertiser } from './ads-access.service.js';
 
@@ -20,9 +21,17 @@ export type AdInput = {
   political: boolean;
 };
 
+// What staff review of an ad: a change of any of it is reviewed again.
+const REVIEWED = [
+  'postId',
+  'destinationUrl',
+  'payerName',
+  'political',
+] as const satisfies Array<keyof AdRow>;
+
 // The ads of an ad set: each shows a published post of the Profile. Whoever
 // writes one says whether it is political; the answer is stored with who
-// gave it and when, a yes too.
+// gave it and when, a yes too. A paid ad may change as a draft does.
 @Injectable()
 export class AdsService {
   constructor(
@@ -74,14 +83,14 @@ export class AdsService {
   ): Promise<AdView> {
     await this.access.assertMayWrite(who);
     const ad = await this.prisma.$transaction(async (tx) => {
-      const { campaign, ad: current } = await holdAd(tx, who, id);
+      const { campaign, ad: current } = await holdAd(tx, who, id, holdEditable);
       // An ad whose post is no longer available can still be renamed.
       if (input.postId && input.postId !== current.postId) {
         await assertAdvertisable(tx, who.profileId, input.postId);
       }
       const newAnswer =
         input.political !== undefined && input.political !== current.political;
-      return tx.ad.update({
+      const changed = await tx.ad.update({
         where: { id },
         data: {
           name: input.name,
@@ -102,6 +111,12 @@ export class AdsService {
         },
         select: AD_SELECT,
       });
+      if (REVIEWED.every((field) => changed[field] === current[field])) {
+        return changed;
+      }
+      await askForReview(tx, { id }, campaign.status);
+      await settleAdReview(tx, campaign.id);
+      return tx.ad.findUniqueOrThrow({ where: { id }, select: AD_SELECT });
     });
     return adView(ad);
   }

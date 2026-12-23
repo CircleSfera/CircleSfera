@@ -48,6 +48,27 @@ describe('AppealsTab', () => {
     return screen.findByRole('region', { name: 'Appeal' });
   };
 
+  it('says why an ad was rejected, as its advertiser was told', async () => {
+    vi.mocked(getAdminAppeals).mockResolvedValue(
+      page([
+        appeal({
+          targetType: 'AD_REJECTION',
+          targetPreview: {
+            moderationStatus: 'REJECTED',
+            type: 'AD',
+            adRejection: { rule: 'ALCOHOL', reason: 'It advertises beer' },
+          },
+        }),
+      ]) as never,
+    );
+    renderWithProviders(<AppealsTab />);
+    const panel = await openCase();
+    expect(
+      within(panel).getByText('Alcohol · It advertises beer'),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText('Rejected for')).toBeInTheDocument();
+  });
+
   it('opens on what waits and says when the queue is empty', async () => {
     vi.mocked(getAdminAppeals).mockResolvedValue(page([]) as never);
     const { i18n } = renderWithProviders(<AppealsTab />);
@@ -271,6 +292,49 @@ describe('AppealsTab', () => {
     );
     await waitFor(() => expect(getAdminAppeals).toHaveBeenCalledTimes(2));
   });
+
+  it.each([
+    [
+      'withdrawn meanwhile',
+      () =>
+        vi
+          .mocked(updateAdminAppeal)
+          .mockResolvedValue({ status: 'WITHDRAWN' } as never),
+      'admin.appeals.toast_withdrawn',
+      'success',
+    ],
+    [
+      'left to somebody else',
+      () =>
+        vi.mocked(updateAdminAppeal).mockRejectedValue({
+          status: 409,
+          data: { errorCode: 'APPEAL_NEEDS_ANOTHER_REVIEWER' },
+        }),
+      'errors.codes.APPEAL_NEEDS_ANOTHER_REVIEWER',
+      'error',
+    ],
+  ] as const)(
+    'says when an appeal was %s',
+    async (_what, answer, key, kind) => {
+      vi.mocked(getAdminAppeals).mockResolvedValue(page([appeal({})]) as never);
+      answer();
+      const { i18n } = renderWithProviders(<AppealsTab />);
+      const t = i18n!.t.bind(i18n);
+      const open = await openCase();
+      fireEvent.click(
+        within(open).getByRole('button', { name: t('admin.appeals.approve') }),
+      );
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: t('admin.appeals.approve'),
+        }),
+      );
+      expect(i18n!.exists(key)).toBe(true);
+      await waitFor(() =>
+        expect(adminToast).toHaveBeenCalledWith(t(key), kind),
+      );
+    },
+  );
 
   it('rejects without a note and reports a failed update', async () => {
     vi.mocked(getAdminAppeals).mockResolvedValue(page([appeal({})]) as never);

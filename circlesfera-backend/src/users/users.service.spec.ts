@@ -788,6 +788,8 @@ describe('UsersService', () => {
 
       expect(res.adCampaigns).toEqual(campaigns);
       const [query] = heldModels.adCampaign.findMany.mock.calls[0];
+      // Never who of the staff decided about an ad.
+      expect(JSON.stringify(query.select)).not.toMatch(/review(ed|er)(By|Id)/i);
       expect(query.where).toEqual({ profile: { userId: 'u_adv' } });
       // What the person wrote at each level, the political answer included.
       expect(query.select).toMatchObject({
@@ -809,6 +811,12 @@ describe('UsersService', () => {
                 payerName: true,
                 political: true,
                 politicalDeclaredAt: true,
+                // What staff decided about it, and why.
+                reviewStatus: true,
+                submittedAt: true,
+                reviewedAt: true,
+                rejectionRule: true,
+                rejectionReason: true,
               },
             },
           },

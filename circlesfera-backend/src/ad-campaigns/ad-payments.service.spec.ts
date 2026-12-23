@@ -7,7 +7,10 @@ import {
 import { $Enums } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
-import { FakeAdCampaigns } from '../common/testing/fake-ad-campaigns.js';
+import {
+  FakeAdCampaigns,
+  NOT_REVIEWED,
+} from '../common/testing/fake-ad-campaigns.js';
 import { askVies } from '../company-verification/company-checks.js';
 import { PaymentEventsService } from '../payments/payment-events.service.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
@@ -141,6 +144,7 @@ describe('paying a campaign', () => {
       payerName: null,
       political: false,
       politicalDeclaredAt: new Date('2026-03-01'),
+      ...NOT_REVIEWED,
     });
     return campaign;
   };

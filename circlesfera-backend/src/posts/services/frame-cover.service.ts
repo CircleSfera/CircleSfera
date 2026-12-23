@@ -1,6 +1,7 @@
 import { ErrorCode } from '@circlesfera/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { Queue } from 'bullmq';
 import { FRAME_COVER_IMAGE_EXTENSIONS } from '../../common/constants/post-media.constants.js';
 import { QUEUE_NAMES } from '../../common/constants/queue-policy.constants.js';
@@ -19,7 +20,13 @@ const IMAGE_ADDRESS = new RegExp(
  * video, whose image is made in the background (until it is ready the frame
  * keeps the cover it had), or an image the author uploaded. Choosing one
  * clears the other. A cover image left behind stays its author's file.
+ *
+ * A choice is written with `db`, the transaction of the change it is part of
+ * when there is one: what follows from a new cover happens with it or not at
+ * all.
  */
+type Db = Pick<Prisma.TransactionClient, 'post' | 'postMedia' | 'media'>;
+
 @Injectable()
 export class FrameCoverService {
   constructor(
@@ -32,8 +39,8 @@ export class FrameCoverService {
   ) {}
 
   // The video a cover can be taken from: only a frame has one to choose.
-  private async videoOf(postId: string) {
-    const post = await this.prisma.post.findUnique({
+  private async videoOf(postId: string, db: Db) {
+    const post = await db.post.findUnique({
       where: { id: postId },
       select: {
         type: true,
@@ -53,14 +60,23 @@ export class FrameCoverService {
     return { ...video, profileId: post.profileId };
   }
 
-  /** Records the chosen moment and asks for its image to be made. */
-  async choose(postId: string, coverTimeMs: number): Promise<void> {
-    const video = await this.videoOf(postId);
-    await this.prisma.postMedia.update({
+  /**
+   * Records the chosen moment. Its image is asked for with the answer, once
+   * the change is written: made earlier, it would find the moment before.
+   */
+  async choose(
+    postId: string,
+    coverTimeMs: number,
+    db: Db = this.prisma,
+  ): Promise<() => Promise<void>> {
+    const video = await this.videoOf(postId, db);
+    await db.postMedia.update({
       where: { id: video.id },
       data: { coverTimeMs, coverImageUrl: null },
     });
-    await this.videoQueue.add('cover', { postMediaId: video.id });
+    return async () => {
+      await this.videoQueue.add('cover', { postMediaId: video.id });
+    };
   }
 
   /**
@@ -75,17 +91,21 @@ export class FrameCoverService {
   }
 
   /** Records an image the author uploaded as the cover, in place at once. */
-  async chooseImage(postId: string, url: string): Promise<void> {
-    const video = await this.videoOf(postId);
+  async chooseImage(
+    postId: string,
+    url: string,
+    db: Db = this.prisma,
+  ): Promise<void> {
+    const video = await this.videoOf(postId, db);
     await this.assertImage(video.profileId, url);
     // A moment chosen before is dropped: its image, if still being made, is
     // not written over this one.
-    await this.prisma.postMedia.update({
+    await db.postMedia.update({
       where: { id: video.id },
       data: { coverImageUrl: url, thumbnailUrl: url, coverTimeMs: null },
     });
     if (video.mediaId) {
-      await this.prisma.media.updateMany({
+      await db.media.updateMany({
         where: { id: video.mediaId },
         data: { thumbnailUrl: url },
       });

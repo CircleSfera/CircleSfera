@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle, Clock, XCircle } from 'lucide-react';
+import { CheckCircle, Clock, MinusCircle, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,7 @@ const APPEAL_TYPES: AppealTargetType[] = [
   'STRIKE',
   'RESTRICTION',
   'PROMOTION_REJECTION',
+  'AD_REJECTION',
 ];
 
 function parseAppealTargetType(value: string | null): AppealTargetType | null {
@@ -165,6 +166,9 @@ export default function AppealsSettings() {
               <option value="PROMOTION_REJECTION">
                 {t('settings.appeals.type_promotion')}
               </option>
+              <option value="AD_REJECTION">
+                {t('settings.appeals.type_ad')}
+              </option>
             </Select>
           </div>
 
@@ -254,11 +258,13 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       ? t('settings.appeals.status_pending')
       : appeal.status === 'APPROVED'
         ? t('settings.appeals.status_approved')
-        : t('settings.appeals.status_rejected');
+        : appeal.status === 'WITHDRAWN'
+          ? t('settings.appeals.status_withdrawn')
+          : t('settings.appeals.status_rejected');
   const statusClass =
     appeal.status === 'PENDING'
       ? 'text-brand-accent bg-brand-accent/10 border-brand-accent/20'
-      : appeal.status === 'APPROVED'
+      : appeal.status === 'APPROVED' || appeal.status === 'WITHDRAWN'
         ? 'text-white bg-white/10 border-white/15'
         : 'text-brand-secondary bg-brand-secondary/10 border-brand-secondary/20';
   const StatusIcon =
@@ -266,7 +272,9 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       ? Clock
       : appeal.status === 'APPROVED'
         ? CheckCircle
-        : XCircle;
+        : appeal.status === 'WITHDRAWN'
+          ? MinusCircle
+          : XCircle;
   const typeLabel =
     appeal.targetType === 'ACCOUNT_BAN'
       ? t('settings.appeals.type_ban')
@@ -278,7 +286,9 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
             ? t('settings.appeals.type_restriction')
             : appeal.targetType === 'PROMOTION_REJECTION'
               ? t('settings.appeals.type_promotion')
-              : t('settings.appeals.type_post');
+              : appeal.targetType === 'AD_REJECTION'
+                ? t('settings.appeals.type_ad')
+                : t('settings.appeals.type_post');
 
   return (
     <li className="rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-2">
@@ -301,6 +311,11 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       <p className="text-sm text-white/70 leading-relaxed line-clamp-3">
         {appeal.reason}
       </p>
+      {appeal.status === 'WITHDRAWN' ? (
+        <p className="text-xs text-white/60">
+          {t('settings.appeals.withdrawn_hint')}
+        </p>
+      ) : null}
       {appeal.adminNotes ? (
         <div className="p-2.5 rounded-lg bg-brand-primary/10 border border-brand-primary/15">
           <p className="text-xs font-medium text-brand-primary-text mb-1">

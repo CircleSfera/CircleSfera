@@ -18,6 +18,7 @@ import {
 import { tellAuthorOfRemoval } from '../admin/utils/tell-author-of-removal.js';
 import { AIService, type ContentModerationResult } from '../ai/ai.service.js';
 import { AnalyticsService } from '../analytics/analytics.service.js';
+import { reviewAdsOfPost } from '../common/ads/ad-review.js';
 import {
   loadViewerContent,
   matureWhere,
@@ -348,7 +349,11 @@ export class PostsService {
     );
 
     if (dto.coverTimeMs !== undefined) {
-      await this.frameCover.choose(createdPost.id, dto.coverTimeMs);
+      const makeCover = await this.frameCover.choose(
+        createdPost.id,
+        dto.coverTimeMs,
+      );
+      await makeCover();
     }
     if (dto.coverImageUrl !== undefined) {
       await this.frameCover.chooseImage(createdPost.id, dto.coverImageUrl);
@@ -937,22 +942,15 @@ export class PostsService {
       }
     }
 
-    // The cover is chosen first: a post with no cover to choose is refused
-    // before its caption changes.
-    if (dto.coverTimeMs !== undefined) {
-      await this.frameCover.choose(id, dto.coverTimeMs);
-    }
-    if (dto.coverImageUrl !== undefined) {
-      await this.frameCover.chooseImage(id, dto.coverImageUrl);
-    }
-
     // A new caption or cover is checked again before the post is sold or
     // tipped again: until then it is off sale.
     const recheck =
       dto.caption !== undefined ||
       dto.coverTimeMs !== undefined ||
       dto.coverImageUrl !== undefined;
-    const post = await this.prisma.post.update({
+    const newCover =
+      dto.coverTimeMs !== undefined || dto.coverImageUrl !== undefined;
+    const change = {
       where: { id },
       data: {
         caption: dto.caption,
@@ -971,21 +969,48 @@ export class PostsService {
         },
         media: { include: { media: true } },
       },
-    });
-    // A changed caption or cover is checked again, as a new post is.
-    if (recheck) {
-      await this.postDistributionService.moderateEditedCaption(
-        id,
-        post.caption ?? '',
-      );
-    }
-    // A new caption is embedded again, and so its topic given again.
-    if (dto.caption !== undefined) {
-      await this.postDistributionService.reembedEditedCaption(
-        id,
-        post.caption ?? '',
-      );
-    }
+    } satisfies Prisma.PostUpdateArgs;
+    // An ad that shows it is reviewed again with its new content, or the
+    // post does not change. The cover is chosen first: a post with no cover
+    // to choose is refused before its caption changes.
+    let makeCover: (() => Promise<void>) | undefined;
+    const { coverTimeMs, coverImageUrl } = dto;
+    const post = recheck
+      ? await this.prisma.$transaction(async (tx) => {
+          // Held, so the caption it is compared with is the one it replaces,
+          // also when two changes arrive at once.
+          await tx.$queryRaw`SELECT id FROM "posts" WHERE id = ${id} FOR NO KEY UPDATE`;
+          if (coverTimeMs !== undefined) {
+            makeCover = await this.frameCover.choose(id, coverTimeMs, tx);
+          }
+          if (coverImageUrl !== undefined) {
+            await this.frameCover.chooseImage(id, coverImageUrl, tx);
+          }
+          const before = await tx.post.findUnique({
+            where: { id },
+            select: { caption: true },
+          });
+          const changed = await tx.post.update(change);
+          if (newCover || changed.caption !== before?.caption) {
+            await reviewAdsOfPost(tx, id);
+          }
+          return changed;
+        })
+      : await this.prisma.post.update(change);
+    // The change is written: each of these is tried though another fails, and
+    // the first failure is told.
+    const caption = post.caption ?? '';
+    const { postDistributionService } = this;
+    const asked = await Promise.allSettled([
+      makeCover?.(),
+      // A changed caption or cover is checked again, as a new post is.
+      recheck && postDistributionService.moderateEditedCaption(id, caption),
+      // A new caption is embedded again, and so its topic given again.
+      dto.caption !== undefined &&
+        postDistributionService.reembedEditedCaption(id, caption),
+    ]);
+    const failed = asked.find((one) => one.status === 'rejected');
+    if (failed) throw failed.reason;
     return { ...post, media: post.media.map(resolveMediaFields) };
   }
 

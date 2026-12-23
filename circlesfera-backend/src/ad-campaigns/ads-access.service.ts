@@ -72,7 +72,8 @@ export class AdsAccessService {
     return this.systemSettings.isEnabled(SYSTEM_SETTING_KEYS.ADS_ON_SALE);
   }
 
-  private async refusal(who: Advertiser): Promise<AdsAccessRefusal | null> {
+  // Whether the Ads Manager is open or not: staff review what was paid.
+  async refusal(who: Advertiser): Promise<AdsAccessRefusal | null> {
     const profile = await this.prisma.profile.findFirst({
       // The Profile in use must be the person's own: a team member's session
       // is of a Profile of somebody else.

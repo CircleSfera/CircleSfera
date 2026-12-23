@@ -15,6 +15,7 @@ import {
   type FakeCampaign,
   type FakePost,
   type FakeProfile,
+  NOT_REVIEWED,
 } from '../common/testing/fake-ad-campaigns.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
 import { type AdSetInput, AdSetsService } from './ad-sets.service.js';
@@ -114,6 +115,7 @@ describe('the Ads Manager', () => {
       payerName: null,
       political: false,
       politicalDeclaredAt: new Date('2026-03-01'),
+      ...NOT_REVIEWED,
       ...change,
     };
     db.ads.push(row);
@@ -422,7 +424,7 @@ describe('the Ads Manager', () => {
     });
   });
 
-  it.each(AD_CAMPAIGN_STATUSES.filter((status) => status !== 'DRAFT'))(
+  it.each(['COMPLETED', 'REJECTED', 'CANCELLED'])(
     'a campaign in %s is read, never changed or deleted',
     async (status) => {
       const ids = oneOfEach({ status });
@@ -437,6 +439,40 @@ describe('the Ads Manager', () => {
       await expect(adSets.remove(owner, ids.s)).rejects.toThrow(locked);
       await expect(ads.remove(owner, ids.a)).rejects.toThrow(locked);
       expect([db.campaigns, db.adSets, db.ads]).toEqual(before);
+    },
+  );
+
+  it.each(['IN_REVIEW', 'ACTIVE', 'PAUSED'])(
+    'a campaign in %s keeps what was paid: only its ads and their audience change',
+    async (status) => {
+      const ids = oneOfEach({ status });
+      const locked = failsWith('AD_CAMPAIGN_NOT_DRAFT', 409);
+      const paid = failsWith('AD_CAMPAIGN_ALREADY_PAID', 409);
+      const before = structuredClone([db.campaigns, db.adSets, db.ads]);
+
+      for (const write of [
+        () => campaigns.update(owner, ids.c, { name: 'x' }),
+        () => campaigns.remove(owner, ids.c),
+        () => adSets.create(owner, ids.c, newAdSet()),
+        () => adSets.remove(owner, ids.s),
+        () => ads.create(owner, ids.s, newAd()),
+        () => ads.remove(owner, ids.a),
+      ]) {
+        await expect(write()).rejects.toThrow(locked);
+      }
+      for (const change of [
+        { budgetCents: 400 },
+        { budgetType: 'TOTAL' as const },
+        { startsOn: '2026-03-11' },
+        { endsOn: '2026-03-18' },
+      ]) {
+        await expect(adSets.update(owner, ids.s, change)).rejects.toThrow(paid);
+      }
+      expect([db.campaigns, db.adSets, db.ads]).toEqual(before);
+
+      await ads.update(owner, ids.a, { name: 'y' });
+      await adSets.update(owner, ids.s, { name: 'z' });
+      expect([db.ads[0].name, db.adSets[0].name]).toEqual(['y', 'z']);
     },
   );
 

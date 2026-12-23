@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AD_NEXT, type AdAfterAppeal } from '../notifications/notice-copy.js';
 import { EMAIL_COPY, escapeHtml, fill } from './email-copy.js';
 import { type EmailContext, EmailTemplates } from './email-templates.js';
 
@@ -138,6 +139,18 @@ describe('EmailTemplates', () => {
     expect(EmailTemplates.postsRemoved(es, 'Ana', 3).subject).toBe(
       'Hemos retirado 3 publicaciones tuyas',
     );
+  });
+
+  it('an approved appeal says when its ad is still to be checked', () => {
+    for (const ctx of [en, es]) {
+      const { REVIEW, PAY_AGAIN } = AD_NEXT[ctx.locale];
+      const said = (next?: AdAfterAppeal) =>
+        EmailTemplates.appealDecision(ctx, 'Ana', true, 'ok', next).html;
+      expect(said('REVIEW')).toContain(REVIEW);
+      expect(said('PAY_AGAIN')).toContain(PAY_AGAIN);
+      expect(said()).not.toContain(REVIEW);
+      expect(said()).not.toContain(PAY_AGAIN);
+    }
   });
 
   it('approved and rejected appeals read differently', () => {

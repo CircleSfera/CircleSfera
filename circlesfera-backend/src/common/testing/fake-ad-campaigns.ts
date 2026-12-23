@@ -67,9 +67,28 @@ export type FakeAd = {
   payerName: string | null;
   political: boolean;
   politicalDeclaredAt: Date;
+  reviewStatus: string;
+  submittedAt: Date | null;
+  reviewedAt: Date | null;
+  decidedVersion: Date | null;
+  reviewedById: string | null;
+  overturnedReviewerId: string | null;
+  rejectionRule: string | null;
+  rejectionReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
+// How an ad starts: nobody has reviewed it.
+export const NOT_REVIEWED = {
+  reviewStatus: 'PENDING',
+  submittedAt: null,
+  reviewedAt: null,
+  decidedVersion: null,
+  reviewedById: null,
+  overturnedReviewerId: null,
+  rejectionRule: null,
+  rejectionReason: null,
+} satisfies Partial<FakeAd>;
 export type FakePost = {
   id: string;
   profileId: string;
@@ -112,7 +131,14 @@ export class FakeAdCampaigns {
   users: Array<Record<string, unknown> & { id: string }> = [];
   transactions: Array<Record<string, unknown> & { id: string }> = [];
   disputes: Array<Record<string, unknown> & { id: string }> = [];
+  auditLogs: Array<Record<string, unknown> & { id: string }> = [];
+  appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
+
+  // The permission each search for another member of staff asked for, and
+  // whether there is one.
+  staffAsked: string[] = [];
+  staffAlone = false;
 
   private made = 0;
   private readonly held = new Map<string, Promise<void>>();
@@ -140,13 +166,8 @@ export class FakeAdCampaigns {
       if (key === 'OR') {
         return (wanted as Where[]).some((one) => this.matches(row, one));
       }
-      if (key === 'payments') {
-        const { some } = wanted as { some: Where };
-        return this.payments.some(
-          (one) =>
-            one.campaignId === row.id &&
-            this.matches(one as unknown as Row, some),
-        );
+      if (key === 'AND') {
+        return (wanted as Where[]).every((one) => this.matches(row, one));
       }
       if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
         const other = this.related(row, key);
@@ -166,6 +187,9 @@ export class FakeAdCampaigns {
           return !(operand as unknown[]).includes(value);
         }
         if (operator === 'not') return value !== comparable(operand);
+        if (operator === 'gte') {
+          return (value as number) >= (comparable(operand) as number);
+        }
         if (operator === 'lt') {
           return (value as number) < (comparable(operand) as number);
         }
@@ -210,15 +234,17 @@ export class FakeAdCampaigns {
       findMany: async ({
         where,
         orderBy,
-        take,
+        skip = 0,
+        take = Number.POSITIVE_INFINITY,
       }: {
         where: Where;
         orderBy?: Order;
+        skip?: number;
         take?: number;
       }) => {
         await turn();
         const list = found(where).map(hydrate) as Row[];
-        return sorted(list, orderBy).slice(0, take);
+        return sorted(list, orderBy).slice(skip, skip + take);
       },
       updateMany: async ({ where, data }: { where: Where; data: object }) => {
         await turn();
@@ -279,6 +305,33 @@ export class FakeAdCampaigns {
       .reverse(),
   });
 
+  // An ad set with what staff see of its campaign: who advertises, and the
+  // last payment made.
+  private withCampaign = (adSet: FakeAdSet | undefined) => {
+    const campaign = this.campaigns.find((one) => one.id === adSet?.campaignId);
+    return {
+      ...adSet,
+      campaign: campaign && {
+        ...campaign,
+        profile: {
+          ...this.profiles.find((one) => one.id === campaign.profileId),
+          companyVerifications: this.companies.filter(
+            (one) => one.profileId === campaign.profileId,
+          ),
+        },
+        payments: this.payments
+          .filter((one) => one.campaignId === campaign.id)
+          .filter((one) => one.status === 'PAID')
+          .reverse(),
+      },
+    };
+  };
+
+  private withMedia = (postId: string | null) => {
+    const post = this.posts.find((one) => one.id === postId);
+    return post ? { type: 'POST', caption: null, media: [], ...post } : null;
+  };
+
   private dropAdSets(which: (adSet: FakeAdSet) => boolean) {
     const ids = this.adSets.filter(which).map((adSet) => adSet.id);
     this.adSets = this.adSets.filter((adSet) => !ids.includes(adSet.id));
@@ -335,6 +388,23 @@ export class FakeAdCampaigns {
           createdAt: new Date(),
         },
       ),
+      adminIdentity: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const asked = JSON.stringify(where).match(/"in":\["(\w+)"/);
+          this.staffAsked.push(asked?.[1] ?? '');
+          return this.staffAlone ? null : { id: 'somebody-else' };
+        },
+      },
+      adminAuditLog: this.table(
+        () => this.auditLogs,
+        (row) => ({ ...row }),
+      ),
+      appeal: this.table(
+        () => this.appeals,
+        (row) => ({ ...row }),
+        undefined,
+        { status: 'PENDING', resolvedAt: null, createdAt: new Date() },
+      ),
       user: this.table(
         () => this.users,
         (row) => ({ ...row }),
@@ -356,11 +426,15 @@ export class FakeAdCampaigns {
         () => this.ads,
         (row) => ({
           ...row,
-          adSet: this.adSets.find((adSet) => adSet.id === row.adSetId),
+          adSet: this.withCampaign(
+            this.adSets.find((adSet) => adSet.id === row.adSetId),
+          ),
+          post: this.withMedia(row.postId),
         }),
         (id) => {
           this.ads = this.ads.filter((row) => row.id !== id);
         },
+        NOT_REVIEWED,
       ),
     };
   }

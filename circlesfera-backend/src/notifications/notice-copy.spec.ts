@@ -12,6 +12,14 @@ const day = new Date('2026-11-03T12:00:00Z');
 const EVERY_NOTICE: Notice[] = [
   { key: 'company_verified' },
   { key: 'company_rejected', reason: 'DOCUMENTS_UNREADABLE', note: null },
+  { key: 'ad_campaign_approved', campaign: 'Rebajas' },
+  {
+    key: 'ad_rejected',
+    ad: 'Zapatos',
+    rule: 'MISLEADING',
+    reason: 'It says free and it is not',
+    campaignRejected: false,
+  },
   { key: 'post_liked' },
   { key: 'comment_liked' },
   { key: 'post_commented' },
@@ -31,6 +39,8 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'content_moderated', contentType: 'POST', status: 'removed' },
   { key: 'report_updated', reportType: 'USER', status: 'REVIEWING' },
   { key: 'appeal_decided', outcome: 'APPROVED' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'REVIEW' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PAY_AGAIN' },
   { key: 'account_suspended', until: day },
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },
@@ -422,5 +432,27 @@ describe('company verification notices', () => {
     ).toBe(
       'Tu verificación de empresa no se ha aprobado. No se pudo aprobar. Puedes volver a solicitarla desde Ajustes.',
     );
+  });
+
+  it('says which rule a rejected ad breaks, why, and how to appeal', () => {
+    const rejected = {
+      key: 'ad_rejected' as const,
+      ad: 'Zapatos',
+      rule: 'MISLEADING' as const,
+      reason: 'Dice «gratis» y cuesta 20 €',
+      campaignRejected: true,
+    };
+    const es = renderNotice('es', rejected);
+    expect(es).toContain(
+      'Hemos rechazado tu anuncio «Zapatos»: es engañoso. Dice «gratis» y cuesta 20 €. No se ha aprobado ningún anuncio de su campaña, así que no se mostrará.',
+    );
+    expect(es).toBe(
+      `${renderNotice('es', { ...rejected, campaignRejected: false }).replace(
+        'cuesta 20 €.',
+        'cuesta 20 €. No se ha aprobado ningún anuncio de su campaña, así que no se mostrará.',
+      )}`,
+    );
+    expect(es).toMatch(/apel|reclam/i);
+    expect(renderNotice('en', rejected)).toContain('it is misleading');
   });
 });

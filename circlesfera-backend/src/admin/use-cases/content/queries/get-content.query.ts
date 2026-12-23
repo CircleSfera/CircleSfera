@@ -226,8 +226,10 @@ export class GetContentQuery {
         take: REPORT_MTTR_SAMPLE_LIMIT,
         select: { createdAt: true, resolvedAt: true },
       }),
+      // Only those somebody decided: one withdrawn closes by itself.
       this.prisma.appeal.findMany({
         where: {
+          status: { in: ['APPROVED', 'REJECTED'] },
           resolvedAt: { not: null, gte: mttrSince },
         },
         orderBy: { resolvedAt: 'desc' },

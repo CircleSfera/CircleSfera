@@ -690,7 +690,7 @@ export class MaintenanceService {
         () =>
           this.prisma.appeal.deleteMany({
             where: {
-              status: { in: ['APPROVED', 'REJECTED'] },
+              status: { in: ['APPROVED', 'REJECTED', 'WITHDRAWN'] },
               OR: [
                 { resolvedAt: { lt: caseCutoff } },
                 { resolvedAt: null, updatedAt: { lt: caseCutoff } },
