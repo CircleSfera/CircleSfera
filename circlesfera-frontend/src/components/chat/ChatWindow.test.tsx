@@ -429,6 +429,19 @@ describe('ChatWindow', () => {
       expect(screen.getByDisplayValue('a medias')).toBeInTheDocument();
     });
 
+    it('stays as it was when it cannot catch up', async () => {
+      await renderLoadedChat();
+      vi.mocked(chatApi.getMessages).mockRejectedValue(new Error('down'));
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      act(() => useTabLeftBehind.setState({ now: null }));
+      await waitFor(() => expect(chatApi.getMessages).toHaveBeenCalledTimes(2));
+      expect(screen.getByText('hola')).toBeInTheDocument();
+    });
+
     it('invites to say hello when there are no messages', async () => {
       vi.mocked(chatApi.getMessages).mockResolvedValue({ data: [] } as never);
       const { i18n } = renderChat();

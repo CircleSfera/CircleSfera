@@ -43,6 +43,7 @@ import GroupDetailsModal from './GroupDetailsModal';
 import { adminCandidates, isNotice, needsSuccessor } from './groupAdmins';
 import MessageBubble from './MessageBubble';
 import {
+  catchUpMessages,
   mergeServerMessagesWithOptimistic,
   upsertSentMessage,
 } from './mergeChatMessages';
@@ -438,8 +439,8 @@ export default function ChatWindow() {
   // now, and the rest of the chat stays as it was.
   const isLeft = useTabLeftBehind((state) => state.now !== null);
   const wasLeft = useRef(false);
-  const shown = useRef(conversation);
-  shown.current = conversation;
+  const shown = useRef({ conversation, messages });
+  shown.current = { conversation, messages };
   useEffect(() => {
     if (isLeft) {
       wasLeft.current = true;
@@ -452,17 +453,16 @@ export default function ChatWindow() {
       .getMessages(id)
       .then((res) => {
         if (cancelled) return;
-        // Older ones are read again from here as the person scrolls up.
+        // A read further back in flight may not follow from these.
         olderReadRef.current += 1;
         loadingOlderRef.current = false;
         setIsLoadingOlder(false);
-        setHasOlder(res.data.length >= MESSAGE_PAGE);
-        setMessages((prev) =>
-          mergeServerMessagesWithOptimistic(res.data, prev),
-        );
-        if (shown.current && !isPendingRequestRef.current) {
-          sayRead(shown.current);
+        const { conversation: conv, messages: before } = shown.current;
+        if (!catchUpMessages(res.data, before).keptOlder) {
+          setHasOlder(res.data.length >= MESSAGE_PAGE);
         }
+        setMessages((prev) => catchUpMessages(res.data, prev).messages);
+        if (conv && !isPendingRequestRef.current) sayRead(conv);
       })
       .catch((err) => logger.error('Failed to load messages', err));
     return () => {

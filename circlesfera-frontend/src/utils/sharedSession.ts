@@ -52,6 +52,17 @@ export const useTabLeftBehind = create<{ now: SessionElsewhere | null }>(
 );
 export const isLeftBehind = () => useTabLeftBehind.getState().now !== null;
 
+/** Waits, if the tab is left behind, until its Profile is back. */
+export const whenNotLeftBehind = () =>
+  new Promise<void>((resolve) => {
+    if (!isLeftBehind()) return resolve();
+    const stop = useTabLeftBehind.subscribe(({ now }) => {
+      if (now) return;
+      stop();
+      resolve();
+    });
+  });
+
 function look(remembered: Remembered) {
   const theirs = whose(remembered);
   if (mine === null || mine === SOMEONE) return;

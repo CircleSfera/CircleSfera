@@ -1,6 +1,7 @@
-import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../test/test-utils';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import Carousel from './Carousel';
 
 const media = [
@@ -43,6 +44,50 @@ describe('Carousel', () => {
     expect(
       screen.queryByRole('button', { name: 'Next slide' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('stops the song of its photos while the tab is left behind by another one', () => {
+    const sounds: { play: () => void; pause: () => void }[] = [];
+    vi.stubGlobal(
+      'Audio',
+      vi.fn(function Audio() {
+        const sound = {
+          play: vi.fn().mockResolvedValue(undefined),
+          pause: vi.fn(),
+        };
+        sounds.push(sound);
+        return sound;
+      }),
+    );
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        seen: (
+          entries: { isIntersecting: boolean; intersectionRatio: number }[],
+        ) => void;
+        constructor(seen: typeof this.seen) {
+          this.seen = seen;
+        }
+        observe() {
+          this.seen([{ isIntersecting: true, intersectionRatio: 1 }]);
+        }
+        disconnect() {}
+      },
+    );
+    renderWithProviders(
+      <Carousel media={media} libraryAudioUrl="https://cdn.example/song.mp3" />,
+    );
+    expect(sounds[0].play).toHaveBeenCalledOnce();
+    act(() =>
+      useTabLeftBehind.setState({
+        now: { signedIn: true, username: 'dos', before: 'uno' },
+      }),
+    );
+    expect(sounds[0].pause).toHaveBeenCalled();
+    expect(sounds).toHaveLength(1);
+    act(() => useTabLeftBehind.setState({ now: null }));
+    expect(sounds).toHaveLength(2);
+    vi.unstubAllGlobals();
   });
 
   function swipe(strip: Element, fromX: number, toX: number, toY = 0) {

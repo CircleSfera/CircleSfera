@@ -21,6 +21,7 @@ import type { Audio } from '../types';
 import type { MediaClip, Track } from '../types/studio';
 import { exportStudioProject } from '../utils/ffmpegExport';
 import { readMediaDuration } from '../utils/mediaDuration';
+import { whenNotLeftBehind } from '../utils/sharedSession';
 import { librarySongOf } from '../utils/studioAudio';
 import {
   type FfmpegEncodePreset,
@@ -256,6 +257,9 @@ export default function EditsStudio() {
     const ext = type.includes('mp4') ? 'm4a' : 'webm';
     const file = new File([blob], `voice.${ext}`, { type });
     try {
+      // One that ended because another tab changed the Profile is kept until
+      // it is back.
+      await whenNotLeftBehind();
       const url = await upload(file);
       const clip: MediaClip = {
         id: newStudioId(),

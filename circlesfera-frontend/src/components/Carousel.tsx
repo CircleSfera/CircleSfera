@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSyncedLibraryAudio } from '../hooks/useSyncedLibraryAudio';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import { parseFilter } from '../utils/styleUtils';
 import HlsVideoPlayer from './common/HlsVideoPlayer';
 import ProgressiveImage from './common/ProgressiveImage';
@@ -68,6 +69,8 @@ export default function Carousel({
   };
   const [isMuted, setIsMuted] = useState(true);
   const [isInView, setIsInView] = useState(false);
+  // Its song does not sound under the notice of a tab left behind.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const activeVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -132,7 +135,7 @@ export default function Carousel({
   });
 
   useEffect(() => {
-    if (!imageOnlyWithAudio || !libraryAudioUrl || !isInView) return;
+    if (!imageOnlyWithAudio || !libraryAudioUrl || !isInView || isLeft) return;
 
     const startSec = Math.max(0, libraryAudioStartMs ?? 0) / 1000;
     const audio = new window.Audio(libraryAudioUrl);
@@ -154,6 +157,7 @@ export default function Carousel({
     libraryAudioUrl,
     libraryAudioStartMs,
     isInView,
+    isLeft,
     isMuted,
   ]);
 
