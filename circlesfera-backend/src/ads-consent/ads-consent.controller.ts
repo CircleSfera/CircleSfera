@@ -49,8 +49,9 @@ export class ObjectToContextualAdsDto {
 }
 
 // The person's answer to "How should your ads be chosen?", and their
-// objection to ads chosen by context. Of the User, for every Profile of the person. No verified email is asked for: the
-// screen comes right after sign-up, and withdrawing must be as easy as giving.
+// objection to ads chosen by context. Of the User, for every Profile of the
+// person. No verified email is asked for: the screen comes right after
+// sign-up, and withdrawing must be as easy as giving.
 @Controller('users/me/ads-consent')
 @UseGuards(JwtAuthGuard)
 export class AdsConsentController {
