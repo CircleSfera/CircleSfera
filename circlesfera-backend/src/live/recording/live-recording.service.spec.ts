@@ -217,6 +217,71 @@ describe('LiveRecordingService', () => {
     });
   });
 
+  describe('isInRoom', () => {
+    it('finds one whose connection answers, and changes nothing of theirs', async () => {
+      sdk.updateParticipant.mockResolvedValueOnce({ identity: 'host' });
+      await expect(service.isInRoom('s1', 'host')).resolves.toBe(true);
+      expect(sdk.updateParticipant).toHaveBeenCalledWith('s1', 'host', {});
+    });
+
+    it.each([
+      ['is not in the room', 'participant does not exist', 404, 'not_found'],
+      [
+        'is only in the copy, with no connection',
+        'no response from servers',
+        503,
+        'unavailable',
+      ],
+    ])('does not find one who %s', async (_case, message, status, code) => {
+      sdk.updateParticipant.mockRejectedValueOnce(
+        new ServerError('twirp', message, status, code),
+      );
+      await expect(service.isInRoom('s1', 'host')).resolves.toBe(false);
+    });
+
+    it('waits for the live service to say that nobody answers', async () => {
+      vi.useFakeTimers();
+      try {
+        sdk.updateParticipant.mockReturnValueOnce(
+          new Promise((_, reject) => {
+            setTimeout(
+              () =>
+                reject(
+                  new ServerError(
+                    'twirp',
+                    'no response from servers',
+                    503,
+                    'unavailable',
+                  ),
+                ),
+              4000,
+            );
+          }),
+        );
+        const isIn = service.isInRoom('s1', 'host');
+        await vi.advanceTimersByTimeAsync(4000);
+        await expect(isIn).resolves.toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not know when the live service fails or is late', async () => {
+      sdk.updateParticipant.mockRejectedValueOnce(new Error('unreachable'));
+      await expect(service.isInRoom('s1', 'host')).resolves.toBeNull();
+
+      vi.useFakeTimers();
+      try {
+        sdk.updateParticipant.mockReturnValueOnce(new Promise(() => {}));
+        const isIn = service.isInRoom('s1', 'host');
+        await vi.advanceTimersByTimeAsync(7000);
+        await expect(isIn).resolves.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('place and begin', () => {
     // As a live that starts uses them: a place, then the recorder asked for
     // the part it holds.
