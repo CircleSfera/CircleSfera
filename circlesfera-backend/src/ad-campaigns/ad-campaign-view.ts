@@ -1,0 +1,179 @@
+import {
+  AD_CAMPAIGN_COST_MAX_CENTS,
+  AD_CAMPAIGN_PROBLEMS,
+  type AdCampaignProblem,
+  type AdCampaignSummary,
+  type AdCampaignView,
+  type AdSetView,
+  type AdView,
+} from '@circlesfera/shared';
+import type { Prisma } from '@prisma/client';
+import { utcDay } from '../common/promotions/promotion-pacing.js';
+import { usesDestination } from './ad-destination.js';
+import { ADVERTISABLE_POST } from './ad-post.js';
+import { costCentsOf, dayOf, daysOf } from './ad-schedule.js';
+
+// The order they were made in, the same on every read.
+const OLDEST_FIRST = [
+  { createdAt: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.AdSetOrderByWithRelationInput[];
+
+export const AD_SELECT = {
+  id: true,
+  name: true,
+  postId: true,
+  destinationUrl: true,
+  payerName: true,
+  political: true,
+  politicalDeclaredAt: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.AdSelect;
+
+export const AD_SET_SELECT = {
+  id: true,
+  name: true,
+  budgetType: true,
+  budgetCents: true,
+  startsOn: true,
+  endsOn: true,
+  countries: true,
+  topics: true,
+  placements: true,
+  createdAt: true,
+  updatedAt: true,
+  ads: { select: AD_SELECT, orderBy: OLDEST_FIRST },
+} satisfies Prisma.AdSetSelect;
+
+export const AD_CAMPAIGN_SELECT = {
+  id: true,
+  name: true,
+  objective: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  adSets: { select: AD_SET_SELECT, orderBy: OLDEST_FIRST },
+} satisfies Prisma.AdCampaignSelect;
+
+export type AdRow = Prisma.AdGetPayload<{ select: typeof AD_SELECT }>;
+export type AdSetRow = Prisma.AdSetGetPayload<{ select: typeof AD_SET_SELECT }>;
+export type AdCampaignRow = Prisma.AdCampaignGetPayload<{
+  select: typeof AD_CAMPAIGN_SELECT;
+}>;
+
+// Which posts of these campaigns may still be advertised, in one read.
+export async function advertisablePosts(
+  prisma: Pick<Prisma.TransactionClient, 'post'>,
+  profileId: string,
+  campaigns: AdCampaignRow[],
+): Promise<Set<string>> {
+  const ids = new Set(
+    campaigns
+      .flatMap((campaign) => campaign.adSets)
+      .flatMap((adSet) => adSet.ads)
+      .flatMap((ad) => ad.postId ?? []),
+  );
+  if (ids.size === 0) return new Set();
+  const posts = await prisma.post.findMany({
+    where: { id: { in: [...ids] }, profileId, ...ADVERTISABLE_POST },
+    select: { id: true },
+  });
+  return new Set(posts.map((post) => post.id));
+}
+
+// What a draft lacks to be ready, each code once, in the order of the list.
+// A campaign that is no longer a draft lacks nothing.
+export function problemsOf(
+  campaign: AdCampaignRow,
+  advertisable: ReadonlySet<string>,
+  now: Date,
+): AdCampaignProblem[] {
+  if (campaign.status !== 'DRAFT') return [];
+  const today = dayOf(now);
+  const { adSets } = campaign;
+  const ads = adSets.flatMap((adSet) => adSet.ads);
+  const has: Record<AdCampaignProblem, boolean> = {
+    NO_AD_SETS: adSets.length === 0,
+    AD_SET_WITHOUT_ADS: adSets.some((adSet) => adSet.ads.length === 0),
+    START_DAY_PASSED: adSets.some((adSet) => adSet.startsOn < today),
+    POST_NOT_AVAILABLE: ads.some(
+      (ad) => !ad.postId || !advertisable.has(ad.postId),
+    ),
+    POLITICAL_AD: ads.some((ad) => ad.political),
+    DESTINATION_MISSING:
+      usesDestination(campaign.objective) &&
+      ads.some((ad) => !ad.destinationUrl),
+    COST_OVER_LIMIT: campaignCostCents(adSets) > AD_CAMPAIGN_COST_MAX_CENTS,
+  };
+  return AD_CAMPAIGN_PROBLEMS.filter((problem) => has[problem]);
+}
+
+export function campaignCostCents(
+  adSets: Parameters<typeof costCentsOf>[0][],
+): number {
+  return adSets.reduce((total, adSet) => total + costCentsOf(adSet), 0);
+}
+
+export function adView(ad: AdRow): AdView {
+  return {
+    id: ad.id,
+    name: ad.name,
+    postId: ad.postId,
+    destinationUrl: ad.destinationUrl,
+    payerName: ad.payerName,
+    political: ad.political,
+    politicalDeclaredAt: ad.politicalDeclaredAt.toISOString(),
+    createdAt: ad.createdAt.toISOString(),
+    updatedAt: ad.updatedAt.toISOString(),
+  };
+}
+
+export function adSetView(adSet: AdSetRow): AdSetView {
+  return {
+    id: adSet.id,
+    name: adSet.name,
+    budgetType: adSet.budgetType,
+    budgetCents: adSet.budgetCents,
+    startsOn: utcDay(adSet.startsOn),
+    endsOn: utcDay(adSet.endsOn),
+    days: daysOf(adSet),
+    costCents: costCentsOf(adSet),
+    countries: adSet.countries,
+    topics: adSet.topics,
+    placements: adSet.placements,
+    createdAt: adSet.createdAt.toISOString(),
+    updatedAt: adSet.updatedAt.toISOString(),
+    ads: adSet.ads.map(adView),
+  };
+}
+
+export function campaignSummary(
+  campaign: AdCampaignRow,
+  advertisable: ReadonlySet<string>,
+  now: Date,
+): AdCampaignSummary {
+  return {
+    id: campaign.id,
+    name: campaign.name,
+    objective: campaign.objective,
+    status: campaign.status,
+    costCents: campaignCostCents(campaign.adSets),
+    problems: problemsOf(campaign, advertisable, now),
+    adSetCount: campaign.adSets.length,
+    adCount: campaign.adSets.reduce((n, adSet) => n + adSet.ads.length, 0),
+    createdAt: campaign.createdAt.toISOString(),
+    updatedAt: campaign.updatedAt.toISOString(),
+  };
+}
+
+export function campaignView(
+  campaign: AdCampaignRow,
+  advertisable: ReadonlySet<string>,
+  now: Date,
+): AdCampaignView {
+  return {
+    ...campaignSummary(campaign, advertisable, now),
+    adSets: campaign.adSets.map(adSetView),
+  };
+}

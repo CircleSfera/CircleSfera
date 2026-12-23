@@ -89,6 +89,20 @@ export const DATA_RETENTION_POLICY = {
   },
 
   /**
+   * Campaigns of the Ads Manager, with their ad sets and ads. Drafts: nothing
+   * is charged for them.
+   */
+  AdCampaign: {
+    label: 'Advertising Campaign',
+    model: 'AdCampaign',
+    retentionClass: 'OPERATIONAL',
+    retentionDays: 0,
+    disposalMethod: 'CASCADE_DELETE',
+    rationale:
+      'A draft carries no charge and was shown to nobody, so there is nothing to keep it for once its Profile is erased.',
+  },
+
+  /**
    * Completed GDPR data export requests.
    * Retained for 7 days (export expiry window), then pruned by maintenance job.
    */

@@ -614,6 +614,7 @@ model Profile {
   embedding              ProfileEmbedding?
   platformSubscriptions  PlatformSubscription[]
   businessStatDays       BusinessStatDay[]
+  adCampaigns            AdCampaign[]
 
   storedFiles StoredFile[]
 
@@ -712,6 +713,9 @@ model Post {
   // Feed preferences
 
   hiddenByUsers FeedHiddenPost[]
+
+  // The ads of the Ads Manager that show it.
+  ads Ad[]
 
   @@index([profileId, type, visibility, createdAt, moderationStatus])
   @@index([type])
@@ -2058,6 +2062,118 @@ model PromotionView {
   @@index([userId, day])
   @@index([day])
   @@map("promotion_views")
+}
+
+// What a campaign of the Ads Manager is for. Mirrors AD_OBJECTIVES of
+// circlesfera-shared.
+enum AdObjective {
+  REACH
+  PROFILE_VISITS
+  LINK_CLICKS
+  MESSAGES
+}
+
+// Where a campaign stands. Mirrors AD_CAMPAIGN_STATUSES of
+// circlesfera-shared.
+enum AdCampaignStatus {
+  DRAFT
+  IN_REVIEW
+  ACTIVE
+  PAUSED
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+// Whether the budget of an ad set is for each day or for all of them.
+// Mirrors AD_BUDGET_TYPES of circlesfera-shared.
+enum AdBudgetType {
+  DAILY
+  TOTAL
+}
+
+// Where an ad may show. Mirrors AD_PLACEMENTS of circlesfera-shared.
+enum AdPlacement {
+  FEED
+  FRAMES
+  STORIES
+}
+
+// An advertising campaign of a Business Profile with a verified company,
+// written by the owner of the Profile. Only a draft is changed or deleted.
+// Its limits are in circlesfera-shared (constants/ads.ts). What it costs is
+// worked out from its ad sets, never stored. In the owner's data export;
+// erased with the Profile.
+model AdCampaign {
+  id        String           @id @default(uuid())
+  profileId String
+  name      String
+  objective AdObjective
+  status    AdCampaignStatus @default(DRAFT)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  adSets  AdSet[]
+
+  // The campaigns of a Profile, newest first.
+  @@index([profileId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("ad_campaigns")
+}
+
+// Where, when and for how much the ads of a campaign show.
+model AdSet {
+  id          String        @id @default(uuid())
+  campaignId  String
+  name        String
+  budgetType  AdBudgetType
+  // As the advertiser gave it, for a day or for all of them: integer cents
+  // of euro, VAT not included.
+  budgetCents Int
+  // The first and the last day it runs, both included, in universal time.
+  startsOn    DateTime      @db.Date
+  endsOn      DateTime      @db.Date
+  // ISO 3166-1 alpha-2 codes; empty for everywhere.
+  countries   String[]
+  // Keys of AD_INTEREST_TOPICS of circlesfera-shared; empty for any.
+  topics      String[]
+  // At least one; the service keeps it so.
+  placements  AdPlacement[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ads      Ad[]
+
+  @@index([campaignId])
+  @@map("ad_sets")
+}
+
+// An ad: a published post of the Profile, shown as advertising.
+model Ad {
+  id                  String   @id @default(uuid())
+  adSetId             String
+  name                String
+  // Null once the post is erased.
+  postId              String?
+  // Where it leads, https only: in a campaign for clicks on a link.
+  destinationUrl      String?
+  // Who pays, when it is somebody other than the verified company.
+  payerName           String?
+  // The advertiser's answer to whether the ad is political, and when it was
+  // given or last changed. The person is that of the Profile, the only one
+  // who can give it.
+  political           Boolean
+  politicalDeclaredAt DateTime
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  adSet AdSet @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+  post  Post? @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  @@index([adSetId])
+  @@index([postId])
+  @@map("ads")
 }
 
 model Transaction {
