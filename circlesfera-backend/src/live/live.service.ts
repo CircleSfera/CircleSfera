@@ -521,7 +521,10 @@ export class LiveService {
             ...HOST_SHOWN_SELECT,
           },
         },
-        guests: GUESTS_WITH_PLACE,
+        guests: {
+          ...GUESTS_WITH_PLACE,
+          select: { ...GUESTS_WITH_PLACE.select, invitedAt: true },
+        },
       },
     });
 
@@ -534,6 +537,29 @@ export class LiveService {
       throw streamNotFound();
 
     const { guests, ...rest } = stream;
+    // The invite this Profile has still to answer, for whoever was not on
+    // the live's screen when it was sent. Only their own: that someone else
+    // is invited is between that person and the host. One they could not
+    // accept, for a block with another of the guests, is not shown.
+    let invited =
+      viewerProfileId && stream.status === 'LIVE'
+        ? guests.find(
+            (guest) =>
+              guest.profileId === viewerProfileId && guest.status === 'INVITED',
+          )
+        : undefined;
+    if (
+      invited &&
+      (await this.blockedWithAnyOf(
+        this.prisma,
+        invited.profileId,
+        guests
+          .map((guest) => guest.profileId)
+          .filter((id) => id !== viewerProfileId),
+      ))
+    ) {
+      invited = undefined;
+    }
     return {
       ...rest,
       host: this.mapStreamHost(stream.host),
@@ -541,6 +567,7 @@ export class LiveService {
         guests,
         !!viewerProfileId && stream.hostId === viewerProfileId,
       ),
+      invitation: invited ? { invitedAt: invited.invitedAt } : null,
     };
   }
 
@@ -614,9 +641,6 @@ export class LiveService {
         select: { id: true, username: true, avatar: true },
       }),
     ]);
-    const blocked =
-      !!inviteeProfile &&
-      (await isBlockedEitherWay(this.prisma, hostProfileId, inviteeProfile.id));
 
     const inviteeId = await this.prisma.$transaction(async (tx) => {
       await this.lockStream(tx, streamId);
@@ -631,20 +655,24 @@ export class LiveService {
         }),
       ]);
       const profileId = inviteeProfile?.id ?? null;
-      // A block with the host, or with any guest invited or on air.
-      const blockedWithGuest =
+      // A block with the host, or with any guest invited or on air. Read
+      // under the live's lock: one made after this waits for it to take the
+      // place back, and so finds it.
+      const blocked =
         profileId !== null &&
-        (await this.blockedWithAnyOf(
-          profileId,
-          guests
-            .filter((g) => hasPlace(g.status) && g.profileId !== profileId)
-            .map((g) => g.profileId),
-        ));
+        ((await isBlockedEitherWay(tx, hostProfileId, profileId)) ||
+          (await this.blockedWithAnyOf(
+            tx,
+            profileId,
+            guests
+              .filter((g) => hasPlace(g.status) && g.profileId !== profileId)
+              .map((g) => g.profileId),
+          )));
       const refusal = refuseInvite({
         stream: current ?? stream,
         callerId: hostProfileId,
         inviteeId: profileId,
-        blocked: blocked || blockedWithGuest,
+        blocked,
         inviteeStatus:
           guests.find((guest) => guest.profileId === profileId)?.status ?? null,
         withPlace: guests.filter((guest) => hasPlace(guest.status)).length,
@@ -708,11 +736,6 @@ export class LiveService {
       select: { hostId: true, status: true },
     });
     if (!stream) throw streamNotFound();
-    const blocked = await isBlockedEitherWay(
-      this.prisma,
-      stream.hostId,
-      profileId,
-    );
 
     const wentOnAir = await this.prisma.$transaction(async (tx) => {
       await this.lockStream(tx, streamId);
@@ -728,17 +751,21 @@ export class LiveService {
       ]);
       const status =
         guests.find((guest) => guest.profileId === profileId)?.status ?? null;
-      // A block with the host, or with any other guest invited or on air.
-      const blockedWithGuest = await this.blockedWithAnyOf(
-        profileId,
-        guests
-          .filter((g) => hasPlace(g.status) && g.profileId !== profileId)
-          .map((g) => g.profileId),
-      );
+      // A block with the host, or with any other guest invited or on air,
+      // read under the live's lock as an invite does.
+      const blocked =
+        (await isBlockedEitherWay(tx, stream.hostId, profileId)) ||
+        (await this.blockedWithAnyOf(
+          tx,
+          profileId,
+          guests
+            .filter((g) => hasPlace(g.status) && g.profileId !== profileId)
+            .map((g) => g.profileId),
+        ));
       const refusal = refuseAccept({
         stream: current ?? stream,
         guestStatus: status,
-        blocked: blocked || blockedWithGuest,
+        blocked,
         onAir: guests.filter((guest) => guest.status === 'ON_AIR').length,
       });
       if (refusal) throw refused(refusal);
@@ -793,8 +820,8 @@ export class LiveService {
    * A guest just went on air: the live is hidden from every Profile in a
    * block with them, whoever blocked whom, while they are on air. The host
    * and the live's guests are left alone, and the host is not told. Here,
-   * each of them is told the live is unavailable and their connections
-   * leave its room; answers the Profiles hidden, for their video connection
+   * their connections in its room are told the live is unavailable and
+   * leave it; answers the Profiles hidden, for their video connection
    * to be cut after. Each Profile is handled on its own, so one that fails
    * leaves the others hidden. Never throws.
    */
@@ -813,7 +840,7 @@ export class LiveService {
       const inLive = new Set([hostId, ...guests.map((g) => g.profileId)]);
       const hidden = blocked.filter((viewer) => !inLive.has(viewer));
       await Promise.allSettled(
-        hidden.map((viewer) => this.leaveLive(streamId, viewer)),
+        hidden.map((viewer) => this.gateway.leaveLiveRoom(viewer, streamId)),
       );
       return hidden;
     } catch (error: unknown) {
@@ -834,11 +861,12 @@ export class LiveService {
 
   // Whether a Profile is in a block, either way, with any of the others.
   private async blockedWithAnyOf(
+    client: Pick<Prisma.TransactionClient, 'block'>,
     profileId: string,
     others: string[],
   ): Promise<boolean> {
     if (others.length === 0) return false;
-    const block = await this.prisma.block.findFirst({
+    const block = await client.block.findFirst({
       where: {
         OR: [
           { blockerId: profileId, blockedId: { in: others } },
@@ -851,23 +879,78 @@ export class LiveService {
   }
 
   /**
-   * A block was just made between two Profiles: where one of them is a guest
-   * on air in a live that goes on, the live is hidden from the other, as it
-   * is from those in a block with a guest who goes on air. Never from its
-   * host or its guests. Called without being waited for by the one who
-   * blocks; never throws.
+   * A block was just made between two Profiles, whoever blocked whom:
+   * - a live that one of them hosts is over for the other, watching it,
+   *   invited to it or on air in it;
+   * - a live where one of them is a guest on air is hidden from the other, as
+   *   it is from those in a block with a guest who goes on air, unless the
+   *   other is a guest of it too;
+   * - an invite to a live where both are guests can no longer be accepted, so
+   *   whoever has not answered theirs stops being shown it.
+   * Two who only watch the same live go on watching it. Called without being
+   * waited for by the one who blocks; never throws.
    */
   async hideOnBlock(profileA: string, profileB: string): Promise<void> {
+    await Promise.all([
+      this.partGuests(profileA, profileB),
+      this.takeOutOfLivesOf(profileA, profileB),
+      this.takeOutOfLivesOf(profileB, profileA),
+    ]);
+  }
+
+  // Takes a Profile out of the lives another hosts now: first out of what
+  // the server holds, so the live service cannot keep them in by not
+  // answering; then off its guests, so that they cannot come back to the
+  // video as one; then out of the video. What they wrote stays. Never throws.
+  private async takeOutOfLivesOf(hostId: string, profileId: string) {
     try {
-      const onAir = await this.prisma.liveGuest.findMany({
+      const lives = await this.prisma.liveStream.findMany({
+        where: { hostId, status: 'LIVE' },
+        select: { id: true },
+      });
+      for (const { id } of lives) {
+        const wasIn = await this.gateway.leaveLiveRoom(profileId, id);
+        const wasGuest = await this.takeGuestOff(
+          id,
+          profileId,
+          'REMOVED',
+          'disconnect',
+        ).catch((error: unknown) => {
+          this.logger.warn(
+            `Could not take a blocked guest off stream ${id}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return false;
+        });
+        // A guest knows of the live without being in its room.
+        if (wasGuest && !wasIn) {
+          this.gateway.server
+            .to(`user:${profileId}`)
+            .emit('live:unavailable', { streamId: id });
+        }
+        await this.recording.removeFromRoom(id, profileId);
+      }
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Could not take a blocked Profile out of the lives of a host: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  // The lives where one of the two is a guest and neither is the host. A
+  // place stays as it is, on air or invited: the host is not told of a block
+  // that is not theirs. Never throws.
+  private async partGuests(profileA: string, profileB: string) {
+    try {
+      const places = await this.prisma.liveGuest.findMany({
         where: {
-          status: 'ON_AIR',
+          status: { in: [...GUEST_PLACE_STATUSES] },
           profileId: { in: [profileA, profileB] },
           stream: { status: 'LIVE' },
         },
         select: {
           streamId: true,
           profileId: true,
+          status: true,
           stream: {
             select: {
               hostId: true,
@@ -880,12 +963,20 @@ export class LiveService {
         },
       });
       await Promise.allSettled(
-        onAir.flatMap((row) => {
-          const other = row.profileId === profileA ? profileB : profileA;
-          const inLive =
-            row.stream.hostId === other ||
-            row.stream.guests.some((guest) => guest.profileId === other);
-          return inLive ? [] : [this.hideLiveFrom(row.streamId, other)];
+        places.flatMap(({ streamId, profileId, status, stream }) => {
+          const other = profileId === profileA ? profileB : profileA;
+          if (stream.hostId === other) return [];
+          const bothGuests = stream.guests.some(
+            (guest) => guest.profileId === other,
+          );
+          if (bothGuests && status === 'INVITED') {
+            this.gateway.server
+              .to(`user:${profileId}`)
+              .emit('live:guest_invite_withdrawn', { streamId });
+          }
+          return !bothGuests && status === 'ON_AIR'
+            ? [this.hideLiveFrom(streamId, other)]
+            : [];
         }),
       );
     } catch (error: unknown) {
@@ -896,23 +987,14 @@ export class LiveService {
   }
 
   /**
-   * Hides a live from one Profile: they are told it is unavailable, so an
-   * app watching it closes it; their connections leave its room for
-   * comments; and they are taken out of the video room by their watching
-   * identity, the Profile's id, so another Profile of the same person stays.
+   * Hides a live from one Profile: their connections in its room for
+   * comments are told it is unavailable and leave it; and they are taken out
+   * of the video room by their watching identity, the Profile's id, so
+   * another Profile of the same person stays.
    */
   private async hideLiveFrom(streamId: string, profileId: string) {
-    await this.leaveLive(streamId, profileId);
-    await this.recording.removeFromRoom(streamId, profileId);
-  }
-
-  // A Profile is told a live is unavailable, and its connections leave the
-  // live's room for comments.
-  private async leaveLive(streamId: string, profileId: string) {
-    this.gateway.server
-      .to(`user:${profileId}`)
-      .emit('live:unavailable', { streamId });
     await this.gateway.leaveLiveRoom(profileId, streamId);
+    await this.recording.removeFromRoom(streamId, profileId);
   }
 
   /** The invited Profile says no; the host may invite them again. */
@@ -929,6 +1011,10 @@ export class LiveService {
     });
     // Answered or removed meanwhile.
     if (count === 0) throw refused(refuseDecline(null) as GuestRefusal);
+    // Declined on one of their devices: the others stop showing it.
+    this.gateway.server
+      .to(`user:${profileId}`)
+      .emit('live:guest_invite_withdrawn', { streamId });
     await this.announceGuests(streamId);
     return { success: true };
   }
@@ -1044,6 +1130,12 @@ export class LiveService {
     });
     if (was === null) return false;
 
+    if (was === 'INVITED') {
+      // The invite is no longer theirs to answer: their apps stop showing it.
+      this.gateway.server
+        .to(`user:${profileId}`)
+        .emit('live:guest_invite_withdrawn', { streamId });
+    }
     if (to === 'REMOVED') {
       // The app is told first, so it goes back to watching instead of
       // taking the disconnection that follows for a lost connection.
@@ -1056,7 +1148,6 @@ export class LiveService {
         .emit('live:cohost_removed', { streamId });
     }
     if (was === 'ON_AIR') {
-      await this.recording.stopCoHost(streamId, profileId);
       // Done by the live service too, so their camera stops for everyone
       // even if their app does not react.
       if (room === 'disconnect') {
@@ -1064,6 +1155,9 @@ export class LiveService {
       } else {
         await this.recording.stopPublishing(streamId, profileId);
       }
+      // After that, and not waited for: the recorder may take its time to
+      // close a file. Never throws.
+      void this.recording.stopCoHost(streamId, profileId);
     }
     const guests = await this.announceGuests(streamId);
     if (was === 'ON_AIR') {

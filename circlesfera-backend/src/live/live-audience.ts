@@ -145,6 +145,45 @@ export function listedForViewer(
 }
 
 /**
+ * Whether a block keeps a viewer out of a live now, in one read: with its
+ * host, or with a guest on air unless the viewer is the host or a guest with
+ * a place too. For whoever was just let in, as a block may have been made
+ * while everything else was being read.
+ */
+export async function isKeptOutByBlock(
+  prisma: Pick<PrismaService, 'liveStream'>,
+  streamId: string,
+  viewerProfileId: string,
+): Promise<boolean> {
+  const inBlockWithViewer: Prisma.ProfileWhereInput = {
+    OR: [
+      { blocking: { some: { blockedId: viewerProfileId } } },
+      { blockedBy: { some: { blockerId: viewerProfileId } } },
+    ],
+  };
+  const open = await prisma.liveStream.findFirst({
+    where: {
+      id: streamId,
+      host: { NOT: inBlockWithViewer },
+      OR: [
+        { hostId: viewerProfileId },
+        {
+          guests: {
+            some: {
+              profileId: viewerProfileId,
+              status: { in: [...GUEST_PLACE_STATUSES] },
+            },
+          },
+        },
+        { guests: { none: { status: 'ON_AIR', profile: inBlockWithViewer } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return open === null;
+}
+
+/**
  * Whether a viewer may be in a live's room, where its comments and hearts
  * are: the same as being let in to watch it. The live is on air, its host
  * may be seen, no block stands either way, and it is for the viewer.

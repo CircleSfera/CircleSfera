@@ -138,6 +138,19 @@ describe('Spanish names', () => {
   });
 });
 
+describe('the people of a live', () => {
+  // A live has a host and up to three guests: whoever joins the host on
+  // screen has that one name, wherever the app speaks of them.
+  it('calls whoever joins the host a guest, never a co-host', () => {
+    const CO_HOST = /co-?\s?(anfitri|host)/i;
+    for (const old of ['coanfitrión', 'co-anfitriona', 'co-host', 'cohost']) {
+      expect(CO_HOST.test(old)).toBe(true);
+    }
+    expect(matching(es, CO_HOST)).toEqual([]);
+    expect(matching(en, CO_HOST)).toEqual([]);
+  });
+});
+
 describe('badge names', () => {
   // The VERIFIED level comes with the Verified and the Premium plans
   // (scripts/plan-catalog.ts), so its badge is not named after Premium.

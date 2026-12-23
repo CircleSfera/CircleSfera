@@ -3,6 +3,8 @@ import {
   AppGateway,
   CHAT_EVENT_BURST,
   CHAT_EVENTS_PER_SECOND,
+  LARGE_LIVE_COUNT_MS,
+  LARGE_LIVE_WATCHING,
   type SocketWithAuth,
 } from './app.gateway.js';
 
@@ -32,9 +34,10 @@ interface ServiceOverrides {
     handleSocketDisconnect: ReturnType<typeof vi.fn>;
   };
   liveRealtimeService?: Partial<{
-    incrementViewerCount: ReturnType<typeof vi.fn>;
+    setWatching: ReturnType<typeof vi.fn>;
     canEnterRoom: ReturnType<typeof vi.fn>;
-    decrementViewerCount: ReturnType<typeof vi.fn>;
+    isHostOnAir: ReturnType<typeof vi.fn>;
+    isKeptOut: ReturnType<typeof vi.fn>;
     isStreamHostOrOnAirGuest: ReturnType<typeof vi.fn>;
     getChatAuthor: ReturnType<typeof vi.fn>;
     hasElitePlan: ReturnType<typeof vi.fn>;
@@ -75,13 +78,17 @@ function gatewayWithServer(
       getCallerProfile: vi.fn(),
       handleSocketDisconnect: vi.fn().mockReturnValue(null),
     },
-    (overrides.liveRealtimeService as any) ?? {
-      incrementViewerCount: vi.fn().mockResolvedValue(1),
-      canEnterRoom: vi.fn().mockResolvedValue(true),
-      decrementViewerCount: vi.fn().mockResolvedValue(0),
-      isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
-      getChatAuthor: vi.fn().mockResolvedValue(null),
-    },
+    {
+      // No block keeps anyone out unless a test says so.
+      isKeptOut: vi.fn().mockResolvedValue(false),
+      ...((overrides.liveRealtimeService as any) ?? {
+        setWatching: setWatchingOf('prof-host'),
+        canEnterRoom: vi.fn().mockResolvedValue(true),
+        isHostOnAir: vi.fn().mockResolvedValue(false),
+        isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
+        getChatAuthor: vi.fn().mockResolvedValue(null),
+      }),
+    } as any,
     overrides.configService as any,
   );
   gateway.server = server as AppGateway['server'];
@@ -114,6 +121,41 @@ function mockSocket(
       liveStreamIds: new Set<string>(liveRooms),
     },
   } as unknown as SocketWithAuth;
+}
+
+/** How many watch a live of this host, as the service answers it. */
+function setWatchingOf(hostId: string) {
+  const before = new Map<string, number>();
+  return vi.fn(async (streamId: string, profileIds: Iterable<string>) => {
+    const watching = new Set(profileIds);
+    watching.delete(hostId);
+    const viewerCount = watching.size;
+    const changed = before.get(streamId) !== viewerCount;
+    before.set(streamId, viewerCount);
+    return { viewerCount, changed };
+  });
+}
+
+/** A server with these connections, which knows who is in each room. */
+function liveServer(...sockets: SocketWithAuth[]) {
+  const emit = vi.fn();
+  const to = vi.fn().mockReturnValue({ emit });
+  const socketsLeave = vi.fn();
+  const inRoom = vi.fn((room: string) => ({
+    socketsLeave,
+    fetchSockets: async () => sockets.filter((s) => s.rooms.has(room)),
+  }));
+  return {
+    server: {
+      to,
+      in: inRoom,
+      sockets: new Map(sockets.map((socket, at) => [String(at), socket])),
+    },
+    emit,
+    to,
+    in: inRoom,
+    socketsLeave,
+  };
 }
 
 describe('AppGateway.addConversationToSocket', () => {
@@ -497,8 +539,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn(),
       getChatAuthor: vi.fn().mockResolvedValue({
         id: 'profile-1',
@@ -533,8 +573,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn(),
       getChatAuthor: vi.fn().mockResolvedValue({
         id: 'profile-2',
@@ -565,8 +603,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn(),
       getChatAuthor: vi.fn().mockResolvedValue(null),
     };
@@ -595,8 +631,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
       getChatAuthor: vi.fn(),
     };
@@ -625,8 +659,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(true),
       getChatAuthor: vi.fn(),
     };
@@ -663,8 +695,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
       getChatAuthor: vi.fn(),
     };
@@ -674,7 +704,7 @@ describe('AppGateway payload bounds and authorization', () => {
       { liveRealtimeService: mockLiveRealtime },
     );
 
-    const socket = mockSocket('viewer-profile');
+    const socket = mockSocket('viewer-profile', ['stream-1']);
 
     await gateway.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
 
@@ -685,8 +715,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(true),
       getChatAuthor: vi.fn(),
     };
@@ -696,7 +724,7 @@ describe('AppGateway payload bounds and authorization', () => {
       { liveRealtimeService: mockLiveRealtime },
     );
 
-    const socket = mockSocket('host-profile');
+    const socket = mockSocket('host-profile', ['stream-1']);
 
     await gateway.handleLiveUnpinComment({ streamId: 'stream-1' }, socket);
 
@@ -710,8 +738,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
       getChatAuthor: vi.fn(),
     };
@@ -721,7 +747,7 @@ describe('AppGateway payload bounds and authorization', () => {
       { liveRealtimeService: mockLiveRealtime },
     );
 
-    const socket = mockSocket('viewer-profile');
+    const socket = mockSocket('viewer-profile', ['stream-1']);
     await gateway.handleLiveHighlightQuestion(
       {
         streamId: 'stream-1',
@@ -739,8 +765,6 @@ describe('AppGateway payload bounds and authorization', () => {
     const mockEmit = vi.fn();
     const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
     const mockLiveRealtime = {
-      incrementViewerCount: vi.fn(),
-      decrementViewerCount: vi.fn(),
       isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(true),
       getChatAuthor: vi.fn(),
     };
@@ -750,7 +774,7 @@ describe('AppGateway payload bounds and authorization', () => {
       { liveRealtimeService: mockLiveRealtime },
     );
 
-    const socket = mockSocket('host-profile');
+    const socket = mockSocket('host-profile', ['stream-1']);
     await gateway.handleLiveHighlightQuestion(
       {
         streamId: 'stream-1',
@@ -1479,7 +1503,8 @@ describe('AppGateway payload bounds and authorization', () => {
     it('drops what is sent to a live from outside its room', async () => {
       const mockTo = vi.fn().mockReturnValue({ emit: vi.fn() });
       const mockLiveRealtime = {
-        decrementViewerCount: vi.fn(),
+        setWatching: vi.fn(),
+        isHostOnAir: vi.fn().mockResolvedValue(true),
         getChatAuthor: vi.fn(),
         isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(true),
         hasElitePlan: vi.fn(),
@@ -1502,34 +1527,155 @@ describe('AppGateway payload bounds and authorization', () => {
         { streamId, commentId: 'c', message: 'm' } as never,
         outsider,
       );
+      await gateway.handleLiveDeleteComment(
+        { streamId, commentId: 'c' },
+        outsider,
+      );
       await gateway.handleLiveLeave({ streamId }, outsider);
 
       expect(mockTo).not.toHaveBeenCalled();
-      expect(mockLiveRealtime.decrementViewerCount).not.toHaveBeenCalled();
+      expect(mockLiveRealtime.setWatching).not.toHaveBeenCalled();
     });
 
     it('counts a viewer once however often the same connection joins', async () => {
-      const mockTo = vi.fn().mockReturnValue({ emit: vi.fn() });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn().mockResolvedValue(1),
-        canEnterRoom: vi.fn().mockResolvedValue(true),
-      };
-      const gateway = gatewayWithServer(
-        { to: mockTo },
-        { liveRealtimeService: mockLiveRealtime },
-      );
+      const setWatching = setWatchingOf('prof-host');
       const socket = mockSocket('prof-viewer');
+      const gateway = gatewayWithServer(liveServer(socket).server, {
+        liveRealtimeService: {
+          setWatching,
+          canEnterRoom: vi.fn().mockResolvedValue(true),
+        },
+      });
 
       await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
       await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
 
-      expect(mockLiveRealtime.incrementViewerCount).toHaveBeenCalledTimes(1);
+      expect(setWatching.mock.calls).toEqual([['s-1', ['prof-viewer']]]);
+    });
+
+    it('runs one count of a live at a time, and shares the next one, which sees everyone, among those who come meanwhile', async () => {
+      const sockets = ['a', 'b', 'c', 'd'].map((id) => mockSocket(id));
+      const live = liveServer(...sockets);
+      const setWatching = setWatchingOf('prof-host');
+      const gateway = gatewayWithServer(live.server, {
+        liveRealtimeService: {
+          setWatching,
+          canEnterRoom: vi.fn().mockResolvedValue(true),
+        },
+      });
+
+      await Promise.all(
+        sockets.map((socket) =>
+          gateway.handleLiveJoin({ streamId: 's-1' }, socket),
+        ),
+      );
+
+      expect(setWatching).toHaveBeenCalledTimes(2);
+      // The room is told once for all of them, not once for each.
+      expect(live.emit.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(live.emit).toHaveBeenLastCalledWith('live:viewer_count_update', {
+        streamId: 's-1',
+        viewerCount: 4,
+      });
+
+      // The one after them starts a count of its own.
+      await gateway.handleLiveLeave({ streamId: 's-1' }, sockets[0]);
+      expect(setWatching).toHaveBeenCalledTimes(3);
+      expect(live.emit).toHaveBeenLastCalledWith('live:viewer_count_update', {
+        streamId: 's-1',
+        viewerCount: 3,
+      });
+    });
+
+    it('tells the room nothing when the number is the same, and tells it to the connection that has just come', async () => {
+      const [first, second] = [mockSocket('ana'), mockSocket('ana')];
+      const live = liveServer(first, second);
+      const gateway = gatewayWithServer(live.server);
+
+      await gateway.handleLiveJoin({ streamId: 's-1' }, first);
+      expect(live.emit).toHaveBeenCalledTimes(1);
+      expect(first.emit).not.toHaveBeenCalled();
+
+      await gateway.handleLiveJoin({ streamId: 's-1' }, second);
+      expect(second.emit).toHaveBeenCalledWith('live:viewer_count_update', {
+        streamId: 's-1',
+        viewerCount: 1,
+      });
+      await gateway.handleLiveLeave({ streamId: 's-1' }, first);
+      expect(live.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it('in a large live, counts and tells no more than once in each stretch, and the last number is told', async () => {
+      vi.useFakeTimers();
+      try {
+        const watching = Array.from({ length: LARGE_LIVE_WATCHING }, (_, n) =>
+          mockSocket(`w-${n}`, ['s-1']),
+        );
+        const coming = Array.from({ length: 30 }, (_, n) =>
+          mockSocket(`c-${n}`),
+        );
+        const live = liveServer(...watching, ...coming);
+        const setWatching = setWatchingOf('prof-host');
+        const gateway = gatewayWithServer(live.server, {
+          liveRealtimeService: {
+            setWatching,
+            canEnterRoom: vi.fn().mockResolvedValue(true),
+          },
+        });
+
+        // One every twentieth of a stretch: one stretch and a half in all.
+        const joined: Promise<unknown>[] = [];
+        for (const socket of coming) {
+          joined.push(gateway.handleLiveJoin({ streamId: 's-1' }, socket));
+          await vi.advanceTimersByTimeAsync(LARGE_LIVE_COUNT_MS / 20);
+        }
+        // At the first of them, and once a stretch later.
+        expect(live.emit).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(LARGE_LIVE_COUNT_MS);
+        await Promise.all(joined);
+        expect(setWatching).toHaveBeenCalledTimes(3);
+        expect(live.emit).toHaveBeenCalledTimes(3);
+        expect(live.emit).toHaveBeenLastCalledWith('live:viewer_count_update', {
+          streamId: 's-1',
+          viewerCount: LARGE_LIVE_WATCHING + 30,
+        });
+
+        // Taking someone out of it does not wait for the next count.
+        await gateway.leaveLiveRoom('c-0', 's-1');
+        expect(live.emit).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(LARGE_LIVE_COUNT_MS);
+        expect(live.emit).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('tells no number when nobody could be counted, and counts again the next time', async () => {
+      const socket = mockSocket('prof-viewer');
+      const live = liveServer(socket);
+      live.in.mockReturnValueOnce({
+        socketsLeave: vi.fn(),
+        fetchSockets: async () => {
+          throw new Error('no answer');
+        },
+      });
+      const gateway = gatewayWithServer(live.server);
+
+      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      expect(live.emit).not.toHaveBeenCalled();
+
+      await gateway.handleLiveLeave({ streamId: 's-1' }, socket);
+      expect(live.emit).toHaveBeenCalledWith('live:viewer_count_update', {
+        streamId: 's-1',
+        viewerCount: 0,
+      });
     });
 
     it('keeps out of the room of a live whoever may not watch it', async () => {
       const mockTo = vi.fn();
       const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
+        setWatching: vi.fn(),
         canEnterRoom: vi.fn().mockResolvedValue(false),
       };
       const gateway = gatewayWithServer(
@@ -1545,51 +1691,35 @@ describe('AppGateway payload bounds and authorization', () => {
         'prof-outsider',
       );
       expect(socket.join).not.toHaveBeenCalled();
-      expect(mockLiveRealtime.incrementViewerCount).not.toHaveBeenCalled();
+      expect(mockLiveRealtime.setWatching).not.toHaveBeenCalled();
       expect(mockTo).not.toHaveBeenCalled();
     });
 
     it('handles live:join and live:leave with viewer updates', async () => {
-      const mockEmit = vi.fn();
-      const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn().mockResolvedValue(5),
-        decrementViewerCount: vi.fn().mockResolvedValue(4),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        getChatAuthor: vi.fn(),
-        canEnterRoom: vi.fn().mockResolvedValue(true),
-      };
-
-      const gateway = gatewayWithServer(
-        { to: mockTo },
-        { liveRealtimeService: mockLiveRealtime },
-      );
       const socket = mockSocket('prof-viewer');
+      const other = mockSocket('prof-other', ['s-1']);
+      const {
+        server,
+        emit: mockEmit,
+        to: mockTo,
+      } = liveServer(socket, other, mockSocket('prof-host', ['s-1']));
+      const gateway = gatewayWithServer(server);
 
       await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
       expect(socket.join).toHaveBeenCalledWith('live:s-1');
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_joined', {
-        profileId: 'prof-viewer',
-        viewerCount: 5,
-      });
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_count_update', {
-        streamId: 's-1',
-        viewerCount: 5,
-      });
+      // Only how many: who came or left is not told to the room.
+      expect(mockEmit.mock.calls).toEqual([
+        ['live:viewer_count_update', { streamId: 's-1', viewerCount: 2 }],
+      ]);
       expect(socket.data.liveStreamIds?.has('s-1')).toBe(true);
 
       mockEmit.mockClear();
       await gateway.handleLiveLeave({ streamId: 's-1' }, socket);
       expect(socket.leave).toHaveBeenCalledWith('live:s-1');
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_left', {
-        profileId: 'prof-viewer',
-        viewerCount: 4,
-      });
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_count_update', {
-        streamId: 's-1',
-        viewerCount: 4,
-      });
+      expect(mockEmit.mock.calls).toEqual([
+        ['live:viewer_count_update', { streamId: 's-1', viewerCount: 1 }],
+      ]);
       expect(socket.data.liveStreamIds?.has('s-1')).toBe(false);
 
       // Empty streamId or profileId
@@ -1601,93 +1731,220 @@ describe('AppGateway payload bounds and authorization', () => {
       await gateway.handleLiveLeave({ streamId: 's-1' }, emptySocket);
     });
 
-    it('takes every connection of a Profile out of a live room, on every server', async () => {
-      const socketsLeave = vi.fn();
-      const mockIn = vi.fn().mockReturnValue({ socketsLeave });
-      const gateway = gatewayWithServer({ in: mockIn });
+    it('takes every connection of a Profile out of a live room, on every server, telling only those in it', async () => {
+      const [here, hereIdle] = [
+        mockSocket('prof-hidden', ['s-1']),
+        mockSocket('prof-hidden'),
+      ];
+      // Held by another server.
+      const [there, thereIdle] = [
+        mockSocket('prof-hidden', ['s-1']),
+        mockSocket('prof-hidden'),
+      ];
+      const live = liveServer(here, hereIdle);
+      live.in.mockReturnValue({
+        socketsLeave: live.socketsLeave,
+        fetchSockets: async () => [here, hereIdle, there, thereIdle],
+      });
+      const gateway = gatewayWithServer(live.server);
 
-      await gateway.leaveLiveRoom('prof-hidden', 's-1');
+      await expect(gateway.leaveLiveRoom('prof-hidden', 's-1')).resolves.toBe(
+        true,
+      );
 
-      expect(mockIn).toHaveBeenCalledWith('user:prof-hidden');
-      expect(socketsLeave).toHaveBeenCalledWith('live:s-1');
+      expect(live.in).toHaveBeenCalledWith('user:prof-hidden');
+      expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
+      for (const socket of [here, there]) {
+        expect(vi.mocked(socket.emit).mock.calls).toEqual([
+          ['live:unavailable', { streamId: 's-1' }],
+        ]);
+      }
+      for (const socket of [hereIdle, thereIdle]) {
+        expect(socket.emit).not.toHaveBeenCalled();
+      }
+    });
+
+    it('takes them out all the same when another server does not answer', async () => {
+      const here = mockSocket('prof-hidden', ['s-1']);
+      const live = liveServer(here);
+      live.in.mockReturnValueOnce({
+        socketsLeave: live.socketsLeave,
+        fetchSockets: async () => {
+          throw new Error('no answer');
+        },
+      });
+      const gateway = gatewayWithServer(live.server);
+
+      await expect(gateway.leaveLiveRoom('prof-hidden', 's-1')).resolves.toBe(
+        true,
+      );
+      expect(here.rooms.has('live:s-1')).toBe(false);
+      expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
+    });
+
+    it('puts out again whoever a block keeps out by the time they are in, uncounted', async () => {
+      const setWatching = setWatchingOf('prof-host');
+      const socket = mockSocket('prof-viewer');
+      const live = liveServer(socket);
+      const isKeptOut = vi.fn(async () => socket.rooms.has('live:s-1'));
+      const gateway = gatewayWithServer(live.server, {
+        liveRealtimeService: {
+          setWatching,
+          canEnterRoom: vi.fn().mockResolvedValue(true),
+          isKeptOut,
+        },
+      });
+
+      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+
+      // Asked once they are in, not before.
+      expect(isKeptOut).toHaveBeenCalledWith('s-1', 'prof-viewer');
+      expect(socket.rooms.has('live:s-1')).toBe(false);
+      expect(socket.data.liveStreamIds?.has('s-1')).toBe(false);
+      expect(vi.mocked(socket.emit).mock.calls).toEqual([
+        ['live:unavailable', { streamId: 's-1' }],
+      ]);
+      // Counted again, without them: another's count may have found them in.
+      expect(setWatching).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(setWatching.mock.calls)).not.toContain(
+        'prof-viewer',
+      );
+
+      // With no answer, they are not left inside, and are told.
+      vi.mocked(socket.emit).mockClear();
+      isKeptOut.mockRejectedValueOnce(new Error('db down'));
+      await expect(
+        gateway.handleLiveJoin({ streamId: 's-1' }, socket),
+      ).rejects.toThrow('db down');
+      expect(socket.rooms.has('live:s-1')).toBe(false);
+      expect(socket.data.liveStreamIds?.has('s-1')).toBe(false);
+      expect(vi.mocked(socket.emit).mock.calls).toEqual([
+        ['live:unavailable', { streamId: 's-1' }],
+      ]);
+
+      // A block that found them there told them already.
+      vi.mocked(socket.emit).mockClear();
+      isKeptOut.mockImplementationOnce(async () => {
+        socket.data.liveStreamIds?.delete('s-1');
+        return true;
+      });
+      await gateway.handleLiveJoin({ streamId: 's-1' }, socket);
+      expect(socket.emit).not.toHaveBeenCalled();
+    });
+
+    it('drops a pin, an unpin, a highlight and a clear from outside the room, or put out while it is checked', async () => {
+      const inside = mockSocket('prof-guest', ['s-1']);
+      const live = liveServer(inside);
+      const isStreamHostOrOnAirGuest = vi.fn(async () => {
+        // Taken out while the answer was being read.
+        inside.rooms.delete('live:s-1');
+        return true;
+      });
+      const gateway = gatewayWithServer(live.server, {
+        liveRealtimeService: { isStreamHostOrOnAirGuest },
+      });
+      const comment = { commentId: 'c', message: 'm', username: 'u' };
+      const question = { questionId: 'q', question: 'm', username: 'u' };
+      const act = async (socket: SocketWithAuth) => {
+        const all = [
+          () =>
+            gateway.handleLivePinComment(
+              { streamId: 's-1', ...comment },
+              socket,
+            ),
+          () => gateway.handleLiveUnpinComment({ streamId: 's-1' }, socket),
+          () =>
+            gateway.handleLiveHighlightQuestion(
+              { streamId: 's-1', ...question },
+              socket,
+            ),
+          () => gateway.handleLiveClearQuestion({ streamId: 's-1' }, socket),
+        ];
+        for (const one of all) {
+          inside.rooms.add('live:s-1');
+          await one();
+        }
+      };
+
+      await act(inside);
+      expect(isStreamHostOrOnAirGuest).toHaveBeenCalledTimes(4);
+      expect(live.emit).not.toHaveBeenCalled();
+
+      await act(mockSocket('prof-host'));
+      expect(isStreamHostOrOnAirGuest).toHaveBeenCalledTimes(4);
+      expect(live.emit).not.toHaveBeenCalled();
     });
 
     it('counts out the connections it takes out of a live, once, and lets them back in counted again', async () => {
-      const mockEmit = vi.fn();
-      const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const socketsLeave = vi.fn();
-      const mockIn = vi.fn().mockReturnValue({ socketsLeave });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn().mockResolvedValue(3),
-        decrementViewerCount: vi.fn().mockResolvedValue(2),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        canEnterRoom: vi.fn().mockResolvedValue(true),
-        getChatAuthor: vi.fn(),
-      };
+      const setWatching = setWatchingOf('prof-host');
       const watching = mockSocket('prof-hidden', ['s-1']);
       const elsewhere = mockSocket('prof-hidden', ['s-2']);
       const other = mockSocket('prof-other', ['s-1']);
-      const gateway = gatewayWithServer(
-        {
-          to: mockTo,
-          in: mockIn,
-          sockets: new Map([
-            ['a', watching],
-            ['b', elsewhere],
-            ['c', other],
-          ]),
+      const { server, emit: mockEmit } = liveServer(watching, elsewhere, other);
+      const gateway = gatewayWithServer(server, {
+        liveRealtimeService: {
+          setWatching,
+          canEnterRoom: vi.fn().mockResolvedValue(true),
         },
-        { liveRealtimeService: mockLiveRealtime },
-      );
+      });
 
+      // The order to every server to take them out of the room comes back
+      // to this one later: the count does not wait for it.
       await gateway.leaveLiveRoom('prof-hidden', 's-1');
-      // What the adapter does to the room on every server.
-      watching.rooms.delete('live:s-1');
 
-      expect(mockLiveRealtime.decrementViewerCount.mock.calls).toEqual([
-        ['s-1'],
-      ]);
+      await vi.waitFor(() =>
+        expect(setWatching.mock.calls).toEqual([['s-1', ['prof-other']]]),
+      );
       expect(watching.data.liveStreamIds?.has('s-1')).toBe(false);
       expect(elsewhere.data.liveStreamIds?.has('s-2')).toBe(true);
       expect(other.data.liveStreamIds?.has('s-1')).toBe(true);
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_left', {
-        profileId: 'prof-hidden',
-        viewerCount: 2,
-      });
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_count_update', {
-        streamId: 's-1',
-        viewerCount: 2,
-      });
+      await vi.waitFor(() =>
+        expect(mockEmit.mock.calls).toEqual([
+          ['live:viewer_count_update', { streamId: 's-1', viewerCount: 1 }],
+        ]),
+      );
 
-      // Leaving after being taken out is not counted out twice.
+      // Leaving after being taken out changes nothing.
       await gateway.handleLiveLeave({ streamId: 's-1' }, watching);
-      expect(mockLiveRealtime.decrementViewerCount).toHaveBeenCalledTimes(1);
+      expect(setWatching).toHaveBeenCalledTimes(1);
 
       // Let back in once the live is for them again, counted again.
       await gateway.handleLiveJoin({ streamId: 's-1' }, watching);
-      expect(mockLiveRealtime.incrementViewerCount).toHaveBeenCalledWith('s-1');
+      expect(setWatching).toHaveBeenLastCalledWith('s-1', [
+        'prof-hidden',
+        'prof-other',
+      ]);
+    });
+
+    it('tells the room nothing of a Profile hidden from a live they were not in', async () => {
+      const live = liveServer(
+        mockSocket('prof-hidden'),
+        mockSocket('prof-other', ['s-1']),
+      );
+      const gateway = gatewayWithServer(live.server);
+
+      await gateway.leaveLiveRoom('prof-hidden', 's-1');
+
+      expect(live.socketsLeave).toHaveBeenCalledWith('live:s-1');
+      expect(live.emit).not.toHaveBeenCalled();
     });
 
     it('refuses what a connection taken out of the room sends, and leaves the others as they are', async () => {
-      const mockEmit = vi.fn();
-      const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn().mockResolvedValue(2),
-        decrementViewerCount: vi.fn().mockResolvedValue(1),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        canEnterRoom: vi.fn().mockResolvedValue(true),
-        getChatAuthor: vi.fn().mockResolvedValue({
-          id: 'prof-other',
-          username: 'other',
-          avatar: null,
-        }),
-      };
-      const gateway = gatewayWithServer(
-        { to: mockTo },
-        { liveRealtimeService: mockLiveRealtime },
-      );
+      const setWatching = setWatchingOf('prof-host');
       const hidden = mockSocket('prof-hidden', ['s-1']);
       const other = mockSocket('prof-other', ['s-1']);
+      const { server, emit: mockEmit } = liveServer(hidden, other);
+      const gateway = gatewayWithServer(server, {
+        liveRealtimeService: {
+          setWatching,
+          canEnterRoom: vi.fn().mockResolvedValue(true),
+          getChatAuthor: vi.fn().mockResolvedValue({
+            id: 'prof-other',
+            username: 'other',
+            avatar: null,
+          }),
+        },
+      });
       // What the server does to the hidden Profile's connections.
       hidden.rooms.delete('live:s-1');
 
@@ -1700,82 +1957,50 @@ describe('AppGateway payload bounds and authorization', () => {
         expect.objectContaining({ message: 'hi' }),
       );
 
-      // A connection held by another server keeps the live in its list:
-      // let back in without being counted twice.
+      // One taken out of the room by another server keeps the live in its
+      // list: it is let back in, and counted.
       await gateway.handleLiveJoin({ streamId: 's-1' }, hidden);
       expect(hidden.rooms.has('live:s-1')).toBe(true);
-      expect(mockLiveRealtime.incrementViewerCount).not.toHaveBeenCalled();
+      expect(setWatching.mock.calls).toEqual([
+        ['s-1', ['prof-hidden', 'prof-other']],
+      ]);
     });
 
-    it('still counts down a connection taken out of the room when it leaves', async () => {
-      const mockEmit = vi.fn();
-      const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
-        decrementViewerCount: vi.fn().mockResolvedValue(0),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        getChatAuthor: vi.fn(),
-      };
-      const gateway = gatewayWithServer(
-        { to: mockTo },
-        { liveRealtimeService: mockLiveRealtime },
-      );
+    it('counts again when a connection taken out of the room by another server leaves', async () => {
+      const setWatching = setWatchingOf('prof-host');
       const hidden = mockSocket('prof-hidden', ['s-1']);
       hidden.rooms.delete('live:s-1');
+      const gateway = gatewayWithServer(liveServer(hidden).server, {
+        liveRealtimeService: { setWatching },
+      });
 
       await gateway.handleLiveLeave({ streamId: 's-1' }, hidden);
 
-      expect(mockLiveRealtime.decrementViewerCount).toHaveBeenCalledWith('s-1');
+      expect(setWatching).toHaveBeenCalledWith('s-1', []);
       expect(hidden.data.liveStreamIds?.has('s-1')).toBe(false);
     });
 
     it('reconciles viewer counts for live streams still joined on disconnect', async () => {
-      const mockEmit = vi.fn();
-      const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const mockPresenceService = {
-        getFollowPresenceRooms: vi.fn().mockResolvedValue([]),
-        setUserOnline: vi.fn().mockResolvedValue(undefined),
-        setUserOffline: vi
-          .fn()
-          .mockResolvedValue({ lastSeenAt: new Date('2026-09-23T00:00:00Z') }),
-      };
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
-        decrementViewerCount: vi
-          .fn()
-          .mockResolvedValueOnce(2)
-          .mockResolvedValueOnce(0),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        getChatAuthor: vi.fn(),
-      };
-
-      const gateway = gatewayWithServer(
-        { to: mockTo },
-        {
-          socketPresenceService: mockPresenceService,
-          liveRealtimeService: mockLiveRealtime,
-        },
-      );
       const socket = mockSocket('prof-abrupt');
       socket.data.liveStreamIds = new Set(['s-1', 's-2']);
+      const {
+        server,
+        emit: mockEmit,
+        to: mockTo,
+      } = liveServer(
+        mockSocket('prof-host', ['s-1', 's-2']),
+        mockSocket('prof-a', ['s-1']),
+        mockSocket('prof-b', ['s-1']),
+      );
+      const gateway = gatewayWithServer(server);
 
       await gateway.handleDisconnect(socket);
 
-      expect(mockLiveRealtime.decrementViewerCount).toHaveBeenCalledWith('s-1');
-      expect(mockLiveRealtime.decrementViewerCount).toHaveBeenCalledWith('s-2');
       expect(mockTo).toHaveBeenCalledWith('live:s-1');
       expect(mockTo).toHaveBeenCalledWith('live:s-2');
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_left', {
-        profileId: 'prof-abrupt',
-        viewerCount: 2,
-      });
       expect(mockEmit).toHaveBeenCalledWith('live:viewer_count_update', {
         streamId: 's-1',
         viewerCount: 2,
-      });
-      expect(mockEmit).toHaveBeenCalledWith('live:viewer_left', {
-        profileId: 'prof-abrupt',
-        viewerCount: 0,
       });
       expect(mockEmit).toHaveBeenCalledWith('live:viewer_count_update', {
         streamId: 's-2',
@@ -1786,12 +2011,7 @@ describe('AppGateway payload bounds and authorization', () => {
     it('skips viewer count reconciliation on disconnect when no live streams were joined', async () => {
       const mockEmit = vi.fn();
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
-      const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
-        decrementViewerCount: vi.fn(),
-        isStreamHostOrOnAirGuest: vi.fn(),
-        getChatAuthor: vi.fn(),
-      };
+      const mockLiveRealtime = { setWatching: vi.fn() };
 
       const gateway = gatewayWithServer(
         { to: mockTo },
@@ -1801,15 +2021,13 @@ describe('AppGateway payload bounds and authorization', () => {
 
       await gateway.handleDisconnect(socket);
 
-      expect(mockLiveRealtime.decrementViewerCount).not.toHaveBeenCalled();
+      expect(mockLiveRealtime.setWatching).not.toHaveBeenCalled();
     });
 
     it('handles live:unpin_comment when authorized and unauthorized', async () => {
       const mockEmit = vi.fn();
       const mockTo = vi.fn().mockReturnValue({ emit: mockEmit });
       const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
-        decrementViewerCount: vi.fn(),
         isStreamHostOrOnAirGuest: vi
           .fn()
           .mockResolvedValueOnce(false)
@@ -1821,7 +2039,7 @@ describe('AppGateway payload bounds and authorization', () => {
         { to: mockTo },
         { liveRealtimeService: mockLiveRealtime },
       );
-      const socket = mockSocket('prof-host');
+      const socket = mockSocket('prof-host', ['s-1']);
 
       // Unauthorized
       await gateway.handleLiveUnpinComment({ streamId: 's-1' }, socket);
@@ -2660,8 +2878,6 @@ describe('AppGateway payload bounds and authorization', () => {
 
     it('handles invalid questions and unauthorized clear_question', async () => {
       const mockLiveRealtime = {
-        incrementViewerCount: vi.fn(),
-        decrementViewerCount: vi.fn(),
         isStreamHostOrOnAirGuest: vi.fn().mockResolvedValue(false),
         getChatAuthor: vi.fn(),
       };

@@ -31,7 +31,7 @@ export function LiveFrame({
   onDoubleClick?: (event: React.MouseEvent) => void;
 }) {
   return (
-    <div className="live-frame fixed inset-0 z-40 bg-black md:static md:z-auto md:flex md:h-dvh md:items-center md:justify-center md:bg-transparent">
+    <div className="live-frame fixed inset-0 z-40 bg-black md:static md:isolate md:z-auto md:flex md:h-dvh md:items-center md:justify-center md:bg-transparent">
       {/* biome-ignore lint/a11y/noStaticElementInteractions: double tap on the video area, with the reaction buttons as the keyboard path */}
       <div
         className="absolute inset-0 select-none overflow-hidden bg-black md:relative md:inset-auto md:aspect-9/16 md:h-[88vh] md:rounded-3xl md:border md:border-white/10 md:shadow-[0_0_60px_rgba(0,0,0,0.9)]"

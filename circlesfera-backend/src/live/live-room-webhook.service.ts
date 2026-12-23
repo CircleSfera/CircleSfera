@@ -102,14 +102,13 @@ export class LiveRoomWebhookService {
     if (stream?.status !== 'LIVE') return;
     if (profileId === stream.hostId) return;
 
-    if (stream.guests.some((guest) => guest.profileId === profileId)) return;
-
-    if (await this.mayNotWatch(stream, profileId)) {
+    const onAir = stream.guests.some((guest) => guest.profileId === profileId);
+    if (await this.mayNotBeIn(stream, profileId, onAir)) {
       this.logger.log(`Took a Profile out of the room of stream ${stream.id}`);
       await this.recording.removeFromRoom(stream.id, profileId);
       return;
     }
-    if (event.participant?.permission?.canPublish) {
+    if (!onAir && event.participant?.permission?.canPublish) {
       this.logger.log(
         `Took the right to publish from a Profile in stream ${stream.id}`,
       );
@@ -117,15 +116,18 @@ export class LiveRoomWebhookService {
     }
   }
 
-  // A block with the host, or what the live's audience allows, which also
-  // keeps out one in a block with a guest on air.
-  private async mayNotWatch(
+  // A block with the host keeps out anyone, a guest on air too, whose place
+  // may not have been taken from them yet. Anyone else who is on air may be
+  // in it; the others, as the live's audience allows, which also keeps out
+  // one in a block with a guest on air.
+  private async mayNotBeIn(
     stream: StreamAudienceFields,
     profileId: string,
+    onAir: boolean,
   ): Promise<boolean> {
     if (await isBlockedEitherWay(this.prisma, profileId, stream.hostId)) {
       return true;
     }
-    return !(await canWatchStream(this.prisma, stream, profileId));
+    return !onAir && !(await canWatchStream(this.prisma, stream, profileId));
   }
 }
