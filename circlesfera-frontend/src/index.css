@@ -1144,12 +1144,11 @@ input[type="range"]::-moz-range-progress {
   }
 }
 
-/* The short notices of the app: at the bottom, just above the navigation
-   bar on phones and beside the sidebar on desktop. All the same width, so
-   several of them read as one column. */
+/* The short notices of the app: at the bottom centre, above what stays there,
+   which is measured. At the top, when there is no room: below the safe area,
+   and below the top bar of a phone when it is on screen. */
 .app-toaster {
-  /* Top centre: below the safe area, and below the top bar of a phone when
-     it is on screen. */
+  --app-toaster-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   --app-toaster-top: calc(0.5rem + env(safe-area-inset-top, 0px));
   --app-toaster-left: 1rem;
   --app-toaster-right: 1rem;
@@ -1172,6 +1171,7 @@ body:has([data-app-top-bar]) .app-toaster {
 }
 @media (min-width: 48rem) {
   .app-toaster {
+    --app-toaster-bottom: 1.5rem;
     --app-toaster-top: 1rem;
   }
   /* Centred on the content, beside the sidebar. */

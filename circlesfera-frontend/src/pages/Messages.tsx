@@ -19,7 +19,9 @@ export default function Messages() {
   const isThreadView = Boolean(id);
 
   return (
+    // The message field stays where it is: a notice stands above it.
     <div
+      data-still-screen
       className={`w-full flex flex-col overflow-hidden bg-transparent max-md:fixed max-md:inset-x-0 max-md:z-30 ${
         isThreadView
           ? // A conversation has the phone screen to itself: no bottom bar.
