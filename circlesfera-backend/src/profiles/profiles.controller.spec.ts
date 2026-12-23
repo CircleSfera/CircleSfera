@@ -42,7 +42,7 @@ describe('ProfilesController', () => {
   };
 
   const mockAuthService = {
-    generateTokens: vi.fn(),
+    switchSessionProfile: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -208,7 +208,7 @@ describe('ProfilesController', () => {
       id: 'profile-2',
       username: 'alice_work',
     });
-    mockAuthService.generateTokens.mockResolvedValue({
+    mockAuthService.switchSessionProfile.mockResolvedValue({
       accessToken: 'new-access-token',
       refreshToken: 'new-refresh-token',
     });
@@ -217,24 +217,29 @@ describe('ProfilesController', () => {
       .post('/api/v1/profiles/switch/profile-2')
       .set(BEARER)
       .set('User-Agent', 'test-agent')
+      .set('Cookie', `${REFRESH_TOKEN_COOKIE}=held-token`)
       .expect(201);
 
     expect(mockService.switchProfile).toHaveBeenCalledWith(
       TEST_USER.userId,
       'profile-2',
     );
-    expect(mockAuthService.generateTokens).toHaveBeenCalledWith(
-      TEST_USER.userId,
-      TEST_USER.email,
-      'test-agent',
-      // The session now records the client address (req.ip is populated by
-      // the HTTP adapter even without proxy headers).
-      expect.stringMatching(/127\.0\.0\.1$/),
+    expect(mockAuthService.switchSessionProfile).toHaveBeenCalledWith(
       // The same session, on another Profile.
-      TEST_USER.sessionId,
+      expect.objectContaining({
+        userId: TEST_USER.userId,
+        email: TEST_USER.email,
+        sessionId: TEST_USER.sessionId,
+        signInId: TEST_USER.signInId,
+      }),
+      'held-token',
       'profile-2',
-      // The session keeps the sign-in that opened it.
-      TEST_USER.signInId,
+      {
+        userAgent: 'test-agent',
+        // The session records the client address (req.ip is populated by the
+        // HTTP adapter even without proxy headers).
+        ip: expect.stringMatching(/127\.0\.0\.1$/),
+      },
     );
     const rawCookies = res.headers['set-cookie'];
     const cookies: string[] = Array.isArray(rawCookies)

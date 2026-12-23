@@ -1,8 +1,13 @@
-import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import type {
+  AxiosInstance,
+  AxiosRequestConfig,
+  InternalAxiosRequestConfig,
+} from 'axios';
 import axios from 'axios';
 import i18n from '../i18n';
 import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
+import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
 import {
@@ -10,6 +15,13 @@ import {
   markSessionRenewed,
   type RenewalPath,
 } from './sessionFreshness';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    // Not sent again after a renewal: it already was, or renews by itself.
+    _retry?: boolean;
+  }
+}
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -79,6 +91,41 @@ export function renewSession(
     if (renewals.get(path) === entry) renewals.delete(path);
   });
   return entry.promise;
+}
+
+// Runs `change` with no renewal of the session under way in any tab: the
+// first of a session's tokens to be used withdraws the rest, so a renewal
+// that crossed it would withdraw the one just given.
+async function betweenRenewals<T>(
+  path: RenewalPath,
+  change: () => Promise<T>,
+): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  if (locks?.request) return locks.request(`circlesfera:renew${path}`, change);
+  await renewals.get(path)?.promise.catch(() => {});
+  return change();
+}
+
+// Sends what gives the session another token (a change of Profile). Refused
+// for a session to be renewed first, it is renewed here and sent once more:
+// the client's own renewal would wait for the turn this request holds.
+export async function changeSession<T>(
+  path: RenewalPath,
+  send: (config: AxiosRequestConfig) => Promise<T>,
+): Promise<T> {
+  const change = () => betweenRenewals(path, () => send({ _retry: true }));
+  try {
+    return await change();
+  } catch (error) {
+    if (apiErrorStatus(error) !== 401) throw error;
+  }
+  try {
+    await renewSession(path);
+  } catch (error) {
+    if (isSessionOver(error)) signInAgain();
+    throw error;
+  }
+  return change();
 }
 
 // Whether a renewal of this session is on its way in this tab.
@@ -157,7 +204,8 @@ class ApiClient {
     this.client.interceptors.response.use(
       (response) => {
         const url = response.config.url || '';
-        // A sign-in sets a new access cookie: it is as fresh as a renewal.
+        // A sign-in or a change of Profile sets a new access cookie: it is
+        // as fresh as a renewal.
         if (url.includes('/admin-auth/')) {
           if (
             url.includes('/admin-auth/login') ||
@@ -167,7 +215,8 @@ class ApiClient {
           }
         } else if (
           url.includes('/auth/login') ||
-          url.includes('/auth/register')
+          url.includes('/auth/register') ||
+          url.includes('/profiles/switch/')
         ) {
           markSessionRenewed('/auth/refresh');
         }

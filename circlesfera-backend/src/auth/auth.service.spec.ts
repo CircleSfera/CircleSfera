@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ApiErrorCode, LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -1606,7 +1607,6 @@ describe('AuthService', () => {
           data: expect.objectContaining({ isRevoked: true }),
         }),
       );
-      expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException and delete token if user is banned during refreshToken', async () => {
@@ -2928,8 +2928,8 @@ describe('AuthService', () => {
       },
     );
 
-    it('withdraws the others issued with a token once it is used', async () => {
-      sent(token({ replacesId: 'before' }));
+    it('withdraws every other token of the session once one is used', async () => {
+      sent(token({}));
 
       await service.refreshToken({ refreshToken: 'sent' });
 
@@ -2939,15 +2939,14 @@ describe('AuthService', () => {
         where: {
           userId: '1',
           familyId: 'family-1',
-          replacesId: 'before',
           isRevoked: false,
         },
         data: { isRevoked: true, revokedAt: expect.any(Date) },
       });
     });
 
-    it('withdraws nothing for the first token of a session', async () => {
-      sent(token({ replacesId: null }));
+    it('withdraws nothing for a token stored without its own family', async () => {
+      sent(token({ familyId: null }));
 
       await service.refreshToken({ refreshToken: 'sent' });
 
@@ -3081,6 +3080,84 @@ describe('AuthService', () => {
       expect(mockPrismaService.refreshToken.update).not.toHaveBeenCalled();
       expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
+  });
+
+  // The other half of a session's tokens: one more, for another Profile.
+  describe('switchSessionProfile', () => {
+    const session = {
+      userId: '1',
+      email: 'test@example.com',
+      sessionId: 'family-1',
+      signInId: 'sign-in-1',
+    };
+    const change = (refreshToken = 'held', over = {}) =>
+      service.switchSessionProfile(
+        { ...session, ...over },
+        refreshToken,
+        'p-2',
+      );
+
+    afterEach(() => {
+      mockPrismaService.refreshToken.findFirst.mockReset();
+      mockPrismaService.refreshToken.count.mockReset();
+    });
+
+    it('issues a token of the session for the Profile, beside the one held', async () => {
+      mockPrismaService.refreshToken.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrismaService.refreshToken.count.mockResolvedValue(1);
+
+      await expect(change()).resolves.toHaveProperty('refreshToken');
+
+      expect(mockPrismaService.refreshToken.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: '1',
+          familyId: 'family-1',
+          token: createHash('sha256').update('held').digest('hex'),
+        },
+        select: { id: true },
+      });
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledOnce();
+      expect(mockPrismaService.refreshToken.count).toHaveBeenCalledWith({
+        where: {
+          id: 't1',
+          isRevoked: false,
+          expiresAt: { gt: expect.any(Date) },
+        },
+      });
+      expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          familyId: 'family-1',
+          replacesId: null,
+        }),
+      });
+      expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['replaced, withdrawn or expired', 'held', {}, { id: 't1' }],
+      ['of another session, or of none', 'held', {}, null],
+      ['not sent', '', {}, { id: 't1' }],
+      [
+        'sent with an access that names no session',
+        'held',
+        { sessionId: undefined },
+        { id: 't1' },
+      ],
+    ])(
+      'asks for a renewal first with a token %s',
+      async (_case, refreshToken, over, stored) => {
+        mockPrismaService.refreshToken.findFirst.mockResolvedValue(stored);
+        mockPrismaService.refreshToken.count.mockResolvedValue(0);
+
+        await expect(change(refreshToken, over)).rejects.toThrow(
+          new UnauthorizedException('The session must be renewed first'),
+        );
+        expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
+        expect(
+          mockPrismaService.refreshToken.deleteMany,
+        ).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('logout edge cases', () => {

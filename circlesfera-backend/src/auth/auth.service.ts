@@ -1226,14 +1226,14 @@ export class AuthService {
             where: { id: current.id },
             data: revoked,
           });
-          // The person holds this one: the others issued with it, whose
-          // answers were lost, are good for nothing but a theft.
-          if (current.replacesId) {
+          // The person holds this one: any other of the session, whose answer
+          // was lost or left behind by a change of Profile, is good for
+          // nothing but a theft.
+          if (current.familyId) {
             await tx.refreshToken.updateMany({
               where: {
                 userId: current.userId,
-                familyId: currentFamilyId,
-                replacesId: current.replacesId,
+                familyId: current.familyId,
                 isRevoked: false,
               },
               data: revoked,
@@ -1290,6 +1290,60 @@ export class AuthService {
       );
     }
     return renewal.tokens;
+  }
+
+  // The same session, on another Profile. It takes the refresh token the
+  // person holds, not only their access: one replaced or withdrawn is
+  // refused, and its renewal decides whether it was stolen. The token sent
+  // stays live beside the new one, as this answer may be lost; the first of
+  // the two to be used withdraws the other.
+  async switchSessionProfile(
+    session: {
+      userId: string;
+      email: string;
+      sessionId?: string;
+      signInId?: string;
+    },
+    refreshToken: string,
+    profileId: string,
+    meta: AbuseRequestMeta = {},
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    const { userId, email, sessionId, signInId } = session;
+    const sent =
+      sessionId && refreshToken
+        ? await this.prisma.refreshToken.findFirst({
+            where: {
+              userId,
+              familyId: sessionId,
+              token: this.hashRefreshToken(refreshToken),
+            },
+            select: { id: true },
+          })
+        : null;
+    return retryOnDeadlock(() =>
+      this.prisma.$transaction(async (tx) => {
+        const held = { id: sent?.id ?? '', isRevoked: false };
+        // Waits for a renewal of the session, which may withdraw it.
+        await tx.$queryRaw`SELECT id FROM refresh_tokens WHERE id = ${held.id} FOR UPDATE`;
+        const isHeld = await tx.refreshToken.count({
+          where: { ...held, expiresAt: { gt: new Date() } },
+        });
+        if (!isHeld) {
+          throw new UnauthorizedException('The session must be renewed first');
+        }
+        return this.generateTokens(
+          userId,
+          email,
+          meta.userAgent || undefined,
+          meta.ip || undefined,
+          sessionId,
+          profileId,
+          // Switching asks for no password: the session keeps its sign-in.
+          signInId,
+          tx,
+        );
+      }),
+    );
   }
 
   // Invalidate a specific refresh token (or its entire session family) for the given user.

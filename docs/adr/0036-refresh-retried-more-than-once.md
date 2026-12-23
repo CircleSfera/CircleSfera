@@ -1,69 +1,92 @@
-# ADR-0036: A renewal may be retried more than once, and the first token used withdraws the rest
+# ADR-0036: A renewal may be retried more than once, and the first token used withdraws every other of the session
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Deciders:** CircleSfera engineering (taken by the agent, ED-015; the owner can reverse it)
-- **Scope:** backend | trust & safety
+- **Scope:** backend | frontend | trust & safety
 - **Amends:** [ADR-0032](./0032-refresh-retry-grace-window.md)
 
 ## Context
 
 ADR-0032 accepts a just-replaced refresh token once more within 30 seconds, as the retry of a
 renewal whose answer was lost. The retry withdraws the token the lost answer carried and issues
-another. Two cases were left, both on a poor connection, and both end the session of a person who
-did nothing wrong:
+another. Three cases were left, all on a poor connection, and all end the session of a person who did
+nothing wrong:
 
 - **The answer to the retry is lost too.** Withdrawing the first token counts as a later renewal,
   so the next retry is taken as theft.
 - **A renewal arrives after its own retry.** The app gives up on a request and sends it again; the
   second reaches the server first and its answer is stored. The first, late, is then taken as a
   retry and withdraws the token the app holds. Its next renewal, minutes later, is taken as theft.
+- **The session changed Profile.** The change leaves the token before it live, so the session has
+  two, and any retry in it is refused.
 
-Because of the second case the app puts no time limit on a renewal: with a connection that dies it
-waits until the browser gives up. Neither case has been seen in production; both were read in the
+Because of the first two the app puts no time limit on a renewal: with a connection that dies it
+waits until the browser gives up. None has been seen in production; they were read in the
 code.
 
 ## Decision
 
-Each refresh token keeps the token it was issued in place of (`RefreshToken.replacesId`; none for
+**One token of a session at a time.** Several may be live, because an answer may have been lost,
+but the first of them to be used withdraws all the others, in the transaction that renews it.
+
+Each refresh token keeps the token a renewal took to issue it (`RefreshToken.replacesId`; none for
 the first of a session or for a change of Profile).
 
 - **A retry withdraws nothing.** It issues one more token beside those issued before in place of
   the same one, as any of the answers may be the one that arrives, in whatever order.
-- **The first of them to be used withdraws the others**, in the transaction that renews it.
 - **A replaced token is accepted again**, as often as it is sent, while all of these hold: it was
-  stored with its own family, it was replaced at most 30 seconds ago, no token of its family was
-  revoked after it, and every live token of the family was issued in its place. Otherwise the
-  family is deleted and the renewal refused, as before.
-- A token withdrawn this way is not accepted again, not even within the 30 seconds: what is live
-  then was issued in place of another.
+  stored with its own family, it was replaced at most 30 seconds ago (counted from the renewal
+  that replaced it, not from the last retry), no token of its family was revoked after it, and
+  every live token of the family was issued in its place. Otherwise the family is deleted and the
+  renewal refused, as before.
+- A withdrawn token is not accepted again, not even within the 30 seconds: what is live then was
+  issued in place of another.
 - One live token alone with no `replacesId` counts as issued by that renewal: it was issued by the
   version before this one, during the deploy.
 
-The lock on the session, the 30 seconds and every other check of ADR-0032 stay as they are.
+**A change of Profile takes the refresh token the person holds** (`switchSessionProfile`), not only
+their access token. It must be live, checked with it locked; if not, the change is refused with a
+401, the app renews the session, and that renewal decides whether the token was a retry or stolen.
+The token sent stays live beside the new one, as this answer may be lost too.
+
+**The app makes the change in the turn of the renewals** (`changeSession`, the same Web Lock), so
+that no tab renews the session while its Profile changes: the renewal would withdraw the token
+just given.
+
+The lock on the session's rows, the 30 seconds and every other check of ADR-0032 stay as they are.
 
 ## Consequences
 
-- A person is not signed out for answers lost in a row, nor for a renewal that arrives late. The
-  app can put a time limit on a renewal and send it again (a later change).
+- A person is not signed out for several answers lost within 30 seconds, nor for a renewal that
+  arrives late within them. After them, a replaced token still ends the session. A time limit on
+  the app's renewals (a later change) has to fit in that time.
+- A session that changed Profile has the same protection as any other. Before, the token left
+  behind by the change stayed live for up to 7 days, and any lost answer in that time ended the
+  session.
 - **What it gives up:** a replay within the 30 seconds no longer ends the session by itself when a
-  retry came before it. Someone who stole the replaced token and sends it in that time gets a
-  session, as ADR-0032 already allowed for the first replay.
-- **What it gains:** that session is found out sooner. Whoever is second to renew, the person or
-  the thief, holds a withdrawn token, and the family ends at once; before, within 30 seconds, it
-  was taken as one more retry.
+  retry came before it, and the person's next renewal no longer ends it either: it withdraws the
+  thief's token instead. The thief keeps the access they had for up to 15 minutes, and the session
+  ends when they try to renew it. If the thief renews first, the person's renewal ends the session.
+- **What it gains:** a token got by changing Profile is no longer outside the count. Before,
+  whoever had a valid access token could get from it a chain of tokens of its own, which renewed
+  for ever, and open again a session already closed.
 - Until one of them is used, several tokens of a session are live. Sessions are listed and counted
   by family, the count of open sessions in the staff panel included, which counted tokens. The
   limit on renewals per minute bounds how many there can be.
-- After a change of Profile a retry still ends the session: it must not bring the Profile before
-  back.
+- After a change of Profile, a retry of a token replaced before it still ends the session: it must
+  not bring the Profile before back.
+- In a browser without Web Locks, a renewal in another tab may cross a change of Profile and
+  withdraw its token; the person then signs in again.
+- Going back to the version before this one, a retry with several tokens live ends the session.
 
 ## Alternatives considered
 
-- **Delete the withdrawn token instead of revoking it.** Solves the first case with no column, but
-  not the second: the token the app holds would be the one deleted.
-- **Count the retries and accept up to a number.** Does not solve the second case either, and the
+- **Delete the withdrawn token instead of revoking it.** Solves several lost answers with no
+  column, but not the late renewal: the token the app holds would be the one deleted.
+- **Count the retries and accept up to a number.** Does not solve the late renewal either, and the
   number would be arbitrary.
-- **Withdraw every live token of the session when one is used.** No column, but a change of
-  Profile leaves two live tokens on purpose, and a renewal sent just before the change would
-  withdraw the one the app holds.
+- **Withdraw only the tokens issued in place of the same one.** The first form of this decision:
+  a thief who changed Profile with the token they got was left out of it.
+- **Revoke the token sent when the Profile changes.** One live token always, but a lost answer
+  would end the session unless the app came back within 30 seconds.
