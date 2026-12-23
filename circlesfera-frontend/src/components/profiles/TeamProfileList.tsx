@@ -37,6 +37,7 @@ export default function TeamProfileList() {
               <UserAvatar
                 src={profile.avatar || undefined}
                 alt=""
+                name={profile.username}
                 size="md"
                 className="w-10 h-10 rounded-full object-cover shrink-0"
               />
