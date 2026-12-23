@@ -1,5 +1,6 @@
 import { STORY_MAX_DURATION_SEC } from '@circlesfera/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTabLeftBehind } from '../../../utils/sharedSession';
 
 export type CameraFacing = 'user' | 'environment';
 /** Starting, showing, refused by the person, or there is no camera. */
@@ -83,6 +84,8 @@ export function useStoryCamera(options: { initialFacing?: CameraFacing } = {}) {
     if (videoRef.current) videoRef.current.srcObject = null;
   }, [abortRecording]);
 
+  // Nor is it seen under the notice that covers a tab left behind.
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
   useEffect(() => {
     const onVisibility = () => setVisible(!document.hidden);
     document.addEventListener('visibilitychange', onVisibility);
@@ -90,7 +93,7 @@ export function useStoryCamera(options: { initialFacing?: CameraFacing } = {}) {
   }, []);
 
   useEffect(() => {
-    if (!visible || held) {
+    if (!visible || held || isLeft) {
       stopStream();
       return;
     }
@@ -138,7 +141,7 @@ export function useStoryCamera(options: { initialFacing?: CameraFacing } = {}) {
       gone = true;
       stopStream();
     };
-  }, [facing, visible, held, stopStream]);
+  }, [facing, visible, held, isLeft, stopStream]);
 
   // Lets the camera go now, and keeps it closed.
   const stop = useCallback(() => {

@@ -10,6 +10,7 @@ import { isStaffHost } from '../utils/adminPanel';
 import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
+import { isLeftBehind } from '../utils/sharedSession';
 import {
   isSessionOver,
   markSessionRenewed,
@@ -22,6 +23,12 @@ declare module 'axios' {
     _retry?: boolean;
   }
 }
+
+/**
+ * What a tab left behind still sends: signing out, which is of all of them,
+ * and the end of its live, which the server ends only for its own host.
+ */
+const SENT_WHEN_LEFT = ['/auth/', '/live/end'];
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -207,6 +214,15 @@ class ApiClient {
         if (method && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
           if (!this.csrfToken) {
             await getCSRFToken();
+          }
+          // Nothing is done as the Profile of another tab by a tab that
+          // still shows the one before. Asked last: it may have changed
+          // while the token was on its way.
+          if (
+            isLeftBehind() &&
+            !SENT_WHEN_LEFT.some((path) => config.url?.includes(path))
+          ) {
+            throw new Error('The session is of another Profile now');
           }
           if (this.csrfToken) {
             config.headers['x-csrf-token'] = this.csrfToken;

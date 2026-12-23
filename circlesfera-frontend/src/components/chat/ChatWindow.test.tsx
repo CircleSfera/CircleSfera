@@ -15,6 +15,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
 import type { Message } from '../../types';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import ChatWindow from './ChatWindow';
 
 const mockNavigate = vi.fn();
@@ -396,6 +397,49 @@ describe('ChatWindow', () => {
         expect(chatApi.markAsRead).toHaveBeenCalledWith('c1'),
       );
       expect(socketState.markRead).toHaveBeenCalledWith('c1', 'p2');
+    });
+
+    it('says nothing was read while the tab is left behind, and catches up after', async () => {
+      const i18n = await renderLoadedChat();
+      await waitFor(() => expect(chatApi.markAsRead).toHaveBeenCalled());
+      typeMessage(i18n, 'a medias');
+      vi.mocked(chatApi.markAsRead).mockClear();
+      socketState.markRead.mockClear();
+
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'me' },
+        }),
+      );
+      emit('receiveMessage', message('m3', 'p2', 'llega'));
+      expect(chatApi.markAsRead).not.toHaveBeenCalled();
+      expect(socketState.markRead).not.toHaveBeenCalled();
+
+      vi.mocked(chatApi.getMessages).mockResolvedValue({
+        data: [
+          ...HISTORY,
+          message('m3', 'p2', 'llega'),
+          message('m4', 'p2', 'se perdió'),
+        ],
+      } as never);
+      act(() => useTabLeftBehind.setState({ now: null }));
+      expect(await screen.findByText('se perdió')).toBeInTheDocument();
+      expect(chatApi.markAsRead).toHaveBeenCalledWith('c1');
+      expect(socketState.markRead).toHaveBeenCalledWith('c1', 'p2');
+      expect(screen.getByDisplayValue('a medias')).toBeInTheDocument();
+    });
+
+    it('stays as it was when it cannot catch up', async () => {
+      await renderLoadedChat();
+      vi.mocked(chatApi.getMessages).mockRejectedValue(new Error('down'));
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      act(() => useTabLeftBehind.setState({ now: null }));
+      await waitFor(() => expect(chatApi.getMessages).toHaveBeenCalledTimes(2));
+      expect(screen.getByText('hola')).toBeInTheDocument();
     });
 
     it('invites to say hello when there are no messages', async () => {

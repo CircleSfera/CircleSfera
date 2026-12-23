@@ -71,6 +71,15 @@ describe('authStore.switchProfile', () => {
     });
   });
 
+  it('does not take what the service worker kept as the new Profile', async () => {
+    vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+      data: { id: 'p-old' },
+      headers: { 'x-from-cache': '1' },
+    } as never);
+    await useAuthStore.getState().switchProfile?.('p-new');
+    expect(useAuthStore.getState().profile).toBeNull();
+  });
+
   it('does not take back the Profile before, asked for before the switch', async () => {
     let answer: (value: unknown) => void = () => {};
     vi.mocked(profileApi.getMyProfile)

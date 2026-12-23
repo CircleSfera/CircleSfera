@@ -204,6 +204,10 @@ async function injectLocaleAndConsent(
  * specs must register extra handlers *after* this.
  */
 export async function stubSpaApi(page: Page): Promise<void> {
+  // The live connection too: a server that is running would refuse the made-up
+  // session, and the app would try to renew it in the middle of a test.
+  await page.route('**/socket.io/**', (route) => route.abort());
+
   await page.route('**/csrf-token', async (route) => {
     await route.fulfill({
       status: 200,

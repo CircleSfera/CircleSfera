@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useSearchParams } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../test/test-utils';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import AppShell from './AppShell';
 
 vi.mock('../stores/authStore', () => {
@@ -17,6 +18,7 @@ vi.mock('../services/realtime.service', () => ({
   realtimeService: {
     connect: vi.fn(),
     disconnect: vi.fn(),
+    startOver: vi.fn(),
     getSocket: vi.fn(() => null),
   },
 }));
@@ -192,6 +194,56 @@ describe('AppShell and a screen that rewrites its own address', () => {
       expect(screen.getByTestId('section')).toHaveTextContent('saved'),
     );
     expect(screen.getByTestId('taps')).toHaveTextContent('0');
+  });
+});
+
+describe('AppShell while the tab is left behind by another one', () => {
+  const playing = vi.fn();
+  const stopped = vi.fn();
+  function PlayingStub() {
+    const [text, setText] = useState('');
+    useEffect(() => {
+      playing();
+      return stopped;
+    }, []);
+    return (
+      <input
+        aria-label="Comment"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+    );
+  }
+  const leave = (isLeft: boolean) =>
+    act(() =>
+      useTabLeftBehind.setState({
+        now: isLeft
+          ? { signedIn: true, username: 'luna', before: 'ana' }
+          : null,
+      }),
+    );
+
+  it.each([
+    ['closes a live', '/live/broadcast', 1, ''],
+    ['leaves any other screen as it is', '/ana', 0, 'Precio'],
+  ])('%s', async (_, path, stops, kept) => {
+    vi.clearAllMocks();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="*" element={<PlayingStub />} />
+        </Route>
+      </Routes>,
+      { routerProps: { initialEntries: [path], useTransitions: false } },
+    );
+    await user.type(screen.getByLabelText('Comment'), 'Precio');
+
+    await leave(true);
+    expect(stopped).toHaveBeenCalledTimes(stops);
+    await leave(false);
+    expect(screen.getByLabelText('Comment')).toHaveValue(kept);
+    expect(playing).toHaveBeenCalledTimes(1 + stops);
   });
 });
 

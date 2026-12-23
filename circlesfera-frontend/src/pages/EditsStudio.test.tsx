@@ -15,6 +15,7 @@ import { renderWithProviders } from '../test/test-utils';
 import type { MediaClip, StudioProject, TextClip } from '../types/studio';
 import { exportStudioProject } from '../utils/ffmpegExport';
 import { MEDIA_PROBE_TIMEOUT_MS } from '../utils/mediaDuration';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import { StudioExportError } from '../utils/studioExportHelpers';
 import { loadLocalStudioDraft } from '../utils/studioLocalDraft';
 import EditsStudio from './EditsStudio';
@@ -477,6 +478,22 @@ describe('EditsStudio', () => {
       expect(store().project?.tracks[1].clips[0]).toMatchObject({
         duration: 30,
       });
+    });
+
+    it('keeps a voice recorded when the tab was left behind until its Profile is back', async () => {
+      await open(project([clip('a', { duration: 10 })]));
+      fireEvent.click(screen.getByRole('button', { name: 'Voice' }));
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'record voice' }));
+      await act(async () => {});
+      expect(uploadApi.upload).not.toHaveBeenCalled();
+      act(() => useTabLeftBehind.setState({ now: null }));
+      await waitFor(() => expect(store().project?.tracks).toHaveLength(2));
+      expect(uploadApi.upload).toHaveBeenCalledOnce();
     });
 
     it('uploads a recorded voice and puts it where it was recorded, on a voice layer', async () => {

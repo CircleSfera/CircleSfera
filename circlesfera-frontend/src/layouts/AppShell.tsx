@@ -9,11 +9,13 @@ import AdsConsentGate from '../components/ads/AdsConsentGate';
 import { AppLockScreen } from '../components/auth/AppLockScreen';
 import CookieConsent from '../components/CookieConsent';
 import ScrollToTop from '../components/common/ScrollToTop';
+import TabLeftBehind from '../components/common/TabLeftBehind';
 import ErrorBoundary from '../components/ErrorBoundary';
 import LegalTextsNotice from '../components/legal/LegalTextsNotice';
 import CreateBottomSheet from '../components/modals/CreateBottomSheet';
 import { GlobalCallContainer } from '../components/navigation/GlobalCallContainer';
 import { useUIStore } from '../stores/uiStore';
+import { useTabLeftBehind } from '../utils/sharedSession';
 import LayoutWrapper from './LayoutWrapper';
 
 const CreateHighlightModal = lazy(
@@ -55,6 +57,16 @@ function GlobalCreateHighlightModal() {
   );
 }
 
+/**
+ * The screen, but for a live while the tab is left behind by another one: its
+ * camera must not stay on with nobody seeing it.
+ */
+function CurrentScreen() {
+  const { pathname } = useLocation();
+  const isLeft = useTabLeftBehind((state) => state.now !== null);
+  return isLeft && pathname.startsWith('/live/') ? null : <Outlet />;
+}
+
 export default function AppShell() {
   const location = useLocation();
   const outletKey = routeOutletKey(location.pathname);
@@ -68,6 +80,7 @@ export default function AppShell() {
       <LegalTextsNotice />
       <AdsConsentGate />
       <AppLockScreen />
+      <TabLeftBehind />
       <CreateBottomSheet />
       <GlobalCreateHighlightModal />
       {/* A screen that fails shows its error here, inside the layout: the
@@ -81,7 +94,7 @@ export default function AppShell() {
             </div>
           }
         >
-          <Outlet />
+          <CurrentScreen />
         </Suspense>
       </ErrorBoundary>
     </LayoutWrapper>
