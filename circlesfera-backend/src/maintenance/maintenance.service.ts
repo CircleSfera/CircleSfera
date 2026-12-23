@@ -45,11 +45,14 @@ const UNSPENT_REFUND_REASON: Record<string, string> = {
 };
 
 // A refusal of a refund that will not change by trying again: the card or
-// its bank refuses it, or the payment cannot be refunded (disputed, or too
-// old, for instance).
+// its bank refuses it, or the payment cannot be refunded (too old, for
+// instance). One the bank disputes can be, once that ends.
 function refusedForGood(error: unknown): boolean {
-  const type = (error as { type?: string })?.type;
-  return type === 'StripeCardError' || type === 'StripeInvalidRequestError';
+  const { type, code } = (error ?? {}) as { type?: string; code?: string };
+  return (
+    type === 'StripeCardError' ||
+    (type === 'StripeInvalidRequestError' && code !== 'charge_disputed')
+  );
 }
 
 // The provider's error, never its message: what staff are told.
@@ -106,9 +109,37 @@ export class MaintenanceService {
     } catch (error) {
       this.logger.error('Error in checkExpiredPromotions cron job', error);
     }
+    await this.endPromotionsTakenBack();
     // Only promotions already completed are refunded, so this runs even
     // when marking the newly ended failed.
     await this.refundUnspentOfEnded(now);
+  }
+
+  // A promotion ends as soon as the bank takes its payment back. One whose
+  // payment was taken back while no notice of it could end it, ends here.
+  private async endPromotionsTakenBack() {
+    try {
+      const taken = await this.prisma.transaction.findMany({
+        where: {
+          type: 'PROMOTION_PAYMENT',
+          promotionId: { not: null },
+          disputes: { some: { status: 'lost' } },
+        },
+        select: { promotionId: true },
+      });
+      const ids = taken.flatMap(({ promotionId }) => promotionId ?? []);
+      if (ids.length === 0) return;
+      await this.prisma.promotion.updateMany({
+        where: { id: { in: ids }, disputedAt: null, refundedAt: null },
+        data: { disputedAt: new Date() },
+      });
+      await this.prisma.promotion.updateMany({
+        where: { id: { in: ids }, status: { in: ['ACTIVE', 'PAUSED'] } },
+        data: { status: 'CANCELLED' },
+      });
+    } catch (error) {
+      this.logger.error('Could not end the promotions taken back', error);
+    }
   }
 
   // Refunds what each promotion ended by date did not spend, whenever it

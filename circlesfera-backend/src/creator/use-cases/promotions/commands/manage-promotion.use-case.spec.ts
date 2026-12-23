@@ -29,6 +29,7 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     promotion: {
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
   const mockStripeService = {
@@ -223,6 +224,38 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     expect(mockRefundPromotionUseCase.execute).not.toHaveBeenCalled();
     expect(result.refund.status).toBe('none');
   });
+
+  const soon = new Date(Date.now() + 86_400_000);
+  it.each([
+    ['pausePromotion', PromotionStatus.ACTIVE, PromotionStatus.PAUSED],
+    ['resumePromotion', PromotionStatus.PAUSED, PromotionStatus.ACTIVE],
+  ] as const)(
+    '%s changes only one that is still as it was read',
+    async (action, from, to) => {
+      const read = (status: PromotionStatus) =>
+        basePromo({ status, endDate: soon });
+      mockPrismaService.promotion.findFirst
+        .mockResolvedValueOnce(read(from))
+        .mockResolvedValueOnce(read(to));
+      mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 1 });
+      expect(await useCase[action]('user-1', 'promo-1')).toMatchObject({
+        status: to,
+      });
+      expect(mockPrismaService.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'promo-1', status: from },
+        data: { status: to },
+      });
+
+      // The bank took its payment back in between.
+      mockPrismaService.promotion.findFirst
+        .mockResolvedValueOnce(read(from))
+        .mockResolvedValueOnce(read(PromotionStatus.CANCELLED));
+      mockPrismaService.promotion.updateMany.mockResolvedValue({ count: 0 });
+      await expect(useCase[action]('user-1', 'promo-1')).rejects.toThrow(
+        BadRequestException,
+      );
+    },
+  );
 
   it('cancels one whose payment the bank disputes, and tells no refund, then or later', async () => {
     mockPrismaService.promotion.findFirst.mockResolvedValue(

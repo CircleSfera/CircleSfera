@@ -216,6 +216,14 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             {t(`creator.promotions.not_shown.${notShownOf(promo)}`)}
           </p>
         )}
+        {!active &&
+          promo.disputedAt &&
+          !promo.refundedAt &&
+          promo.budgetCents > 0 && (
+            <p className="text-sm text-white/80 leading-relaxed">
+              {t('creator.promotions.ended_disputed')}
+            </p>
+          )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
           {(

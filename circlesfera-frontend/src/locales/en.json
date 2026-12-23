@@ -2943,6 +2943,7 @@
       "confirm": "Confirm",
       "no": "No",
       "stop": "Cancel the campaign",
+      "ended_disputed": "The bank disputes the payment of this campaign, or gave it back to you. If the payment stands, the budget not used is refunded once the dispute ends.",
       "cancel_disputed_hint": "If the payment stands once the dispute ends, the budget not used will be refunded.",
       "pause": "Pause",
       "resume": "Resume",
@@ -2969,7 +2970,7 @@
       "reached_other": "{{formatted}} people reached",
       "open_this": "Open the campaign: {{name}}",
       "not_shown": {
-        "PAYMENT_DISPUTED": "It is not being shown to anyone, because the bank disputes its payment. It will show again if the payment stands. If the bank gives the money back, the campaign ends.",
+        "PAYMENT_DISPUTED": "It is not being shown to anyone, because the bank disputes its payment. It will show again if the payment stands. If it has ended by then, the budget it has not used is refunded. If the bank gives the money back, the campaign ends.",
         "state": "Not showing",
         "POST_NOT_FOUND": "It is not being shown to anyone, because the post is no longer available. If you cancel the campaign, the budget it has not used is refunded.",
         "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the post is being checked. It will show again once that is done.",

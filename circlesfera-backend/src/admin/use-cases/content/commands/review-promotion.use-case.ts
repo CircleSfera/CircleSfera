@@ -36,6 +36,16 @@ export class ReviewPromotionUseCase {
       throw new NotFoundException('Promotion not found');
     }
 
+    // Nobody pays for it: the bank disputes its payment, or it was given back.
+    if (
+      status === PromotionStatus.ACTIVE &&
+      (promo.disputedAt || promo.refundedAt)
+    ) {
+      throw new BadRequestException(
+        'The payment of this promotion is disputed or was refunded',
+      );
+    }
+
     // The notice says money came back only when it did, and that it is on
     // its way only when another try holds it.
     let refunded = false;

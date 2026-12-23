@@ -94,6 +94,8 @@ export interface CreatorPromotion {
   // ISO codes joined by commas; none for everywhere.
   countries?: string | null;
   refundedAt?: string | null;
+  // The bank disputes its payment, or took it back.
+  disputedAt?: string | null;
   // Why it runs and is shown to nobody, if so.
   notShown?: NotShown | null;
   target?: {

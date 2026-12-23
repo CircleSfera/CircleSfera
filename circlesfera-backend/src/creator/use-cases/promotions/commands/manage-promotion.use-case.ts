@@ -56,12 +56,31 @@ export class ManagePromotionUseCase {
       throw new BadRequestException('Cannot pause an expired promotion');
     }
 
-    return this.asRow(
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: { status: PromotionStatus.PAUSED },
-      }),
+    return this.move(
+      userId,
+      promotionId,
+      PromotionStatus.ACTIVE,
+      PromotionStatus.PAUSED,
     );
+  }
+
+  // From one state to another, unless it left the first one meanwhile: one
+  // that ended is never brought back.
+  private async move(
+    userId: string,
+    promotionId: string,
+    from: PromotionStatus,
+    to: PromotionStatus,
+  ) {
+    const { count } = await this.prisma.promotion.updateMany({
+      where: { id: promotionId, status: from },
+      data: { status: to },
+    });
+    const promo = await this.requireOwnedPromotion(userId, promotionId);
+    if (count === 0 && promo.status !== to) {
+      throw new BadRequestException('The promotion has changed meanwhile');
+    }
+    return promo;
   }
 
   async resumePromotion(userId: string, promotionId: string) {
@@ -80,11 +99,11 @@ export class ManagePromotionUseCase {
       throw new BadRequestException('Cannot resume a promotion with no budget');
     }
 
-    return this.asRow(
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: { status: PromotionStatus.ACTIVE },
-      }),
+    return this.move(
+      userId,
+      promotionId,
+      PromotionStatus.PAUSED,
+      PromotionStatus.ACTIVE,
     );
   }
 

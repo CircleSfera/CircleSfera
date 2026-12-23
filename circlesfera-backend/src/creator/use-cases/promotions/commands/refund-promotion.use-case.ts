@@ -104,7 +104,14 @@ export class RefundPromotionUseCase {
       data: { refundClaimedAt: claimedAt },
     });
     if (count === 0) {
-      return { refunded: false, reason: 'in_progress' };
+      const now = await this.prisma.promotion.findUnique({
+        where: { id: promotionId },
+        select: { disputedAt: true },
+      });
+      return {
+        refunded: false,
+        reason: now?.disputedAt ? 'disputed' : 'in_progress',
+      };
     }
     // Let go of the claim when nothing was refunded, so the next try can.
     const release = () =>

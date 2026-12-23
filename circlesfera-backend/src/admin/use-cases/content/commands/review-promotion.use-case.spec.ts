@@ -71,6 +71,24 @@ describe('ReviewPromotionUseCase', () => {
     expect(notice.postId).toBeUndefined();
   });
 
+  it.each(['disputedAt', 'refundedAt'])(
+    'approves none that nobody pays for: %s',
+    async (since) => {
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: 'promo-1',
+        userId: 'owner',
+        status: 'PENDING',
+        chargedAt: new Date(),
+        [since]: new Date(),
+      });
+
+      await expect(
+        useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
+      ).rejects.toThrow('disputed or was refunded');
+      expect(prisma.promotion.update).not.toHaveBeenCalled();
+    },
+  );
+
   it('clears any reason when it is approved', async () => {
     await useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never);
 

@@ -47,6 +47,7 @@ describe('MaintenanceService', () => {
     },
     transaction: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn(),
     },
     searchHistory: {
@@ -589,6 +590,29 @@ describe('MaintenanceService', () => {
       });
 
       it('a refund the provider refuses for good is not tried again, and staff are told once', async () => {
+        rows = [promo({ id: 'old', status: 'COMPLETED', budgetCents: 300 })];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('Too old'), {
+            type: 'StripeInvalidRequestError',
+            code: 'charge_expired_for_refund',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(rows[0]).toMatchObject({
+          refundSkippedReason:
+            'StripeInvalidRequestError: charge_expired_for_refund',
+          refundAttempts: 1,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('tries again a refund the provider refuses while the bank disputes the payment', async () => {
         rows = [
           promo({ id: 'disputed', status: 'COMPLETED', budgetCents: 300 }),
         ];
@@ -600,16 +624,34 @@ describe('MaintenanceService', () => {
         );
 
         await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
 
-        expect(
-          mockStripe.createRefundFromCheckoutSession,
-        ).toHaveBeenCalledTimes(1);
         expect(rows[0]).toMatchObject({
-          refundSkippedReason: 'StripeInvalidRequestError: charge_disputed',
+          refundSkippedAt: null,
           refundAttempts: 1,
         });
-        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('ends a promotion whose payment the bank took back without a notice that could end it', async () => {
+        const tomorrow = new Date(Date.now() + 86_400_000);
+        rows = [
+          promo({ id: 'taken', budgetCents: 300, endDate: tomorrow }),
+          promo({ id: 'paid', budgetCents: 300, endDate: tomorrow }),
+        ];
+        mockPrismaService.transaction.findMany.mockResolvedValueOnce([
+          { promotionId: 'taken' },
+        ]);
+
+        await service.checkExpiredPromotions();
+
+        expect(rows[0]).toMatchObject({
+          status: 'CANCELLED',
+          disputedAt: expect.any(Date),
+        });
+        expect(rows[1]).toMatchObject({ status: 'ACTIVE', disputedAt: null });
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
       });
 
       it('a refund that keeps failing is given up after the last try, and staff are told once', async () => {

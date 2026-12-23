@@ -110,16 +110,19 @@ describe('RefundPromotionUseCase', () => {
   });
 
   it('refunds nothing when the bank begins to dispute the payment before the claim', async () => {
-    mockPrismaService.promotion.findUnique.mockResolvedValue(basePromo());
+    mockPrismaService.promotion.findUnique
+      .mockResolvedValueOnce(basePromo())
+      .mockResolvedValueOnce({ disputedAt: new Date() });
     mockPrismaService.promotion.updateMany.mockImplementationOnce(
       async ({ where }: { where: Record<string, unknown> }) => ({
         count: 'disputedAt' in where && where.disputedAt === null ? 0 : 1,
       }),
     );
 
-    expect((await useCase.execute('promo-1', 'user-cancel')).refunded).toBe(
-      false,
-    );
+    expect(await useCase.execute('promo-1', 'user-cancel')).toEqual({
+      refunded: false,
+      reason: 'disputed',
+    });
     expect(
       mockStripeService.createRefundFromCheckoutSession,
     ).not.toHaveBeenCalled();

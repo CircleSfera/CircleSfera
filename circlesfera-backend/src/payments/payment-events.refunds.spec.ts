@@ -39,6 +39,8 @@ describe('PaymentEventsService: refunds and disputes', () => {
     vi.clearAllMocks();
     prisma.transaction.findUnique.mockResolvedValue({ ...PAYMENT });
     prisma.paymentDispute.findUnique.mockResolvedValue(null);
+    prisma.paymentDispute.findMany.mockResolvedValue([]);
+    prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
     service = new PaymentEventsService(prisma as never);
   });
 
@@ -507,6 +509,19 @@ describe('PaymentEventsService: refunds and disputes', () => {
         where: { id: 'promo_1', disputedAt: null },
         data: { disputedAt: expect.any(Date) },
       };
+      const released = {
+        where: { id: 'promo_1', disputedAt: { not: null } },
+        data: { disputedAt: null },
+      };
+      const ended = {
+        where: { id: 'promo_1', status: { in: ['ACTIVE', 'PAUSED'] } },
+        data: { status: 'CANCELLED' },
+      };
+      const mirrored = (id: string, status: string, amountCents = 1000) => ({
+        stripeDisputeId: id,
+        status,
+        amountCents,
+      });
 
       it('holds the promotion while the dispute is open, without ending it', async () => {
         await dispute('needs_response');
@@ -515,35 +530,106 @@ describe('PaymentEventsService: refunds and disputes', () => {
       });
 
       it.each(['won', 'prevented'])(
-        'lets the promotion go on where it was once the dispute is %s',
+        'lets the promotion go on where it was once the dispute is %s, and a refund the dispute stopped be made',
         async (status) => {
           await dispute(status);
 
           expect(prisma.promotion.updateMany.mock.calls).toEqual([
+            [released],
             [
               {
-                where: { id: 'promo_1', disputedAt: { not: null } },
-                data: { disputedAt: null },
+                where: {
+                  id: 'promo_1',
+                  refundedAt: null,
+                  refundSkippedReason: { endsWith: 'charge_disputed' },
+                },
+                data: {
+                  refundAttempts: null,
+                  refundSkippedAt: null,
+                  refundSkippedReason: null,
+                },
               },
             ],
           ]);
         },
       );
 
+      it('keeps holding the promotion while another dispute of its payment is open', async () => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          mirrored('dp_1', 'won'),
+          mirrored('dp_2', 'under_review'),
+          mirrored('dp_3', 'warning_needs_response'),
+        ]);
+
+        await dispute('won');
+
+        expect(prisma.paymentDispute.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { stripePaymentIntentId: 'pi_1' } }),
+        );
+        expect(prisma.promotion.updateMany.mock.calls).toEqual([[held]]);
+      });
+
+      it('never lets go of a promotion whose payment another dispute took back', async () => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          mirrored('dp_1', 'won'),
+          mirrored('dp_2', 'lost'),
+        ]);
+
+        await dispute('won');
+
+        expect(prisma.promotion.updateMany.mock.calls).toEqual([
+          [held],
+          [ended],
+        ]);
+      });
+
+      it('counts no other dispute that was released, nor an inquiry', async () => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          mirrored('dp_2', 'won'),
+          mirrored('dp_3', 'warning_closed'),
+        ]);
+
+        await dispute('won');
+
+        expect(prisma.promotion.updateMany.mock.calls[0]).toEqual([released]);
+      });
+
+      it('leaves the rest to staff, once, when the bank took back only a part', async () => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          mirrored('dp_1', 'lost', 400),
+        ]);
+
+        await dispute('lost');
+        prisma.promotion.updateMany.mockResolvedValue({ count: 0 });
+        await dispute('lost');
+
+        expect(prisma.promotion.updateMany.mock.calls.slice(0, 3)).toEqual([
+          [held],
+          [ended],
+          [
+            {
+              where: {
+                id: 'promo_1',
+                budgetCents: { gt: 0 },
+                refundedAt: null,
+                refundSkippedAt: null,
+              },
+              data: {
+                refundSkippedAt: expect.any(Date),
+                refundSkippedReason: 'disputed_in_part',
+              },
+            },
+          ],
+        ]);
+        expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
       it('ends the promotion when the dispute is lost, and keeps it held', async () => {
         await dispute('lost');
 
         expect(prisma.promotion.updateMany.mock.calls).toEqual([
           [held],
-          [
-            {
-              where: {
-                id: 'promo_1',
-                status: { in: ['ACTIVE', 'PAUSED'] },
-              },
-              data: { status: 'CANCELLED' },
-            },
-          ],
+          [ended],
         ]);
       });
 

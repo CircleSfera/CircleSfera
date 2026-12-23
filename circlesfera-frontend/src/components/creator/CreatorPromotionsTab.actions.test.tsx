@@ -530,6 +530,27 @@ describe('CreatorPromotionsTab with campaigns', () => {
     },
   );
 
+  it.each([
+    ['CANCELLED', null, true],
+    ['COMPLETED', null, true],
+    ['COMPLETED', '2026-12-22T10:00:00Z', false],
+  ])(
+    'says what happens to the budget left of one that ended disputed: %s, refunded %s',
+    async (status, refundedAt, said) => {
+      await show([
+        promo('a', {
+          status,
+          refundedAt,
+          budgetCents: 750,
+          disputedAt: '2026-12-20T10:00:00Z',
+        }),
+      ]);
+
+      const words = (await open('Caption a')).textContent ?? '';
+      expect(/refunded once the dispute ends/.test(words)).toBe(said);
+    },
+  );
+
   it('says a refund waits for the bank on cancelling one whose payment it disputes', async () => {
     await show([
       promo('a', { notShown: 'PAYMENT_DISPUTED', budgetCents: 750 }),
