@@ -16,3 +16,13 @@ WHERE t."promotionId" = p."id"
   AND t."type" = 'PROMOTION_PAYMENT'
   AND d."status" NOT LIKE 'warning\_%'
   AND d."status" NOT IN ('won', 'prevented');
+
+-- A refund given up because the bank disputed the payment is due again where
+-- the bank left the payment with us.
+UPDATE "promotions"
+SET "refundAttempts" = NULL,
+    "refundSkippedAt" = NULL,
+    "refundSkippedReason" = NULL
+WHERE "refundSkippedReason" LIKE '%charge\_disputed'
+  AND "refundedAt" IS NULL
+  AND "disputedAt" IS NULL;

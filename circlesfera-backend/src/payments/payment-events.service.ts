@@ -520,17 +520,26 @@ export class PaymentEventsService {
 
   // Where a payment stands with the bank, whose disputes can be several: one
   // lost weighs more than one open, and one open more than one released. And
-  // how much of it the bank took back.
+  // whether the bank took back less than what was left of it: told in another
+  // currency, the two cannot be compared and it counts as all of it.
   private async disputesOf(
     db: Prisma.TransactionClient,
     stripePaymentIntentId: string,
+    payment: { amount: number; refundedCents: number; currency: string },
     stripeDisputeId: string,
     own: string,
-  ): Promise<{ status: string; lostCents: number }> {
+  ): Promise<{ status: string; lostInPart: boolean }> {
     const mirrored = await db.paymentDispute.findMany({
       where: { stripePaymentIntentId },
-      select: { stripeDisputeId: true, status: true, amountCents: true },
+      select: {
+        stripeDisputeId: true,
+        status: true,
+        amountCents: true,
+        currency: true,
+      },
     });
+    const lost = mirrored.filter((dispute) => dispute.status === 'lost');
+    const lostCents = lost.reduce((sum, one) => sum + one.amountCents, 0);
     const statuses = [
       own,
       ...mirrored
@@ -546,22 +555,24 @@ export class PaymentEventsService {
         statuses.find((status) => status === 'lost') ??
         statuses.find((status) => !RELEASED_DISPUTE_STATUSES.has(status)) ??
         own,
-      lostCents: mirrored
-        .filter((dispute) => dispute.status === 'lost')
-        .reduce((sum, dispute) => sum + dispute.amountCents, 0),
+      lostInPart:
+        lost.length > 0 &&
+        lost.every((dispute) => dispute.currency === payment.currency) &&
+        lostCents < payment.amount - payment.refundedCents,
     };
   }
 
   // What the bank does to the promotion a payment paid for: disputed, the
   // promotion is not shown; released, it goes on where it was; lost, nobody
   // pays for it any more and it is over. When the bank took back only a part,
-  // staff work out what is left to give back.
+  // it is left to staff to work out what else to give back: answers whether
+  // they have to be told.
   private async followPromotionDispute(
     db: Prisma.TransactionClient,
     promotionId: string,
     status: string,
     lostInPart: boolean,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (RELEASED_DISPUTE_STATUSES.has(status)) {
       await db.promotion.updateMany({
         where: { id: promotionId, disputedAt: { not: null } },
@@ -581,15 +592,15 @@ export class PaymentEventsService {
           refundSkippedReason: null,
         },
       });
-      return;
+      return false;
     }
     await db.promotion.updateMany({
       where: { id: promotionId, disputedAt: null },
       data: { disputedAt: new Date() },
     });
-    if (status !== 'lost') return;
+    if (status !== 'lost') return false;
     await this.endRefundedPromotion(db, promotionId);
-    if (!lostInPart) return;
+    if (!lostInPart) return false;
     const { count } = await db.promotion.updateMany({
       where: {
         id: promotionId,
@@ -602,14 +613,7 @@ export class PaymentEventsService {
         refundSkippedReason: 'disputed_in_part',
       },
     });
-    if (count === 0) return;
-    const message = `The bank took back a part of the payment of promotion ${promotionId}; staff must refund what is left of its unspent budget`;
-    this.logger.error(message);
-    Sentry.captureMessage(message, {
-      level: 'warning',
-      tags: { area: 'promotion-unspent-refund' },
-      fingerprint: ['promotion-unspent-refund-skipped', promotionId],
-    });
+    return count > 0;
   }
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
@@ -625,10 +629,76 @@ export class PaymentEventsService {
     const { id, status } = dispute;
     // The state is read once the payment is held, so of two notices at the
     // same moment the later state is the one that stays.
-    await this.prisma.$transaction(async (db) => {
+    const toRefund = await this.prisma.$transaction(async (db) => {
       await holdPayment(db, paymentIntentId);
-      await this.applyHeldDispute(db, id, paymentIntentId, status);
+      return this.applyHeldDispute(db, id, paymentIntentId, status);
     });
+    // Told once it is written, never of what was rolled back.
+    if (toRefund) this.askToRefundTheRest(toRefund);
+  }
+
+  private askToRefundTheRest(promotionId: string): void {
+    const message = `The bank took back a part of the payment of promotion ${promotionId}; staff must check what is left to refund of its unspent budget`;
+    this.logger.error(message);
+    Sentry.captureMessage(message, {
+      level: 'warning',
+      tags: { area: 'promotion-unspent-refund' },
+      fingerprint: ['promotion-unspent-refund-skipped', promotionId],
+    });
+  }
+
+  // A promotion ends when the notice of its lost dispute is applied. One
+  // whose notice changed nothing, or was lost, ends here.
+  @Cron(CronExpression.EVERY_HOUR)
+  async endPromotionsTakenBack(): Promise<void> {
+    const lost = await this.prisma.paymentDispute.findMany({
+      where: { status: 'lost', stripePaymentIntentId: { not: null } },
+      select: { stripeDisputeId: true, stripePaymentIntentId: true },
+    });
+    if (lost.length === 0) return;
+    const payments = await this.prisma.transaction.findMany({
+      where: {
+        stripePaymentIntentId: {
+          in: lost.flatMap((dispute) => dispute.stripePaymentIntentId ?? []),
+        },
+        promotionId: { not: null },
+      },
+      select: { stripePaymentIntentId: true, promotionId: true },
+    });
+    const unsettled = await this.prisma.promotion.findMany({
+      where: {
+        id: { in: payments.flatMap(({ promotionId }) => promotionId ?? []) },
+        OR: [
+          { status: { in: ['ACTIVE', 'PAUSED'] } },
+          { disputedAt: null },
+          {
+            budgetCents: { gt: 0 },
+            refundedAt: null,
+            refundSkippedAt: null,
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    const ids = new Set(unsettled.map(({ id }) => id));
+    for (const payment of payments) {
+      if (!payment.promotionId || !ids.has(payment.promotionId)) continue;
+      const dispute = lost.find(
+        (one) => one.stripePaymentIntentId === payment.stripePaymentIntentId,
+      );
+      try {
+        await this.applyDisputeToPayment({
+          id: dispute?.stripeDisputeId,
+          payment_intent: payment.stripePaymentIntentId,
+          status: 'lost',
+        });
+      } catch (error) {
+        this.logger.error(
+          `Promotion ${payment.promotionId} could not be ended`,
+          error,
+        );
+      }
+    }
   }
 
   private async applyHeldDispute(
@@ -636,18 +706,18 @@ export class PaymentEventsService {
     stripeDisputeId: string,
     paymentIntentId: string,
     told: string | undefined,
-  ): Promise<void> {
+  ): Promise<string | null> {
     const mirrored = await db.paymentDispute.findUnique({
       where: { stripeDisputeId },
       select: { status: true },
     });
     const own = mirrored?.status ?? told ?? '';
     if (own.startsWith('warning_')) {
-      return;
+      return null;
     }
     const tx = await this.paymentOf(paymentIntentId, db);
     if (!tx) {
-      return;
+      return null;
     }
     // A dispute mirrored before its payment was recorded is tied to it now.
     await db.paymentDispute.updateMany({
@@ -655,9 +725,10 @@ export class PaymentEventsService {
       data: { transactionId: tx.id },
     });
 
-    const { status, lostCents } = await this.disputesOf(
+    const { status, lostInPart } = await this.disputesOf(
       db,
       paymentIntentId,
+      tx,
       stripeDisputeId,
       own,
     );
@@ -669,21 +740,23 @@ export class PaymentEventsService {
         released ? 'won' : status === 'lost' ? 'lost' : 'disputed',
       );
     }
-    if (tx.promotionId) {
-      await this.followPromotionDispute(
+    const toRefund =
+      tx.promotionId &&
+      (await this.followPromotionDispute(
         db,
         tx.promotionId,
         status,
-        lostCents > 0 && lostCents < tx.amount,
-      );
-    }
+        lostInPart,
+      ))
+        ? tx.promotionId
+        : null;
 
     if (released) {
       await db.transaction.updateMany({
         where: { id: tx.id, status: 'DISPUTED' },
         data: { status: 'COMPLETED' },
       });
-      return;
+      return toRefund;
     }
 
     if (status === 'lost') {
@@ -693,13 +766,14 @@ export class PaymentEventsService {
           data: { status: 'REFUNDED' },
         });
       }
-      return;
+      return toRefund;
     }
 
     await db.transaction.updateMany({
       where: { id: tx.id, status: 'COMPLETED' },
       data: { status: 'DISPUTED' },
     });
+    return toRefund;
   }
 
   // Mirrors a dispute as the payment provider reports it: created, updated
@@ -808,6 +882,7 @@ export class PaymentEventsService {
         id: true,
         status: true,
         amount: true,
+        currency: true,
         refundedCents: true,
         adPaymentId: true,
         promotionId: true,

@@ -12,6 +12,7 @@ const PAYMENT = {
   id: 'tx_1',
   status: 'COMPLETED',
   amount: 1000,
+  currency: 'EUR',
   refundedCents: 0,
 };
 
@@ -19,6 +20,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
   const prisma = {
     transaction: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -27,9 +29,15 @@ describe('PaymentEventsService: refunds and disputes', () => {
       findMany: vi.fn(),
       updateMany: vi.fn(),
     },
-    promotion: { findUnique: vi.fn(), updateMany: vi.fn() },
+    promotion: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
     $queryRaw: vi.fn(),
-    $transaction: (work: (tx: unknown) => Promise<unknown>) => work(prisma),
+    $transaction: vi.fn((work: (tx: unknown) => Promise<unknown>) =>
+      work(prisma),
+    ),
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.
@@ -517,11 +525,12 @@ describe('PaymentEventsService: refunds and disputes', () => {
         where: { id: 'promo_1', status: { in: ['ACTIVE', 'PAUSED'] } },
         data: { status: 'CANCELLED' },
       };
-      const mirrored = (id: string, status: string, amountCents = 1000) => ({
-        stripeDisputeId: id,
-        status,
-        amountCents,
-      });
+      const mirrored = (
+        id: string,
+        status: string,
+        amountCents = 1000,
+        currency = 'EUR',
+      ) => ({ stripeDisputeId: id, status, amountCents, currency });
 
       it('holds the promotion while the dispute is open, without ending it', async () => {
         await dispute('needs_response');
@@ -622,6 +631,90 @@ describe('PaymentEventsService: refunds and disputes', () => {
           ],
         ]);
         expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['nothing else was left of the payment', 'EUR', 600],
+        ['it is told in another currency', 'USD', 0],
+      ])(
+        'asks staff for nothing when %s',
+        async (_, currency, refundedCents) => {
+          prisma.transaction.findUnique.mockResolvedValue({
+            ...PAYMENT,
+            promotionId: 'promo_1',
+            refundedCents,
+          });
+          prisma.paymentDispute.findMany.mockResolvedValue([
+            mirrored('dp_1', 'lost', 400, currency),
+          ]);
+
+          await dispute('lost');
+
+          expect(prisma.promotion.updateMany.mock.calls).toEqual([
+            [held],
+            [ended],
+          ]);
+          expect(sentry.captureMessage).not.toHaveBeenCalled();
+        },
+      );
+
+      it('tells staff nothing of what was not written', async () => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          mirrored('dp_1', 'lost', 400),
+        ]);
+        prisma.transaction.update.mockRejectedValueOnce(new Error('db down'));
+
+        await expect(dispute('lost')).rejects.toThrow('db down');
+
+        expect(sentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      describe('whose notice ended nothing', () => {
+        beforeEach(() => {
+          prisma.paymentDispute.findMany.mockImplementation(({ where }) =>
+            where.status === 'lost'
+              ? [
+                  { stripeDisputeId: 'dp_1', stripePaymentIntentId: 'pi_1' },
+                  { stripeDisputeId: 'dp_2', stripePaymentIntentId: 'pi_2' },
+                ]
+              : [],
+          );
+          prisma.transaction.findMany.mockResolvedValue([
+            { stripePaymentIntentId: 'pi_1', promotionId: 'promo_1' },
+            { stripePaymentIntentId: 'pi_2', promotionId: 'promo_2' },
+          ]);
+        });
+
+        it('is ended later, tied to its payment or not, and no other', async () => {
+          prisma.promotion.findMany.mockResolvedValue([{ id: 'promo_1' }]);
+
+          await service.endPromotionsTakenBack();
+
+          expect(prisma.promotion.updateMany.mock.calls).toEqual([
+            [held],
+            [ended],
+          ]);
+        });
+
+        it('does not keep the others from ending when it fails', async () => {
+          prisma.promotion.findMany.mockResolvedValue([
+            { id: 'promo_1' },
+            { id: 'promo_2' },
+          ]);
+          prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
+
+          await service.endPromotionsTakenBack();
+
+          expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(2);
+        });
+
+        it('asks nothing more when no dispute was lost', async () => {
+          prisma.paymentDispute.findMany.mockResolvedValue([]);
+
+          await service.endPromotionsTakenBack();
+
+          expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+        });
       });
 
       it('ends the promotion when the dispute is lost, and keeps it held', async () => {
