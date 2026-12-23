@@ -122,15 +122,17 @@ test('a Frame recorded in clips is put together and goes on to its caption', asy
 
   // The clip shown, trimmed by dragging its start: a drag gives any fraction
   // of a millisecond, and the server takes whole ones only.
-  const start = await page
-    .getByRole('slider', { name: 'Inicio del clip' })
-    .boundingBox();
+  const handle = page.getByRole('slider', { name: 'Inicio del clip' });
+  // Once the panel of the order has gone, and the handle is still.
+  await handle.hover();
+  const start = await handle.boundingBox();
   if (!start) throw new Error('No trim handle');
   const at = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.move(at.x + 17, at.y, { steps: 5 });
   await page.mouse.up();
+  await expect(handle).not.toHaveAttribute('aria-valuenow', '0');
   await capture(page, 'clips-editor-trimmed', info);
 
   // One filter for the whole Frame: a swipe across the video, then the

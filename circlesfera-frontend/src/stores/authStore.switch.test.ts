@@ -62,7 +62,51 @@ describe('authStore.switchProfile', () => {
       useAuthStore.getState().switchProfile?.('p-new'),
     ).resolves.toBeUndefined();
 
-    // The reload that follows loads the new Profile again.
-    expect(useAuthStore.getState().isSessionChecked).toBe(false);
+    // The reload that follows loads the new Profile again, and the one
+    // before is not shown meanwhile.
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: false,
+      isAuthenticated: true,
+      profile: null,
+    });
+  });
+
+  it('does not take back the Profile before, asked for before the switch', async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(profileApi.getMyProfile)
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          answer = done;
+        }) as never,
+      )
+      .mockResolvedValueOnce({ data: { id: 'p-new' } } as never);
+    useAuthStore.setState({ isSessionChecked: false });
+    const checking = useAuthStore.getState().checkSession();
+
+    await useAuthStore.getState().switchProfile?.('p-new');
+    answer({ data: { id: 'p-old' } });
+    await checking;
+
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p-new' });
+
+    // Nor one that a save on its way brings.
+    useAuthStore.getState().setProfile({ id: 'p-old' } as never);
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p-new' });
+  });
+
+  it('loads the page again when the browser shows it as it was before', async () => {
+    vi.mocked(profileApi.getMyProfile).mockResolvedValue({
+      data: { id: 'p-new' },
+    } as never);
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    await useAuthStore.getState().switchProfile?.('p-new');
+
+    const shown = (persisted: boolean) =>
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    shown(false);
+    expect(reload).not.toHaveBeenCalled();
+    shown(true);
+    expect(reload).toHaveBeenCalledOnce();
   });
 });

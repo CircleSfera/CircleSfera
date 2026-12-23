@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { type AdminMe, adminAuthApi } from '../services/admin-auth.service';
+import { isSessionOver } from '../services/sessionFreshness';
 
 interface AdminAuthState {
   admin: AdminMe | null;
@@ -34,7 +35,13 @@ export const useAdminAuthStore = create<AdminAuthState>()(
             isSessionChecked: true,
             isCheckingSession: false,
           });
-        } catch {
+        } catch (error) {
+          // The server could not be asked: whoever was signed in stays so, as
+          // it checks each request anyway.
+          if (!isSessionOver(error)) {
+            set({ isSessionChecked: true, isCheckingSession: false });
+            return;
+          }
           set({
             admin: null,
             isAuthenticated: false,

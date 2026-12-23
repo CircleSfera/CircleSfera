@@ -61,7 +61,17 @@ describe('adminAuthStore', () => {
       admin: staff(['SUPER_ADMIN'], []),
       isAuthenticated: true,
     });
-    vi.mocked(adminAuthApi.me).mockRejectedValue(new Error('401'));
+    vi.mocked(adminAuthApi.me)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(Object.assign(new Error('401'), { status: 401 }));
+
+    // One that could not be asked about is kept.
+    await useAdminAuthStore.getState().checkSession();
+    expect(useAdminAuthStore.getState()).toMatchObject({
+      isAuthenticated: true,
+      isSessionChecked: true,
+    });
+    useAdminAuthStore.setState({ isSessionChecked: false });
 
     await useAdminAuthStore.getState().checkSession();
 

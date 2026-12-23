@@ -13,6 +13,9 @@ vi.mock('../services/webrtc.service', () => ({
     handleAnswer: vi.fn(),
     addIceCandidate: vi.fn(),
     cleanup: vi.fn(),
+    serverBack: vi.fn(),
+    peerResumed: vi.fn(),
+    serverLost: vi.fn(),
   },
 }));
 vi.mock('react-hot-toast', () => ({
@@ -53,17 +56,80 @@ describe('useCallListeners', () => {
       'call:declined',
       'call:ended',
       'call:incoming',
+      'call:peer_resumed',
       'call:signal',
+      'connect',
+      'disconnect',
     ]);
 
     unmount();
     expect(handlers.size).toBe(0);
   });
 
-  it('listens for nothing without a connection', () => {
+  it('takes the call up again when the connection comes back, and knows when it is lost', () => {
+    renderHook(() => useCallListeners());
+    receive('disconnect', 'transport close');
+    expect(webrtcService.serverLost).toHaveBeenCalledWith('transport close');
+    receive('connect');
+    expect(webrtcService.serverBack).toHaveBeenCalledOnce();
+    // One that no longer rings by then is said to be unavailable.
+    const [stopped] = vi.mocked(webrtcService.serverBack).mock.calls[0];
+    stopped?.();
+    expect(toast).toHaveBeenCalledOnce();
+    receive('call:peer_resumed');
+    expect(webrtcService.peerResumed).toHaveBeenCalledOnce();
+  });
+
+  it('shows a screen as a screen, only from whoever is in the call', () => {
+    renderHook(() => useCallListeners());
+    useCallStore.setState({ status: 'active', remoteUser: ana });
+    const signal = { type: 'screen', on: true };
+    receive('call:signal', { signal, fromId: 'u-luis' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(false);
+    receive('call:signal', { signal, fromId: 'u-ana' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(true);
+    receive('call:signal', { signal: { type: 'screen' }, fromId: 'u-ana' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(false);
+  });
+
+  it('hangs up when the page is closed, and leaves a call not taken ringing elsewhere', () => {
+    renderHook(() => useCallListeners());
+    useCallStore.setState({ status: 'incoming', remoteUser: ana });
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(socket.emit).not.toHaveBeenCalled();
+
+    act(() => useCallStore.setState({ status: 'active' }));
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(webrtcService.cleanup).toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith('call:hangup', {
+      targetId: 'u-ana',
+    });
+  });
+
+  it('hears once that they answered, though it is told again', async () => {
+    renderHook(() => useCallListeners());
+    act(() =>
+      useCallStore.setState({
+        status: 'ringing',
+        callType: 'audio',
+        remoteUser: ana,
+      }),
+    );
+    await act(async () => {
+      await receive('call:accepted', { receiverId: 'u-ana' });
+      await receive('call:accepted', { receiverId: 'u-ana' });
+    });
+    expect(webrtcService.startCall).toHaveBeenCalledOnce();
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
+
+  it('listens for nothing without a connection, and ends the call of who signed out', () => {
     useSocketStore.setState({ socket: null });
     renderHook(() => useCallListeners());
     expect(socket.on).not.toHaveBeenCalled();
+    expect(webrtcService.serverLost).toHaveBeenCalledWith(
+      'io client disconnect',
+    );
   });
 
   it('shows an incoming call when the line is free, and ignores it during another call', () => {

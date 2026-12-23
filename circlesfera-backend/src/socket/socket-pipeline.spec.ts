@@ -9,7 +9,10 @@ import { APP_VALIDATION_OPTIONS } from '../common/config/validation.config.js';
 import { RequestThrottlerGuard } from '../common/guards/request-throttler.guard.js';
 import { LiveService } from '../live/live.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { WebrtcSignalingService } from '../webrtc/webrtc-signaling.service.js';
+import {
+  type CallPass,
+  WebrtcSignalingService,
+} from '../webrtc/webrtc-signaling.service.js';
 import { AppGateway } from './app.gateway.js';
 import { ChatRealtimeService } from './services/chat-realtime.service.js';
 import { LiveRealtimeService } from './services/live-realtime.service.js';
@@ -35,6 +38,7 @@ async function connect(port: number, account: string) {
     `ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`,
   );
   const received: Array<[string, unknown]> = [];
+  const answers = new Map<string, (answer: unknown) => void>();
   await new Promise<void>((joined, failed) => {
     socket.onerror = () => failed(new Error('no connection'));
     socket.onmessage = ({ data }) => {
@@ -47,6 +51,10 @@ async function connect(port: number, account: string) {
         joined();
       } else if (text.startsWith(`42/${events},`)) {
         received.push(JSON.parse(text.slice(`42/${events},`.length)));
+      } else if (text.startsWith(`43/${events},`)) {
+        const [, id, answer] = text.match(/,(\d+)(\[.*)$/) ?? [];
+        const answered = answers.get(id);
+        if (typeof answered === 'function') answered(JSON.parse(answer)[0]);
       }
     };
   });
@@ -59,6 +67,16 @@ async function connect(port: number, account: string) {
       socket.send(`42/${events},${JSON.stringify([name, ...data])}`),
     raw: (name: string, json: string) =>
       socket.send(`42/${events},["${name}",${json}]`),
+    /** Sends a message and waits for what the server answers to it. */
+    ask: (name: string, data: unknown) =>
+      new Promise<unknown>((answered) => {
+        const id = String(answers.size + 1);
+        answers.set(id, answered);
+        socket.send(`42/${events},${id}${JSON.stringify([name, data])}`);
+      }),
+    /** Leaves on purpose, as when signing out. */
+    leave: () => socket.send(`41/${events},`),
+    /** Is gone without a word, as when the connection is lost. */
     close: () => socket.close(),
   };
 }
@@ -759,8 +777,11 @@ describe('a realtime message, over a real socket', () => {
       );
     });
 
+    let passes: { ana?: CallPass; bea?: CallPass };
+    const passIn = (what: unknown) =>
+      (what as { pass?: CallPass } | undefined)?.pass;
     const answer = async () => {
-      bea.emit('call:accept', { callerId: 'ana' });
+      const taken = bea.ask('call:accept', { callerId: 'ana' });
       await vi.waitFor(() =>
         expect(everyone()).toEqual([
           ['call:accepted'],
@@ -770,6 +791,10 @@ describe('a realtime message, over a real socket', () => {
           ['call:incoming', 'call:ended'],
         ]),
       );
+      passes = {
+        ana: passIn(ana.received.at(-1)?.[1]),
+        bea: passIn(await taken),
+      };
     };
 
     it('opens no microphone or camera before the person answers', async () => {
@@ -816,8 +841,121 @@ describe('a realtime message, over a real socket', () => {
       await settle();
       expect([...ana.names(), ...bea.names()]).not.toContain('call:ended');
 
-      ana.close();
+      ana.leave();
       await vi.waitFor(() => expect(bea.names()).toContain('call:ended'));
+    });
+
+    it('is taken up again by a device that lost its connection, and by no other', async () => {
+      await answer();
+      ana.emit('call:signal', { targetId: 'bea', signal: offer });
+      await vi.waitFor(() => expect(bea.names()).toContain('call:signal'));
+      bea.received.length = 0;
+      ana.close();
+      await settle();
+      expect(bea.names()).not.toContain('call:ended');
+
+      // Another device of the same person, with no pass or with one that is
+      // not its own, and someone else with the right one.
+      const { callId } = passes.ana as CallPass;
+      const refused = { ok: false };
+      expect([
+        await anaToo.ask('call:resume', { callId, pass: 'guess' }),
+        await anaToo.ask('call:resume', passes.bea),
+        await (await join('cris')).ask('call:resume', passes.ana),
+      ]).toEqual([refused, refused, refused]);
+      expect(bea.names()).not.toContain('call:peer_resumed');
+
+      const back = await join('ana');
+      expect(await back.ask('call:resume', passes.ana)).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(bea.names()).toContain('call:peer_resumed'),
+      );
+
+      // The call goes on between the new connection and the other person's.
+      await new Promise((done) => setTimeout(done, 2_000));
+      back.emit('call:signal', { targetId: 'bea', signal: offer });
+      await vi.waitFor(() => expect(bea.names()).toContain('call:signal'));
+      bea.emit('call:signal', { targetId: 'ana', signal: { type: 'answer' } });
+      await vi.waitFor(() => expect(back.names()).toContain('call:signal'));
+    });
+
+    it('tells nobody twice of an answer that is said twice', async () => {
+      const eva = await join('eva');
+      await eva.ask('call:invite', { recipientId: 'fran', type: 'audio' });
+      const fran = await join('fran');
+      const first = await fran.ask('call:accept', { callerId: 'eva' });
+      expect(await fran.ask('call:accept', { callerId: 'eva' })).toEqual(first);
+      await settle();
+      expect(fran.names()).not.toContain('call:ended');
+      expect(eva.names().filter((name) => name === 'call:accepted')).toEqual([
+        'call:accepted',
+      ]);
+    });
+
+    it('takes the call up from a new connection by saying the same answer again', async () => {
+      const gema = await join('gema');
+      await gema.ask('call:invite', { recipientId: 'hugo', type: 'audio' });
+      const said = { callerId: 'gema', answerId: 'the-answer-of-this-phone' };
+      const hugo = await join('hugo');
+      const first = await hugo.ask('call:accept', said);
+
+      const other = await join('hugo');
+      other.emit('call:accept', { ...said, answerId: 'of-another-phone' });
+      await vi.waitFor(() => expect(other.names()).toContain('call:ended'));
+
+      const back = await join('hugo');
+      expect(await back.ask('call:accept', said)).toEqual(first);
+      await vi.waitFor(() =>
+        expect(gema.names()).toContain('call:peer_resumed'),
+      );
+      gema.emit('call:signal', { targetId: 'hugo', signal: offer });
+      await vi.waitFor(() => expect(back.names()).toContain('call:signal'));
+      expect(hugo.names()).not.toContain('call:signal');
+    });
+
+    it('is told of an answer that went to a connection that was lost', async () => {
+      const placed = await join('cris');
+      const { pass } = (await placed.ask('call:invite', {
+        recipientId: 'dani',
+        type: 'audio',
+      })) as { pass: CallPass };
+      const dani = await join('dani');
+      const back = await join('cris');
+      // The server does not know yet that the first one is gone.
+      dani.emit('call:accept', { callerId: 'cris' });
+      await vi.waitFor(() => expect(placed.names()).toContain('call:accepted'));
+
+      expect(await back.ask('call:resume', pass)).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(back.received.at(-1)).toEqual([
+          'call:accepted',
+          { receiverId: 'dani', pass },
+        ]),
+      );
+    });
+
+    it('goes on when the connection that was replaced is found to be gone', async () => {
+      await answer();
+      const back = await join('ana');
+      expect(await back.ask('call:resume', passes.ana)).toEqual({ ok: true });
+
+      ana.close();
+      await settle();
+      back.emit('call:signal', { targetId: 'bea', signal: offer });
+      await vi.waitFor(() => expect(bea.names()).toContain('call:signal'));
+      expect(bea.names()).not.toContain('call:ended');
+    });
+
+    it('is ended by who hung up without a connection, once they have another', async () => {
+      await answer();
+      ana.close();
+      const back = await join('ana');
+
+      back.emit('call:hangup', { targetId: 'bea', ...passes.ana });
+
+      await vi.waitFor(() => expect(bea.names()).toContain('call:ended'));
+      // Neither is left busy.
+      expect(await bea.ask('call:resume', passes.bea)).toEqual({ ok: false });
     });
 
     it('keeps ringing on one device when another closes, and stops when the caller goes', async () => {

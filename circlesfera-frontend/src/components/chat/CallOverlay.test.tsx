@@ -114,6 +114,50 @@ describe('CallOverlay', () => {
     expect(webrtcService.setCameraOn).toHaveBeenLastCalledWith(true);
   });
 
+  it('says that it is reconnecting while the connection is lost, and the call can still be hung up', () => {
+    useCallStore.setState({
+      status: 'active',
+      callType: 'audio',
+      remoteUser: ana,
+    });
+    const { i18n } = renderWithProviders(<CallOverlay />);
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+
+    act(() => useCallStore.setState({ isReconnecting: true }));
+    expect(status).toHaveTextContent(i18n!.t('chat.reconnecting'));
+    expect(
+      screen.getByRole('button', { name: i18n!.t('chat.end_call') }),
+    ).toBeEnabled();
+
+    act(() => useCallStore.setState({ isReconnecting: false }));
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it('shows the other person filling the phone, and their screen whole', () => {
+    useCallStore.setState({
+      status: 'active',
+      callType: 'video',
+      remoteUser: ana,
+      remoteStream: { getTracks: () => [] } as never,
+    });
+    const { container } = renderWithProviders(<CallOverlay />);
+    const theirs = container.querySelector('video') as HTMLVideoElement;
+    expect(theirs).toHaveClass('object-cover');
+    // The player is given the stream once, or it would lose the picture.
+    const given = vi.fn();
+    const stream = theirs.srcObject;
+    Object.defineProperty(theirs, 'srcObject', {
+      get: () => stream,
+      set: given,
+    });
+
+    act(() => useCallStore.setState({ isRemoteScreen: true }));
+    expect(theirs).toHaveClass('object-contain');
+    expect(theirs).not.toHaveClass('object-cover');
+    expect(given).not.toHaveBeenCalled();
+  });
+
   it('hanging up closes the connection and stops capture before freeing the line, and tells the other person', () => {
     useCallStore.setState({
       status: 'active',
