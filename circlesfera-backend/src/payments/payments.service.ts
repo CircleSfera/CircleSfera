@@ -2547,6 +2547,7 @@ export class PaymentsService {
       case 'refund.failed': {
         await this.paymentEvents.handleRefundFailed(
           data.object as Stripe.Refund,
+          (paid) => this.stripeService.getRefundedCents(paid),
         );
         break;
       }

@@ -63,6 +63,17 @@ export class RefundPromotionUseCase {
       return { refunded: false, reason: 'not_charged' };
     }
 
+    // Staff give it back by hand, or did: never refunded a second time.
+    if (promo.refundSkippedAt) {
+      return {
+        refunded: false,
+        reason:
+          promo.refundSkippedReason === 'refunded_outside'
+            ? 'refunded_outside'
+            : 'refund_failed',
+      };
+    }
+
     const amountInCents = Math.max(0, promo.budgetCents);
     if (amountInCents <= 0) {
       return { refunded: false, reason: 'no_remaining_budget' };

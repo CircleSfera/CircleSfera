@@ -72,6 +72,8 @@ const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
 const ALERT_MS = 5 * 60_000;
 const ALERTS_BATCH = 100;
 
+type FailedRefund = Pick<Stripe.Refund, 'id' | 'payment_intent' | 'metadata'>;
+
 const stripeId = (
   value: string | { id: string } | null | undefined,
 ): string | undefined => (typeof value === 'string' ? value : value?.id);
@@ -323,40 +325,23 @@ export class PaymentEventsService {
 
   // A refund asked for that gave no money back: the bank refused it, at once
   // or days after taking it. What was written down as given back is undone,
-  // and staff are told to give it back some other way: the provider does not
-  // try again. A notice that comes again changes nothing.
+  // and staff are told to give it back some other way: nothing here tries
+  // again. A notice that comes again changes nothing. `readRefunded` reads
+  // from the provider how much of a payment stands as refunded.
   async handleRefundFailed(
-    refund: Pick<Stripe.Refund, 'id' | 'payment_intent' | 'metadata'>,
+    refund: FailedRefund,
+    readRefunded: (paymentIntentId: string) => Promise<number>,
   ): Promise<void> {
-    const recorded = await this.prisma.transaction.findUnique({
-      where: { stripePaymentIntentId: refund.id },
-      select: { id: true, promotionId: true },
+    const paymentIntentId = stripeId(refund.payment_intent);
+    const refunded = paymentIntentId ? await readRefunded(paymentIntentId) : 0;
+    const news = await this.prisma.$transaction(async (db) => {
+      if (paymentIntentId) await holdPayment(db, paymentIntentId);
+      if (paymentIntentId) {
+        await this.lowerRefunded(db, paymentIntentId, refunded);
+      }
+      return this.undoRefund(db, refund);
     });
-    // One of a promotion not written down yet is found by the job that
-    // refunds it, which tells staff.
-    if (!recorded && refund.metadata?.promotionId) return;
-    if (recorded) {
-      const undone = await this.prisma.$transaction(async (db) => {
-        const { count } = await db.transaction.updateMany({
-          where: { id: recorded.id, status: { not: 'FAILED' } },
-          data: { status: 'FAILED' },
-        });
-        if (count === 0) return false;
-        if (!recorded.promotionId) return true;
-        await db.promotion.updateMany({
-          where: { id: recorded.promotionId, refundedAt: { not: null } },
-          data: {
-            refundedAt: null,
-            refundConfirmedAt: null,
-            refundClaimedAt: null,
-            refundSkippedAt: new Date(),
-            refundSkippedReason: 'refund_failed',
-          },
-        });
-        return true;
-      });
-      if (!undone) return;
-    }
+    if (!news) return;
     const message = `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
@@ -364,8 +349,72 @@ export class PaymentEventsService {
       tags: { area: 'refund-failed' },
       fingerprint: ['refund-failed', refund.id],
       extra: {
-        stripePaymentIntentId: stripeId(refund.payment_intent),
-        promotionId: recorded?.promotionId,
+        stripePaymentIntentId: paymentIntentId,
+        promotionId: refund.metadata?.promotionId,
+      },
+    });
+  }
+
+  // Answers whether it was not known yet.
+  private async undoRefund(
+    db: Prisma.TransactionClient,
+    refund: FailedRefund,
+  ): Promise<boolean> {
+    const recorded = await db.transaction.findUnique({
+      where: { stripePaymentIntentId: refund.id },
+      select: { id: true, promotionId: true },
+    });
+    if (recorded) {
+      const { count } = await db.transaction.updateMany({
+        where: { id: recorded.id, status: { not: 'FAILED' } },
+        data: { status: 'FAILED' },
+      });
+      if (count === 0) return false;
+    }
+    const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
+    if (!promotionId) return true;
+    const { count } = await db.promotion.updateMany({
+      where: {
+        id: promotionId,
+        refundSkippedAt: null,
+        // One not written down says nothing of a refund made since by hand.
+        ...(!recorded && { refundedAt: null }),
+      },
+      data: {
+        refundedAt: null,
+        refundConfirmedAt: null,
+        refundClaimedAt: null,
+        refundSkippedAt: new Date(),
+        refundSkippedReason: 'refund_failed',
+      },
+    });
+    if (recorded || count > 0) return true;
+    // Settled already, unless the promotion was erased since.
+    const known = await db.promotion.findUnique({
+      where: { id: promotionId },
+      select: { id: true },
+    });
+    return known === null;
+  }
+
+  // The payment counts again what the refund had taken off it. One the bank
+  // took back in a dispute stays refunded.
+  private async lowerRefunded(
+    db: Prisma.TransactionClient,
+    paymentIntentId: string,
+    refundedCents: number,
+  ): Promise<void> {
+    const payment = await this.paymentOf(paymentIntentId, db);
+    if (!payment || (payment.refundedCents ?? 0) <= refundedCents) return;
+    const lost = await db.paymentDispute.findFirst({
+      where: { stripePaymentIntentId: paymentIntentId, status: 'lost' },
+      select: { id: true },
+    });
+    await db.transaction.update({
+      where: { id: payment.id },
+      data: {
+        refundedCents,
+        ...(payment.status === 'REFUNDED' && !lost && { status: 'COMPLETED' }),
       },
     });
   }

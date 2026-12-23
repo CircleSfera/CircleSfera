@@ -454,6 +454,19 @@ describe('RefundPromotionUseCase', () => {
       },
     );
 
+    it('left to staff because the bank refused it, is never asked for again', async () => {
+      Object.assign(row, {
+        refundSkippedAt: new Date(),
+        refundSkippedReason: 'refund_failed',
+      });
+      await expect(useCase.execute('promo-1', 'admin-reject')).resolves.toEqual(
+        { refunded: false, reason: 'refund_failed' },
+      );
+      expect(
+        mockStripeService.createRefundFromCheckoutSession,
+      ).not.toHaveBeenCalled();
+    });
+
     it('takes over a claim left by a try that stopped half-way, ten minutes on', async () => {
       row.refundClaimedAt = new Date(Date.now() - 5 * 60 * 1000);
       await expect(

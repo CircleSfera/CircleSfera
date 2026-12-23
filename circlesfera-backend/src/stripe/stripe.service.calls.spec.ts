@@ -905,17 +905,23 @@ describe('StripeService refund of a checkout', () => {
     });
     expect(client.refunds.create).not.toHaveBeenCalled();
 
-    // None standing for it: refunded.
-    client.refunds.list.mockReturnValue(
-      refundsOf([{ ...standing, status: 'canceled' }]),
-    );
-    client.refunds.create.mockResolvedValue({ id: 're_new' });
-    await expect(
+    const ask = () =>
       refund(service, 350, {
         metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
         oncePer: 'promotionId',
-      }),
-    ).resolves.toEqual({ id: 're_new' });
+      });
+    // Its own was refused by the bank: told, never made again.
+    for (const status of ['failed', 'canceled']) {
+      const refused = { ...standing, id: 're_refused', status };
+      client.refunds.list.mockReturnValue(refundsOf([refused]));
+      await expect(ask()).resolves.toBe(refused);
+    }
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // None was ever asked for it: refunded.
+    client.refunds.list.mockReturnValue(refundsOf([]));
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(ask()).resolves.toEqual({ id: 're_new' });
   });
 
   it('refunds nothing when the payment holds a refund made outside, as by hand in the dashboard, and says which', async () => {
@@ -1129,6 +1135,22 @@ describe('StripeService refunds that failed', () => {
     expect(client.events.list).toHaveBeenLastCalledWith({
       type: 'refund.failed',
       created: { gte: 1793188800 },
+      limit: 100,
+    });
+  });
+
+  it('counts what stands as refunded of a payment', async () => {
+    client.refunds.list.mockReturnValue({
+      async *[Symbol.asyncIterator]() {
+        yield { status: 'succeeded', amount: 300 };
+        yield { status: 'pending', amount: 50 };
+        yield { status: 'failed', amount: 400 };
+        yield { status: 'canceled', amount: 200 };
+      },
+    });
+    await expect(service.getRefundedCents('pi_1')).resolves.toBe(350);
+    expect(client.refunds.list).toHaveBeenLastCalledWith({
+      payment_intent: 'pi_1',
       limit: 100,
     });
   });

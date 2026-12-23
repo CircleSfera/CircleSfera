@@ -255,7 +255,8 @@ export class StripeService implements OnModuleInit {
   // second one, also after the provider has forgotten the idempotency key or
   // when it was asked with another amount; when none does but another refund
   // stands on the payment, nothing is refunded and RefundedOutsideError is
-  // thrown, for staff to decide.
+  // thrown, for staff to decide. One with that value that failed is returned
+  // as it is, never made again.
   async createRefundFromCheckoutSession(params: {
     checkoutSessionId: string;
     amountInCents: number;
@@ -299,17 +300,18 @@ export class StripeService implements OnModuleInit {
     const onceValue = onceKey ? params.metadata?.[onceKey] : undefined;
     if (onceKey && onceValue !== undefined) {
       let outside: string | undefined;
+      let failed: Stripe.Refund | undefined;
       let refundedCents = 0;
       for await (const earlier of this.stripe.refunds.list({
         payment_intent: paymentIntent,
         limit: 100,
       })) {
+        const own = earlier.metadata?.[onceKey] === String(onceValue);
         if (earlier.status === 'failed' || earlier.status === 'canceled') {
+          if (own) failed ??= earlier;
           continue;
         }
-        if (earlier.metadata?.[onceKey] === String(onceValue)) {
-          return earlier;
-        }
+        if (own) return earlier;
         outside ??= earlier.id;
         // One pending on the bank may still fail.
         if (earlier.status === 'succeeded') refundedCents += earlier.amount;
@@ -324,6 +326,9 @@ export class StripeService implements OnModuleInit {
           chargeable !== null && refundedCents >= chargeable,
         );
       }
+      // It was asked for and the bank refused it. Another could be made
+      // while staff give the money back some other way.
+      if (failed) return failed;
     }
 
     return this.stripe.refunds.create(
@@ -763,6 +768,19 @@ export class StripeService implements OnModuleInit {
       events.push(event);
     }
     return events;
+  }
+
+  // How much of a payment was given back or is on its way: a refund that
+  // failed or was cancelled gave nothing.
+  async getRefundedCents(paymentIntentId: string): Promise<number> {
+    let cents = 0;
+    for await (const { status, amount } of this.stripe.refunds.list({
+      payment_intent: paymentIntentId,
+      limit: 100,
+    })) {
+      if (status !== 'failed' && status !== 'canceled') cents += amount;
+    }
+    return cents;
   }
 
   async getRefund(refundId: string): Promise<Stripe.Refund> {

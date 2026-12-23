@@ -116,6 +116,7 @@ describe('PaymentsService', () => {
             getSubscription: vi.fn(),
             getChargeCustomerId: vi.fn(),
             getChargeOfPayment: vi.fn(),
+            getRefundedCents: vi.fn(),
             cancelSubscription: vi.fn().mockResolvedValue(undefined),
             resumeSubscription: vi.fn().mockResolvedValue(undefined),
             createCustomer: vi.fn(),
@@ -5411,7 +5412,13 @@ describe('PaymentsService', () => {
           data: { object: refund },
         }),
       );
-      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(refund);
+      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
+        refund,
+        expect.any(Function),
+      );
+      stripeService.getRefundedCents.mockResolvedValue(300);
+      const [, readRefunded] = paymentEvents.handleRefundFailed.mock.calls[0];
+      await expect(readRefunded('pi_route')).resolves.toBe(300);
     });
 
     it('mirrors a dispute when it is created, updated and closed, then applies it to its payment', async () => {
