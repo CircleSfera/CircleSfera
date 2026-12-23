@@ -9,11 +9,14 @@ import { Button } from '../ui';
 interface EmailVerificationBannerProps {
   // In-flow banner for immersive routes (/frames) where TopNav is hidden on mobile.
   immersive?: boolean;
+  // The room the side menu takes on a wide screen, so the text is not under it.
+  besideMenu?: string;
 }
 
 // Persistent banner until the signed-in user verifies email.
 export default function EmailVerificationBanner({
   immersive = false,
+  besideMenu = '',
 }: EmailVerificationBannerProps) {
   const { t } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -62,20 +65,22 @@ export default function EmailVerificationBanner({
         }
         role="status"
       >
-        <div className="mx-auto flex max-w-3xl items-center gap-3 text-sm">
-          <Mail className="size-4 shrink-0 text-amber-400" aria-hidden />
-          <p className="flex-1 text-amber-100/90 text-xs md:text-sm">
-            {t('auth.verify.banner')}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            isLoading={resend.isPending}
-            onClick={() => resend.mutate()}
-            className="shrink-0"
-          >
-            {t('auth.verify.resend')}
-          </Button>
+        <div className={besideMenu}>
+          <div className="mx-auto flex w-fit max-w-full items-center gap-3 text-sm">
+            <Mail className="size-4 shrink-0 text-amber-400" aria-hidden />
+            <p className="min-w-0 text-amber-100/90 text-xs md:text-sm">
+              {t('auth.verify.banner')}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              isLoading={resend.isPending}
+              onClick={() => resend.mutate()}
+              className="shrink-0"
+            >
+              {t('auth.verify.resend')}
+            </Button>
+          </div>
         </div>
       </div>
     </>

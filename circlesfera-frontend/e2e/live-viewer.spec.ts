@@ -94,7 +94,7 @@ for (const { name, width, height } of SCREENS) {
         page.getByText('@pedro te invita a participar en su directo'),
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Unirme como invitado' }),
+        page.getByRole('button', { name: 'Unirme', exact: true }),
       ).toBeVisible();
       expect(await undersizedControls(page)).toEqual([]);
       await showScene(page);

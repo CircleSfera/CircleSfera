@@ -12,6 +12,20 @@ export default function StoryTemplatesPanel({
 }: StoryTemplatesPanelProps) {
   const { t } = useTranslation();
 
+  const inOwnLanguage = (template: StoryTemplate): StoryTemplate => ({
+    ...template,
+    elements: template.elements.map((element) =>
+      element.type === 'text'
+        ? {
+            ...element,
+            content: t(
+              `createPost.storyComposer.template_texts.${element.content}`,
+            ),
+          }
+        : element,
+    ),
+  });
+
   return (
     <motion.div
       key="templates-tab"
@@ -28,8 +42,8 @@ export default function StoryTemplatesPanel({
         {TEMPLATES.map((tmpl) => (
           <button
             type="button"
-            key={tmpl.name}
-            onClick={() => onApplyTemplate(tmpl)}
+            key={tmpl.id}
+            onClick={() => onApplyTemplate(inOwnLanguage(tmpl))}
             className="shrink-0 min-w-14 flex flex-col items-center gap-2 group outline-none focus-visible:ring-2 focus-visible:ring-white/25 rounded-sm"
           >
             <div
@@ -50,7 +64,7 @@ export default function StoryTemplatesPanel({
               </div>
             </div>
             <span className="text-xs font-semibold text-white/60 group-hover:text-white transition-colors">
-              {tmpl.name}
+              {t(`createPost.storyComposer.template_names.${tmpl.id}`)}
             </span>
           </button>
         ))}

@@ -619,10 +619,13 @@ describe('StoryComposer', () => {
     const { lastElements } = renderComposer();
 
     fireEvent.click(tool('Plantillas'));
-    fireEvent.click(screen.getByRole('button', { name: /Quote/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Cita/ }));
 
     await waitFor(() => expect(lastElements().length).toBeGreaterThan(0));
-    expect(lastElements()[0]).toMatchObject({ type: 'text' });
+    expect(lastElements()[0]).toMatchObject({
+      type: 'text',
+      content: '«Tu cita aquí»',
+    });
   });
 
   it('shares the story as an image and shows the button as busy meanwhile', async () => {

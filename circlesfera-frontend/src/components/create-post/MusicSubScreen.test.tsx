@@ -293,7 +293,7 @@ describe('MusicSubScreen', () => {
       useTrack('Song a');
 
       act(() => wave.props.onStartMsChange(7300.4));
-      fireEvent.click(screen.getByRole('button', { name: 'Use this clip' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Use clip' }));
 
       expect(onSelectAudio).toHaveBeenCalledWith({
         audio: expect.objectContaining({ id: 'a' }),
@@ -309,13 +309,11 @@ describe('MusicSubScreen', () => {
       useTrack('Song a');
       act(() => wave.props.onStartMsChange(5000));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Preview clip' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
 
       expect(sounds[0].currentTime).toBe(5);
       expect(sounds[0].play).toHaveBeenCalledTimes(1);
-      expect(
-        screen.getByRole('button', { name: 'Pause preview' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(10_000);
@@ -323,7 +321,7 @@ describe('MusicSubScreen', () => {
 
       expect(sounds[0].pause).toHaveBeenCalled();
       expect(
-        screen.getByRole('button', { name: 'Preview clip' }),
+        screen.getByRole('button', { name: 'Listen' }),
       ).toBeInTheDocument();
     });
 
@@ -331,13 +329,13 @@ describe('MusicSubScreen', () => {
       show();
       await screen.findByText('Song a');
       useTrack('Song a');
-      fireEvent.click(screen.getByRole('button', { name: 'Preview clip' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
 
       act(() => wave.props.onStartMsChange(3000));
       expect(sounds[0].pause).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Preview clip' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Pause preview' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
       expect(sounds.at(-1)?.pause).toHaveBeenCalled();
     });
 
@@ -345,7 +343,7 @@ describe('MusicSubScreen', () => {
       const { onClose } = show();
       await screen.findByText('Song a');
       useTrack('Song a');
-      fireEvent.click(screen.getByRole('button', { name: 'Preview clip' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
 
       fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
@@ -358,7 +356,7 @@ describe('MusicSubScreen', () => {
       const { unmount } = show();
       await screen.findByText('Song a');
       useTrack('Song a');
-      fireEvent.click(screen.getByRole('button', { name: 'Preview clip' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
 
       unmount();
 
