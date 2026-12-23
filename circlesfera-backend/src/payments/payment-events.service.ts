@@ -31,6 +31,8 @@ export interface StripeRefundedCharge {
   amount?: number;
   amount_refunded?: number;
   payment_intent?: string | { id: string } | null;
+  // What the checkout said of the payment.
+  metadata?: Record<string, string> | null;
 }
 
 // The fields of a provider dispute this service reads.
@@ -50,7 +52,15 @@ export interface StripeDisputePayload {
 const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   'won',
   'lost',
+  'prevented',
   'warning_closed',
+]);
+
+// Disputes that end without taking the money back.
+const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
+  'won',
+  // Settled with a refund before it counted: the refund's own notice says so.
+  'prevented',
 ]);
 
 const stripeId = (
@@ -169,6 +179,9 @@ export class PaymentEventsService {
         extra: { paymentId, checkoutSessionId: session.id },
       });
     }
+    // Without VAT it is one more thing to look at before the campaign is
+    // approved: the place that decides it is the advertiser's own word.
+    const noVat = session.total_details?.amount_tax ? '' : ', without VAT';
     const alert: PaymentAlertEvent['payload'] = {
       eventType:
         recorded === 'applied'
@@ -176,7 +189,7 @@ export class PaymentEventsService {
           : 'Ad Campaign Payment to refund',
       amount: session.amount_total ?? 0,
       currency: session.currency ?? 'eur',
-      description: `Ad payment ID: ${paymentId}`,
+      description: `Ad payment ID: ${paymentId}${noVat}`,
     };
     this.eventEmitter?.emit('payment.alert', alert);
   }
@@ -233,7 +246,9 @@ export class PaymentEventsService {
   // A refund of a payment, in part or in full, made by the app or by staff
   // in the provider's Dashboard. The payment keeps what the buyer did not
   // get back; refunded in full, it is REFUNDED. A notice that comes again
-  // changes nothing.
+  // changes nothing. One that comes before the payment it is about is
+  // recorded is refused, so the provider sends it again: lost, what was
+  // refunded would then be sold as paid.
   async handleChargeRefunded(charge: StripeRefundedCharge): Promise<void> {
     const paymentIntentId = stripeId(charge.payment_intent);
     const refunded = charge.amount_refunded ?? 0;
@@ -242,6 +257,11 @@ export class PaymentEventsService {
     }
     const tx = await this.paymentOf(paymentIntentId);
     if (!tx) {
+      if (isOneTimeCheckoutType(charge.metadata?.type)) {
+        throw new Error(
+          `Payment ${paymentIntentId} was refunded before it was recorded`,
+        );
+      }
       return;
     }
     // A charge that never completed on our side has nothing to refund.
@@ -271,7 +291,7 @@ export class PaymentEventsService {
   }
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
-  // the payment is held: it counts nowhere. Won, it counts again. Lost, it
+  // the payment is held: it counts nowhere. Released, it counts again. Lost, it
   // is REFUNDED. An inquiry, which the bank opens before any dispute,
   // changes nothing. The mirrored row holds the latest state, so a notice
   // arriving late never reopens a closed dispute.
@@ -298,13 +318,16 @@ export class PaymentEventsService {
       data: { transactionId: tx.id },
     });
 
+    const released = RELEASED_DISPUTE_STATUSES.has(status);
     if (tx.adPaymentId) {
-      const outcome =
-        status === 'won' || status === 'lost' ? status : 'disputed';
-      await followAdPayment(this.prisma, tx.adPaymentId, outcome);
+      await followAdPayment(
+        this.prisma,
+        tx.adPaymentId,
+        released ? 'won' : status === 'lost' ? 'lost' : 'disputed',
+      );
     }
 
-    if (status === 'won') {
+    if (released) {
       await this.prisma.transaction.updateMany({
         where: { id: tx.id, status: 'DISPUTED' },
         data: { status: 'COMPLETED' },

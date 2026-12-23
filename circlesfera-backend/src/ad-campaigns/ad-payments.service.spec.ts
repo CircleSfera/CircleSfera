@@ -236,6 +236,8 @@ describe('paying a campaign', () => {
     } as never);
     campaigns = new AdCampaignsService(prisma, access);
     adSets = new AdSetsService(prisma, access);
+    alerts = vi.fn();
+    events = new PaymentEventsService(prisma, { emit: alerts } as never);
     payments = new AdPaymentsService(
       prisma,
       access,
@@ -243,9 +245,8 @@ describe('paying a campaign', () => {
       provider as never,
       crypto,
       { get: () => 'https://circlesfera.test' } as never,
+      events,
     );
-    alerts = vi.fn();
-    events = new PaymentEventsService(prisma, { emit: alerts } as never);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -321,6 +322,9 @@ describe('paying a campaign', () => {
         budgetCents: 5000,
         termsVersion: AD_TERMS_VERSION,
         termsAcceptedAt: new Date('2026-03-10T12:00Z'),
+        // What decided the VAT, for staff to check.
+        billingCountry: 'ES',
+        billingPostalCode: '28001',
       });
     });
 
@@ -516,7 +520,7 @@ describe('paying a campaign', () => {
       ).toHaveLength(1);
     });
 
-    it('does not open another page once it is paid, before its notice or after', async () => {
+    it('does not open another page while the provider processes the payment', async () => {
       const campaign = ready();
       await payments.pay(owner, campaign.id, input);
       const [session] = provider.sessions;
@@ -527,11 +531,32 @@ describe('paying a campaign', () => {
       await expect(payments.giveUp(owner, campaign.id)).rejects.toEqual(
         failsWith('AD_PAYMENT_IN_PROGRESS'),
       );
-      await payOn(session);
-      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+      expect(provider.sessions).toHaveLength(1);
+      expect(db.payments[0].status).toBe('PENDING');
+    });
+
+    it('records a payment whose notice never came, when asked to pay again or to give it up', async () => {
+      const again = ready();
+      await payments.pay(owner, again.id, input);
+      const givenUp = ready();
+      await payments.pay(owner, givenUp.id, input);
+      for (const session of provider.sessions) {
+        session.status = 'complete';
+        Object.assign(session, notice(session), { payment_status: 'paid' });
+      }
+      await expect(payments.pay(owner, again.id, input)).rejects.toEqual(
         failsWith('AD_CAMPAIGN_NOT_DRAFT'),
       );
-      expect(provider.sessions).toHaveLength(1);
+      expect(await payments.giveUp(owner, givenUp.id)).toMatchObject({
+        status: 'IN_REVIEW',
+        payments: [{ status: 'PAID' }],
+      });
+      expect(db.payments.map((one) => one.status)).toEqual(['PAID', 'PAID']);
+      expect(provider.sessions).toHaveLength(2);
+      // The notice, when it comes, changes nothing.
+      for (const session of provider.sessions) await payOn(session);
+      expect(db.transactions).toHaveLength(2);
+      expect(alerts).toHaveBeenCalledTimes(2);
     });
 
     it('opens another when the page expired and its notice was lost', async () => {
@@ -687,6 +712,58 @@ describe('paying a campaign', () => {
       },
     );
 
+    it('keeps the money of a notice that names no payment, or one unknown', async () => {
+      await payments.pay(owner, ready().id, input);
+      const [session] = provider.sessions;
+      const type = 'AD_CAMPAIGN';
+      await payOn(session, { metadata: { type }, payment_intent: null });
+      await payOn(session, { metadata: { type, adPaymentId: 'gone' } });
+      expect(
+        db.transactions.map((one) => [
+          one.stripePaymentIntentId,
+          one.amount,
+          one.adPaymentId,
+          one.senderId,
+        ]),
+      ).toEqual([
+        [session.id, 6050, null, null],
+        [`pi_${session.id}`, 6050, null, null],
+      ]);
+      expect(db.payments[0].status).toBe('PENDING');
+    });
+
+    it('takes the figures as nothing when the provider gives none', async () => {
+      await payments.pay(owner, ready().id, input);
+      await payOn(provider.sessions[0], {
+        amount_total: null,
+        total_details: null,
+        currency: null,
+      });
+      expect(db.transactions[0]).toMatchObject({
+        amount: 0,
+        vatCents: 0,
+        currency: 'EUR',
+      });
+      expect(db.payments[0].status).toBe('NOT_APPLIED');
+    });
+
+    it('tells staff when no VAT was charged, for them to check the address', async () => {
+      await payments.pay(owner, ready().id, {
+        ...input,
+        address: { ...address, postalCode: '35001' },
+      });
+      await payOn(provider.sessions[0], {
+        amount_total: 5000,
+        total_details: { amount_tax: 0 },
+      });
+      expect(db.payments[0]).toMatchObject({
+        status: 'PAID',
+        vatCents: 0,
+        billingPostalCode: '35001',
+      });
+      expect(alerts.mock.calls[0][1].description).toContain('without VAT');
+    });
+
     it('gives its invoice to its owner only', async () => {
       const { campaign, session } = await paid();
       const [payment] = db.payments;
@@ -738,6 +815,31 @@ describe('paying a campaign', () => {
       );
     });
 
+    it('stops a purchase whose page was already open', async () => {
+      const first = ready();
+      await payments.pay(owner, first.id, input);
+      const second = ready();
+      await payments.pay(owner, second.id, input);
+      const [one, two] = provider.sessions;
+      await payOn(one);
+      await dispute(one, 'needs_response');
+      await payOn(two);
+      expect(second.status).toBe('DRAFT');
+      expect(db.payments.map((payment) => payment.status)).toEqual([
+        'PAID',
+        'NOT_APPLIED',
+      ]);
+    });
+
+    it('settled with a refund before it counted, stops nothing', async () => {
+      const { campaign, session } = await paid();
+      await dispute(session, 'needs_response');
+      await dispute(session, 'prevented');
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(false);
+      expect(db.transactions[0].status).toBe('COMPLETED');
+      await payments.pay(owner, ready().id, input);
+    });
+
     it('stops nothing while it is only an inquiry of the bank', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'warning_needs_response');
@@ -777,6 +879,37 @@ describe('paying a campaign', () => {
       expect((await campaigns.get(owner, campaign.id)).status).toBe(
         'CANCELLED',
       );
+    });
+
+    it('of a payment the campaign did not take, leaves the one that paid it', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const [wrong] = provider.sessions;
+      await payOn(wrong, { currency: 'usd' });
+      await payments.pay(owner, campaign.id, input);
+      await payOn(provider.sessions[1]);
+      expect(campaign.status).toBe('IN_REVIEW');
+      await refund(wrong, 6050);
+      await dispute(wrong, 'lost');
+      expect(campaign).toMatchObject({ status: 'IN_REVIEW', disputedAt: null });
+    });
+
+    it('told before the payment is recorded, is asked for again, never lost', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const [session] = provider.sessions;
+      const early = {
+        payment_intent: `pi_${session.id}`,
+        amount: 6050,
+        amount_refunded: 6050,
+        metadata: session.params.payment_intent_data.metadata,
+      };
+      await expect(events.handleChargeRefunded(early)).rejects.toThrow(
+        'refunded before it was recorded',
+      );
+      await payOn(session);
+      await events.handleChargeRefunded(early);
+      expect(campaign.status).toBe('CANCELLED');
     });
 
     it('in part, or of one already over, leaves it as it is', async () => {

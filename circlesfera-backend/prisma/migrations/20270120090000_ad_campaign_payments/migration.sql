@@ -27,6 +27,8 @@ CREATE TABLE "ad_campaign_payments" (
     "totalCents" INTEGER,
     "termsVersion" TEXT NOT NULL,
     "termsAcceptedAt" TIMESTAMP(3) NOT NULL,
+    "billingCountry" TEXT NOT NULL,
+    "billingPostalCode" TEXT,
     "customerId" TEXT,
     "checkoutSessionId" TEXT,
     "paidAt" TIMESTAMP(3),

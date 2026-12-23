@@ -16,6 +16,6 @@ import { ProviderDeliveryWatchService } from './provider-delivery-watch.service.
     PaymentEventsService,
     ProviderDeliveryWatchService,
   ],
-  exports: [PaymentsService],
+  exports: [PaymentsService, PaymentEventsService],
 })
 export class PaymentsModule {}

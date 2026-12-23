@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PaymentsModule } from '../payments/payments.module.js';
 import { StripeModule } from '../stripe/stripe.module.js';
 import { AdCampaignsController } from './ad-campaigns.controller.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
@@ -8,7 +9,7 @@ import { AdsService } from './ads.service.js';
 import { AdsAccessService } from './ads-access.service.js';
 
 @Module({
-  imports: [StripeModule],
+  imports: [StripeModule, PaymentsModule],
   controllers: [AdCampaignsController],
   providers: [
     AdsAccessService,

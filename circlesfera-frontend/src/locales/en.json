@@ -3648,7 +3648,10 @@
         "lost": "Lost",
         "warning_needs_response": "Warning: needs response",
         "warning_under_review": "Warning under review",
-        "warning_closed": "Warning closed"
+        "warning_closed": "Warning closed",
+        "prevented": "Prevented with a refund",
+        "appeal_needs_response": "Appeal: needs an answer",
+        "appeal_under_review": "Appeal under review"
       },
       "reason": {
         "fraudulent": "Payment not recognised (fraud)",

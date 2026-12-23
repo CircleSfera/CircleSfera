@@ -494,6 +494,8 @@ export class UsersService {
           currency: true,
           termsVersion: true,
           termsAcceptedAt: true,
+          billingCountry: true,
+          billingPostalCode: true,
           paidAt: true,
           createdAt: true,
           campaign: { select: { name: true } },

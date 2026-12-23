@@ -2154,6 +2154,11 @@ model AdCampaignPayment {
   // The wording of the advertising terms accepted, and when.
   termsVersion    String
   termsAcceptedAt DateTime
+  // Where the company said it is, which decides the VAT: the country is the
+  // one its verification proved, the postal code its own word. In some parts
+  // of a country no VAT is charged, so staff check it when they review.
+  billingCountry    String
+  billingPostalCode String?
   // The company as a customer of the payment provider, apart from the
   // person's own: its invoices carry the company's name. The next payment of
   // the Profile uses it again.

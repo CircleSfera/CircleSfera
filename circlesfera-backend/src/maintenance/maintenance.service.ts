@@ -12,6 +12,7 @@ import {
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
+  UNPAID_AD_PAYMENT_RETENTION_DAYS,
 } from '../common/constants/data-retention.constants.js';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
@@ -702,6 +703,17 @@ export class MaintenanceService {
         () =>
           this.prisma.adminAuditLog.deleteMany({
             where: { createdAt: { lt: caseCutoff } },
+          }),
+      ],
+      [
+        // Never paid, so there is no sale to keep the evidence of.
+        'unpaid advertising payments',
+        () =>
+          this.prisma.adCampaignPayment.deleteMany({
+            where: {
+              status: { in: ['PENDING', 'CANCELLED'] },
+              createdAt: { lt: daysAgo(UNPAID_AD_PAYMENT_RETENTION_DAYS) },
+            },
           }),
       ],
       [

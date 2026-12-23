@@ -13,7 +13,11 @@ import { assertPayerOfAge } from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { AD_CAMPAIGN_CHECKOUT } from '../payments/ad-campaign-checkout.js';
+import {
+  AD_CAMPAIGN_CHECKOUT,
+  hasUnsettledAdDispute,
+} from '../payments/ad-campaign-checkout.js';
+import { PaymentEventsService } from '../payments/payment-events.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StripeService } from '../stripe/stripe.service.js';
 import {
@@ -42,15 +46,6 @@ const CHECKOUT_MINUTES = 35;
 // How long a request may take to open its page. A payment without one after
 // this was left by a request that stopped half-way.
 const OPENING_MS = 5 * MINUTE_MS;
-
-// Disputes that no longer stop the advertiser from buying: won, or only an
-// inquiry of the bank. One lost leaves what was shown unpaid.
-const SETTLED_DISPUTES = [
-  'won',
-  'warning_needs_response',
-  'warning_under_review',
-  'warning_closed',
-];
 
 const inProgress = () =>
   AppException.Conflict(
@@ -81,6 +76,8 @@ export class AdPaymentsService {
     @Inject(StripeService) private readonly stripe: StripeService,
     @Inject(CryptoService) private readonly crypto: CryptoService,
     @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(PaymentEventsService)
+    private readonly paymentEvents: PaymentEventsService,
   ) {}
 
   async pay(
@@ -98,7 +95,12 @@ export class AdPaymentsService {
     }
     await assertRealMoneyAllowed(this.prisma, who.userId);
     await assertPayerOfAge(this.prisma, who.userId);
-    await this.assertNothingDisputed(who.userId);
+    if (await hasUnsettledAdDispute(this.prisma, who.userId)) {
+      throw AppException.Forbidden(
+        ErrorCode.AD_PAYMENT_DISPUTED,
+        'An earlier advertising payment is disputed',
+      );
+    }
     await this.stripe.assertPaymentsEnabled();
     await this.assertOwn(who, campaignId);
 
@@ -110,7 +112,11 @@ export class AdPaymentsService {
     const address = billingAddress(company.country, input.address);
 
     await this.closeOpenPayment(campaignId);
-    const { payment, campaign } = await this.startPayment(who, campaignId);
+    const { payment, campaign } = await this.startPayment(
+      who,
+      campaignId,
+      address,
+    );
     try {
       const customerId = await this.saveCustomer(
         who,
@@ -194,27 +200,9 @@ export class AdPaymentsService {
     if (!campaign) throw campaignNotFound();
   }
 
-  // Who has an advertising payment the bank took back, or may take back,
-  // buys nothing more until that is settled.
-  private async assertNothingDisputed(userId: string) {
-    const dispute = await this.prisma.paymentDispute.findFirst({
-      where: {
-        status: { notIn: SETTLED_DISPUTES },
-        transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
-      },
-      select: { id: true },
-    });
-    if (dispute) {
-      throw AppException.Forbidden(
-        ErrorCode.AD_PAYMENT_DISPUTED,
-        'An earlier advertising payment is disputed',
-      );
-    }
-  }
-
   // Closes the payment page left open, if there is one, so that nobody can
-  // pay on it. Refused when it was paid already or another request is making
-  // it now.
+  // pay on it. One already paid is recorded instead, as its notice would.
+  // Refused while another request is making it.
   private async closeOpenPayment(campaignId: string): Promise<void> {
     const open = await this.prisma.adCampaignPayment.findFirst({
       where: { campaignId, status: 'PENDING' },
@@ -253,11 +241,15 @@ export class AdPaymentsService {
     } catch (error) {
       // The provider refuses to close one that is not open: it was paid, or
       // it had expired.
-      const { status } = await this.stripe.getCheckoutSession(
+      const session = await this.stripe.getCheckoutSession(
         open.checkoutSessionId,
       );
-      if (status === 'complete') throw inProgress();
-      if (status !== 'expired') throw error;
+      if (session.status === 'complete') {
+        if (session.payment_status !== 'paid') throw inProgress();
+        await this.paymentEvents.handleCheckoutSessionCompleted(session);
+        return;
+      }
+      if (session.status !== 'expired') throw error;
     }
   }
 
@@ -270,7 +262,11 @@ export class AdPaymentsService {
 
   // Writes the payment down with the amount the campaign costs now. From
   // here on, and until it is closed, the draft does not change.
-  private startPayment(who: Advertiser, campaignId: string) {
+  private startPayment(
+    who: Advertiser,
+    campaignId: string,
+    address: ReturnType<typeof billingAddress>,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await holdDraft(tx, who, campaignId);
       const campaign = await tx.adCampaign.findFirst({
@@ -296,6 +292,8 @@ export class AdPaymentsService {
           campaignId,
           userId: who.userId,
           budgetCents: campaignCostCents(campaign.adSets),
+          billingCountry: address.country,
+          billingPostalCode: address.postal_code || null,
           termsVersion: AD_TERMS_VERSION,
           termsAcceptedAt: now,
         },

@@ -3648,7 +3648,10 @@
         "lost": "Perdida",
         "warning_needs_response": "Aviso: hay que responder",
         "warning_under_review": "Aviso en revisión",
-        "warning_closed": "Aviso cerrado"
+        "warning_closed": "Aviso cerrado",
+        "prevented": "Evitada con un reembolso",
+        "appeal_needs_response": "Apelación: hay que responder",
+        "appeal_under_review": "Apelación en revisión"
       },
       "reason": {
         "fraudulent": "Pago no reconocido (fraude)",

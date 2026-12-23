@@ -9,6 +9,8 @@ export const READ_NOTIFICATION_RETENTION_DAYS = 90;
 export const CASE_RECORD_RETENTION_DAYS = 730;
 // Failed data export requests (completed ones expire with their file).
 export const FAILED_EXPORT_RETENTION_DAYS = 7;
+// Payments of advertising campaigns that were never paid.
+export const UNPAID_AD_PAYMENT_RETENTION_DAYS = 30;
 // Company verification, as the Privacy Policy says: a draft, with its documents, 30 days after it last changed;
 // a rejected or withdrawn application 12 months after its decision or
 // withdrawal (its documents went then). Approved and replaced ones are kept.

@@ -36,6 +36,8 @@ export type FakePayment = {
   totalCents: number | null;
   termsVersion: string;
   termsAcceptedAt: Date;
+  billingCountry: string;
+  billingPostalCode: string | null;
   customerId: string | null;
   checkoutSessionId: string | null;
   paidAt: Date | null;

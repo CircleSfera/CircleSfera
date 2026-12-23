@@ -88,6 +88,21 @@ describe('a company as a customer', () => {
     });
   });
 
+  it('is made again when the provider no longer holds it, and only then', async () => {
+    client.customers.listTaxIds.mockReturnValue([]);
+    client.customers.create.mockResolvedValue({ id: 'cus_2' });
+    const { service } = serviceWith();
+    const held = { ...company, customerId: 'cus_1' };
+    client.customers.update.mockRejectedValueOnce({ code: 'resource_missing' });
+    expect(await service.saveCompanyCustomer(held)).toBe('cus_2');
+
+    client.customers.create.mockClear();
+    const refused = { code: 'customer_tax_location_invalid' };
+    client.customers.update.mockRejectedValueOnce(refused);
+    await expect(service.saveCompanyCustomer(held)).rejects.toBe(refused);
+    expect(client.customers.create).not.toHaveBeenCalled();
+  });
+
   it('keeps no other VAT number, each of which would take the VAT off', async () => {
     client.customers.update.mockResolvedValue({ id: 'cus_1' });
     client.customers.listTaxIds.mockReturnValue([

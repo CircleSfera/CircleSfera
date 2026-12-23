@@ -510,6 +510,8 @@ describe('Ad campaigns (e2e)', () => {
       budgetCents: 2000,
       termsVersion: AD_TERMS_VERSION,
       userId: userIdOf.shop,
+      billingCountry: 'ES',
+      billingPostalCode: '28001',
     });
     // The database itself refuses a second one.
     await expect(
@@ -517,6 +519,7 @@ describe('Ad campaigns (e2e)', () => {
         data: {
           campaignId,
           budgetCents: 2000,
+          billingCountry: 'ES',
           termsVersion: AD_TERMS_VERSION,
           termsAcceptedAt: new Date(),
         },

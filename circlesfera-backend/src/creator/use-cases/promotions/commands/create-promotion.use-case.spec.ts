@@ -165,6 +165,10 @@ describe('CreatePromotionUseCase', () => {
         billing_address_collection: 'required',
         // The address is saved on the customer the buyer already is.
         customer_update: { address: 'auto', name: 'auto' },
+        // A refund told before the payment is known by what the charge says.
+        payment_intent_data: {
+          metadata: { type: 'PROMOTION', promotionId: 'promo-123' },
+        },
       }),
     );
     expect(result.url).toBe('https://checkout.stripe.com/pay/cs_123');

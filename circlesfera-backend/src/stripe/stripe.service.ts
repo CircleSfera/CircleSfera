@@ -358,9 +358,10 @@ export class StripeService implements OnModuleInit {
       metadata: params.metadata,
       tax: { validate_location: 'immediately' as const },
     };
-    const { id } = params.customerId
-      ? await this.stripe.customers.update(params.customerId, details)
-      : await this.stripe.customers.create(details);
+    const { id } =
+      (params.customerId &&
+        (await this.updateHeldCustomer(params.customerId, details))) ||
+      (await this.stripe.customers.create(details));
 
     let held = false;
     for await (const taxId of this.stripe.customers.listTaxIds(id, {
@@ -379,6 +380,21 @@ export class StripeService implements OnModuleInit {
       });
     }
     return id;
+  }
+
+  // Null when the provider no longer holds the customer.
+  private async updateHeldCustomer(
+    customerId: string,
+    details: Stripe.CustomerUpdateParams,
+  ): Promise<Stripe.Customer | null> {
+    try {
+      return await this.stripe.customers.update(customerId, details);
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'resource_missing') {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async createPortalSession(

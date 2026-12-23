@@ -214,6 +214,10 @@ export class CreatePromotionUseCase {
         type: 'PROMOTION',
         ...withdrawalConsentMetadata(),
       },
+      // Copied to the charge: a refund told before the payment is known by it.
+      payment_intent_data: {
+        metadata: { type: 'PROMOTION', promotionId: promotion.id },
+      },
     });
 
     await this.prisma.promotion.update({

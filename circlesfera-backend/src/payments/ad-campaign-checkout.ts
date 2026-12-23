@@ -5,6 +5,33 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 // The metadata.type of the checkout of an advertising campaign.
 export const AD_CAMPAIGN_CHECKOUT = 'AD_CAMPAIGN';
 
+// Disputes that no longer stop the person from buying: won, given back
+// before they counted, or only an inquiry of the bank. One lost leaves what
+// was shown unpaid.
+const SETTLED_DISPUTES = [
+  'won',
+  'prevented',
+  'warning_needs_response',
+  'warning_under_review',
+  'warning_closed',
+];
+
+// Whether the bank took back, or may take back, an advertising payment of
+// the person: they buy nothing more until that is settled.
+export async function hasUnsettledAdDispute(
+  db: Pick<Prisma.TransactionClient, 'paymentDispute'>,
+  userId: string,
+): Promise<boolean> {
+  const dispute = await db.paymentDispute.findFirst({
+    where: {
+      status: { notIn: SETTLED_DISPUTES },
+      transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
+    },
+    select: { id: true },
+  });
+  return dispute !== null;
+}
+
 // A campaign that is paid and not over: what stops it acts on these only.
 const RUNNING = ['IN_REVIEW', 'ACTIVE', 'PAUSED'] as const;
 
@@ -16,7 +43,8 @@ const stripeId = (value: string | { id: string } | null | undefined) =>
 // Records a campaign's checkout once it is paid: the payment, its line in
 // the ledger, and the campaign sent to review, together or not at all. The
 // money is recorded even when the campaign cannot take it (erased meanwhile,
-// no longer a draft, or paid with another amount): the payment is then
+// no longer a draft, paid with another amount, or by a person whose other
+// payment the bank disputes since the page was opened): the payment is then
 // NOT_APPLIED, for staff to refund. A notice that comes again changes
 // nothing.
 export function recordAdPayment(
@@ -57,7 +85,8 @@ export function recordAdPayment(
       payment?.status === 'PENDING' &&
       payment.campaign?.status === 'DRAFT' &&
       payment.budgetCents === totalCents - vatCents &&
-      payment.currency === currency;
+      payment.currency === currency &&
+      !(payment.userId && (await hasUnsettledAdDispute(tx, payment.userId)));
 
     if (payment) {
       await tx.adCampaignPayment.update({
@@ -127,12 +156,15 @@ export async function expireAdPayment(
 // - disputed: it stops while the dispute is open.
 // - won: it goes on as it was.
 // - lost, refunded: it is over. Lost, it stays marked as disputed.
+// A payment the campaign did not take does nothing to it.
 export async function followAdPayment(
   prisma: Pick<PrismaService, 'adCampaign'>,
   adPaymentId: string,
   what: 'disputed' | 'won' | 'lost' | 'refunded',
 ): Promise<void> {
-  const campaign = { payments: { some: { id: adPaymentId } } };
+  const campaign = {
+    payments: { some: { id: adPaymentId, status: 'PAID' } },
+  } satisfies Prisma.AdCampaignWhereInput;
   if (what === 'disputed' || what === 'lost') {
     await prisma.adCampaign.updateMany({
       where: { ...campaign, disputedAt: null },
