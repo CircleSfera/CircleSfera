@@ -7,7 +7,7 @@ type Size = 'md' | 'lg';
 
 const variantClass: Record<Variant, string> = {
   primary:
-    'text-white border border-brand-primary/30 bg-linear-to-r from-brand-secondary to-brand-primary shadow-[0_4px_16px_-2px_rgba(var(--brand-primary-rgb),0.45)]',
+    'brand-fill text-white border border-brand-primary/30 shadow-[0_4px_16px_-2px_rgba(var(--brand-primary-rgb),0.45)]',
   secondary: 'text-white bg-white/8 border border-white/10 hover:bg-white/12',
   white:
     'bg-white text-black font-bold border border-white/20 hover:bg-white/90',

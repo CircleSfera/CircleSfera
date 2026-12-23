@@ -42,10 +42,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     > = {
       primary: {
         className:
-          'text-white border border-brand-primary/30 focus-visible:ring-brand-primary/60',
+          'brand-fill text-white border border-brand-primary/30 focus-visible:ring-brand-primary/60',
         style: {
-          background:
-            'linear-gradient(90deg, var(--brand-secondary) 0%, var(--brand-primary) 100%)',
           boxShadow:
             '0 4px 16px -2px rgba(var(--brand-primary-rgb), 0.45), inset 0 1px 0 rgba(255,255,255,0.18)',
         },

@@ -3,9 +3,11 @@ import type { LucideIcon } from 'lucide-react';
 import { Inbox } from 'lucide-react';
 import { createContext, useContext } from 'react';
 
-// The one card of a page list while it has no rows to show.
+// The one card of a page list while it has no rows to show: as wide as what
+// it says. The rows it draws while loading say nothing, so they have a width
+// of their own.
 export const ADMIN_PAGE_LIST_STATE =
-  'mx-auto w-fit max-w-full bg-white/5 border border-white/10 rounded-xl overflow-hidden';
+  'mx-auto w-fit max-w-full has-data-skeleton:w-full has-data-skeleton:max-w-lg bg-white/5 border border-white/10 rounded-xl overflow-hidden';
 
 // True inside a list that stands on the page with no pane around it: what
 // it shows instead of rows is then drawn as that one card.
