@@ -414,9 +414,41 @@ describe('apiClient', () => {
     expect(sent).toHaveLength(2);
   });
 
+  // How the server refuses to renew a session that is over.
+  const sessionOver = () =>
+    Object.assign(new Error('expired'), { response: { status: 401 } });
+
+  it.each([
+    ['there is no connection', undefined],
+    ['the server is down', { status: 503 }],
+    ['there were too many tries', { status: 429 }],
+  ])(
+    'signs nobody out when the session could not be renewed because %s',
+    async (_, response) => {
+      csrf('t-6b');
+      vi.spyOn(axios, 'post').mockRejectedValue(
+        new AxiosError('not now', '', undefined, undefined, response as never),
+      );
+      const signedOut = vi.fn();
+      window.addEventListener('auth:unauthorized', signedOut);
+      const before = location.href;
+      serve([{ status: 401 }]);
+
+      // In the shape the screens read, to say what went wrong.
+      await expect(apiClient.get('/feed')).rejects.toMatchObject({
+        message: 'not now',
+        status: response?.status,
+        isNetworkError: !response,
+      });
+      expect(signedOut).not.toHaveBeenCalled();
+      expect(location.href).toBe(before);
+      window.removeEventListener('auth:unauthorized', signedOut);
+    },
+  );
+
   it('sends the participant to sign in when the session cannot be renewed', async () => {
     csrf('t-6');
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     const events: Array<{ type: string; detail: unknown }> = [];
     const listener = (e: Event) =>
       events.push({ type: e.type, detail: (e as CustomEvent).detail });
@@ -440,7 +472,7 @@ describe('apiClient', () => {
 
   it('sends the participant to sign in from an account settings page too, and back to it', async () => {
     csrf('t-7b');
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     location.pathname = '/accounts/privacy';
     serve([{ status: 401 }]);
 
@@ -450,7 +482,7 @@ describe('apiClient', () => {
 
   it('keeps the query and fragment of the page the session ran out on', async () => {
     csrf('t-7c');
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     location.pathname = '/ana';
     location.search = '?tab=tagged';
     location.hash = '#x';
@@ -464,7 +496,7 @@ describe('apiClient', () => {
 
   it('sends the participant from home to the plain sign-in page', async () => {
     csrf('t-7d');
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     location.pathname = '/';
     serve([{ status: 401 }]);
 
@@ -474,7 +506,7 @@ describe('apiClient', () => {
 
   it('does not redirect when already on a sign-in page', async () => {
     csrf('t-7');
-    vi.spyOn(axios, 'post').mockRejectedValue(new Error('expired'));
+    vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     location.pathname = '/accounts/login';
     serve([{ status: 401 }]);
 
@@ -485,9 +517,7 @@ describe('apiClient', () => {
   it('on the staff panel renews through the staff endpoint and sends staff to /login', async () => {
     adminPanel.value = true;
     csrf('t-8');
-    const post = vi
-      .spyOn(axios, 'post')
-      .mockRejectedValue(new Error('expired'));
+    const post = vi.spyOn(axios, 'post').mockRejectedValue(sessionOver());
     const events: string[] = [];
     const listener = (e: Event) => events.push(e.type);
     window.addEventListener('auth:admin_unauthorized', listener);

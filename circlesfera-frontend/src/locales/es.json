@@ -78,6 +78,7 @@
     }
   },
   "nav": {
+    "skip_to_content": "Saltar al contenido",
     "home": "Inicio",
     "home_logo": "CircleSfera, inicio",
     "search": "Buscar",
@@ -2606,7 +2607,8 @@
       "and_others_other": "y {{count}} más"
     },
     "collab_invitations_cta": "Ver invitaciones",
-    "from_circlesfera": "CircleSfera"
+    "from_circlesfera": "CircleSfera",
+    "announced": "Nueva notificación. {{notice}}"
   },
   "chat": {
     "loading": "Cargando chats...",
@@ -2684,6 +2686,7 @@
     "accept": "Aceptar",
     "calling": "Llamando…",
     "in_call": "En llamada",
+    "reconnecting": "Reconectando…",
     "microphone": "Micrófono",
     "camera": "Cámara",
     "share_screen": "Compartir pantalla",

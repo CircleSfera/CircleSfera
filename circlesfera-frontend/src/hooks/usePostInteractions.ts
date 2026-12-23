@@ -175,6 +175,8 @@ export function usePostInteractions(post: Post) {
       queryClient.invalidateQueries({ queryKey: ['frames'] });
       queryClient.invalidateQueries({ queryKey: ['userFrames'] });
       queryClient.invalidateQueries({ queryKey: ['userTagged'] });
+      // Its profile counts one post less.
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
   });
 

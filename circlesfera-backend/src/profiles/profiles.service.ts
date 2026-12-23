@@ -215,7 +215,24 @@ export class ProfilesService {
     }
   }
 
-  // Get a public profile by username. Cached for 10 minutes.
+  // What a Profile has published and who follows whom, as anyone sees it.
+  // Read on every visit and never kept in the cache: a follow, a new post or
+  // a deletion shows in the counts at the next read, whichever way it came.
+  private async currentCounts(profileId: string) {
+    const [posts, followers, following] = await Promise.all([
+      this.prisma.post.count({ where: { profileId, ...LISTED_POST } }),
+      this.prisma.follow.count({
+        where: { followingId: profileId, status: 'ACCEPTED' },
+      }),
+      this.prisma.follow.count({
+        where: { followerId: profileId, status: 'ACCEPTED' },
+      }),
+    ]);
+    return { posts, followers, following };
+  }
+
+  // Get a public profile by username. Cached for 10 minutes, except its
+  // counts and the company mark, which are read each time.
   // Param username: The profile username
   // Param viewerProfileId: The viewer's Profile; a team member reads as the
   // Profile they work on (getMemberProfile). With none, the reader counts as
@@ -231,10 +248,15 @@ export class ProfilesService {
     if (cachedProfile) {
       await this.assertNotBlocked(viewerProfileId, cachedProfile.id);
       // A view cached before the list of fields was closed is cut to it too.
-      // The company mark is read fresh: it is never kept in the cache.
+      // The company mark and the counts are read fresh.
+      const [verifiedCompany, counts] = await Promise.all([
+        this.companyMark(cachedProfile),
+        this.currentCounts(cachedProfile.id),
+      ]);
       return publicProfileView({
         ...cachedProfile,
-        verifiedCompany: await this.companyMark(cachedProfile),
+        verifiedCompany,
+        _count: counts,
       });
     }
 

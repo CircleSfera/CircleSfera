@@ -1,12 +1,15 @@
 import { toast } from 'react-hot-toast';
 import { io, type Socket } from 'socket.io-client';
+import i18n from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import { useSocketStore } from '../stores/socketStore';
 import { logger } from '../utils/logger';
+import { noticeLine } from '../utils/noticeSender';
 import { signInPathFor } from '../utils/returnPath';
 import { renewSession } from './api';
 import { chatApi } from './chat.service';
+import { isSessionOver, msUntilRenewalDue } from './sessionFreshness';
 
 interface SocketWithRetry extends Socket {
   _refreshRetryCount?: number;
@@ -25,7 +28,15 @@ function signOutToReturn() {
     .logout(undefined, signInPathFor(window.location));
 }
 
+// How long a connection has to stay up to count as a good one.
+const SETTLED_MS = 20_000;
+const LONGEST_WAIT_MS = 60_000;
+
 class RealtimeService {
+  // Times in a row that the server closed the connection.
+  private refusals = 0;
+  private settled: ReturnType<typeof setTimeout> | undefined;
+  private comingBack: ReturnType<typeof setTimeout> | undefined;
   private socket: SocketWithRetry | null = null;
   private visibilityHandler: (() => void) | null = null;
 
@@ -60,12 +71,19 @@ class RealtimeService {
 
     this.socket.on('connect', () => {
       logger.log('Socket connected:', this.socket!.id);
+      clearTimeout(this.settled);
+      this.settled = setTimeout(() => {
+        this.refusals = 0;
+      }, SETTLED_MS);
       useSocketStore.setState({ isConnected: true, socket: this.socket });
     });
 
     this.socket.on('disconnect', (reason) => {
       logger.log('Socket disconnected:', reason);
+      clearTimeout(this.settled);
       useSocketStore.setState({ isConnected: false });
+      // Any other loss is connected again by itself.
+      if (reason === 'io server disconnect') this.comeBack();
     });
 
     // Chat Events
@@ -143,11 +161,7 @@ class RealtimeService {
       logger.log('Received notification:', notification);
       useNotificationsStore.getState().addNotification(notification);
 
-      const senderName =
-        notification.sender?.fullName ||
-        notification.sender?.username ||
-        'Someone';
-      toast.success(`${senderName} ${notification.content}`, {
+      toast.success(noticeLine(notification, i18n.t), {
         icon: '🔔',
         style: {
           borderRadius: '12px',
@@ -195,7 +209,8 @@ class RealtimeService {
           );
         } catch (refreshErr) {
           logger.error('Socket: Session refresh failed', refreshErr);
-          signOutToReturn();
+          if (isSessionOver(refreshErr)) signOutToReturn();
+          else this.comeBack();
         }
       } else if (isAuthError) {
         logger.error('Socket: Max refresh attempts reached. Logging out.');
@@ -223,7 +238,46 @@ class RealtimeService {
     useSocketStore.setState({ socket: this.socket });
   }
 
+  /**
+   * The server closed the connection, as it does with one whose session ran
+   * out, which it finds only once connected. After a wait, longer each time,
+   * the session is renewed and the connection opened again; if the session is
+   * over, the person signs in again. The first wait lets a sign-out that is
+   * on its way go first.
+   */
+  private comeBack() {
+    const { socket } = this;
+    const isOver = () => !socket || this.socket !== socket || socket.connected;
+    this.refusals += 1;
+    // Closed again with a session just renewed: that was not the reason, so
+    // it is renewed only when it is due.
+    const renew =
+      this.refusals === 1 || msUntilRenewalDue('/auth/refresh') === 0;
+    const wait = Math.min(1_000 * 2 ** (this.refusals - 1), LONGEST_WAIT_MS);
+    clearTimeout(this.comingBack);
+    this.comingBack = setTimeout(
+      async () => {
+        if (isOver()) return;
+        try {
+          if (renew) await renewSession('/auth/refresh');
+        } catch (error) {
+          if (isOver()) return;
+          logger.error('Socket: Session refresh failed', error);
+          if (isSessionOver(error)) {
+            signOutToReturn();
+            return;
+          }
+        }
+        if (!isOver()) socket?.connect();
+      },
+      wait * (0.5 + Math.random() / 2),
+    );
+  }
+
   public disconnect() {
+    clearTimeout(this.settled);
+    clearTimeout(this.comingBack);
+    this.refusals = 0;
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;

@@ -387,7 +387,12 @@ const cases: Case[] = [
     'post',
     ['/users/me/restore'],
   ],
-  ['profile.me', () => profileApi.getMyProfile(), 'get', ['profiles/me']],
+  [
+    'profile.me',
+    () => profileApi.getMyProfile(),
+    'get',
+    ['profiles/me', { timeout: 20_000 }],
+  ],
   ['profile.get', () => profileApi.getProfile('ana'), 'get', ['/profiles/ana']],
   [
     'profile.checkUsername',

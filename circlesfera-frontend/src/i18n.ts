@@ -28,6 +28,12 @@ export async function loadCatalog(
   instance.addResourceBundle(language, 'translation', catalog.default);
 }
 
+// Marks the page with the language it is read in: a screen reader chooses its
+// voice from it, and the browser whether to offer a translation.
+function markPageLanguage(language: string) {
+  document.documentElement.lang = toAppLocale(language);
+}
+
 // Changes the language of the app. The catalog is downloaded first: if that
 // fails this rejects and the app stays in the language it was in.
 export async function changeAppLanguage(
@@ -52,6 +58,7 @@ export async function startI18n(
   detector?: LanguageDetectorModule,
   loaders: CatalogLoaders = catalogs,
 ) {
+  instance.on('languageChanged', markPageLanguage);
   if (detector) instance.use(detector);
   else instance.use(LanguageDetector);
   await instance.use(initReactI18next).init({

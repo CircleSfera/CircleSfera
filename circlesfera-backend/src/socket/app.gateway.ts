@@ -56,6 +56,7 @@ import {
   CallAcceptDeclineDto,
   CallHangupDto,
   CallInviteDto,
+  CallPassDto,
   CallSignalDto,
   LiveAskQuestionDto,
   LiveChatDto,
@@ -270,16 +271,25 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  async handleDisconnect(client: Socket) {
+  async handleDisconnect(client: Socket, reason?: string) {
     try {
       const user = (client as SocketWithAuth).data?.user;
       if (user) {
         // First, as nothing else may keep the other person in a call that is
-        // over.
-        const callPeer = this.webrtcSignalingService?.handleSocketDisconnect(
-          user.profileId,
-          client.id,
-        );
+        // over. One who left on purpose ends it; one whose connection was
+        // lost is waited for.
+        const callPeer =
+          reason === 'client namespace disconnect' ||
+          reason === 'server namespace disconnect'
+            ? this.webrtcSignalingService?.handleSocketDisconnect(
+                user.profileId,
+                client.id,
+              )
+            : this.webrtcSignalingService?.handleSocketLost(
+                user.profileId,
+                client.id,
+                (peer) => this.tellCallEnded(peer),
+              );
         if (callPeer) this.tellCallEnded(callPeer);
 
         const { lastSeenAt } = await this.socketPresenceService.setUserOffline(
@@ -601,6 +611,9 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       type: callType,
       signalData: null,
     });
+    // What the device that calls comes back with if its connection is lost.
+    const { callId, callerPass } = authResult.session ?? {};
+    return { pass: { callId, pass: callerPass } };
   }
 
   @SubscribeMessage('call:accept')
@@ -615,6 +628,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       receiverId,
       payload.callerId,
       client.id,
+      payload.answerId,
     );
 
     if (!auth.ok || !auth.session) {
@@ -627,14 +641,52 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
+    // Each of the two devices is given its own pass, to take the call up
+    // again if its connection is lost.
+    const { callId, callerPass, calleePass } = auth.session;
+    const answer = { pass: { callId, pass: calleePass } };
+    if (auth.known) {
+      // Perhaps from a new connection, when the first answer to it was lost.
+      this.handleCallResume(answer.pass, client);
+      return answer;
+    }
     this.logger.log(
       `Call accepted by ${receiverId} (Caller: ${payload.callerId})`,
     );
     this.server.to(auth.session.callerSocketId).emit('call:accepted', {
       receiverId,
+      pass: { callId, pass: callerPass },
     });
     // The other devices of whoever answered stop ringing.
     client.to(`user:${receiverId}`).emit('call:ended');
+    return answer;
+  }
+
+  // A device in an answered call comes back on another connection.
+  @SubscribeMessage('call:resume')
+  handleCallResume(
+    @MessageBody() payload: CallPassDto,
+    @ConnectedSocket() client: SocketWithAuth,
+  ) {
+    const profileId = client.data.user?.profileId;
+    if (!profileId) return { ok: false };
+
+    const { ok, answeredBy } = this.webrtcSignalingService.resumeCall(
+      profileId,
+      client.id,
+      payload,
+      // The other device looks for the way to it again.
+      ({ peerSocketId }) => {
+        if (peerSocketId) {
+          this.server.to(peerSocketId).emit('call:peer_resumed');
+        }
+      },
+    );
+    // The answer may have gone to the connection that was lost.
+    if (answeredBy) {
+      client.emit('call:accepted', { receiverId: answeredBy, pass: payload });
+    }
+    return { ok };
   }
 
   @SubscribeMessage('call:decline')
@@ -692,6 +744,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       payload.targetId,
       client.id,
       (payload.signal as { type?: unknown }).type,
+      (payload.signal as { restart?: unknown }).restart,
     );
 
     if (!ok || !peerSocketId) {
@@ -724,6 +777,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       senderId,
       payload.targetId,
       client.id,
+      payload,
     );
 
     if (!endResult.ok || !endResult.peer) {

@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
-import { forgetSessionRenewals } from '../services/sessionFreshness';
+import {
+  forgetSessionRenewals,
+  isSessionOver,
+} from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
 import { forgetNativePushToken } from '../utils/nativePush';
 
@@ -33,6 +36,34 @@ interface AuthState {
   // Safe to call multiple times: it no-ops while a check is already in
   // Flight or once it has already completed for this app load.
   checkSession: () => Promise<void>;
+}
+
+// How long after the server could not be asked about the session it is asked
+// again; twice as long each time, up to the longest.
+const ASK_AGAIN_MS = 10_000;
+const LONGEST_ASK_AGAIN_MS = 60_000;
+// Goes up when the session becomes someone else's or ends: what was asked
+// about the one before is not taken.
+let sessionTurn = 0;
+// The Profile this page switched to. The page is about to be loaded again:
+// until then, what was on its way for another Profile is not kept.
+let switchedTo: string | null = null;
+
+// A page the browser kept as it was and shows again (Back) still holds the
+// Profile before the switch.
+function reloadIfShownAgain(event: PageTransitionEvent) {
+  if (event.persisted) window.location.reload();
+}
+
+// Runs `ask` after a wait, or as soon as there is a connection again.
+function askLater(ask: () => void, wait: number) {
+  const now = () => {
+    clearTimeout(timer);
+    window.removeEventListener('online', now);
+    ask();
+  };
+  const timer = setTimeout(now, wait);
+  window.addEventListener('online', now);
 }
 
 // Drops the Service Worker cache of API responses, which belong to whoever
@@ -95,22 +126,33 @@ export const useAuthStore = create<AuthState>()(
       isCheckingSession: false,
       setCreatorMode: (active) => set({ isCreatorModeActive: active }),
       setAuthenticated: () => set({ isAuthenticated: true }),
-      setProfile: (profile) => set({ profile }),
+      setProfile: (profile) => {
+        if (switchedTo && profile?.id !== switchedTo) return;
+        set({ profile });
+      },
       switchProfile: async (profileId: string) => {
         // Responses cached for the previous Profile must never reach the new
         // one, so the cache goes first and a failure stops the switch.
         if (!(await clearApiCache())) {
           throw new Error('Could not clear the API cache');
         }
+        sessionTurn += 1;
         await profileApi.switchProfile(profileId);
-        // From here the session belongs to the new Profile. The caller
-        // reloads the app, which loads it again if this refresh fails.
-        set({ isCreatorModeActive: false });
+        switchedTo = profileId;
+        window.addEventListener('pageshow', reloadIfShownAgain);
+        // From here the session belongs to the new Profile, and nothing of
+        // the one before is shown as if it were it. The caller reloads the
+        // app, which loads the new one if this refresh fails.
+        set({
+          profile: null,
+          isCreatorModeActive: false,
+          isSessionChecked: false,
+        });
         try {
           const { data } = await profileApi.getMyProfile();
           set({ profile: data, isAuthenticated: true });
         } catch {
-          set({ isSessionChecked: false });
+          // The reload asks again.
         }
       },
       checkSession: async () => {
@@ -124,31 +166,51 @@ export const useAuthStore = create<AuthState>()(
         }
 
         set({ isCheckingSession: true });
-        try {
-          const { data } = await profileApi.getMyProfile();
-          set({
-            profile: data,
-            isAuthenticated: true,
-            isSessionChecked: true,
-            isCheckingSession: false,
-          });
-        } catch {
-          // Session cookie is missing/expired (401) or backend unreachable.
-          // Clear local auth state so guards stop treating the user as logged in.
-          // No backend logout call here: the session is already invalid, and
-          // The apiClient's own 401 interceptor already handles revocation
-          // For requests made elsewhere in the app.
-          set({
-            profile: null,
-            isAuthenticated: false,
-            isSessionChecked: true,
-            isCheckingSession: false,
-          });
-        }
+        const turn = sessionTurn;
+        const ask = async (wait: number): Promise<void> => {
+          try {
+            const { data } = await profileApi.getMyProfile();
+            if (turn !== sessionTurn) return;
+            set({
+              profile: data,
+              isAuthenticated: true,
+              isSessionChecked: true,
+              isCheckingSession: false,
+            });
+          } catch (error) {
+            if (turn !== sessionTurn) return;
+            if (isSessionOver(error)) {
+              // Clear local auth state so guards stop treating the user as logged in.
+              // No backend logout call here: the session is already invalid, and
+              // The apiClient's own 401 interceptor already handles revocation
+              // For requests made elsewhere in the app.
+              set({
+                profile: null,
+                isAuthenticated: false,
+                isSessionChecked: true,
+                isCheckingSession: false,
+              });
+              return;
+            }
+            // The server could not be asked (no connection, or it is down):
+            // the person stays signed in with the Profile remembered, as the
+            // server checks each request anyway. With none, the app waits.
+            if (get().profile) {
+              set({ isSessionChecked: true, isCheckingSession: false });
+            }
+            askLater(() => {
+              if (turn !== sessionTurn || !get().isAuthenticated) return;
+              void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
+            }, wait);
+          }
+        };
+        await ask(ASK_AGAIN_MS);
       },
       logout: async (notice, returnTo) => {
         // 1. Reset local Zustand state synchronously to prevent infinite redirect loops
         forgetSessionRenewals();
+        sessionTurn += 1;
+        switchedTo = null;
         set({
           profile: null,
           isAuthenticated: false,

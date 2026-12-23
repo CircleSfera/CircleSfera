@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import EmailVerificationBanner from '../components/auth/EmailVerificationBanner';
 import { GlobalKeyboardShortcuts } from '../components/common/GlobalKeyboardShortcuts';
@@ -11,6 +12,7 @@ import { realtimeService } from '../services/realtime.service';
 import { useAuthStore } from '../stores/authStore';
 import { useNotificationsStore } from '../stores/notificationsStore';
 import { useStoryStore } from '../stores/storyStore';
+import { noticeLine } from '../utils/noticeSender';
 import {
   getContentShell,
   hidesBottomNav,
@@ -27,6 +29,7 @@ export default function LayoutWrapper({
   children: React.ReactNode;
   showNavigation?: boolean;
 }) {
+  const { t } = useTranslation();
   const location = useLocation();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const hideNavRoutes = [
@@ -138,7 +141,7 @@ export default function LayoutWrapper({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:px-6 focus:py-3 focus:bg-primary focus:text-white focus:rounded-xl focus:shadow-2xl focus:outline-none transition-all"
       >
-        Skip to content
+        {t('nav.skip_to_content')}
       </a>
       <OfflineIndicator />
       <GlobalKeyboardShortcuts />
@@ -150,7 +153,9 @@ export default function LayoutWrapper({
         aria-atomic="true"
       >
         {latestNotification &&
-          `New notification: ${latestNotification.content || 'You have a new update'}`}
+          t('notifications.announced', {
+            notice: noticeLine(latestNotification, t),
+          })}
       </div>
 
       {shouldShowNav && !isConversationRoute && !hideTopNavRoute && <TopNav />}

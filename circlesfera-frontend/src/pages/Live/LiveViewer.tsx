@@ -57,9 +57,14 @@ const fallbackAvatar = (username: string) => initialsAvatarUrl(username);
 const isStreamGone = (error: unknown) =>
   apiErrorCode(error) === 'STREAM_NOT_FOUND';
 
+/** The live of the address. Another live is another screen, with nothing of the one before. */
 export default function LiveViewer() {
-  const { t } = useTranslation();
   const { streamId } = useParams<{ streamId: string }>();
+  return <WatchedLive key={streamId} streamId={streamId} />;
+}
+
+function WatchedLive({ streamId }: { streamId?: string }) {
+  const { t } = useTranslation();
   const profile = useAuthStore((state) => state.profile);
   const canSendEliteReactions = hasElitePlan(profile?.verificationLevel);
   const [token, setToken] = useState('');
@@ -76,8 +81,8 @@ export default function LiveViewer() {
     streamTitle?: string | null;
     host: { id?: string; username?: string; avatar?: string | null };
   } | null>(null);
-  // Goes up with everything heard or done about the invitation, so an answer
-  // of the server asked for before it is not shown over it.
+  // Goes up with everything heard or done that changes what this live's answer
+  // may say of an invitation, so one asked for before it is not shown over it.
   const inviteHeardRef = useRef(0);
   const [chatMessages, setChatMessages] = useState<LiveChatMessage[]>([]);
   const [messageInput, setMessageInput] = useState('');
@@ -100,9 +105,12 @@ export default function LiveViewer() {
   // going on air cannot be used again. Kept in a ref so the listeners always
   // call the latest one.
   const backToWatchingRef = useRef<() => void>(() => undefined);
-  // Whether this screen is on air as a guest, for the same listeners.
-  const onAirRef = useRef(false);
-  onAirRef.current = !!coHostToken;
+  // The live this screen is on air in as a guest, for the same listeners: it
+  // may be another than the one it was opened to watch.
+  const onAirInRef = useRef<string | null>(null);
+  onAirInRef.current = coHostToken
+    ? (coHostStreamId ?? streamId ?? null)
+    : null;
 
   const [streamDetails, setStreamDetails] = useState<any>(null);
   // The guests invited or on air, kept up to date by the live's room.
@@ -111,16 +119,32 @@ export default function LiveViewer() {
   useEffect(() => {
     if (!streamId) return;
 
+    // What is said of another live, as one just left, is not for this screen.
+    const isOfThisLive = (data?: { streamId?: string }) =>
+      !data?.streamId || data.streamId === streamId;
+    // Of two answers about the live, the one asked for last is the one kept,
+    // whichever arrives first; and none once the screen is of another live.
+    let asked = 0;
+    let kept = 0;
+    let guestsHeard = 0;
+    let isClosed = false;
+
     // The live as it is now, with the invitation to be a guest that waits for
     // this person: it may have been sent while this screen was not open, or
     // was not connected.
     const readLive = () => {
       const heardBefore = inviteHeardRef.current;
+      const guestsHeardBefore = guestsHeard;
+      const turn = ++asked;
       api
         .get(`/live/${streamId}`)
         .then((res: any) => {
+          if (isClosed || turn < kept) return;
+          kept = turn;
           setStreamDetails(res.data);
-          setGuests(res.data?.guests ?? []);
+          if (guestsHeard === guestsHeardBefore) {
+            setGuests(res.data?.guests ?? []);
+          }
           // What was heard while asking is newer than this answer.
           if (inviteHeardRef.current !== heardBefore) return;
           const { invitation, title, host } = res.data ?? {};
@@ -151,7 +175,11 @@ export default function LiveViewer() {
       });
 
     const socket = useSocketStore.getState().socket;
-    if (!socket) return;
+    if (!socket) {
+      return () => {
+        isClosed = true;
+      };
+    }
     // A new connection is outside the room: it joins again, or what it
     // sends to the live would be dropped.
     // What was told meanwhile did not reach it either: the live is read again.
@@ -163,11 +191,14 @@ export default function LiveViewer() {
     join();
     socket.on('connect', rejoin);
 
-    socket.on('live:viewer_count_update', (data: { viewerCount: number }) => {
-      if (typeof data?.viewerCount === 'number') {
-        setViewerCount(data.viewerCount);
-      }
-    });
+    socket.on(
+      'live:viewer_count_update',
+      (data: { streamId?: string; viewerCount: number }) => {
+        if (isOfThisLive(data) && typeof data?.viewerCount === 'number') {
+          setViewerCount(data.viewerCount);
+        }
+      },
+    );
 
     socket.on('live:chat_message', (msg: LiveChatMessage) => {
       setChatMessages((prev) => [...prev.slice(-49), msg]); // Keep last 50
@@ -177,18 +208,21 @@ export default function LiveViewer() {
       );
     });
 
+    // A pin may arrive after its comment was deleted: it is not shown again.
+    const deletedComments = new Set<string>();
     socket.on('live:comment_pinned', (data: PinnedCommentData) => {
-      setPinnedComment(data);
+      if (!deletedComments.has(data?.commentId)) setPinnedComment(data);
     });
 
-    socket.on('live:comment_unpinned', () => {
-      setPinnedComment(null);
+    socket.on('live:comment_unpinned', (data?: { streamId?: string }) => {
+      if (isOfThisLive(data)) setPinnedComment(null);
     });
 
     // The host deleted a comment: it goes without a trace, pinned or not.
     socket.on('live:comment_deleted', (data?: { commentId?: string }) => {
       const commentId = data?.commentId;
       if (!commentId) return;
+      deletedComments.add(commentId);
       setChatMessages((prev) => prev.filter((msg) => msg.id !== commentId));
       setPinnedComment((prev) => (prev?.commentId === commentId ? null : prev));
     });
@@ -217,22 +251,30 @@ export default function LiveViewer() {
 
     // The invitation is no longer there to answer: the host took it back, or
     // this person answered it on another device.
+    // An answer about this live still on its way says nothing of another's.
     const dropInvite = (id?: string) => {
-      inviteHeardRef.current++;
+      if (id === streamId) inviteHeardRef.current++;
       setPendingInvite((shown) => (shown?.streamId === id ? null : shown));
     };
-    socket.on('live:guest_invite_withdrawn', (data?: { streamId?: string }) =>
-      dropInvite(data?.streamId),
-    );
-
-    socket.on('live:guests_changed', (data: { guests?: LiveGuest[] }) => {
-      const now = data?.guests ?? [];
-      setGuests(now);
-      const me = useAuthStore.getState().profile?.id;
-      if (now.some((g) => g.profileId === me && g.status === 'ON_AIR')) {
-        dropInvite(streamId);
-      }
+    socket.on('live:guest_invite_withdrawn', (data?: { streamId?: string }) => {
+      dropInvite(data?.streamId);
+      // It may have been covering the invitation of this live.
+      if (!isOfThisLive(data)) readLive();
     });
+
+    socket.on(
+      'live:guests_changed',
+      (data: { streamId?: string; guests?: LiveGuest[] }) => {
+        if (!isOfThisLive(data)) return;
+        guestsHeard++;
+        const now = data?.guests ?? [];
+        setGuests(now);
+        const me = useAuthStore.getState().profile?.id;
+        if (now.some((g) => g.profileId === me && g.status === 'ON_AIR')) {
+          dropInvite(streamId);
+        }
+      },
+    );
 
     // Someone this person has a block with went on air as a guest: the live
     // is not theirs to watch while that lasts.
@@ -247,10 +289,13 @@ export default function LiveViewer() {
     // Taken off air by the host or by staff: back to watching, with a token
     // asked for now. A token is good only for a few minutes, so the one this
     // screen had before going on air cannot be used again. Someone only
-    // invited, or on air on another device, is already watching here.
+    // invited, or on air on another device or in another live, stays as is.
     socket.on('live:guest_removed', (data?: { streamId?: string }) => {
       dropInvite(data?.streamId);
-      if (onAirRef.current) backToWatchingRef.current();
+      const onAirIn = onAirInRef.current;
+      if (onAirIn && (data?.streamId ?? onAirIn) === onAirIn) {
+        backToWatchingRef.current();
+      }
     });
 
     // Phase 2 listeners
@@ -268,6 +313,7 @@ export default function LiveViewer() {
     });
 
     return () => {
+      isClosed = true;
       socket.emit('live:leave', { streamId });
       socket.off('connect', rejoin);
       socket.off('live:viewer_count_update');
@@ -302,9 +348,9 @@ export default function LiveViewer() {
 
   // A guest on air leaves the live and goes back to watching it.
   const leaveAir = () => {
-    if (!streamId) return;
+    if (!activeStreamId) return;
     liveApi
-      .leaveAsGuest(streamId)
+      .leaveAsGuest(activeStreamId)
       .catch(() => {})
       .finally(() => backToWatchingRef.current());
   };

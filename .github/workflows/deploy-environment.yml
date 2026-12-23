@@ -274,6 +274,10 @@ jobs:
           # Verifies the server identity (SHA256 host key fingerprint).
           fingerprint: ${{ secrets.VPS_SSH_FINGERPRINT }}
           envs: ENV_FILE_B64,ENV_NAME,IMAGE_TAG,COMMIT_SHA,WIPE_DATA,REGISTRY_TOKEN,REGISTRY_USER,LIVE_RECORDING,OWN_STRIPE_SECRET_KEY,OWN_STRIPE_WEBHOOK_SECRET,OWN_STRIPE_IDENTITY_KEY
+          # The action's default of 10 minutes could cut a deploy whose downloads
+          # are tried again, after its containers are replaced and before they are
+          # checked. Under the job's 30 minutes.
+          command_timeout: 20m
           script: |
             set -euo pipefail
 
@@ -406,7 +410,23 @@ jobs:
               compose down --volumes --remove-orphans
             fi
 
-            compose pull --quiet backend frontend
+            # Runs a download, and again after a wait when it fails: two images
+            # that share a layer can get in each other's way, and the registry
+            # can fail for a moment. One that never works stops the deploy here,
+            # before any container is replaced.
+            download() {
+              local attempt
+              for attempt in 1 2 3 4; do
+                "$@" && return 0
+                [ "$attempt" -lt 4 ] || break
+                echo "⚠️  Download failed (attempt ${attempt} of 4); trying again in $((attempt * 10)) s: $*"
+                sleep $((attempt * 10))
+              done
+              echo "❌ Download failed 4 times: $*"
+              return 1
+            }
+
+            download compose pull --quiet backend frontend
             compose up -d --remove-orphans
             # The proxy reads its rules from this checkout, not from an image.
             compose up -d --no-deps --force-recreate nginx-proxy

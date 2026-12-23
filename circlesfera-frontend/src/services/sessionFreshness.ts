@@ -1,3 +1,16 @@
+import { apiErrorStatus } from '../utils/apiErrorMessage';
+
+/**
+ * Whether a renewal, or a check of the session, failed because the session is over. One that could not be
+ * asked for (no connection, a server that is down, too many tries) says
+ * nothing about the session, and nobody is signed out for it.
+ */
+export function isSessionOver(error: unknown): boolean {
+  const status = apiErrorStatus(error);
+  if (!status || status === 408 || status === 429) return false;
+  return status < 500;
+}
+
 // The address that renews each kind of session: a participant's or staff's.
 export type RenewalPath = '/auth/refresh' | '/admin-auth/refresh';
 

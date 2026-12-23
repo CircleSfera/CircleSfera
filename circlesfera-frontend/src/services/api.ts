@@ -5,7 +5,11 @@ import { notifyActionLimit } from '../utils/actionLimit';
 import { isStaffHost } from '../utils/adminPanel';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
-import { markSessionRenewed, type RenewalPath } from './sessionFreshness';
+import {
+  isSessionOver,
+  markSessionRenewed,
+  type RenewalPath,
+} from './sessionFreshness';
 
 // In production, this should be https://circlesfera.com/api/v1
 // In development, it defaults to localhost:3000
@@ -235,6 +239,9 @@ class ApiClient {
             await getCSRFToken();
             return this.client(originalRequest);
           } catch (refreshError) {
+            if (!isSessionOver(refreshError)) {
+              return handleApiError(refreshError);
+            }
             if (adminPanel) {
               window.dispatchEvent(new CustomEvent('auth:admin_unauthorized'));
               if (!window.location.pathname.includes('/login')) {
