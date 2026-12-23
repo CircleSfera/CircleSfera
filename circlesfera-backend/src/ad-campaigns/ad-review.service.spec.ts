@@ -665,6 +665,14 @@ describe('the review of ads', () => {
       expect(campaign.status).toBe('ACTIVE');
     });
 
+    it('worked out what is given back, the campaign is a draft though the refund is not made yet', async () => {
+      const { ads: made, campaign, payment, appealedAt } = await rejected();
+      Object.assign(payment, { refundBudgetCents: 5000 });
+      expect(db.transactions[0].status).toBe('COMPLETED');
+      expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
+      expect(campaign.status).toBe('DRAFT');
+    });
+
     it('given back, the campaign is a draft to pay again, and runs once paid with no new review', async () => {
       const { ads: made, campaign, appealedAt } = await rejected();
       db.transactions[0].status = 'REFUNDED';

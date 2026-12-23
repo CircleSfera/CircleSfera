@@ -282,6 +282,17 @@ async function settleRefundOf(
       },
     });
   }
+  if (what === 'refunded') {
+    // Given back whole by hand, nothing more is owed. Our own refund closes
+    // its payment itself, with its credit note.
+    await tx.adCampaignPayment.updateMany({
+      where: {
+        ...owed,
+        OR: [{ refundBudgetCents: null }, { refundSkippedAt: { not: null } }],
+      },
+      data: { closedAt: new Date() },
+    });
+  }
   if (what !== 'lost') return false;
   if (!lostInPart) {
     await tx.adCampaignPayment.updateMany({

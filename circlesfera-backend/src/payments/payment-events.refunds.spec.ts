@@ -34,6 +34,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       findMany: vi.fn(),
       updateMany: vi.fn(),
     },
+    adCampaignPayment: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn((work: (tx: unknown) => Promise<unknown>) =>
       work(prisma),
@@ -734,13 +735,19 @@ describe('PaymentEventsService: refunds and disputes', () => {
               ? [
                   { stripeDisputeId: 'dp_1', stripePaymentIntentId: 'pi_1' },
                   { stripeDisputeId: 'dp_2', stripePaymentIntentId: 'pi_2' },
-                ]
+                ].map((one) => ({ ...one, status: 'lost' }))
               : [],
           );
-          prisma.transaction.findMany.mockResolvedValue([
-            { stripePaymentIntentId: 'pi_1', promotionId: 'promo_1' },
-            { stripePaymentIntentId: 'pi_2', promotionId: 'promo_2' },
-          ]);
+          // None is held for nothing.
+          prisma.transaction.findMany.mockImplementation(({ where }) =>
+            where.status === 'DISPUTED'
+              ? []
+              : [
+                  { stripePaymentIntentId: 'pi_1', promotionId: 'promo_1' },
+                  { stripePaymentIntentId: 'pi_2', promotionId: 'promo_2' },
+                ],
+          );
+          prisma.adCampaignPayment.findMany.mockResolvedValue([]);
         });
 
         it('is ended later, tied to its payment or not, and no other', async () => {
@@ -748,7 +755,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
             { id: 'promo_1', status: 'ACTIVE', disputedAt: null },
           ]);
 
-          await service.endPromotionsTakenBack();
+          await service.applyMissedDisputes();
 
           expect(prisma.promotion.updateMany.mock.calls).toEqual([
             [held],
@@ -763,7 +770,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           ]);
           prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
 
-          await service.endPromotionsTakenBack();
+          await service.applyMissedDisputes();
 
           expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(2);
         });
@@ -780,7 +787,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
                 stripePaymentIntentId: 'pi_1',
               },
             ]);
-            prisma.transaction.findMany.mockResolvedValue([
+            prisma.transaction.findMany.mockResolvedValueOnce([
               {
                 ...PAYMENT,
                 stripePaymentIntentId: 'pi_1',
@@ -791,7 +798,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
               { id: 'promo_1', status: 'CANCELLED', disputedAt: new Date() },
             ]);
 
-            await service.endPromotionsTakenBack();
+            await service.applyMissedDisputes();
 
             expect(prisma.$transaction).toHaveBeenCalledTimes(times);
             // Staff are asked for the rest.
@@ -802,9 +809,50 @@ describe('PaymentEventsService: refunds and disputes', () => {
         it('asks nothing more when no dispute was lost', async () => {
           prisma.paymentDispute.findMany.mockResolvedValue([]);
 
-          await service.endPromotionsTakenBack();
+          await service.applyMissedDisputes();
 
-          expect(prisma.transaction.findMany).not.toHaveBeenCalled();
+          expect(prisma.promotion.findMany).not.toHaveBeenCalled();
+        });
+      });
+
+      describe('still held though the bank decided', () => {
+        const disputes = (...statuses: string[]) => {
+          prisma.transaction.findMany.mockResolvedValue([
+            { stripePaymentIntentId: 'pi_1' },
+          ]);
+          prisma.transaction.findUnique.mockResolvedValue({
+            ...PAYMENT,
+            status: 'DISPUTED',
+            promotionId: 'promo_1',
+          });
+          prisma.paymentDispute.findMany.mockImplementation(({ where }) =>
+            where.status === 'lost'
+              ? []
+              : statuses.map((status, i) => ({
+                  ...mirrored(`dp_${i}`, status),
+                  stripePaymentIntentId: 'pi_1',
+                })),
+          );
+        };
+        const released = {
+          where: { id: 'tx_1', status: 'DISPUTED' },
+          data: { status: 'COMPLETED' },
+        };
+
+        it('is let go of later', async () => {
+          disputes('won', 'prevented');
+          await service.applyMissedDisputes();
+          expect(prisma.transaction.updateMany).toHaveBeenCalledTimes(1);
+          expect(prisma.transaction.updateMany).toHaveBeenCalledWith(released);
+        });
+
+        it.each([
+          ['one of them is still open', ['won', 'needs_response']],
+          ['none is known', []],
+        ])('stays held while %s', async (_case, statuses) => {
+          disputes(...statuses);
+          await service.applyMissedDisputes();
+          expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
         });
       });
 

@@ -197,6 +197,7 @@ export class FakeAdCampaigns {
       if (key === 'AND') {
         return (wanted as Where[]).every((one) => this.matches(row, one));
       }
+      if (key === 'NOT') return !this.matches(row, wanted as Where);
       if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
@@ -224,6 +225,9 @@ export class FakeAdCampaigns {
         if (operator === 'not') return value !== comparable(operand);
         if (operator === 'gt') {
           return (value as number) > (comparable(operand) as number);
+        }
+        if (operator === 'startsWith') {
+          return String(value ?? '').startsWith(String(operand));
         }
         if (operator === 'endsWith') {
           return String(value ?? '').endsWith(String(operand));
@@ -451,6 +455,8 @@ export class FakeAdCampaigns {
         () => this.users,
         (row) => ({ ...row }),
       ),
+      // None is ever for sale here.
+      promotion: { findMany: async () => [] },
       transaction: this.table(
         () => this.transactions,
         (row) => ({ ...row }),

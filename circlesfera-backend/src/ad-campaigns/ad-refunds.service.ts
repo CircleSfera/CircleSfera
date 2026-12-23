@@ -203,11 +203,17 @@ export class AdRefundsService {
       await this.release(payment.id, claimedAt, { refundAttempts: tries });
       return;
     }
-    if (made.status === 'failed' || made.status === 'canceled') {
+    if (made.status === 'succeeded') {
+      await this.record(payment, made);
+    } else if (made.status === 'failed' || made.status === 'canceled') {
       // The card may no longer exist: a bank transfer gives it back.
       await this.leaveToStaff(payment, claimedAt, 'refund_failed');
     } else {
-      await this.record(payment, made);
+      // Asked for, and the bank has not given it back yet: it may still
+      // fail. A later run finds the same one and how it ended.
+      await this.release(payment.id, claimedAt, {
+        creditNoteId: made.creditNoteId,
+      });
     }
   }
 

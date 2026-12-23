@@ -121,6 +121,21 @@ const stripeId = (
 const holdPayment = (db: Prisma.TransactionClient, paymentIntentId: string) =>
   db.$queryRaw`SELECT id FROM "transactions" WHERE "stripePaymentIntentId" = ${paymentIntentId} FOR NO KEY UPDATE`;
 
+const MISSED_DISPUTE_SELECT = {
+  stripeDisputeId: true,
+  stripePaymentIntentId: true,
+  status: true,
+  amountCents: true,
+  currency: true,
+} satisfies Prisma.PaymentDisputeSelect;
+
+type MissedDispute = Prisma.PaymentDisputeGetPayload<{
+  select: typeof MISSED_DISPUTE_SELECT;
+}>;
+
+// What the bank took back only in part: staff check what else is owed.
+type PartlyLost = { kind: 'promotion' | 'ad-payment'; id: string };
+
 /**
  * Owns what the payment provider's notices do to CircleSfera's own one-time
  * sales and to the ledger: the checkout of a promotion or of an advertising
@@ -128,9 +143,6 @@ const holdPayment = (db: Prisma.TransactionClient, paymentIntentId: string) =>
  * subscriptions themselves stay in PaymentsService; both share the one
  * webhook endpoint, its signature check and its idempotency bookkeeping.
  */
-// What the bank took back only in part: staff check what else is owed.
-type PartlyLost = { kind: 'promotion' | 'ad-payment'; id: string };
-
 @Injectable()
 export class PaymentEventsService {
   private readonly logger = new Logger(PaymentEventsService.name);
@@ -712,74 +724,122 @@ export class PaymentEventsService {
     });
   }
 
-  // A promotion ends when the notice of its lost dispute is applied. One
-  // whose notice changed nothing, or was lost, ends here.
+  // What the bank decides is applied when its notice comes. A notice that
+  // changed nothing, or was lost, is made up for here.
   @Cron(CronExpression.EVERY_HOUR)
-  async endPromotionsTakenBack(): Promise<void> {
+  async applyMissedDisputes(): Promise<void> {
+    const missed = [
+      ...(await this.lostNotFollowed()),
+      ...(await this.heldForNothing()),
+    ];
+    for (const { stripeDisputeId, stripePaymentIntentId, status } of missed) {
+      try {
+        await this.applyDisputeToPayment({
+          id: stripeDisputeId,
+          payment_intent: stripePaymentIntentId,
+          status,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Dispute ${stripeDisputeId} could not be applied`,
+          error,
+        );
+      }
+    }
+  }
+
+  // The lost disputes whose promotion or advertising payment goes on as if
+  // the money were still ours.
+  private async lostNotFollowed(): Promise<MissedDispute[]> {
     const lost = await this.prisma.paymentDispute.findMany({
       where: { status: 'lost', stripePaymentIntentId: { not: null } },
-      select: {
-        stripeDisputeId: true,
-        stripePaymentIntentId: true,
-        amountCents: true,
-        currency: true,
-      },
+      select: MISSED_DISPUTE_SELECT,
     });
-    if (lost.length === 0) return;
+    if (lost.length === 0) return [];
     const payments = await this.prisma.transaction.findMany({
       where: {
         stripePaymentIntentId: {
           in: lost.flatMap((dispute) => dispute.stripePaymentIntentId ?? []),
         },
-        promotionId: { not: null },
+        OR: [{ promotionId: { not: null } }, { adPaymentId: { not: null } }],
       },
       select: {
         stripePaymentIntentId: true,
         promotionId: true,
+        adPaymentId: true,
         amount: true,
         refundedCents: true,
         currency: true,
       },
     });
-    const unsettled = await this.prisma.promotion.findMany({
-      where: {
-        id: { in: payments.flatMap(({ promotionId }) => promotionId ?? []) },
-        OR: [
-          { status: { in: ['ACTIVE', 'PAUSED'] } },
-          { disputedAt: null },
-          REST_UNSETTLED,
-        ],
-      },
-      select: { id: true, status: true, disputedAt: true },
-    });
+    const [promotions, adPayments] = await Promise.all([
+      this.prisma.promotion.findMany({
+        where: {
+          id: { in: payments.flatMap(({ promotionId }) => promotionId ?? []) },
+          OR: [
+            { status: { in: ['ACTIVE', 'PAUSED'] } },
+            { disputedAt: null },
+            REST_UNSETTLED,
+          ],
+        },
+        select: { id: true, status: true, disputedAt: true },
+      }),
+      this.prisma.adCampaignPayment.findMany({
+        where: {
+          id: { in: payments.flatMap(({ adPaymentId }) => adPaymentId ?? []) },
+          closedAt: null,
+          refundSkippedAt: null,
+        },
+        select: { id: true },
+      }),
+    ]);
+    const running = new Set<string>(adPayments.map(({ id }) => id));
     const found = new Map(
-      unsettled.map((promotion) => [promotion.id, promotion]),
+      promotions.map((promotion) => [promotion.id, promotion]),
     );
-    for (const payment of payments) {
-      const promotion = found.get(payment.promotionId ?? '');
-      if (!promotion) continue;
+    return payments.flatMap((payment) => {
       const disputes = lost.filter(
         (one) => one.stripePaymentIntentId === payment.stripePaymentIntentId,
       );
+      if (running.has(payment.adPaymentId ?? '')) return disputes.slice(0, 1);
+      const promotion = found.get(payment.promotionId ?? '');
+      if (!promotion) return [];
       // Over already, and all of its money with the buyer: nothing to do.
       const isOver =
         promotion.disputedAt !== null &&
         promotion.status !== 'ACTIVE' &&
         promotion.status !== 'PAUSED';
-      if (isOver && !takenBackInPart(disputes, payment)) continue;
-      try {
-        await this.applyDisputeToPayment({
-          id: disputes[0]?.stripeDisputeId,
-          payment_intent: payment.stripePaymentIntentId,
-          status: 'lost',
-        });
-      } catch (error) {
-        this.logger.error(
-          `Promotion ${payment.promotionId} could not be ended`,
-          error,
-        );
-      }
-    }
+      return isOver && !takenBackInPart(disputes, payment)
+        ? []
+        : disputes.slice(0, 1);
+    });
+  }
+
+  // One dispute of each payment still held though the bank has decided all of
+  // them: nothing would ever let go of its money.
+  private async heldForNothing(): Promise<MissedDispute[]> {
+    const held = await this.prisma.transaction.findMany({
+      where: { status: 'DISPUTED', stripePaymentIntentId: { not: null } },
+      select: { stripePaymentIntentId: true },
+    });
+    if (held.length === 0) return [];
+    const disputes = await this.prisma.paymentDispute.findMany({
+      where: {
+        stripePaymentIntentId: {
+          in: held.flatMap((payment) => payment.stripePaymentIntentId ?? []),
+        },
+        NOT: { status: { startsWith: 'warning_' } },
+      },
+      select: MISSED_DISPUTE_SELECT,
+    });
+    return held.flatMap(({ stripePaymentIntentId }) => {
+      const own = disputes.filter(
+        (one) => one.stripePaymentIntentId === stripePaymentIntentId,
+      );
+      return own.every(({ status }) => CLOSED_DISPUTE_STATUSES.has(status))
+        ? own.slice(0, 1)
+        : [];
+    });
   }
 
   private async applyHeldDispute(

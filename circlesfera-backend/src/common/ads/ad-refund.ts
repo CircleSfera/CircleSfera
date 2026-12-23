@@ -43,14 +43,17 @@ export async function closeAdPayments(
   }
 }
 
-// Ends every paid campaign of a person who is being erased, and works out
-// what is given back of each: the payments are kept, their campaigns are not.
+// Works out what is given back of every campaign of a person who is being
+// erased: the payments are kept, their campaigns are not. Each is held before
+// its payments are looked at, so one paid at the same moment is not missed;
+// and the ledger before all of them, in the order the payment notices do.
 export async function endAdCampaignsOf(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "transactions" WHERE "senderId" = ${userId} ORDER BY id FOR NO KEY UPDATE`;
   const campaigns = await tx.adCampaign.findMany({
-    where: { profile: { userId }, payments: { some: LIVE_AD_PAYMENT } },
+    where: { profile: { userId } },
     // Always in the same order, so two changes at once never wait for each
     // other.
     orderBy: { id: 'asc' },
