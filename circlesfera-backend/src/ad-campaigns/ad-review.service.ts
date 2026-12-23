@@ -13,6 +13,7 @@ import {
   askForReview,
   hasAddressToCheck,
   holdAdCampaign,
+  LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
@@ -75,8 +76,9 @@ const REVIEW_SELECT = {
           payments: {
             where: { status: 'PAID' },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 1,
             select: {
+              refundBudgetCents: true,
+              closedAt: true,
               billingCountry: true,
               billingPostalCode: true,
               vatCents: true,
@@ -381,7 +383,7 @@ export class AdReviewService {
 
   private async item(ad: ReviewRow): Promise<AdReviewItem> {
     const { campaign, startsOn, endsOn, ...audience } = ad.adSet;
-    const [payment] = campaign.payments;
+    const payment = paymentToLookAt(ad);
     return {
       id: ad.id,
       name: ad.name,
@@ -438,5 +440,18 @@ export class AdReviewService {
   }
 }
 
+// Of the payments that pay for the campaign, one that charged a Spanish
+// company no VAT, whichever came after it; or else the last of all.
+const paymentToLookAt = (ad: ReviewRow) => {
+  const { payments } = ad.adSet.campaign;
+  const toCheck = payments.find(
+    (payment) =>
+      payment.refundBudgetCents === LIVE_AD_PAYMENT.refundBudgetCents &&
+      payment.closedAt === LIVE_AD_PAYMENT.closedAt &&
+      hasAddressToCheck(payment),
+  );
+  return toCheck ?? payments[0];
+};
+
 const addressToCheck = (ad: ReviewRow) =>
-  hasAddressToCheck(ad.adSet.campaign.payments[0]);
+  hasAddressToCheck(paymentToLookAt(ad));

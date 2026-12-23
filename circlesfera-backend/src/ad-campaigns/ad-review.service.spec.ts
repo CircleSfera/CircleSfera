@@ -472,6 +472,36 @@ describe('the review of ads', () => {
       expect(db.auditLogs[0].details).toContain('address checked');
     });
 
+    it('asks for it too when a later payment, of a larger budget, did pay VAT', async () => {
+      const { ads: made, payment } = paidCampaign(1, {
+        vatCents: 0,
+        totalCents: 5000,
+        billingPostalCode: '35001',
+      });
+      db.payments.push({
+        ...payment,
+        ...db.stamp(),
+        vatCents: 210,
+        totalCents: 1210,
+        billingPostalCode: '28001',
+      });
+      const [item] = (await review.list()).data;
+      expect(item).toMatchObject({
+        addressToCheck: true,
+        payment: { postalCode: '35001', vatCents: 0 },
+      });
+      await expect(
+        review.decide('staff-1', made[0].id, approval(made[0])),
+      ).rejects.toEqual(failsWith('AD_ADDRESS_UNCHECKED'));
+
+      // One given back no longer counts.
+      payment.refundBudgetCents = 5000;
+      expect((await review.list()).data[0]).toMatchObject({
+        addressToCheck: false,
+        payment: { postalCode: '28001' },
+      });
+    });
+
     it('asks for nothing of a company abroad, which pays none', async () => {
       const { ads: made } = paidCampaign(1, {
         vatCents: 0,
@@ -671,6 +701,72 @@ describe('the review of ads', () => {
       expect(db.transactions[0].status).toBe('COMPLETED');
       expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
       expect(campaign.status).toBe('DRAFT');
+    });
+
+    it('is a draft to pay whole again when only one of its payments is still ours', async () => {
+      const {
+        ads: made,
+        campaign,
+        adSet,
+        payment,
+        appealedAt,
+      } = await rejected();
+      Object.assign(adSet, { budgetCents: 800, notChargedCents: 1500 });
+      const raise = {
+        ...payment,
+        ...db.stamp(),
+        budgetCents: 1500,
+        budgetRaises: [
+          {
+            adSetId: adSet.id,
+            fromCents: 500,
+            toCents: 800,
+            notChargedCents: 1500,
+          },
+        ],
+      };
+      db.payments.push(raise);
+      db.transactions.push({
+        ...db.stamp(),
+        adPaymentId: raise.id,
+        status: 'COMPLETED',
+      });
+      payment.closedAt = new Date();
+      expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
+      expect(campaign.status).toBe('DRAFT');
+      expect(adSet).toMatchObject({ budgetCents: 800, notChargedCents: 0 });
+    });
+
+    it('runs when all of its payments are still ours, with the budgets they paid', async () => {
+      const {
+        ads: made,
+        campaign,
+        adSet,
+        payment,
+        appealedAt,
+      } = await rejected();
+      Object.assign(adSet, { budgetCents: 800, notChargedCents: 1500 });
+      const raise = {
+        ...payment,
+        ...db.stamp(),
+        budgetRaises: [
+          {
+            adSetId: adSet.id,
+            fromCents: 500,
+            toCents: 800,
+            notChargedCents: 1500,
+          },
+        ],
+      };
+      db.payments.push(raise);
+      db.transactions.push({
+        ...db.stamp(),
+        adPaymentId: raise.id,
+        status: 'COMPLETED',
+      });
+      await win(made[0], appealedAt);
+      expect(campaign.status).toBe('ACTIVE');
+      expect(adSet).toMatchObject({ notChargedCents: 1500 });
     });
 
     it('given back, the campaign is a draft to pay again, and runs once paid with no new review', async () => {

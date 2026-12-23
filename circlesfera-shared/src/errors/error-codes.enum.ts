@@ -279,7 +279,8 @@ export enum ErrorCode {
   AD_NOT_FOUND = 'AD_NOT_FOUND',
   // Only a draft is changed or deleted.
   AD_CAMPAIGN_NOT_DRAFT = 'AD_CAMPAIGN_NOT_DRAFT',
-  // Only a paid campaign that is not over is cancelled.
+  // Only a paid campaign that is not over is cancelled, or gets a larger
+  // budget.
   AD_CAMPAIGN_NOT_RUNNING = 'AD_CAMPAIGN_NOT_RUNNING',
   // The Profile has as many drafts, the campaign as many ad sets, or the ad
   // set as many ads as it may; details carry the most.
@@ -335,8 +336,14 @@ export enum ErrorCode {
   AD_PAYMENT_NOT_FOUND = 'AD_PAYMENT_NOT_FOUND',
   // The payment provider has not made the invoice yet.
   AD_INVOICE_NOT_READY = 'AD_INVOICE_NOT_READY',
-  // The days and the budget of a campaign do not change once it is paid.
+  // The days of a campaign do not change once it is paid, and its budget only
+  // grows, with another payment.
   AD_CAMPAIGN_ALREADY_PAID = 'AD_CAMPAIGN_ALREADY_PAID',
+  // A budget to be made larger is not larger than it was, or all of it costs
+  // less than a payment may; details carry the least, in cents and in euros.
+  AD_BUDGET_NOT_RAISED = 'AD_BUDGET_NOT_RAISED',
+  // The last day of the ad set has passed.
+  AD_SET_ENDED = 'AD_SET_ENDED',
   // The ad changed since the member of staff looked at it.
   AD_CHANGED_SINCE_REVIEW = 'AD_CHANGED_SINCE_REVIEW',
   // Its campaign is over, or not paid, or the ad was decided already.

@@ -39,6 +39,7 @@ import {
 import { AdCampaignsQueryDto } from './dto/ad-campaigns-query.dto.js';
 import { CreateAdSetDto, UpdateAdSetDto } from './dto/ad-set.dto.js';
 import { PayAdCampaignDto } from './dto/pay-ad-campaign.dto.js';
+import { RaiseAdBudgetDto } from './dto/raise-ad-budget.dto.js';
 
 // The Ads Manager of the Business Profile in use, by its owner only: no
 // route here opens to a team member's session. No path says "ad" or "ads":
@@ -122,6 +123,19 @@ export class AdCampaignsController {
     @Body() body: PayAdCampaignDto,
   ): Promise<AdCheckout> {
     return this.payments.pay(user, id, body);
+  }
+
+  // The page to pay a larger budget of a paid campaign on, plus VAT. The
+  // budget is as it was until it is paid.
+  @Post(':id/budget')
+  @Throttle({ short: { limit: 10, ttl: 60_000 } })
+  @ApiResponse({ status: 201 })
+  raiseBudget(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RaiseAdBudgetDto,
+  ): Promise<AdCheckout> {
+    return this.payments.raiseBudget(user, id, body);
   }
 
   // Gives the open payment up, so the draft can change.

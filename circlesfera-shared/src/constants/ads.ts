@@ -53,6 +53,9 @@ export const AD_DAILY_BUDGET_MAX_CENTS = 100_000;
 /** The most a whole campaign costs, all its ad sets together. */
 export const AD_CAMPAIGN_COST_MAX_CENTS = 1_000_000;
 
+/** The least it costs to make the budget of a paid campaign larger. */
+export const AD_BUDGET_RAISE_MIN_CENTS = 100;
+
 /** The most days an ad set runs, its first and its last included. */
 export const AD_SET_DAYS_MAX = 90;
 
@@ -252,7 +255,11 @@ export interface AdSetView {
   startsOn: string;
   endsOn: string;
   days: number;
-  /** What it costs in all, before VAT. */
+  /**
+   * What it costs in all, before VAT. A daily budget made larger once paid is
+   * charged only for the days that were left, so it is not always the budget
+   * times the days.
+   */
   costCents: number;
   /** ISO 3166-1 alpha-2 codes; empty for everywhere. */
   countries: string[];
@@ -285,6 +292,23 @@ export interface PayAdCampaignInput {
   address: AdBillingAddress;
 }
 
+/** The larger budget wanted for an ad set, of the kind it has. */
+export interface AdSetLargerBudget {
+  id: string;
+  /** Integer cents of euro, before VAT, for a day or for all of them. */
+  budgetCents: number;
+}
+
+/**
+ * What POST /campaigns/:id/budget is given, to make the budget of a paid
+ * campaign larger. It answers as a payment does, and nothing changes until it
+ * is paid.
+ */
+export interface RaiseAdBudgetInput extends PayAdCampaignInput {
+  /** Only the ad sets that change. */
+  adSets: AdSetLargerBudget[];
+}
+
 /** What it answers: the page of the payment provider to pay on. */
 export interface AdCheckout {
   paymentId: string;
@@ -311,6 +335,13 @@ export interface AdRefundView {
   hasCreditNote: boolean;
 }
 
+/** The budget of an ad set that a payment makes larger. */
+export interface AdBudgetRaiseView {
+  adSetId: string;
+  fromCents: number;
+  toCents: number;
+}
+
 /** A payment of a campaign, as its owner reads it. */
 export interface AdPaymentView {
   id: string;
@@ -318,6 +349,8 @@ export interface AdPaymentView {
   status: Exclude<AdPaymentStatus, 'CANCELLED'>;
   /** Integer cents of euro, before VAT. */
   budgetCents: number;
+  /** Empty when it pays the whole campaign. */
+  raises: AdBudgetRaiseView[];
   /** The VAT and the total charged; null until it is paid. */
   vatCents: number | null;
   totalCents: number | null;
@@ -337,7 +370,10 @@ export interface AdCampaignSummary {
   costCents: number;
   /** What it lacks to be ready; always empty once it is no longer a draft. */
   problems: AdCampaignProblem[];
-  /** Whether a payment is open: meanwhile the draft cannot be changed. */
+  /**
+   * Whether a payment is open: meanwhile a draft cannot be changed. In a paid
+   * campaign, it is one that makes its budget larger.
+   */
   beingPaid: boolean;
   /** Whether the bank disputes a payment of it, which stops it. */
   disputed: boolean;
@@ -398,7 +434,10 @@ export interface AdReviewItem {
     /** The legal name of its verified company. */
     companyName: string | null;
   };
-  /** Its last payment: where the company said it is, and the VAT charged. */
+  /**
+   * The payment to look at: where the company said it is, and the VAT charged.
+   * One whose address has to be checked, or else the last.
+   */
   payment: {
     country: string;
     postalCode: string | null;
