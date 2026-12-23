@@ -382,6 +382,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
               textAlign={p.textAlign}
               textWidth={p.textWidth}
               previewCss={p.takeoverPreviewCss}
+              canvasScale={p.canvasScale}
               textTakeover={p.textTakeover}
               selectedElementId={p.selectedElementId}
               onTextChange={p.setTextInput}

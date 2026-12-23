@@ -30,6 +30,8 @@ export default function FollowButton({
   }, [data]);
 
   const followMutation = useMutation({
+    // Says that what is kept is about to change, until the server answers.
+    mutationKey: ['follow', username],
     // Across a block the server does not know the account for a follow:
     // the button reads "Unblock" there, and unblocking is what it does.
     mutationFn: (user: string) =>
@@ -46,6 +48,12 @@ export default function FollowButton({
       });
 
       return { previousFollow, following: status === 'NONE' };
+    },
+    onSuccess: (response) => {
+      // From now on this is the newest there is, not what was expected.
+      if (response.data?.status) {
+        queryClient.setQueryData(['follow', username], response);
+      }
     },
     onError: (err, variables, context) => {
       console.error('Failed to toggle follow:', err, 'for user:', variables);

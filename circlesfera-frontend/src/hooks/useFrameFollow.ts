@@ -19,13 +19,13 @@ export interface FrameFollow {
 }
 
 /** The key of the follow check the app keeps for a Profile. */
-const followKey = (username: string) => ['follow', username];
+export const followKey = (username: string) => ['follow', username];
 
 /**
  * Brings the follow checks kept up to date with Frames the server has just
  * answered, so that a follow taken away on another device shows here. What is
  * kept stays when it is from after the Frames were asked for, as a tap made
- * meanwhile, which they know nothing of.
+ * meanwhile, which they know nothing of, and while one is on its way.
  */
 export function learnFollows(
   queryClient: QueryClient,
@@ -35,6 +35,7 @@ export function learnFollows(
   for (const { followStatus: status, profile } of frames) {
     if (!status || !profile?.username) continue;
     const queryKey = followKey(profile.username);
+    if (queryClient.isMutating({ mutationKey: queryKey }) > 0) continue;
     const kept = queryClient.getQueryState(queryKey);
     if (!kept?.data || kept.dataUpdatedAt >= askedAt) continue;
     queryClient.setQueryData(
@@ -65,6 +66,7 @@ export function useFrameFollow(post: Post, isOwner: boolean): FrameFollow {
   const status = kept?.data?.status ?? post.followStatus ?? 'NONE';
 
   const mutation = useMutation({
+    mutationKey: queryKey,
     // What the screen knows may be old: this never takes a follow or a
     // request away, and answers what there is after it.
     mutationFn: () => followsApi.follow(username),

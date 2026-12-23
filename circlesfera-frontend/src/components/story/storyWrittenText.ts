@@ -32,7 +32,12 @@ export function readWrittenText(
   editor.textContent = content;
   const text = editor.firstChild;
   if (!(text instanceof Text)) return undefined;
-  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight);
+  // The editor may be shown smaller than it is, with the canvas: what is
+  // measured on the screen is taken to its own size.
+  const style = getComputedStyle(editor);
+  const shownWidth = editor.getBoundingClientRect().width;
+  const width = Number.parseFloat(style.width) || shownWidth;
+  const lineHeight = Number.parseFloat(style.lineHeight) * (shownWidth / width);
   const at = middles(text);
   const lines = [''];
   let line: number | null = null;
@@ -54,5 +59,5 @@ export function readWrittenText(
     }
     lines[lines.length - 1] += char;
   }
-  return { lines, width: editor.getBoundingClientRect().width };
+  return { lines, width };
 }

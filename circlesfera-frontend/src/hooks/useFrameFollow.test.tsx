@@ -7,7 +7,7 @@ import i18n from '../i18n';
 import { followsApi } from '../services';
 import { createTestQueryClient } from '../test/test-utils';
 import type { Post } from '../types';
-import { learnFollows, useFrameFollow } from './useFrameFollow';
+import { followKey, learnFollows, useFrameFollow } from './useFrameFollow';
 
 vi.mock('../services', () => ({
   followsApi: { check: vi.fn(), follow: vi.fn(), toggle: vi.fn() },
@@ -108,6 +108,33 @@ describe('useFrameFollow', () => {
         answer('ACCEPTED'),
       );
       expect(view.button()).toBeNull();
+    });
+
+    it('keeps what a tap expects while the server has not answered it', async () => {
+      const { client } = open(frame('NONE'), { kept: 'ACCEPTED' });
+      let done: (() => void) | undefined;
+      const tap = client
+        .getMutationCache()
+        .build(client, {
+          mutationKey: followKey('ana'),
+          mutationFn: () =>
+            new Promise<void>((resolve) => {
+              done = resolve;
+            }),
+        })
+        .execute(undefined);
+
+      const later = Date.now() + 1_000;
+      act(() => learnFollows(client, [frame('NONE')], later));
+      expect(client.getQueryData(['follow', 'ana'])).toEqual(
+        answer('ACCEPTED'),
+      );
+
+      await vi.waitFor(() => expect(done).toBeDefined());
+      done?.();
+      await tap;
+      act(() => learnFollows(client, [frame('NONE')], later));
+      expect(client.getQueryData(['follow', 'ana'])).toEqual(answer('NONE'));
     });
 
     it('keeps nothing for an author nobody asked about, nor from a Frame that does not say', () => {

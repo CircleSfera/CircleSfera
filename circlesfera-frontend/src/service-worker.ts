@@ -2,6 +2,7 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import { precacheAndRoute } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst } from 'workbox-strategies';
+import { markCached } from './utils/cachedAnswer';
 
 declare const self: any;
 
@@ -39,6 +40,10 @@ registerRoute(
   new NetworkFirst({
     cacheName: 'api-cache',
     plugins: [
+      {
+        cachedResponseWillBeUsed: async ({ cachedResponse }) =>
+          cachedResponse && markCached(cachedResponse),
+      },
       new ExpirationPlugin({
         maxEntries: 50,
         maxAgeSeconds: 24 * 60 * 60, // 24 hours

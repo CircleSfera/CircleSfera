@@ -55,6 +55,18 @@ describe('readWrittenText', () => {
     });
   });
 
+  it('reads the same lines and width when it is shown smaller', () => {
+    layOut(16);
+    const el = editor();
+    // Twice as large as it shows, so its lines are half as far apart.
+    el.style.width = '320px';
+    el.style.lineHeight = '48px';
+    expect(readWrittenText(el, 'Feliz cumpleaños Lucía')).toEqual({
+      lines: ['Feliz cumpleaños', 'Lucía'],
+      width: 320,
+    });
+  });
+
   it('keeps the breaks the person wrote, and empty lines', () => {
     layOut(20);
     expect(readWrittenText(editor(), 'Hola\n\nadiós a todos')?.lines).toEqual([

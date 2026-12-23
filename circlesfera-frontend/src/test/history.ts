@@ -18,10 +18,19 @@ const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
  * Goes back as the browser's button does, and waits until the step has been
  * taken and answered: how long it takes depends on how busy the computer is.
  */
-export async function goBack(): Promise<void> {
+export function goBack(): Promise<void> {
+  return step(() => window.history.back());
+}
+
+/** The same with the browser's forward button. */
+export function goForward(): Promise<void> {
+  return step(() => window.history.forward());
+}
+
+async function step(take: () => void): Promise<void> {
   const from = steps;
   await act(async () => {
-    window.history.back();
+    take();
     await vi.waitFor(() => expect(steps).toBeGreaterThan(from));
     await nextTask();
   });

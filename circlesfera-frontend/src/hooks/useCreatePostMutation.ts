@@ -1,5 +1,6 @@
 import type { PlaceInput, PostShape } from '@circlesfera/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -161,6 +162,10 @@ export function useCreatePostMutation(deps: MutationDeps) {
     },
   });
 
+  // The files already published as stories, when one of several failed: sent
+  // again, only the others are.
+  const published = useRef(new WeakSet<File>());
+
   const handleSubmit = async () => {
     if (deps.mediaFiles.length === 0) return;
 
@@ -299,9 +304,10 @@ export function useCreatePostMutation(deps: MutationDeps) {
               )
             )[0].url
           : undefined;
-        await Promise.all(
-          finalMediaFiles.map((_, idx) =>
-            createStoryMutation.mutateAsync({
+        const sent = await Promise.allSettled(
+          deps.mediaFiles.map(async ({ file }, idx) => {
+            if (published.current.has(file)) return;
+            await createStoryMutation.mutateAsync({
               url: uploadedMedia[idx].url,
               standardUrl: uploadedMedia[idx].standardUrl,
               thumbnailUrl: uploadedMedia[idx].thumbnailUrl,
@@ -316,9 +322,13 @@ export function useCreatePostMutation(deps: MutationDeps) {
                 : undefined,
               ...(idx === 0 && stickers.length > 0 ? { stickers } : {}),
               ...(idx === 0 && overlayUrl ? { overlayUrl } : {}),
-            }),
-          ),
+            });
+            published.current.add(file);
+          }),
         );
+        const failed = sent.find((one) => one.status === 'rejected');
+        if (failed) throw failed.reason;
+        published.current = new WeakSet();
         // The editor it was made in is left for good, asking nothing.
         await stepOffBackGuard();
         navigate('/');

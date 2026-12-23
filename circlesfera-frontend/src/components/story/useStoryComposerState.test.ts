@@ -370,6 +370,21 @@ describe('useStoryComposerState', () => {
       expect(result.current.elements[0].content).toBe('Hola');
     });
 
+    it('keeps the lines of a text opened and left as it was, not of one changed', () => {
+      const written = { lines: ['Ho', 'la'], width: 40 };
+      const existing = { ...textElement(), written };
+      const { result } = setup({ elements: [existing] });
+
+      act(() => result.current.openTextEdit(existing));
+      act(() => result.current.exitTextTakeover(true));
+      expect(result.current.elements[0].written).toEqual(written);
+
+      act(() => result.current.openTextEdit(existing));
+      act(() => result.current.setTextFontSize(60));
+      act(() => result.current.exitTextTakeover(true));
+      expect(result.current.elements[0].written).toBeUndefined();
+    });
+
     it('puts back the look the text had when an edit is cancelled', () => {
       const existing = textElement();
       const { result } = setup({ elements: [existing] });
