@@ -39,6 +39,9 @@ interface Renewal {
 }
 const renewals = new Map<RenewalPath, Renewal>();
 
+// A connection that is dead is given up on, and the token asked for again.
+const CSRF_TIMEOUT_MS = 20_000;
+
 // A renewed session gets a new CSRF token on the next write.
 let forgetCsrfToken: () => void = () => {};
 
@@ -120,6 +123,7 @@ class ApiClient {
         try {
           const { data } = await axios.get(`${API_URL}/csrf-token`, {
             withCredentials: true,
+            timeout: CSRF_TIMEOUT_MS,
           });
           this.csrfToken = data.csrfToken;
           return data.csrfToken;

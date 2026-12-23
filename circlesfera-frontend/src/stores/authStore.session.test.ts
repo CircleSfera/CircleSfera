@@ -147,6 +147,89 @@ describe('authStore session check', () => {
     vi.useRealTimers();
   });
 
+  it('opens with the Profile remembered while the server takes long, and takes its answer later', async () => {
+    vi.useFakeTimers();
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(profileApi.getMyProfile).mockReturnValueOnce(
+      new Promise((done) => {
+        answer = done;
+      }) as never,
+    );
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    const checking = useAuthStore.getState().checkSession();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(useAuthStore.getState().isSessionChecked).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: true,
+      isAuthenticated: true,
+      profile: { id: 'p1' },
+    });
+
+    // Asked once only: a session renewed on the way is not renewed twice.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(profileApi.getMyProfile).toHaveBeenCalledOnce();
+    answer({ data: { id: 'p1', bio: 'new' } });
+    await checking;
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p1', bio: 'new' });
+    vi.useRealTimers();
+  });
+
+  it('asks again at once when the connection comes back while it waits', async () => {
+    reset({ isAuthenticated: true });
+    vi.mocked(profileApi.getMyProfile)
+      .mockReturnValueOnce(new Promise(() => {}) as never)
+      .mockResolvedValueOnce({ data: { id: 'p1' } } as never);
+    const checking = useAuthStore.getState().checkSession();
+    window.dispatchEvent(new Event('online'));
+    await checking;
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: true,
+      profile: { id: 'p1' },
+    });
+
+    // And no more once it has been answered.
+    window.dispatchEvent(new Event('online'));
+    expect(profileApi.getMyProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['another Profile', { isAuthenticated: true, profile: { id: 'p2' } }, true],
+    ['nobody', { isAuthenticated: false, profile: null }, true],
+    [
+      'the same person',
+      { isAuthenticated: true, profile: { id: 'p1' } },
+      false,
+    ],
+  ])(
+    'a page the browser kept is loaded again only if the session is of someone else: %s',
+    (_, state, reloads) => {
+      reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+      const reload = vi.fn();
+      Object.assign(window.location, { reload });
+      localStorage.setItem('auth-storage', JSON.stringify({ state }));
+
+      const shown = (persisted: boolean) =>
+        window.dispatchEvent(
+          Object.assign(new Event('pageshow'), { persisted }),
+        );
+      shown(false);
+      expect(reload).not.toHaveBeenCalled();
+      shown(true);
+      expect(reload).toHaveBeenCalledTimes(reloads ? 1 : 0);
+    },
+  );
+
+  it('keeps the page when what is remembered cannot be read', () => {
+    const reload = vi.fn();
+    Object.assign(window.location, { reload });
+    localStorage.setItem('auth-storage', 'not json');
+    window.dispatchEvent(
+      Object.assign(new Event('pageshow'), { persisted: true }),
+    );
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('asks no more once the person has signed out, whatever was on its way', async () => {
     vi.useFakeTimers();
     vi.mocked(authApi.logout).mockResolvedValue({} as never);
