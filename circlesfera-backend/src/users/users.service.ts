@@ -501,8 +501,9 @@ export class UsersService {
   // The rest of what is kept about the person, for the export: warnings and
   // strikes, spam review cases, searches, what they viewed and did, support
   // requests, plans, company verifications (never their documents),
-  // experiments, the notes staff wrote about them and their answers about
-  // ads. Who on the staff wrote or decided is not included.
+  // experiments, the notes staff wrote about them, their answers about ads
+  // and the advertising campaigns they wrote. Who on the staff wrote or
+  // decided is not included.
   private async heldAboutTheAccount(userId: string) {
     const byProfile = { profile: { userId } };
     const [
@@ -520,6 +521,7 @@ export class UsersService {
       webPushDevices,
       appPushDevices,
       adConsents,
+      adCampaigns,
     ] = await Promise.all([
       this.prisma.profileStrike.findMany({
         where: byProfile,
@@ -669,6 +671,48 @@ export class UsersService {
           createdAt: true,
         },
       }),
+      // The advertising campaigns of the person's Profiles, with everything
+      // they wrote in them.
+      this.prisma.adCampaign.findMany({
+        where: byProfile,
+        orderBy: { createdAt: 'asc' },
+        select: {
+          profileId: true,
+          name: true,
+          objective: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          adSets: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              name: true,
+              budgetType: true,
+              budgetCents: true,
+              startsOn: true,
+              endsOn: true,
+              countries: true,
+              topics: true,
+              placements: true,
+              createdAt: true,
+              updatedAt: true,
+              ads: {
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  name: true,
+                  postId: true,
+                  destinationUrl: true,
+                  payerName: true,
+                  political: true,
+                  politicalDeclaredAt: true,
+                  createdAt: true,
+                  updatedAt: true,
+                },
+              },
+            },
+          },
+        },
+      }),
     ]);
     return {
       warningsAndStrikes: strikes,
@@ -685,6 +729,7 @@ export class UsersService {
       staffNotes,
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },
       adConsents,
+      adCampaigns,
     };
   }
 

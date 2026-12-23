@@ -41,6 +41,9 @@ done
 BACKUPS=/var/backups/circlesfera-nginx
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
+# The log format the sites name.
+"${HERE}/install-access-log.sh"
+
 changed=0
 for name in "${ENVIRONMENTS[@]}"; do
   case "${name}" in

@@ -1084,6 +1084,7 @@ jobs:
             # "matches" or "differs", never the files (this log is public).
             host_drift=""
             for pair in \
+              "/etc/nginx/conf.d/00-circlesfera-access-log.conf:infra/host/nginx/00-circlesfera-access-log.conf" \
               "/etc/nginx/sites-available/circlesfera:infra/host/nginx/sites/circlesfera-production.conf" \
               "/etc/nginx/conf.d/circlesfera-staging.conf:infra/host/nginx/sites/circlesfera-staging.conf" \
               "/etc/nginx/conf.d/circlesfera-dev.conf:infra/host/nginx/sites/circlesfera-dev.conf"; do
