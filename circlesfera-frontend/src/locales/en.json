@@ -7138,7 +7138,7 @@
   },
   "adsObjection": {
     "title": "Ads based on what you are watching",
-    "description": "To choose your ads we use the topic of what you are watching, your country and the interests you choose. We never use sensitive data. You can object at any time, without giving a reason: you will still see ads, but chosen without any of that.",
+    "description": "To choose your ads we may use the topic of what you are watching, your country and any interests you choose. We never use sensitive data. You can object at any time, without giving a reason: you will still see ads, but chosen without any of that.",
     "label": "Use the topic of what I watch, my country and my interests",
     "objected": "You objected on {{date}}. We use none of that for your ads, nor your activity on advertisers’ websites and apps. Your interests stay saved in case you change your mind.",
     "saved": "Your choice has been saved",
@@ -7177,7 +7177,6 @@
       "nature_outdoors": "Nature & outdoors",
       "pets_animals": "Pets & animals",
       "sports": "Sports",
-      "fitness": "Fitness & training",
       "motoring": "Motoring",
       "technology": "Technology",
       "gaming": "Gaming",
@@ -7185,10 +7184,8 @@
       "learning": "Learning",
       "books": "Books & reading",
       "business": "Business & entrepreneurship",
-      "personal_finance": "Personal finance",
       "crafts_diy": "Crafts & DIY",
       "gardening": "Gardening",
-      "parenting": "Family & parenting",
       "weddings_events": "Weddings & events",
       "shopping_deals": "Shopping & deals",
       "local_culture": "Local culture & plans"

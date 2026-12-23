@@ -7,7 +7,8 @@ export const AD_CONSENT_PROOF_YEARS = 3;
 const KEY_PURPOSE = 'ad-consent-proof';
 
 // The key a proof is found by: from the email of the account alone, and only
-// with the server's secret.
+// with the server's secret. It cannot be worked out again once the account is
+// gone: a secret that is replaced has to be kept while a proof made with it is.
 export function adConsentProofKey(
   crypto: Pick<CryptoService, 'fingerprint'>,
   email: string,

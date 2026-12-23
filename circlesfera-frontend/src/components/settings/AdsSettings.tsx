@@ -1,8 +1,9 @@
-import type { AdChoice } from '@circlesfera/shared';
+import { ADS_CONSENT_FLAG, type AdChoice } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import {
   ADS_CONSENT_QUERY_KEY,
   adsConsentApi,
@@ -15,7 +16,8 @@ import { ErrorState } from '../ErrorEmptyStates';
 
 /**
  * Settings → Ads: how ads are chosen, then the interests the person
- * chooses for them, then their objection to ads chosen by context. Each part loads on its own: one that fails to load does
+ * chooses for them, then their objection to ads chosen by context. The first
+ * two are offered while the ads flag is on; the objection always. Each part loads on its own: one that fails to load does
  * not hide the other.
  */
 export default function AdsSettings() {
@@ -33,11 +35,13 @@ export default function AdsSettings() {
  * change it at any time. Withdrawing is one tap, as giving was. Someone under
  * 18 is shown no ad at all and is not offered either answer; an
  * account with no date of birth is told that is why, and where to add one.
+ * They are told whatever the ads flag says; the answers wait for it.
  */
 function AdsConsentSettings() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const language = i18n.resolvedLanguage ?? i18n.language;
+  const flagOn = useFeatureFlag(ADS_CONSENT_FLAG);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ADS_CONSENT_QUERY_KEY,
@@ -75,6 +79,8 @@ function AdsConsentSettings() {
       />
     );
   }
+
+  if (data.personalisationAllowed && !flagOn) return null;
 
   // The answer shown as chosen is the one that applies: an answer to texts
   // no longer in force does not, and is asked again.
