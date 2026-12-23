@@ -116,6 +116,7 @@ test('a date beside a wrong field does not hide it', () => {
 test('finds a value a closed list does not have, and a computed field', () => {
   const { problems } = check(`
   await db.post.count({ where: { visibility: 'EVERYONE' } as any });
+  await db.post.count({ where: { visibility: loose as 'PUBLIC' | 'HIDDEN' } as any });
   const order = { createdAt: some ? 'desc' : 'down' } as const;
   await db.post.findMany({ orderBy: order as never });
   const column = some ? 'url' as const : 'address' as const;
@@ -126,6 +127,7 @@ test('finds a value a closed list does not have, and a computed field', () => {
 `);
   assert.deepEqual(problems.sort(), [
     "PostCountArgs.where.visibility = 'EVERYONE'",
+    "PostCountArgs.where.visibility = 'HIDDEN'",
     "PostFindManyArgs.orderBy.createdAt = 'down'",
     'PostMediaFindManyArgs.where.OR[].picture',
     'PostMediaFindManyArgs.where.address',
@@ -212,6 +214,7 @@ test('takes a value as it is where it is used', () => {
   if (asked !== 'ALL') await db.post.findMany({ where: { visibility: asked } });
   await db.user.updateMany({ data: { isActive: loose.status === 'active' } });
   await db.user.updateMany({ data: { isActive: loose instanceof Date } });
+  await db.post.count({ where: { id: loose.id as string } });
   const chosen = loose.chosen as '' | 'PUBLIC';
   await db.post.count({ where: { visibility: chosen || 'PUBLIC' } });
   class Owner { #secret = 1; constructor(readonly profileId: string) {} name() { return id; } }

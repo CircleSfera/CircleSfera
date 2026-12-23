@@ -282,9 +282,28 @@ export function checkQueries(program, isChecked) {
       : [];
   }
 
+  // The cast that says a value of unknown type is a plain one: a text or a
+  // number names no fields.
+  function castToValue(expression) {
+    const plain =
+      ts.TypeFlags.StringLike |
+      ts.TypeFlags.NumberLike |
+      ts.TypeFlags.BigIntLike |
+      ts.TypeFlags.BooleanLike |
+      ts.TypeFlags.Null |
+      ts.TypeFlags.Undefined;
+    return ts.isAsExpression(expression) &&
+      checker.getTypeAtLocation(bare(expression)).flags & LOOSE &&
+      membersOf(checker.getTypeAtLocation(expression)).every(
+        (type) => type.flags & plain,
+      )
+      ? expression
+      : undefined;
+  }
+
   // Compares an expression with the types Prisma takes in its place.
   function compare(written, expected, trail) {
-    const cast = castOfEmpty(written);
+    const cast = castOfEmpty(written) ?? castToValue(written);
     if (cast) {
       compareType(checker.getTypeAtLocation(cast), expected, cast, trail);
       return;
