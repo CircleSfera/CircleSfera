@@ -42,7 +42,7 @@ export default function LiveGuestChips({
           />
           <span className="min-w-0">
             <strong className="block truncate">@{guest.username}</strong>
-            <span className="block text-white/70">
+            <span className="block text-white/80">
               {t(`live.guests.status.${guest.status ?? 'QUEUED'}`)}
             </span>
           </span>

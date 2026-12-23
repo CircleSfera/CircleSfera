@@ -164,12 +164,12 @@ export const QnaWidget: React.FC<{
             })}
           </p>
           {loadingAnswers ? (
-            <div className="flex items-center gap-2 text-white/40 text-xs py-2">
+            <div className="flex items-center gap-2 text-white/60 text-xs py-2">
               <Loader2 className="w-4 h-4 animate-spin" />
               {t('interactive.qna.loading_answers')}
             </div>
           ) : (box?.answers?.length ?? 0) === 0 ? (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-white/60">
               {t('interactive.qna.no_answers')}
             </p>
           ) : (
@@ -182,7 +182,7 @@ export const QnaWidget: React.FC<{
                   <p className="text-xs font-semibold text-brand-primary-text truncate">
                     @{answer.user.username}
                   </p>
-                  <p className="text-xs text-white/90 mt-0.5">
+                  <p className="text-xs text-white/80 mt-0.5">
                     {answer.answerText}
                   </p>
                 </li>

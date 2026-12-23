@@ -43,7 +43,7 @@ export default function StoryBackgroundPanel({
       className="px-3 space-y-3.5"
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-bold text-white/40 uppercase tracking-[0.14em]">
+        <span className="text-xs font-bold text-white/60 ">
           {t('createPost.storyComposer.backgrounds')}
         </span>
         <Button variant="secondary" type="button" onClick={onUploadBackground}>

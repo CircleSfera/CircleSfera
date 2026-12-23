@@ -63,7 +63,7 @@ export default function CoHostInviteBanner({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-secondary opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-brand-secondary" />
               </span>
-              <span className="text-xs font-bold text-brand-secondary uppercase tracking-widest">
+              <span className="text-xs font-bold text-brand-secondary ">
                 {t('live.cohost_invite.badge')}
               </span>
             </div>
@@ -96,7 +96,7 @@ export default function CoHostInviteBanner({
                   {t('live.cohost_invite.body')}
                 </p>
                 {invite.streamTitle && (
-                  <p className="text-white/50 text-xs mt-0.5 truncate">
+                  <p className="text-white/60 text-xs mt-0.5 truncate">
                     "{invite.streamTitle}"
                   </p>
                 )}
@@ -105,7 +105,7 @@ export default function CoHostInviteBanner({
               <button
                 type="button"
                 onClick={onDismiss}
-                className="shrink-0 w-11 h-11 flex items-center justify-center text-white/40 hover:text-white/80 transition-colors rounded-full hover:bg-white/10"
+                className="shrink-0 w-11 h-11 flex items-center justify-center text-white/60 hover:text-white transition-colors rounded-full hover:bg-white/10"
                 aria-label={t('common.close')}
               >
                 <X size={16} />

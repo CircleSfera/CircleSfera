@@ -252,7 +252,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
           // The fingers move, turn and draw the pieces of the story here: the
           // browser does not pan or zoom the page from this surface.
           // Its own layer: the pieces never rise over the controls above it.
-          className="group absolute inset-0 isolate touch-none overflow-hidden bg-black outline-none md:rounded-3xl md:border md:border-white/10 md:shadow-[0_12px_48px_rgba(0,0,0,0.55)]"
+          className="group absolute inset-0 isolate touch-none overflow-hidden bg-black outline-none md:rounded-2xl md:border md:border-white/10 md:shadow-2xl"
           style={{
             ...(p.bgStyle?.startsWith('linear-gradient') ||
             p.bgStyle?.startsWith('radial-gradient')
@@ -334,9 +334,9 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
           {!p.backgroundUrl && !p.bgStyle && (
             <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-6">
               <div className="w-16 h-16 rounded-2xl bg-white/6 flex items-center justify-center border border-white/8">
-                <ImageIcon size={28} className="text-white/35" />
+                <ImageIcon size={28} className="text-white/60" />
               </div>
-              <p className="text-sm font-semibold text-white/50 text-center">
+              <p className="text-sm font-semibold text-white/60 text-center">
                 {t('createPost.storyComposer.pick_background')}
               </p>
               <Button
@@ -408,7 +408,7 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
               the canvas's own outline. */}
           <div
             data-export-ignore="true"
-            className="absolute inset-0 z-100 hidden pointer-events-none ring-2 ring-inset ring-white/70 group-focus-visible:block md:rounded-3xl"
+            className="absolute inset-0 z-100 hidden pointer-events-none ring-2 ring-inset ring-white/70 group-focus-visible:block md:rounded-2xl"
           />
 
           <StorySafeGuides visible={p.draggingLayer} />

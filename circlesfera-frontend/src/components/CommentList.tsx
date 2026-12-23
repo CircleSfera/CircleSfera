@@ -97,7 +97,7 @@ const CommentItem = ({
         />
         <div className="flex-1 min-w-0">
           {isPinned && (
-            <p className="mb-0.5 inline-flex items-center gap-1 text-xs text-gray-400">
+            <p className="mb-0.5 inline-flex items-center gap-1 text-xs text-white/60">
               <Pin size={12} aria-hidden />
               {t('comments.pinned')}
             </p>
@@ -111,7 +111,7 @@ const CommentItem = ({
                   size={12}
                 />
               </span>
-              <span className="text-gray-300 wrap-break-word">
+              <span className="text-white/80 wrap-break-word">
                 {comment.content}
               </span>
               {comment.voiceUrl && (
@@ -145,7 +145,7 @@ const CommentItem = ({
                 onClick={() => onLike(comment.id, isLiked)}
                 variant="ghost"
                 size="icon"
-                className={`w-11 h-11 p-0 transition-colors ${isLiked ? 'text-brand-secondary' : 'text-gray-300 hover:text-brand-secondary'}`}
+                className={`w-11 h-11 p-0 transition-colors ${isLiked ? 'text-brand-secondary' : 'text-white/80 hover:text-brand-secondary'}`}
                 title={isLiked ? t('comments.unlike') : t('comments.like')}
                 aria-label={isLiked ? t('comments.unlike') : t('comments.like')}
               >
@@ -157,7 +157,7 @@ const CommentItem = ({
                   onClick={() => onPin(comment)}
                   variant="ghost"
                   size="icon"
-                  className="w-11 h-11 p-0 text-gray-300 hover:text-white transition-colors"
+                  className="w-11 h-11 p-0 text-white/80 hover:text-white transition-colors"
                   title={isPinned ? t('comments.unpin') : t('comments.pin')}
                   aria-label={
                     isPinned ? t('comments.unpin') : t('comments.pin')
@@ -172,7 +172,7 @@ const CommentItem = ({
                   onClick={() => onRestrict(comment)}
                   variant="ghost"
                   size="icon"
-                  className="w-11 h-11 p-0 text-gray-300 hover:text-white transition-colors"
+                  className="w-11 h-11 p-0 text-white/80 hover:text-white transition-colors"
                   title={t('restrict.restrict_user', {
                     username: comment.profile.username,
                   })}
@@ -190,7 +190,7 @@ const CommentItem = ({
                   disabled={isDeleting}
                   variant="ghost"
                   size="icon"
-                  className="w-11 h-11 p-0 text-gray-300 hover:text-brand-secondary transition-colors"
+                  className="w-11 h-11 p-0 text-white/80 hover:text-brand-secondary transition-colors"
                   title={t('comments.delete')}
                   aria-label={t('comments.delete')}
                 >
@@ -201,11 +201,11 @@ const CommentItem = ({
           </div>
 
           <div className="flex items-center gap-4 -mt-2">
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-white/60">
               {formatDate(comment.createdAt, i18n.language)}
             </span>
             {likesCount > 0 && (
-              <span className="text-xs font-semibold text-gray-400">
+              <span className="text-xs font-semibold text-white/60">
                 {t(
                   likesCount === 1
                     ? 'comments.likes_count'
@@ -217,7 +217,7 @@ const CommentItem = ({
             <button
               type="button"
               onClick={() => onReply(comment)}
-              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent transition-colors"
+              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-white/60 hover:text-white hover:bg-transparent transition-colors"
             >
               {t('comments.reply')}
             </button>
@@ -433,7 +433,7 @@ export default function CommentList({
     >
       {replyingTo && (
         <div className="flex items-center justify-between bg-white/5 px-2.5 py-1.5 rounded-lg mb-2 text-sm border border-white/10">
-          <span className="text-gray-300 truncate">
+          <span className="text-white/80 truncate">
             {t('comments.replying_to')}{' '}
             <span className="font-bold text-purple-400">
               @{replyingTo.profile.username}
@@ -444,7 +444,7 @@ export default function CommentList({
             onClick={() => setReplyingTo(null)}
             variant="ghost"
             size="icon"
-            className="w-11 h-11 -my-1.5 -mr-1.5 text-gray-300 hover:text-white rounded-full shrink-0"
+            className="w-11 h-11 -my-1.5 -mr-1.5 text-white/80 hover:text-white rounded-full shrink-0"
             aria-label={t('common.cancel')}
           >
             <X size={14} />
@@ -495,7 +495,7 @@ export default function CommentList({
           }}
           variant="ghost"
           size="icon"
-          className="bg-white/5 border border-white/10 rounded-full text-gray-300 hover:text-white hover:bg-white/10"
+          className="bg-white/5 border border-white/10 rounded-full text-white/80 hover:text-white hover:bg-white/10"
           aria-label={t('comments.add_media')}
         >
           {!isUploading && <ImageIcon size={18} />}
@@ -530,7 +530,7 @@ export default function CommentList({
                 ? t('comments.add_comment_short')
                 : t('comments.add_comment')
           }
-          className={`flex-1 min-w-0 min-h-12 ${compactComposer ? 'px-3' : 'px-4'} bg-white/5 border border-white/10 rounded-full focus:ring-2 focus:ring-brand-primary/50 focus:border-transparent text-sm text-white placeholder-gray-400 outline-none transition-all`}
+          className={`flex-1 min-w-0 min-h-12 ${compactComposer ? 'px-3' : 'px-4'} bg-white/5 border border-white/10 rounded-full focus:ring-2 focus:ring-brand-primary/50 focus:border-transparent text-sm text-white placeholder:text-white/50 outline-none transition-all`}
         />
         <Button
           type="submit"
@@ -580,12 +580,12 @@ export default function CommentList({
         {comments.length === 0 ? (
           frameContext ? (
             <div className="flex-1 flex items-center justify-center text-center px-4">
-              <p className="text-gray-500 text-sm">
+              <p className="text-white/60 text-sm">
                 {t('comments.no_comments')}
               </p>
             </div>
           ) : (
-            <div className="text-center py-10 text-gray-400 text-sm">
+            <div className="text-center py-10 text-white/60 text-sm">
               {t('comments.no_comments')}
             </div>
           )
@@ -616,13 +616,13 @@ export default function CommentList({
               type="button"
               onClick={() => setHiddenOpen((open) => !open)}
               aria-expanded={hiddenOpen}
-              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-gray-400 hover:text-white hover:bg-transparent"
+              className="min-h-11 px-2 -mx-2 text-xs font-semibold text-white/60 hover:text-white hover:bg-transparent"
             >
               {t('comments.hidden_open')} ({hiddenComments.length})
             </button>
             {hiddenOpen && (
               <div className="mt-2 space-y-2">
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-white/60">
                   {t('comments.hidden_desc')}
                 </p>
                 {hiddenComments.map((c) => (
@@ -632,11 +632,11 @@ export default function CommentList({
                   >
                     <div className="min-w-0 py-2">
                       {c.awaitingApproval && (
-                        <p className="text-xs text-gray-400">
+                        <p className="text-xs text-white/60">
                           {t('comments.hidden_restricted')}
                         </p>
                       )}
-                      <p className="text-sm text-gray-300 wrap-break-word">
+                      <p className="text-sm text-white/80 wrap-break-word">
                         <span className="font-semibold text-white mr-1">
                           {c.profile.username}
                         </span>

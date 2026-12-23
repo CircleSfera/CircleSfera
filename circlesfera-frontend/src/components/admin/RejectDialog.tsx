@@ -42,7 +42,7 @@ export function RejectDialog<Rule extends AdRejectionRule>({
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={title}>
       <div className="space-y-4">
-        <p className="text-center text-sm text-white/70">{hint}</p>
+        <p className="text-center text-sm text-white/80">{hint}</p>
         <div className={FIELD_COLUMN}>
           <Select
             label={t('admin.reject.rule')}

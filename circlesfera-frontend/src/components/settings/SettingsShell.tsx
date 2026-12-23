@@ -45,7 +45,7 @@ export default function SettingsShell({
           {section ? (
             <Link
               to="/accounts"
-              className="flex items-center justify-center w-11 h-11 rounded-xl bg-white/5 border border-white/10 text-white/70 hover:text-white shrink-0"
+              className="flex items-center justify-center w-11 h-11 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white shrink-0"
               aria-label={t('settings.hub.back')}
             >
               <ArrowLeft size={20} />
@@ -56,7 +56,7 @@ export default function SettingsShell({
               {title}
             </h1>
             {!section && (
-              <p className="text-sm text-white/50 mt-0.5">
+              <p className="text-sm text-white/60 mt-0.5">
                 {t('settings.hub.subtitle')}
               </p>
             )}
@@ -73,7 +73,7 @@ export default function SettingsShell({
               <div className="sticky top-24 space-y-5">
                 {navGroups.map((group) => (
                   <div key={group.id}>
-                    <p className="text-xs font-semibold text-white/45 mb-1.5 px-2">
+                    <p className="text-xs font-semibold text-white/60 mb-1.5 px-2">
                       {t(group.labelKey)}
                     </p>
                     <ul className="space-y-0.5">
@@ -98,7 +98,7 @@ export default function SettingsShell({
                                     className={
                                       isActive
                                         ? 'text-brand-primary-text'
-                                        : 'text-white/40'
+                                        : 'text-white/60'
                                     }
                                     aria-hidden
                                   />

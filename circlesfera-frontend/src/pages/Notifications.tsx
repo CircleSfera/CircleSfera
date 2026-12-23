@@ -436,7 +436,7 @@ export default function Notifications() {
 
       {/* Page Header */}
       <div className="px-4 pt-3 pb-2 md:pt-6 md:pb-3">
-        <h1 className="text-xl md:text-2xl font-black tracking-tight text-white">
+        <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
           {t('notifications.title')}
         </h1>
       </div>
@@ -602,7 +602,7 @@ export default function Notifications() {
                       })}
                     </span>
                   )}
-                  <span className="text-white/70 ml-1">
+                  <span className="text-white/80 ml-1">
                     {notif.type === 'LIKE' &&
                       t(
                         othersOf(notif) > 0
@@ -683,7 +683,7 @@ export default function Notifications() {
                         : t('notifications.appeal_cta')}
                   </Link>
                 )}
-                <p className="text-xs font-medium mt-1 text-white/45">
+                <p className="text-xs font-medium mt-1 text-white/60">
                   {getRelativeTime(String(notif.createdAt))}
                 </p>
               </div>
@@ -693,7 +693,7 @@ export default function Notifications() {
                 <Link
                   to={targetPath(notif) as string}
                   aria-label={t(targetLabelKey(notif))}
-                  className="relative shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                  className="relative shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/60 hover:text-white hover:bg-white/10 transition-colors"
                 >
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>
@@ -703,7 +703,7 @@ export default function Notifications() {
                 <Link
                   to={`/p/${notif.postId}`}
                   aria-label={t('notifications.view_post')}
-                  className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                  className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/60 hover:text-white hover:bg-white/10 transition-colors"
                 >
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>

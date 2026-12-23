@@ -85,7 +85,7 @@ export default function LiveUpcomingLives({
                 <p className="line-clamp-2 text-base font-semibold text-white">
                   {live.title}
                 </p>
-                <p className="mt-1 text-sm text-white/75">
+                <p className="mt-1 text-sm text-white/80">
                   <time dateTime={live.startsAt}>
                     {formatLiveStart(live.startsAt, i18n.language)}
                   </time>
@@ -93,7 +93,7 @@ export default function LiveUpcomingLives({
                   {t(`live.audience.${live.audience}`)}
                 </p>
                 {live.reminderCount !== undefined ? (
-                  <p className="mt-1 text-xs text-white/70">
+                  <p className="mt-1 text-xs text-white/80">
                     {t('live.schedule.reminders', {
                       count: live.reminderCount,
                     })}

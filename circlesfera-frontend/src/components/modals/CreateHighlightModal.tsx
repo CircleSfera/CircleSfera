@@ -152,7 +152,7 @@ export default function CreateHighlightModal({
                 onClick={() => setStep(1)}
                 variant="ghost"
                 size="icon"
-                className="text-white hover:text-gray-300 shrink-0"
+                className="text-white hover:text-white shrink-0"
                 aria-label={t('common.back')}
               >
                 <ChevronLeft size={24} />
@@ -171,7 +171,7 @@ export default function CreateHighlightModal({
         <div className="flex-1 overflow-y-auto p-4 min-h-0">
           {step === 1 ? (
             <div className="space-y-4">
-              <p className="text-gray-300 text-sm">
+              <p className="text-white/80 text-sm">
                 {t('modals.highlight.select_stories_desc')}
               </p>
 
@@ -193,7 +193,7 @@ export default function CreateHighlightModal({
                         <img
                           src={story.url}
                           alt={t('common.alt.story')}
-                          className="w-full h-full object-cover rounded-md"
+                          className="w-full h-full object-cover rounded-sm"
                         />
                         <div
                           className={`absolute top-2 right-2 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-white/50 bg-black/20'}`}
@@ -208,7 +208,7 @@ export default function CreateHighlightModal({
                   })}
                 </div>
               ) : (
-                <div className="text-center py-10 text-gray-500">
+                <div className="text-center py-10 text-white/60">
                   <p>{t('modals.highlight.no_stories')}</p>
                   <p className="text-xs mt-1">
                     {t('modals.highlight.post_some_stories')}
@@ -235,7 +235,7 @@ export default function CreateHighlightModal({
                   if (nextStory) setCoverUrl(nextStory.url);
                 }}
               >
-                <div className="w-24 h-24 rounded-full border-2 border-gray-600 overflow-hidden relative">
+                <div className="w-24 h-24 rounded-full border-2 border-white/10 overflow-hidden relative">
                   {(() => {
                     let previewUrl = coverUrl;
                     if (!previewUrl && selectedStoryIds.length > 0) {
@@ -253,8 +253,8 @@ export default function CreateHighlightModal({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-gray-800 flex items-center justify-center">
-                        <ImageIcon className="text-gray-500" />
+                      <div className="w-full h-full bg-surface-raised flex items-center justify-center">
+                        <ImageIcon className="text-white/60" />
                       </div>
                     );
                   })()}
@@ -267,7 +267,7 @@ export default function CreateHighlightModal({
                   placeholder={t('modals.highlight.highlight_name')}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full bg-transparent text-center text-white text-xl placeholder:text-gray-600 border-b border-gray-700 py-2 focus:outline-none focus:border-white transition-colors"
+                  className="w-full bg-transparent text-center text-white text-xl placeholder:text-white/50 border-b border-white/10 py-2 focus:outline-none focus:border-white transition-colors"
                 />
               </div>
             </div>

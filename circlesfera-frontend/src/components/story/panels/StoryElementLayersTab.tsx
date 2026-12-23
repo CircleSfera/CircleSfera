@@ -78,7 +78,7 @@ export default function StoryElementLayersTab({
                   onMoveElementLayer(el.id, 'up');
                 }}
                 aria-label={t('createPost.storyComposer.bring_forward')}
-                className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/60 transition-all"
+                className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/80 transition-all"
               >
                 <ChevronUp size={16} aria-hidden />
               </button>
@@ -89,7 +89,7 @@ export default function StoryElementLayersTab({
                   onMoveElementLayer(el.id, 'down');
                 }}
                 aria-label={t('createPost.storyComposer.send_backward')}
-                className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/60 transition-all"
+                className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/80 transition-all"
               >
                 <ChevronDown size={16} aria-hidden />
               </button>
@@ -101,7 +101,7 @@ export default function StoryElementLayersTab({
                     onDuplicateElement(el.id);
                   }}
                   aria-label={t('createPost.storyComposer.duplicate')}
-                  className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/60 transition-all"
+                  className="min-w-11 min-h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/30 hover:text-white/80 transition-all"
                 >
                   <Copy size={16} aria-hidden />
                 </button>

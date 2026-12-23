@@ -69,7 +69,7 @@ export default function PlacePage() {
               {info.fullName}
             </p>
           )}
-          <p className="mt-1 text-xs text-white/50">
+          <p className="mt-1 text-xs text-white/60">
             {t('place_page.count', { count: total })}
           </p>
         </div>

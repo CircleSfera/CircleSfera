@@ -108,7 +108,7 @@ function CollectionPickerBody({
               value={newCollectionName}
               onChange={(e) => setNewCollectionName(e.target.value)}
               placeholder={t('collections.collection_name')}
-              className="w-full h-12 bg-white/5 border border-white/10 rounded-xl px-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-brand-primary/50"
+              className="w-full h-12 bg-white/5 border border-white/10 rounded-xl px-3 text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-brand-primary/50"
             />
             <div className={`${BUTTON_PAIR}`}>
               <Button
@@ -144,7 +144,7 @@ function CollectionPickerBody({
               <h3 className="text-white font-semibold text-sm truncate">
                 {collection.name}
               </h3>
-              <p className="text-white/40 text-xs">
+              <p className="text-white/60 text-xs">
                 {t('collections.posts_count', {
                   count: collection._count?.bookmarks || 0,
                 })}

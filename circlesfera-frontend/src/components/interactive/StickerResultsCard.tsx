@@ -50,7 +50,7 @@ function Person({
           {profile.username}
         </span>
         {profile.fullName ? (
-          <span className="block truncate text-xs text-white/50">
+          <span className="block truncate text-xs text-white/60">
             {profile.fullName}
           </span>
         ) : null}
@@ -97,7 +97,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-white">{title}</p>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             {t(
               sticker.kind === 'COUNTDOWN'
                 ? 'story.results.reminders'
@@ -114,7 +114,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
       </header>
 
       {isLoading ? (
-        <p className="text-sm text-white/50">{t('common.loading')}</p>
+        <p className="text-sm text-white/60">{t('common.loading')}</p>
       ) : isError || !data ? (
         <p role="alert" className="text-sm text-white/60">
           {t('story.results.error')}
@@ -140,7 +140,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
                       {t('story.results.right_answer')}
                     </span>
                   ) : null}
-                  <span className="shrink-0 tabular-nums text-white/70">
+                  <span className="shrink-0 tabular-nums text-white/80">
                     {t('story.results.votes', {
                       count: option.votes,
                       percentage: Math.round(option.percentage),
@@ -191,7 +191,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-white/50">
+          <p className="text-sm text-white/60">
             {t('story.results.no_reminders')}
           </p>
         )
@@ -202,7 +202,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
               <ul>
                 <Person profile={answer.profile} />
               </ul>
-              <p className="pl-11 text-sm leading-snug text-white/90">
+              <p className="pl-11 text-sm leading-snug text-white/80">
                 {answer.text}
               </p>
               <div className="pl-9">
@@ -231,7 +231,7 @@ export function StickerResultsCard({ sticker }: { sticker: FeedSticker }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-white/50">
+        <p className="text-sm text-white/60">
           {t('story.results.no_responses')}
         </p>
       )}

@@ -26,7 +26,7 @@ export default function SharedPost({ post }: SharedPostProps) {
   return (
     <Link
       to={`/p/${post.id}`}
-      className="block bg-zinc-900/50 rounded-xl overflow-hidden border border-white/10 hover:border-white/20 transition-all group"
+      className="block bg-surface-elevated/50 rounded-xl overflow-hidden border border-white/10 hover:border-white/20 transition-all group"
     >
       <div className="flex items-center gap-2 p-2 border-b border-white/5">
         <UserAvatar
@@ -37,7 +37,7 @@ export default function SharedPost({ post }: SharedPostProps) {
           size="compact"
           className="w-8 h-8 rounded-full object-cover border border-white/10"
         />
-        <span className="text-xs font-semibold text-white/90">
+        <span className="text-xs font-semibold text-white/80">
           {post.profile.username}
         </span>
       </div>
@@ -64,7 +64,7 @@ export default function SharedPost({ post }: SharedPostProps) {
 
       {post.caption && (
         <div className="p-2">
-          <p className="text-xs text-white/70 line-clamp-2">{post.caption}</p>
+          <p className="text-xs text-white/80 line-clamp-2">{post.caption}</p>
         </div>
       )}
     </Link>

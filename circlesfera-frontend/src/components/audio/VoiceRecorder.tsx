@@ -407,7 +407,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
           <button
             type="button"
             onClick={sendRecording}
-            className="p-2 bg-accent-blue text-white hover:bg-accent-blue/90 active:scale-95 rounded-xl transition-all shadow-md"
+            className="p-2 bg-accent-blue text-white hover:bg-accent-blue/90 active:scale-95 rounded-xl transition-all shadow-lg"
             title={t('voice.send')}
           >
             <Send className="w-4 h-4" />
@@ -416,7 +416,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
           <button
             type="button"
             onClick={cancelRecording}
-            className="p-2 bg-white/10 hover:bg-white/20 active:scale-95 text-gray-400 rounded-xl transition-all"
+            className="p-2 bg-white/10 hover:bg-white/20 active:scale-95 text-white/60 rounded-xl transition-all"
             title={t('voice.discard')}
           >
             <Trash2 className="w-4 h-4" />

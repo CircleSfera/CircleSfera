@@ -94,7 +94,7 @@ export default memo(function MessageBubble({
                   ? ''
                   : msg.sender?.username || t('chat.user')
               }
-              className="w-8 h-8 rounded-full shadow-sm"
+              className="w-8 h-8 rounded-full shadow-lg"
             />
           ) : (
             <div className="w-8" />
@@ -106,7 +106,7 @@ export default memo(function MessageBubble({
         className={`flex flex-col max-w-[82%] md:max-w-[72%] lg:max-w-[68%] ${isMe ? 'items-end' : 'items-start'}`}
       >
         {msg.isForwarded && !msg.isDeleted && (
-          <div className="mb-0.5 px-2 flex items-center gap-1 text-xs italic text-gray-400">
+          <div className="mb-0.5 px-2 flex items-center gap-1 text-xs italic text-white/60">
             <Forward size={12} aria-hidden />
             {t('chat.forwarded')}
           </div>
@@ -115,7 +115,7 @@ export default memo(function MessageBubble({
         {/* Reply Context */}
         {msg.replyTo && (
           <div
-            className={`mb-1 text-xs text-gray-300/80 bg-white/5 border-l-2 border-purple-500 pl-3 py-2 pr-2 rounded-r-lg cursor-pointer hover:bg-white/10 transition-colors truncate backdrop-blur-sm self-stretch max-w-xs`}
+            className={`mb-1 text-xs text-white/80 bg-white/5 border-l-2 border-purple-500 pl-3 py-2 pr-2 rounded-r-lg cursor-pointer hover:bg-white/10 transition-colors truncate backdrop-blur-sm self-stretch max-w-xs`}
           >
             <div className="font-semibold text-purple-400 text-xs mb-0.5">
               {t('chat.replying_to_user', {
@@ -141,8 +141,8 @@ export default memo(function MessageBubble({
                 ? // A GIF stands alone, as on Instagram: no bubble around it.
                   'text-white'
                 : isMe
-                  ? `px-5 py-2 bg-linear-to-br from-brand-primary to-brand-secondary text-white shadow-xl shadow-brand-primary/20 ${isSeq ? 'rounded-3xl' : 'rounded-3xl rounded-tr-sm'}`
-                  : `px-5 py-2 glass-panel border border-white/10 text-white shadow-xl shadow-black/40 ${isSeq ? 'rounded-3xl' : 'rounded-3xl rounded-tl-sm'}`
+                  ? `px-5 py-2 bg-linear-to-br from-brand-primary to-brand-secondary text-white shadow-lg shadow-brand-primary/20 ${isSeq ? 'rounded-2xl' : 'rounded-2xl rounded-tr-sm'}`
+                  : `px-5 py-2 glass-panel border border-white/10 text-white shadow-lg shadow-black/40 ${isSeq ? 'rounded-2xl' : 'rounded-2xl rounded-tl-sm'}`
             } ${isSeq ? 'mt-1' : 'mt-3'}`}
           >
             {/* Story Reply Preview */}
@@ -169,7 +169,7 @@ export default memo(function MessageBubble({
                 />
                 <div className="flex flex-col gap-1 py-1">
                   {!isMe && (
-                    <span className="text-xs font-bold text-white/40 uppercase tracking-wide bg-white/5 px-2 py-0.5 rounded-full w-fit">
+                    <span className="text-xs font-bold text-white/60 bg-white/5 px-2 py-0.5 rounded-full w-fit">
                       {t('chat.replied_to_story')}
                     </span>
                   )}
@@ -258,7 +258,7 @@ export default memo(function MessageBubble({
             )}
 
             <div
-              className={`absolute bottom-1 right-2.5 flex items-center gap-1 pl-2 text-xs ${isMe ? 'text-white/80' : 'text-gray-300'}`}
+              className={`absolute bottom-1 right-2.5 flex items-center gap-1 pl-2 text-xs ${isMe ? 'text-white/80' : 'text-white/80'}`}
             >
               <span className="tabular-nums leading-none opacity-80 flex items-center gap-1">
                 {msg.isEdited && !msg.isDeleted && (
@@ -332,12 +332,12 @@ export default memo(function MessageBubble({
             }`}
           >
             <div
-              className={`flex bg-zinc-900/90 rounded-full p-0.5 shadow-2xl border border-white/10 backdrop-blur-xl ${isMe ? 'flex-row-reverse' : ''}`}
+              className={`flex bg-surface-elevated/90 rounded-full p-0.5 shadow-2xl border border-white/10 backdrop-blur-xl ${isMe ? 'flex-row-reverse' : ''}`}
             >
               <button
                 type="button"
                 onClick={() => onReply(msg)}
-                className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-gray-300 hover:text-white transition-colors"
+                className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors"
                 title={t('chat.reply')}
                 aria-label={t('chat.reply')}
               >
@@ -346,7 +346,7 @@ export default memo(function MessageBubble({
               <div className="relative group/emojis">
                 <button
                   type="button"
-                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-gray-300 hover:text-white transition-colors"
+                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors"
                   title={t('chat.react')}
                   aria-label={t('chat.react')}
                 >
@@ -355,7 +355,7 @@ export default memo(function MessageBubble({
                 <div
                   className={`absolute bottom-full mb-0 pb-3 ${isMe ? 'right-0' : 'left-0'} hidden group-hover/emojis:flex z-100 pointer-events-auto`}
                 >
-                  <div className="bg-zinc-900/95 backdrop-blur-2xl p-1.5 rounded-full flex gap-1 shadow-2xl border border-white/10 ring-1 ring-white/5">
+                  <div className="bg-surface-elevated/95 backdrop-blur-2xl p-1.5 rounded-full flex gap-1 shadow-2xl border border-white/10 ring-1 ring-white/5">
                     {EMOJI_OPTIONS.map((emoji) => {
                       const isSelected = msg.reactions?.some((r) => {
                         const reactorId = r.profileId ?? r.userId;
@@ -393,7 +393,7 @@ export default memo(function MessageBubble({
                 <button
                   type="button"
                   onClick={() => onForward(msg)}
-                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-gray-300 hover:text-white transition-colors"
+                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors"
                   title={t('chat.forward')}
                   aria-label={t('chat.forward')}
                 >
@@ -404,7 +404,7 @@ export default memo(function MessageBubble({
                 <button
                   type="button"
                   onClick={() => onEdit(msg, decryptedText)}
-                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-gray-300 hover:text-white transition-colors"
+                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors"
                   title={t('chat.edit')}
                   aria-label={t('chat.edit')}
                 >
@@ -429,7 +429,7 @@ export default memo(function MessageBubble({
                 <button
                   type="button"
                   onClick={() => onDelete(msg.id!)}
-                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-gray-300 hover:text-brand-secondary transition-colors"
+                  className="w-11 h-11 flex items-center justify-center hover:bg-white/10 rounded-full text-white/80 hover:text-brand-secondary transition-colors"
                   title={t('chat.delete')}
                   aria-label={t('chat.delete')}
                 >
@@ -478,7 +478,7 @@ export default memo(function MessageBubble({
                       className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold backdrop-blur-xl transition-all shadow-lg ${
                         hasReacted
                           ? 'bg-blue-600/90 border-blue-400 text-white shadow-blue-500/40 ring-2 ring-blue-400/30'
-                          : 'bg-zinc-900/90 border-white/20 text-white hover:bg-zinc-800'
+                          : 'bg-surface-elevated/90 border-white/20 text-white hover:bg-surface-raised'
                       } border`}
                     >
                       <span>{emoji}</span>

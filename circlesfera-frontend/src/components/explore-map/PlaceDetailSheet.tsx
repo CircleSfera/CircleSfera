@@ -127,7 +127,7 @@ export default function PlaceDetailSheet({
                 </Link>
               ))}
             </div>
-            <p className="text-xs text-white/50 truncate min-w-0">
+            <p className="text-xs text-white/60 truncate min-w-0">
               {extraCreators > 0
                 ? t('explore.map.creators_more', { count: creators.length })
                 : t('explore.map.posted_by')}

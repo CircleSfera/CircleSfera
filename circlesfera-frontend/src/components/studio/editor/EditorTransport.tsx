@@ -41,9 +41,9 @@ export default function EditorTransport() {
     // The sides take what they hold, so a phone fits the curve button too;
     // play sits in the middle of what is left.
     <div className="shrink-0 grid grid-cols-[auto_1fr_auto] items-center gap-2 px-3 h-14">
-      <p className="text-xs font-mono text-white/70 tabular-nums">
+      <p className="text-xs font-mono text-white/80 tabular-nums">
         <span className="text-white">{formatTimecode(playhead)}</span>
-        <span className="text-white/40"> / {formatTimecode(duration)}</span>
+        <span className="text-white/60"> / {formatTimecode(duration)}</span>
       </p>
       <div className="flex justify-center">
         <button

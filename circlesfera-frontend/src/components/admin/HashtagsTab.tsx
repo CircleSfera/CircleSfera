@@ -60,7 +60,7 @@ export default function HashtagsTab() {
   const toggle = (tag: AdminHashtag) =>
     tag.isHidden ? mutation.mutate({ tag, hidden: false }) : setToHide(tag);
   const hiddenBadge = (
-    <span className="px-2 py-0.5 rounded-full border border-white/20 bg-white/10 text-white/70 text-xs font-semibold">
+    <span className="px-2 py-0.5 rounded-full border border-white/20 bg-white/10 text-white/80 text-xs font-semibold">
       {t('admin.hashtags.hidden_badge')}
     </span>
   );
@@ -168,7 +168,7 @@ export default function HashtagsTab() {
                 key={tag.id}
                 className="hover:bg-white/[0.07] transition-colors border-b border-white/5 last:border-0"
               >
-                <td className="px-2 py-1 text-white/50 text-sm font-semibold">
+                <td className="px-2 py-1 text-white/60 text-sm font-semibold">
                   {(page - 1) * 20 + i + 1}
                 </td>
                 <td className="px-2 py-1">
@@ -190,7 +190,7 @@ export default function HashtagsTab() {
                     {tag.postCount}
                   </span>
                 </td>
-                <td className="px-2 py-1 text-white/50 text-sm whitespace-nowrap hidden lg:table-cell">
+                <td className="px-2 py-1 text-white/60 text-sm whitespace-nowrap hidden lg:table-cell">
                   {formatDay(tag.createdAt, i18n.language)}
                 </td>
                 <td className="px-2 py-1">
@@ -198,7 +198,7 @@ export default function HashtagsTab() {
                     {tag.isHidden ? (
                       hiddenBadge
                     ) : (
-                      <span className="text-white/50 text-sm">
+                      <span className="text-white/60 text-sm">
                         {t('admin.hashtags.visible')}
                       </span>
                     )}

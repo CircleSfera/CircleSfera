@@ -111,7 +111,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
   });
 
   const autoPreview = (
-    <span className="text-white/50 italic font-normal">
+    <span className="text-white/60 italic font-normal">
       {t('admin.firewall.auto_vector_preview')}
     </span>
   );
@@ -187,7 +187,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                 <h3 className="text-base font-semibold text-white">
                   {t('admin.firewall.drawer_title')}
                 </h3>
-                <p className="text-sm text-white/50 mt-1">
+                <p className="text-sm text-white/60 mt-1">
                   {t('admin.firewall.drawer_subtitle')}
                 </p>
               </div>
@@ -201,7 +201,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="firewall-text"
-                    className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                    className="text-xs font-semibold text-white/60 ml-1"
                   >
                     {t('admin.firewall.label_text')}
                   </label>
@@ -217,7 +217,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="firewall-category"
-                    className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                    className="text-xs font-semibold text-white/60 ml-1"
                   >
                     {t('admin.firewall.label_category')}
                   </label>
@@ -243,7 +243,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                     type="button"
                     onClick={clearSelection}
                     variant="secondary"
-                    className="bg-white/5 border-transparent text-white/70"
+                    className="bg-white/5 border-transparent text-white/80"
                   >
                     {t('admin.shared.cancel')}
                   </Button>
@@ -263,9 +263,9 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                 <h3 className="text-base font-semibold text-white">
                   {t('admin.firewall.col_preview')}
                 </h3>
-                <p className="text-sm text-white/70 mt-2 wrap-break-word">
+                <p className="text-sm text-white/80 mt-2 wrap-break-word">
                   {getTextPreview(selectedItem) || (
-                    <span className="text-white/50 italic">
+                    <span className="text-white/60 italic">
                       {t('admin.firewall.auto_vector_preview')}
                     </span>
                   )}
@@ -273,7 +273,7 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
               </div>
               <div className="grid gap-2 sm:gap-3 sm:grid-cols-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-white/50">
+                  <p className="text-xs font-semibold text-white/60">
                     {t('admin.firewall.col_category')}
                   </p>
                   <div className="mt-2">
@@ -281,19 +281,17 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-white/50">
+                  <p className="text-xs font-semibold text-white/60">
                     {t('admin.firewall.col_created')}
                   </p>
-                  <p className="text-sm text-white/70 mt-2">
+                  <p className="text-sm text-white/80 mt-2">
                     {formatDay(selectedItem.createdAt, i18n.language)}
                   </p>
                 </div>
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-white/50">
-                  ID
-                </p>
-                <p className="text-xs text-white/50 font-mono mt-2 break-all">
+                <p className="text-xs font-semibold text-white/60">ID</p>
+                <p className="text-xs text-white/60 font-mono mt-2 break-all">
                   {selectedItem.id}
                 </p>
               </div>

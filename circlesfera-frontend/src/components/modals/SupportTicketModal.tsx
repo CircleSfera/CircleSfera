@@ -122,10 +122,10 @@ export default function SupportTicketModal({
             <HelpCircle size={22} aria-hidden />
           </div>
           <div className="min-w-0">
-            <h3 className="text-lg font-black text-white tracking-tight">
+            <h3 className="text-lg font-bold text-white tracking-tight">
               {t('modals.support.title')}
             </h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-white/60">
               {t('modals.support.subtitle')}
             </p>
           </div>
@@ -149,7 +149,7 @@ export default function SupportTicketModal({
               <h4 className="text-lg font-bold text-white">
                 {t('modals.support.success_title')}
               </h4>
-              <p className="text-xs text-gray-400 max-w-xs mx-auto">
+              <p className="text-xs text-white/60 max-w-xs mx-auto">
                 {t('modals.support.success_desc')}
               </p>
             </div>
@@ -158,7 +158,7 @@ export default function SupportTicketModal({
               <div>
                 <label
                   htmlFor="support-email"
-                  className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1"
+                  className="block text-xs font-bold text-white/60 mb-1"
                 >
                   {t('modals.support.email_label')}
                 </label>
@@ -177,7 +177,7 @@ export default function SupportTicketModal({
                 <div>
                   <label
                     htmlFor="support-category"
-                    className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1"
+                    className="block text-xs font-bold text-white/60 mb-1"
                   >
                     {t('modals.support.category_label')}
                   </label>
@@ -189,7 +189,7 @@ export default function SupportTicketModal({
                         e.target.value as (typeof SUPPORT_CATEGORIES)[number],
                       )
                     }
-                    className="w-full bg-zinc-900 border border-white/10 rounded-xl px-3 h-12 text-white text-sm focus:outline-none focus:border-brand-primary/50"
+                    className="w-full bg-surface-elevated border border-white/10 rounded-xl px-3 h-12 text-white text-sm focus:outline-none focus:border-brand-primary/50"
                   >
                     {SUPPORT_CATEGORIES.map((value) => (
                       <option key={value} value={value}>
@@ -202,7 +202,7 @@ export default function SupportTicketModal({
                 <div>
                   <label
                     htmlFor="support-subject"
-                    className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1"
+                    className="block text-xs font-bold text-white/60 mb-1"
                   >
                     {t('modals.support.subject_label')}
                   </label>
@@ -221,7 +221,7 @@ export default function SupportTicketModal({
               <div>
                 <label
                   htmlFor="support-message"
-                  className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1"
+                  className="block text-xs font-bold text-white/60 mb-1"
                 >
                   {t('modals.support.message_label')}
                 </label>

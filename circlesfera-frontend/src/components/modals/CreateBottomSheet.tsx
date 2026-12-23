@@ -118,7 +118,7 @@ export default function CreateBottomSheet() {
 
   const cardStyle = (id: string) => {
     let bgGlow = 'bg-white/5';
-    let iconColor = 'text-white/90';
+    let iconColor = 'text-white/80';
     let borderHover = 'hover:border-white/20';
 
     if (id === 'post') {
@@ -224,7 +224,7 @@ export default function CreateBottomSheet() {
                 closeCreateMenu();
               }
             }}
-            className="fixed bottom-0 left-0 right-0 z-101 bg-black/60 backdrop-blur-2xl border border-white/10 rounded-t-4xl md:top-0 md:bottom-0 md:h-fit md:m-auto md:max-w-md md:rounded-4xl shadow-[0_0_40px_rgba(140, 82, 255,0.2)] overflow-hidden flex flex-col max-h-[85vh]"
+            className="fixed bottom-0 left-0 right-0 z-101 bg-black/60 backdrop-blur-2xl border border-white/10 rounded-t-2xl md:top-0 md:bottom-0 md:h-fit md:m-auto md:max-w-md md:rounded-2xl shadow-[0_0_40px_rgba(140, 82, 255,0.2)] overflow-hidden flex flex-col max-h-[85vh]"
             data-testid="create-bottom-sheet"
             role="dialog"
             aria-modal="true"
@@ -245,7 +245,7 @@ export default function CreateBottomSheet() {
 
             <div className="overflow-y-auto overscroll-contain px-3.5 pt-4 pb-6 md:pb-10 space-y-5">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
+                <p className="text-xs font-bold text-white/60 px-1 mb-2.5">
                   {t('create_menu.section_content')}
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 md:gap-3">
@@ -254,7 +254,7 @@ export default function CreateBottomSheet() {
               </div>
 
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
+                <p className="text-xs font-bold text-white/60 px-1 mb-2.5">
                   {t('create_menu.section_more')}
                 </p>
                 <div className="grid grid-cols-3 gap-2 md:gap-2.5">

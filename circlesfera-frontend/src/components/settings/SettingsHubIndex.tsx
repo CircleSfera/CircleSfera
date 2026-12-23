@@ -105,7 +105,7 @@ export default function SettingsHubIndex() {
             @{profile?.username || '…'}
           </p>
           {profile?.fullName ? (
-            <p className="text-xs text-white/50 truncate">{profile.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{profile.fullName}</p>
           ) : null}
           <div className="flex flex-wrap gap-1.5 mt-2">
             <ChipLink
@@ -144,12 +144,12 @@ export default function SettingsHubIndex() {
               onClick={() => setShowAbout(true)}
               className="flex items-center gap-3 px-4 py-3 min-h-11 w-full text-left hover:bg-white/5 transition-colors"
             >
-              <Info size={18} className="text-white/50 shrink-0" aria-hidden />
+              <Info size={18} className="text-white/60 shrink-0" aria-hidden />
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-medium text-white truncate">
                   {aboutLabel}
                 </span>
-                <span className="block text-xs text-white/50 mt-0.5 truncate">
+                <span className="block text-xs text-white/60 mt-0.5 truncate">
                   {t('settings.hub.about_hint')}
                 </span>
               </span>
@@ -165,7 +165,7 @@ export default function SettingsHubIndex() {
 
       <div className="relative">
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
           size={16}
           aria-hidden
         />
@@ -182,7 +182,7 @@ export default function SettingsHubIndex() {
       <div className="space-y-5">
         {filteredGroups.map((group) => (
           <section key={group.id}>
-            <h2 className="text-xs font-semibold text-white/60 uppercase tracking-wide mb-2 px-1">
+            <h2 className="text-xs font-semibold text-white/60 mb-2 px-1">
               {t(group.labelKey)}
             </h2>
             <ul className="glass-panel rounded-xl border border-white/5 divide-y divide-white/5 overflow-hidden">
@@ -193,7 +193,7 @@ export default function SettingsHubIndex() {
           </section>
         ))}
         {filteredGroups.length === 0 && !showAboutRow && !showLogoutRow && (
-          <p className="text-sm text-white/50 text-center py-8">
+          <p className="text-sm text-white/60 text-center py-8">
             {t('settings.hub.no_results')}
           </p>
         )}
@@ -231,7 +231,7 @@ function Chip({
   icon?: React.ReactNode;
 }) {
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 min-h-7 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-white/70">
+    <span className="inline-flex items-center gap-1 px-2.5 min-h-7 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-white/80">
       {icon}
       {children}
     </span>
@@ -250,7 +250,7 @@ function ChipLink({
   return (
     <Link to={to} className="group/chip inline-flex items-center min-h-11">
       {/* A chip to look at, 44 px to touch. */}
-      <span className="inline-flex items-center gap-1 px-2.5 min-h-7 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-white/70 group-hover/chip:bg-white/10 group-hover/chip:text-white">
+      <span className="inline-flex items-center gap-1 px-2.5 min-h-7 rounded-full bg-white/5 border border-white/10 text-xs font-medium text-white/80 group-hover/chip:bg-white/10 group-hover/chip:text-white">
         {icon}
         {label}
       </span>
@@ -267,7 +267,7 @@ function HubNavRow({ item }: { item: SettingsNavItem }) {
         to={`/accounts/${item.id}`}
         className="flex items-center gap-3 px-4 py-3 min-h-11 hover:bg-white/5 transition-colors"
       >
-        <Icon size={18} className="text-white/50 shrink-0" aria-hidden />
+        <Icon size={18} className="text-white/60 shrink-0" aria-hidden />
         <span className="flex-1 text-sm font-medium text-white truncate">
           {t(item.labelKey)}
         </span>

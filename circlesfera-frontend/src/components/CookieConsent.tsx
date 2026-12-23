@@ -84,7 +84,7 @@ export default function CookieConsent() {
                 </h2>
                 <p
                   id="cookie-consent-desc"
-                  className="text-xs text-gray-400 leading-relaxed"
+                  className="text-xs text-white/60 leading-relaxed"
                 >
                   {t('cookieConsent.description')}
                 </p>
@@ -95,7 +95,7 @@ export default function CookieConsent() {
                 type="button"
                 onClick={() => decide(false)}
                 whileTap={{ scale: 0.9 }}
-                className="shrink-0 w-11 h-11 -mr-2 -mt-2 rounded-xl flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/8 transition-all"
+                className="shrink-0 w-11 h-11 -mr-2 -mt-2 rounded-xl flex items-center justify-center text-white/60 hover:text-white hover:bg-white/8 transition-all"
                 aria-label={t('cookieConsent.dismiss')}
               >
                 <X size={16} />
@@ -105,7 +105,7 @@ export default function CookieConsent() {
             {/* Side by side, the same height: saying no is as easy and as
                 visible as saying yes. Halves of the card on a phone;
                 centred, each as wide as the other, on a wider screen. */}
-            <div className="grid grid-cols-2 gap-2 mt-4 sm:flex sm:justify-center">
+            <div className="mx-auto mt-4 grid grid-cols-2 gap-2 sm:w-fit">
               <Button
                 variant="secondary"
                 type="button"

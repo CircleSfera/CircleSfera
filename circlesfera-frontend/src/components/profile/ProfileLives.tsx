@@ -52,7 +52,7 @@ function RecordingTile({
           className="h-full w-full object-cover"
         />
       ) : (
-        <span className="flex h-full w-full items-center justify-center text-white/40">
+        <span className="flex h-full w-full items-center justify-center text-white/60">
           <Radio size={28} aria-hidden="true" />
         </span>
       )}
@@ -200,7 +200,7 @@ export default function ProfileLives({ profileId, isMe }: ProfileLivesProps) {
           />
         ) : lives.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
-            <Radio size={32} className="text-white/40" aria-hidden="true" />
+            <Radio size={32} className="text-white/60" aria-hidden="true" />
             <p className="text-base font-semibold text-white">
               {t('profile.lives.empty')}
             </p>

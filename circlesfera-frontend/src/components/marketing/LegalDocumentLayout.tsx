@@ -129,14 +129,14 @@ function LegalBody({
           </select>
           <ChevronDown
             size={18}
-            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-white/50"
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-white/60"
             aria-hidden
           />
         </label>
 
         <nav
           aria-label={t('legal.toc_label')}
-          className={`hidden rounded-3xl glass-panel p-3 ${wide ? 'lg:block' : ''}`}
+          className={`hidden rounded-2xl glass-panel p-3 ${wide ? 'lg:block' : ''}`}
         >
           <p className="px-3 pb-2 pt-1 text-xs font-bold uppercase tracking-[0.14em] text-white/60">
             {t('legal.toc_label')}
@@ -163,7 +163,7 @@ function LegalBody({
           <section
             id={section.id}
             key={section.id}
-            className="scroll-mt-24 rounded-3xl glass-panel p-6 sm:p-8"
+            className="scroll-mt-24 rounded-2xl glass-panel p-6 sm:p-8"
           >
             <div className="flex items-center gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
@@ -178,18 +178,18 @@ function LegalBody({
                 </h2>
               </div>
             </div>
-            <p className="mt-5 max-w-prose whitespace-pre-line text-base leading-relaxed text-white/70">
+            <p className="mt-5 max-w-prose whitespace-pre-line text-base leading-relaxed text-white/80">
               {section.content}
             </p>
             {section.extra}
           </section>
         ))}
 
-        <section className="mx-auto w-fit max-w-full rounded-3xl border border-brand-primary/25 bg-brand-primary/8 p-6 sm:p-8">
+        <section className="mx-auto w-fit max-w-full rounded-2xl border border-brand-primary/25 bg-brand-primary/8 p-6 sm:p-8">
           <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
             {t('legal.help_title')}
           </h2>
-          <p className="mt-2 max-w-prose text-base leading-relaxed text-white/70">
+          <p className="mt-2 max-w-prose text-base leading-relaxed text-white/80">
             {t('legal.help_desc')}
           </p>
           <MarketingCTA to="/support" variant="secondary" className="mt-5">

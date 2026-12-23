@@ -146,7 +146,7 @@ export default function PostsTab({ onToast }: Props) {
           <Button
             onClick={handleExport}
             variant="outline"
-            className="text-white/70 hover:text-white border-white/10"
+            className="text-white/80 hover:text-white border-white/10"
             aria-label={t('admin.posts.export_csv_aria')}
           >
             <Download size={16} className="mr-2" />
@@ -280,7 +280,7 @@ export default function PostsTab({ onToast }: Props) {
                         </div>
                       }
                       badge={
-                        <span className="px-2 py-0.5 bg-white/5 rounded text-xs font-semibold uppercase tracking-wider text-white/70 border border-white/5">
+                        <span className="px-2 py-0.5 bg-white/5 rounded-sm text-xs font-semibold text-white/80 border border-white/5">
                           {post.type}
                         </span>
                       }

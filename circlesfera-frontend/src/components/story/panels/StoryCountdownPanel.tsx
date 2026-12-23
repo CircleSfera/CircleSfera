@@ -72,11 +72,11 @@ export default function StoryCountdownPanel({
         className={`${SETUP_INPUT} [color-scheme:dark]`}
       />
       {!exists ? (
-        <p role="alert" className="text-xs font-medium text-white/70">
+        <p role="alert" className="text-xs font-medium text-white/80">
           {t('createPost.storyComposer.countdown_no_such_time')}
         </p>
       ) : !inRange ? (
-        <p role="alert" className="text-xs font-medium text-white/70">
+        <p role="alert" className="text-xs font-medium text-white/80">
           {t('createPost.storyComposer.countdown_range')}
         </p>
       ) : null}

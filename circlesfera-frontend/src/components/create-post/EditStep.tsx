@@ -256,8 +256,7 @@ export default function EditStep({
 
   // On phones the preview is a card with a side gutter, like the Frames
   // card; the larger radius is kept from md up.
-  const frameChrome =
-    'rounded-3xl border border-white/10 shadow-[0_12px_48px_rgba(0,0,0,0.55)]';
+  const frameChrome = 'rounded-2xl border border-white/10 shadow-2xl';
 
   return (
     <div className="flex-1 bg-surface-elevated flex flex-col h-full w-full overflow-hidden min-h-0">
@@ -394,7 +393,7 @@ export default function EditStep({
                   />
                   <span
                     className={`relative z-10 text-xs font-bold tracking-wide ${
-                      isActive ? 'text-white' : 'text-white/35'
+                      isActive ? 'text-white' : 'text-white/60'
                     }`}
                   >
                     {t(`createPost.edit.${cfg.label.toLowerCase()}`)}
@@ -514,8 +513,8 @@ export default function EditStep({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isAddingFiles}
                 aria-busy={isAddingFiles}
-                className="h-14 w-auto min-w-11 rounded-md border-2 border-dashed border-white/10
-                     flex items-center justify-center text-white/35 hover:text-white/55
+                className="h-14 w-auto min-w-11 rounded-sm border-2 border-dashed border-white/10
+                     flex items-center justify-center text-white/60 hover:text-white/80
                      hover:border-white/20 hover:bg-white/4 transition-all shrink-0
                      outline-none focus-visible:ring-2 focus-visible:ring-white/20"
                 style={{ aspectRatio: `${ratioW} / ${ratioH}` }}

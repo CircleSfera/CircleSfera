@@ -152,7 +152,7 @@ export default function Explore() {
                 placeholder={t('explore.search_placeholder')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="input-glass w-full pl-5 pr-20 rounded-xl text-white placeholder-gray-400 text-sm font-medium transition-all"
+                className="input-glass w-full pl-5 pr-20 rounded-xl text-white placeholder:text-white/50 text-sm font-medium transition-all"
                 style={{ height: 'var(--input-height-search, 48px)' }}
               />
               <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-2">
@@ -160,13 +160,13 @@ export default function Explore() {
                   <button
                     type="button"
                     onClick={() => setQuery('')}
-                    className="w-11 h-11 -my-2 -mx-2 flex items-center justify-center rounded-full text-gray-400 hover:text-white transition-colors"
+                    className="w-11 h-11 -my-2 -mx-2 flex items-center justify-center rounded-full text-white/60 hover:text-white transition-colors"
                     aria-label={t('explore.clear_search')}
                   >
                     <CloseIcon size={18} />
                   </button>
                 )}
-                <div className="text-gray-500">
+                <div className="text-white/60">
                   <svg
                     aria-hidden="true"
                     className="w-5 h-5"
@@ -200,7 +200,7 @@ export default function Explore() {
           // Search Results Mode
           <div>
             {isSearching && !searchResults ? (
-              <div className="text-center text-gray-500 py-10">
+              <div className="text-center text-white/60 py-10">
                 {t('explore.searching')}
               </div>
             ) : (
@@ -214,7 +214,7 @@ export default function Explore() {
                         size={24}
                       />
                       {t('explore.smart_search')}
-                      <span className="text-xs bg-brand-primary/20 text-brand-primary-text px-2 py-0.5 rounded-full uppercase tracking-wide font-black ml-2">
+                      <span className="text-xs bg-brand-primary/20 text-brand-primary-text px-2 py-0.5 rounded-full font-semibold ml-2">
                         {t('explore.beta_ai')}
                       </span>
                     </h2>
@@ -234,7 +234,7 @@ export default function Explore() {
                       </div>
                     ) : (
                       !isSearching && (
-                        <div className="text-sm text-gray-500 italic px-2">
+                        <div className="text-sm text-white/60 italic px-2">
                           {t('explore.no_conceptual_matches')}
                         </div>
                       )
@@ -250,11 +250,11 @@ export default function Explore() {
                       <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
                         <Sparkles className="text-sky-400" size={22} />
                         {t('explore.smart_people')}
-                        <span className="text-xs bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded-full uppercase tracking-wide font-black ml-2">
+                        <span className="text-xs bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded-full font-semibold ml-2">
                           {t('explore.beta_ai')}
                         </span>
                       </h2>
-                      <p className="-mt-2 mb-4 text-xs text-gray-300">
+                      <p className="-mt-2 mb-4 text-xs text-white/80">
                         {t('explore.smart_people_how')}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
@@ -284,11 +284,11 @@ export default function Explore() {
                                   size={12}
                                 />
                               </div>
-                              <div className="text-xs text-gray-300 truncate">
+                              <div className="text-xs text-white/80 truncate">
                                 {profile.fullName}
                               </div>
                               {typeof profile.similarityScore === 'number' && (
-                                <div className="text-xs font-bold text-sky-400 uppercase tracking-wide mt-0.5">
+                                <div className="text-xs font-bold text-sky-400 mt-0.5">
                                   {t('explore.match')}{' '}
                                   {Math.round(profile.similarityScore * 100)}%
                                 </div>
@@ -315,7 +315,7 @@ export default function Explore() {
                         className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
                           verifiedOnly
                             ? 'border-brand-primary/50 bg-brand-primary/20 text-white'
-                            : 'border-white/10 bg-white/8 text-white/70 hover:text-white'
+                            : 'border-white/10 bg-white/8 text-white/80 hover:text-white'
                         }`}
                       >
                         <BadgeCheck size={16} aria-hidden />
@@ -350,12 +350,12 @@ export default function Explore() {
                                   size={12}
                                 />
                               </div>
-                              <div className="text-xs text-gray-300 truncate">
+                              <div className="text-xs text-white/80 truncate">
                                 {user.fullName}
                               </div>
                               {(user as any).followedByFriends &&
                                 (user as any).followedByFriends.length > 0 && (
-                                  <div className="text-xs font-bold text-brand-primary-text uppercase tracking-tighter mt-0.5 truncate opacity-80">
+                                  <div className="text-xs font-bold text-brand-primary-text tracking-tighter mt-0.5 truncate opacity-80">
                                     {t('explore.followed_by')}{' '}
                                     {(user as any).followedByFriends[0]}
                                     {(user as any).mutualCount &&
@@ -369,7 +369,7 @@ export default function Explore() {
                         ))}
                       </div>
                     ) : (
-                      <div className="text-sm text-gray-500">
+                      <div className="text-sm text-white/60">
                         {t('explore.no_people_found')}
                       </div>
                     )}
@@ -398,7 +398,7 @@ export default function Explore() {
                               <span className="text-blue-400 group-hover:text-blue-300 font-bold">
                                 #{tag.tag}
                               </span>
-                              <span className="text-xs text-gray-500 group-hover:text-gray-300">
+                              <span className="text-xs text-white/60 group-hover:text-white">
                                 {tag.postCount}
                               </span>
                             </Link>
@@ -406,7 +406,7 @@ export default function Explore() {
                         )}
                       </div>
                     ) : (
-                      <div className="text-sm text-gray-500">
+                      <div className="text-sm text-white/60">
                         {t('explore.no_tags_found')}
                       </div>
                     )}
@@ -420,7 +420,7 @@ export default function Explore() {
                     searchResults.semanticPosts.length === 0) &&
                   (!searchResults?.semanticProfiles ||
                     searchResults.semanticProfiles.length === 0) && (
-                    <div className="text-center text-gray-500 py-10">
+                    <div className="text-center text-white/60 py-10">
                       {t('explore.no_results')} "{debouncedQuery}"
                     </div>
                   )}
@@ -431,7 +431,7 @@ export default function Explore() {
           // History Prompt or Idle Search state
           <div className="max-w-2xl mx-auto mb-12 animate-in fade-in slide-in-from-top-4">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-gray-300 text-sm uppercase px-2">
+              <h3 className="font-bold text-white/80 text-sm px-2">
                 {t('explore.recent_searches')}
               </h3>
               {searchHistory && searchHistory.length > 0 && (
@@ -455,7 +455,7 @@ export default function Explore() {
                   <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-purple-500/20 transition-colors">
                     <Clock
                       size={18}
-                      className="text-gray-500 group-hover:text-purple-400"
+                      className="text-white/60 group-hover:text-purple-400"
                     />
                   </div>
                   <span className="text-white flex-1 font-medium">
@@ -464,7 +464,7 @@ export default function Explore() {
                 </button>
               ))}
               {(!searchHistory || searchHistory.length === 0) && (
-                <div className="text-center py-8 text-gray-600 bg-white/5 rounded-lg border border-dashed border-white/10">
+                <div className="text-center py-8 text-white/60 bg-white/5 rounded-lg border border-dashed border-white/10">
                   {t('explore.no_recent_searches')}
                 </div>
               )}
@@ -483,7 +483,7 @@ export default function Explore() {
                     className={`relative min-h-11 px-6 text-sm font-bold rounded-full transition-all duration-200 focus:outline-none ${
                       activeTab === tab
                         ? 'text-white'
-                        : 'text-gray-400 hover:text-white'
+                        : 'text-white/60 hover:text-white'
                     }`}
                   >
                     {activeTab === tab && (

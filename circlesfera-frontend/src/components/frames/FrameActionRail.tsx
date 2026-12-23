@@ -47,7 +47,7 @@ export default function FrameActionRail({
         shareIcon="share"
         showCounts
         footer={
-          <div className="mt-0.5 w-7 h-7 rounded-full bg-surface-raised border-2 border-surface-high overflow-hidden flex items-center justify-center shadow-[0_0_12px_rgba(0,0,0,0.5)] shrink-0 motion-reduce:animate-none animate-[spin_4s_linear_infinite]">
+          <div className="mt-0.5 w-7 h-7 rounded-full bg-surface-raised border-2 border-surface-high overflow-hidden flex items-center justify-center shadow-2xl shrink-0 motion-reduce:animate-none animate-[spin_4s_linear_infinite]">
             <UserAvatar
               src={post.profile.avatar}
               alt={t('frames.audio_disc')}

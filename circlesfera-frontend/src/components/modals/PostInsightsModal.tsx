@@ -74,7 +74,7 @@ export default function PostInsightsModal({ postId, onClose }: Props) {
       ) : (
         <div className="space-y-6">
           {post.caption ? (
-            <p className="text-sm text-white/70 line-clamp-2">{post.caption}</p>
+            <p className="text-sm text-white/80 line-clamp-2">{post.caption}</p>
           ) : null}
 
           <div className="space-y-3">
@@ -88,7 +88,7 @@ export default function PostInsightsModal({ postId, onClose }: Props) {
                 </div>
               ))}
             </dl>
-            <p className="text-xs text-white/50 leading-relaxed">
+            <p className="text-xs text-white/60 leading-relaxed">
               {t('modals.insights.interaction_hint')}
             </p>
           </div>

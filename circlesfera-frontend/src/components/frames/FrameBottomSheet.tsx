@@ -46,7 +46,7 @@ export default function FrameBottomSheet({
           {title}
         </h2>
         {subtitle ? (
-          <p className="text-xs text-white/55 mt-0.5 truncate">{subtitle}</p>
+          <p className="text-xs text-white/60 mt-0.5 truncate">{subtitle}</p>
         ) : null}
       </div>
       <Button

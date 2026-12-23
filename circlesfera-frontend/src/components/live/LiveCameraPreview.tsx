@@ -30,7 +30,7 @@ export function LiveCameraPreview({
         className={`h-full w-full object-cover ${facing === 'user' ? '-scale-x-100' : ''} ${state === 'on' ? '' : 'invisible'}`}
       />
       {state !== 'on' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center text-sm text-white/70">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center text-sm text-white/80">
           {state === 'refused' || state === 'none' ? (
             <>
               <CameraOff className="h-8 w-8" aria-hidden />

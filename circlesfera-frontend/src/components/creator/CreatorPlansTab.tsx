@@ -129,7 +129,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
         <Loader2 className="animate-spin text-brand-primary-text" size={32} />
-        <p className="text-white/50 text-sm">
+        <p className="text-white/60 text-sm">
           {t('creator.plans.loading_plans')}
         </p>
       </div>
@@ -217,13 +217,13 @@ export default function CreatorPlansTab({ onToast }: Props) {
                         plan.currency || 'EUR',
                       )}
                     </span>
-                    <span className="text-xs text-white/50">
+                    <span className="text-xs text-white/60">
                       {plan.interval === 'month'
                         ? t('creator.plans.per_month')
                         : t('creator.plans.per_year')}
                     </span>
                   </div>
-                  <p className="mt-1 mb-4 text-xs text-white/50">
+                  <p className="mt-1 mb-4 text-xs text-white/60">
                     {t('vat.included')}
                   </p>
 
@@ -231,7 +231,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
                     {plan.features.map((feature: string) => (
                       <li
                         key={feature}
-                        className="flex items-center gap-2 text-xs text-white/70"
+                        className="flex items-center gap-2 text-xs text-white/80"
                       >
                         <CheckCircle2
                           size={14}
@@ -245,7 +245,7 @@ export default function CreatorPlansTab({ onToast }: Props) {
 
                 {/* Plans are bought on the web only: not in the apps. */}
                 {included && (
-                  <p className="text-sm text-white/70">
+                  <p className="text-sm text-white/80">
                     {t('pricingPage.add_on.included')}
                   </p>
                 )}

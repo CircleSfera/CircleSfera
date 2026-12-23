@@ -72,7 +72,7 @@ function Metric({
         : 'text-white';
   return (
     <div className="min-w-0 px-3 py-3">
-      <p className="text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight">
+      <p className="text-xs font-semibold text-white/60 leading-tight">
         {label}
       </p>
       <p
@@ -81,7 +81,7 @@ function Metric({
         {value}
       </p>
       {hint && (
-        <p className="text-xs text-white/50 mt-1 leading-snug">{hint}</p>
+        <p className="text-xs text-white/60 mt-1 leading-snug">{hint}</p>
       )}
     </div>
   );
@@ -101,10 +101,10 @@ function Section({
   return (
     <section className="rounded-lg border border-white/5 bg-white/2 min-w-0">
       <div className="flex items-start gap-3 px-3 py-3 border-b border-white/5">
-        <Icon size={16} className="text-white/70 mt-0.5 shrink-0" />
+        <Icon size={16} className="text-white/80 mt-0.5 shrink-0" />
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-white">{title}</h3>
-          <p className="text-xs text-white/50 mt-0.5">{subtitle}</p>
+          <p className="text-xs text-white/60 mt-0.5">{subtitle}</p>
         </div>
       </div>
       {children}
@@ -115,8 +115,8 @@ function Section({
 function Loading() {
   return (
     <div className="p-3 space-y-2 animate-pulse" data-testid="ops-loading">
-      <div className="h-12 rounded bg-white/5" />
-      <div className="h-12 rounded bg-white/5" />
+      <div className="h-12 rounded-sm bg-white/5" />
+      <div className="h-12 rounded-sm bg-white/5" />
     </div>
   );
 }
@@ -157,7 +157,7 @@ function Row({
       >
         {name}
       </span>
-      <span className="text-xs text-white/70 tabular-nums sm:text-right">
+      <span className="text-xs text-white/80 tabular-nums sm:text-right">
         {figures.join(' · ')}
       </span>
     </li>
@@ -294,7 +294,7 @@ function ResourcesBody({ data }: { data: OperationsResources }) {
       </div>
 
       <div className="px-3 pt-3">
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wider">
+        <h4 className="text-xs font-semibold text-white/60 ">
           {t('admin.operations.queues_title')}
         </h4>
       </div>
@@ -330,14 +330,14 @@ function ResourcesBody({ data }: { data: OperationsResources }) {
           <EyeOff size={16} className="shrink-0" />
           {t('admin.operations.not_visible_title')}
         </p>
-        <ul className="mt-2 space-y-1 text-xs text-white/70 list-disc pl-5">
+        <ul className="mt-2 space-y-1 text-xs text-white/80 list-disc pl-5">
           {data.notVisible.map((key) => (
             <li key={key}>
               {t(`admin.operations.not_visible.${key}`, { defaultValue: key })}
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-white/50">
+        <p className="mt-2 text-xs text-white/60">
           {t('admin.operations.not_visible_where')}
         </p>
       </div>
@@ -416,12 +416,12 @@ function WarehouseBody({ data }: { data: OperationsWarehouse }) {
         </ul>
       )}
       <div className="px-3 pt-3">
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wider">
+        <h4 className="text-xs font-semibold text-white/60 ">
           {t('admin.operations.recent_exports')}
         </h4>
       </div>
       {data.recentExports.length === 0 ? (
-        <p className="px-3 py-3 text-sm text-white/50">
+        <p className="px-3 py-3 text-sm text-white/60">
           {t('admin.operations.no_exports')}
         </p>
       ) : (
@@ -446,7 +446,7 @@ function CspBody({ data }: { data: OperationsCspSummary }) {
   const lang = i18n.language;
   if (data.days === 0) {
     return (
-      <p className="px-3 py-3 text-sm text-white/50">
+      <p className="px-3 py-3 text-sm text-white/60">
         {t('admin.operations.csp_none')}
       </p>
     );
@@ -497,7 +497,7 @@ function OrphansBody({ data }: { data: OperationsOrphanFiles }) {
   const lang = i18n.language;
   if (data.status === 'no_local_storage') {
     return (
-      <p className="px-3 py-3 text-sm text-white/50">
+      <p className="px-3 py-3 text-sm text-white/60">
         {t('admin.operations.orphans_no_local')}
       </p>
     );
@@ -515,7 +515,7 @@ function OrphansBody({ data }: { data: OperationsOrphanFiles }) {
             <PauseCircle size={16} className="shrink-0" />
             {t('admin.operations.orphans_held_title')}
           </p>
-          <p className="mt-1 text-xs text-white/70">
+          <p className="mt-1 text-xs text-white/80">
             {held.reason === 'no_references'
               ? t('admin.operations.orphans_held_no_references')
               : t('admin.operations.orphans_held_share', {
@@ -600,7 +600,7 @@ function OrphansBody({ data }: { data: OperationsOrphanFiles }) {
           ))}
         </ul>
       )}
-      <p className="px-3 py-3 text-xs text-white/50">
+      <p className="px-3 py-3 text-xs text-white/60">
         {t('admin.operations.orphans_record', {
           rows: count(data.record.rows),
           withOwner: count(data.record.withOwner),
@@ -654,7 +654,7 @@ function LivesBody({ data }: { data: OperationsLives }) {
           }
         />
       </div>
-      <p className="px-3 py-3 text-xs text-white/50 border-t border-white/5">
+      <p className="px-3 py-3 text-xs text-white/60 border-t border-white/5">
         {t('admin.operations.lives_limits_hint')}
       </p>
     </>
@@ -771,7 +771,7 @@ export default function OperationsTab() {
             icon={FileWarning}
           >
             <div className="flex flex-col gap-2 px-3 pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {orphans.data
                   ? t('admin.operations.orphans_computed_at', {
                       time: formatDateTime(

@@ -46,7 +46,7 @@ function MetricCell({
           : 'text-white';
   return (
     <div className="min-w-0 px-3 py-2.5">
-      <p className="text-xs sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight line-clamp-2">
+      <p className="text-xs sm:text-xs font-semibold text-white/60 leading-tight line-clamp-2">
         {label}
       </p>
       <p
@@ -188,7 +188,7 @@ export default function SystemHealthTab() {
         })}
         actions={
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-400 text-xs font-semibold uppercase tracking-wide">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-emerald-500/10 text-emerald-400 text-xs font-semibold ">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               {t('admin.health.live_badge')}
               {secondsAgo !== null && (
@@ -202,7 +202,7 @@ export default function SystemHealthTab() {
               size="icon"
               onClick={() => refetch()}
               isLoading={isRefetching}
-              className="text-white/50 hover:text-white min-h-11 min-w-11"
+              className="text-white/60 hover:text-white min-h-11 min-w-11"
               aria-label={t('admin.health.retry')}
             >
               <RefreshCw size={18} />
@@ -223,7 +223,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.database_title')}
               </h3>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('admin.health.database_subtitle')}
               </p>
             </div>
@@ -264,7 +264,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.ai_queue_title')}
               </h3>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('admin.health.ai_queue_subtitle')}
               </p>
             </div>
@@ -307,7 +307,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.analytics_queue_title')}
               </h3>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('admin.health.analytics_queue_subtitle')}
               </p>
             </div>
@@ -338,12 +338,12 @@ export default function SystemHealthTab() {
         {/* Stripe webhooks */}
         <section className="rounded-lg border border-white/5 bg-white/2">
           <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-white/5">
-            <Webhook size={16} className="text-white/70" />
+            <Webhook size={16} className="text-white/80" />
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.stripe_webhooks_title')}
               </h3>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('admin.health.stripe_webhooks_subtitle')}
               </p>
             </div>
@@ -360,7 +360,7 @@ export default function SystemHealthTab() {
               tone="danger"
             />
             <div className="px-3 py-2.5">
-              <p className="text-xs sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight">
+              <p className="text-xs sm:text-xs font-semibold text-white/60 leading-tight">
                 {t('admin.health.success_rate')}
               </p>
               <p className="text-lg sm:text-xl font-bold text-white tabular-nums tracking-tight leading-tight mt-0.5">
@@ -384,7 +384,7 @@ export default function SystemHealthTab() {
             <h3 className="text-sm font-semibold text-white">
               {t('admin.health.webhooks_title')}
             </h3>
-            <p className="text-xs text-white/50 mt-0.5">
+            <p className="text-xs text-white/60 mt-0.5">
               {t('admin.health.webhooks_subtitle')}
             </p>
           </div>
@@ -417,7 +417,7 @@ export default function SystemHealthTab() {
 
           <div className="rounded-lg border border-white/5 overflow-hidden">
             {webhooksLoading ? (
-              <div className="p-3 sm:p-4 text-sm text-white/50 animate-pulse">
+              <div className="p-3 sm:p-4 text-sm text-white/60 animate-pulse">
                 {t('admin.table.loading')}
               </div>
             ) : !webhookData || webhookData.data.length === 0 ? (
@@ -443,7 +443,7 @@ export default function SystemHealthTab() {
                               {event.provider}
                             </span>
                             <span
-                              className={`text-xs font-semibold uppercase px-2 py-0.5 rounded ${
+                              className={`text-xs font-semibold px-2 py-0.5 rounded-sm ${
                                 event.status === 'FAILED'
                                   ? 'bg-red-500/20 text-red-400'
                                   : event.status === 'PENDING'
@@ -456,10 +456,10 @@ export default function SystemHealthTab() {
                               })}
                             </span>
                           </div>
-                          <p className="text-xs font-mono text-white/50 truncate mt-0.5">
+                          <p className="text-xs font-mono text-white/60 truncate mt-0.5">
                             {event.externalId}
                           </p>
-                          <p className="text-xs text-white/50 mt-1">
+                          <p className="text-xs text-white/60 mt-1">
                             {formatDateTime(event.createdAt, i18n.language)}
                           </p>
                         </div>
@@ -487,7 +487,7 @@ export default function SystemHealthTab() {
                             onClick={() =>
                               setExpandedWebhookId(isExpanded ? null : event.id)
                             }
-                            className="min-h-11 min-w-11 text-white/50"
+                            className="min-h-11 min-w-11 text-white/60"
                             aria-label={
                               isExpanded
                                 ? t('common.collapse')
@@ -506,7 +506,7 @@ export default function SystemHealthTab() {
                         <div className="mt-3 p-3 rounded-lg bg-white/3 text-xs space-y-2">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <div>
-                              <span className="text-white/50 uppercase tracking-wide font-semibold">
+                              <span className="text-white/60 font-semibold">
                                 {t('admin.health.provider')}
                               </span>
                               <p className="text-white font-mono mt-0.5">
@@ -514,7 +514,7 @@ export default function SystemHealthTab() {
                               </p>
                             </div>
                             <div>
-                              <span className="text-white/50 uppercase tracking-wide font-semibold">
+                              <span className="text-white/60 font-semibold">
                                 {t('admin.health.external_id')}
                               </span>
                               <p className="text-white font-mono mt-0.5 break-all">
@@ -522,7 +522,7 @@ export default function SystemHealthTab() {
                               </p>
                             </div>
                             <div>
-                              <span className="text-white/50 uppercase tracking-wide font-semibold">
+                              <span className="text-white/60 font-semibold">
                                 {t('admin.health.status')}
                               </span>
                               <p className="text-white font-mono mt-0.5">
@@ -536,7 +536,7 @@ export default function SystemHealthTab() {
                             </div>
                           </div>
                           {event.processedAt && (
-                            <p className="text-white/50">
+                            <p className="text-white/60">
                               {t('admin.health.processed_at')}:{' '}
                               {formatDateTime(event.processedAt, i18n.language)}
                             </p>

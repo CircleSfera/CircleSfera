@@ -37,7 +37,7 @@ export default function ExploreColdStart({
     >
       {/* Educational Hero */}
       <div className="space-y-4 max-w-xl">
-        <div className="w-14 h-14 bg-brand-primary/10 rounded-xl mx-auto flex items-center justify-center border border-brand-primary/20 shadow-xl shadow-brand-primary/20 mb-6 relative">
+        <div className="w-14 h-14 bg-brand-primary/10 rounded-xl mx-auto flex items-center justify-center border border-brand-primary/20 shadow-2xl shadow-brand-primary/20 mb-6 relative">
           <div className="absolute inset-0 bg-brand-primary/20 blur-xl rounded-full" />
           <Sparkles className="text-brand-primary-text w-6 h-6 relative z-10" />
         </div>
@@ -48,7 +48,7 @@ export default function ExploreColdStart({
             : t('explore.cold_start.title_trending')}
         </h2>
 
-        <p className="text-zinc-400 text-sm leading-relaxed font-medium">
+        <p className="text-white/60 text-sm leading-relaxed font-medium">
           {activeTab === 'foryou'
             ? t('explore.cold_start.desc_foryou')
             : t('explore.cold_start.desc_trending')}
@@ -128,12 +128,12 @@ export default function ExploreColdStart({
                     size={14}
                   />
                 </Link>
-                <p className="text-xs text-zinc-400 truncate w-full mb-4">
+                <p className="text-xs text-white/60 truncate w-full mb-4">
                   {user.fullName}
                 </p>
                 <button
                   type="button"
-                  className="w-full py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-wide rounded-xl transition-colors flex items-center justify-center gap-2"
+                  className="w-full py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
                 >
                   <UserPlus size={14} />
                   {t('suggestions.follow')}
@@ -143,7 +143,7 @@ export default function ExploreColdStart({
           </div>
         ) : (
           <div className="py-12 bg-white/5 rounded-xl border border-dashed border-white/10">
-            <p className="text-zinc-400 font-medium">
+            <p className="text-white/60 font-medium">
               {t('explore.cold_start.no_suggestions')}
             </p>
           </div>

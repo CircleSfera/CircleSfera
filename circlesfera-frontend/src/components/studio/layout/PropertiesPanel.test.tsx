@@ -329,7 +329,7 @@ describe('PropertiesPanel', () => {
       open('clip');
       fireEvent.click(tab('Filters'));
       const marked = (name: string) =>
-        screen.getByRole('button', { name }).className.includes('shadow-md');
+        screen.getByRole('button', { name }).className.includes('shadow-lg');
       expect(marked('Normal')).toBe(true);
 
       fireEvent.click(screen.getByRole('button', { name: 'Vintage sepia' }));

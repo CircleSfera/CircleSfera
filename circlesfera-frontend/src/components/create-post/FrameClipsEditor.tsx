@@ -329,7 +329,7 @@ export default function FrameClipsEditor({
       </div>
 
       {!ready && total < FRAME_MIN_DURATION_SEC * 1000 ? (
-        <p className="px-4 pt-2 text-center text-xs text-white/70">
+        <p className="px-4 pt-2 text-center text-xs text-white/80">
           {t('story.capture.clips_min', { min: FRAME_MIN_DURATION_SEC })}
         </p>
       ) : null}

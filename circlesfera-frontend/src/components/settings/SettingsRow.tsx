@@ -27,7 +27,7 @@ export default function SettingsRow({
       <div className="flex-1 min-w-0 pr-3">
         <p className="text-sm font-medium text-white">{label}</p>
         {description ? (
-          <p className="text-xs text-white/50 mt-0.5 leading-relaxed">
+          <p className="text-xs text-white/60 mt-0.5 leading-relaxed">
             {description}
           </p>
         ) : null}

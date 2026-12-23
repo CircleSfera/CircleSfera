@@ -56,12 +56,12 @@ export default function ShareProgress({ step }: { step: ShareStep }) {
         />
       </div>
       <p
-        className="min-h-5 text-sm tabular-nums text-white/70"
+        className="min-h-5 text-sm tabular-nums text-white/80"
         aria-hidden="true"
       >
         {percent === null ? '' : `${percent} %`}
       </p>
-      <p className="max-w-xs text-sm text-white/70">
+      <p className="max-w-xs text-sm text-white/80">
         {t('createPost.sharing.hint')}
       </p>
     </div>

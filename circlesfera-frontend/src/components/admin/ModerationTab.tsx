@@ -294,7 +294,7 @@ export default function ModerationTab({ onToast }: Props) {
               <div className="p-3 border-b border-white/5 shrink-0 flex items-center gap-3">
                 <input
                   type="checkbox"
-                  className="rounded border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
+                  className="rounded-sm border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
                   checked={
                     selectedKeys.size === items.length && items.length > 0
                   }
@@ -336,7 +336,7 @@ export default function ModerationTab({ onToast }: Props) {
                         </span>
                       }
                       badge={
-                        <span className="text-xs font-semibold uppercase text-amber-500">
+                        <span className="text-xs font-semibold text-amber-500">
                           {kindName(item.entityType)}
                         </span>
                       }
@@ -344,7 +344,7 @@ export default function ModerationTab({ onToast }: Props) {
                         <div className="flex items-start gap-2">
                           <input
                             type="checkbox"
-                            className="mt-1 rounded border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
+                            className="mt-1 rounded-sm border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
                             checked={selectedKeys.has(key)}
                             onChange={(e) => toggleSelect(key, e)}
                             onClick={(e) => e.stopPropagation()}
@@ -395,7 +395,7 @@ export default function ModerationTab({ onToast }: Props) {
                       <h3 className="text-sm font-semibold text-white">
                         @{selectedItem.user?.profile?.username || '—'}
                       </h3>
-                      <p className="text-xs text-white/70">
+                      <p className="text-xs text-white/80">
                         {kindName(selectedItem.entityType)} ·{' '}
                         {formatDateTime(selectedItem.createdAt, i18n.language)}
                       </p>
@@ -445,7 +445,7 @@ export default function ModerationTab({ onToast }: Props) {
                       <h4 className="text-red-400 font-semibold text-sm mb-0.5">
                         {t('admin.moderation.ai_detection_title')}
                       </h4>
-                      <p className="text-xs sm:text-sm text-white/50">
+                      <p className="text-xs sm:text-sm text-white/60">
                         {selectedItem.moderationNote ||
                           t('admin.moderation.ai_detection_fallback')}
                       </p>
@@ -471,7 +471,7 @@ export default function ModerationTab({ onToast }: Props) {
                           />
                         )}
                         {selectedItem.media.length > 1 && (
-                          <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-md">
+                          <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm">
                             1/{selectedItem.media.length}
                           </div>
                         )}
@@ -484,7 +484,7 @@ export default function ModerationTab({ onToast }: Props) {
                           {selectedItem.caption}
                         </p>
                       ) : (
-                        <p className="text-white/50 text-sm italic">
+                        <p className="text-white/60 text-sm italic">
                           {t('admin.shared.no_text')}
                         </p>
                       )}

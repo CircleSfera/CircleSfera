@@ -704,7 +704,7 @@ export default function StudioPlayer() {
         className={`h-full max-h-full w-auto ${aspectClass} rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 bg-surface-base relative flex items-center justify-center`}
       >
         {!hasClips && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-white/40 pointer-events-none z-10 bg-black/60 p-4 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-white/60 pointer-events-none z-10 bg-black/60 p-4 text-center">
             <p className="text-sm font-semibold text-white/80">
               {t('studio.timeline.empty')}
             </p>

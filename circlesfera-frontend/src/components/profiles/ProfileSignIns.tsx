@@ -53,7 +53,7 @@ export default function ProfileSignIns() {
         <div className="flex justify-center py-6" aria-busy="true">
           <Loader2
             size={20}
-            className="animate-spin text-white/40"
+            className="animate-spin text-white/60"
             aria-hidden
           />
         </div>
@@ -83,10 +83,10 @@ export default function ProfileSignIns() {
                   <p className="truncate text-sm font-semibold text-white">
                     @{profile.username}
                   </p>
-                  <p className="mt-0.5 break-all text-sm text-white/70">
+                  <p className="mt-0.5 break-all text-sm text-white/80">
                     {signIn?.email}
                   </p>
-                  <p className="mt-1 text-xs text-white/50">
+                  <p className="mt-1 text-xs text-white/60">
                     {signIn?.shared
                       ? t('settings.signIns.shared')
                       : t('settings.signIns.own')}
@@ -205,7 +205,7 @@ function OwnSignInForm({
 
   return (
     <form onSubmit={onSubmit} className={`py-4 ${FIELD_COLUMN}`} noValidate>
-      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/70">
+      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/80">
         <li>{tr('effect_new')}</li>
         <li>{tr('effect_others')}</li>
         <li>{tr('effect_notices')}</li>
@@ -289,7 +289,7 @@ function ShareSignInForm({
 
   return (
     <form onSubmit={onSubmit} className={`py-4 ${FIELD_COLUMN}`} noValidate>
-      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/70">
+      <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-white/80">
         <li>
           {t('settings.signIns.share_form.effect_stops', {
             email: profile.signIn?.email,
@@ -356,7 +356,7 @@ function CurrentPasswordField({
         error={error}
       />
       {error ? null : (
-        <p className="px-0.5 text-xs text-white/50">
+        <p className="px-0.5 text-xs text-white/60">
           {t('settings.signIns.current_password_hint')}
         </p>
       )}

@@ -80,7 +80,7 @@ export default function CaptionSuggestions({
                     />
                   </span>
                   {person.fullName ? (
-                    <span className="truncate text-sm text-white/55">
+                    <span className="truncate text-sm text-white/60">
                       {person.fullName}
                     </span>
                   ) : null}
@@ -104,7 +104,7 @@ export default function CaptionSuggestions({
                     #{tag.tag}
                   </span>
                   {tag.postCount !== undefined ? (
-                    <span className="truncate text-sm text-white/55">
+                    <span className="truncate text-sm text-white/60">
                       {t('createPost.caption.tag_posts', {
                         count: tag.postCount,
                       })}

@@ -97,7 +97,7 @@ export default function SpamReviewTab() {
     t(`admin.spam_review.signal.${signal.key}`, { value: signal.value });
   const riskPill = (riskCase: AdminRiskCase) => (
     <span
-      className={`px-2 py-1 rounded text-xs font-semibold whitespace-nowrap ${
+      className={`px-2 py-1 rounded-sm text-xs font-semibold whitespace-nowrap ${
         riskCase.score >= 70
           ? 'bg-brand-secondary/10 text-brand-secondary'
           : 'bg-brand-accent/10 text-brand-accent'
@@ -231,7 +231,7 @@ export default function SpamReviewTab() {
               </div>
 
               <div>
-                <h4 className="text-xs font-medium text-white/50 mb-1.5">
+                <h4 className="text-xs font-medium text-white/60 mb-1.5">
                   {t('admin.spam_review.signals_label')}
                 </h4>
                 <ul className="text-sm text-white/80 divide-y divide-white/5 border-y border-white/5">
@@ -263,7 +263,7 @@ export default function SpamReviewTab() {
               )}
 
               {selected.status === 'OPEN' && !canDecide && (
-                <p className="text-sm text-white/50">
+                <p className="text-sm text-white/60">
                   {t('admin.shared.read_only_role')}
                 </p>
               )}

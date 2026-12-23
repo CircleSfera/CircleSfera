@@ -18,14 +18,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5"
+            className="block text-xs font-bold text-white/60 mb-1 px-0.5"
           >
             {label}
           </label>
         )}
         <div className="relative flex items-center">
           {icon && (
-            <div className="absolute left-3.5 text-gray-500 pointer-events-none z-10">
+            <div className="absolute left-3.5 text-white/60 pointer-events-none z-10">
               {icon}
             </div>
           )}
@@ -33,12 +33,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             className={`
-              flex h-12 w-full rounded-xl px-4 text-sm text-white
-              placeholder:text-gray-500
-              disabled:cursor-not-allowed disabled:opacity-50
-              transition-all duration-200
-              outline-none
-              ${error ? 'border-red-500/50' : ''}
+ flex h-12 w-full rounded-xl px-4 text-sm text-white
+ placeholder:text-white/50
+ disabled:cursor-not-allowed disabled:opacity-50
+ transition-all duration-200
+ outline-none
+ ${error ? 'border-red-500/50' : ''}
               ${icon ? 'pl-11' : ''}
               ${rightElement ? 'pr-11' : ''}
               ${className}

@@ -103,7 +103,7 @@ export default function AdminShell({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="lg:hidden w-11 h-11 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 text-white/70 hover:text-white shrink-0"
+              className="lg:hidden w-11 h-11 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 text-white/80 hover:text-white shrink-0"
               aria-label={t('admin.open_nav')}
             >
               <Menu size={20} />
@@ -123,14 +123,14 @@ export default function AdminShell({
                       : 'adminPanel.title',
                   )}
                 </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-primary/15 border border-brand-primary/25 shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-brand-primary/15 border border-brand-primary/25 shrink-0">
                   <ShieldCheck size={10} className="text-brand-primary-text" />
-                  <span className="text-xs font-bold uppercase tracking-widest text-brand-primary-text">
+                  <span className="text-xs font-bold text-brand-primary-text">
                     {t('adminPanel.staff')}
                   </span>
                 </span>
               </div>
-              <p className="text-xs text-white/50 truncate leading-tight">
+              <p className="text-xs text-white/60 truncate leading-tight">
                 {activeItem ? t(activeItem.labelKey) : activeTab}
               </p>
             </div>
@@ -140,18 +140,18 @@ export default function AdminShell({
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="w-11 h-11 md:w-auto md:h-auto md:px-3 md:py-2 flex items-center justify-center gap-2 bg-white/5 border border-white/10 text-white/70 text-xs font-semibold rounded-lg hover:bg-white/10 hover:border-white/20 transition-all"
+              className="w-11 h-11 md:w-auto md:h-auto md:px-3 md:py-2 flex items-center justify-center gap-2 bg-white/5 border border-white/10 text-white/80 text-xs font-semibold rounded-lg hover:bg-white/10 hover:border-white/20 transition-all"
               aria-label={t('admin.search')}
             >
               <Search size={16} />
-              <span className="hidden md:inline text-white/50 font-normal">
+              <span className="hidden md:inline text-white/60 font-normal">
                 {t(
                   canFindPeople
                     ? 'admin.search_people_placeholder'
                     : 'admin.search_placeholder',
                 )}
               </span>
-              <kbd className="hidden md:flex items-center gap-1 text-xs font-mono font-bold border border-white/10 bg-white/10 text-white/70 rounded px-1.5 py-0.5">
+              <kbd className="hidden md:flex items-center gap-1 text-xs font-mono font-bold border border-white/10 bg-white/10 text-white/80 rounded-sm px-1.5 py-0.5">
                 <Command size={10} /> K
               </kbd>
             </button>
@@ -243,7 +243,7 @@ function AdminAccountMenu() {
             <p className="text-xs font-semibold text-white truncate">
               {admin.displayName}
             </p>
-            <p className="text-xs text-white/50 truncate">{admin.email}</p>
+            <p className="text-xs text-white/60 truncate">{admin.email}</p>
           </div>
           <a
             href={

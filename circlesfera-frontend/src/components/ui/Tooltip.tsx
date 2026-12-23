@@ -65,7 +65,7 @@ export function Tooltip({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.15 }}
-            className={`absolute z-100 whitespace-nowrap px-2.5 py-1.5 bg-black/90 backdrop-blur-md text-white text-xs font-semibold rounded-lg shadow-xl border border-white/10 pointer-events-none ${positionClasses[position]} ${className}`}
+            className={`absolute z-100 whitespace-nowrap px-2.5 py-1.5 bg-black/90 backdrop-blur-md text-white text-xs font-semibold rounded-lg shadow-2xl border border-white/10 pointer-events-none ${positionClasses[position]} ${className}`}
             role="tooltip"
           >
             {content}

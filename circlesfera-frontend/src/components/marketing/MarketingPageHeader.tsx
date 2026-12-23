@@ -50,7 +50,7 @@ export function MarketingPageHeader({
       {description && (
         <p
           className={clsx(
-            'mt-4 text-base sm:text-lg text-white/65 leading-relaxed',
+            'mt-4 text-base sm:text-lg text-white/60 leading-relaxed',
             align === 'center' ? 'max-w-xl mx-auto' : 'max-w-2xl',
           )}
         >

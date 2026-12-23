@@ -221,7 +221,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       ? t('admin.firewall.new_rule')
                       : selectedItem?.keyword}
                   </h3>
-                  <p className="text-sm text-white/50">
+                  <p className="text-sm text-white/60">
                     {isCreating
                       ? t('admin.firewall.new_rule_hint')
                       : selectedItem &&
@@ -248,7 +248,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="ruleKeyword"
-                      className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                      className="text-xs font-semibold text-white/60 ml-1"
                     >
                       {t('admin.firewall.label_keyword')}
                     </label>
@@ -269,7 +269,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       type="button"
                       onClick={clearSelection}
                       variant="secondary"
-                      className="bg-white/5 border-transparent text-white/70"
+                      className="bg-white/5 border-transparent text-white/80"
                     >
                       {t('admin.shared.cancel')}
                     </Button>
@@ -294,7 +294,7 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
                       {t('admin.firewall.state_title')}
                     </h4>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-sm text-white/70 min-w-0">
+                      <p className="text-sm text-white/80 min-w-0">
                         {selectedItem.isActive
                           ? t('admin.firewall.state_on_hint')
                           : t('admin.firewall.state_off_hint')}
@@ -324,12 +324,12 @@ export default function FirewallRulesTab({ onToast, views }: Props) {
             <div className="h-full flex items-start justify-center pt-6 px-2 text-center">
               <div className="max-w-xs space-y-2.5 sm:space-y-3">
                 <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center mx-auto mb-6 ring-1 ring-white/10">
-                  <ShieldAlert className="w-6 h-6 text-white/50" />
+                  <ShieldAlert className="w-6 h-6 text-white/60" />
                 </div>
                 <h3 className="text-lg font-semibold text-white">
                   {t('admin.firewall.select_rule_title')}
                 </h3>
-                <p className="text-sm text-white/50 leading-relaxed">
+                <p className="text-sm text-white/60 leading-relaxed">
                   {t('admin.firewall.select_rule_description')}
                 </p>
               </div>

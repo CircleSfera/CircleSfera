@@ -65,7 +65,7 @@ export default function ChatDetailsModal({
       onClose={onClose}
       maxWidth="sm"
       ariaLabel={t('chat.details.title')}
-      className="rounded-3xl! overflow-hidden"
+      className="rounded-2xl! overflow-hidden"
       noPadding
     >
       {/* The person, over a soft wash of the brand colours. */}
@@ -74,7 +74,7 @@ export default function ChatDetailsModal({
           className="absolute inset-x-0 top-0 h-36 bg-linear-to-b from-brand-primary/25 via-brand-blue/10 to-transparent pointer-events-none"
           aria-hidden="true"
         />
-        <div className="relative rounded-full p-1 bg-linear-to-br from-brand-secondary to-brand-primary shadow-xl shadow-brand-primary/25">
+        <div className="relative rounded-full p-1 bg-linear-to-br from-brand-secondary to-brand-primary shadow-2xl shadow-brand-primary/25">
           <div className="rounded-full bg-surface-base p-0.5">
             <UserAvatar
               src={person.avatar || undefined}
@@ -89,7 +89,7 @@ export default function ChatDetailsModal({
           {person.name}
         </h2>
         {person.username && (
-          <p className="relative text-sm text-white/55">@{person.username}</p>
+          <p className="relative text-sm text-white/60">@{person.username}</p>
         )}
         {isEncrypted && (
           <p
@@ -133,7 +133,7 @@ export default function ChatDetailsModal({
                     ? t('restrict.unrestrict')
                     : t('restrict.restrict')}
                 </span>
-                <span className="block text-xs text-white/50">
+                <span className="block text-xs text-white/60">
                   {t('restrict.hint')}
                 </span>
               </span>
@@ -155,7 +155,7 @@ export default function ChatDetailsModal({
                 <span className="block text-sm font-semibold text-brand-secondary">
                   {label}
                 </span>
-                <span className="block text-xs text-white/50">{hint}</span>
+                <span className="block text-xs text-white/60">{hint}</span>
               </span>
             </button>
           ))}

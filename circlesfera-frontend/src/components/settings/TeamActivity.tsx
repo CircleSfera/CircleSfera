@@ -45,7 +45,7 @@ export default function TeamActivity() {
             context: entry.byOwner ? 'you' : undefined,
           })}
         </p>
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           <time dateTime={entry.createdAt}>
             {new Date(entry.createdAt).toLocaleString(i18n.language, {
               dateStyle: 'medium',

@@ -43,7 +43,7 @@ export default function StoryHashtagPanel({
         className={SETUP_INPUT}
       />
       {invalid ? (
-        <p role="alert" className="text-xs text-white/70">
+        <p role="alert" className="text-xs text-white/80">
           {t('createPost.storyComposer.hashtag_invalid')}
         </p>
       ) : null}

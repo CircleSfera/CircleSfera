@@ -65,7 +65,7 @@ export default function InteractiveSubScreen({
       />
 
       <div className={SUBSCREEN_BODY}>
-        <div className="flex gap-1 p-0.5 rounded-3xl bg-white/5 border border-white/8">
+        <div className="flex gap-1 p-0.5 rounded-2xl bg-white/5 border border-white/8">
           {(
             [
               { id: 'none' as const, label: t('createPost.interactive.none') },
@@ -89,7 +89,7 @@ export default function InteractiveSubScreen({
               className={`flex-1 min-h-11 px-2 py-1.5 rounded-full text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
                 kind === item.id
                   ? 'bg-white/12 text-white'
-                  : 'text-white/45 hover:text-white/70'
+                  : 'text-white/60 hover:text-white'
               }`}
             >
               {item.label}

@@ -84,7 +84,7 @@ export default function InteractiveMediaPreview({
 
   return (
     <div
-      className={`relative bg-black rounded-xl border border-white/10 overflow-hidden shadow-xl shrink-0 group ${aspectClass} ${className}`}
+      className={`relative bg-black rounded-xl border border-white/10 overflow-hidden shadow-2xl shrink-0 group ${aspectClass} ${className}`}
     >
       {hasVideo && mediaFiles.length === 1 ? (
         <div className="relative w-full h-full">

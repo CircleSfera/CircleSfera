@@ -40,7 +40,7 @@ export function SegmentedControl<T extends string>({
       {items.map((item) => {
         const active = item.value === value;
         const itemClass = `relative min-h-11 px-6 inline-flex items-center text-sm font-bold rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
-          active ? 'text-white' : 'text-gray-400 hover:text-white'
+          active ? 'text-white' : 'text-white/60 hover:text-white'
         }`;
         const content = (
           <>

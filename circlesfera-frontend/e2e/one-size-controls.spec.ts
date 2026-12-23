@@ -27,7 +27,10 @@ async function outOfSize(page: Page): Promise<string[]> {
       if (Math.round(height) !== 48) {
         return [`${name}: ${Math.round(height)} px tall`];
       }
-      return isAction && width > window.innerWidth * 0.75
+      const words = document.createRange();
+      words.selectNodeContents(control);
+      const spare = width - words.getBoundingClientRect().width;
+      return isAction && width > 240 && spare > 110
         ? [`${name}: ${Math.round(width)} px wide`]
         : [];
     }),
@@ -84,7 +87,12 @@ for (const [label, viewport] of [
       });
     }
 
-    for (const url of ['/accounts/profile', '/accounts/security']) {
+    for (const url of [
+      '/accounts/profile',
+      '/accounts/security',
+      '/accounts/billing',
+      '/messages',
+    ]) {
       test(`settings, ${url}`, async ({ page }) => {
         await prepareAuthenticatedSession(page);
         await page.goto(url);

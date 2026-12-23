@@ -32,14 +32,14 @@ export default function StoryMentionPanel({
       hint={t('createPost.storyComposer.mention_create_hint')}
     >
       <label className="flex items-center gap-2 min-h-12 px-4 rounded-2xl bg-white/6 border border-white/10 focus-within:border-brand-primary/40">
-        <Search size={16} className="shrink-0 text-white/50" aria-hidden />
+        <Search size={16} className="shrink-0 text-white/60" aria-hidden />
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('createPost.storyComposer.mention_search')}
           aria-label={t('createPost.storyComposer.mention_search')}
-          className="flex-1 min-w-0 min-h-12 bg-transparent text-base text-white outline-none placeholder:text-white/40"
+          className="flex-1 min-w-0 min-h-12 bg-transparent text-base text-white outline-none placeholder:text-white/50"
         />
       </label>
       {query && isFetched && people.length === 0 ? (
@@ -66,7 +66,7 @@ export default function StoryMentionPanel({
                   {person.username}
                 </span>
                 {person.fullName ? (
-                  <span className="block truncate text-xs text-white/50">
+                  <span className="block truncate text-xs text-white/60">
                     {person.fullName}
                   </span>
                 ) : null}

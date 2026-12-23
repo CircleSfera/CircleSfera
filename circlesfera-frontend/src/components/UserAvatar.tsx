@@ -105,7 +105,7 @@ export default memo(function UserAvatar({
 
       {/* Avatar image container */}
       <div
-        className={`relative w-full h-full rounded-full overflow-hidden bg-zinc-900 shadow-inner ${
+        className={`relative w-full h-full rounded-full overflow-hidden bg-surface-elevated shadow-inner ${
           hasStory ? 'border-2 border-black' : 'border border-white/8'
         }`}
       >
@@ -161,7 +161,7 @@ export default memo(function UserAvatar({
       {/* Verification Badge */}
       {verificationLevel && verificationLevel !== 'BASIC' && (
         <div
-          className={`absolute top-0 right-0 ${statusSizeClasses[size]} rounded-full flex items-center justify-center drop-shadow-sm z-10`}
+          className={`absolute top-0 right-0 ${statusSizeClasses[size]} rounded-full flex items-center justify-center drop-shadow-lg z-10`}
         >
           <VerificationBadge
             level={verificationLevel}

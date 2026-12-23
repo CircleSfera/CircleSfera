@@ -376,7 +376,7 @@ export default function Carousel({
       </p>
       {!hideCounter && (
         <div
-          className="absolute top-3 right-3 min-h-7 px-2.5 inline-flex items-center rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-xs font-semibold text-white/90 tabular-nums z-30 pointer-events-none"
+          className="absolute top-3 right-3 min-h-7 px-2.5 inline-flex items-center rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-xs font-semibold text-white/80 tabular-nums z-30 pointer-events-none"
           aria-hidden="true"
         >
           {currentIndex + 1}/{media.length}

@@ -10,7 +10,7 @@ import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 export const BULK_DELETE_LIMIT = 50;
 
 const BOX =
-  'rounded border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50';
+  'rounded-sm border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50';
 
 interface Options {
   // The items on screen: what "Select all" chooses.
@@ -107,7 +107,7 @@ export function useBulkDelete({ ids, remove, onDone, onToast }: Options): {
         </label>
         {count > 0 && (
           <>
-            <span className="text-sm text-white/70" aria-live="polite">
+            <span className="text-sm text-white/80" aria-live="polite">
               {t('admin.bulk.chosen', { count })}
             </span>
             <Button

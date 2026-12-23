@@ -61,7 +61,7 @@ describe('identity verification notice', () => {
     // The notice is dark in both themes and writes in white: the title takes
     // that white, the description a softer white.
     expect(title.className).not.toMatch(/text-(zinc|gray|neutral|black)/);
-    expect(desc).toHaveClass('text-white/70');
+    expect(desc).toHaveClass('text-white/80');
   });
 
   it('explains what is missing and opens the verification, returning to this page', async () => {

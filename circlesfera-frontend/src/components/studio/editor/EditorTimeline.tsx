@@ -178,7 +178,7 @@ export default function EditorTimeline({ onAddMedia }: EditorTimelineProps) {
             {marks.map((s) => (
               <span
                 key={s}
-                className="absolute top-0 -translate-x-1/2 text-xs font-mono text-white/40"
+                className="absolute top-0 -translate-x-1/2 text-xs font-mono text-white/60"
                 style={{ left: `${s * zoom}px` }}
               >
                 {formatClock(s)}
@@ -237,7 +237,7 @@ export default function EditorTimeline({ onAddMedia }: EditorTimelineProps) {
                   style={{ left: `${at * zoom}px` }}
                 >
                   <span
-                    className={`flex h-6 w-6 items-center justify-center rounded-md shadow ${
+                    className={`flex h-6 w-6 items-center justify-center rounded-sm shadow ${
                       chosen
                         ? 'bg-brand-primary text-white'
                         : transition
@@ -311,7 +311,7 @@ export default function EditorTimeline({ onAddMedia }: EditorTimelineProps) {
         aria-hidden
       >
         <span className="h-2 w-2 rounded-full bg-white" />
-        <span className="w-0.5 flex-1 bg-white shadow-[0_0_8px_rgba(0,0,0,0.6)]" />
+        <span className="w-0.5 flex-1 bg-white shadow-2xl" />
       </div>
     </div>
   );

@@ -21,7 +21,7 @@ export function ProductPrinciplesList() {
   const { t } = useTranslation();
 
   return (
-    <ol className="overflow-hidden rounded-3xl glass-panel divide-y divide-white/8">
+    <ol className="overflow-hidden rounded-2xl glass-panel divide-y divide-white/8">
       {PRINCIPLES.map(({ key, icon: Icon }, index) => (
         <li key={key} className="flex gap-4 p-5 sm:gap-6 sm:p-6">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">

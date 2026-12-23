@@ -280,7 +280,7 @@ export default function PromotionsTab({ onToast }: Props) {
                       <h3 className="text-sm font-semibold text-white">
                         @{selectedPromo.user?.profile?.username || '—'}
                       </h3>
-                      <p className="text-xs text-white/70">
+                      <p className="text-xs text-white/80">
                         {selectedPromo.user?.email ??
                           t('admin.refunds.no_account')}
                       </p>
@@ -304,7 +304,7 @@ export default function PromotionsTab({ onToast }: Props) {
                         href={`${platformOrigin()}/p/${selectedPromo.targetId}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center w-11 h-11 rounded-md text-brand-primary-text hover:bg-brand-primary/10 transition-colors shrink-0"
+                        className="inline-flex items-center justify-center w-11 h-11 rounded-lg text-brand-primary-text hover:bg-brand-primary/10 transition-colors shrink-0"
                         title={t('admin.promotions.open_new_tab')}
                         aria-label={t('admin.promotions.open_new_tab')}
                       >
@@ -317,18 +317,18 @@ export default function PromotionsTab({ onToast }: Props) {
                 <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col items-center">
                   <div className="w-full max-w-2xl mb-4 shrink-0 grid grid-cols-2 sm:grid-cols-4 rounded-lg bg-white/3 overflow-hidden divide-x divide-y sm:divide-y-0 divide-white/5">
                     <div className="px-3 py-2.5">
-                      <p className="text-xs text-white/50 font-semibold uppercase tracking-wide mb-0.5">
+                      <p className="text-xs text-white/60 font-semibold mb-0.5">
                         {t('admin.promotions.budget_label')}
                       </p>
                       <p className="text-lg font-semibold text-white tabular-nums leading-tight">
                         {(selectedPromo.budgetCents / 100).toFixed(2)}{' '}
-                        <span className="text-sm text-white/50 font-medium">
+                        <span className="text-sm text-white/60 font-medium">
                           {selectedPromo.currency}
                         </span>
                       </p>
                     </div>
                     <div className="px-3 py-2.5">
-                      <p className="text-xs text-white/50 font-semibold uppercase tracking-wide mb-0.5">
+                      <p className="text-xs text-white/60 font-semibold mb-0.5">
                         {t('admin.promotions.reach_label')}
                       </p>
                       <p className="text-base sm:text-lg font-semibold text-emerald-400 flex items-center gap-1.5 tabular-nums leading-tight">
@@ -337,7 +337,7 @@ export default function PromotionsTab({ onToast }: Props) {
                       </p>
                     </div>
                     <div className="px-3 py-2.5">
-                      <p className="text-xs text-white/50 font-semibold uppercase tracking-wide mb-0.5">
+                      <p className="text-xs text-white/60 font-semibold mb-0.5">
                         {t('admin.promotions.start_date_label')}
                       </p>
                       <p className="text-sm font-semibold text-white">
@@ -345,7 +345,7 @@ export default function PromotionsTab({ onToast }: Props) {
                       </p>
                     </div>
                     <div className="px-3 py-2.5">
-                      <p className="text-xs text-white/50 font-semibold uppercase tracking-wide mb-0.5">
+                      <p className="text-xs text-white/60 font-semibold mb-0.5">
                         {t('admin.promotions.status_label')}
                       </p>
                       <StatusBadge
@@ -376,7 +376,7 @@ export default function PromotionsTab({ onToast }: Props) {
                   )}
 
                   <div className="w-full max-w-md">
-                    <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2">
+                    <p className="text-xs font-semibold text-white/60 mb-2">
                       {t('admin.promotions.promoted_type', {
                         type: selectedPromo.targetType,
                       })}
@@ -403,7 +403,7 @@ export default function PromotionsTab({ onToast }: Props) {
                               />
                             )}
                             {selectedPromo.target.media.length > 1 && (
-                              <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-md">
+                              <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded-sm">
                                 1/{selectedPromo.target.media.length}
                               </div>
                             )}
@@ -418,7 +418,7 @@ export default function PromotionsTab({ onToast }: Props) {
                               selectedPromo.target.text}
                           </p>
                         ) : (
-                          <p className="text-white/50 text-sm italic">
+                          <p className="text-white/60 text-sm italic">
                             {t('admin.promotions.no_description')}
                           </p>
                         )}

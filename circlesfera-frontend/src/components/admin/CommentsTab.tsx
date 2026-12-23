@@ -221,7 +221,7 @@ export default function CommentsTab({ onToast }: Props) {
                       avatar={
                         <div className="flex items-start gap-2">
                           {bulk.box(comment.id)}
-                          <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-white/50">
+                          <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-white/60">
                             {comment.user?.profile?.username
                               ?.charAt(0)
                               .toUpperCase() || '?'}
@@ -271,7 +271,7 @@ export default function CommentsTab({ onToast }: Props) {
               </h3>
               <div className="space-y-2.5">
                 <div className="p-4 bg-white/5 rounded-xl border border-white/10">
-                  <p className="text-white/70">
+                  <p className="text-white/80">
                     {selected.content || noContent}
                   </p>
                 </div>

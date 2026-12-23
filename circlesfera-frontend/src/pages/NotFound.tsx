@@ -17,7 +17,7 @@ export default function NotFound() {
       <h1 className="text-2xl font-semibold text-white mb-2">
         {t('notFound.title')}
       </h1>
-      <p className="text-zinc-400 mb-8 max-w-sm">{t('notFound.description')}</p>
+      <p className="text-white/60 mb-8 max-w-sm">{t('notFound.description')}</p>
       <Link to="/" className={buttonLook('secondary')}>
         {t('common.back_home')}
       </Link>

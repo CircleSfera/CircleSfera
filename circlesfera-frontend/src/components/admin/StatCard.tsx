@@ -180,7 +180,7 @@ export default function StatCard({
                   'flex items-center gap-1 mt-0.5 sm:mt-0 text-xs font-bold',
                   growth > 0 && 'text-emerald-400',
                   growth < 0 && 'text-rose-400',
-                  growth === 0 && 'text-white/50',
+                  growth === 0 && 'text-white/60',
                 )}
               >
                 {growth > 0 && <TrendingUp size={11} />}
@@ -194,14 +194,14 @@ export default function StatCard({
             )}
           </div>
           {subtitle && (
-            <p className="text-white/50 text-xs mt-0.5 line-clamp-2">
+            <p className="text-white/60 text-xs mt-0.5 line-clamp-2">
               {subtitle}
             </p>
           )}
         </div>
         <div
           className={clsx(
-            'p-1.5 sm:p-2 rounded-md sm:rounded-lg border border-white/5 shrink-0 bg-white/4',
+            'p-1.5 sm:p-2 rounded-sm sm:rounded-lg border border-white/5 shrink-0 bg-white/4',
             compact && 'hidden sm:block',
             colorMap[color],
           )}

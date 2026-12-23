@@ -31,7 +31,7 @@ export default function StoryTextTypePanel({
   return (
     <div className="px-4 pt-2 space-y-2 pb-2 max-h-[min(32dvh,220px)] overflow-y-auto no-scrollbar">
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <span className="text-xs font-bold uppercase tracking-wider text-white/50 shrink-0">
+        <span className="text-xs font-bold text-white/60 shrink-0">
           {t('createPost.storyComposer.text_gradient')}
         </span>
         <button
@@ -40,7 +40,7 @@ export default function StoryTextTypePanel({
           className={`w-11 h-11 rounded-full border-2 shrink-0 flex items-center justify-center ${
             !gradientColors
               ? 'border-white bg-white/10 text-white'
-              : 'border-white/15 text-white/40'
+              : 'border-white/15 text-white/60'
           }`}
           aria-label={t('createPost.storyComposer.text_solid')}
         >

@@ -208,7 +208,7 @@ function ApplicationCard({
     : null;
   const fact = (label: string, value: string) => (
     <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
-      <dt className="shrink-0 text-xs text-white/50 sm:w-40">{label}</dt>
+      <dt className="shrink-0 text-xs text-white/60 sm:w-40">{label}</dt>
       <dd className="min-w-0 break-words text-sm text-white">{value}</dd>
     </div>
   );
@@ -222,7 +222,7 @@ function ApplicationCard({
         <h3 className="text-base font-semibold text-white">
           {application.legalName}
         </h3>
-        <span className="text-xs text-white/50">
+        <span className="text-xs text-white/60">
           @{application.profile.username} ·{' '}
           {application.submittedAt
             ? formatDay(application.submittedAt, i18n.language)

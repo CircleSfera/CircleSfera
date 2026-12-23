@@ -47,7 +47,7 @@ export const ContentCalendar: React.FC = () => {
 
       <div className="space-y-3 pt-1">
         {scheduledPosts.length === 0 ? (
-          <p className="text-xs text-gray-400 italic py-2">
+          <p className="text-xs text-white/60 italic py-2">
             No tienes publicaciones agendadas.
           </p>
         ) : (
@@ -60,7 +60,7 @@ export const ContentCalendar: React.FC = () => {
                 <p className="text-xs font-semibold text-white">
                   {post.caption}
                 </p>
-                <div className="flex items-center space-x-2 text-xs text-gray-400">
+                <div className="flex items-center space-x-2 text-xs text-white/60">
                   <Clock className="w-3.5 h-3.5 text-accent-blue" />
                   <span>{formatDateTime(post.scheduledAt, i18n.language)}</span>
                   {post.peakHourSuggested && (

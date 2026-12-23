@@ -104,7 +104,7 @@ export default function BottomNav() {
             const content = (
               <motion.div
                 className={`flex flex-col items-center justify-center gap-0.5 relative px-2 ${
-                  isActive ? 'text-white' : 'text-white/70'
+                  isActive ? 'text-white' : 'text-white/80'
                 }`}
                 style={{ minWidth: 60, minHeight: 44 }}
                 whileTap={{ scale: 0.92 }}

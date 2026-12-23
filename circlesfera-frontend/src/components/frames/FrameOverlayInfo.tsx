@@ -36,20 +36,20 @@ export default function FrameOverlayInfo({
             src={post.profile.avatar}
             alt={post.profile.username || ''}
             size="sm"
-            className="border border-white/20 shadow-md"
+            className="border border-white/20 shadow-lg"
           />
         </Link>
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-2">
             <Link
               to={`/${post.profile.username}`}
-              className="min-h-11 min-w-11 flex items-center font-bold text-sm text-white drop-shadow-md hover:underline transition-all truncate"
+              className="min-h-11 min-w-11 flex items-center font-bold text-sm text-white drop-shadow-lg hover:underline transition-all truncate"
             >
               {post.profile.username}
             </Link>
             <CollaboratorName
               post={post}
-              className="font-bold text-sm text-white drop-shadow-md min-h-11"
+              className="font-bold text-sm text-white drop-shadow-lg min-h-11"
             />
             {follow.button && (
               <button
@@ -76,7 +76,7 @@ export default function FrameOverlayInfo({
           </div>
 
           {post.isPromoted && (
-            <span className="text-xs font-bold text-amber-400 drop-shadow-md -mt-2">
+            <span className="text-xs font-bold text-amber-400 drop-shadow-lg -mt-2">
               {t('post.header.promoted')}
             </span>
           )}
@@ -87,7 +87,7 @@ export default function FrameOverlayInfo({
         <div className="pointer-events-auto mb-1.5 pr-1">
           <div
             data-frame-caption
-            className={`text-xs md:text-sm text-white drop-shadow-md transition-all ${
+            className={`text-xs md:text-sm text-white drop-shadow-lg transition-all ${
               isCaptionExpanded ? '' : 'line-clamp-2'
             }`}
           >
@@ -97,7 +97,7 @@ export default function FrameOverlayInfo({
             <button
               type="button"
               onClick={() => onCaptionExpandedChange(!isCaptionExpanded)}
-              className="min-h-11 min-w-11 -mt-3 text-left text-white/80 font-bold text-xs drop-shadow-md hover:text-white"
+              className="min-h-11 min-w-11 -mt-3 text-left text-white/80 font-bold text-xs drop-shadow-lg hover:text-white"
             >
               {isCaptionExpanded
                 ? t('frames.caption_less')
@@ -111,7 +111,7 @@ export default function FrameOverlayInfo({
         (post.place?.id ? (
           <Link
             to={`/explore/places/${post.place.id}`}
-            className="pointer-events-auto mb-1.5 min-h-11 -my-2 text-xs text-white/85 drop-shadow-md flex items-center gap-1 min-w-0 hover:text-white"
+            className="pointer-events-auto mb-1.5 min-h-11 -my-2 text-xs text-white/80 drop-shadow-lg flex items-center gap-1 min-w-0 hover:text-white"
           >
             <MapPin size={12} className="shrink-0" aria-hidden />
             <span className="truncate">
@@ -119,7 +119,7 @@ export default function FrameOverlayInfo({
             </span>
           </Link>
         ) : (
-          <p className="pointer-events-auto mb-1.5 text-xs text-white/85 drop-shadow-md flex items-center gap-1 min-w-0">
+          <p className="pointer-events-auto mb-1.5 text-xs text-white/80 drop-shadow-lg flex items-center gap-1 min-w-0">
             <MapPin size={12} className="shrink-0" aria-hidden />
             <span className="truncate">{post.location}</span>
           </p>
@@ -127,7 +127,7 @@ export default function FrameOverlayInfo({
 
       <Link
         to={post.audioId ? `/audio/${post.audioId}` : `/p/${post.id}`}
-        className="min-h-11 -mb-3.5 flex items-center gap-1.5 pointer-events-auto text-white drop-shadow-md hover:opacity-80 transition min-w-0"
+        className="min-h-11 -mb-3.5 flex items-center gap-1.5 pointer-events-auto text-white drop-shadow-lg hover:opacity-80 transition min-w-0"
       >
         <Music size={12} className="shrink-0" />
         <div className="overflow-hidden whitespace-nowrap max-w-44 relative mask-[linear-gradient(to_right,white_80%,transparent)]">
@@ -153,7 +153,7 @@ export default function FrameOverlayInfo({
           {post.madeWithTemplate && (
             <Link
               to={`/p/${post.madeWithTemplate.postId}`}
-              className="pointer-events-auto inline-flex min-h-11 items-center gap-1 text-xs text-white/85 drop-shadow-md hover:text-white"
+              className="pointer-events-auto inline-flex min-h-11 items-center gap-1 text-xs text-white/80 drop-shadow-lg hover:text-white"
             >
               {t('frames.template.by', {
                 username: post.madeWithTemplate.username,

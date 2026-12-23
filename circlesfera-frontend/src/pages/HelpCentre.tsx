@@ -75,7 +75,7 @@ export default function HelpCentre() {
               <section aria-labelledby="help-results">
                 <h2
                   id="help-results"
-                  className="mb-3 text-sm font-semibold uppercase tracking-wide text-white/50"
+                  className="mb-3 text-sm font-semibold text-white/60"
                 >
                   {t('helpCentre.results', { count: articles.length })}
                 </h2>
@@ -97,7 +97,7 @@ export default function HelpCentre() {
                   <section key={topic} aria-labelledby={`help-${topic}`}>
                     <h2
                       id={`help-${topic}`}
-                      className="mb-3 text-xl font-black tracking-tight text-white"
+                      className="mb-3 text-xl font-bold tracking-tight text-white"
                     >
                       {helpTopicLabel(t, topic)}
                     </h2>
@@ -109,8 +109,8 @@ export default function HelpCentre() {
           )}
         </div>
 
-        <section className="mx-auto mt-10 w-fit max-w-full rounded-3xl glass-panel p-6 text-center sm:mt-14">
-          <h2 className="text-xl font-black tracking-tight text-white">
+        <section className="mx-auto mt-10 w-fit max-w-full rounded-2xl glass-panel p-6 text-center sm:mt-14">
+          <h2 className="text-xl font-bold tracking-tight text-white">
             {t('helpCentre.contact_title')}
           </h2>
           <p className="mt-2 text-base leading-relaxed text-white/60">

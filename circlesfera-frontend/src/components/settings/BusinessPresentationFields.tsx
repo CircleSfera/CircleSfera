@@ -61,7 +61,7 @@ export default function BusinessPresentationFields({
       <div className="space-y-1.5">
         <label
           htmlFor="businessCategory"
-          className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5"
+          className="block text-xs font-bold text-white/60 mb-1 px-0.5"
         >
           {t('settings.profile.business.category')}
         </label>
@@ -107,14 +107,14 @@ export default function BusinessPresentationFields({
         />
         <p
           id="contactPhone-hint"
-          className={`text-xs ${phoneInvalid ? 'text-brand-secondary' : 'text-white/40'}`}
+          className={`text-xs ${phoneInvalid ? 'text-brand-secondary' : 'text-white/60'}`}
         >
           {t('settings.profile.business.phone_hint')}
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <span className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5">
+        <span className="block text-xs font-bold text-white/60 mb-1 px-0.5">
           {t('settings.profile.business.address')}
         </span>
         {placeLabel ? (

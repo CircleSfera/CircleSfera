@@ -281,7 +281,7 @@ export default function Frames() {
         className={`flex min-h-0 max-md:mx-auto max-md:aspect-9/16 max-md:h-[min(100%,calc((100vw-1.5rem)*16/9))] max-md:max-w-full max-md:self-center md:w-full md:flex-none md:justify-center md:items-center md:py-4 ${desktopStageClass}`}
       >
         <div
-          className={`flex h-full min-h-0 w-full max-md:flex-col md:flex-row md:items-stretch md:overflow-hidden md:shadow-[0_0_50px_rgba(0,0,0,0.5)] md:border md:border-white/10 md:rounded-[20px] ${
+          className={`flex h-full min-h-0 w-full max-md:flex-col md:flex-row md:items-stretch md:overflow-hidden md:shadow-2xl md:border md:border-white/10 md:rounded-[20px] ${
             commentsOpen ? 'md:w-auto' : 'md:w-97.5'
           }`}
         >
@@ -292,7 +292,7 @@ export default function Frames() {
           >
             <div
               ref={containerRef}
-              className={`h-full w-full overflow-y-scroll overscroll-y-none snap-y snap-mandatory scrollbar-hide bg-black max-md:rounded-[20px] max-md:border max-md:border-white/10 max-md:shadow-[0_8px_32px_rgba(0,0,0,0.45)] md:rounded-[inherit] md:bg-black/20 md:backdrop-blur-3xl relative z-10 md:border-0 md:shadow-none ${
+              className={`h-full w-full overflow-y-scroll overscroll-y-none snap-y snap-mandatory scrollbar-hide bg-black max-md:rounded-[20px] max-md:border max-md:border-white/10 max-md:shadow-2xl md:rounded-[inherit] md:bg-black/20 md:backdrop-blur-3xl relative z-10 md:border-0 md:shadow-none ${
                 commentsOpen ? 'md:rounded-r-none' : ''
               }`}
             >

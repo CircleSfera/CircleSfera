@@ -48,10 +48,10 @@ export default function StoryElementStyleTab({
       <div className="space-y-3 animate-slide-up">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-white/40 uppercase tracking-[0.12em]">
+            <span className="text-xs font-bold text-white/60 ">
               {t('createPost.storyComposer.poll_question')}
             </span>
-            <span className="text-xs tabular-nums text-white/35">
+            <span className="text-xs tabular-nums text-white/60">
               {poll.question.length}/{POLL_QUESTION_MAX}
             </span>
           </div>
@@ -72,7 +72,7 @@ export default function StoryElementStyleTab({
         <div className="grid grid-cols-2 gap-2.5">
           {[0, 1].map((idx) => (
             <div key={`edit-opt-${idx}`} className="space-y-1">
-              <span className="text-xs font-bold text-white/35 uppercase tracking-wider">
+              <span className="text-xs font-bold text-white/60 ">
                 {t(`createPost.storyComposer.poll_option_${idx + 1}`)}
               </span>
               <input
@@ -107,10 +107,10 @@ export default function StoryElementStyleTab({
       <div className="space-y-3 animate-slide-up">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-white/40 uppercase tracking-[0.12em]">
+            <span className="text-xs font-bold text-white/60 ">
               {t('createPost.storyComposer.qna_prompt')}
             </span>
-            <span className="text-xs tabular-nums text-white/35">
+            <span className="text-xs tabular-nums text-white/60">
               {qna.prompt.length}/{QNA_PROMPT_MAX}
             </span>
           </div>
@@ -129,7 +129,7 @@ export default function StoryElementStyleTab({
             placeholder={t('createPost.storyComposer.qna_prompt_ph')}
           />
         </div>
-        <p className="text-xs text-white/40 leading-relaxed">
+        <p className="text-xs text-white/60 leading-relaxed">
           {t('createPost.storyComposer.qna_edit_hint')}
         </p>
       </div>

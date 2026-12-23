@@ -102,14 +102,14 @@ export function CreatorMobileDrawer({ isOpen, onClose }: Props) {
             >
               {t('creator.mobile_nav_title')}
             </h2>
-            <p className="text-xs text-white/40 mt-0.5">
+            <p className="text-xs text-white/60 mt-0.5">
               {t('creator.mobile_nav_subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-11 h-11 flex items-center justify-center text-white/50 hover:text-white rounded-xl hover:bg-white/5 shrink-0"
+            className="w-11 h-11 flex items-center justify-center text-white/60 hover:text-white rounded-xl hover:bg-white/5 shrink-0"
             aria-label={t('common.close')}
           >
             <X size={20} />
@@ -122,7 +122,7 @@ export function CreatorMobileDrawer({ isOpen, onClose }: Props) {
         >
           {CREATOR_NAV_GROUPS.map((group) => (
             <div key={group.labelKey} className="space-y-1.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-white/40 px-1 mb-2">
+              <h3 className="text-xs font-bold text-white/60 px-1 mb-2">
                 {t(group.labelKey)}
               </h3>
               <div className="grid grid-cols-2 gap-2">
@@ -138,7 +138,7 @@ export function CreatorMobileDrawer({ isOpen, onClose }: Props) {
                           'w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold border text-left min-h-11 min-w-0',
                           isActive
                             ? 'bg-brand-primary/20 text-white border-brand-primary/40'
-                            : 'bg-white/3 text-white/70 border-white/5',
+                            : 'bg-white/3 text-white/80 border-white/5',
                         )
                       }
                     >
@@ -150,7 +150,7 @@ export function CreatorMobileDrawer({ isOpen, onClose }: Props) {
                               'shrink-0',
                               isActive
                                 ? 'text-brand-primary-text'
-                                : 'text-white/50',
+                                : 'text-white/60',
                             )}
                             aria-hidden
                           />

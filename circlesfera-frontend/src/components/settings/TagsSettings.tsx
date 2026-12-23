@@ -63,7 +63,7 @@ export default function TagsSettings() {
       />
     ) : (
       <span className="w-12 h-12 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
-        <ImageOff size={18} className="text-white/40" aria-hidden />
+        <ImageOff size={18} className="text-white/60" aria-hidden />
       </span>
     );
     return (
@@ -82,7 +82,7 @@ export default function TagsSettings() {
                 {t('settings.tags.by', { username: author })}
               </span>
               {post.caption ? (
-                <span className="block text-xs text-white/50 truncate">
+                <span className="block text-xs text-white/60 truncate">
                   {post.caption}
                 </span>
               ) : null}
@@ -92,7 +92,7 @@ export default function TagsSettings() {
           // A post it cannot open: only taking itself off it.
           <div className="flex items-center gap-3 min-w-0 flex-1">
             {picture}
-            <span className="block text-sm font-semibold text-white/70">
+            <span className="block text-sm font-semibold text-white/80">
               {t('settings.tags.unavailable')}
             </span>
           </div>

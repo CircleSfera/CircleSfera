@@ -34,7 +34,7 @@ export function AdminUserFilterChip({
       <button
         type="button"
         onClick={onClear}
-        className="min-w-11 min-h-11 w-11 h-11 sm:min-w-9 sm:min-h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-md hover:bg-brand-primary/20 text-brand-primary-text"
+        className="min-w-11 min-h-11 w-11 h-11 sm:min-w-9 sm:min-h-9 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg hover:bg-brand-primary/20 text-brand-primary-text"
         aria-label={clearLabel ?? t('admin.shared.clear_user_filter')}
       >
         <X size={14} />

@@ -76,7 +76,7 @@ export default function CreatorBusinessTab() {
   if (isLoading) {
     return (
       <div className="space-y-3" data-testid="business-loading">
-        <div className="h-8 w-48 rounded-md bg-white/5 animate-pulse" />
+        <div className="h-8 w-48 rounded-sm bg-white/5 animate-pulse" />
         <div className="h-52 rounded-xl bg-white/5 animate-pulse border border-white/5" />
       </div>
     );

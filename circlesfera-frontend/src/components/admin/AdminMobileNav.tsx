@@ -166,14 +166,14 @@ export function AdminMobileDrawer({
             >
               {t('admin.mobile_nav_title')}
             </h2>
-            <p className="text-xs text-white/50 mt-0.5">
+            <p className="text-xs text-white/60 mt-0.5">
               {t('admin.mobile_nav_subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-11 h-11 flex items-center justify-center text-white/50 hover:text-white rounded-xl hover:bg-white/5 shrink-0"
+            className="w-11 h-11 flex items-center justify-center text-white/60 hover:text-white rounded-xl hover:bg-white/5 shrink-0"
             aria-label={t('common.close')}
           >
             <X size={20} />
@@ -190,7 +190,7 @@ export function AdminMobileDrawer({
 
             return (
               <div key={group.labelKey} className="space-y-1.5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-white/50 px-1 mb-2">
+                <h3 className="text-xs font-bold text-white/60 px-1 mb-2">
                   {t(group.labelKey)}
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -208,7 +208,7 @@ export function AdminMobileDrawer({
                           'w-full flex items-center justify-between px-3 py-3 rounded-xl text-sm font-semibold border text-left min-h-11',
                           isSelected
                             ? 'bg-brand-primary/20 text-white border-brand-primary/40'
-                            : 'bg-white/3 text-white/70 border-white/5',
+                            : 'bg-white/3 text-white/80 border-white/5',
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -218,7 +218,7 @@ export function AdminMobileDrawer({
                               'shrink-0',
                               isSelected
                                 ? 'text-brand-primary-text'
-                                : 'text-white/50',
+                                : 'text-white/60',
                             )}
                           />
                           <span className="line-clamp-2 leading-tight">
@@ -226,7 +226,7 @@ export function AdminMobileDrawer({
                           </span>
                         </div>
                         {badge && (
-                          <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 shrink-0">
+                          <span className="text-xs font-bold px-1.5 py-0.5 rounded-sm bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 shrink-0">
                             {badge}
                           </span>
                         )}

@@ -60,7 +60,7 @@ export default function CountrySetting() {
       </select>
       <p
         id="settings-country-hint"
-        className="mt-2 text-xs text-white/50 leading-relaxed"
+        className="mt-2 text-xs text-white/60 leading-relaxed"
       >
         {t('settings.account.country_hint')}
       </p>

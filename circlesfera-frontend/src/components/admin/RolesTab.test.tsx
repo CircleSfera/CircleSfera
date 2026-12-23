@@ -211,7 +211,7 @@ describe('RolesTab', () => {
       'text-white',
     );
     expect(within(pane).getByRole('button', { name: 'Finance' })).toHaveClass(
-      'text-white/50',
+      'text-white/60',
     );
     expect(
       within(pane).getByRole('button', { name: 'Platform' }),

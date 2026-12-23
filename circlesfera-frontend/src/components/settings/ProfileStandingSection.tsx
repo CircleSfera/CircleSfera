@@ -48,7 +48,7 @@ export default function ProfileStandingSection({
           <LoadingSpinner size="sm" />
         </div>
       ) : isError ? (
-        <p className="text-sm text-white/50 text-center py-6 rounded-xl border border-white/5 bg-white/[0.02]">
+        <p className="text-sm text-white/60 text-center py-6 rounded-xl border border-white/5 bg-white/[0.02]">
           {t('settings.appeals.strikes_error')}
         </p>
       ) : strikes && strikes.length > 0 ? (
@@ -73,7 +73,7 @@ export default function ProfileStandingSection({
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-white/50 text-center py-6 rounded-xl border border-white/5 bg-white/[0.02]">
+        <p className="text-sm text-white/60 text-center py-6 rounded-xl border border-white/5 bg-white/[0.02]">
           {t('settings.appeals.strikes_empty')}
         </p>
       )}
@@ -142,7 +142,7 @@ function StrikeRow({
           {statusLabel}
         </span>
       </div>
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-white/60">
         {t('settings.appeals.strike_applied_on', {
           date: formatDate(strike.createdAt, i18n.language),
         })}

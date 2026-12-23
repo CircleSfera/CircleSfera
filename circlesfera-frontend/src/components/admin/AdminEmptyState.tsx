@@ -57,9 +57,9 @@ export function AdminEmptyState({
       >
         <Icon size={compact ? 14 : 18} />
       </div>
-      <p className="text-xs font-semibold text-white/70">{title}</p>
+      <p className="text-xs font-semibold text-white/80">{title}</p>
       {description && (
-        <p className="text-xs text-white/50 max-w-xs leading-snug">
+        <p className="text-xs text-white/60 max-w-xs leading-snug">
           {description}
         </p>
       )}

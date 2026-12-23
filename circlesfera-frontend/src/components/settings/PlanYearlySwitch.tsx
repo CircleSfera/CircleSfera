@@ -72,7 +72,7 @@ export default function PlanYearlySwitch({
 
   return (
     <div className="space-y-3" data-testid="plan-yearly-switch">
-      <p className="text-sm text-white/70">
+      <p className="text-sm text-white/80">
         {savingPercent > 0
           ? t('settings.billing.yearly.hint_saving', {
               yearly,

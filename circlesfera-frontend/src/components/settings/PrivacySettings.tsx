@@ -77,7 +77,7 @@ export default function PrivacySettings() {
 
       <InteractionSettings />
 
-      <p className="text-xs text-white/50 px-1">
+      <p className="text-xs text-white/60 px-1">
         {t('settings.privacy.export_link_hint')}{' '}
         <Link
           to="/accounts/account"

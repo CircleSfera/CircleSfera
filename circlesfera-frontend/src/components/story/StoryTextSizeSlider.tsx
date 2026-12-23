@@ -44,7 +44,7 @@ export default function StoryTextSizeSlider({
         />
       </svg>
       <span
-        className="absolute left-1/2 -translate-x-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.45)] pointer-events-none"
+        className="absolute left-1/2 -translate-x-1/2 rounded-full bg-white shadow-lg pointer-events-none"
         style={{ width: THUMB_PX, height: THUMB_PX, bottom: thumbBottom }}
         aria-hidden
       />

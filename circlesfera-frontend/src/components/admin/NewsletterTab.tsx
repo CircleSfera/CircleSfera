@@ -216,7 +216,7 @@ export default function NewsletterTab({
                     <p className="text-white text-xs font-semibold">
                       {t('admin.newsletter.preview_from')}
                     </p>
-                    <p className="text-white/50 text-xs truncate">
+                    <p className="text-white/60 text-xs truncate">
                       {t('admin.newsletter.preview_subject', {
                         subject:
                           formData.subject ||
@@ -231,21 +231,21 @@ export default function NewsletterTab({
                     {formData.title ||
                       t('admin.newsletter.preview_default_title')}
                   </h1>
-                  <p className="text-white/70 text-sm leading-relaxed whitespace-pre-wrap">
+                  <p className="text-white/80 text-sm leading-relaxed whitespace-pre-wrap">
                     {formData.content ||
                       t('admin.newsletter.preview_default_content')}
                   </p>
 
                   {formData.buttonText && formData.buttonUrl && (
                     <div className="pt-4 sm:pt-6">
-                      <span className="inline-block px-6 sm:px-8 py-2.5 sm:py-3 bg-white text-black font-semibold text-xs rounded-full uppercase tracking-wide shadow-xl">
+                      <span className="inline-block px-6 sm:px-8 py-2.5 sm:py-3 bg-white text-black font-semibold text-xs rounded-full shadow-2xl">
                         {formData.buttonText}
                       </span>
                     </div>
                   )}
 
                   <div className="pt-6 sm:pt-10 border-t border-white/5">
-                    <p className="text-xs text-white/50 font-semibold uppercase tracking-wide">
+                    <p className="text-xs text-white/60 font-semibold ">
                       {t('admin.newsletter.preview_footer')}
                     </p>
                   </div>
@@ -294,7 +294,7 @@ export default function NewsletterTab({
       </div>
 
       {/* What is about to happen, said with its number. */}
-      <p className="text-sm text-white/70">
+      <p className="text-sm text-white/80">
         {people === undefined
           ? t('admin.newsletter.reach_unknown')
           : t('admin.newsletter.reach', {

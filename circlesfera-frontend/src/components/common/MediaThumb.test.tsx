@@ -11,7 +11,7 @@ describe('MediaThumb', () => {
   it('is one size and shape everywhere: the create flow’s thumbnail too', () => {
     expect(CREATE_THUMB).toBe(MEDIA_THUMB);
     expect(MEDIA_THUMB).toContain('h-14');
-    expect(MEDIA_THUMB).toContain('rounded-md');
+    expect(MEDIA_THUMB).toContain('rounded-sm');
   });
 
   it('takes the shape of what it shows', () => {

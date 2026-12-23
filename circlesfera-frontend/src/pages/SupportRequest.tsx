@@ -70,7 +70,7 @@ export function SupportRequest() {
       <div className="mx-auto w-full max-w-2xl px-4 pb-14 pt-6 sm:px-6 sm:pb-20 sm:pt-10">
         <Link
           to="/support"
-          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-semibold text-white/70 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+          className="-ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-semibold text-white/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
         >
           <ChevronLeft size={18} aria-hidden="true" />
           {t('supportPage.requests.back')}
@@ -92,7 +92,7 @@ export function SupportRequest() {
           <>
             <header className="mt-4">
               <div className="flex items-start justify-between gap-3">
-                <h1 className="min-w-0 text-2xl font-black leading-tight tracking-tight text-white wrap-break-word sm:text-3xl">
+                <h1 className="min-w-0 text-2xl font-bold leading-tight tracking-tight text-white wrap-break-word sm:text-3xl">
                   {request.subject}
                 </h1>
                 <RequestStatus status={request.status} />
@@ -127,7 +127,7 @@ export function SupportRequest() {
                     }`}
                   >
                     <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-white/60">
-                      <span className="font-semibold text-white/85">
+                      <span className="font-semibold text-white/80">
                         {t(
                           mine
                             ? 'supportPage.requests.you'
@@ -138,7 +138,7 @@ export function SupportRequest() {
                         {formatDateTime(message.createdAt, i18n.language)}
                       </span>
                     </p>
-                    <p className="text-base leading-relaxed text-white/85 whitespace-pre-wrap wrap-break-word">
+                    <p className="text-base leading-relaxed text-white/80 whitespace-pre-wrap wrap-break-word">
                       {message.body}
                     </p>
                   </li>
@@ -150,7 +150,7 @@ export function SupportRequest() {
             <RequestRating key={request.id} request={request} />
 
             {request.status === 'CLOSED' && (
-              <p className="mt-6 rounded-2xl glass-panel p-4 text-base text-white/70">
+              <p className="mt-6 rounded-2xl glass-panel p-4 text-base text-white/80">
                 {t('supportPage.requests.closed_notice')}
               </p>
             )}

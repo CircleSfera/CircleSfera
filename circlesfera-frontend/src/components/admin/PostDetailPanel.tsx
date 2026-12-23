@@ -17,7 +17,7 @@ export default function PostDetailPanel({ post }: Props) {
   return (
     <div className="space-y-2.5 sm:space-y-3 pb-4 sm:pb-6 px-0.5">
       <div>
-        <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
+        <p className="text-xs font-semibold text-white/60 mb-3">
           {t('admin.posts.preview_drawer_title')}
         </p>
         <div className="flex items-center gap-3 min-w-0">
@@ -26,7 +26,7 @@ export default function PostDetailPanel({ post }: Props) {
             <p className="text-white font-semibold text-sm truncate">
               @{username}
             </p>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {formatDateTime(post.createdAt, i18n.language)}
             </p>
           </div>
@@ -34,7 +34,7 @@ export default function PostDetailPanel({ post }: Props) {
             href={`${platformOrigin()}/p/${post.id}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-md text-xs font-semibold text-brand-primary-text hover:bg-brand-primary/10 shrink-0"
+            className="ml-auto inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-lg text-xs font-semibold text-brand-primary-text hover:bg-brand-primary/10 shrink-0"
           >
             <ExternalLink size={13} />
             {t('admin.posts.action_view_platform')}
@@ -62,7 +62,7 @@ export default function PostDetailPanel({ post }: Props) {
             )}
           </div>
           {post.media.length > 1 && (
-            <div className="absolute top-3 right-3 bg-black/70 text-white text-xs px-2 py-1 rounded-md">
+            <div className="absolute top-3 right-3 bg-black/70 text-white text-xs px-2 py-1 rounded-sm">
               1/{post.media.length}
             </div>
           )}
@@ -74,7 +74,7 @@ export default function PostDetailPanel({ post }: Props) {
           {post.caption}
         </p>
       ) : (
-        <p className="text-sm text-white/50 italic">
+        <p className="text-sm text-white/60 italic">
           {t('admin.posts.no_caption')}
         </p>
       )}
@@ -85,7 +85,7 @@ export default function PostDetailPanel({ post }: Props) {
             <p className="text-lg font-semibold text-white tabular-nums leading-none">
               {post._count.likes}
             </p>
-            <p className="mt-1 text-xs font-medium text-white/50 uppercase tracking-wide">
+            <p className="mt-1 text-xs font-medium text-white/60 ">
               {t('admin.posts.stat_likes')}
             </p>
           </div>
@@ -93,7 +93,7 @@ export default function PostDetailPanel({ post }: Props) {
             <p className="text-lg font-semibold text-white tabular-nums leading-none">
               {post._count.comments}
             </p>
-            <p className="mt-1 text-xs font-medium text-white/50 uppercase tracking-wide">
+            <p className="mt-1 text-xs font-medium text-white/60 ">
               {t('admin.posts.stat_comments')}
             </p>
           </div>
@@ -102,10 +102,8 @@ export default function PostDetailPanel({ post }: Props) {
 
       <dl className="text-sm">
         <div className="flex justify-between gap-3 py-2 border-b border-white/5">
-          <dt className="text-white/50">{t('admin.posts.col_type')}</dt>
-          <dd className="text-white font-medium uppercase text-xs tracking-wide">
-            {post.type}
-          </dd>
+          <dt className="text-white/60">{t('admin.posts.col_type')}</dt>
+          <dd className="text-white font-medium text-xs ">{post.type}</dd>
         </div>
       </dl>
     </div>

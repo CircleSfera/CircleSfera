@@ -123,7 +123,7 @@ export default function StoryTextTakeoverEditor({
       <div className="relative">
         {!textInput && (
           <span
-            className="absolute inset-0 px-1 py-0.5 text-white/35 pointer-events-none select-none whitespace-nowrap"
+            className="absolute inset-0 px-1 py-0.5 text-white/60 pointer-events-none select-none whitespace-nowrap"
             style={{
               fontFamily: previewCss.fontFamily,
               fontSize: previewCss.fontSize,

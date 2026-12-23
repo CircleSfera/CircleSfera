@@ -102,7 +102,7 @@ export default function ProfileSuspensions({
 
   return (
     <section className="space-y-2" data-testid="user-profiles">
-      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+      <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
         <UserX size={12} />
         {t('admin.profile_suspension.title')}
       </h4>
@@ -118,7 +118,7 @@ export default function ProfileSuspensions({
                 className={`text-xs ${
                   profile.isAccountBanned || profile.suspendedUntil
                     ? 'text-amber-300'
-                    : 'text-white/50'
+                    : 'text-white/60'
                 }`}
               >
                 {standing(profile)}
@@ -228,7 +228,7 @@ export default function ProfileSuspensions({
             />
           </label>
           {!valid && (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('admin.profile_suspension.incomplete', { min: MIN_NOTE })}
             </p>
           )}

@@ -28,7 +28,7 @@ import { STORY_RECORD_MAX_SEC, useStoryCamera } from './useStoryCamera';
 const HOLD_MS = 300;
 
 const ROUND =
-  'flex h-11 w-11 items-center justify-center rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.6)] hover:bg-white/10';
+  'flex h-11 w-11 items-center justify-center rounded-full text-white drop-shadow-lg hover:bg-white/10';
 
 /** What the Create screen makes: the four formats, in the order shown. */
 export const CAPTURE_MODES = ['POST', 'STORY', 'FRAME', 'LIVE'] as const;
@@ -223,7 +223,7 @@ export default function StoryCapture({
       <div className="relative flex-1 min-h-0 md:flex md:items-center md:justify-center md:py-6">
         <div
           className={`absolute inset-0 overflow-hidden md:static md:inset-auto md:h-full md:aspect-9/16 ${
-            live ? 'md:rounded-3xl md:border md:border-white/10' : ''
+            live ? 'md:rounded-2xl md:border md:border-white/10' : ''
           }`}
         >
           {live ? (
@@ -239,7 +239,7 @@ export default function StoryCapture({
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-6 px-6 text-center">
-              <p role="status" className="max-w-xs text-sm text-white/70">
+              <p role="status" className="max-w-xs text-sm text-white/80">
                 {camera.state === 'refused'
                   ? t('story.capture.refused')
                   : t('story.capture.none')}
@@ -443,13 +443,13 @@ export default function StoryCapture({
         ) : null}
 
         {hasClips && !enoughClips ? (
-          <p className="mt-3 text-center text-xs text-white/70">
+          <p className="mt-3 text-center text-xs text-white/80">
             {t('story.capture.clips_min', { min: FRAME_MIN_DURATION_SEC })}
           </p>
         ) : null}
 
         {live && isLive ? (
-          <p className="mt-3 text-center text-xs text-white/70">
+          <p className="mt-3 text-center text-xs text-white/80">
             {t('story.capture.live_hint')}
           </p>
         ) : null}

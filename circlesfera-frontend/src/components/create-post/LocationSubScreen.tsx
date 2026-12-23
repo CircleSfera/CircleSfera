@@ -189,7 +189,7 @@ export default function LocationSubScreen({
           ) : (
             <div className="space-y-4 flex flex-col flex-1 min-h-0">
               <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60" />
                 <input
                   type="text"
                   value={query}
@@ -202,7 +202,7 @@ export default function LocationSubScreen({
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label={t('createPost.location.clear_search')}
-                    className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-white/50 hover:text-white rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/25"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-white/60 hover:text-white rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/25"
                   >
                     <X size={16} aria-hidden />
                   </button>
@@ -222,7 +222,7 @@ export default function LocationSubScreen({
                       <span className="text-sm font-semibold text-white">
                         {suggestion.name}
                       </span>
-                      <span className="text-xs text-white/50 truncate">
+                      <span className="text-xs text-white/60 truncate">
                         {suggestion.place_formatted}
                       </span>
                     </button>
@@ -248,10 +248,10 @@ export default function LocationSubScreen({
                 !isSearching &&
                 !searchFailed && (
                   <SearchMessage>
-                    <span className="text-white/70">
+                    <span className="text-white/80">
                       {t('createPost.location.not_found')}
                     </span>
-                    <span className="text-xs text-white/45">
+                    <span className="text-xs text-white/60">
                       {t('createPost.location.try_different')}
                     </span>
                   </SearchMessage>
@@ -297,7 +297,7 @@ export default function LocationSubScreen({
           )}
         </div>
 
-        <div className="px-4 pb-4 mt-auto text-xs font-medium text-white/40 flex items-start gap-2 shrink-0">
+        <div className="px-4 pb-4 mt-auto text-xs font-medium text-white/60 flex items-start gap-2 shrink-0">
           <MapPin size={14} className="mt-0.5 shrink-0" />
           <p className="flex-1">{t('createPost.location.mapbox_hint')}</p>
           {/* The map provider's terms ask for its mark next to its results. */}

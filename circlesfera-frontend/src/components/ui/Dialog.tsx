@@ -108,7 +108,7 @@ export function Dialog({
               type="button"
               onClick={onClose}
               aria-label={t('common.close_dialog')}
-              className="p-2 ml-4 min-h-11 min-w-11 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors shrink-0"
+              className="p-2 ml-4 min-h-11 min-w-11 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-full transition-colors shrink-0"
             >
               <X size={20} />
             </button>
@@ -119,7 +119,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label={t('common.close_dialog')}
-            className="absolute top-4 right-4 z-10 p-2 min-h-11 min-w-11 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+            className="absolute top-4 right-4 z-10 p-2 min-h-11 min-w-11 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-full transition-colors"
           >
             <X size={20} />
           </button>

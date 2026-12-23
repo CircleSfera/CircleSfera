@@ -30,7 +30,7 @@ export default function FrameAssemblyProgress({
             })
           : t('frames.assembly.assembling')}
       </p>
-      <p className="relative max-w-xs text-sm text-white/70">
+      <p className="relative max-w-xs text-sm text-white/80">
         {t('frames.assembly.hint')}
       </p>
       <button

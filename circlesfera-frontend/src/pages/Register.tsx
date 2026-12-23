@@ -120,10 +120,10 @@ export default function Register() {
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-brand-primary/20 rounded-full blur-3xl group-hover:bg-brand-primary/30 transition-colors duration-700"></div>
           <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-brand-secondary/20 rounded-full blur-3xl group-hover:bg-brand-secondary/30 transition-colors duration-700"></div>
 
-          <h1 className="brand-wordmark text-xl font-black text-center mb-2 tracking-tighter">
+          <h1 className="brand-wordmark text-xl font-bold text-center mb-2 tracking-tighter">
             {t('auth.register.title')}
           </h1>
-          <p className="text-gray-400 text-center font-medium mb-6 tracking-wide uppercase text-xs">
+          <p className="text-white/60 text-center font-medium mb-6 text-xs">
             {t('auth.register.subtitle')}
           </p>
 
@@ -131,7 +131,7 @@ export default function Register() {
             <div>
               <label
                 htmlFor="email"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('auth.register.email_label')}
               </label>
@@ -141,7 +141,7 @@ export default function Register() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('auth.register.email_placeholder')}
                 autoComplete="email"
@@ -152,7 +152,7 @@ export default function Register() {
               <div>
                 <label
                   htmlFor="username"
-                  className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                  className="block text-xs font-bold text-white/60 mb-1 px-1"
                 >
                   {t('auth.register.username_label')}
                 </label>
@@ -167,7 +167,7 @@ export default function Register() {
                   // The rule the server applies to a new name.
                   pattern={NEW_USERNAME_PATTERN_SOURCE}
                   title={t('settings.profiles.form.username_invalid')}
-                  className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
+                  className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
                   style={{ height: 'var(--input-height-standard, 48px)' }}
                   placeholder={t('auth.register.username_placeholder')}
                   autoComplete="username"
@@ -177,7 +177,7 @@ export default function Register() {
               <div>
                 <label
                   htmlFor="fullName"
-                  className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                  className="block text-xs font-bold text-white/60 mb-1 px-1"
                 >
                   {t('auth.register.fullname_label')}
                 </label>
@@ -187,7 +187,7 @@ export default function Register() {
                   value={fullName}
                   maxLength={50}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
+                  className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
                   style={{ height: 'var(--input-height-standard, 48px)' }}
                   placeholder={t('auth.register.fullname_placeholder')}
                   autoComplete="name"
@@ -198,7 +198,7 @@ export default function Register() {
             <div>
               <label
                 htmlFor="password"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('auth.register.password_label')}
               </label>
@@ -209,7 +209,7 @@ export default function Register() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
-                className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('auth.register.password_placeholder')}
                 autoComplete="new-password"
@@ -219,7 +219,7 @@ export default function Register() {
             <div>
               <label
                 htmlFor="dateOfBirth"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('auth.register.dob_label')}
               </label>
@@ -229,11 +229,11 @@ export default function Register() {
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
                 required
-                className="input-glass w-full px-4 text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 autoComplete="bday"
               />
-              <p className="mt-1 px-1 text-xs text-gray-400 font-medium">
+              <p className="mt-1 px-1 text-xs text-white/60 font-medium">
                 {t('auth.register.dob_hint')}
               </p>
             </div>
@@ -241,10 +241,10 @@ export default function Register() {
             {/* The newsletter is sent under the existing-customer exception:
                 the person is told at sign-up and can say no here. */}
             <div className="px-1">
-              <p className="text-xs text-gray-400 font-medium">
+              <p className="text-xs text-white/60 font-medium">
                 {t('auth.register.newsletter_notice')}
               </p>
-              <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-gray-300">
+              <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/80">
                 <input
                   type="checkbox"
                   checked={noNewsletter}
@@ -271,7 +271,7 @@ export default function Register() {
               </Button>
             </div>
 
-            <p className="text-center text-xs text-gray-400 pt-2">
+            <p className="text-center text-xs text-white/60 pt-2">
               {t('auth.register.has_account')}{' '}
               <Link
                 to={withReturnPath('/accounts/login', returnTo)}

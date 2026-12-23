@@ -495,7 +495,7 @@ describe('ReportsTab, the rest of the queue', () => {
       ),
     ).toBeTruthy();
     expect(within(line('Current status')).getByText('Dismissed')).toHaveClass(
-      'text-white/50',
+      'text-white/60',
     );
     expect(within(detail()).queryByText('Assigned to')).toBeNull();
     expect(within(detail()).queryByText('Additional details')).toBeNull();

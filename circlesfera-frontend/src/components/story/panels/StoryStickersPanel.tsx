@@ -107,14 +107,14 @@ export default function StoryStickersPanel({
       className="px-3 space-y-3"
     >
       <label className="flex items-center gap-2 min-h-12 px-4 rounded-2xl bg-white/6 border border-white/10 focus-within:border-brand-primary/40">
-        <Search size={16} className="shrink-0 text-white/50" aria-hidden />
+        <Search size={16} className="shrink-0 text-white/60" aria-hidden />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('createPost.storyComposer.stickers_search')}
           aria-label={t('createPost.storyComposer.stickers_search')}
-          className="flex-1 min-w-0 min-h-12 bg-transparent text-base text-white outline-none placeholder:text-white/40"
+          className="flex-1 min-w-0 min-h-12 bg-transparent text-base text-white outline-none placeholder:text-white/50"
         />
       </label>
 
@@ -136,7 +136,7 @@ export default function StoryStickersPanel({
                 key={tab}
                 onClick={() => onOpenSticker(tab)}
                 disabled={full}
-                className="disabled:opacity-40 min-h-12 px-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-black text-sm font-bold shadow-[0_4px_12px_rgba(0,0,0,0.3)] active:scale-95"
+                className="disabled:opacity-40 min-h-12 px-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-black text-sm font-bold shadow-lg active:scale-95"
               >
                 <Icon
                   size={16}
@@ -174,7 +174,7 @@ export default function StoryStickersPanel({
                 className={`min-h-11 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                   activeStickerCategory === idx
                     ? 'bg-white text-black'
-                    : 'text-white/60 hover:text-white/80 bg-white/5 border border-white/8'
+                    : 'text-white/60 hover:text-white bg-white/5 border border-white/8'
                 }`}
               >
                 {categoryName(cat.label)}

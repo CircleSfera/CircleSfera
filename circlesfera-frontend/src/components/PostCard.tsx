@@ -85,7 +85,7 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
       >
         {post.recommendationReason && (
           <div className="px-2.5 py-1 text-xs border-b border-white/5 bg-white/2">
-            <div className="flex items-center gap-1.5 text-white/50">
+            <div className="flex items-center gap-1.5 text-white/60">
               {post.recommendationReason === 'close_friend' && (
                 <>
                   <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
@@ -124,21 +124,21 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
               )}
               {post.recommendationReason === 'new' && (
                 <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-white/50" />
                   <span>{t('post.recommendation.new')}</span>
                 </>
               )}
             </div>
             {post.recommendationSignals &&
               post.recommendationSignals.length > 0 && (
-                <div className="mt-1 text-xs text-gray-400">
+                <div className="mt-1 text-xs text-white/60">
                   {/* A control like any other: 44 px tall, as wide as its
                       words, and it says whether the reasons are open. */}
                   <button
                     type="button"
                     onClick={() => setShowWhy(!showWhy)}
                     aria-expanded={showWhy}
-                    className="cursor-pointer hover:text-gray-300 font-medium inline-flex items-center gap-1 min-h-11 -ml-1 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-white/60"
+                    className="cursor-pointer hover:text-white font-medium inline-flex items-center gap-1 min-h-11 -ml-1 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-white/60"
                   >
                     <ChevronRight
                       aria-hidden="true"
@@ -154,7 +154,7 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
                       ).map((explanation) => (
                         <p
                           key={explanation}
-                          className="text-xs text-gray-400 leading-relaxed"
+                          className="text-xs text-white/60 leading-relaxed"
                         >
                           {explanation}
                         </p>

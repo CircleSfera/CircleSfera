@@ -173,14 +173,14 @@ export default function AccountSettings() {
                 >
                   <Info
                     size={18}
-                    className="text-white/50 shrink-0"
+                    className="text-white/60 shrink-0"
                     aria-hidden
                   />
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-medium text-white truncate">
                       {t('settings.hub.about')}
                     </span>
-                    <span className="block text-xs text-white/50 mt-0.5 truncate">
+                    <span className="block text-xs text-white/60 mt-0.5 truncate">
                       {t('settings.hub.about_hint')}
                     </span>
                   </span>
@@ -211,7 +211,7 @@ export default function AccountSettings() {
                 className={`min-h-11 px-4 rounded-xl text-sm font-medium transition-colors ${
                   i18n.language.startsWith('en')
                     ? 'bg-brand-primary text-white'
-                    : 'bg-white/5 text-white/70 hover:bg-white/10'
+                    : 'bg-white/5 text-white/80 hover:bg-white/10'
                 }`}
               >
                 English
@@ -223,7 +223,7 @@ export default function AccountSettings() {
                 className={`min-h-11 px-4 rounded-xl text-sm font-medium transition-colors ${
                   i18n.language.startsWith('es')
                     ? 'bg-brand-primary text-white'
-                    : 'bg-white/5 text-white/70 hover:bg-white/10'
+                    : 'bg-white/5 text-white/80 hover:bg-white/10'
                 }`}
               >
                 Español
@@ -248,7 +248,7 @@ export default function AccountSettings() {
               <BadgeCheck size={16} aria-hidden />
               {t('settings.account.verification.title')}
             </h3>
-            <p className="text-xs text-white/50 leading-relaxed mb-3">
+            <p className="text-xs text-white/60 leading-relaxed mb-3">
               {verified
                 ? t('settings.account.verification.verified_desc')
                 : t('settings.account.verification.unverified_desc')}
@@ -274,7 +274,7 @@ export default function AccountSettings() {
               <Download size={14} aria-hidden />
               {t('settings.account.export.title')}
             </h3>
-            <p className="text-xs text-white/50 leading-relaxed mb-3">
+            <p className="text-xs text-white/60 leading-relaxed mb-3">
               {t('settings.account.export.desc')}
             </p>
             {latestExport && latestExport.status === 'PENDING' ? (
@@ -320,7 +320,7 @@ export default function AccountSettings() {
               <Receipt size={14} aria-hidden />
               {t('settings.account.ledger.title')}
             </h3>
-            <p className="text-xs text-white/50 leading-relaxed mb-3">
+            <p className="text-xs text-white/60 leading-relaxed mb-3">
               {t('settings.account.ledger.desc')}
             </p>
             <Button
@@ -364,7 +364,7 @@ export default function AccountSettings() {
               onClick={() => cancelDeletionMutation.mutate()}
               isLoading={cancelDeletionMutation.isPending}
               variant="outline"
-              className="button-alone border-white/15 text-white/70"
+              className="button-alone border-white/15 text-white/80"
             >
               {t('settings.account.delete.cancel_btn')}
             </Button>

@@ -161,14 +161,14 @@ function NoticeRow({
         {notice.contentUrl}
       </a>
       {notice.childAbuse && (
-        <p className="mt-1 text-xs font-bold uppercase tracking-wide text-brand-secondary">
+        <p className="mt-1 text-xs font-bold text-brand-secondary">
           {t('admin.illegal_notices.child_abuse')}
         </p>
       )}
       <p className="mt-1 whitespace-pre-line text-sm text-white/80">
         {notice.explanation}
       </p>
-      <p className="mt-1 text-xs text-white/50">
+      <p className="mt-1 text-xs text-white/60">
         {notice.notifierEmail
           ? t('admin.illegal_notices.from', {
               name: notice.notifierName ?? '',
@@ -206,7 +206,7 @@ function NoticeRow({
         </div>
       ) : (
         notice.decision && (
-          <p className="mt-2 text-sm text-white/70">{notice.decision}</p>
+          <p className="mt-2 text-sm text-white/80">{notice.decision}</p>
         )
       )}
     </article>

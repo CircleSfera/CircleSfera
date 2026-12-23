@@ -34,7 +34,7 @@ export default function SettingsSection({
           {title}
         </h2>
         {description ? (
-          <p className="text-xs text-white/50 mt-1 leading-relaxed">
+          <p className="text-xs text-white/60 mt-1 leading-relaxed">
             {description}
           </p>
         ) : null}

@@ -95,7 +95,7 @@ export default function WhitelistTab() {
         subtitle={t('admin.whitelist.subtitle')}
         actions={
           <div className="flex items-center justify-between gap-3">
-            <div className="text-xs text-white/50">
+            <div className="text-xs text-white/60">
               {t('admin.whitelist.total_count', {
                 count: data?.meta.total || 0,
               })}
@@ -192,7 +192,7 @@ export default function WhitelistTab() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="whitelist-name"
-                    className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                    className="text-xs font-semibold text-white/60 ml-1"
                   >
                     {t('admin.whitelist.label_name')}
                   </label>
@@ -208,7 +208,7 @@ export default function WhitelistTab() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="whitelist-email"
-                    className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                    className="text-xs font-semibold text-white/60 ml-1"
                   >
                     {t('admin.whitelist.label_email')}
                   </label>
@@ -225,7 +225,7 @@ export default function WhitelistTab() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="whitelist-status"
-                    className="text-xs font-semibold uppercase tracking-wide text-white/50 ml-1"
+                    className="text-xs font-semibold text-white/60 ml-1"
                   >
                     {t('admin.whitelist.label_status')}
                   </label>
@@ -248,7 +248,7 @@ export default function WhitelistTab() {
                     type="button"
                     onClick={() => setSelectedId(null)}
                     variant="secondary"
-                    className="bg-white/5 border-transparent text-white/70"
+                    className="bg-white/5 border-transparent text-white/80"
                   >
                     {t('admin.shared.cancel')}
                   </Button>

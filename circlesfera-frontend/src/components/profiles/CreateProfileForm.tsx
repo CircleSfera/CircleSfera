@@ -156,7 +156,7 @@ export default function CreateProfileForm({
         <h3 className="text-base font-semibold text-white">
           {t('settings.profiles.form.title')}
         </h3>
-        <p className="text-xs text-white/50 mt-1 leading-relaxed">
+        <p className="text-xs text-white/60 mt-1 leading-relaxed">
           {t('settings.profiles.form.description')}
         </p>
       </div>
@@ -186,7 +186,7 @@ export default function CreateProfileForm({
             className={`text-xs px-0.5 ${
               availability === 'available'
                 ? 'text-brand-primary-text'
-                : 'text-white/50'
+                : 'text-white/60'
             }`}
           >
             {usernameMessage[availability]}
@@ -204,7 +204,7 @@ export default function CreateProfileForm({
       />
 
       <fieldset className="space-y-2">
-        <legend className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5">
+        <legend className="block text-xs font-bold text-white/60 mb-1 px-0.5">
           {t('settings.profiles.form.type')}
         </legend>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -232,7 +232,7 @@ export default function CreateProfileForm({
                   <span className="block text-sm font-medium text-white">
                     {t(`settings.profile.types.${key}.label`)}
                   </span>
-                  <span className="block text-xs text-white/50">
+                  <span className="block text-xs text-white/60">
                     {t(`settings.profile.types.${key}.desc`)}
                   </span>
                 </span>
@@ -250,7 +250,7 @@ export default function CreateProfileForm({
       </fieldset>
 
       <fieldset className="space-y-2">
-        <legend className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5">
+        <legend className="block text-xs font-bold text-white/60 mb-1 px-0.5">
           {t('settings.signIns.create.legend')}
         </legend>
         <div className="grid grid-cols-1 gap-2">
@@ -277,7 +277,7 @@ export default function CreateProfileForm({
                   <span className="block text-sm font-medium text-white">
                     {t(`settings.signIns.create.${choice}`)}
                   </span>
-                  <span className="block text-xs text-white/50">
+                  <span className="block text-xs text-white/60">
                     {t(`settings.signIns.create.${choice}_desc`)}
                   </span>
                 </span>
@@ -327,7 +327,7 @@ export default function CreateProfileForm({
                 maxLength={128}
                 required
               />
-              <p className="text-xs text-white/50 px-0.5">
+              <p className="text-xs text-white/60 px-0.5">
                 {t('settings.signIns.current_password_hint')}
               </p>
             </div>
@@ -361,7 +361,7 @@ export default function CreateProfileForm({
 function AvailabilityIcon({ state }: { state: Availability }) {
   if (state === 'checking') {
     return (
-      <Loader2 size={16} className="animate-spin text-white/40" aria-hidden />
+      <Loader2 size={16} className="animate-spin text-white/60" aria-hidden />
     );
   }
   if (state === 'available') {
