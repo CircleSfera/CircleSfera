@@ -42,7 +42,11 @@ describe('OverviewTab', () => {
       Promise.resolve(
         total(team?.target === 'past' ? 2 : status === 'OPEN' ? 4 : 1),
       )) as never);
-    vi.mocked(adminApi.getPromotions).mockResolvedValue(total(6) as never);
+    vi.mocked(adminApi.getPromotions).mockImplementation(((
+      _page: number,
+      _limit: number,
+      status: string,
+    ) => Promise.resolve(total(status === 'ACTIVE' ? 6 : 9))) as never);
     vi.mocked(adminApi.getOverviewWeek).mockImplementation(((part: string) =>
       Promise.resolve({
         data: {
@@ -84,7 +88,7 @@ describe('OverviewTab', () => {
     expect(tickets).toHaveAttribute('href', '/support');
 
     const promotions = screen.getByRole('link', {
-      name: /Promotions to review/,
+      name: /Promotions running/,
     });
     await waitFor(() => expect(promotions).toHaveTextContent('6'));
     expect(promotions).toHaveAttribute('href', '/promotions');
@@ -99,7 +103,7 @@ describe('OverviewTab', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('link', { name: /Promotions to review/ }),
+        screen.getByRole('link', { name: /Promotions running/ }),
       ).toHaveTextContent('6'),
     );
     await waitFor(() =>
@@ -107,8 +111,8 @@ describe('OverviewTab', () => {
         screen.getAllByRole('link').map((link) => link.getAttribute('href')),
       ).toEqual([
         '/support',
-        '/promotions',
         '/disputes',
+        '/promotions',
         '/subscriptions',
         '/monetization',
       ]),

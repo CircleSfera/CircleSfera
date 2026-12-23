@@ -14,6 +14,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PaymentsModule } from '../payments/payments.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { ProfileStrikesModule } from '../strikes/profile-strikes.module.js';
+import { StripeModule } from '../stripe/stripe.module.js';
 import { TrustModule } from '../trust/trust.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AdminService } from './admin.service.js';
@@ -72,6 +73,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     CreatorModule,
     UsersModule,
     PaymentsModule,
+    StripeModule,
     LiveRecordingModule,
     BullModule.registerQueue(
       getRegisterQueueOptions(QUEUE_NAMES.AI_PROCESSING),

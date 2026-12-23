@@ -59,6 +59,7 @@ describe('Promoted posts in the feed (e2e)', () => {
         budgetCents: 1000,
         dailyBudgetCents: 500,
         status: 'ACTIVE',
+        chargedAt: new Date(),
         countries: country,
         endDate: new Date(Date.now() + 7 * 86_400_000),
       },
@@ -137,6 +138,12 @@ describe('Promoted posts in the feed (e2e)', () => {
     await prisma.post.update({
       where: { id: postId },
       data: { deletedAt: new Date() },
+    });
+    // Nobody paid for it.
+    const unpaid = await promote(advertiser);
+    await prisma.promotion.update({
+      where: { id: unpaid.promotionId },
+      data: { chargedAt: null },
     });
     // The bank disputes its payment.
     const { promotionId } = await promote(advertiser);

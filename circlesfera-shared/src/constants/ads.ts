@@ -153,6 +153,15 @@ export const AD_REJECTION_RULES = [
 
 export type AdRejectionRule = (typeof AD_REJECTION_RULES)[number];
 
+/**
+ * The rules staff can name to reject a promotion: those of an ad but for who
+ * pays for it, which only a campaign declares.
+ */
+export type PromotionRejectionRule = Exclude<AdRejectionRule, 'PAYER'>;
+export const PROMOTION_REJECTION_RULES = AD_REJECTION_RULES.filter(
+  (rule): rule is PromotionRejectionRule => rule !== 'PAYER',
+);
+
 /** How long the facts of a rejection are, at least and at most. */
 export const AD_REJECTION_REASON_MIN_LENGTH = 10;
 export const AD_REJECTION_REASON_MAX_LENGTH = 500;

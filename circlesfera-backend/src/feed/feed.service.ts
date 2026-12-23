@@ -909,6 +909,7 @@ export class FeedService {
     const activePromotionsRaw = await this.prisma.promotion.findMany({
       where: {
         status: 'ACTIVE',
+        chargedAt: { not: null },
         disputedAt: null,
         targetType: 'POST',
         budgetCents: { gt: 0 },

@@ -1,7 +1,10 @@
+import {
+  PROMOTION_REJECTION_RULES,
+  type PromotionRejectionRule,
+} from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  CheckCircle,
   ExternalLink,
   Ghost,
   Megaphone,
@@ -17,7 +20,6 @@ import { platformOrigin } from '../../utils/adminPanel';
 import { formatDay, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
-import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -32,6 +34,7 @@ import {
   SearchInput,
   StatusBadge,
 } from './AdminTable';
+import { RejectDialog } from './RejectDialog';
 import { usePageInRange } from './usePageInRange';
 
 interface AdminPromotion {
@@ -58,6 +61,10 @@ interface AdminPromotion {
   };
   target?: any;
 }
+
+// Not paid yet, shown or paused: the ones staff can still reject. Nobody
+// approves one, as it is shown once paid.
+const REJECTABLE = ['PENDING', 'ACTIVE', 'PAUSED'];
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -102,24 +109,21 @@ export default function PromotionsTab({ onToast }: Props) {
     setSelectedPromoId(null);
   };
 
-  const updateMutation = useMutation({
+  const rejectMutation = useMutation({
     mutationFn: ({
       id,
-      status,
-      note,
+      rule,
+      reason,
     }: {
       id: string;
-      status: string;
-      note?: string;
-    }) => adminApi.updatePromotion(id, status, note),
-    onSuccess: (_, variables) => {
+      rule: PromotionRejectionRule;
+      reason: string;
+    }) => adminApi.rejectPromotion(id, rule, reason),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'promotions'] });
 
       // Auto-advance
-      if (
-        selectedPromoId &&
-        (variables.status === 'ACTIVE' || variables.status === 'REJECTED')
-      ) {
+      if (selectedPromoId) {
         const currentIndex = promos.findIndex((p) => p.id === selectedPromoId);
         if (currentIndex !== -1 && currentIndex + 1 < promos.length) {
           setSelectedPromoId(promos[currentIndex + 1].id);
@@ -128,11 +132,7 @@ export default function PromotionsTab({ onToast }: Props) {
         }
       }
 
-      const msg =
-        variables.status === 'ACTIVE'
-          ? t('admin.promotions.toast_approved')
-          : t('admin.promotions.toast_rejected');
-      onToast(msg, 'success');
+      onToast(t('admin.promotions.toast_rejected'), 'success');
     },
     onError: () => onToast(t('admin.promotions.toast_error'), 'error'),
   });
@@ -285,43 +285,16 @@ export default function PromotionsTab({ onToast }: Props) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    {selectedPromo.status === 'PENDING' && (
-                      <>
-                        <Button
-                          onClick={() => setConfirmRejectOpen(true)}
-                          isLoading={updateMutation.isPending}
-                          variant="danger"
-                          aria-label={t('admin.promotions.action_reject')}
-                          className="min-w-11 border-red-500/20"
-                        >
-                          <XCircle size={16} className="mr-2 hidden md:block" />{' '}
-                          <span className="hidden md:inline">
-                            {t('admin.promotions.action_reject')}
-                          </span>
-                          <XCircle size={16} className="md:hidden" />
-                        </Button>
-                        <Button
-                          onClick={() =>
-                            updateMutation.mutate({
-                              id: selectedPromo.id,
-                              status: 'ACTIVE',
-                            })
-                          }
-                          isLoading={updateMutation.isPending}
-                          variant="success"
-                          aria-label={t('admin.promotions.action_approve')}
-                          className="min-w-11 border-green-500/20"
-                        >
-                          <CheckCircle
-                            size={16}
-                            className="mr-2 hidden md:block"
-                          />{' '}
-                          <span className="hidden md:inline">
-                            {t('admin.promotions.action_approve')}
-                          </span>
-                          <CheckCircle size={16} className="md:hidden" />
-                        </Button>
-                      </>
+                    {REJECTABLE.includes(selectedPromo.status) && (
+                      <Button
+                        onClick={() => setConfirmRejectOpen(true)}
+                        isLoading={rejectMutation.isPending}
+                        variant="danger"
+                        className="border-red-500/20"
+                      >
+                        <XCircle size={16} className="mr-2" />
+                        {t('admin.promotions.action_reject')}
+                      </Button>
                     )}
                     {/* Only a post has an address of its own to open. */}
                     {selectedPromo.targetType === 'POST' && (
@@ -382,6 +355,12 @@ export default function PromotionsTab({ onToast }: Props) {
                       />
                     </div>
                   </div>
+
+                  {selectedPromo.status === 'PENDING' && (
+                    <p className="w-full max-w-2xl mb-4 text-sm text-white/80 leading-relaxed">
+                      {t('admin.promotions.not_paid_yet')}
+                    </p>
+                  )}
 
                   {selectedPromo.disputedAt && (
                     <p className="w-full max-w-2xl mb-4 text-sm text-white/80 leading-relaxed">
@@ -459,29 +438,27 @@ export default function PromotionsTab({ onToast }: Props) {
         }
       />
 
-      <ConfirmModal
-        isOpen={confirmRejectOpen}
-        onClose={() => setConfirmRejectOpen(false)}
-        onConfirm={(reason) => {
-          if (selectedPromo) {
-            updateMutation.mutate({
-              id: selectedPromo.id,
-              status: 'REJECTED',
-              note: reason || '',
-            });
-          }
-          setConfirmRejectOpen(false);
-        }}
-        title={t('admin.promotions.confirm_reject_title')}
-        message={t('admin.promotions.confirm_reject_message')}
-        confirmText={t('admin.promotions.confirm_reject')}
-        cancelText={t('admin.shared.cancel')}
-        isDestructive={true}
-        showInput={true}
-        inputLabel={t('admin.promotions.reject_reason_label')}
-        inputPlaceholder={t('admin.promotions.reject_reason_placeholder')}
-        inputRequired={true}
-      />
+      {selectedPromo && (
+        <RejectDialog
+          key={selectedPromo.id}
+          isOpen={confirmRejectOpen}
+          title={t('admin.promotions.confirm_reject_title')}
+          hint={t(
+            selectedPromo.status === 'PENDING'
+              ? 'admin.promotions.confirm_reject_unpaid'
+              : selectedPromo.disputedAt
+                ? 'admin.promotions.confirm_reject_disputed'
+                : 'admin.promotions.confirm_reject_message',
+          )}
+          rules={PROMOTION_REJECTION_RULES}
+          deciding={rejectMutation.isPending}
+          onClose={() => setConfirmRejectOpen(false)}
+          onReject={(rule, reason) => {
+            rejectMutation.mutate({ id: selectedPromo.id, rule, reason });
+            setConfirmRejectOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

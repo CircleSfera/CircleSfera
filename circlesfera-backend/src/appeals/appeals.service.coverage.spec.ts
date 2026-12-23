@@ -447,7 +447,7 @@ describe('AppealsService.findAll — staff listing', () => {
 
   it('previews a rejected promotion by the caption of its post', async () => {
     t.prisma.appeal.findMany.mockResolvedValue(
-      ['kept', 'no-post', 'gone'].map((id) =>
+      ['kept', 'no-post', 'gone', 'ruled'].map((id) =>
         appeal({ targetType: 'PROMOTION_REJECTION', targetId: id }),
       ),
     );
@@ -455,7 +455,13 @@ describe('AppealsService.findAll — staff listing', () => {
       async ({ where }: { where: { id: string } }) =>
         where.id === 'gone'
           ? null
-          : { status: 'REJECTED', targetId: `post-${where.id}` },
+          : {
+              status: 'REJECTED',
+              targetId: `post-${where.id}`,
+              // One rejected before staff chose the rule has none.
+              rejectionRule: where.id === 'ruled' ? 'MISLEADING' : null,
+              rejectionReason: 'No such discount',
+            },
     );
     t.prisma.post.findUnique.mockImplementation(
       async ({ where }: { where: { id: string } }) =>
@@ -468,6 +474,12 @@ describe('AppealsService.findAll — staff listing', () => {
       { text: 'Summer sale', moderationStatus: 'REJECTED', type: 'PROMOTION' },
       { text: null, moderationStatus: 'REJECTED', type: 'PROMOTION' },
       null,
+      {
+        text: null,
+        moderationStatus: 'REJECTED',
+        type: 'PROMOTION',
+        adRejection: { rule: 'MISLEADING', reason: 'No such discount' },
+      },
     ]);
   });
 
@@ -612,23 +624,37 @@ describe('AppealsService.update — effects and notices', () => {
     );
   });
 
-  it('tells the decision on a promotion to the Profile of its post', async () => {
-    t.prisma.appeal.findUnique.mockResolvedValue(
-      stored({ targetType: 'PROMOTION_REJECTION', targetId: 'promo-1' }),
-    );
-    t.prisma.promotion.findUnique.mockResolvedValue({ targetId: 'post-9' });
-    t.prisma.post.findUnique.mockResolvedValue({ profileId: 'p-shop' });
+  it.each([
+    ['PROMOTE_REFUNDED', { chargedAt: new Date(), disputedAt: null }],
+    // No money to tell of: never paid, or the bank decides on it.
+    ['PROMOTE_AGAIN', { chargedAt: null, disputedAt: null }],
+    ['PROMOTE_AGAIN', { chargedAt: new Date(), disputedAt: new Date() }],
+  ])(
+    'tells a won appeal of a promotion to the Profile of its post, and what is next: %s',
+    async (adNext, money) => {
+      t.prisma.appeal.findUnique.mockResolvedValue(
+        stored({ targetType: 'PROMOTION_REJECTION', targetId: 'promo-1' }),
+      );
+      t.prisma.promotion.findUnique.mockResolvedValue({
+        targetId: 'post-9',
+        ...money,
+      });
+      t.prisma.post.findUnique.mockResolvedValue({ profileId: 'p-shop' });
 
-    await t.service.update(
-      'appeal-1',
-      { status: 'APPROVED' } as never,
-      'admin-1',
-    );
+      await t.service.update(
+        'appeal-1',
+        { status: 'APPROVED' } as never,
+        'admin-1',
+      );
 
-    expect(t.notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ recipientId: 'p-shop' }),
-    );
-  });
+      expect(t.notifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientId: 'p-shop',
+          notice: expect.objectContaining({ adNext }),
+        }),
+      );
+    },
+  );
 
   it('falls back to the first Profile when the promotion or its post is gone', async () => {
     t.prisma.profile.findFirst.mockResolvedValue({ id: 'p-first' });

@@ -79,9 +79,13 @@ describe('PaymentEventsService', () => {
       await service.handleCheckoutSessionCompleted(session);
 
       expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
-        where: { id: 'promo_test_id' },
+        where: {
+          id: 'promo_test_id',
+          status: { notIn: ['CANCELLED', 'REJECTED'] },
+        },
         data: { status: 'ACTIVE', chargedAt: expect.any(Date) },
       });
+      expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.transaction.create).toHaveBeenCalledWith({
         data: {
           type: 'PROMOTION_PAYMENT',
@@ -160,8 +164,33 @@ describe('PaymentEventsService', () => {
       expect(eventEmitter.emitAsync).not.toHaveBeenCalled();
     });
 
+    it('never shows one paid after it was cancelled or rejected: its payment is kept, for the job that refunds it', async () => {
+      prisma.promotion.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockResolvedValueOnce({ count: 1 });
+
+      await service.handleCheckoutSessionCompleted({
+        id: 'cs_promo_late',
+        amount_total: 5000,
+        currency: 'eur',
+        payment_intent: 'pi_late',
+        metadata: { type: 'PROMOTION', promotionId: 'promo_late' },
+      } as any);
+
+      expect(prisma.promotion.updateMany).toHaveBeenLastCalledWith({
+        where: { id: 'promo_late' },
+        data: { chargedAt: expect.any(Date) },
+      });
+      expect(prisma.transaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          promotionId: 'promo_late',
+          status: 'COMPLETED',
+        }),
+      });
+    });
+
     it('records the money of a promotion erased meanwhile, and tells staff to refund it', async () => {
-      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.promotion.updateMany.mockResolvedValue({ count: 0 });
 
       await service.handleCheckoutSessionCompleted({
         id: 'cs_promo_gone',
@@ -252,7 +281,7 @@ describe('PaymentEventsService', () => {
 
     it('raises a payment to refund as an error once, however often it is told again', async () => {
       vi.mocked(Sentry.captureMessage).mockClear();
-      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.promotion.updateMany.mockResolvedValue({ count: 0 });
       eventEmitter.emitAsync.mockResolvedValue([false]);
       await service.handleCheckoutSessionCompleted({
         id: 'cs_gone',

@@ -41,12 +41,14 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'appeal_decided', outcome: 'APPROVED' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'REVIEW' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PAY_AGAIN' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_AGAIN' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_REFUNDED' },
   { key: 'account_suspended', until: day },
   { key: 'account_warned' },
   { key: 'live_host_warned', reason: 'Showing a phone number' },
   { key: 'bot_labeled' },
   { key: 'promotion_approved' },
-  { key: 'promotion_rejected' },
+  { key: 'promotion_rejected', rule: 'MISLEADING', reason: 'No such discount' },
   { key: 'profile_warning', rule: 'SPAM', expires: day },
   {
     key: 'profile_strike',
@@ -131,48 +133,58 @@ describe('renderNotice', () => {
     ).toBe(
       'Hemos revisado tu apelación y la decisión se mantiene. Notas: Spam. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
     );
-    expect(renderNotice('en', { key: 'promotion_rejected', note: '  ' })).toBe(
-      'Your promotion request was rejected. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
+    expect(
+      renderNotice('en', {
+        key: 'promotion_rejected',
+        rule: 'MISLEADING',
+        reason: 'No such discount',
+      }),
+    ).toBe(
+      'We rejected the ad of your post: it is misleading. No such discount. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
     );
     // Money back is told only when it came back.
     expect(
       renderNotice('es', {
         key: 'promotion_rejected',
-        note: 'Engañosa',
+        rule: 'MISLEADING',
+        reason: 'No existe ese descuento',
         refunded: true,
       }),
     ).toBe(
-      'Tu solicitud de promoción ha sido rechazada. Motivo: Engañosa. Te devolvemos lo que no se haya gastado. Puedes apelar esta decisión una vez, en los seis meses siguientes. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
+      'Hemos rechazado el anuncio de tu publicación: es engañoso. No existe ese descuento. Te devolvemos lo que no se haya gastado. Puedes apelar esta decisión una vez, en los seis meses siguientes. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
     );
     expect(
       renderNotice('en', {
         key: 'promotion_rejected',
-        note: 'Misleading',
+        rule: 'MISLEADING',
+        reason: 'No such discount',
         refunded: true,
       }),
     ).toBe(
-      'Your promotion request was rejected. Reason: Misleading. What was not spent is refunded. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
+      'We rejected the ad of your post: it is misleading. No such discount. What was not spent is refunded. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
     );
     // Held by another try: on its way, not said to be made.
     expect(
       renderNotice('en', {
         key: 'promotion_rejected',
-        note: 'Misleading',
+        rule: 'MISLEADING',
+        reason: 'No such discount',
         refunded: false,
         refundUnderWay: true,
       }),
     ).toBe(
-      'Your promotion request was rejected. Reason: Misleading. What was not spent is being refunded. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
+      'We rejected the ad of your post: it is misleading. No such discount. What was not spent is being refunded. You can appeal this decision once, within six months. You can also turn to a certified out-of-court dispute settlement body or to the courts.',
     );
     expect(
       renderNotice('es', {
         key: 'promotion_rejected',
-        note: 'Engañosa',
+        rule: 'MISLEADING',
+        reason: 'No existe ese descuento',
         refunded: false,
         refundUnderWay: true,
       }),
     ).toBe(
-      'Tu solicitud de promoción ha sido rechazada. Motivo: Engañosa. Te estamos devolviendo lo que no se haya gastado. Puedes apelar esta decisión una vez, en los seis meses siguientes. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
+      'Hemos rechazado el anuncio de tu publicación: es engañoso. No existe ese descuento. Te estamos devolviendo lo que no se haya gastado. Puedes apelar esta decisión una vez, en los seis meses siguientes. También puedes acudir a un órgano certificado de resolución extrajudicial de litigios o a los tribunales.',
     );
   });
 
@@ -183,7 +195,11 @@ describe('renderNotice', () => {
       { key: 'content_moderated', contentType: 'POST', status: 'removed' },
       { key: 'account_suspended', until, reason: 'Spam' },
       { key: 'bot_labeled' },
-      { key: 'promotion_rejected' },
+      {
+        key: 'promotion_rejected',
+        rule: 'MISLEADING',
+        reason: 'No such discount',
+      },
       { key: 'profile_warning', rule: 'SPAM', expires },
       {
         key: 'profile_strike',

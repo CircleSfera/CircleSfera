@@ -1,8 +1,5 @@
 import {
-  AD_REJECTION_REASON_MAX_LENGTH,
-  AD_REJECTION_REASON_MIN_LENGTH,
   AD_REJECTION_RULES,
-  type AdRejectionRule,
   type AdReviewItem,
   type AdReviewStatus,
   type DecideAdInput,
@@ -15,17 +12,10 @@ import { countryName } from '../../utils/countries';
 import { formatDate, formatDateTime } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import { Button } from '../ui';
-import {
-  BUTTON_GROUP,
-  BUTTON_PAIR,
-  BUTTON_ROW,
-  FIELD_COLUMN,
-} from '../ui/buttonWidth';
-import { Dialog } from '../ui/Dialog';
-import { Select } from '../ui/Select';
-import { Textarea } from '../ui/Textarea';
+import { BUTTON_GROUP, BUTTON_ROW } from '../ui/buttonWidth';
 import { StatusBadge } from './AdminTable';
 import { CaseLine, CaseText } from './CaseFacts';
+import { RejectDialog } from './RejectDialog';
 
 // The colour of the shared state pill for each state of the review.
 const PILL: Record<AdReviewStatus, string> = {
@@ -285,6 +275,9 @@ export default function CreativeCase({
 
       <RejectDialog
         isOpen={rejecting && open}
+        title={t('admin.creatives.reject_title')}
+        hint={t('admin.creatives.reject_hint')}
+        rules={AD_REJECTION_RULES}
         deciding={deciding}
         onClose={() => setRejecting(false)}
         onReject={(rule, reason) =>
@@ -345,71 +338,5 @@ function CreativeMedia({
         </li>
       ))}
     </ul>
-  );
-}
-
-// The rule the ad breaks and the facts, both read by the advertiser.
-function RejectDialog({
-  isOpen,
-  deciding,
-  onClose,
-  onReject,
-}: {
-  isOpen: boolean;
-  deciding: boolean;
-  onClose: () => void;
-  onReject: (rule: AdRejectionRule, reason: string) => void;
-}) {
-  const { t } = useTranslation();
-  // No rule is chosen beforehand, so none is sent by mistake.
-  const [rule, setRule] = useState<AdRejectionRule | ''>('');
-  const [reason, setReason] = useState('');
-  const facts = reason.trim();
-
-  return (
-    <Dialog
-      isOpen={isOpen}
-      onClose={onClose}
-      title={t('admin.creatives.reject_title')}
-    >
-      <div className={FIELD_COLUMN}>
-        <p className="text-sm text-white/70">
-          {t('admin.creatives.reject_hint')}
-        </p>
-        <Select
-          label={t('admin.creatives.rule')}
-          value={rule}
-          onChange={(e) => setRule(e.target.value as AdRejectionRule | '')}
-        >
-          <option value="">{t('admin.creatives.rule_choose')}</option>
-          {AD_REJECTION_RULES.map((key) => (
-            <option key={key} value={key}>
-              {t(`admin.ad_rules.${key}`)}
-            </option>
-          ))}
-        </Select>
-        <Textarea
-          label={t('admin.creatives.reason')}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder={t('admin.creatives.reason_placeholder')}
-          maxLength={AD_REJECTION_REASON_MAX_LENGTH}
-          rows={4}
-        />
-        <div className={BUTTON_PAIR}>
-          <Button variant="secondary" onClick={onClose}>
-            {t('admin.shared.cancel')}
-          </Button>
-          <Button
-            variant="danger"
-            isLoading={deciding}
-            disabled={!rule || facts.length < AD_REJECTION_REASON_MIN_LENGTH}
-            onClick={() => rule && onReject(rule, facts)}
-          >
-            {t('admin.creatives.confirm_reject')}
-          </Button>
-        </div>
-      </div>
-    </Dialog>
   );
 }
