@@ -448,6 +448,13 @@ export class PaymentEventsService {
       : null;
     // The bank gave the buyer all of it back since: nothing is owed.
     if (state === 'LOST' && payment && !takenBackInPart(lost, payment)) {
+      if (recorded?.adPaymentId) {
+        // It was the bank's money, not this refund's.
+        await db.adCampaignPayment.updateMany({
+          where: { id: recorded.adPaymentId, refundId: refund.id },
+          data: { refundedCents: null },
+        });
+      }
       return false;
     }
     const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;

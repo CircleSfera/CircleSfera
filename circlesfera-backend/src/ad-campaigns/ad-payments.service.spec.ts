@@ -1410,6 +1410,43 @@ describe('paying a campaign', () => {
         );
       });
 
+      it.each([
+        ['after ours failed', true],
+        ['when ours was never made', false],
+      ])(
+        'is owed again when it was all of it, made by hand %s',
+        async (_, isOursMade) => {
+          const { campaign, session } = isOursMade
+            ? await refunded('failed')
+            : await paid();
+          await events.handleChargeRefunded({
+            payment_intent: `pi_${session.id}`,
+            amount: 6050,
+            amount_refunded: 6050,
+          });
+          expect(paymentRow().closedAt).toEqual(expect.any(Date));
+          const before = told();
+
+          await fails('declined', 're_by_hand');
+          await later();
+          expect(told()).toBe(before + 1);
+          expect(paymentRow().closedAt).toBeNull();
+          expect(
+            (await campaigns.get(owner, campaign.id)).payments[0].refund,
+          ).toMatchObject({ status: 'BY_HAND', budgetCents: 5000 });
+          expect(refundRows()).toHaveLength(0);
+        },
+      );
+
+      it('changes nothing when it was one made by hand of a payment spent whole', async () => {
+        const { campaign } = await paid();
+        Object.assign(campaign, { spentCents: 5000 });
+        await payments.cancel(owner, campaign.id);
+        await fails('declined', 're_by_hand');
+        expect(told()).toBe(1);
+        expect(paymentRow().closedAt).toEqual(expect.any(Date));
+      });
+
       it('leaves ours on its way when it was one made by hand', async () => {
         await refunded('pending');
         await fails('declined', 're_by_hand');
@@ -1471,6 +1508,8 @@ describe('paying a campaign', () => {
           expect(paymentRow()).toMatchObject({
             closedAt: expect.any(Date),
             refundSkippedAt: null,
+            // The bank gave it back, not this refund.
+            refundedCents: null,
           });
         },
       );

@@ -364,6 +364,25 @@ export async function undoAdRefund(
       refundSkippedAt: true,
     },
   });
+  // One made by hand that gave all of it back had closed the payment: it is
+  // owed again, and left to whoever made it.
+  await tx.adCampaignPayment.updateMany({
+    where: {
+      id: adPaymentId,
+      closedAt: { not: null },
+      refundedCents: null,
+      AND: [
+        { OR: [{ refundId: null }, { refundId: { not: refundId } }] },
+        // Of one spent whole nothing was owed.
+        { OR: [{ refundBudgetCents: null }, { refundBudgetCents: { gt: 0 } }] },
+      ],
+    },
+    data: {
+      closedAt: null,
+      refundSkippedAt: new Date(),
+      refundSkippedReason: refundFailedReason(isStopped),
+    },
+  });
   // Ours: told already, by the job that makes the refunds.
   if (payment?.refundId === refundId) return false;
   // Still to be given back, with no refund of ours known: the job finds how

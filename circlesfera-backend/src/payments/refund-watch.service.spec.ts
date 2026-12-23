@@ -73,21 +73,28 @@ describe('RefundWatchService', () => {
       expect(paymentEvents.handleRefundFailed).not.toHaveBeenCalled();
     });
 
-    it.each(['failed', 'canceled'])('is undone when it %s', async (status) => {
-      const refund = { id: 're_1', status };
-      stripe.getRefund.mockResolvedValue(refund);
-      await watch.confirmRefunds();
-      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
-        refund,
-        expect.any(Function),
-      );
-      const stand = { refundedCents: 300, someFailed: true };
-      stripe.getRefundsOf.mockResolvedValue(stand);
-      const [, readRefunds] = paymentEvents.handleRefundFailed.mock.calls[0];
-      await expect(readRefunds('pi_1')).resolves.toBe(stand);
-      expect(stripe.getRefundsOf).toHaveBeenCalledWith('pi_1');
-      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
-    });
+    it.each(['failed', 'canceled'])(
+      'is undone, and not asked about again, when it %s',
+      async (status) => {
+        const refund = { id: 're_1', status };
+        stripe.getRefund.mockResolvedValue(refund);
+        await watch.confirmRefunds();
+        expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
+          refund,
+          expect.any(Function),
+        );
+        const stand = { refundedCents: 300, someFailed: true };
+        stripe.getRefundsOf.mockResolvedValue(stand);
+        const [, readRefunds] = paymentEvents.handleRefundFailed.mock.calls[0];
+        await expect(readRefunds('pi_1')).resolves.toBe(stand);
+        expect(stripe.getRefundsOf).toHaveBeenCalledWith('pi_1');
+        // One undone is no longer waiting: only one nothing is owed of is.
+        expect(prisma.promotion.updateMany).toHaveBeenCalledExactlyOnceWith({
+          where: { id: 'promo_1', ...waiting },
+          data: { refundConfirmedAt: expect.any(Date) },
+        });
+      },
+    );
 
     it('is asked about again while it is pending, after the others', async () => {
       stripe.getRefund.mockResolvedValue({ id: 're_1', status: 'pending' });
