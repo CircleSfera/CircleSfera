@@ -14,6 +14,12 @@ let guarded: unknown;
 let release: ReturnType<typeof setTimeout> | undefined;
 /** Called once the guard's entry is stepped off on purpose. */
 let steppedOff: (() => void) | null = null;
+/** Set while a step back is being undone, until the guard is stood on again. */
+let returning: {
+  done: Promise<void>;
+  arrive: () => void;
+  end: () => void;
+} | null = null;
 
 const onGuard = () => Boolean(window.history.state?.[GUARD]);
 
@@ -43,22 +49,61 @@ function addGuard() {
 }
 
 /**
+ * Goes forward to the guard again, and then answers the back. The guard is not
+ * added anew: a browser goes past an entry that added another with no tap on
+ * it, and a second back in a row would leave with no question.
+ */
+function returnToGuard() {
+  let resolve = () => {};
+  const done = new Promise<void>((r) => {
+    resolve = r;
+  });
+  const end = () => {
+    clearTimeout(timer);
+    returning = null;
+    resolve();
+  };
+  const arrive = () => {
+    end();
+    // Another screen was gone to meanwhile.
+    if (window.history.state?.key !== guarded) return;
+    if (answers.length === 0) {
+      void stepOffBackGuard();
+      return;
+    }
+    addGuard();
+    answers.at(-1)?.run();
+  };
+  // The guard may no longer be in the history.
+  const timer = setTimeout(arrive, FORWARD_MS);
+  returning = { done, arrive, end };
+  window.history.forward();
+}
+
+/**
  * A step back off the guard is kept from the router, which would take it for
  * a visit to the screen and start it over. A jump further back leaves the
  * screen as usual.
  */
 function onPopState(event: PopStateEvent) {
+  if (returning) {
+    if (event.state?.[GUARD]) {
+      event.stopImmediatePropagation();
+      returning.arrive();
+      return;
+    }
+    // Gone somewhere else meanwhile.
+    returning.end();
+  }
   if (event.state?.[GUARD] || event.state?.key !== guarded) return;
   if (steppedOff) {
     event.stopImmediatePropagation();
     steppedOff();
     return;
   }
-  const answer = answers.at(-1);
-  if (!answer) return;
+  if (answers.length === 0) return;
   event.stopImmediatePropagation();
-  addGuard();
-  answer.run();
+  returnToGuard();
 }
 
 /**
@@ -67,6 +112,7 @@ function onPopState(event: PopStateEvent) {
  * done, going to another screen is a visit like any other.
  */
 export function stepOffBackGuard(): Promise<void> {
+  if (returning) return returning.done.then(stepOffBackGuard);
   if (!onGuard()) return Promise.resolve();
   // Its own set up too: a page loaded again on the guard knows neither.
   guarded = window.history.state?.key;
@@ -95,7 +141,7 @@ export function passOldGuards() {
     (event) => {
       const from = place;
       place = readPlace();
-      if (!event.state?.[GUARD] || answers.length > 0) return;
+      if (!event.state?.[GUARD] || answers.length > 0 || returning) return;
       event.stopImmediatePropagation();
       const goesForward =
         from !== undefined && place !== undefined && place > from;

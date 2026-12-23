@@ -2235,6 +2235,12 @@
       "mapbox_hint": "Elige un lugar para añadirlo a tu publicación.",
       "provider_attribution": "© Mapbox"
     },
+    "sharing": {
+      "preparing": "Preparando…",
+      "uploading": "Subiendo…",
+      "publishing": "Publicando…",
+      "hint": "No cierres esta pantalla hasta que termine."
+    },
     "upload": {
       "post": "Post",
       "post_desc": "Comparte fotos y carruseles",

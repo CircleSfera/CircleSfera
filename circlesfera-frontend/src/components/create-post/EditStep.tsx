@@ -7,6 +7,7 @@ import {
   Film,
   Image,
   Layers,
+  Loader2,
   Pencil,
   Plus,
   Scissors,
@@ -14,7 +15,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { MutableRefObject } from 'react';
+import type { ChangeEvent, MutableRefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WIDE_SCREEN_QUERY } from '../../constants/breakpoints';
@@ -49,6 +50,10 @@ interface EditStepProps {
   /** Gives the item a filter, from the row under the preview. */
   onApplyFilter?: (index: number, filterClass: string) => void;
   fileInputRef: MutableRefObject<HTMLInputElement | null>;
+  /** Adds the files picked with the button at the end of the strip. */
+  onAddFiles: (event: ChangeEvent<HTMLInputElement>) => void;
+  /** Files picked are being got ready: no more are picked meanwhile. */
+  isAddingFiles?: boolean;
   allowModeSwitch?: boolean;
   /** The shape of a post, every item in it; Stories and Frames are 9:16. */
   postShape?: PostShape;
@@ -117,13 +122,14 @@ export default function EditStep({
   onMoveFile,
   onApplyFilter,
   fileInputRef,
+  onAddFiles,
+  isAddingFiles = false,
   allowModeSwitch = true,
   postShape,
   onPostShapeChange,
 }: EditStepProps) {
   const { t } = useTranslation();
   const config = MODE_CONFIG[mode];
-  const thumbnailContainerRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -433,89 +439,104 @@ export default function EditStep({
         </div>
       ) : null}
 
-      <div
-        ref={thumbnailContainerRef}
-        className="min-h-18 flex items-center px-4 gap-2.5 overflow-x-auto no-scrollbar shrink-0 py-2"
-      >
-        <AnimatePresence>
-          {mediaFiles.map((item, idx) => {
-            const { className: filterClass, style: filterStyle } = parseFilter(
-              item.filter,
-            );
-            const isSelected = idx === selectedIndex;
-            return (
-              <motion.div
-                key={item.url}
-                layout
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                className="relative shrink-0"
-              >
-                <button
-                  type="button"
-                  className={`${CREATE_THUMB} transition-all cursor-pointer appearance-none bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
-                    isSelected
-                      ? 'border-brand-primary shadow-[0_0_0_1px_rgba(var(--brand-primary-rgb),0.35)]'
-                      : 'border-white/10 hover:border-white/25'
-                  }`}
-                  style={{ aspectRatio: `${ratioW} / ${ratioH}` }}
-                  onClick={() => {
-                    if (isSelected) openEditor(idx);
-                    else setSelectedIndex(idx);
-                  }}
-                  onDoubleClick={() => openEditor(idx)}
-                  aria-label={itemLabel(idx)}
-                  aria-current={isSelected ? 'true' : undefined}
+      {/* The strip scrolls on its own: what is beside it covers nothing. */}
+      <div className="flex shrink-0 items-center gap-2.5 px-4">
+        <div className="min-h-18 min-w-0 flex-1 flex items-center gap-2.5 overflow-x-auto no-scrollbar py-2">
+          <AnimatePresence>
+            {mediaFiles.map((item, idx) => {
+              const { className: filterClass, style: filterStyle } =
+                parseFilter(item.filter);
+              const isSelected = idx === selectedIndex;
+              return (
+                <motion.div
+                  key={item.url}
+                  layout
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  className="relative shrink-0"
                 >
-                  {item.type === 'video' ? (
-                    <div className="relative w-full h-full">
-                      <video
+                  <button
+                    type="button"
+                    className={`${CREATE_THUMB} transition-all cursor-pointer appearance-none bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
+                      isSelected
+                        ? 'border-brand-primary shadow-[0_0_0_1px_rgba(var(--brand-primary-rgb),0.35)]'
+                        : 'border-white/10 hover:border-white/25'
+                    }`}
+                    style={{ aspectRatio: `${ratioW} / ${ratioH}` }}
+                    onClick={() => {
+                      if (isSelected) openEditor(idx);
+                      else setSelectedIndex(idx);
+                    }}
+                    onDoubleClick={() => openEditor(idx)}
+                    aria-label={itemLabel(idx)}
+                    aria-current={isSelected ? 'true' : undefined}
+                  >
+                    {item.type === 'video' ? (
+                      <div className="relative w-full h-full">
+                        <video
+                          src={item.url}
+                          className={`w-full h-full object-cover ${filterClass}`}
+                          style={filterStyle}
+                          muted
+                          playsInline
+                        />
+                        <div className="absolute bottom-0.5 right-0.5">
+                          <Film size={9} className="text-white/60" />
+                        </div>
+                      </div>
+                    ) : (
+                      <img
                         src={item.url}
                         className={`w-full h-full object-cover ${filterClass}`}
                         style={filterStyle}
-                        muted
-                        playsInline
+                        alt=""
                       />
-                      <div className="absolute bottom-0.5 right-0.5">
-                        <Film size={9} className="text-white/60" />
-                      </div>
-                    </div>
-                  ) : (
-                    <img
-                      src={item.url}
-                      className={`w-full h-full object-cover ${filterClass}`}
-                      style={filterStyle}
-                      alt=""
-                    />
-                  )}
-                </button>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
+                    )}
+                  </button>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
 
-        {mode !== 'FRAME' ? (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="h-14 w-auto min-w-11 rounded-md border-2 border-dashed border-white/10
+          {mode !== 'FRAME' ? (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,video/*"
+                className="hidden"
+                onChange={onAddFiles}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isAddingFiles}
+                aria-busy={isAddingFiles}
+                className="h-14 w-auto min-w-11 rounded-md border-2 border-dashed border-white/10
                      flex items-center justify-center text-white/35 hover:text-white/55
                      hover:border-white/20 hover:bg-white/4 transition-all shrink-0
                      outline-none focus-visible:ring-2 focus-visible:ring-white/20"
-            style={{ aspectRatio: `${ratioW} / ${ratioH}` }}
-            aria-label={t('createPost.edit.add_more')}
-          >
-            <Plus size={18} strokeWidth={2} />
-          </button>
-        ) : null}
+                style={{ aspectRatio: `${ratioW} / ${ratioH}` }}
+                aria-label={t('createPost.edit.add_more')}
+              >
+                {isAddingFiles ? (
+                  <Loader2 size={18} className="animate-spin" aria-hidden />
+                ) : (
+                  <Plus size={18} strokeWidth={2} />
+                )}
+              </button>
+            </>
+          ) : null}
+        </div>
 
         {/* The order of a carousel, in a sheet of its own. */}
         {onMoveFile && mediaFiles.length > 1 ? (
           <button
             type="button"
             onClick={() => setOrdering(true)}
-            className={`${CREATE_GLASS_ICON} w-auto! gap-1.5 px-4 ml-auto shrink-0 sticky right-0`}
+            className={`${CREATE_GLASS_ICON} w-auto! gap-1.5 px-4 shrink-0`}
           >
             <ArrowUpDown size={16} aria-hidden />
             <span className="text-sm font-semibold">

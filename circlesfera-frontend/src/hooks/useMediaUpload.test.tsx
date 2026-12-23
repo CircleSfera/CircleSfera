@@ -63,8 +63,71 @@ describe('useMediaUpload', () => {
     expect((body as FormData).get('file')).toBeInstanceOf(File);
     expect(options).toEqual({
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: expect.any(Function),
     });
     expect(isUploading).toBe(false);
+  });
+
+  it('tells how much of all the files has been sent, each by its size', async () => {
+    vi.mocked(api.post).mockImplementation(async (_path, body, options) => {
+      const { name } = (body as FormData).get('file') as File;
+      options?.onUploadProgress?.({
+        loaded: name === 'small.jpg' ? 100 : 150,
+        total: name === 'small.jpg' ? 100 : 300,
+      } as never);
+      return { data: { url: `https://cdn/${name}`, type: 'image' } } as never;
+    });
+    const told: number[] = [];
+    const { result } = renderHook(() => useMediaUpload());
+    await act(async () => {
+      await result.current.uploadFiles(
+        [
+          { file: file('small.jpg', 100), type: 'image' },
+          { file: file('large.jpg', 300), type: 'image' },
+          // Already there: it has nothing to send.
+          {
+            file: file('kept.jpg', 900),
+            type: 'image',
+            remoteUrl: '/kept.jpg',
+          },
+        ],
+        {},
+        (sent) => told.push(sent),
+      );
+    });
+
+    expect(told).toEqual([0, 0.25, 0.625, 0.625, 1]);
+  });
+
+  it('says nothing more once a file has failed, though another goes on', async () => {
+    let goOn = () => {};
+    vi.mocked(api.post).mockImplementation((_path, body, options) => {
+      const { name } = (body as FormData).get('file') as File;
+      if (name === 'bad.jpg') return Promise.reject(refused({ status: 400 }));
+      return new Promise((resolve) => {
+        goOn = () => {
+          options?.onUploadProgress?.({ loaded: 5, total: 10 } as never);
+          resolve({ data: { url: '/slow.jpg', type: 'image' } } as never);
+        };
+      });
+    });
+    const told = vi.fn();
+    const { result } = renderHook(() => useMediaUpload());
+    await act(async () => {
+      await result.current
+        .uploadFiles(
+          [
+            { file: file('slow.jpg'), type: 'image' },
+            { file: file('bad.jpg'), type: 'image' },
+          ],
+          {},
+          told,
+        )
+        .catch(() => {});
+    });
+    told.mockClear();
+    await act(async () => goOn());
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('does not upload again a file that is already stored, and gives it an empty alt text when none was written', async () => {

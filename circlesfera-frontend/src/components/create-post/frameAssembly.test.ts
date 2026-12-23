@@ -109,6 +109,31 @@ describe('putting a Frame together on the server', () => {
     ).rejects.toMatchObject({ reason: 'failed' });
   });
 
+  it('tells how much of the clip on its way has gone', async () => {
+    const { d } = deps([{ status: 'READY', url: '/uploads/frame.mp4' }]);
+    d.api.uploadFrameClip.mockImplementationOnce(async (_form, request) => {
+      (
+        request as { onUploadProgress: (event: object) => void }
+      ).onUploadProgress({ loaded: 30, total: 120 });
+      return { data: { url: '/uploads/a', type: 'video' } };
+    });
+    const steps: FrameAssemblyStep[] = [];
+
+    await assembleFrame(
+      [clip('a', 0, 20_000)],
+      { layer: null },
+      (step) => steps.push(step),
+      d,
+    );
+
+    expect(steps).toContainEqual({
+      kind: 'uploading',
+      done: 0,
+      total: 1,
+      sent: 0.25,
+    });
+  });
+
   it('gives up once it has waited as long as the server may take', async () => {
     const { d } = deps([]);
 
@@ -145,7 +170,7 @@ describe('putting a Frame together on the server', () => {
     ).rejects.toThrow('cancelled');
     expect(d.api.frameAssemblyStatus).toHaveBeenCalledTimes(1);
     // Every request is given the signal that cancels it.
-    expect(d.api.uploadFrameClip.mock.calls[0][1]).toEqual({
+    expect(d.api.uploadFrameClip.mock.calls[0][1]).toMatchObject({
       signal: controller.signal,
     });
   });

@@ -66,6 +66,27 @@ test('back and a link ask before a story is lost, and go on once told to', async
   await expect(page).toHaveURL(/\/frames$/);
 });
 
+// A browser goes past an entry that added another with no tap on it: back
+// must leave the history as long as it was, and the guard the same one.
+test('one back after another adds nothing to the history', async ({ page }) => {
+  await openStory(page);
+  await write(page, 'Una tarde en la costa');
+  await page.evaluate(() => {
+    const push = window.history.pushState.bind(window.history);
+    window.history.pushState = (...args) => {
+      document.body.dataset.pushed = 'true';
+      push(...args);
+    };
+  });
+
+  await page.goBack();
+  await expect(question(page)).toBeVisible();
+  await page.goBack();
+  await expect(question(page)).toHaveCount(0);
+  await expect(page.getByTestId('story-element')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-pushed');
+});
+
 test('a story with nothing added is left with no question', async ({
   page,
 }) => {

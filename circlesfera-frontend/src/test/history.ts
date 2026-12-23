@@ -32,7 +32,12 @@ async function step(take: () => void): Promise<void> {
   await act(async () => {
     take();
     await vi.waitFor(() => expect(steps).toBeGreaterThan(from));
-    await nextTask();
+    // A guard takes a step of its own to answer.
+    let seen: number;
+    do {
+      seen = steps;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    } while (steps > seen);
   });
 }
 
