@@ -1125,7 +1125,7 @@ export default function ChatWindow() {
         <div className="flex items-center gap-3 md:gap-4 min-w-0 flex-1 mr-4">
           <Link
             to="/direct/inbox"
-            className="md:hidden w-11 h-11 flex items-center justify-center text-white/70 hover:text-white transition-all -ml-2 rounded-full hover:bg-white/10 active:scale-95 shrink-0"
+            className="md:hidden w-11 h-11 flex items-center justify-center text-white/80 hover:text-white transition-all -ml-2 rounded-full hover:bg-white/10 active:scale-95 shrink-0"
             aria-label={t('chat.back_to_inbox')}
           >
             <ArrowLeft size={24} strokeWidth={2} />
@@ -1173,7 +1173,7 @@ export default function ChatWindow() {
               ) : (
                 <div className="relative shrink-0">
                   <UserAvatar
-                    className="w-9 h-9 md:w-10 md:h-10 transition-all hover:opacity-90 shadow-md shadow-black/20"
+                    className="w-9 h-9 md:w-10 md:h-10 transition-all hover:opacity-90 shadow-lg shadow-black/20"
                     src={chatInfo.avatar || undefined}
                     thumbnailUrl={chatInfo.thumbnailUrl || undefined}
                     standardUrl={chatInfo.standardUrl || undefined}
@@ -1194,12 +1194,12 @@ export default function ChatWindow() {
               )}
 
               <div className="flex flex-col justify-center gap-0.5 min-w-0 flex-1">
-                <div className="font-bold text-white leading-tight text-xs md:text-[15px] group-hover:text-gray-200 transition-colors tracking-tight wrap-break-word flex items-center gap-1.5">
+                <div className="font-bold text-white leading-tight text-xs md:text-[15px] group-hover:text-white transition-colors tracking-tight wrap-break-word flex items-center gap-1.5">
                   <span>{chatInfo.name}</span>
                 </div>
-                <div className="text-xs md:text-[12px] font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-white/50">
+                <div className="text-xs md:text-[12px] font-semibold flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-white/60">
                   {!chatInfo.isGroup && chatInfo.username && (
-                    <span className="break-all hover:text-white/80 transition-colors">
+                    <span className="break-all hover:text-white transition-colors">
                       @{chatInfo.username}
                     </span>
                   )}
@@ -1214,15 +1214,15 @@ export default function ChatWindow() {
             <div className="flex items-center gap-4 animate-pulse min-w-0 flex-1">
               <div className="w-9 h-9 md:w-10 md:h-10 shrink-0 rounded-full bg-white/10"></div>
               <div className="space-y-2 flex-1 min-w-0">
-                <div className="h-4 w-32 max-w-full bg-white/10 rounded"></div>
-                <div className="h-3 w-16 bg-white/10 rounded"></div>
+                <div className="h-4 w-32 max-w-full bg-white/10 rounded-sm"></div>
+                <div className="h-3 w-16 bg-white/10 rounded-sm"></div>
               </div>
             </div>
           )}
         </div>
 
         {/* Header Actions */}
-        <div className="flex items-center gap-1 md:gap-2 text-white/70 relative shrink-0">
+        <div className="flex items-center gap-1 md:gap-2 text-white/80 relative shrink-0">
           {/* Call Actions */}
           {!chatInfo.isGroup &&
             chatInfo.otherProfileId &&
@@ -1353,7 +1353,7 @@ export default function ChatWindow() {
         {isLoading && (
           <div className="flex flex-col items-center justify-center h-full gap-3">
             <LoadingSpinner size="md" />
-            <span className="text-sm font-medium text-white/50">
+            <span className="text-sm font-medium text-white/60">
               {t('chat.loading_history')}
             </span>
           </div>
@@ -1385,7 +1385,7 @@ export default function ChatWindow() {
                     className="absolute left-0 top-0 w-full px-0"
                     style={{ transform: `translateY(${virtualRow.start}px)` }}
                   >
-                    <p className="mx-auto my-2 max-w-[85%] text-center text-xs text-white/50">
+                    <p className="mx-auto my-2 max-w-[85%] text-center text-xs text-white/60">
                       {noticeText(msg)}
                     </p>
                   </div>
@@ -1450,7 +1450,7 @@ export default function ChatWindow() {
             animate={{ opacity: 1, y: 0 }}
             className="flex justify-end p-2"
           >
-            <div className="bg-white/10 backdrop-blur-md rounded-lg px-4 py-2 text-xs text-white/50 animate-pulse border border-white/5">
+            <div className="bg-white/10 backdrop-blur-md rounded-lg px-4 py-2 text-xs text-white/60 animate-pulse border border-white/5">
               {t('chat.uploading_attachment')}
             </div>
           </motion.div>
@@ -1475,7 +1475,7 @@ export default function ChatWindow() {
                     })}
                   </span>
                 </div>
-                <span className="text-gray-300 line-clamp-1 text-xs mt-0.5">
+                <span className="text-white/80 line-clamp-1 text-xs mt-0.5">
                   {replyTo.content?.includes('"ciphertext"')
                     ? `🔒 ${t('chat.secure_message')}`
                     : replyTo.content || t('chat.attachment')}
@@ -1484,7 +1484,7 @@ export default function ChatWindow() {
               <button
                 type="button"
                 onClick={cancelReply}
-                className="p-1 bg-black/40 hover:bg-white/10 rounded-full text-white/70 hover:text-white transition-colors border border-white/10"
+                className="p-1 bg-black/40 hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors border border-white/10"
                 aria-label={t('chat.cancel_reply')}
               >
                 <X size={14} strokeWidth={2.5} />
@@ -1504,7 +1504,7 @@ export default function ChatWindow() {
                     {t('chat.editing_message')}
                   </span>
                 </div>
-                <span className="text-gray-300 line-clamp-1 text-xs mt-0.5">
+                <span className="text-white/80 line-clamp-1 text-xs mt-0.5">
                   {editingMessage.text}
                 </span>
               </div>
@@ -1514,7 +1514,7 @@ export default function ChatWindow() {
                   setEditingMessage(null);
                   setInput('');
                 }}
-                className="p-1 bg-black/40 hover:bg-white/10 rounded-full text-white/70 hover:text-white transition-colors border border-white/10"
+                className="p-1 bg-black/40 hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors border border-white/10"
                 aria-label={t('chat.cancel_edit')}
               >
                 <X size={14} strokeWidth={2.5} />
@@ -1534,7 +1534,7 @@ export default function ChatWindow() {
             // it stays readable, nobody can write in it.
             <p
               role="status"
-              className="p-4 glass-panel border border-white/10 rounded-2xl text-center text-sm text-white/70"
+              className="p-4 glass-panel border border-white/10 rounded-2xl text-center text-sm text-white/80"
             >
               {t('chat.cannot_write_blocked')}
             </p>
@@ -1568,7 +1568,7 @@ export default function ChatWindow() {
           ) : (
             <form
               onSubmit={sendMessage}
-              className={`flex items-end gap-1 glass-panel p-1 rounded-4xl border border-white/10 shadow-2xl shadow-black/50 focus-within:border-brand-primary/50 focus-within:shadow-[0_0_20px_rgba(140, 82, 255,0.2)] transition-all duration-300 ${replyTo ? 'rounded-t-[10px] border-t-0' : ''}`}
+              className={`flex items-end gap-1 glass-panel p-1 rounded-2xl border border-white/10 shadow-2xl shadow-black/50 focus-within:border-brand-primary/50 focus-within:shadow-[0_0_20px_rgba(140, 82, 255,0.2)] transition-all duration-300 ${replyTo ? 'rounded-t-[10px] border-t-0' : ''}`}
             >
               <input
                 type="file"
@@ -1587,7 +1587,7 @@ export default function ChatWindow() {
                     fileInputRef.current?.click();
                   }
                 }}
-                className="p-3 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors shrink-0 mb-0.5 ml-0.5"
+                className="p-3 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors shrink-0 mb-0.5 ml-0.5"
                 aria-label={t('chat.attach_image')}
               >
                 <ImageIcon size={22} strokeWidth={1.5} />
@@ -1619,7 +1619,7 @@ export default function ChatWindow() {
                   type="button"
                   onClick={() => setIsGifPickerOpen(true)}
                   aria-label={t('chat.send_gif')}
-                  className="min-h-11 min-w-11 px-2 rounded-full text-xs font-bold tracking-wide text-white/50 hover:text-white hover:bg-white/10 transition-colors shrink-0 mb-0.5"
+                  className="min-h-11 min-w-11 px-2 rounded-full text-xs font-bold tracking-wide text-white/60 hover:text-white hover:bg-white/10 transition-colors shrink-0 mb-0.5"
                 >
                   GIF
                 </button>
@@ -1634,7 +1634,7 @@ export default function ChatWindow() {
                   className={`p-3 rounded-full transition-colors ${
                     isEmojiPanelOpen
                       ? 'text-brand-primary-text bg-brand-primary/15'
-                      : 'text-white/50 hover:text-white hover:bg-white/10'
+                      : 'text-white/60 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   <Smile size={22} strokeWidth={1.5} />
@@ -1672,7 +1672,7 @@ export default function ChatWindow() {
                   <button
                     type="button"
                     onClick={() => setIsRecording(true)}
-                    className="p-3 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                    className="p-3 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors"
                     aria-label={t('chat.record_voice')}
                   >
                     <Mic size={22} strokeWidth={1.5} />

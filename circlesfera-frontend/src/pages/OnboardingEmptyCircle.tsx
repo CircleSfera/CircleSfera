@@ -27,10 +27,10 @@ export function OnboardingEmptyCircle({ onRetry }: OnboardingEmptyCircleProps) {
   return (
     <div data-testid="onboarding-empty-suggestions">
       <div className="px-3 pt-3 pb-2">
-        <p className="font-black text-white/45 text-xs uppercase tracking-wider">
+        <p className="font-semibold text-white/60 text-xs ">
           {t('onboarding.empty_places_label')}
         </p>
-        <p className="text-sm text-white/70 mt-1.5 leading-snug">
+        <p className="text-sm text-white/80 mt-1.5 leading-snug">
           {t('onboarding.empty_message')}
         </p>
       </div>
@@ -53,7 +53,7 @@ export function OnboardingEmptyCircle({ onRetry }: OnboardingEmptyCircleProps) {
                 <p className="font-bold text-sm text-white truncate">
                   {place.title}
                 </p>
-                <p className="text-xs text-white/45 truncate">{place.desc}</p>
+                <p className="text-xs text-white/60 truncate">{place.desc}</p>
               </div>
             </li>
           );

@@ -41,7 +41,7 @@ export function RequestRating({ request }: { request: SupportRequestDetail }) {
 
   if (request.status === 'CLOSED') {
     return given ? (
-      <p className="mt-6 text-base text-white/70">
+      <p className="mt-6 text-base text-white/80">
         {t('supportPage.requests.rating.yours', {
           score: t(`supportPage.requests.rating.${given.score}`),
         })}
@@ -110,7 +110,7 @@ export function RequestRating({ request }: { request: SupportRequestDetail }) {
             </p>
           )}
           {saved && !mutation.isPending ? (
-            <p role="status" className="text-base text-white/70">
+            <p role="status" className="text-base text-white/80">
               {t('supportPage.requests.rating.thanks')}
             </p>
           ) : (

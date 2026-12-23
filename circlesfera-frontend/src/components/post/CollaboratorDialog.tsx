@@ -93,7 +93,7 @@ export default function CollaboratorDialog({
                 <p className="text-sm font-semibold text-white truncate">
                   @{collaborator.profile.username}
                 </p>
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-white/60">
                   {collaborator.status === 'ACCEPTED'
                     ? t('post.collab.status_accepted')
                     : t('post.collab.status_pending')}

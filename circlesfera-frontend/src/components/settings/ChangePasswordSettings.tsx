@@ -90,7 +90,7 @@ function PasswordField({
             )}
             aria-pressed={visible}
             aria-controls={id}
-            className="-mr-3 flex h-11 w-11 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white/5 hover:text-white"
+            className="-mr-3 flex h-11 w-11 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/5 hover:text-white"
           >
             {visible ? (
               <EyeOff size={18} aria-hidden />
@@ -101,7 +101,7 @@ function PasswordField({
         }
       />
       {hint && !error ? (
-        <p id={hintId} className="px-0.5 text-xs text-white/50">
+        <p id={hintId} className="px-0.5 text-xs text-white/60">
           {hint}
         </p>
       ) : null}
@@ -235,7 +235,7 @@ export function ChangePasswordSettings({
           <h3 className="text-lg font-bold tracking-tight text-white">
             {t('settings.security.password.title')}
           </h3>
-          <p className="text-xs text-gray-300">
+          <p className="text-xs text-white/80">
             {t('settings.security.password.desc')}
           </p>
         </div>
@@ -267,7 +267,7 @@ export function ChangePasswordSettings({
 
       {open && (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <p className="text-sm leading-relaxed text-white/70">
+          <p className="text-sm leading-relaxed text-white/80">
             {t('settings.security.password.effect')}
           </p>
           {/* For the browser's password manager: whose password this is. */}

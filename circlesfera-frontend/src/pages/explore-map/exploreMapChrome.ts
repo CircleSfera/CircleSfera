@@ -9,7 +9,7 @@ export const MAP_GLASS_PILL_CLASS =
   'rounded-full bg-black/55 border border-white/12 backdrop-blur-md';
 
 export const MAP_CHIP_CLASS =
-  'pointer-events-auto inline-flex items-center justify-center gap-2 h-11 min-w-[44px] px-5 rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-white text-sm font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] hover:bg-black/70 active:scale-[0.98] transition-all';
+  'pointer-events-auto inline-flex items-center justify-center gap-2 h-11 min-w-[44px] px-5 rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-white text-sm font-semibold shadow-lg hover:bg-black/70 active:scale-[0.98] transition-all';
 
 function placeAreaLabel(
   place: Pick<

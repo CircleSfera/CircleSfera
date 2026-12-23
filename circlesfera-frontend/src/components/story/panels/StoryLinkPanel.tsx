@@ -46,7 +46,7 @@ export default function StoryLinkPanel({
         className={SETUP_INPUT}
       />
       {address.trim() && (link === null || link === 'http') ? (
-        <p role="alert" className="text-xs font-medium text-white/70">
+        <p role="alert" className="text-xs font-medium text-white/80">
           {t(
             link === 'http'
               ? 'createPost.storyComposer.link_http'

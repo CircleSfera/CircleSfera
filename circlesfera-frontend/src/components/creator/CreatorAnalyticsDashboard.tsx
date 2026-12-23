@@ -196,7 +196,7 @@ export const CreatorAnalyticsDashboard = () => {
                       />
                     ))}
                   </div>
-                  <div className="mt-2 grid grid-cols-4 text-xs text-white/50 tabular-nums">
+                  <div className="mt-2 grid grid-cols-4 text-xs text-white/60 tabular-nums">
                     {NAMED_HOURS.map((hour) => (
                       <span key={hour}>{nameOfHour(hour)}</span>
                     ))}

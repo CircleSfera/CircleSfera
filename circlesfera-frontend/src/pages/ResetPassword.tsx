@@ -58,10 +58,10 @@ export default function ResetPassword() {
           <h1 className="text-2xl font-bold mb-4">
             {t('auth.reset_password.success_title')}
           </h1>
-          <p className="text-gray-300 mb-6">
+          <p className="text-white/80 mb-6">
             {t('auth.reset_password.success_desc')}
           </p>
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-white/60">
             {t('auth.reset_password.redirecting')}
           </p>
         </motion.div>
@@ -79,7 +79,7 @@ export default function ResetPassword() {
         <h1 className="text-2xl font-bold mb-2">
           {t('auth.reset_password.title')}
         </h1>
-        <p className="text-gray-300 mb-8 text-sm">
+        <p className="text-white/80 mb-8 text-sm">
           {t('auth.reset_password.subtitle')}
         </p>
 
@@ -87,13 +87,13 @@ export default function ResetPassword() {
           <div className="space-y-2">
             <label
               htmlFor="newPassword"
-              className="text-xs font-bold text-gray-300 uppercase tracking-wider"
+              className="text-xs font-bold text-white/80 "
             >
               {t('auth.reset_password.new_password')}
             </label>
             <div className="relative">
               <Lock
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
                 size={18}
               />
               <input
@@ -113,13 +113,13 @@ export default function ResetPassword() {
           <div className="space-y-2">
             <label
               htmlFor="confirmPassword"
-              className="text-xs font-bold text-gray-300 uppercase tracking-wider"
+              className="text-xs font-bold text-white/80 "
             >
               {t('auth.reset_password.confirm_password')}
             </label>
             <div className="relative">
               <Lock
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
                 size={18}
               />
               <input
@@ -157,7 +157,7 @@ export default function ResetPassword() {
         <div className="mt-8 text-center">
           <Link
             to="/accounts/login"
-            className="text-gray-300 hover:text-white inline-flex min-h-11 min-w-11 items-center gap-2 text-sm transition-colors"
+            className="text-white/80 hover:text-white inline-flex min-h-11 min-w-11 items-center gap-2 text-sm transition-colors"
           >
             <ArrowLeft size={16} /> {t('auth.reset_password.cancel')}
           </Link>

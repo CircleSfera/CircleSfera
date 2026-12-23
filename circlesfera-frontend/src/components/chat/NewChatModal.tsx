@@ -157,7 +157,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
             <div className="flex-1 min-w-[100px]">
               <input
                 type="search"
-                className="w-full bg-transparent border-none text-white placeholder-gray-500 focus:ring-0 text-sm p-0 min-h-12"
+                className="w-full bg-transparent border-none text-white placeholder:text-white/50 focus:ring-0 text-sm p-0 min-h-12"
                 placeholder={t('chat.search_dots')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -175,11 +175,11 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
               className="px-4 py-2 border-b border-white/10 shrink-0 overflow-hidden"
             >
               <div className="flex items-center bg-black/20 backdrop-blur-md rounded-xl px-3 py-2 border border-white/10 focus-within:border-brand-primary/50 transition-all">
-                <Users size={16} className="text-white/70 mr-3 shrink-0" />
+                <Users size={16} className="text-white/80 mr-3 shrink-0" />
                 <input
                   type="text"
                   placeholder={t('chat.name_group_optional')}
-                  className="w-full bg-transparent border-none p-0 text-white placeholder-gray-500 focus:ring-0 text-sm min-h-12"
+                  className="w-full bg-transparent border-none p-0 text-white placeholder:text-white/50 focus:ring-0 text-sm min-h-12"
                   value={groupName}
                   onChange={(e) => setGroupName(e.target.value)}
                 />
@@ -198,21 +198,19 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
             </div>
           ) : displayedUsers.length === 0 ? (
             debouncedSearch ? (
-              <div className="flex flex-col items-center justify-center h-32 text-gray-500 space-y-2">
+              <div className="flex flex-col items-center justify-center h-32 text-white/60 space-y-2">
                 <Search className="w-8 h-8 opacity-20" aria-hidden />
                 <p className="text-sm">{t('chat.no_account_found')}</p>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center h-32 text-gray-500/50">
-                <p className="text-xs uppercase tracking-wide font-bold">
-                  {t('chat.no_following')}
-                </p>
+              <div className="flex flex-col items-center justify-center h-32 text-white/60">
+                <p className="text-xs font-bold">{t('chat.no_following')}</p>
               </div>
             )
           ) : (
             <>
               {!debouncedSearch && (
-                <div className="px-2 py-1 text-xs font-black text-white/40 uppercase tracking-[0.15em] sticky top-0 bg-surface-high/90 backdrop-blur-xl z-10">
+                <div className="px-2 py-1 text-xs font-semibold text-white/60 sticky top-0 bg-surface-high/90 backdrop-blur-xl z-10">
                   {t('chat.suggested')}
                 </div>
               )}
@@ -256,7 +254,7 @@ export default function NewChatModal({ isOpen, onClose }: NewChatModalProps) {
                             <div className="font-bold text-white text-sm truncate">
                               {profileUser.username}
                             </div>
-                            <div className="text-xs text-gray-300 truncate">
+                            <div className="text-xs text-white/80 truncate">
                               {profileUser.fullName}
                             </div>
                           </div>

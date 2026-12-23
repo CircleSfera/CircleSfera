@@ -46,7 +46,7 @@ export default function HiddenWordsSettings() {
   });
 
   if (list.isLoading) {
-    return <p className="text-white/50 text-sm">{t('common.loading')}</p>;
+    return <p className="text-white/60 text-sm">{t('common.loading')}</p>;
   }
   if (list.isError || !list.data) {
     return <ErrorState onRetry={() => void list.refetch()} />;
@@ -83,11 +83,11 @@ export default function HiddenWordsSettings() {
             {t('hiddenWords.add')}
           </Button>
         </form>
-        <p className="mb-3 text-xs text-white/40">
+        <p className="mb-3 text-xs text-white/60">
           {t('hiddenWords.count', { count: words.length, max })}
         </p>
         {words.length === 0 ? (
-          <p className="text-white/40 text-sm">{t('hiddenWords.none')}</p>
+          <p className="text-white/60 text-sm">{t('hiddenWords.none')}</p>
         ) : (
           <ul className="space-y-2">
             {words.map((w) => (
@@ -106,7 +106,7 @@ export default function HiddenWordsSettings() {
                 <button
                   type="button"
                   onClick={() => remove.mutate(w.word)}
-                  className="min-h-11 min-w-11 flex items-center justify-center text-white/40 hover:text-white"
+                  className="min-h-11 min-w-11 flex items-center justify-center text-white/60 hover:text-white"
                   aria-label={t('hiddenWords.remove', { word: w.word })}
                 >
                   <X size={16} />

@@ -30,7 +30,7 @@ function SaveState() {
     );
   return (
     <span
-      className="flex items-center gap-1 text-xs text-white/50"
+      className="flex items-center gap-1 text-xs text-white/60"
       role="status"
     >
       {icon}
@@ -72,7 +72,7 @@ export default function EditorTopbar({
         className="flex min-w-0 flex-1 items-center gap-2 min-h-11 rounded-xl px-2 text-left hover:bg-white/5"
       >
         <span className="truncate text-sm font-bold text-white">{name}</span>
-        <Settings2 size={16} className="shrink-0 text-white/50" aria-hidden />
+        <Settings2 size={16} className="shrink-0 text-white/60" aria-hidden />
       </button>
       <SaveState />
       <Button

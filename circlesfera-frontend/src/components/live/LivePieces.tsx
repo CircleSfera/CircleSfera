@@ -34,7 +34,7 @@ export function LiveFrame({
     <div className="live-frame fixed inset-0 z-40 bg-black md:static md:isolate md:z-auto md:flex md:h-dvh md:items-center md:justify-center md:bg-transparent">
       {/* biome-ignore lint/a11y/noStaticElementInteractions: double tap on the video area, with the reaction buttons as the keyboard path */}
       <div
-        className="absolute inset-0 select-none overflow-hidden bg-black md:relative md:inset-auto md:aspect-9/16 md:h-[88vh] md:rounded-3xl md:border md:border-white/10 md:shadow-[0_0_60px_rgba(0,0,0,0.9)]"
+        className="absolute inset-0 select-none overflow-hidden bg-black md:relative md:inset-auto md:aspect-9/16 md:h-[88vh] md:rounded-2xl md:border md:border-white/10 md:shadow-2xl"
         onDoubleClick={onDoubleClick}
       >
         <div className="absolute inset-x-0 top-0 flex h-dvh items-center justify-center md:inset-0 md:h-full">
@@ -135,7 +135,7 @@ export function LiveStatus({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      <div className="flex h-6 items-center gap-1 rounded-md bg-red-600 px-1.5 text-xs font-bold text-white">
+      <div className="flex h-6 items-center gap-1 rounded-sm bg-red-600 px-1.5 text-xs font-bold text-white">
         <span className="uppercase tracking-wide">{t('live.now')}</span>
         {startedAt ? (
           <span className="tabular-nums font-semibold" data-testid="live-clock">
@@ -143,7 +143,7 @@ export function LiveStatus({
           </span>
         ) : null}
       </div>
-      <div className="flex h-6 items-center gap-1 rounded-md bg-black/45 px-1.5 text-xs font-bold text-white">
+      <div className="flex h-6 items-center gap-1 rounded-sm bg-black/45 px-1.5 text-xs font-bold text-white">
         <Eye className="h-3.5 w-3.5" aria-hidden />
         <span className="tabular-nums">{viewers}</span>
         <span className="sr-only">{t('live.viewers')}</span>
@@ -204,7 +204,7 @@ export function LiveCommentLine({
       />
       <span className="live-text min-w-0 text-sm leading-snug text-white wrap-break-word">
         <span className="font-semibold">{username}</span>{' '}
-        <span className="text-white/90">{message}</span>
+        <span className="text-white/80">{message}</span>
       </span>
     </span>
   );
@@ -251,7 +251,7 @@ export function LiveSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative flex max-h-[66%] flex-col rounded-t-3xl border-t border-white/10 bg-surface-elevated pb-(--live-bottom) shadow-[0_-12px_40px_rgba(0,0,0,0.45)] animate-in slide-in-from-bottom-8 duration-200"
+        className="relative flex max-h-[66%] flex-col rounded-t-2xl border-t border-white/10 bg-surface-elevated pb-(--live-bottom) shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
       >
         <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
           <h3

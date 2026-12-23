@@ -9,7 +9,7 @@ export function LandingCta() {
 
   return (
     <section className="px-6 pb-16 pt-4 sm:px-6 sm:pb-24">
-      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-3xl border border-white/10 bg-surface-elevated px-6 py-12 text-center sm:py-16">
+      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated px-6 py-12 text-center sm:py-16">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(var(--brand-primary-rgb),0.35),transparent_65%)] pointer-events-none" />
         <div className="relative">
           <p className={`mb-3 ${EYEBROW}`}>
@@ -18,7 +18,7 @@ export function LandingCta() {
           <h2 className="text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-5xl">
             {t('landing.cta.title')}
           </h2>
-          <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/65 sm:text-lg">
+          <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/60 sm:text-lg">
             {t('landing.cta.subtitle')}
           </p>
           <div

@@ -107,12 +107,12 @@ export function LinkLeaveSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full max-w-md rounded-t-3xl border border-white/10 bg-surface-raised px-4 pt-5 pb-[max(env(safe-area-inset-bottom),16px)] md:rounded-3xl md:pb-5"
+        className="relative w-full max-w-md rounded-t-2xl border border-white/10 bg-surface-raised px-4 pt-5 pb-[max(env(safe-area-inset-bottom),16px)] md:rounded-2xl md:pb-5"
       >
         <h2 id={titleId} className="text-lg font-bold text-white">
           {t('story.link.leaving_title')}
         </h2>
-        <p className="mt-1 text-sm text-white/70">
+        <p className="mt-1 text-sm text-white/80">
           {t('story.link.leaving_body')}
         </p>
         <p className="mt-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-base font-semibold text-white break-all">
@@ -150,7 +150,7 @@ export function LinkLeaveSheet({
           </Button>
         </div>
         {report === 'failed' ? (
-          <p role="alert" className="mt-2 text-center text-xs text-white/70">
+          <p role="alert" className="mt-2 text-center text-xs text-white/80">
             {t('story.link.report_error')}
           </p>
         ) : null}

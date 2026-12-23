@@ -108,7 +108,7 @@ export default function BillingSettings() {
             <h3 className="text-xl font-semibold text-white">
               {subscription?.planName || t('settings.billing.free')}
             </h3>
-            <p className="text-xs text-white/50 mt-1">
+            <p className="text-xs text-white/60 mt-1">
               {subscription?.status
                 ? t(
                     `settings.billing.status_${subscription.status.toLowerCase()}`,
@@ -117,7 +117,7 @@ export default function BillingSettings() {
                 : t('settings.billing.no_subscription')}
             </p>
             {subscription?.priceCents > 0 && (
-              <p className="text-xs text-white/50 mt-1">
+              <p className="text-xs text-white/60 mt-1">
                 {t(
                   subscription.billingInterval === 'year'
                     ? 'settings.billing.price_yearly'
@@ -133,7 +133,7 @@ export default function BillingSettings() {
               </p>
             )}
             {subscription?.currentPeriodEnd && (
-              <p className="text-xs text-white/40 mt-1">
+              <p className="text-xs text-white/60 mt-1">
                 {subscription.cancelAtPeriodEnd
                   ? t('settings.billing.cancels_on')
                   : t('settings.billing.renews_on')}{' '}
@@ -153,7 +153,7 @@ export default function BillingSettings() {
               }
               isLoading={isProcessingPortal}
               variant="primary"
-              className="shrink-0"
+              className="shrink-0 self-center"
             >
               {hasActiveSubscription
                 ? t('settings.billing.manage')
@@ -213,7 +213,7 @@ export default function BillingSettings() {
           subscription.cancelAtPeriodEnd &&
           new Date(subscription.currentPeriodEnd).getTime() > Date.now() && (
             <div className="mt-3 rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-3">
-              <p className="text-sm text-white/70">
+              <p className="text-sm text-white/80">
                 {t('settings.billing.resume_hint', {
                   date: new Date(
                     subscription.currentPeriodEnd,
@@ -277,7 +277,7 @@ export default function BillingSettings() {
                 <span className="min-w-0 truncate text-sm font-semibold text-white">
                   @{other.username}
                 </span>
-                <span className="shrink-0 text-sm text-white/70">
+                <span className="shrink-0 text-sm text-white/80">
                   {other.planName}
                 </span>
               </li>
@@ -307,7 +307,7 @@ export default function BillingSettings() {
             <h4 className="text-sm font-medium text-white">
               {t('settings.billing.verified_badge')}
             </h4>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('settings.billing.verified_desc')}
             </p>
           </div>
@@ -320,7 +320,7 @@ export default function BillingSettings() {
             <h4 className="text-sm font-medium text-white">
               {t('settings.billing.advanced_analytics')}
             </h4>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('settings.billing.advanced_analytics_desc')}
             </p>
           </div>

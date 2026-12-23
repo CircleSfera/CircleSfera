@@ -61,7 +61,7 @@ export default function AdsConsentChoices({
               <span className="block text-base font-semibold text-white leading-snug">
                 {t(`adsConsent.${key}.label`)}
               </span>
-              <span className="block mt-1 text-sm text-white/65 leading-relaxed">
+              <span className="block mt-1 text-sm text-white/60 leading-relaxed">
                 {t(`adsConsent.${key}.hint`)}
               </span>
               {isSelected ? (
@@ -119,7 +119,7 @@ function AdsConsentExplanation({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className="mt-2 rounded-2xl border border-white/10 bg-white/5 p-4 space-y-4 text-sm text-white/75 leading-relaxed"
+      className="mt-2 rounded-2xl border border-white/10 bg-white/5 p-4 space-y-4 text-sm text-white/80 leading-relaxed"
     >
       <h2 id={`${id}-title`} className="text-base font-semibold text-white">
         {t('adsConsent.explain.title')}

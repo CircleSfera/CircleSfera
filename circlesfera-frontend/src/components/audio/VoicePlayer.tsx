@@ -124,7 +124,7 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
         type="button"
         onClick={togglePlay}
         aria-label={isPlaying ? t('voice.pause') : t('voice.play')}
-        className="w-11 h-11 rounded-full bg-accent-blue text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-all shrink-0 shadow-md"
+        className="w-11 h-11 rounded-full bg-accent-blue text-white flex items-center justify-center hover:scale-105 active:scale-95 transition-all shrink-0 shadow-lg"
       >
         {isPlaying ? (
           <Pause className="w-4 h-4 fill-white" />
@@ -164,13 +164,13 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       </div>
 
       {/* Speed & Timer */}
-      <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-300 shrink-0">
+      <div className="flex items-center space-x-1.5 text-xs font-bold text-white/80 shrink-0">
         <span>{formatTime(currentTime > 0 ? currentTime : duration)}</span>
         <button
           type="button"
           onClick={cycleSpeed}
           aria-label={t('voice.speed', { speed: speeds[speedIndex] })}
-          className="min-h-11 min-w-11 px-1.5 py-0.5 bg-white/10 hover:bg-white/20 active:scale-95 rounded-md text-xs text-accent-blue font-extrabold transition-all"
+          className="min-h-11 min-w-11 px-1.5 py-0.5 bg-white/10 hover:bg-white/20 active:scale-95 rounded-lg text-xs text-accent-blue font-bold transition-all"
         >
           {speeds[speedIndex]}x
         </button>

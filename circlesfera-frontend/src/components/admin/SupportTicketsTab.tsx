@@ -60,7 +60,7 @@ function statusBadgeClass(status: ShownStatus) {
     case 'RESOLVED':
       return 'bg-green-500/20 text-green-500';
     case 'CLOSED':
-      return 'bg-white/10 text-white/50';
+      return 'bg-white/10 text-white/60';
     case 'ESCALATED':
       return 'bg-brand-primary/20 text-brand-primary-text';
     case 'WAITING':
@@ -181,7 +181,7 @@ function ConversationMessage({
       }`}
     >
       <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-white/60">
-        <span className="font-semibold text-white/85">{author}</span>
+        <span className="font-semibold text-white/80">{author}</span>
         {internal && (
           <span className="font-semibold text-yellow-400">
             {t('admin.support.internal_note')}
@@ -192,7 +192,7 @@ function ConversationMessage({
           <span>{t('admin.support.by_email')}</span>
         )}
       </p>
-      <p className="text-sm text-white/85 whitespace-pre-wrap wrap-break-word leading-relaxed">
+      <p className="text-sm text-white/80 whitespace-pre-wrap wrap-break-word leading-relaxed">
         {systemText ?? message.body}
       </p>
     </li>
@@ -688,7 +688,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     meta={
                       <>
                         {ticket.withoutAccount && <WithoutAccountBadge />}
-                        <span className="text-white/70">
+                        <span className="text-white/80">
                           {t(`supportPage.category.${ticket.category}`)}
                         </span>
                         {ticket.priority === 'HIGH' && (
@@ -734,14 +734,14 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     <h3 className="text-base sm:text-lg font-semibold text-white truncate">
                       {selectedTicket.subject}
                     </h3>
-                    <p className="text-xs text-white/50 truncate">
+                    <p className="text-xs text-white/60 truncate">
                       {selectedTicket.reference
                         ? `#${selectedTicket.reference}`
                         : `ID: ${selectedTicket.id}`}
                     </p>
                   </div>
                   {withModeration && (
-                    <div className="rounded-xl border border-brand-primary/30 bg-brand-primary/10 p-3 text-sm text-white/85">
+                    <div className="rounded-xl border border-brand-primary/30 bg-brand-primary/10 p-3 text-sm text-white/80">
                       <p>{t('admin.support.with_moderation_notice')}</p>
                       <a
                         href={staffTabHref('reports')}
@@ -753,7 +753,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     </div>
                   )}
                   {selectedTicket.status === 'ESCALATED' && !withModeration && (
-                    <p className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white/85">
+                    <p className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white/80">
                       {t('admin.support.moderation_decided')}
                     </p>
                   )}
@@ -794,15 +794,15 @@ export default function SupportTicketsTab({ onToast }: Props) {
                 <div className="flex-1 overflow-y-auto custom-scrollbar p-2.5 sm:p-3 space-y-3">
                   <dl className="text-sm">
                     <div className="py-2.5 border-b border-white/5">
-                      <dt className="text-xs font-medium text-white/50 mb-1">
+                      <dt className="text-xs font-medium text-white/60 mb-1">
                         {t('admin.support.email_label')}
                       </dt>
                       <dd className="text-white font-semibold flex items-center gap-2">
-                        <Mail size={14} className="text-white/50 shrink-0" />
+                        <Mail size={14} className="text-white/60 shrink-0" />
                         {selectedTicket.email}
                       </dd>
                       {selectedTicket.user?.profile?.username && (
-                        <dd className="text-xs text-white/50 mt-1">
+                        <dd className="text-xs text-white/60 mt-1">
                           @{selectedTicket.user?.profile?.username}
                         </dd>
                       )}
@@ -816,7 +816,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2.5 border-b border-white/5">
-                      <dt className="text-xs font-medium text-white/50">
+                      <dt className="text-xs font-medium text-white/60">
                         {t('admin.support.status_label')}
                       </dt>
                       <dd>
@@ -832,7 +832,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     {detail?.rating && (
                       <div className="py-2.5 border-b border-white/5">
                         <div className="flex items-center justify-between gap-3">
-                          <dt className="text-xs font-medium text-white/50">
+                          <dt className="text-xs font-medium text-white/60">
                             {t('admin.support.rating.label')}
                           </dt>
                           <dd
@@ -854,7 +854,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     )}
                     {targetState(selectedTicket, now) && (
                       <div className="flex items-center justify-between gap-3 py-2.5 border-b border-white/5">
-                        <dt className="text-xs font-medium text-white/50">
+                        <dt className="text-xs font-medium text-white/60">
                           {t('admin.support.target.label')}
                         </dt>
                         <dd className="text-sm text-right">
@@ -863,7 +863,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       </div>
                     )}
                     <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
-                      <dt className="text-xs font-medium text-white/50">
+                      <dt className="text-xs font-medium text-white/60">
                         {t('admin.support.filter_priority')}
                       </dt>
                       <dd>
@@ -884,7 +884,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2 border-b border-white/5">
-                      <dt className="text-xs font-medium text-white/50">
+                      <dt className="text-xs font-medium text-white/60">
                         {t('admin.support.assignee')}
                       </dt>
                       <dd className="flex items-center gap-2">
@@ -970,7 +970,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       </dd>
                     </div>
                   </dl>
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-white/60">
                     {t('admin.support.created_at', {
                       date: formatDateTime(
                         selectedTicket.createdAt,
@@ -984,12 +984,12 @@ export default function SupportTicketsTab({ onToast }: Props) {
                       aria-label={t('admin.support.account.title')}
                       className="rounded-xl border border-white/10 bg-white/3 p-3"
                     >
-                      <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2">
+                      <p className="text-xs font-semibold text-white/60 mb-2">
                         {t('admin.support.account.title')}
                       </p>
                       <dl className="space-y-1.5 text-sm">
                         <div className="flex justify-between gap-3">
-                          <dt className="text-white/50">
+                          <dt className="text-white/60">
                             {t('admin.support.account.plan')}
                           </dt>
                           <dd className="font-semibold text-white">
@@ -999,7 +999,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           </dd>
                         </div>
                         <div className="flex justify-between gap-3">
-                          <dt className="text-white/50">
+                          <dt className="text-white/60">
                             {t('admin.support.account.identity')}
                           </dt>
                           <dd className="font-semibold text-white">
@@ -1015,7 +1015,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                             key={profile.id}
                             className="flex justify-between gap-3"
                           >
-                            <span className="truncate text-white/70">
+                            <span className="truncate text-white/80">
                               @{profile.username}
                             </span>
                             <span
@@ -1041,12 +1041,12 @@ export default function SupportTicketsTab({ onToast }: Props) {
                     aria-label={t('admin.support.conversation')}
                     className="space-y-2"
                   >
-                    <p className="text-xs font-semibold text-white/50 uppercase tracking-wide">
+                    <p className="text-xs font-semibold text-white/60 ">
                       {t('admin.support.conversation')}
                     </p>
                     {/* Until the conversation loads, what the requester wrote */}
                     {messages.length === 0 && (
-                      <p className="text-sm text-white/70 whitespace-pre-wrap leading-relaxed">
+                      <p className="text-sm text-white/80 whitespace-pre-wrap leading-relaxed">
                         {selectedTicket.message}
                       </p>
                     )}
@@ -1156,7 +1156,7 @@ export default function SupportTicketsTab({ onToast }: Props) {
                           <p className="text-sm font-semibold text-yellow-400">
                             {t('admin.support.new_message_title')}
                           </p>
-                          <p className="text-xs text-white/70">
+                          <p className="text-xs text-white/80">
                             {t('admin.support.new_message_hint')}
                           </p>
                         </div>

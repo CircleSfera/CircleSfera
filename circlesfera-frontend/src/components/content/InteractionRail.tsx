@@ -73,12 +73,12 @@ export default function InteractionRail({
       : 'w-11 h-11 inline-flex items-center justify-center';
 
   const iconShadow = isVertical
-    ? 'drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] transition-transform hover:scale-110 active:scale-90'
+    ? 'drop-shadow-lg transition-transform hover:scale-110 active:scale-90'
     : '';
 
   const ShareIcon = shareIcon === 'share' ? Share2 : Send;
   const countClass = isVertical
-    ? 'text-white font-semibold text-xs drop-shadow-md leading-none'
+    ? 'text-white font-semibold text-xs drop-shadow-lg leading-none'
     : 'sr-only';
 
   const likeCommentShare = (

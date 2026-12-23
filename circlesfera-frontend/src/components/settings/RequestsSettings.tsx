@@ -72,7 +72,7 @@ export default function RequestsSettings() {
                     <p className="text-sm font-semibold text-white truncate">
                       {user.fullName || user.username}
                     </p>
-                    <p className="text-xs text-white/50 truncate">
+                    <p className="text-xs text-white/60 truncate">
                       @{user.username}
                     </p>
                   </div>

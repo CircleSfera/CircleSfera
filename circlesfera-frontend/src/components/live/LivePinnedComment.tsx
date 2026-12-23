@@ -26,7 +26,7 @@ export const LivePinnedComment: React.FC<LivePinnedCommentProps> = ({
   if (!pinnedComment) return null;
 
   return (
-    <div className="flex items-center justify-between p-2.5 bg-black/70 border border-blue-500/30 rounded-2xl backdrop-blur-xl mb-2 text-xs text-white shadow-xl animate-fade-in">
+    <div className="flex items-center justify-between p-2.5 bg-black/70 border border-blue-500/30 rounded-2xl backdrop-blur-xl mb-2 text-xs text-white shadow-2xl animate-fade-in">
       <div className="flex items-start space-x-2 overflow-hidden">
         <Pin className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
         <div className="overflow-hidden">
@@ -39,11 +39,11 @@ export const LivePinnedComment: React.FC<LivePinnedCommentProps> = ({
             <span className="font-bold text-blue-300 truncate">
               {pinnedComment.username}
             </span>
-            <span className="text-xs text-white/60 font-semibold uppercase tracking-wider">
+            <span className="text-xs text-white/60 font-semibold ">
               • {t('live.pinned')}
             </span>
           </div>
-          <p className="text-white/90 font-medium wrap-break-word mt-0.5">
+          <p className="text-white/80 font-medium wrap-break-word mt-0.5">
             {pinnedComment.message}
           </p>
         </div>

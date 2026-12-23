@@ -74,12 +74,12 @@ export default function MapBottomSheet({
               'absolute z-50 flex flex-col overflow-hidden',
               'inset-x-0 bottom-0 w-full',
               'rounded-t-[22px] border border-white/12 border-b-0',
-              'bg-black/72 backdrop-blur-xl shadow-[0_-12px_40px_rgba(0,0,0,0.5)]',
+              'bg-black/72 backdrop-blur-xl shadow-2xl',
               // Desktop: centered floating card (same bottom-sheet pattern, constrained width)
               'md:left-1/2 md:right-auto md:-translate-x-1/2 md:bottom-6',
               desktopWidthClass,
               'md:rounded-[22px] md:border md:border-white/12',
-              'md:shadow-[0_16px_48px_rgba(0,0,0,0.55)]',
+              'md:shadow-2xl',
               maxHeightClass,
             ].join(' ')}
             role="dialog"
@@ -102,7 +102,7 @@ export default function MapBottomSheet({
                   {title}
                 </h2>
                 {subtitle ? (
-                  <p className="text-xs text-white/50 mt-0.5 truncate">
+                  <p className="text-xs text-white/60 mt-0.5 truncate">
                     {subtitle}
                   </p>
                 ) : null}

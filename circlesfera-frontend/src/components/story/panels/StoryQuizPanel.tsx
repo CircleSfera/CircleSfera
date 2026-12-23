@@ -59,7 +59,7 @@ export default function StoryQuizPanel({
         aria-label={t('createPost.storyComposer.poll_question')}
         className={SETUP_INPUT}
       />
-      <p className="text-xs text-white/50">
+      <p className="text-xs text-white/60">
         {t('createPost.storyComposer.quiz_correct_hint')}
       </p>
       <div className="space-y-2">
@@ -76,7 +76,7 @@ export default function StoryQuizPanel({
               className={`w-11 h-11 shrink-0 rounded-full text-sm font-bold border ${
                 correctIndex === index
                   ? 'bg-green-500 border-green-500 text-white'
-                  : 'bg-white/6 border-white/10 text-white/70'
+                  : 'bg-white/6 border-white/10 text-white/80'
               }`}
             >
               {letter(index)}
@@ -111,7 +111,7 @@ export default function StoryQuizPanel({
                 aria-label={t('createPost.storyComposer.poll_remove_option', {
                   n: index + 1,
                 })}
-                className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full bg-white/6 border border-white/10 text-white/70"
+                className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full bg-white/6 border border-white/10 text-white/80"
               >
                 <X size={16} aria-hidden />
               </button>

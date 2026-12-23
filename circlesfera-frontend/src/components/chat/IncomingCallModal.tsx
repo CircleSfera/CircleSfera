@@ -67,7 +67,7 @@ export const IncomingCallModal: React.FC = () => {
         <h2 className="text-xl font-bold text-white mb-1">
           {remoteUser?.profile.fullName || remoteUser?.profile.username}
         </h2>
-        <p className="text-body-sm text-white/70 mb-10">
+        <p className="text-body-sm text-white/80 mb-10">
           {callType === 'video'
             ? t('chat.incoming_video_call')
             : t('chat.incoming_audio_call')}

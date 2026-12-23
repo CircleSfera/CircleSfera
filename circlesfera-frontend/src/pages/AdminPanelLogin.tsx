@@ -261,14 +261,14 @@ export default function AdminPanelLogin() {
           <img src={logoSrc} alt="CircleSfera" className="h-10 w-auto mb-3" />
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-primary/15 border border-brand-primary/25 mb-3">
             <ShieldCheck size={12} className="text-brand-primary-text" />
-            <span className="text-xs font-bold uppercase tracking-widest text-brand-primary-text">
+            <span className="text-xs font-bold text-brand-primary-text">
               {t(isBackofficeHost() ? 'backoffice.title' : 'adminPanel.title')}
             </span>
           </div>
-          <h1 className="text-lg sm:text-xl md:text-2xl font-black text-center tracking-tighter bg-clip-text text-transparent bg-linear-to-r from-white via-white to-white/40">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-center tracking-tighter bg-clip-text text-transparent bg-linear-to-r from-white via-white to-white/40">
             {t('adminPanel.login.heading')}
           </h1>
-          <p className="text-gray-500 text-center font-bold mt-2 tracking-wide uppercase text-xs">
+          <p className="text-white/60 text-center font-bold mt-2 text-xs">
             {t('adminPanel.login.subtitle')}
           </p>
         </div>
@@ -281,7 +281,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-email"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.email')}
               </label>
@@ -292,7 +292,7 @@ export default function AdminPanelLogin() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="username"
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('adminPanel.login.email_placeholder')}
               />
@@ -300,7 +300,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.password')}
               </label>
@@ -311,7 +311,7 @@ export default function AdminPanelLogin() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
               />
             </div>
@@ -356,7 +356,7 @@ export default function AdminPanelLogin() {
                   setStep('access');
                   setError(null);
                 }}
-                className="min-h-11 px-3 text-xs text-gray-400 hover:text-white transition-colors font-bold"
+                className="min-h-11 px-3 text-xs text-white/60 hover:text-white transition-colors font-bold"
               >
                 {t('adminPanel.login.access_open')}
               </button>
@@ -373,7 +373,7 @@ export default function AdminPanelLogin() {
               <h2 className="text-sm font-bold text-white">
                 {t('adminPanel.login.access_title')}
               </h2>
-              <p className="text-xs text-white/70 leading-relaxed">
+              <p className="text-xs text-white/80 leading-relaxed">
                 {t('adminPanel.login.access_hint', {
                   min: STAFF_PASSWORD_MIN_LENGTH,
                 })}
@@ -382,7 +382,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-access-email"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.email')}
               </label>
@@ -393,7 +393,7 @@ export default function AdminPanelLogin() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="username"
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('adminPanel.login.email_placeholder')}
               />
@@ -402,7 +402,7 @@ export default function AdminPanelLogin() {
               <div>
                 <label
                   htmlFor="admin-access-code"
-                  className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                  className="block text-xs font-bold text-white/60 mb-1 px-1"
                 >
                   {t('adminPanel.login.enrol_code')}
                 </label>
@@ -414,7 +414,7 @@ export default function AdminPanelLogin() {
                   spellCheck={false}
                   value={proof}
                   onChange={(e) => setProof(e.target.value.slice(0, 20))}
-                  className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-base tracking-widest font-mono text-center uppercase"
+                  className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-base tracking-widest font-mono text-center uppercase"
                   style={{ height: 'var(--input-height-standard, 48px)' }}
                   placeholder={t('adminPanel.login.enrol_code_placeholder')}
                 />
@@ -423,7 +423,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-access-password"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.new_password')}
               </label>
@@ -436,12 +436,12 @@ export default function AdminPanelLogin() {
                 minLength={STAFF_PASSWORD_MIN_LENGTH}
                 autoComplete="new-password"
                 aria-describedby="admin-access-password-rule"
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
               />
               <p
                 id="admin-access-password-rule"
-                className="text-xs text-gray-500 mt-1 px-1"
+                className="text-xs text-white/60 mt-1 px-1"
               >
                 {t('adminPanel.login.new_password_rule', {
                   min: STAFF_PASSWORD_MIN_LENGTH,
@@ -451,7 +451,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-access-repeat"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.repeat_password')}
               </label>
@@ -463,7 +463,7 @@ export default function AdminPanelLogin() {
                 required
                 autoComplete="new-password"
                 aria-invalid={passwordsDiffer}
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
               />
               {passwordsDiffer && (
@@ -497,7 +497,7 @@ export default function AdminPanelLogin() {
                   setStep('credentials');
                   setError(null);
                 }}
-                className="min-h-11 px-3 text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wide font-bold"
+                className="min-h-11 px-3 text-xs text-white/60 hover:text-white transition-colors font-bold"
               >
                 {t('adminPanel.login.back')}
               </button>
@@ -514,14 +514,14 @@ export default function AdminPanelLogin() {
               <h2 className="text-sm font-bold text-white">
                 {t('adminPanel.login.enrol_title')}
               </h2>
-              <p className="text-xs text-white/70 leading-relaxed">
+              <p className="text-xs text-white/80 leading-relaxed">
                 {t('adminPanel.login.enrol_hint')}
               </p>
             </div>
             <div>
               <label
                 htmlFor="admin-enrol-code"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.enrol_code')}
               </label>
@@ -533,7 +533,7 @@ export default function AdminPanelLogin() {
                 spellCheck={false}
                 value={proof}
                 onChange={(e) => setProof(e.target.value.slice(0, 20))}
-                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-500 outline-none text-base tracking-widest font-mono text-center uppercase"
+                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-widest font-mono text-center uppercase"
                 placeholder={t('adminPanel.login.enrol_code_placeholder')}
               />
             </div>
@@ -560,7 +560,7 @@ export default function AdminPanelLogin() {
                 setProof('');
                 setError(null);
               }}
-              className="w-full min-h-11 text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wide font-bold"
+              className="w-full min-h-11 text-xs text-white/60 hover:text-white transition-colors font-bold"
             >
               {t('adminPanel.login.back')}
             </button>
@@ -574,7 +574,7 @@ export default function AdminPanelLogin() {
           >
             {step === 'mfa-setup' && (
               <div className="p-3 bg-white/5 border border-white/10 rounded-lg space-y-3">
-                <p className="text-xs text-white/70 font-medium leading-relaxed">
+                <p className="text-xs text-white/80 font-medium leading-relaxed">
                   {t('adminPanel.login.mfa_setup')}
                 </p>
                 {qrCodeDataUrl && (
@@ -590,7 +590,7 @@ export default function AdminPanelLogin() {
                 )}
                 {secret && (
                   <div className="space-y-1.5">
-                    <p className="text-xs font-bold uppercase tracking-widest text-gray-500 text-center">
+                    <p className="text-xs font-bold text-white/60 text-center">
                       {t('adminPanel.login.manual_secret')}
                     </p>
                     <div className="flex items-center gap-2">
@@ -613,7 +613,7 @@ export default function AdminPanelLogin() {
             <div>
               <label
                 htmlFor="admin-mfa"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('adminPanel.login.mfa_code')}
               </label>
@@ -627,10 +627,10 @@ export default function AdminPanelLogin() {
                 onChange={(e) =>
                   setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                 }
-                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+                className="w-full min-h-12 px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-[0.5em] font-mono text-center"
                 placeholder="000000"
               />
-              <p className="text-xs text-gray-500 mt-2 text-center">
+              <p className="text-xs text-white/60 mt-2 text-center">
                 {t('adminPanel.login.mfa_hint')}
               </p>
             </div>
@@ -657,14 +657,14 @@ export default function AdminPanelLogin() {
                 setCode('');
                 setError(null);
               }}
-              className="w-full min-h-11 text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wide font-bold"
+              className="w-full min-h-11 text-xs text-white/60 hover:text-white transition-colors font-bold"
             >
               {t('adminPanel.login.back')}
             </button>
           </form>
         )}
 
-        <p className="mt-8 text-center text-gray-600 text-xs font-medium relative z-10">
+        <p className="mt-8 text-center text-white/60 text-xs font-medium relative z-10">
           {t('adminPanel.login.footer')}
         </p>
       </div>

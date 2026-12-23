@@ -30,10 +30,8 @@ export function StoryStickerSetup({
           <Icon size={16} aria-hidden />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-white/60 uppercase tracking-[0.14em]">
-            {title}
-          </p>
-          <p className="text-xs text-white/50 truncate">{hint}</p>
+          <p className="text-xs font-bold text-white/60 ">{title}</p>
+          <p className="text-xs text-white/60 truncate">{hint}</p>
         </div>
       </div>
       {children}

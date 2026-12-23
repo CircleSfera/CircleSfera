@@ -49,10 +49,10 @@ export function CountdownClock({ endsAt }: { endsAt: string }) {
           key={unit}
           className="rounded-xl border border-white/15 bg-surface-high py-1.5 text-center"
         >
-          <span className="block text-lg font-black tabular-nums leading-tight text-white">
+          <span className="block text-lg font-bold tabular-nums leading-tight text-white">
             {String(value).padStart(2, '0')}
           </span>
-          <span className="block text-xs font-semibold uppercase tracking-wider text-white/55">
+          <span className="block text-xs font-semibold text-white/60">
             {unit}
           </span>
         </div>

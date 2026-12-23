@@ -16,7 +16,7 @@ export function promptIdentityVerification(t: TFunction): void {
         <span className="font-bold text-sm">
           {t('pricingPage.verification_required_title')}
         </span>
-        <span className="text-xs text-white/70">
+        <span className="text-xs text-white/80">
           {t('pricingPage.verification_required_desc')}
         </span>
         <Button

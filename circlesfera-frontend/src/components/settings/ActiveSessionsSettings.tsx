@@ -93,7 +93,7 @@ export const ActiveSessionsSettings: React.FC = () => {
   const knowsCurrent = sessions.some((session) => session.isCurrent);
 
   const getDeviceIcon = (ua?: string) => {
-    if (!ua) return <Globe className="w-5 h-5 text-gray-400" />;
+    if (!ua) return <Globe className="w-5 h-5 text-white/60" />;
     const lower = ua.toLowerCase();
     if (
       lower.includes('mobile') ||
@@ -127,7 +127,7 @@ export const ActiveSessionsSettings: React.FC = () => {
             <h3 className="text-base font-bold text-white tracking-tight">
               {t('settings.security.sessions_title')}
             </h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-white/60">
               {t('settings.security.sessions_subtitle')}
             </p>
           </div>
@@ -161,14 +161,14 @@ export const ActiveSessionsSettings: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="flex justify-center items-center py-6 text-gray-400">
+        <div className="flex justify-center items-center py-6 text-white/60">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
           <span className="text-xs font-medium">
             {t('settings.security.loading_sessions')}
           </span>
         </div>
       ) : loadFailed ? null : sessions.length === 0 ? (
-        <p className="text-xs text-gray-500 italic py-2">
+        <p className="text-xs text-white/60 italic py-2">
           {t('settings.security.no_other_sessions')}
         </p>
       ) : (
@@ -195,7 +195,7 @@ export const ActiveSessionsSettings: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center space-x-2 text-xs text-gray-400 mt-0.5">
+                    <div className="flex items-center space-x-2 text-xs text-white/60 mt-0.5">
                       <span>IP: {session.ipAddress || '—'}</span>
                       <span>•</span>
                       <span>
@@ -211,7 +211,7 @@ export const ActiveSessionsSettings: React.FC = () => {
                     onClick={() => handleRevokeSingle(session.id)}
                     disabled={revokingId === session.id}
                     aria-label={t('settings.security.revoke_session')}
-                    className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-brand-secondary hover:bg-brand-secondary/10 rounded-full transition-colors"
+                    className="w-11 h-11 flex items-center justify-center text-white/60 hover:text-brand-secondary hover:bg-brand-secondary/10 rounded-full transition-colors"
                   >
                     {revokingId === session.id ? (
                       <Loader2 className="w-4 h-4 animate-spin text-red-400" />

@@ -41,7 +41,7 @@ export function Table({
                 <th
                   key={typeof h === 'string' ? h : idx}
                   className={clsx(
-                    'px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-white/50 whitespace-nowrap',
+                    'px-3 py-2.5 text-xs font-semibold text-white/60 whitespace-nowrap',
                     columnWidths?.[idx],
                   )}
                 >
@@ -62,7 +62,7 @@ export function Table({
                     // tell one cell from the next: the position does.
                     // biome-ignore lint/suspicious/noArrayIndexKey: fixed columns of a placeholder row
                     <td key={`${rowId}-${idx}`} className="px-3 py-4">
-                      <div className="h-4 bg-white/10 rounded-md w-full max-w-35" />
+                      <div className="h-4 bg-white/10 rounded-sm w-full max-w-35" />
                     </td>
                   ))}
                 </tr>
@@ -107,7 +107,7 @@ const STATUS_STYLES: Record<
     icon: CheckCircle,
   },
   dismissed: {
-    className: 'text-white/50 bg-white/5 border-white/10',
+    className: 'text-white/60 bg-white/5 border-white/10',
     icon: CheckCircle,
   },
   active: {
@@ -124,11 +124,11 @@ const STATUS_STYLES: Record<
   },
   // An account being deleted, or off for another reason: not a sanction.
   deleting: {
-    className: 'text-white/50 bg-white/5 border-white/10',
+    className: 'text-white/60 bg-white/5 border-white/10',
     icon: Clock,
   },
   inactive: {
-    className: 'text-white/50 bg-white/5 border-white/10',
+    className: 'text-white/60 bg-white/5 border-white/10',
     icon: Clock,
   },
   registered: {
@@ -156,7 +156,7 @@ export function StatusBadge({
   return (
     <span
       className={clsx(
-        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border',
+        'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border',
         entry.className,
       )}
     >
@@ -239,7 +239,7 @@ export function Pagination({ meta, onPageChange }: PaginationProps) {
 
   return (
     <div className="mt-2 px-1 sm:px-2 py-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-white/5">
-      <p className="text-xs text-white/50">
+      <p className="text-xs text-white/60">
         {t('admin.table.pagination_from_to', {
           from: (meta.page - 1) * meta.limit + 1,
           to: Math.min(meta.page * meta.limit, meta.total),
@@ -248,7 +248,7 @@ export function Pagination({ meta, onPageChange }: PaginationProps) {
       </p>
       {showPager && (
         <div className="flex items-center gap-2 ml-auto">
-          <p className="text-xs text-white/50 sm:hidden font-semibold">
+          <p className="text-xs text-white/60 sm:hidden font-semibold">
             {t('admin.table.pagination_page', {
               page: meta.page,
               totalPages: meta.totalPages,
@@ -350,7 +350,7 @@ export function SearchInput({
       icon={
         <svg
           aria-hidden="true"
-          className="text-white/50 w-5 h-5"
+          className="text-white/60 w-5 h-5"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"

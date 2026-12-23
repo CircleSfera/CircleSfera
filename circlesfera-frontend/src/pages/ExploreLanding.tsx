@@ -54,7 +54,7 @@ export default function ExploreLanding() {
 
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {BLOCKS.map(({ key, icon: Icon }) => (
-            <li key={key} className="rounded-3xl glass-panel p-6">
+            <li key={key} className="rounded-2xl glass-panel p-6">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
                 <Icon size={22} strokeWidth={1.75} aria-hidden />
               </span>
@@ -72,11 +72,11 @@ export default function ExploreLanding() {
           <ExploreVisual />
         </div>
 
-        <div className="rounded-3xl glass-panel p-6 md:p-12 text-center max-w-3xl mx-auto">
-          <h2 className="text-2xl md:text-3xl font-black tracking-tight mb-3">
+        <div className="rounded-2xl glass-panel p-6 md:p-12 text-center max-w-3xl mx-auto">
+          <h2 className="text-2xl md:text-3xl font-bold tracking-tight mb-3">
             {t('explore.landing.join_title')}
           </h2>
-          <p className="text-sm md:text-base text-white/50 max-w-md mx-auto mb-6">
+          <p className="text-sm md:text-base text-white/60 max-w-md mx-auto mb-6">
             {t('explore.landing.join_desc')}
           </p>
           <div

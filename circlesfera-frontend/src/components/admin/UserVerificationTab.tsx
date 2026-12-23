@@ -348,7 +348,7 @@ export default function UserVerificationTab({
                           size={18}
                         />
                       </h3>
-                      <p className="text-xs text-white/50 truncate">
+                      <p className="text-xs text-white/60 truncate">
                         {t('admin.shared.reference', { id: selectedUser.id })}
                       </p>
                     </div>
@@ -369,7 +369,7 @@ export default function UserVerificationTab({
 
                 <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-6">
                   <section>
-                    <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
+                    <h4 className="text-xs font-semibold text-white/60 mb-3">
                       {t('admin.verification.kyc_status_title')}
                     </h4>
 
@@ -377,11 +377,11 @@ export default function UserVerificationTab({
                       <div className="flex flex-wrap items-center gap-2">
                         {selectedUser.identityVerifiedAt ? (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-green-500/10 text-green-400 text-xs font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-green-500/10 text-green-400 text-xs font-semibold ">
                               <CheckCircle2 size={13} />
                               {t('admin.verification.kyc_verified_title')}
                             </span>
-                            <span className="text-xs text-white/50">
+                            <span className="text-xs text-white/60">
                               {t(
                                 'admin.verification.kyc_verified_description',
                                 {
@@ -395,21 +395,21 @@ export default function UserVerificationTab({
                           </>
                         ) : selectedUser.stripeIdentitySessionId ? (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-yellow-500/10 text-yellow-400 text-xs font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-yellow-500/10 text-yellow-400 text-xs font-semibold ">
                               <Clock size={13} />
                               {t('admin.verification.kyc_session_title')}
                             </span>
-                            <span className="text-xs text-white/50">
+                            <span className="text-xs text-white/60">
                               {t('admin.verification.kyc_session_description')}
                             </span>
                           </>
                         ) : (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 text-white/70 text-xs font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-white/5 text-white/80 text-xs font-semibold ">
                               <UserX size={13} />
                               {t('admin.verification.kyc_not_started_title')}
                             </span>
-                            <span className="text-xs text-white/50">
+                            <span className="text-xs text-white/60">
                               {t(
                                 'admin.verification.kyc_not_started_description',
                               )}
@@ -420,7 +420,7 @@ export default function UserVerificationTab({
 
                       <dl className="text-sm">
                         <div className="py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 mb-1">
+                          <dt className="text-xs font-medium text-white/60 mb-1">
                             {t('admin.verification.session_id_label')}
                           </dt>
                           <dd className="text-white text-xs font-mono break-all">
@@ -458,7 +458,7 @@ export default function UserVerificationTab({
                               <RefreshCw size={16} className="mr-2" />{' '}
                               {t('admin.verification.revoke_kyc')}
                             </Button>
-                            <p className="text-xs text-white/50">
+                            <p className="text-xs text-white/60">
                               {t('admin.verification.revoke_hint')}
                             </p>
                           </div>
@@ -468,7 +468,7 @@ export default function UserVerificationTab({
 
                   {canEdit ? (
                     <section>
-                      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
+                      <h4 className="text-xs font-semibold text-white/60 mb-3">
                         {t('admin.verification.level_controls_title')}
                       </h4>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-3">
@@ -493,7 +493,7 @@ export default function UserVerificationTab({
                               {t('admin.verification.level_elite')}
                             </option>
                           </Select>
-                          <p className="text-xs text-white/50">
+                          <p className="text-xs text-white/60">
                             {t('admin.verification.level_hint')}
                           </p>
                         </div>
@@ -514,14 +514,14 @@ export default function UserVerificationTab({
                               {t('admin.verification.account_business')}
                             </option>
                           </Select>
-                          <p className="text-xs text-white/50">
+                          <p className="text-xs text-white/60">
                             {t('admin.verification.account_type_hint')}
                           </p>
                         </div>
                       </div>
                     </section>
                   ) : (
-                    <p className="text-sm text-white/50">
+                    <p className="text-sm text-white/60">
                       {t('admin.shared.read_only_role')}
                     </p>
                   )}

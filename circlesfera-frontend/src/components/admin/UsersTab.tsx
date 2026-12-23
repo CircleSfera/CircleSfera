@@ -354,7 +354,7 @@ export default function Dashboard({ onToast }: Props) {
           <Button
             onClick={handleExport}
             variant="outline"
-            className="text-white/70 hover:text-white border-white/10"
+            className="text-white/80 hover:text-white border-white/10"
             aria-label={t('admin.users.export_csv_aria')}
           >
             <Download size={16} className="mr-2" />
@@ -477,7 +477,7 @@ export default function Dashboard({ onToast }: Props) {
                             size={14}
                           />
                           {user.isTestAccount && (
-                            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-300">
+                            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-bold text-amber-300">
                               {t('admin.users.test_account')}
                             </span>
                           )}

@@ -43,7 +43,7 @@ export function RecurringIncomeDays() {
         <h3 className="text-sm font-semibold text-white">
           {t('admin.monetization.income_title')}
         </h3>
-        <p className="mt-1 text-sm text-white/70">
+        <p className="mt-1 text-sm text-white/80">
           {t('admin.monetization.income_error')}
         </p>
         <Button
@@ -86,7 +86,7 @@ export function RecurringIncomeDays() {
     const cents = newest.mrrCents - from.mrrCents;
     if (cents === 0)
       return (
-        <span className="text-white/50">
+        <span className="text-white/60">
           {t('admin.monetization.income_no_change')}
         </span>
       );
@@ -103,12 +103,12 @@ export function RecurringIncomeDays() {
       <h3 className="text-sm font-semibold text-white">
         {t('admin.monetization.income_title')}
       </h3>
-      <p className="text-white/50 text-xs">
+      <p className="text-white/60 text-xs">
         {t('admin.monetization.income_subtitle')}
       </p>
 
       {days.length < 2 ? (
-        <p className="mt-2 text-sm text-white/70">
+        <p className="mt-2 text-sm text-white/80">
           {newest
             ? t('admin.monetization.income_one_day', {
                 date: formatKeptDay(newest.day, i18n.language),
@@ -123,7 +123,7 @@ export function RecurringIncomeDays() {
                 key={day.day}
                 className="flex items-center justify-between gap-3 py-2"
               >
-                <span className="min-w-0 text-sm text-white/70 truncate">
+                <span className="min-w-0 text-sm text-white/80 truncate">
                   {label}
                 </span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-white">
@@ -133,7 +133,7 @@ export function RecurringIncomeDays() {
               </li>
             ))}
           </ul>
-          <h4 className="mt-3 text-xs font-semibold text-white/50">
+          <h4 className="mt-3 text-xs font-semibold text-white/60">
             {t('admin.monetization.income_last_days')}
           </h4>
           <ul className="divide-y divide-white/5">
@@ -142,14 +142,14 @@ export function RecurringIncomeDays() {
                 key={day.day}
                 className="flex items-center justify-between gap-3 py-2 last:pb-0"
               >
-                <span className="min-w-0 text-sm text-white/70 truncate">
+                <span className="min-w-0 text-sm text-white/80 truncate">
                   {formatKeptDay(day.day, i18n.language)}
                 </span>
                 <span className="shrink-0 text-sm tabular-nums text-white">
                   <span className="font-semibold">
                     {formatCents(day.mrrCents, i18n.language)}
                   </span>{' '}
-                  <span className="text-xs text-white/50">
+                  <span className="text-xs text-white/60">
                     {t('admin.monetization.income_subscriptions', {
                       count: day.activeSubscriptions,
                     })}

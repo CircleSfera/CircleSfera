@@ -101,7 +101,7 @@ export function OptionsSheet({
                   onClose();
                 }
               }}
-              className="pointer-events-auto w-full bg-black/80 backdrop-blur-2xl border border-white/10 rounded-t-4xl md:max-w-sm md:rounded-4xl shadow-[0_0_40px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom)]"
+              className="pointer-events-auto w-full bg-black/80 backdrop-blur-2xl border border-white/10 rounded-t-2xl md:max-w-sm md:rounded-2xl shadow-2xl overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom)]"
             >
               <div
                 className="w-full flex md:hidden justify-center pt-4 pb-2 cursor-grab active:cursor-grabbing touch-none"

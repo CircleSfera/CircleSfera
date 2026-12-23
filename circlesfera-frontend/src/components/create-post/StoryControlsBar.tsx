@@ -51,7 +51,7 @@ export default function StoryControlsBar({
           onClick={onOpenMusic}
           className={`${pill} shrink-0 ${
             selectedAudio
-              ? 'bg-brand-primary text-white shadow-md shadow-brand-primary/20'
+              ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/20'
               : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
           }`}
         >
@@ -76,7 +76,7 @@ export default function StoryControlsBar({
             onClick={onOpenLocation}
             className={`${pill} shrink-0 ${
               location
-                ? 'bg-brand-primary text-white shadow-md shadow-brand-primary/20'
+                ? 'bg-brand-primary text-white shadow-lg shadow-brand-primary/20'
                 : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
             }`}
           >
@@ -97,7 +97,7 @@ export default function StoryControlsBar({
           onClick={handleCloseFriendsToggle}
           className={`${pill} shrink-0 ${
             isCloseFriendsOnly
-              ? 'bg-green-500 text-white shadow-md shadow-green-500/20'
+              ? 'bg-green-500 text-white shadow-lg shadow-green-500/20'
               : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
           }`}
         >

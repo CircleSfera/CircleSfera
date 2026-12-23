@@ -91,7 +91,7 @@ export default function StoryElementEditPanel({
           </div>
           {/* Phones have no room for the title next to the actions: the icon
               shows the kind of element and the title stays for screen readers. */}
-          <span className="max-sm:sr-only text-xs font-bold uppercase tracking-[0.12em] text-white/45 truncate">
+          <span className="max-sm:sr-only text-xs font-bold text-white/60 truncate">
             {isPollElement(selectedElement)
               ? t('createPost.storyComposer.edit_poll')
               : isQnaElement(selectedElement)
@@ -106,7 +106,7 @@ export default function StoryElementEditPanel({
               onClick={() => onDuplicateElement(selectedElementId)}
               title={t('createPost.storyComposer.duplicate')}
               aria-label={t('createPost.storyComposer.duplicate')}
-              className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/50 hover:text-white/80 rounded-full border border-white/6 transition-all"
+              className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/60 hover:text-white rounded-full border border-white/6 transition-all"
             >
               <Copy size={16} aria-hidden />
             </button>
@@ -116,7 +116,7 @@ export default function StoryElementEditPanel({
             onClick={() => onMoveElementLayer(selectedElementId, 'up')}
             title={t('createPost.storyComposer.bring_forward')}
             aria-label={t('createPost.storyComposer.bring_forward')}
-            className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/50 hover:text-white/80 rounded-full border border-white/6 transition-all"
+            className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/60 hover:text-white rounded-full border border-white/6 transition-all"
           >
             <ChevronUp size={16} aria-hidden />
           </button>
@@ -125,14 +125,14 @@ export default function StoryElementEditPanel({
             onClick={() => onMoveElementLayer(selectedElementId, 'down')}
             title={t('createPost.storyComposer.send_backward')}
             aria-label={t('createPost.storyComposer.send_backward')}
-            className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/50 hover:text-white/80 rounded-full border border-white/6 transition-all"
+            className="min-h-11 min-w-11 flex items-center justify-center bg-white/4 hover:bg-white/8 text-white/60 hover:text-white rounded-full border border-white/6 transition-all"
           >
             <ChevronDown size={16} aria-hidden />
           </button>
           <button
             type="button"
             onClick={() => onUpdateElement(selectedElementId, { x: 0, y: 0 })}
-            className="min-h-11 min-w-11 sm:px-4 text-sm bg-white/4 hover:bg-white/8 rounded-full border border-white/6 transition-all font-semibold text-white/50 hover:text-white/80 flex items-center justify-center gap-1.5"
+            className="min-h-11 min-w-11 sm:px-4 text-sm bg-white/4 hover:bg-white/8 rounded-full border border-white/6 transition-all font-semibold text-white/60 hover:text-white flex items-center justify-center gap-1.5"
             aria-label={t('createPost.storyComposer.center')}
           >
             <Move size={16} aria-hidden />
@@ -152,7 +152,7 @@ export default function StoryElementEditPanel({
           <button
             type="button"
             onClick={() => onSelectedElementIdChange(null)}
-            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-white/5 rounded-full text-white/30 hover:text-white/60 transition-all"
+            className="min-h-11 min-w-11 flex items-center justify-center hover:bg-white/5 rounded-full text-white/30 hover:text-white/80 transition-all"
             aria-label={t('createPost.storyComposer.close')}
           >
             <X size={16} />
@@ -175,7 +175,7 @@ export default function StoryElementEditPanel({
             className={`flex-1 min-h-11 flex items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-all ${
               panelTab === id
                 ? 'bg-white/8 text-white'
-                : 'text-white/25 hover:text-white/50'
+                : 'text-white/25 hover:text-white/80'
             }`}
           >
             <Icon size={16} aria-hidden />{' '}

@@ -187,7 +187,7 @@ export default function NotificationsSettings() {
                 </p>
               )}
               {loading && (
-                <p className="text-xs text-white/50 mt-2">
+                <p className="text-xs text-white/60 mt-2">
                   {isSubscribed
                     ? t('settings.notifications_tab.disabling')
                     : t('settings.notifications_tab.enabling')}
@@ -239,7 +239,7 @@ export default function NotificationsSettings() {
                   />
                 );
               })}
-              <p className="px-4 py-3 text-xs text-white/50 leading-relaxed">
+              <p className="px-4 py-3 text-xs text-white/60 leading-relaxed">
                 {t('settings.notifications.push_always')}
               </p>
             </div>
@@ -281,7 +281,7 @@ export default function NotificationsSettings() {
           {/* Why notifications do or do not arrive: what the browser allows. */}
           <div>
             <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-              <p className="text-xs text-white/40 mb-1">
+              <p className="text-xs text-white/60 mb-1">
                 {t('settings.notifications_tab.status')}
               </p>
               <p className="text-sm font-medium text-white">

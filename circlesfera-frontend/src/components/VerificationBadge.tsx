@@ -58,7 +58,7 @@ export default function VerificationBadge({
     >
       <Icon
         size={size}
-        className={clsx(config.color, 'text-white drop-shadow-sm')}
+        className={clsx(config.color, 'text-white drop-shadow-lg')}
       />
     </div>
   );

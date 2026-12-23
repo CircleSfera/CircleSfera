@@ -33,7 +33,7 @@ export default function CreatorEmpty({
       ) : null}
       <p className="text-sm font-medium text-white">{title}</p>
       {message ? (
-        <p className="text-xs text-white/50 mt-1 leading-relaxed max-w-sm mx-auto">
+        <p className="text-xs text-white/60 mt-1 leading-relaxed max-w-sm mx-auto">
           {message}
         </p>
       ) : null}

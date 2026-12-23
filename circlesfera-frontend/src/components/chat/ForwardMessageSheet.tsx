@@ -98,7 +98,7 @@ export default function ForwardMessageSheet({
       <div className="flex flex-col gap-3 min-h-0">
         <div className="relative shrink-0">
           <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
             size={18}
             aria-hidden
           />
@@ -111,7 +111,7 @@ export default function ForwardMessageSheet({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <p className="text-xs text-gray-400 shrink-0">
+        <p className="text-xs text-white/60 shrink-0">
           {t('chat.forward_sheet.limit', { count: CHAT_FORWARD_MAX })}
         </p>
 
@@ -121,7 +121,7 @@ export default function ForwardMessageSheet({
               <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-brand-primary" />
             </li>
           ) : chats.length === 0 ? (
-            <li className="text-center py-8 text-gray-500 text-sm">
+            <li className="text-center py-8 text-white/60 text-sm">
               {t('chat.forward_sheet.none')}
             </li>
           ) : (

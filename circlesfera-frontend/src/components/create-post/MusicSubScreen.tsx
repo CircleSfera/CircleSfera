@@ -281,20 +281,20 @@ export default function MusicSubScreen({
                   <p className="text-lg font-bold text-white truncate">
                     {trimTrack.title}
                   </p>
-                  <p className="text-sm font-medium text-white/50 truncate">
+                  <p className="text-sm font-medium text-white/60 truncate">
                     {trimTrack.artist || t('modals.audio.unknown_artist')}
                   </p>
                 </div>
               </div>
 
-              <p className="text-sm font-medium text-white/40">
+              <p className="text-sm font-medium text-white/60">
                 {t('modals.audio.trim_hint', {
                   seconds: Math.round(effectiveWindowMs / 1000),
                 })}
               </p>
 
               <div className="rounded-2xl border border-white/5 bg-white/5 p-4 space-y-4 shadow-inner mb-4">
-                <div className="flex items-center justify-between text-xs font-semibold tracking-wide text-white/40">
+                <div className="flex items-center justify-between text-xs font-semibold tracking-wide text-white/60">
                   <span>{formatClock(trimStartMs)}</span>
                   <span>
                     {formatClock(trimStartMs + effectiveWindowMs)}
@@ -354,7 +354,7 @@ export default function MusicSubScreen({
             <div className="flex flex-col flex-1 min-h-0">
               <div className="relative shrink-0 px-4 pt-4 pb-4 bg-surface-elevated/95 backdrop-blur-xl border-b border-white/4 z-10">
                 <Search
-                  className="absolute left-9 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
+                  className="absolute left-9 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60"
                   aria-hidden
                 />
                 <input
@@ -418,7 +418,7 @@ export default function MusicSubScreen({
                       >
                         <div className="flex items-center gap-4 min-w-0 flex-1">
                           <div
-                            className={`${MEDIA_THUMB} relative flex items-center justify-center border-white/10 shadow-md`}
+                            className={`${MEDIA_THUMB} relative flex items-center justify-center border-white/10 shadow-lg`}
                             style={{
                               background: generateGradient(audio.id),
                               aspectRatio: thumbRatio('SQUARE'),
@@ -443,9 +443,9 @@ export default function MusicSubScreen({
                               }`}
                             >
                               {isPlaying ? (
-                                <Pause className="w-4 h-4 fill-white text-white drop-shadow-md" />
+                                <Pause className="w-4 h-4 fill-white text-white drop-shadow-lg" />
                               ) : (
-                                <Play className="w-4 h-4 fill-white text-white ml-0.5 drop-shadow-md" />
+                                <Play className="w-4 h-4 fill-white text-white ml-0.5 drop-shadow-lg" />
                               )}
                             </button>
                           </div>
@@ -456,7 +456,7 @@ export default function MusicSubScreen({
                             >
                               {audio.title}
                             </p>
-                            <p className="text-xs text-white/50 font-medium truncate mt-0.5">
+                            <p className="text-xs text-white/60 font-medium truncate mt-0.5">
                               {audio.artist || t('modals.audio.unknown_artist')}
                             </p>
                           </div>

@@ -112,7 +112,7 @@ export default function ReportModal({
         <>
           <div className="flex items-center gap-2 mb-3 text-brand-secondary">
             <AlertCircle size={18} aria-hidden />
-            <p className="text-white/50 text-sm">
+            <p className="text-white/60 text-sm">
               {t('report.why_report', {
                 targetType: t(`report.targets.${targetType.toLowerCase()}`),
               })}

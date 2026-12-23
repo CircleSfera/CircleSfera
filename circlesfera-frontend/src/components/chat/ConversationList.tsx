@@ -208,7 +208,7 @@ export default function ConversationList() {
     return (
       <div className="flex flex-col h-full bg-black/95 border-r border-white/10 items-center justify-center gap-3">
         <LoadingSpinner size="md" />
-        <p className="text-sm text-white/50 font-medium">{t('chat.loading')}</p>
+        <p className="text-sm text-white/60 font-medium">{t('chat.loading')}</p>
       </div>
     );
   }
@@ -243,7 +243,7 @@ export default function ConversationList() {
           <div className="absolute inset-y-0 left-3 flex items-center pointer-events-none">
             <Search
               size={16}
-              className="text-gray-300 group-focus-within:text-white transition-colors"
+              className="text-white/80 group-focus-within:text-white transition-colors"
             />
           </div>
           <input
@@ -251,7 +251,7 @@ export default function ConversationList() {
             placeholder={t('chat.search')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-12 bg-white/10 text-sm text-white rounded-xl pl-9 pr-4 focus:bg-white/20 outline-none placeholder-gray-400 transition-all font-medium"
+            className="w-full h-12 bg-white/10 text-sm text-white rounded-xl pl-9 pr-4 focus:bg-white/20 outline-none placeholder:text-white/50 transition-all font-medium"
           />
         </div>
 
@@ -263,7 +263,7 @@ export default function ConversationList() {
             className={`min-h-11 transition-all relative flex items-center gap-1.5 ${
               folder === 'inbox'
                 ? 'text-white font-semibold'
-                : 'text-white/50 hover:text-white/80'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             <span>{t('chat.inbox')}</span>
@@ -282,7 +282,7 @@ export default function ConversationList() {
             className={`min-h-11 transition-all relative flex items-center gap-1.5 ${
               folder !== 'inbox'
                 ? 'text-white font-semibold'
-                : 'text-white/50 hover:text-white/80'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             <span>{t('chat.requests')}</span>
@@ -319,7 +319,7 @@ export default function ConversationList() {
               <ChevronLeft size={18} aria-hidden />
               {t('chat.hidden_requests')}
             </button>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('chat.hidden_requests_desc')}
             </p>
           </div>
@@ -331,7 +331,7 @@ export default function ConversationList() {
             className="mx-2 mb-2 min-h-12 w-[calc(100%-1rem)] flex items-center justify-between rounded-xl bg-white/5 px-3 text-sm font-semibold text-white hover:bg-white/10"
           >
             <span>{t('chat.hidden_requests')}</span>
-            <span className="text-white/50">{hiddenCount}</span>
+            <span className="text-white/60">{hiddenCount}</span>
           </button>
         )}
         {conversations.length === 0 ? (
@@ -359,7 +359,7 @@ export default function ConversationList() {
             />
           )
         ) : filteredConversations.length === 0 ? (
-          <p className="text-center text-sm text-white/45 py-8">
+          <p className="text-center text-sm text-white/60 py-8">
             {t('chat.no_search_results')}
           </p>
         ) : (
@@ -434,11 +434,11 @@ export default function ConversationList() {
                       <div className="flex-1 min-w-0 ml-3">
                         <div className="flex justify-between items-center mb-0.5">
                           <span
-                            className={`truncate text-sm ${isActive || isUnread ? 'font-semibold text-white' : 'font-medium text-white/90'}`}
+                            className={`truncate text-sm ${isActive || isUnread ? 'font-semibold text-white' : 'font-medium text-white/80'}`}
                           >
                             {conv.name || personName(otherProfile, t)}
                           </span>
-                          <span className="flex items-center gap-1.5 shrink-0 ml-2 text-white/40">
+                          <span className="flex items-center gap-1.5 shrink-0 ml-2 text-white/60">
                             {/* The viewer's own: muted, and pinned on top. */}
                             {conv.mutedUntil &&
                               new Date(conv.mutedUntil).getTime() >
@@ -458,7 +458,7 @@ export default function ConversationList() {
                             )}
                             {lastMsg && (
                               <span
-                                className={`text-xs font-semibold ${isActive ? 'text-brand-primary-text drop-shadow-[0_0_5px_rgba(var(--brand-primary-rgb),0.5)]' : 'text-white/40'}`}
+                                className={`text-xs font-semibold ${isActive ? 'text-brand-primary-text drop-shadow-[0_0_5px_rgba(var(--brand-primary-rgb),0.5)]' : 'text-white/60'}`}
                               >
                                 {getTimeString(
                                   lastMsg.createdAt,
@@ -470,7 +470,7 @@ export default function ConversationList() {
                         </div>
                         <div className="flex items-center text-xs">
                           <p
-                            className={`truncate max-w-[85%] ${isActive ? 'text-white/70' : isUnread ? 'text-white font-bold' : 'text-white/45'}`}
+                            className={`truncate max-w-[85%] ${isActive ? 'text-white/80' : isUnread ? 'text-white font-bold' : 'text-white/60'}`}
                           >
                             {lastMsg ? (
                               <>

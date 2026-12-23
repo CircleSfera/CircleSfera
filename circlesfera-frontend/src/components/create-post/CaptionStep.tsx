@@ -150,7 +150,7 @@ export default function CaptionStep({
           className="p-1.5 min-h-11 min-w-11 flex items-center justify-center hover:bg-white/10 rounded-full transition-colors"
           aria-label={t('createPost.caption.clear_music')}
         >
-          <X size={14} className="text-white/40 hover:text-white/70" />
+          <X size={14} className="text-white/60 hover:text-white" />
         </button>
       ) : null,
     },
@@ -208,7 +208,7 @@ export default function CaptionStep({
   const username = profile?.username || t('createPost.caption.you');
 
   const renderRows = (rows: OptionRow[]) => (
-    <div className="rounded-3xl border border-white/8 bg-white/4 overflow-hidden divide-y divide-white/6">
+    <div className="rounded-2xl border border-white/8 bg-white/4 overflow-hidden divide-y divide-white/6">
       {rows.map((item) => {
         const Icon = item.icon;
         return (
@@ -223,14 +223,14 @@ export default function CaptionStep({
                 className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-all ${
                   item.isActive
                     ? 'bg-brand-primary/15 border-brand-primary/30 text-brand-primary-text'
-                    : 'bg-white/5 border-white/8 text-white/70 group-hover:text-white'
+                    : 'bg-white/5 border-white/8 text-white/80 group-hover:text-white'
                 }`}
               >
                 <Icon size={18} strokeWidth={1.8} aria-hidden />
               </div>
               <span
                 className={`text-sm font-semibold text-left wrap-break-word line-clamp-2 ${
-                  item.isActive ? 'text-white' : 'text-white/90'
+                  item.isActive ? 'text-white' : 'text-white/80'
                 }`}
               >
                 {item.label}
@@ -240,7 +240,7 @@ export default function CaptionStep({
               {item.suffix ?? null}
               <ChevronRight
                 size={16}
-                className="text-white/30 group-hover:text-white/60 transition-colors"
+                className="text-white/30 group-hover:text-white/80 transition-colors"
               />
             </div>
           </button>
@@ -257,7 +257,7 @@ export default function CaptionStep({
             mode === 'POST'
               ? `max-w-37 ${postAspectClass({ shape: postShape })}`
               : 'max-w-30 aspect-9/16'
-          } bg-black rounded-xl border border-white/10 overflow-hidden shadow-xl z-10`}
+          } bg-black rounded-xl border border-white/10 overflow-hidden shadow-2xl z-10`}
         >
           <InteractiveMediaPreview
             mediaFiles={mediaFiles}
@@ -281,7 +281,7 @@ export default function CaptionStep({
           <div className="flex-1 min-w-0 flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <UserAvatar src={profile?.avatar} alt={username} size="sm" />
-              <span className="font-semibold text-sm text-white/90 truncate">
+              <span className="font-semibold text-sm text-white/80 truncate">
                 {username}
               </span>
             </div>
@@ -297,7 +297,7 @@ export default function CaptionStep({
                 <CaptionHighlight
                   ref={mirrorRef}
                   text={caption}
-                  className={`text-white/90 ${CAPTION_TEXT}`}
+                  className={`text-white/80 ${CAPTION_TEXT}`}
                 />
                 <textarea
                   ref={textareaRef}
@@ -360,13 +360,13 @@ export default function CaptionStep({
           }}
         >
           <div className="px-4 py-2.5 space-y-2.5 pb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-white/50 px-1 block">
+            <span className="text-xs font-semibold text-white/60 px-1 block">
               {t('createPost.caption.options')}
             </span>
             {renderRows(primaryRows)}
 
             {shareToStory ? (
-              <div className="rounded-3xl border border-white/8 bg-white/4 px-3 py-2.5">
+              <div className="rounded-2xl border border-white/8 bg-white/4 px-3 py-2.5">
                 <Switch
                   compact
                   role="switch"
@@ -379,7 +379,7 @@ export default function CaptionStep({
               </div>
             ) : null}
 
-            <span className="text-xs font-semibold uppercase tracking-wider text-white/50 px-1 block pt-0.5">
+            <span className="text-xs font-semibold text-white/60 px-1 block pt-0.5">
               {t('createPost.caption.more_options')}
             </span>
             {renderRows(moreRows)}

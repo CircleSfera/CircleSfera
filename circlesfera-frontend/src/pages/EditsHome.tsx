@@ -178,7 +178,7 @@ export default function EditsHome() {
       <section aria-labelledby="studio-projects-title" className="mb-8">
         <h2
           id="studio-projects-title"
-          className="mb-3 text-sm font-bold uppercase tracking-wider text-white/50"
+          className="mb-3 text-sm font-bold text-white/60"
         >
           {t('studio.home.projects')}
         </h2>
@@ -220,7 +220,7 @@ export default function EditsHome() {
                 <span className="flex aspect-9/16 w-full items-center justify-center rounded-2xl bg-white/5 ring-1 ring-brand-primary/40">
                   <Clapperboard
                     size={28}
-                    className="text-white/40"
+                    className="text-white/60"
                     aria-hidden
                   />
                 </span>
@@ -244,7 +244,7 @@ export default function EditsHome() {
                   {draft.mediaUrl && (
                     <Thumbnail url={draft.mediaUrl} type={draft.mediaType} />
                   )}
-                  <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-xs font-mono text-white">
+                  <span className="absolute bottom-2 left-2 rounded-sm bg-black/60 px-1.5 py-0.5 text-xs font-mono text-white">
                     {formatClock(projectContentEnd(studio))}
                   </span>
                 </span>
@@ -253,7 +253,7 @@ export default function EditsHome() {
                     studio.name ||
                     t('studio.default_project_name')}
                 </span>
-                <span className="block text-xs text-white/50">
+                <span className="block text-xs text-white/60">
                   {formatDate(draft.updatedAt, i18n.language)}
                 </span>
               </button>
@@ -271,7 +271,7 @@ export default function EditsHome() {
                 <MoreHorizontal size={18} aria-hidden />
               </button>
               {menuFor === draft.id && (
-                <div className="absolute right-1 top-13 z-10 rounded-xl border border-white/10 bg-surface-elevated p-1 shadow-xl">
+                <div className="absolute right-1 top-13 z-10 rounded-xl border border-white/10 bg-surface-elevated p-1 shadow-2xl">
                   <button
                     type="button"
                     onClick={() => {

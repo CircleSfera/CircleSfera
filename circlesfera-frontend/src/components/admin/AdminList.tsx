@@ -151,7 +151,7 @@ export function AdminListRow({
           type="button"
           variant="ghost"
           size="icon"
-          className="w-11 h-11 text-white/50 hover:text-white"
+          className="w-11 h-11 text-white/60 hover:text-white"
           aria-label={t('admin.shared.more_actions')}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
@@ -278,7 +278,7 @@ export function AdminListRow({
                 }}
                 aria-current={selected ? 'true' : undefined}
                 aria-describedby={subtitle || meta ? detailsId : undefined}
-                className="block max-w-full text-left text-[15px] sm:text-sm font-semibold text-white truncate cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+                className="block max-w-full text-left text-[15px] sm:text-sm font-semibold text-white truncate cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
               >
                 {title}
               </button>
@@ -295,12 +295,12 @@ export function AdminListRow({
                 className="mt-1 sm:mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:gap-y-0.5 text-[13px] sm:text-xs"
               >
                 {subtitle && (
-                  <div className="min-w-0 max-w-full text-white/50 truncate">
+                  <div className="min-w-0 max-w-full text-white/60 truncate">
                     {subtitle}
                   </div>
                 )}
                 {meta && (
-                  <div className="min-w-0 max-w-full text-white/50 flex flex-wrap gap-x-3 gap-y-1 sm:gap-y-0.5">
+                  <div className="min-w-0 max-w-full text-white/60 flex flex-wrap gap-x-3 gap-y-1 sm:gap-y-0.5">
                     {meta}
                   </div>
                 )}

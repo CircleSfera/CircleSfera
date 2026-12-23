@@ -152,7 +152,7 @@ export default function AudioClipWaveform({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className={`relative h-16 rounded-xl bg-neutral-950/80 border border-white/8 overflow-hidden touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
+        className={`relative h-16 rounded-xl bg-surface-elevated/80 border border-white/8 overflow-hidden touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
           disabled || maxStartMs <= 0
             ? 'cursor-default opacity-70'
             : 'cursor-ew-resize'
@@ -171,7 +171,7 @@ export default function AudioClipWaveform({
               <div
                 key={`bar-${slot}`}
                 className={`flex-1 min-w-0 rounded-sm transition-colors ${
-                  inSelection ? 'bg-brand-primary' : 'bg-neutral-600/70'
+                  inSelection ? 'bg-brand-primary' : 'bg-white/30'
                 } ${isLoading ? 'animate-pulse' : ''}`}
                 style={{ height: `${Math.round(peak * 88)}%` }}
               />
@@ -192,8 +192,8 @@ export default function AudioClipWaveform({
         </div>
 
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-neutral-950/40">
-            <span className="text-xs font-medium text-neutral-300">
+          <div className="absolute inset-0 flex items-center justify-center bg-surface-elevated/40">
+            <span className="text-xs font-medium text-white/80">
               {t('modals.audio.waveform_loading')}
             </span>
           </div>

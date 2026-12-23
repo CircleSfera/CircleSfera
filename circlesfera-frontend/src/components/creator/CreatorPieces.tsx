@@ -45,7 +45,7 @@ export function CreatorFigure({ label, value, hint }: FigureProps) {
         {value}
       </p>
       {hint ? (
-        <p className="mt-1 text-xs text-white/50 leading-snug">{hint}</p>
+        <p className="mt-1 text-xs text-white/60 leading-snug">{hint}</p>
       ) : null}
     </Card>
   );
@@ -87,7 +87,7 @@ export function CreatorSection({
         {action}
       </div>
       {hint ? (
-        <p className="-mt-2 mb-3 text-xs text-white/50 leading-relaxed">
+        <p className="-mt-2 mb-3 text-xs text-white/60 leading-relaxed">
           {hint}
         </p>
       ) : null}
@@ -129,7 +129,7 @@ export function CreatorRow({
     <>
       {media ? (
         <span
-          className={`${MEDIA_THUMB} flex items-center justify-center border-white/10 bg-surface-raised text-white/40`}
+          className={`${MEDIA_THUMB} flex items-center justify-center border-white/10 bg-surface-raised text-white/60`}
           style={{ aspectRatio: thumbRatio(mediaShape) }}
         >
           {media}
@@ -245,7 +245,7 @@ export function CreatorBadge({
   return (
     <span
       className={clsx(
-        'shrink-0 px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap',
+        'shrink-0 px-2 py-0.5 rounded-sm text-xs font-medium border whitespace-nowrap',
         on
           ? 'bg-brand-primary/15 border-brand-primary/30 text-brand-primary-text'
           : 'bg-white/5 border-white/10 text-white/60',

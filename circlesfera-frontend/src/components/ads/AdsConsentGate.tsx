@@ -129,7 +129,7 @@ function AdsConsentScreen({ onRefused }: { onRefused: () => void }) {
             </h1>
             <p
               id="ads-consent-text"
-              className="mt-3 text-base text-white/70 leading-relaxed"
+              className="mt-3 text-base text-white/80 leading-relaxed"
             >
               {t('adsConsent.text')}
             </p>

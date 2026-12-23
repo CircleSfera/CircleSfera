@@ -20,7 +20,7 @@ export default function CreatorCategoryField({
       <div className="space-y-1.5">
         <label
           htmlFor="creatorCategory"
-          className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5"
+          className="block text-xs font-bold text-white/60 mb-1 px-0.5"
         >
           {t('settings.profile.creator.category')}
         </label>

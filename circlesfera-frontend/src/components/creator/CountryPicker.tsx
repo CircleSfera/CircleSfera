@@ -64,7 +64,7 @@ export default function CountryPicker({
           })}
         </ul>
       ) : (
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t('creator.promote.countries_everywhere')}
         </p>
       )}

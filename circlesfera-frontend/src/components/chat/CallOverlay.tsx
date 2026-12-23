@@ -128,7 +128,7 @@ export const CallOverlay: React.FC = () => {
         {/* Main Background (Remote Video or Avatar) */}
         <div
           ref={constraintsRef}
-          className="flex-1 relative bg-zinc-950 flex items-center justify-center overflow-hidden"
+          className="flex-1 relative bg-surface-elevated flex items-center justify-center overflow-hidden"
         >
           {callType === 'video' && remoteStream ? (
             <video
@@ -188,7 +188,7 @@ export const CallOverlay: React.FC = () => {
               dragElastic={0.2}
               whileDrag={{ scale: 1.05, cursor: 'grabbing' }}
               dragMomentum={true}
-              className="absolute top-[calc(env(safe-area-inset-top)+16px)] right-4 md:top-8 md:right-8 w-28 md:w-56 aspect-3/4 bg-zinc-900 rounded-lg overflow-hidden border border-white/20 shadow-2xl shadow-black z-10 cursor-grab ring-2 ring-black/50"
+              className="absolute top-[calc(env(safe-area-inset-top)+16px)] right-4 md:top-8 md:right-8 w-28 md:w-56 aspect-3/4 bg-surface-elevated rounded-lg overflow-hidden border border-white/20 shadow-2xl shadow-black z-10 cursor-grab ring-2 ring-black/50"
             >
               <video
                 ref={(el) => {
@@ -204,7 +204,7 @@ export const CallOverlay: React.FC = () => {
                 <track kind="captions" />
               </video>
               {isVideoOff && !isScreenSharing && (
-                <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-gray-500">
+                <div className="w-full h-full flex items-center justify-center bg-surface-raised text-white/60">
                   <VideoOff size={32} />
                 </div>
               )}
@@ -220,7 +220,7 @@ export const CallOverlay: React.FC = () => {
                 onClick={toggleMute}
                 aria-label={t('chat.microphone')}
                 aria-pressed={!isMuted}
-                className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isMuted ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                className={`p-4 rounded-full transition-all duration-300 shadow-2xl ${isMuted ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
               >
                 {isMuted ? <MicOff size={24} /> : <Mic size={24} />}
               </button>
@@ -234,7 +234,7 @@ export const CallOverlay: React.FC = () => {
                   onClick={toggleVideo}
                   aria-label={t('chat.camera')}
                   aria-pressed={!isVideoOff}
-                  className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isVideoOff ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                  className={`p-4 rounded-full transition-all duration-300 shadow-2xl ${isVideoOff ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
                 >
                   {isVideoOff ? <VideoOff size={24} /> : <Video size={24} />}
                 </button>
@@ -245,7 +245,7 @@ export const CallOverlay: React.FC = () => {
                     onClick={toggleScreenShare}
                     aria-label={t('chat.share_screen')}
                     aria-pressed={isScreenSharing}
-                    className={`p-4 rounded-full transition-all duration-300 shadow-xl ${isScreenSharing ? 'bg-brand-primary text-white shadow-brand-primary/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                    className={`p-4 rounded-full transition-all duration-300 shadow-2xl ${isScreenSharing ? 'bg-brand-primary text-white shadow-brand-primary/20' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   >
                     <MonitorUp size={24} />
                   </button>
@@ -258,7 +258,7 @@ export const CallOverlay: React.FC = () => {
               type="button"
               onClick={hangUp}
               aria-label={t('chat.end_call')}
-              className="p-5 rounded-full bg-red-600 text-white hover:bg-red-700 hover:scale-110 active:scale-95 transition-all duration-300 shadow-xl shadow-red-600/30"
+              className="p-5 rounded-full bg-red-600 text-white hover:bg-red-700 hover:scale-110 active:scale-95 transition-all duration-300 shadow-2xl shadow-red-600/30"
             >
               <PhoneOff size={28} strokeWidth={2.5} />
             </button>

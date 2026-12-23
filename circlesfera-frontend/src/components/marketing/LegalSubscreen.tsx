@@ -52,7 +52,7 @@ export function LegalDocumentChips({
             className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
               current
                 ? 'bg-white text-black'
-                : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                : 'bg-white/5 text-white/80 hover:bg-white/10 hover:text-white'
             }`}
           >
             {t(label)}

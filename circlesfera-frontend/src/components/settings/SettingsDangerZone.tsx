@@ -48,7 +48,7 @@ export default function SettingsDangerZone({
           <AlertTriangle size={14} aria-hidden />
           {title}
         </h3>
-        <p className="text-xs text-white/50 leading-relaxed">{description}</p>
+        <p className="text-xs text-white/60 leading-relaxed">{description}</p>
         <div className="flex flex-col gap-2">
           <Button
             type="button"
@@ -70,7 +70,7 @@ export default function SettingsDangerZone({
         maxWidth="sm"
       >
         <div className="p-4 space-y-4">
-          <p className="text-sm text-white/70 leading-relaxed">{confirmBody}</p>
+          <p className="text-sm text-white/80 leading-relaxed">{confirmBody}</p>
           <div className={BUTTON_PAIR}>
             <Button
               type="button"

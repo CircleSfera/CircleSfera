@@ -220,7 +220,7 @@ export default function TemplatesSection({
                   })}
                 </p>
               )}
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('studio.templates.summary', {
                   count: item.template.slots.length,
                   length: formatClock(templateLength(item.template)),
@@ -238,7 +238,7 @@ export default function TemplatesSection({
                     aria-label={t('studio.templates.rename', {
                       name: item.name,
                     })}
-                    className="flex h-11 w-11 items-center justify-center rounded-full text-white/70 hover:bg-white/10"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
                   >
                     <Pencil size={16} aria-hidden />
                   </button>
@@ -278,7 +278,7 @@ export default function TemplatesSection({
     <section aria-labelledby="studio-templates-title" className="mb-8">
       <h2
         id="studio-templates-title"
-        className="mb-1 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white/50"
+        className="mb-1 flex items-center gap-2 text-sm font-bold text-white/60"
       >
         <LayoutTemplate size={16} aria-hidden />
         {t('studio.templates.title')}
@@ -286,7 +286,7 @@ export default function TemplatesSection({
       <p className="mb-3 text-sm text-white/60">{t('studio.templates.hint')}</p>
       {fromFrame && (
         <>
-          <h3 className="mb-2 text-xs font-bold text-white/50">
+          <h3 className="mb-2 text-xs font-bold text-white/60">
             {t('studio.templates.from_frame')}
           </h3>
           <ul className="mb-4 grid gap-3 md:grid-cols-2">{row(fromFrame)}</ul>
@@ -299,13 +299,13 @@ export default function TemplatesSection({
       )}
       {own.length > 0 && (
         <>
-          <h3 className="mb-2 text-xs font-bold text-white/50">
+          <h3 className="mb-2 text-xs font-bold text-white/60">
             {t('studio.templates.mine')}
           </h3>
           <ul className="mb-4 grid gap-3 md:grid-cols-2">{own.map(row)}</ul>
         </>
       )}
-      <h3 className="mb-2 text-xs font-bold text-white/50">
+      <h3 className="mb-2 text-xs font-bold text-white/60">
         {t('studio.templates.circlesfera')}
       </h3>
       {!pro && (

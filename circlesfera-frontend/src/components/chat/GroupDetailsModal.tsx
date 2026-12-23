@@ -74,11 +74,11 @@ export default function GroupDetailsModal({
                 <img
                   src={conversation.avatarUrl}
                   alt={conversation.name || t('chat.group_chat')}
-                  className="w-full h-full object-cover rounded-full border-2 border-zinc-800"
+                  className="w-full h-full object-cover rounded-full border-2 border-white/10"
                 />
               ) : (
-                <div className="w-full h-full bg-zinc-800 rounded-full flex items-center justify-center border-2 border-zinc-700">
-                  <span className="text-3xl text-zinc-400">
+                <div className="w-full h-full bg-surface-raised rounded-full flex items-center justify-center border-2 border-white/10">
+                  <span className="text-3xl text-white/60">
                     {(conversation.name || 'G').charAt(0).toUpperCase()}
                   </span>
                 </div>
@@ -90,7 +90,7 @@ export default function GroupDetailsModal({
                 <div>
                   <label
                     htmlFor="groupName"
-                    className="text-xs text-white/50 mb-1 block"
+                    className="text-xs text-white/60 mb-1 block"
                   >
                     {t('chat.group_details.name_label')}
                   </label>
@@ -106,7 +106,7 @@ export default function GroupDetailsModal({
                 <div>
                   <label
                     htmlFor="groupAvatar"
-                    className="text-xs text-white/50 mb-1 block"
+                    className="text-xs text-white/60 mb-1 block"
                   >
                     {t('chat.group_details.avatar_label')}
                   </label>
@@ -137,7 +137,7 @@ export default function GroupDetailsModal({
                 <h3 className="text-xl font-bold text-white mb-1">
                   {conversation.name || t('chat.group_details.default_name')}
                 </h3>
-                <p className="text-sm text-white/50">
+                <p className="text-sm text-white/60">
                   {t('chat.members', {
                     count: conversation.participants.length,
                   })}
@@ -159,7 +159,7 @@ export default function GroupDetailsModal({
           <hr className="border-white/5 my-4" />
 
           <div>
-            <h4 className="text-sm font-semibold text-white/70 mb-3 px-1">
+            <h4 className="text-sm font-semibold text-white/80 mb-3 px-1">
               {t('chat.group_details.participants')}
             </h4>
             <div className="space-y-2">
@@ -178,14 +178,14 @@ export default function GroupDetailsModal({
                       <div className="font-medium text-white flex items-center gap-2 truncate">
                         {personName(p.profile, t, '')}
                         {p.isAdmin && (
-                          <span className="flex items-center gap-1 text-xs uppercase font-bold text-brand-primary-text bg-brand-primary/10 px-1.5 py-0.5 rounded shrink-0">
+                          <span className="flex items-center gap-1 text-xs font-bold text-brand-primary-text bg-brand-primary/10 px-1.5 py-0.5 rounded-sm shrink-0">
                             <Shield size={10} aria-hidden />
                             {t('chat.group_details.admin_badge')}
                           </span>
                         )}
                       </div>
                       {p.profile?.username && (
-                        <div className="text-xs text-white/50 truncate">
+                        <div className="text-xs text-white/60 truncate">
                           @{p.profile.username}
                         </div>
                       )}

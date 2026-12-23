@@ -21,10 +21,10 @@ export const CREATE_GLASS_ICON = `w-11 h-11 inline-flex items-center justify-cen
 
 /** A small label floating over the content. */
 export const CREATE_GLASS_CHIP =
-  'min-h-7 px-2.5 inline-flex items-center rounded-full bg-black/70 md:bg-black/55 md:backdrop-blur-md border border-white/12 text-xs font-semibold text-white/85';
+  'min-h-7 px-2.5 inline-flex items-center rounded-full bg-black/70 md:bg-black/55 md:backdrop-blur-md border border-white/12 text-xs font-semibold text-white/80';
 
 /** A panel that groups controls. */
-export const CREATE_PANEL = 'rounded-3xl bg-white/4 border border-white/8';
+export const CREATE_PANEL = 'rounded-2xl bg-white/4 border border-white/8';
 
 /**
  * One tool of a tool rail: an icon over its name, with no box. Hover and

@@ -46,7 +46,7 @@ function TeamsParagraph() {
 
   if (legalTextsInForce()) {
     return (
-      <p className="mt-4 max-w-prose text-base leading-relaxed text-white/70">
+      <p className="mt-4 max-w-prose text-base leading-relaxed text-white/80">
         {text}
       </p>
     );
@@ -59,7 +59,7 @@ function TeamsParagraph() {
           date: legalTextsDay(LEGAL_TEXTS_IN_FORCE_FROM, i18n.language),
         })}
       </p>
-      <p className="mt-2 text-base leading-relaxed text-white/70">{text}</p>
+      <p className="mt-2 text-base leading-relaxed text-white/80">{text}</p>
     </div>
   );
 }

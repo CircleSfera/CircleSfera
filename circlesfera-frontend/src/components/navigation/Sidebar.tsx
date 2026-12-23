@@ -210,7 +210,7 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
 
           const activeClass = 'nav-active text-white';
           const inactiveClass =
-            'text-gray-400/80 hover:bg-white/5 hover:text-white/90';
+            'text-white/60 hover:bg-white/5 hover:text-white';
 
           if (item.onClick) {
             return (
@@ -294,7 +294,7 @@ export default function Sidebar({ compact = false }: { compact?: boolean }) {
         <Link
           to="/accounts"
           aria-label={t('nav.settings')}
-          className="flex items-center gap-3 py-2.5 px-3 rounded-xl text-gray-400/80 hover:bg-white/5 hover:text-white/90 transition-all duration-200 active:scale-95"
+          className="flex items-center gap-3 py-2.5 px-3 rounded-xl text-white/60 hover:bg-white/5 hover:text-white transition-all duration-200 active:scale-95"
           style={{ minHeight: 44 }}
         >
           <Settings size={20} className="shrink-0" />

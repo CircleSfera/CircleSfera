@@ -50,7 +50,7 @@ interface UserDetailPanelProps {
 function MetaRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5 last:border-b-0">
-      <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+      <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
         {label}
       </dt>
       <dd className="text-sm text-white text-right min-w-0 break-all">
@@ -69,9 +69,7 @@ function SystemField({
 }) {
   return (
     <div className="min-w-0 space-y-0.5">
-      <p className="text-xs font-medium text-white/50 uppercase tracking-wide">
-        {label}
-      </p>
+      <p className="text-xs font-medium text-white/60 ">{label}</p>
       <div className="text-sm text-white">{children}</div>
     </div>
   );
@@ -85,7 +83,7 @@ function reportStatusClass(status: string) {
   if (s === 'RESOLVED') {
     return 'bg-green-500/15 text-green-400';
   }
-  return 'bg-white/10 text-white/70';
+  return 'bg-white/10 text-white/80';
 }
 
 function ActivityChip({
@@ -107,7 +105,7 @@ function ActivityChip({
       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass-panel border border-white/10 hover:border-brand-primary/30 hover:bg-brand-primary/10 transition-colors text-left min-h-11"
     >
       <Icon size={13} className="text-brand-primary-text shrink-0" />
-      <span className="text-xs font-semibold text-white/70">{label}</span>
+      <span className="text-xs font-semibold text-white/80">{label}</span>
       {count !== undefined && (
         <span className="text-xs font-bold text-white tabular-nums">
           {count}
@@ -153,11 +151,11 @@ function StaffNotes({ userId }: { userId: string }) {
 
   return (
     <section className="space-y-2.5">
-      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+      <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
         <StickyNote size={12} />
         {t('admin.user_preview.notes_title')}
       </h4>
-      <p className="text-xs text-white/50 leading-snug">
+      <p className="text-xs text-white/60 leading-snug">
         {t('admin.user_preview.notes_hint')}
       </p>
       <form
@@ -189,7 +187,7 @@ function StaffNotes({ userId }: { userId: string }) {
         </Button>
       </form>
       {notes && notes.length === 0 && (
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           {t('admin.user_preview.notes_empty')}
         </p>
       )}
@@ -200,7 +198,7 @@ function StaffNotes({ userId }: { userId: string }) {
               <p className="text-sm text-white whitespace-pre-wrap wrap-break-word">
                 {note.body}
               </p>
-              <p className="mt-0.5 text-xs text-white/50">
+              <p className="mt-0.5 text-xs text-white/60">
                 {[
                   note.author ?? t('admin.user_preview.note_no_author'),
                   formatDateTime(note.createdAt, i18n.language),
@@ -245,12 +243,12 @@ function Sessions({ userId }: { userId: string }) {
 
   return (
     <section className="space-y-2.5">
-      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+      <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
         <MonitorSmartphone size={12} />
         {t('admin.user_preview.sessions_title')}
       </h4>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-white/70 min-w-0">
+        <p className="text-sm text-white/80 min-w-0">
           {open === undefined
             ? t('admin.user_preview.sessions_unknown')
             : t('admin.user_preview.sessions_open', { count: open })}
@@ -368,7 +366,7 @@ export default function UserDetailPanel({
 
   if (isError || !user) {
     return (
-      <div className="py-16 text-center text-sm text-white/50">
+      <div className="py-16 text-center text-sm text-white/60">
         {t('admin.user_preview.not_found')}
       </div>
     );
@@ -377,7 +375,7 @@ export default function UserDetailPanel({
   return (
     <div className="space-y-2.5 sm:space-y-3 pb-4 sm:pb-6 px-0.5">
       <div>
-        <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
+        <p className="text-xs font-semibold text-white/60 mb-3">
           {t('admin.user_preview.title')}
         </p>
         {actions && <div className="mb-3 flex flex-wrap gap-2">{actions}</div>}
@@ -409,7 +407,7 @@ export default function UserDetailPanel({
 
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold uppercase tracking-wide ${
+              className={`inline-flex px-2.5 py-1 rounded-sm text-xs font-semibold ${
                 user.isActive
                   ? 'bg-green-500/10 text-green-400'
                   : 'bg-red-500/10 text-red-400'
@@ -419,7 +417,7 @@ export default function UserDetailPanel({
                 ? t('admin.user_preview.account_active')
                 : t('admin.user_preview.account_banned')}
             </span>
-            <span className="inline-flex px-2.5 py-1 rounded-md bg-white/5 text-white/70 text-xs font-semibold uppercase tracking-wide">
+            <span className="inline-flex px-2.5 py-1 rounded-sm bg-white/5 text-white/80 text-xs font-semibold ">
               {t('admin.user_preview.role_label', {
                 role:
                   user.role === 'ADMIN'
@@ -432,7 +430,7 @@ export default function UserDetailPanel({
                 href={profileHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-md text-xs font-semibold text-brand-primary-text hover:bg-brand-primary/10 transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-11 px-2.5 rounded-lg text-xs font-semibold text-brand-primary-text hover:bg-brand-primary/10 transition-colors"
               >
                 <ExternalLink size={13} />
                 {t('admin.user_preview.open_profile')}
@@ -452,25 +450,25 @@ export default function UserDetailPanel({
           {formatDay(user.createdAt, i18n.language)}
         </MetaRow>
         <MetaRow label={t('admin.user_preview.signup_ip', 'Signup IP')}>
-          <span className="font-mono text-xs text-white/70">
+          <span className="font-mono text-xs text-white/80">
             {user.signupIp || '—'}
           </span>
         </MetaRow>
         <MetaRow label={t('admin.user_preview.last_ip', 'Last IP')}>
-          <span className="font-mono text-xs text-white/70">
+          <span className="font-mono text-xs text-white/80">
             {user.lastIp || '—'}
           </span>
         </MetaRow>
         <MetaRow label={t('admin.user_preview.uuid_label')}>
           <div className="inline-flex items-center gap-1 max-w-full">
-            <span className="font-mono text-xs text-white/70 truncate">
+            <span className="font-mono text-xs text-white/80 truncate">
               {user.id}
             </span>
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="shrink-0 text-white/50 hover:text-white"
+              className="shrink-0 text-white/60 hover:text-white"
               aria-label={t('admin.user_preview.copy_id')}
               onClick={() => copyId(user.id)}
             >
@@ -497,7 +495,7 @@ export default function UserDetailPanel({
             <p className="text-lg font-semibold text-white tabular-nums leading-none">
               {value}
             </p>
-            <p className="mt-1 text-xs font-medium text-white/50 uppercase tracking-wide truncate">
+            <p className="mt-1 text-xs font-medium text-white/60 truncate">
               {t(`admin.user_preview.${key}`)}
             </p>
           </div>
@@ -507,7 +505,7 @@ export default function UserDetailPanel({
       {(trust || linked) && (
         <section className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+            <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
               <ShieldAlert size={12} aria-hidden />
               {t('admin.user_preview.trust_title', 'Trust signals')}
             </h4>
@@ -535,7 +533,7 @@ export default function UserDetailPanel({
             </ul>
           ) : null}
           {linked && (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('admin.user_preview.cluster_size', {
                 defaultValue: 'Linked accounts in cluster: {{count}}',
                 count: linked.clusterSize,
@@ -585,20 +583,20 @@ export default function UserDetailPanel({
 
       {user.profile?.bio && (
         <div>
-          <p className="text-xs font-medium text-white/50 uppercase tracking-wide mb-1.5">
+          <p className="text-xs font-medium text-white/60 mb-1.5">
             {t('admin.user_preview.bio_label')}
           </p>
-          <p className="text-sm text-white/70 leading-relaxed whitespace-pre-wrap">
+          <p className="text-sm text-white/80 leading-relaxed whitespace-pre-wrap">
             {user.profile.bio}
           </p>
         </div>
       )}
 
       <section className="space-y-2">
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide">
+        <h4 className="text-xs font-semibold text-white/60 ">
           {t('admin.user_preview.activity_title')}
         </h4>
-        <p className="text-xs text-white/50 leading-snug">
+        <p className="text-xs text-white/60 leading-snug">
           {t('admin.user_preview.activity_hint')}
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -651,19 +649,19 @@ export default function UserDetailPanel({
       <StaffNotes userId={userId} />
 
       <section className="space-y-3">
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+        <h4 className="text-xs font-semibold text-white/60 flex items-center gap-1.5">
           <Database size={12} />
           {t('admin.user_preview.system_data_title')}
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
           <SystemField label={t('admin.user_preview.verification_level_label')}>
-            <span className="font-medium uppercase tracking-wide text-xs">
+            <span className="font-medium text-xs">
               {user.verificationLevel ||
                 t('admin.user_preview.verification_none')}
             </span>
           </SystemField>
           <SystemField label={t('admin.user_preview.account_type_label')}>
-            <span className="font-medium uppercase tracking-wide text-xs">
+            <span className="font-medium text-xs">
               {user.accountType ||
                 t('admin.user_preview.account_type_personal')}
             </span>
@@ -678,7 +676,7 @@ export default function UserDetailPanel({
           {user.stripeIdentitySessionId && (
             <SystemField label={t('admin.user_preview.stripe_session_label')}>
               <span
-                className="font-mono text-xs text-white/70 truncate block"
+                className="font-mono text-xs text-white/80 truncate block"
                 title={user.stripeIdentitySessionId}
               >
                 {user.stripeIdentitySessionId}
@@ -689,7 +687,7 @@ export default function UserDetailPanel({
       </section>
 
       <section>
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+        <h4 className="text-xs font-semibold text-white/60 mb-2 flex items-center gap-1.5">
           <AlertCircle size={12} className="text-red-400" />
           {t('admin.user_preview.reports_title')}
         </h4>
@@ -699,11 +697,11 @@ export default function UserDetailPanel({
               key={report.id}
               className="py-2 flex justify-between items-center gap-2 text-xs"
             >
-              <span className="text-white/70 truncate min-w-0">
+              <span className="text-white/80 truncate min-w-0">
                 {report.reason}
               </span>
               <span
-                className={`px-1.5 py-0.5 rounded text-xs font-semibold uppercase shrink-0 ${reportStatusClass(report.status)}`}
+                className={`px-1.5 py-0.5 rounded-sm text-xs font-semibold shrink-0 ${reportStatusClass(report.status)}`}
               >
                 {t(
                   `admin.user_preview.report_status_${report.status.toLowerCase()}`,
@@ -714,14 +712,14 @@ export default function UserDetailPanel({
           ))}
         </ul>
         {user.reports.length === 0 && (
-          <p className="text-xs text-white/50 py-1">
+          <p className="text-xs text-white/60 py-1">
             {t('admin.user_preview.no_pending_reports')}
           </p>
         )}
       </section>
 
       <section data-testid="user-strikes">
-        <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+        <h4 className="text-xs font-semibold text-white/60 mb-2 flex items-center gap-1.5">
           <AlertCircle size={12} className="text-amber-400" />
           {t('admin.user_preview.strikes_title', {
             count: user.strikeCount ?? 0,
@@ -741,10 +739,10 @@ export default function UserDetailPanel({
                   {strike.username}
                 </span>
                 <span
-                  className={`px-1.5 py-0.5 rounded text-xs font-semibold uppercase shrink-0 ${
+                  className={`px-1.5 py-0.5 rounded-sm text-xs font-semibold shrink-0 ${
                     strike.status === 'ACTIVE'
                       ? 'bg-amber-500/15 text-amber-300'
-                      : 'bg-white/5 text-white/50'
+                      : 'bg-white/5 text-white/60'
                   }`}
                 >
                   {t(
@@ -752,7 +750,7 @@ export default function UserDetailPanel({
                   )}
                 </span>
               </div>
-              <p className="text-white/50">
+              <p className="text-white/60">
                 {formatDay(strike.createdAt, i18n.language)}
                 {' → '}
                 {formatDay(strike.expiresAt, i18n.language)}
@@ -766,7 +764,7 @@ export default function UserDetailPanel({
           ))}
         </ul>
         {(user.strikes ?? []).length === 0 && (
-          <p className="text-xs text-white/50 py-1">
+          <p className="text-xs text-white/60 py-1">
             {t('admin.user_preview.no_strikes')}
           </p>
         )}

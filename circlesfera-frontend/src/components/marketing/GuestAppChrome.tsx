@@ -93,7 +93,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           <Link
             to="/accounts/login"
             onClick={closeMenu}
-            className="hidden sm:inline-flex h-11 px-4 items-center text-[13px] font-semibold text-white/70 hover:text-white transition-colors rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+            className="hidden sm:inline-flex h-11 px-4 items-center text-[13px] font-semibold text-white/80 hover:text-white transition-colors rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
           >
             {t('landing.nav.log_in')}
           </Link>
@@ -105,7 +105,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           {showLinks && (
             <button
               type="button"
-              className="md:hidden ml-1 w-11 h-11 inline-flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors focus:outline-none"
+              className="md:hidden ml-1 w-11 h-11 inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-full transition-colors focus:outline-none"
               aria-expanded={menuOpen}
               aria-controls={menuId}
               aria-label={
@@ -142,7 +142,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
                   'flex items-center h-12 px-4 rounded-xl text-[14px] font-semibold transition-colors',
                   isActive
                     ? 'text-white bg-white/10'
-                    : 'text-white/70 hover:text-white hover:bg-white/5',
+                    : 'text-white/80 hover:text-white hover:bg-white/5',
                 ].join(' ')
               }
             >
@@ -153,7 +153,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           <Link
             to="/accounts/login"
             onClick={closeMenu}
-            className="flex items-center h-12 px-4 rounded-xl text-[14px] font-semibold text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+            className="flex items-center h-12 px-4 rounded-xl text-[14px] font-semibold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
           >
             {t('landing.nav.log_in')}
           </Link>

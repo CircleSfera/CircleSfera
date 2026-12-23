@@ -115,7 +115,7 @@ export default function ExportModal({
     `inline-flex items-center gap-2 min-h-11 px-3 rounded-xl border cursor-pointer transition-colors ${
       selected
         ? 'border-brand-primary bg-brand-primary/15 text-white'
-        : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10'
+        : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
     }`;
 
   return (
@@ -172,7 +172,7 @@ export default function ExportModal({
               <div className="font-medium text-white text-sm">
                 {t('createPost.caption.schedule')}
               </div>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('studio.export_schedule_hint')}
               </p>
               <input
@@ -213,7 +213,7 @@ export default function ExportModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-2 text-white/40 hover:text-white/80 text-sm font-medium transition-colors min-h-11"
+                className="mt-2 text-white/60 hover:text-white text-sm font-medium transition-colors min-h-11"
               >
                 {t('common.cancel')}
               </button>
@@ -222,18 +222,18 @@ export default function ExportModal({
         ) : (
           <>
             {constrained ? (
-              <p className="text-xs text-white/70 mb-3 text-left w-full">
+              <p className="text-xs text-white/80 mb-3 text-left w-full">
                 {t('studio.export_mobile_hint')}
               </p>
             ) : null}
             {projectDuration > 90 ? (
-              <p className="text-xs text-white/45 mb-3 text-left w-full">
+              <p className="text-xs text-white/60 mb-3 text-left w-full">
                 {t('studio.export_long_duration_hint')}
               </p>
             ) : null}
             {studioProFailed ? (
               <p
-                className="text-xs text-white/70 mb-3 text-left w-full"
+                className="text-xs text-white/80 mb-3 text-left w-full"
                 data-testid="studio-export-pro-unknown"
               >
                 {t('studio.export_pro.unknown')}
@@ -241,7 +241,7 @@ export default function ExportModal({
             ) : null}
             {studioPro && constrained ? (
               <p
-                className="text-xs text-white/70 mb-3 text-left w-full"
+                className="text-xs text-white/80 mb-3 text-left w-full"
                 data-testid="studio-export-pro-computer"
               >
                 {t('studio.export_pro.on_computer')}
@@ -302,7 +302,7 @@ export default function ExportModal({
                   </div>
                 </div>
                 {shortSide !== STUDIO_FREE_SHORT_SIDE ? (
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-white/60">
                     {t('studio.export_pro.frames_note')}
                   </p>
                 ) : null}
@@ -313,7 +313,7 @@ export default function ExportModal({
                 {t('studio.export_quality')}
               </div>
             ) : null}
-            <p className="text-xs text-white/50 mb-2 text-left w-full">
+            <p className="text-xs text-white/60 mb-2 text-left w-full">
               {t('studio.export_quality_hint')}
             </p>
             <div
@@ -327,7 +327,7 @@ export default function ExportModal({
                   className={`flex items-center gap-3 min-h-11 px-3 rounded-xl border cursor-pointer transition-colors ${
                     preset === p
                       ? 'border-brand-primary bg-brand-primary/15 text-white'
-                      : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10'
+                      : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
                   }`}
                 >
                   <input
@@ -357,7 +357,7 @@ export default function ExportModal({
             <button
               type="button"
               onClick={onClose}
-              className="mt-3 text-white/40 hover:text-white/80 text-sm font-medium transition-colors min-h-11"
+              className="mt-3 text-white/60 hover:text-white text-sm font-medium transition-colors min-h-11"
             >
               {t('common.cancel')}
             </button>

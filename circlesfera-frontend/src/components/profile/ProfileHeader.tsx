@@ -69,10 +69,10 @@ function AnimatedCounter({ value, label }: { value: number; label: string }) {
 
   return (
     <div className="text-center md:text-left group shrink-0">
-      <span className="block text-white font-black text-base md:text-xl leading-none transition-all duration-300 origin-center md:origin-left group-hover:scale-110 group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-linear-to-r group-hover:from-[#ff5757] group-hover:to-[#884cff]">
+      <span className="block text-white font-bold text-base md:text-xl leading-none transition-all duration-300 origin-center md:origin-left group-hover:scale-110 group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-linear-to-r group-hover:from-[#ff5757] group-hover:to-[#884cff]">
         {count}
       </span>
-      <span className="text-zinc-400 text-xs font-medium mt-1 block transition-colors duration-300 group-hover:text-brand-primary-text/80">
+      <span className="text-white/60 text-xs font-medium mt-1 block transition-colors duration-300 group-hover:text-brand-primary-text/80">
         {label}
       </span>
     </div>
@@ -135,7 +135,7 @@ function ProfileOtherUserMenu({
               onClose();
               onAbout();
             }}
-            className="w-full text-left min-h-11 px-4 text-gray-200 hover:bg-white/5 flex items-center justify-between font-medium text-sm"
+            className="w-full text-left min-h-11 px-4 text-white/80 hover:bg-white/5 flex items-center justify-between font-medium text-sm"
           >
             {t('profile.about.title')}
             <Info size={14} aria-hidden="true" />
@@ -147,7 +147,7 @@ function ProfileOtherUserMenu({
                 onClose();
                 onToggleFavorite();
               }}
-              className="w-full text-left min-h-11 px-4 text-gray-200 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5"
+              className="w-full text-left min-h-11 px-4 text-white/80 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5"
             >
               {isFavorite ? t('favorites.remove') : t('favorites.add')}
               <Heart
@@ -163,7 +163,7 @@ function ProfileOtherUserMenu({
               onClose();
               onMute();
             }}
-            className="w-full text-left min-h-11 px-4 text-gray-200 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5"
+            className="w-full text-left min-h-11 px-4 text-white/80 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5"
           >
             {t('profile.actions.mute')}
             <VolumeX size={14} aria-hidden="true" />
@@ -175,7 +175,7 @@ function ProfileOtherUserMenu({
               onClose();
               restriction.toggle();
             }}
-            className="w-full text-left min-h-11 px-4 text-gray-200 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5 disabled:opacity-50"
+            className="w-full text-left min-h-11 px-4 text-white/80 hover:bg-white/5 flex items-center justify-between font-medium text-sm border-t border-white/5 disabled:opacity-50"
           >
             {restriction.restricted
               ? t('restrict.unrestrict')
@@ -352,7 +352,7 @@ export default function ProfileHeader({
               {/* Identity (Desktop only, mobile shows below) */}
               <div className="hidden md:block space-y-1">
                 <div className="flex items-center justify-start gap-2">
-                  <h1 className="text-xl font-black tracking-tight text-white truncate">
+                  <h1 className="text-xl font-bold tracking-tight text-white truncate">
                     {profile.data.fullName}
                   </h1>
                   <VerificationBadge
@@ -395,7 +395,7 @@ export default function ProfileHeader({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center justify-start gap-2 text-zinc-400 font-semibold text-sm">
+                <div className="flex items-center justify-start gap-2 text-white/60 font-semibold text-sm">
                   {isMe ? (
                     <ProfileSwitcher
                       username={profile.data.username}
@@ -406,7 +406,7 @@ export default function ProfileHeader({
                   )}
                   {profile.data.isPrivate && (
                     <span
-                      className="text-xs text-zinc-300 font-medium inline-flex items-center gap-1.5 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/10 shadow-sm shrink-0"
+                      className="text-xs text-white/80 font-medium inline-flex items-center gap-1.5 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/10 shadow-lg shrink-0"
                       title={t('profile.private_account')}
                     >
                       <Lock size={12} className="text-brand-primary-text" />
@@ -460,7 +460,7 @@ export default function ProfileHeader({
                   <Link
                     to="/accounts"
                     aria-label={t('profile.actions.settings')}
-                    className="p-2 h-11 w-11 bg-white/5 hover:bg-white/10 text-white rounded-full border border-white/5 transition-all duration-300 hover:scale-105 active:scale-95 hover:shadow-[0_0_15px_rgba(255,255,255,0.1)] flex items-center justify-center"
+                    className="p-2 h-11 w-11 bg-white/5 hover:bg-white/10 text-white rounded-full border border-white/5 transition-all duration-300 hover:scale-105 active:scale-95 flex items-center justify-center"
                   >
                     <Settings size={18} aria-hidden="true" />
                   </Link>
@@ -534,7 +534,7 @@ export default function ProfileHeader({
         {/* Identity (Mobile only) */}
         <div className="block md:hidden space-y-0.5">
           <div className="flex items-center justify-start gap-1.5">
-            <h1 className="text-base font-black tracking-tight text-white leading-tight">
+            <h1 className="text-base font-bold tracking-tight text-white leading-tight">
               {profile.data.fullName}
             </h1>
             <VerificationBadge
@@ -562,7 +562,7 @@ export default function ProfileHeader({
               <Bot size={14} className="text-amber-400 shrink-0" aria-hidden />
             )}
           </div>
-          <div className="flex items-center justify-start gap-1.5 text-zinc-400 font-semibold text-[13px]">
+          <div className="flex items-center justify-start gap-1.5 text-white/60 font-semibold text-[13px]">
             {isMe ? (
               <ProfileSwitcher username={profile.data.username} />
             ) : (
@@ -578,14 +578,14 @@ export default function ProfileHeader({
         <div className="md:px-0 text-left space-y-2">
           <div className="max-w-xl text-left mx-0">
             {profile.data.bio && (
-              <p className="text-zinc-400 text-[13px] md:text-base leading-relaxed whitespace-pre-wrap">
+              <p className="text-white/60 text-[13px] md:text-base leading-relaxed whitespace-pre-wrap">
                 {profile.data.bio}
               </p>
             )}
 
             {profile.data.creatorCategory && (
               <p
-                className="mt-3 flex items-center gap-2 text-xs md:text-sm font-medium text-zinc-300"
+                className="mt-3 flex items-center gap-2 text-xs md:text-sm font-medium text-white/80"
                 data-testid="creator-category"
               >
                 <Sparkles
@@ -610,7 +610,7 @@ export default function ProfileHeader({
             {(profile.data.website || profile.data.location) && (
               <div className="flex flex-wrap justify-center md:justify-start gap-x-6 gap-y-2 mt-4 text-xs md:text-sm font-medium">
                 {profile.data.location && (
-                  <span className="flex items-center gap-2 text-zinc-400">
+                  <span className="flex items-center gap-2 text-white/60">
                     <MapPin
                       size={16}
                       className="text-brand-secondary"
@@ -671,7 +671,7 @@ export default function ProfileHeader({
                       ${
                         isCreatorModeActive
                           ? 'bg-brand-primary text-(color:--on-brand-primary) border-brand-primary/50 shadow-lg shadow-brand-primary/20'
-                          : 'bg-white/5 text-gray-300 border-white/10'
+                          : 'bg-white/5 text-white/80 border-white/10'
                       }`}
                   >
                     <span className="truncate">

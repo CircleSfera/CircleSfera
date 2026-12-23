@@ -62,7 +62,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               : 'flex flex-col items-center justify-center min-h-dvh bg-black text-white px-6'
           }
         >
-          <div className="glass-panel rounded-3xl p-8 w-full max-w-md text-center space-y-4">
+          <div className="glass-panel rounded-2xl p-8 w-full max-w-md text-center space-y-4">
             <div className="mx-auto w-14 h-14 rounded-full bg-brand-secondary/12 text-brand-secondary flex items-center justify-center">
               <AlertTriangle size={26} strokeWidth={1.75} aria-hidden="true" />
             </div>

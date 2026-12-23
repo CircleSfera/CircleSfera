@@ -68,7 +68,7 @@ function Tile({
         className="relative block w-full aspect-3/4 overflow-hidden rounded-lg bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60"
       >
         {!item.url ? (
-          <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-white/70 line-clamp-4">
+          <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-white/80 line-clamp-4">
             {item.caption || kind}
           </span>
         ) : item.mediaType === 'video' ? (
@@ -101,7 +101,7 @@ function Tile({
         {item.mediaCount > 1 ? (
           <Layers
             size={14}
-            className="absolute top-2 right-2 text-white drop-shadow-md"
+            className="absolute top-2 right-2 text-white drop-shadow-lg"
             aria-hidden
           />
         ) : null}

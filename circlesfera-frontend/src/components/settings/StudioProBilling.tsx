@@ -87,11 +87,11 @@ export default function StudioProBilling({
           {t('settings.billing.studio_pro.title')}
         </h3>
         {state === 'included' ? (
-          <p className="text-xs text-white/50 mt-1">
+          <p className="text-xs text-white/60 mt-1">
             {t('settings.billing.studio_pro.included')}
           </p>
         ) : subscription ? (
-          <p className="text-xs text-white/50 mt-1">
+          <p className="text-xs text-white/60 mt-1">
             {t(`settings.billing.status_${subscription.status.toLowerCase()}`, {
               defaultValue: subscription.status,
             })}
@@ -104,7 +104,7 @@ export default function StudioProBilling({
         ) : null}
         {state !== 'included' && subscription && !!subscription.priceCents && (
           <p
-            className="text-xs text-white/50 mt-1"
+            className="text-xs text-white/60 mt-1"
             data-testid="studio-pro-price"
           >
             {t(
@@ -177,7 +177,7 @@ export default function StudioProBilling({
         // Not resumed beside a plan that already includes it.
         !billingStatus?.studioPro?.includedInPlan && (
           <div className="space-y-3">
-            <p className="text-sm text-white/70">
+            <p className="text-sm text-white/80">
               {t('settings.billing.studio_pro.resume_hint', {
                 date: date(subscription.currentPeriodEnd),
               })}

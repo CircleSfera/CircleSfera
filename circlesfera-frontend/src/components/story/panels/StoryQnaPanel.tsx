@@ -36,10 +36,10 @@ export default function StoryQnaPanel({
           <HelpCircle size={16} />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-white/45 uppercase tracking-[0.14em]">
+          <p className="text-xs font-bold text-white/60 ">
             {t('createPost.storyComposer.qna_title')}
           </p>
-          <p className="text-xs text-white/35 truncate">
+          <p className="text-xs text-white/60 truncate">
             {t('createPost.storyComposer.qna_create_hint')}
           </p>
         </div>
@@ -57,7 +57,7 @@ export default function StoryQnaPanel({
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex justify-between gap-2 text-xs text-white/35 tabular-nums">
+        <div className="flex justify-between gap-2 text-xs text-white/60 tabular-nums">
           <span>{t('createPost.storyComposer.qna_prompt')}</span>
           <span>
             {qnaPrompt.length}/{QNA_PROMPT_MAX}
@@ -80,7 +80,7 @@ export default function StoryQnaPanel({
               type="button"
               key={key}
               onClick={() => onQnaPromptChange(suggestion)}
-              className="shrink-0 min-h-11 px-3 rounded-full text-xs font-semibold text-white/65 bg-white/6 border border-white/8 hover:bg-white/10 hover:text-white"
+              className="shrink-0 min-h-11 px-3 rounded-full text-xs font-semibold text-white/60 bg-white/6 border border-white/8 hover:bg-white/10 hover:text-white"
             >
               {suggestion}
             </button>

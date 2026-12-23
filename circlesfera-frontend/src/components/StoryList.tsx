@@ -104,13 +104,13 @@ export default function StoryList() {
             </div>
             <div className="text-center w-full">
               <span
-                className="block whitespace-nowrap text-gray-300 font-medium"
+                className="block whitespace-nowrap text-white/80 font-medium"
                 style={{ fontSize: 'var(--text-badge, 12px)' }}
               >
                 {stream.host.profile?.username}
               </span>
               <span
-                className="uppercase font-bold text-red-500 block truncate w-full"
+                className="font-bold text-red-500 block truncate w-full"
                 style={{ fontSize: '12px' }}
               >
                 {t('live.badge')}
@@ -176,7 +176,7 @@ export default function StoryList() {
                   </div>
                 </div>
                 <span
-                  className={`truncate w-full text-center ${allViewed ? 'text-gray-500' : 'text-gray-300'}`}
+                  className={`truncate w-full text-center ${allViewed ? 'text-white/60' : 'text-white/80'}`}
                   style={{ fontSize: 'var(--text-badge, 12px)' }}
                 >
                   {t('story.you')}
@@ -231,13 +231,13 @@ export default function StoryList() {
                   >
                     <Plus
                       size={20}
-                      className="text-gray-500 group-hover:text-brand-primary-text transition-colors"
+                      className="text-white/60 group-hover:text-brand-primary-text transition-colors"
                     />
                   </div>
                 )}
               </div>
               <span
-                className="text-gray-400 group-hover:text-white transition-colors text-center whitespace-nowrap"
+                className="text-white/60 group-hover:text-white transition-colors text-center whitespace-nowrap"
                 style={{ fontSize: 'var(--text-badge, 12px)' }}
               >
                 {t('story.yours')}
@@ -305,7 +305,7 @@ export default function StoryList() {
                   </div>
                 </div>
                 <span
-                  className={`truncate w-full text-center ${allViewed ? 'text-gray-600' : 'text-gray-300'}`}
+                  className={`truncate w-full text-center ${allViewed ? 'text-white/60' : 'text-white/80'}`}
                   style={{ fontSize: 'var(--text-badge, 12px)' }}
                 >
                   {group.profile?.username}
@@ -337,7 +337,7 @@ export default function StoryList() {
                     background: 'rgba(30,30,40,0.4)',
                   }}
                 >
-                  <div className="w-full h-full rounded-full flex items-center justify-center bg-zinc-900/50">
+                  <div className="w-full h-full rounded-full flex items-center justify-center bg-surface-elevated/50">
                     <div className="w-3 h-3 rounded-full bg-white/20" />
                   </div>
                 </div>

@@ -59,7 +59,7 @@ export default function CreateCollectionModal({
         <div>
           <label
             htmlFor="collectionName"
-            className="block text-sm font-medium text-gray-300 mb-2"
+            className="block text-sm font-medium text-white/80 mb-2"
           >
             {t('collections.collection_name')}
           </label>
@@ -70,14 +70,14 @@ export default function CreateCollectionModal({
             onChange={(e) => setName(e.target.value)}
             placeholder={t('collections.placeholder_name')}
             maxLength={100}
-            className="w-full min-h-12 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-brand-primary transition-colors"
+            className="w-full min-h-12 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/50 focus:outline-none focus:border-brand-primary transition-colors"
           />
         </div>
 
         <div>
           <label
             htmlFor="collectionDescription"
-            className="block text-sm font-medium text-gray-300 mb-2"
+            className="block text-sm font-medium text-white/80 mb-2"
           >
             {t('collections.description_label')}
           </label>
@@ -88,7 +88,7 @@ export default function CreateCollectionModal({
             placeholder={t('collections.placeholder_description')}
             maxLength={300}
             rows={3}
-            className="w-full min-h-20 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-brand-primary transition-colors resize-y"
+            className="w-full min-h-20 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/50 focus:outline-none focus:border-brand-primary transition-colors resize-y"
           />
         </div>
 

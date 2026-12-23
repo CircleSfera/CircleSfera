@@ -60,7 +60,7 @@ function SharePostPreview({ post }: { post: Post }) {
         video={preview.kind === 'video'}
         shape={postThumbShape(post.type)}
       />
-      <p className="text-xs text-white/70 line-clamp-2 min-w-0 flex-1">
+      <p className="text-xs text-white/80 line-clamp-2 min-w-0 flex-1">
         {post.caption || post.profile?.username}
       </p>
     </div>
@@ -120,7 +120,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
       <div className={`shrink-0 ${compact ? 'px-3 pt-2 pb-1' : 'pb-3'}`}>
         <div className="relative">
           <Search
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
             size={18}
             aria-hidden
           />
@@ -168,7 +168,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <div className="w-10 h-10 rounded-full bg-zinc-800 border border-white/10 overflow-hidden shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-surface-raised border border-white/10 overflow-hidden shrink-0">
                     {avatar ? (
                       <img
                         src={avatar}
@@ -176,7 +176,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs font-bold text-gray-500">
+                      <div className="w-full h-full flex items-center justify-center text-xs font-bold text-white/60">
                         {name?.substring(0, 2).toUpperCase()}
                       </div>
                     )}
@@ -203,7 +203,7 @@ function SharePostBody({ post, compact }: { post: Post; compact?: boolean }) {
             );
           })
         ) : (
-          <div className="text-center py-8 text-gray-500 text-sm">
+          <div className="text-center py-8 text-white/60 text-sm">
             {t('modals.share.no_conversations')}
           </div>
         )}

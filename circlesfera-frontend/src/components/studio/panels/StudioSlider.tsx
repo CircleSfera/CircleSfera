@@ -38,7 +38,7 @@ export default function StudioSlider({
 
   return (
     <label className="flex flex-col gap-1">
-      <span className="flex items-center justify-between text-sm text-white/70">
+      <span className="flex items-center justify-between text-sm text-white/80">
         <span>{label}</span>
         <span className="font-mono tabular-nums text-white">{shown}</span>
       </span>

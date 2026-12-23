@@ -129,7 +129,7 @@ function AdInterestsSection() {
         >
           {t('adInterests.title')}
         </h2>
-        <p className="text-sm text-white/65 leading-relaxed max-w-xl">
+        <p className="text-sm text-white/60 leading-relaxed max-w-xl">
           {t('adInterests.description')}
         </p>
       </div>
@@ -137,11 +137,11 @@ function AdInterestsSection() {
       {data.allowed ? (
         <>
           <div aria-live="polite" className="text-sm">
-            <p className="text-white/75" data-testid="ad-interests-count">
+            <p className="text-white/80" data-testid="ad-interests-count">
               {t('adInterests.count', { count: chosen.length, max })}
             </p>
             {full ? (
-              <p className="mt-1 text-white/55" data-testid="ad-interests-full">
+              <p className="mt-1 text-white/60" data-testid="ad-interests-full">
                 {t('adInterests.full', { max })}
               </p>
             ) : null}
@@ -191,7 +191,7 @@ function AdInterestsSection() {
         // Not known to be 18: none can be chosen, and none is used. What was
         // stored before (a date of birth corrected since) can be cleared.
         <div
-          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/75 space-y-2"
+          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/80 space-y-2"
           data-testid="ad-interests-not-allowed"
         >
           <p>

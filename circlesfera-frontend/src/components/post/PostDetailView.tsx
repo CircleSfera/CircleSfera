@@ -83,7 +83,7 @@ export default memo(function PostDetailView({
           lg:grid-cols-[minmax(0,1.3fr)_390px]
           md:grid-rows-[auto_minmax(0,1fr)]
           md:h-[calc(100vh-140px)] md:max-h-180 md:max-w-4xl md:mx-auto
-          glass-panel rounded-2xl md:rounded-3xl overflow-hidden
+          glass-panel rounded-2xl overflow-hidden
           border border-white/10 shadow-2xl
           mb-4
         "

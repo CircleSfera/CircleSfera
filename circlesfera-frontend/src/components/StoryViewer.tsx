@@ -511,7 +511,7 @@ export default function StoryViewer({
                 holds the reply. */}
             <div
               data-testid="story-frame"
-              className={`relative isolate shrink-0 overflow-hidden bg-black ${STORY_WIDTH} aspect-9/16 md:aspect-auto md:h-full md:w-full md:rounded-xl md:ring-1 md:ring-white/10 md:shadow-[0_0_50px_rgba(0,0,0,0.5)]`}
+              className={`relative isolate shrink-0 overflow-hidden bg-black ${STORY_WIDTH} aspect-9/16 md:aspect-auto md:h-full md:w-full md:rounded-xl md:ring-1 md:ring-white/10 md:shadow-2xl`}
             >
               {(() => {
                 const { className, style } = parseFilter(currentStory.filter);
@@ -765,7 +765,7 @@ export default function StoryViewer({
                     />
                   </div>
                   <div className="flex flex-col gap-0.5 justify-center">
-                    <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-md flex items-center gap-1">
+                    <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-lg flex items-center gap-1">
                       {currentStory.profile?.username}
                       <VerificationBadge
                         level={
@@ -775,7 +775,7 @@ export default function StoryViewer({
                         size={14}
                       />
                     </span>
-                    <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-md">
+                    <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-lg">
                       {getRelativeTime(currentStory.createdAt)}
                     </span>
                   </div>
@@ -785,7 +785,7 @@ export default function StoryViewer({
                     type="button"
                     onClick={() => setIsMuted(!isMuted)}
                     aria-label={isMuted ? t('common.unmute') : t('common.mute')}
-                    className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
+                    className="text-white/80 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
                   >
                     {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
                   </button>
@@ -793,7 +793,7 @@ export default function StoryViewer({
                     type="button"
                     onClick={onClose}
                     aria-label={t('story.close_viewer')}
-                    className="text-white/90 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
+                    className="text-white/80 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
                   >
                     <X size={22} />
                   </button>
@@ -849,7 +849,7 @@ export default function StoryViewer({
                         type="submit"
                         aria-label={t('story.send_reply')}
                         disabled={!replyText.trim() || isSendingReply}
-                        className="w-11 h-11 mr-0.5 flex shrink-0 items-center justify-center text-white/70 disabled:opacity-30"
+                        className="w-11 h-11 mr-0.5 flex shrink-0 items-center justify-center text-white/80 disabled:opacity-30"
                       >
                         {messageSent ? (
                           <Check size={18} className="text-green-400" />

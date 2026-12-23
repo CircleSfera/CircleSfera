@@ -63,7 +63,7 @@ const renderStartupError = () =>
         <p className="text-base font-semibold">
           CircleSfera could not load. Check your connection and try again.
         </p>
-        <p className="text-base text-white/70" lang="es">
+        <p className="text-base text-white/80" lang="es">
           CircleSfera no se pudo cargar. Comprueba tu conexión e inténtalo de
           nuevo.
         </p>

@@ -24,7 +24,7 @@ export function sharedPostPath(card: Pick<SharedPostCard, 'id' | 'type'>) {
 export function SharedPostCardView({ card }: { card: SharedPostCard }) {
   const image = card.image ? sanitizeUrl(card.image) : undefined;
   return (
-    <div className="w-[180px] overflow-hidden rounded-2xl border border-white/15 bg-surface-raised shadow-xl">
+    <div className="w-[180px] overflow-hidden rounded-2xl border border-white/15 bg-surface-raised shadow-2xl">
       <div className="flex items-center gap-2 px-3 py-2">
         <UserAvatar
           src={card.avatar ?? ''}
@@ -66,7 +66,7 @@ export function SharedPostSticker({ card }: { card: SharedPostCard | null }) {
   const { t } = useTranslation();
   if (!card) {
     return (
-      <div className="flex min-h-24 w-[180px] items-center justify-center whitespace-normal break-words rounded-2xl border border-white/15 bg-surface-raised px-4 py-6 text-center text-sm font-semibold text-white/70 shadow-xl">
+      <div className="flex min-h-24 w-[180px] items-center justify-center whitespace-normal break-words rounded-2xl border border-white/15 bg-surface-raised px-4 py-6 text-center text-sm font-semibold text-white/80 shadow-2xl">
         {t('story.shared_post_unavailable')}
       </div>
     );

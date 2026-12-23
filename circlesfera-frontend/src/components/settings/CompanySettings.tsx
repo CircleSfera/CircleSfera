@@ -103,7 +103,7 @@ export default function CompanySettings() {
   if (!isBusiness) {
     return (
       <SettingsSection title={title} description={t('settings.company.intro')}>
-        <p className="p-4 text-sm text-white/70">
+        <p className="p-4 text-sm text-white/80">
           {t('settings.company.business_only')}
         </p>
       </SettingsSection>
@@ -139,7 +139,7 @@ export default function CompanySettings() {
   if (!view.onBusinessPlan) {
     body = (
       <div className={card}>
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t('settings.company.needs_plan')}
         </p>
         <Link to="/pricing" className={buttonLook('secondary')}>
@@ -150,7 +150,7 @@ export default function CompanySettings() {
   } else if (!view.identityVerified) {
     body = (
       <div className={card}>
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t('settings.company.needs_identity')}
         </p>
         <Button
@@ -169,12 +169,12 @@ export default function CompanySettings() {
           <CheckCircle2 size={18} className="text-emerald-400" aria-hidden />
           {t('settings.company.approved_title')}
         </p>
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t('settings.company.approved_body', {
             name: application.legalName,
           })}
         </p>
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           {t('settings.company.change_hint')}
         </p>
         <Button
@@ -205,7 +205,7 @@ export default function CompanySettings() {
         <p className="text-base font-semibold text-white">
           {t('settings.company.pending_title')}
         </p>
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t('settings.company.pending_body', {
             date: date(application.submittedAt),
           })}
@@ -239,7 +239,7 @@ export default function CompanySettings() {
             <p className="text-base font-semibold text-white">
               {t('settings.company.rejected_title')}
             </p>
-            <p className="text-sm text-white/70">
+            <p className="text-sm text-white/80">
               {t(
                 `settings.company.reasons.${application.rejectionReason ?? 'OTHER'}`,
               )}
@@ -576,7 +576,7 @@ function DraftSteps({
               <p className="text-sm font-semibold text-white break-words">
                 {application.legalName}
               </p>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {/* A sole trader outside Spain may give no number. */}
                 {[
                   t(`settings.company.kinds.${application.kind}`),
@@ -622,7 +622,7 @@ function DraftSteps({
               {[view.dnsRecord, view.metaTag].map((value, index) =>
                 value ? (
                   <div key={value} className="space-y-1">
-                    <p className="text-xs font-medium text-white/70">
+                    <p className="text-xs font-medium text-white/80">
                       {index === 0
                         ? t('settings.company.dns_record')
                         : t('settings.company.meta_tag')}
@@ -635,7 +635,7 @@ function DraftSteps({
                         type="button"
                         onClick={() => void copy(value)}
                         aria-label={t('settings.company.copy')}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white/70 hover:bg-white/10"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5 text-white/80 hover:bg-white/10"
                       >
                         <Copy size={16} aria-hidden />
                       </button>

@@ -59,7 +59,7 @@ function Preview({ item, large }: { item: Shown; large?: boolean }) {
     : 'w-full h-full object-cover';
   if (!item.url) {
     return large ? null : (
-      <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-white/70 line-clamp-4">
+      <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-white/80 line-clamp-4">
         {item.caption}
       </span>
     );
@@ -408,7 +408,7 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
               {item.mediaCount > 1 ? (
                 <Layers
                   size={14}
-                  className="absolute top-2 right-2 text-white drop-shadow-md"
+                  className="absolute top-2 right-2 text-white drop-shadow-lg"
                   aria-hidden
                 />
               ) : null}

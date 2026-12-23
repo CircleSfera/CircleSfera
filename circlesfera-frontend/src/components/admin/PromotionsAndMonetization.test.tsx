@@ -643,7 +643,7 @@ describe('MonetizationTab', () => {
     expect(row('Refund c')).toHaveTextContent('@payer_c');
     expect(row('Refund c')).not.toHaveTextContent('→');
     expect(within(row('Refund c')).getByText('Refunded')).toHaveClass(
-      'text-white/50',
+      'text-white/60',
     );
     // A state the panel has no word for is shown as stored.
     expect(within(row('Odd e')).getByText('weird')).toBeInTheDocument();

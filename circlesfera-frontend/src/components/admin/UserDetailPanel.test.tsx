@@ -473,7 +473,7 @@ describe('UserDetailPanel', () => {
 
     expect(await screen.findByText('Pending')).toHaveClass('text-amber-400');
     expect(screen.getByText('Resolved')).toHaveClass('text-green-400');
-    expect(screen.getByText('Rejected')).toHaveClass('text-white/70');
+    expect(screen.getByText('Rejected')).toHaveClass('text-white/80');
     expect(screen.getByText('ESCALATED')).toBeInTheDocument();
     expect(screen.queryByText('No reports')).not.toBeInTheDocument();
   });
@@ -530,7 +530,7 @@ describe('UserDetailPanel', () => {
     expect(items[1]).toHaveTextContent('Strike · Spam · @ana_shop');
     expect(items[1]).toHaveTextContent('Suspended the profile for 7 days');
     expect(items[2]).toHaveTextContent('Banned the profile');
-    expect(within(items[2]).getByText('Expired')).toHaveClass('text-white/50');
+    expect(within(items[2]).getByText('Expired')).toHaveClass('text-white/60');
   });
 
   it('shows the trust signals only when there are some', async () => {

@@ -69,7 +69,7 @@ export function GuestFooter() {
                 CircleSfera
               </span>
             </div>
-            <p className="text-sm text-white/50 leading-relaxed mb-4">
+            <p className="text-sm text-white/60 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>
             <MarketingCTA to="/accounts/signup" variant="primary">

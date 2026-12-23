@@ -46,13 +46,13 @@ export function AdminKpiWidget({
                   {trend.value >= 0 ? '+' : ''}
                   {trend.value}%
                 </span>
-                <span className="text-white/50">{trend.label}</span>
+                <span className="text-white/60">{trend.label}</span>
               </p>
             )}
           </div>
         </div>
         <div
-          className={`p-1.5 sm:p-2 rounded-md sm:rounded-lg border border-white/5 shrink-0 ${
+          className={`p-1.5 sm:p-2 rounded-sm sm:rounded-lg border border-white/5 shrink-0 ${
             compact ? 'hidden sm:block' : ''
           } ${iconColorClass}`}
         >

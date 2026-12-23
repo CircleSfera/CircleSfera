@@ -201,7 +201,7 @@ export default function AboutAccountDialog({
             <p className="text-sm font-semibold text-white truncate">
               {account.fullName || account.username}
             </p>
-            <p className="text-xs text-white/50 mt-0.5 truncate">
+            <p className="text-xs text-white/60 mt-0.5 truncate">
               @{account.username}
             </p>
           </div>
@@ -217,7 +217,7 @@ export default function AboutAccountDialog({
               <p className="text-sm font-medium text-brand-accent">
                 {t('profile.about.bot_label')}
               </p>
-              <p className="mt-1 text-xs text-white/50 leading-relaxed">
+              <p className="mt-1 text-xs text-white/60 leading-relaxed">
                 {t('profile.about.bot_label_hint')}
               </p>
             </div>
@@ -236,12 +236,12 @@ export default function AboutAccountDialog({
                 <span className="flex items-center gap-3 text-sm font-medium text-white min-w-0">
                   <Icon
                     size={18}
-                    className="text-white/50 shrink-0"
+                    className="text-white/60 shrink-0"
                     aria-hidden
                   />
                   <span className="truncate">{row.label}</span>
                 </span>
-                <span className="text-sm text-white/70 text-right shrink-0">
+                <span className="text-sm text-white/80 text-right shrink-0">
                   {row.value}
                 </span>
               </li>
@@ -249,7 +249,7 @@ export default function AboutAccountDialog({
           })}
         </ul>
 
-        <p className="text-xs text-white/50 leading-relaxed text-center px-1">
+        <p className="text-xs text-white/60 leading-relaxed text-center px-1">
           {t('profile.about.identity_disclaimer')}
         </p>
       </div>

@@ -23,7 +23,7 @@ export function MyRequests() {
     <section aria-labelledby="my-requests" className="mt-10 sm:mt-14">
       <h2
         id="my-requests"
-        className="text-xl font-black tracking-tight text-white sm:text-2xl"
+        className="text-xl font-bold tracking-tight text-white sm:text-2xl"
       >
         {t('supportPage.requests.title')}
       </h2>
@@ -47,7 +47,7 @@ export function MyRequests() {
               <ChevronRight
                 size={18}
                 aria-hidden="true"
-                className="shrink-0 text-white/40"
+                className="shrink-0 text-white/60"
               />
             </Link>
           </li>

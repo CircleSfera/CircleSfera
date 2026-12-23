@@ -138,7 +138,7 @@ export default function LiveScheduleSheet({
               aria-invalid={problem ? true : undefined}
               className="min-h-12 w-full rounded-xl border border-white/15 bg-white/10 px-4 text-base text-white outline-none focus:border-white/40"
             />
-            <p id={hintId} className="text-xs text-white/70">
+            <p id={hintId} className="text-xs text-white/80">
               {t('live.schedule.limits_hint', {
                 min: LIVE_SCHEDULE_MIN_MINUTES,
                 days: LIVE_SCHEDULE_MAX_DAYS,

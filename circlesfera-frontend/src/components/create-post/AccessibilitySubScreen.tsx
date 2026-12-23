@@ -57,7 +57,7 @@ export default function AccessibilitySubScreen({
 
       <div className={SUBSCREEN_BODY}>
         <div className="px-4 py-3 rounded-2xl bg-brand-primary/5 border border-brand-primary/10">
-          <p className="text-white/50 text-xs font-medium leading-snug">
+          <p className="text-white/60 text-xs font-medium leading-snug">
             {mediaFiles.every((m) => m.type === 'video')
               ? t('createPost.accessibility.info_video')
               : t('createPost.accessibility.info')}
@@ -73,7 +73,7 @@ export default function AccessibilitySubScreen({
             return (
               <div
                 key={item.url}
-                className="flex gap-2.5 p-2.5 rounded-3xl bg-white/5 border border-white/8"
+                className="flex gap-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/8"
               >
                 <div
                   className={`${CREATE_THUMB} border-white/10 relative`}

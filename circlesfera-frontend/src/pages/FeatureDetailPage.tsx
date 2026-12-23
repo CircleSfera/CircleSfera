@@ -54,7 +54,7 @@ export default function FeatureDetailPage() {
       <div className="mx-auto w-full max-w-6xl px-6 sm:px-6 pb-14 sm:pb-20">
         <Link
           to="/features"
-          className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-white/55 hover:text-white mt-5 sm:mt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 rounded-full"
+          className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-white/60 hover:text-white mt-5 sm:mt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 rounded-full"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden />
           {t('explore.features.common.back')}
@@ -77,7 +77,7 @@ export default function FeatureDetailPage() {
 
         <ol className="mt-14 grid grid-cols-1 gap-4 sm:mt-20 md:grid-cols-3">
           {POINT_KEYS.map((point, index) => (
-            <li key={point} className="rounded-3xl glass-panel p-6">
+            <li key={point} className="rounded-2xl glass-panel p-6">
               <p
                 className={`mb-3 text-xs font-bold tabular-nums ${BRAND_SMALL_TEXT}`}
               >
@@ -99,7 +99,7 @@ export default function FeatureDetailPage() {
         >
           <h2
             id="features-more-heading"
-            className="mb-4 text-2xl font-black tracking-tight text-white sm:text-3xl"
+            className="mb-4 text-2xl font-bold tracking-tight text-white sm:text-3xl"
           >
             {t('explore.features.common.more_title')}
           </h2>
@@ -108,13 +108,13 @@ export default function FeatureDetailPage() {
               <li key={key}>
                 <Link
                   to={`/features/${key}`}
-                  className="group flex min-h-16 items-center justify-between gap-4 rounded-3xl glass-panel px-6 py-4 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+                  className="group flex min-h-16 items-center justify-between gap-4 rounded-2xl glass-panel px-6 py-4 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 >
                   <span>
                     <span className={`block ${EYEBROW}`}>
                       {t(`landing.chapters.items.${key}.title`)}
                     </span>
-                    <span className="mt-1 block text-base font-semibold text-white/85 group-hover:text-white">
+                    <span className="mt-1 block text-base font-semibold text-white/80 group-hover:text-white">
                       {t(`landing.chapters.items.${key}.headline`)}
                     </span>
                   </span>

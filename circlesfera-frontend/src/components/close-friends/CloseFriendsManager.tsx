@@ -55,7 +55,7 @@ export default function CloseFriendsManager({
             <h2 className="text-lg font-bold text-white">
               {t('settings.close_friends_modal.title')}
             </h2>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('settings.close_friends_modal.list_desc')}
             </p>
           </div>
@@ -64,7 +64,7 @@ export default function CloseFriendsManager({
 
       <div className="relative mb-3 shrink-0">
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
           size={18}
           aria-hidden
         />
@@ -78,7 +78,7 @@ export default function CloseFriendsManager({
       </div>
 
       {debouncedSearch.length > 0 && debouncedSearch.length < 2 && (
-        <p className="text-xs text-white/45 mb-2 shrink-0">
+        <p className="text-xs text-white/60 mb-2 shrink-0">
           {t('settings.close_friends_modal.search_min')}
         </p>
       )}
@@ -88,17 +88,17 @@ export default function CloseFriendsManager({
         className="flex-1 min-h-[200px] max-h-[min(60vh,420px)] overflow-y-auto custom-scrollbar"
       >
         {isLoading ? (
-          <p className="text-sm text-white/50 py-8 text-center">
+          <p className="text-sm text-white/60 py-8 text-center">
             {t('settings.close_friends_modal.loading')}
           </p>
         ) : isSearching ? (
-          <p className="text-sm text-white/50 py-8 text-center">
+          <p className="text-sm text-white/60 py-8 text-center">
             {t('settings.close_friends_modal.searching')}
           </p>
         ) : showEmpty ? (
           <div className="py-10 text-center">
             <div className="w-14 h-14 rounded-full bg-white/5 mx-auto mb-3 flex items-center justify-center">
-              <Star size={24} className="text-white/40" aria-hidden />
+              <Star size={24} className="text-white/60" aria-hidden />
             </div>
             <p className="text-sm font-medium text-white">
               {debouncedSearch
@@ -106,7 +106,7 @@ export default function CloseFriendsManager({
                 : t('settings.close_friends_modal.list_title')}
             </p>
             {!debouncedSearch && (
-              <p className="text-xs text-white/50 mt-1 px-4">
+              <p className="text-xs text-white/60 mt-1 px-4">
                 {t('settings.close_friends_modal.list_desc')}
               </p>
             )}
@@ -177,7 +177,7 @@ function CloseFriendRow({
             {user.username}
           </p>
           {user.fullName ? (
-            <p className="text-xs text-white/50 truncate">{user.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{user.fullName}</p>
           ) : null}
         </div>
       </div>

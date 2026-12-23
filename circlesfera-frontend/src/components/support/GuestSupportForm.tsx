@@ -121,10 +121,10 @@ export function GuestSupportForm() {
         <p className="text-base font-semibold text-white">
           {t('supportPage.guest.success_title', { reference })}
         </p>
-        <p className="text-white/70">
+        <p className="text-white/80">
           {t('supportPage.guest.success_body', { email: email.trim() })}
         </p>
-        <p className="text-white/70">
+        <p className="text-white/80">
           {t('supportPage.guest.success_follow_up', { reference })}
         </p>
         <div className="flex flex-wrap gap-3 pt-1">

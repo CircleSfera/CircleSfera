@@ -141,7 +141,7 @@ function InvitationRow({
             })}
           </p>
           {post.caption && (
-            <p className="text-xs text-white/50 truncate">{post.caption}</p>
+            <p className="text-xs text-white/60 truncate">{post.caption}</p>
           )}
         </div>
       </Link>

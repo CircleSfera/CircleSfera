@@ -50,7 +50,7 @@ export default function TopNav() {
       >
         {/* The wordmark beside it already says the name. */}
         <img src={logoSrc} alt="" className="h-6 w-auto object-contain" />
-        <span className="brand-wordmark text-base font-black tracking-tight">
+        <span className="brand-wordmark text-base font-bold tracking-tight">
           CircleSfera
         </span>
       </Link>

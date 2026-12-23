@@ -44,7 +44,7 @@ export function StoryViewersSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="viewers-title"
-        className="absolute inset-x-0 bottom-0 max-h-[70%] bg-surface-raised/95 backdrop-blur-xl rounded-t-3xl z-50 flex flex-col shadow-[0_-8px_30px_rgba(0,0,0,0.5)] border-t border-white/10 animate-in slide-in-from-bottom duration-300"
+        className="absolute inset-x-0 bottom-0 max-h-[70%] bg-surface-raised/95 backdrop-blur-xl rounded-t-2xl z-50 flex flex-col shadow-2xl border-t border-white/10 animate-in slide-in-from-bottom duration-300"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose();
@@ -111,7 +111,7 @@ export function StoryViewersSheet({
               </button>
             </div>
           ) : (
-            <p className="text-white/50 text-sm flex items-center gap-2">
+            <p className="text-white/60 text-sm flex items-center gap-2">
               {t('story.viewers')}{' '}
               <span className="bg-white/10 text-xs px-2 py-0.5 rounded-full text-white/80">
                 {viewers.length}
@@ -153,13 +153,13 @@ export function StoryViewersSheet({
                         size={12}
                       />
                     </p>
-                    <p className="text-white/50 text-xs">
+                    <p className="text-white/60 text-xs">
                       {viewer.profile?.fullName}
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="text-white/40 hover:text-white p-2"
+                    className="text-white/60 hover:text-white p-2"
                     aria-label={t('common.more')}
                   >
                     <MoreHorizontal size={16} />
@@ -169,9 +169,9 @@ export function StoryViewersSheet({
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-16 opacity-40">
-              <Eye size={48} className="mb-3 text-white/50" />
+              <Eye size={48} className="mb-3 text-white/60" />
               <p className="text-white font-medium">{t('story.no_views')}</p>
-              <p className="text-white/50 text-sm">
+              <p className="text-white/60 text-sm">
                 {t('story.viewer_list_empty')}
               </p>
             </div>

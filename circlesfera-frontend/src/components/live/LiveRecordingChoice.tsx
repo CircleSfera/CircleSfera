@@ -82,7 +82,7 @@ export default function LiveRecordingChoice({
       aria-label={t('live.recording.title')}
       className="flex w-full flex-col gap-3"
     >
-      <p className="text-center text-sm text-white/70" aria-live="polite">
+      <p className="text-center text-sm text-white/80" aria-live="polite">
         {line}
       </p>
       {canChoose && (

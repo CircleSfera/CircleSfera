@@ -32,7 +32,7 @@ export default function FiltersPanel() {
       : null;
   if (!clip) {
     return (
-      <p className="py-2 text-center text-xs text-white/40">
+      <p className="py-2 text-center text-xs text-white/60">
         {t('studio.filters.select_clip')}
       </p>
     );

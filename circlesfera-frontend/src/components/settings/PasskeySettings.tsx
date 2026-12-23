@@ -156,7 +156,7 @@ export const PasskeySettings: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-white/60 mt-0.5">
               {t('settings.passkey_settings.desc')}
             </p>
           </div>
@@ -177,7 +177,7 @@ export const PasskeySettings: React.FC = () => {
       </div>
 
       {atLimit && !error && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-white/60">
           {t('settings.passkey_settings.limit_reached', {
             max: MAX_PASSKEYS_PER_ACCOUNT,
           })}
@@ -201,24 +201,24 @@ export const PasskeySettings: React.FC = () => {
       {/* Registered Passkeys List */}
       <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
         <div className="px-5 py-3 border-b border-white/10 bg-white/5 flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
+          <span className="text-xs font-bold text-white/60">
             {t('settings.passkey_settings.registered')}
           </span>
-          <span className="text-xs font-bold text-gray-400">
+          <span className="text-xs font-bold text-white/60">
             {loadFailed ? '–' : passkeys.length} / {MAX_PASSKEYS_PER_ACCOUNT}
           </span>
         </div>
 
         {loadingPasskeys ? (
           <div className="p-8 flex justify-center">
-            <Loader2 size={24} className="animate-spin text-gray-500" />
+            <Loader2 size={24} className="animate-spin text-white/60" />
           </div>
         ) : loadFailed ? (
           <p role="alert" className="p-8 text-center text-sm text-red-400">
             {t('settings.passkey_settings.load_error')}
           </p>
         ) : passkeys.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-sm font-medium">
+          <div className="p-8 text-center text-white/60 text-sm font-medium">
             <Key size={32} className="mx-auto mb-2 opacity-30" />
             {t('settings.passkey_settings.empty')}
           </div>
@@ -230,7 +230,7 @@ export const PasskeySettings: React.FC = () => {
                 className="p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-white/5 text-gray-300">
+                  <div className="p-2 rounded-xl bg-white/5 text-white/80">
                     <Shield size={18} />
                   </div>
                   <div>
@@ -241,7 +241,7 @@ export const PasskeySettings: React.FC = () => {
                         : key.id}
                       )
                     </p>
-                    <p className="text-xs text-gray-500 font-medium">
+                    <p className="text-xs text-white/60 font-medium">
                       {t('settings.passkey_settings.created_on', {
                         date: new Date(key.createdAt).toLocaleDateString(
                           i18n.language,
@@ -255,7 +255,7 @@ export const PasskeySettings: React.FC = () => {
                   type="button"
                   onClick={() => handleDelete(key.id)}
                   disabled={deletingId === key.id}
-                  className="p-2 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+                  className="p-2 text-white/60 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
                   title={t('settings.passkey_settings.remove')}
                   aria-label={t('settings.passkey_settings.remove')}
                 >

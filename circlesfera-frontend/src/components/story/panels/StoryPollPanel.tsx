@@ -44,10 +44,10 @@ export default function StoryPollPanel({
           <BarChart2 size={16} />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-white/45 uppercase tracking-[0.14em]">
+          <p className="text-xs font-bold text-white/60 ">
             {t('createPost.storyComposer.poll_title')}
           </p>
-          <p className="text-xs text-white/35 truncate">
+          <p className="text-xs text-white/60 truncate">
             {t('createPost.storyComposer.poll_create_hint')}
           </p>
         </div>
@@ -70,7 +70,7 @@ export default function StoryPollPanel({
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex justify-between gap-2 text-xs text-white/35 tabular-nums">
+        <div className="flex justify-between gap-2 text-xs text-white/60 tabular-nums">
           <span>{t('createPost.storyComposer.poll_question')}</span>
           <span>
             {pollQuestion.length}/{POLL_QUESTION_MAX}
@@ -115,7 +115,7 @@ export default function StoryPollPanel({
                 aria-label={t('createPost.storyComposer.poll_remove_option', {
                   n: index + 1,
                 })}
-                className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full bg-white/6 border border-white/10 text-white/70 hover:text-white"
+                className="w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full bg-white/6 border border-white/10 text-white/80 hover:text-white"
               >
                 <X size={16} aria-hidden />
               </button>
@@ -141,7 +141,7 @@ export default function StoryPollPanel({
               type="button"
               key={key}
               onClick={() => onPollQuestionChange(suggestion)}
-              className="shrink-0 min-h-11 px-3 rounded-full text-xs font-semibold text-white/65 bg-white/6 border border-white/8 hover:bg-white/10 hover:text-white"
+              className="shrink-0 min-h-11 px-3 rounded-full text-xs font-semibold text-white/60 bg-white/6 border border-white/8 hover:bg-white/10 hover:text-white"
             >
               {suggestion}
             </button>

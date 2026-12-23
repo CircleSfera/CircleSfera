@@ -92,7 +92,7 @@ export default function MutesSettings() {
             {user.username || t('settings.mutes.unknown')}
           </p>
           {user.fullName ? (
-            <p className="text-xs text-white/50 truncate">{user.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{user.fullName}</p>
           ) : null}
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function MutesSettings() {
             {user.username || t('settings.mutes.unknown')}
           </p>
           {user.fullName ? (
-            <p className="text-xs text-white/50 truncate">{user.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{user.fullName}</p>
           ) : null}
         </div>
       </div>
@@ -171,7 +171,7 @@ export default function MutesSettings() {
             <p className="text-sm font-semibold text-white truncate">
               {user.username || t('settings.mutes.unknown')}
             </p>
-            <p className="text-xs text-white/50 truncate">
+            <p className="text-xs text-white/60 truncate">
               {formatMuteExpiry(
                 entry.expiresAt,
                 i18n.language,

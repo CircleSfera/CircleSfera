@@ -614,7 +614,7 @@ function WatchedLive({ streamId }: { streamId?: string }) {
           {/* The question the host put on the video */}
           {highlightedQuestion && (
             <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 w-[80%] max-w-sm pointer-events-none">
-              <div className="bg-white p-4 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] border border-neutral-100 animate-in zoom-in duration-300">
+              <div className="bg-white p-4 rounded-2xl shadow-2xl animate-in zoom-in duration-300">
                 <div className="flex items-center gap-2 mb-2">
                   <img
                     src={
@@ -625,10 +625,10 @@ function WatchedLive({ streamId }: { streamId?: string }) {
                     className="w-8 h-8 rounded-full"
                   />
                   <div>
-                    <span className="block text-xs font-bold text-neutral-800">
+                    <span className="block text-xs font-bold text-black">
                       {highlightedQuestion.username}
                     </span>
-                    <span className="block text-xs text-brand-secondary font-bold uppercase tracking-widest">
+                    <span className="block text-xs text-brand-secondary font-bold ">
                       {t('live.qna.question')}
                     </span>
                   </div>
@@ -649,7 +649,7 @@ function WatchedLive({ streamId }: { streamId?: string }) {
                   animate={{ opacity: 1, y: 0, scale: 1.2 }}
                   exit={{ opacity: 0, y: -60, scale: 0.8 }}
                   transition={{ duration: 2, ease: 'easeOut' }}
-                  className="absolute bottom-0 text-3xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]"
+                  className="absolute bottom-0 text-3xl drop-shadow-lg"
                   style={{ transform: `translateX(${r.x}px)` }}
                 >
                   {r.emoji === '❤️' ? (

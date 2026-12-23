@@ -123,7 +123,7 @@ export default function LikeButton({
         ) : (
           <svg
             aria-hidden="true"
-            className={`${iconClassName} text-white/80 hover:text-white transition-colors drop-shadow-md`}
+            className={`${iconClassName} text-white/80 hover:text-white transition-colors drop-shadow-lg`}
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"

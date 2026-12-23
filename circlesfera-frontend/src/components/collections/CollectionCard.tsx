@@ -98,7 +98,7 @@ export default function CollectionCard({
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-white/5 group-hover:bg-white/10 transition-colors">
-              <span className="text-white/30 text-4xl font-black">
+              <span className="text-white/30 text-4xl font-bold">
                 {collection.name.slice(0, 1).toUpperCase()}
               </span>
             </div>
@@ -120,7 +120,7 @@ export default function CollectionCard({
                     if (e.key === 'Escape') resetRenameFields();
                   }}
                   maxLength={100}
-                  className="w-full bg-black/60 border border-white/20 rounded px-2 py-1 text-sm text-white font-bold"
+                  className="w-full bg-black/60 border border-white/20 rounded-sm px-2 py-1 text-sm text-white font-bold"
                   disabled={busy}
                   aria-label={t('collections.collection_name')}
                 />
@@ -133,7 +133,7 @@ export default function CollectionCard({
                   maxLength={300}
                   rows={2}
                   placeholder={t('collections.placeholder_description')}
-                  className="w-full bg-black/60 border border-white/20 rounded px-2 py-1 text-xs text-white/90 resize-none"
+                  className="w-full bg-black/60 border border-white/20 rounded-sm px-2 py-1 text-xs text-white/80 resize-none"
                   disabled={busy}
                   aria-label={t('collections.description_label')}
                 />
@@ -144,7 +144,7 @@ export default function CollectionCard({
                   {collection.name}
                 </h3>
                 {collection.description ? (
-                  <p className="text-white/50 text-xs line-clamp-2 mt-0.5">
+                  <p className="text-white/60 text-xs line-clamp-2 mt-0.5">
                     {collection.description}
                   </p>
                 ) : null}

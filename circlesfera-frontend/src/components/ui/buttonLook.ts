@@ -23,7 +23,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   danger:
     'bg-brand-secondary/10 text-brand-secondary hover:bg-brand-secondary/20 border border-brand-secondary/20 focus-visible:ring-brand-secondary/60',
   ghost:
-    'bg-transparent text-white/70 hover:text-white hover:bg-white/6 focus-visible:ring-white/20',
+    'bg-transparent text-white/80 hover:text-white hover:bg-white/6 focus-visible:ring-white/20',
   outline:
     'bg-transparent text-white border border-white/12 hover:bg-white/6 focus-visible:ring-white/20',
   success:

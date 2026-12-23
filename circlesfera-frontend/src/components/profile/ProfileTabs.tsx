@@ -45,7 +45,7 @@ export default function ProfileTabs({
             aria-label={t(`profile.tabs.${id}`)}
             aria-pressed={isActive}
             className={`relative z-10 min-h-11 min-w-14 px-4 md:px-5 flex items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/30 ${
-              isActive ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+              isActive ? 'text-white' : 'text-white/60 hover:text-white'
             }`}
           >
             {isActive && (

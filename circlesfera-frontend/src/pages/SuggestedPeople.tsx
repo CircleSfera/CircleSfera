@@ -24,10 +24,10 @@ export default function SuggestedPeople() {
 
   return (
     <div className="pt-24 pb-20 px-4 min-h-dvh max-w-xl mx-auto">
-      <h1 className="text-2xl font-black text-white">
+      <h1 className="text-2xl font-bold text-white">
         {t('suggestions.title')}
       </h1>
-      <p className="mt-2 mb-6 text-sm text-white/70">
+      <p className="mt-2 mb-6 text-sm text-white/80">
         {t('suggestions.how_chosen')}
       </p>
       {isLoading ? (

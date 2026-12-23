@@ -75,10 +75,10 @@ export default function AudioPage() {
           <h1 className="text-xl md:text-2xl font-bold text-white wrap-break-word">
             {track.title}
           </h1>
-          <p className="text-sm text-white/70 truncate">
+          <p className="text-sm text-white/80 truncate">
             {track.artist || t('frames.artist_fallback')}
           </p>
-          <p className="mt-1 text-xs text-white/50">
+          <p className="mt-1 text-xs text-white/60">
             {t('audio_page.count', { count: total })}
           </p>
         </div>
