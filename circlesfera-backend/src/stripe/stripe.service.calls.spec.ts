@@ -1122,8 +1122,17 @@ describe('StripeService event deliveries', () => {
 describe('StripeService refunds that failed', () => {
   const { service } = serviceWith();
 
-  it('reads the notices of all of them since a moment', async () => {
-    const events = [{ id: 'evt_1' }, { id: 'evt_2' }];
+  it('reads the notices of all that failed or were cancelled since a moment', async () => {
+    const change = (id: string, status: string) => ({
+      id,
+      type: 'refund.updated',
+      data: { object: { status } },
+    });
+    const events = [
+      { id: 'evt_1', type: 'refund.failed' },
+      change('evt_2', 'canceled'),
+      change('evt_3', 'succeeded'),
+    ];
     client.events.list.mockReturnValue({
       async *[Symbol.asyncIterator]() {
         yield* events;
@@ -1131,9 +1140,9 @@ describe('StripeService refunds that failed', () => {
     });
     await expect(
       service.listFailedRefundEvents(new Date('2026-10-28T12:00:00.000Z')),
-    ).resolves.toEqual(events);
+    ).resolves.toEqual(events.slice(0, 2));
     expect(client.events.list).toHaveBeenLastCalledWith({
-      type: 'refund.failed',
+      types: ['refund.failed', 'refund.updated'],
       created: { gte: 1793188800 },
       limit: 100,
     });
@@ -1148,7 +1157,10 @@ describe('StripeService refunds that failed', () => {
         yield { status: 'canceled', amount: 200 };
       },
     });
-    await expect(service.getRefundedCents('pi_1')).resolves.toBe(350);
+    await expect(service.getRefundsOf('pi_1')).resolves.toEqual({
+      refundedCents: 350,
+      someFailed: true,
+    });
     expect(client.refunds.list).toHaveBeenLastCalledWith({
       payment_intent: 'pi_1',
       limit: 100,

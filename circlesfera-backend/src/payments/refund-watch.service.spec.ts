@@ -9,7 +9,7 @@ describe('RefundWatchService', () => {
   const stripe = {
     listFailedRefundEvents: vi.fn(),
     getRefund: vi.fn(),
-    getRefundedCents: vi.fn(),
+    getRefundsOf: vi.fn(),
   };
   const payments = { processWebhookEvent: vi.fn() };
   const paymentEvents = { handleRefundFailed: vi.fn() };
@@ -81,10 +81,10 @@ describe('RefundWatchService', () => {
         refund,
         expect.any(Function),
       );
-      stripe.getRefundedCents.mockResolvedValue(300);
+      stripe.getRefundsOf.mockResolvedValue({ refundedCents: 300 });
       const [, readRefunded] = paymentEvents.handleRefundFailed.mock.calls[0];
       await expect(readRefunded('pi_1')).resolves.toBe(300);
-      expect(stripe.getRefundedCents).toHaveBeenCalledWith('pi_1');
+      expect(stripe.getRefundsOf).toHaveBeenCalledWith('pi_1');
       expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
     });
 

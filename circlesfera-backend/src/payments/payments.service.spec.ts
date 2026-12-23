@@ -116,7 +116,9 @@ describe('PaymentsService', () => {
             getSubscription: vi.fn(),
             getChargeCustomerId: vi.fn(),
             getChargeOfPayment: vi.fn(),
-            getRefundedCents: vi.fn(),
+            getRefundsOf: vi
+              .fn()
+              .mockResolvedValue({ refundedCents: 0, someFailed: false }),
             cancelSubscription: vi.fn().mockResolvedValue(undefined),
             resumeSubscription: vi.fn().mockResolvedValue(undefined),
             createCustomer: vi.fn(),
@@ -5403,6 +5405,49 @@ describe('PaymentsService', () => {
       expect(paymentEvents.applyDisputeToPayment).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [900, 400, 400],
+      [300, 400, 300],
+    ])(
+      'a notice of a refund that comes late (%i) never counts one that failed since (%i stand)',
+      async (told, refundedCents, counted) => {
+        stripeService.getRefundsOf.mockResolvedValue({
+          refundedCents,
+          someFailed: true,
+        });
+        const charge = { payment_intent: { id: 'pi_route' }, amount: 1000 };
+        await service.processWebhookEvent(
+          asEvent({
+            id: `evt_late_${told}`,
+            type: 'charge.refunded',
+            data: { object: { ...charge, amount_refunded: told } },
+          }),
+        );
+        expect(stripeService.getRefundsOf).toHaveBeenCalledWith('pi_route');
+        expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith({
+          ...charge,
+          amount_refunded: counted,
+        });
+      },
+    );
+
+    it('hands over a refund cancelled, and no other change of one', async () => {
+      for (const status of ['succeeded', 'canceled']) {
+        await service.processWebhookEvent(
+          asEvent({
+            id: `evt_${status}`,
+            type: 'refund.updated',
+            data: { object: { id: 're_1', status } },
+          }),
+        );
+      }
+      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledTimes(1);
+      expect(paymentEvents.handleRefundFailed).toHaveBeenCalledWith(
+        { id: 're_1', status: 'canceled' },
+        expect.any(Function),
+      );
+    });
+
     it('hands a refund that failed to its rules', async () => {
       const refund = { id: 're_1', payment_intent: 'pi_route' };
       await service.processWebhookEvent(
@@ -5416,7 +5461,7 @@ describe('PaymentsService', () => {
         refund,
         expect.any(Function),
       );
-      stripeService.getRefundedCents.mockResolvedValue(300);
+      stripeService.getRefundsOf.mockResolvedValue({ refundedCents: 300 });
       const [, readRefunded] = paymentEvents.handleRefundFailed.mock.calls[0];
       await expect(readRefunded('pi_route')).resolves.toBe(300);
     });

@@ -24,7 +24,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     },
     paymentDispute: {
       findUnique: vi.fn(),
-      findFirst: vi.fn(),
+      findMany: vi.fn(),
       updateMany: vi.fn(),
     },
     promotion: { findUnique: vi.fn(), updateMany: vi.fn() },
@@ -48,9 +48,12 @@ describe('PaymentEventsService: refunds and disputes', () => {
     let payment: { status: string; refundedCents: number };
     // What the provider still counts as refunded of the payment.
     let standing: number;
-    const failed = (metadata: Record<string, string> = {}) =>
+    const failed = (
+      metadata: Record<string, string> = {},
+      failure_reason = 'declined',
+    ) =>
       service.handleRefundFailed(
-        { id: 're_1', payment_intent: 'pi_1', metadata },
+        { id: 're_1', payment_intent: 'pi_1', metadata, failure_reason },
         async () => standing,
       );
     const told = () => sentry.captureMessage.mock.calls.length;
@@ -74,7 +77,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
       prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
       prisma.promotion.findUnique.mockResolvedValue({ id: 'promo_1' });
-      prisma.paymentDispute.findFirst.mockResolvedValue(null);
+      prisma.paymentDispute.findMany.mockResolvedValue([]);
     });
 
     it('undoes the refund written down, and staff are told once', async () => {
@@ -88,7 +91,8 @@ describe('PaymentEventsService: refunds and disputes', () => {
       });
       expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
-        where: { id: 'promo_1', refundSkippedAt: null },
+        // Whatever staff were told of it before.
+        where: { id: 'promo_1' },
         data: undone,
       });
       expect(told()).toBe(1);
@@ -120,6 +124,14 @@ describe('PaymentEventsService: refunds and disputes', () => {
       expect(told()).toBe(2);
     });
 
+    it('tells staff never to refund besides one whose payment was disputed', async () => {
+      await failed({}, 'charge_for_pending_refund_disputed');
+      expect(sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('must answer the dispute, never refund it'),
+        expect.anything(),
+      );
+    });
+
     it('tells staff of one that is of no promotion', async () => {
       line = null;
       await failed();
@@ -128,29 +140,37 @@ describe('PaymentEventsService: refunds and disputes', () => {
     });
 
     it.each([
-      ['a part of it', 'COMPLETED', 700, false, { refundedCents: 300 }],
+      ['a part of it', 'COMPLETED', 700, [], { refundedCents: 300 }],
       [
         'all of it',
         'REFUNDED',
         400,
-        false,
+        // Settled for CircleSfera, or never more than a question.
+        ['won', 'warning_needs_response'],
         { refundedCents: 0, status: 'COMPLETED' },
+      ],
+      [
+        'what the bank disputes still',
+        'REFUNDED',
+        400,
+        ['won', 'needs_response'],
+        { refundedCents: 0, status: 'DISPUTED' },
       ],
       [
         'what the bank took back too',
         'REFUNDED',
         400,
-        true,
+        ['needs_response', 'lost'],
         { refundedCents: 0 },
       ],
     ])(
       'its payment counts again when it was %s',
-      async (_case, status, refundedCents, lost, data) => {
+      async (_case, status, refundedCents, disputes, data) => {
         payment = { status, refundedCents };
         standing = data.refundedCents;
-        if (lost) {
-          prisma.paymentDispute.findFirst.mockResolvedValue({ id: 'dp_1' });
-        }
+        prisma.paymentDispute.findMany.mockResolvedValue(
+          disputes.map((status) => ({ status })),
+        );
         await failed();
         expect(prisma.transaction.update).toHaveBeenCalledWith({
           where: { id: 'tx_1' },

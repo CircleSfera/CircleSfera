@@ -756,31 +756,41 @@ export class StripeService implements OnModuleInit {
     return events.data.map(({ id, type }) => ({ id, type }));
   }
 
-  // The notices of the refunds that failed since a moment, sent or not: the
-  // provider keeps them for thirty days.
+  // The notices of the refunds that failed or were cancelled since a moment,
+  // sent or not: the provider keeps them for thirty days.
   async listFailedRefundEvents(since: Date): Promise<Stripe.Event[]> {
     const events: Stripe.Event[] = [];
     for await (const event of this.stripe.events.list({
-      type: 'refund.failed',
+      types: ['refund.failed', 'refund.updated'],
       created: { gte: Math.floor(since.getTime() / 1000) },
       limit: 100,
     })) {
-      events.push(event);
+      if (
+        event.type === 'refund.failed' ||
+        (event.type === 'refund.updated' &&
+          event.data.object.status === 'canceled')
+      ) {
+        events.push(event);
+      }
     }
     return events;
   }
 
-  // How much of a payment was given back or is on its way: a refund that
-  // failed or was cancelled gave nothing.
-  async getRefundedCents(paymentIntentId: string): Promise<number> {
-    let cents = 0;
+  // How much of a payment was given back or is on its way, and whether some
+  // refund of it failed or was cancelled, which gave nothing.
+  async getRefundsOf(
+    paymentIntentId: string,
+  ): Promise<{ refundedCents: number; someFailed: boolean }> {
+    let refundedCents = 0;
+    let someFailed = false;
     for await (const { status, amount } of this.stripe.refunds.list({
       payment_intent: paymentIntentId,
       limit: 100,
     })) {
-      if (status !== 'failed' && status !== 'canceled') cents += amount;
+      if (status === 'failed' || status === 'canceled') someFailed = true;
+      else refundedCents += amount;
     }
-    return cents;
+    return { refundedCents, someFailed };
   }
 
   async getRefund(refundId: string): Promise<Stripe.Refund> {
