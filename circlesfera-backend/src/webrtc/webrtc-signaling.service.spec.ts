@@ -474,6 +474,10 @@ describe('WebrtcSignalingService', () => {
         service.authorizeAndAcceptCall('user-2', 'user-1', socketId);
       expect(accept('phone-2')).toMatchObject({ ok: true, known: true });
       expect(accept('phone-3').ok).toBe(false);
+      // Nor from another one that only makes up an id, as this has none.
+      expect(
+        service.authorizeAndAcceptCall('user-2', 'user-1', 'phone-3', 'x').ok,
+      ).toBe(false);
     });
 
     it('is told that they answered when it lost the connection while it rang', async () => {

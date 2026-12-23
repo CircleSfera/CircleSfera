@@ -891,6 +891,27 @@ describe('a realtime message, over a real socket', () => {
       ]);
     });
 
+    it('takes the call up from a new connection by saying the same answer again', async () => {
+      const gema = await join('gema');
+      await gema.ask('call:invite', { recipientId: 'hugo', type: 'audio' });
+      const said = { callerId: 'gema', answerId: 'the-answer-of-this-phone' };
+      const hugo = await join('hugo');
+      const first = await hugo.ask('call:accept', said);
+
+      const other = await join('hugo');
+      other.emit('call:accept', { ...said, answerId: 'of-another-phone' });
+      await vi.waitFor(() => expect(other.names()).toContain('call:ended'));
+
+      const back = await join('hugo');
+      expect(await back.ask('call:accept', said)).toEqual(first);
+      await vi.waitFor(() =>
+        expect(gema.names()).toContain('call:peer_resumed'),
+      );
+      gema.emit('call:signal', { targetId: 'hugo', signal: offer });
+      await vi.waitFor(() => expect(back.names()).toContain('call:signal'));
+      expect(hugo.names()).not.toContain('call:signal');
+    });
+
     it('is told of an answer that went to a connection that was lost', async () => {
       const placed = await join('cris');
       const { pass } = (await placed.ask('call:invite', {

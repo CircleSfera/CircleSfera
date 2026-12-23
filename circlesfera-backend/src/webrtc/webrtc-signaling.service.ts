@@ -39,6 +39,8 @@ export interface CallSession {
   // person may be connected from several devices, and only one is in the call.
   callerSocketId: string;
   calleeSocketId: string | null;
+  // What the device that answered calls its answer.
+  answerId?: string;
   callerPass: string;
   calleePass: string;
   // The offers the caller made, when the last one, and whether it waits for
@@ -204,12 +206,14 @@ export class WebrtcSignalingService {
     receiverId: string,
     callerId: string,
     receiverSocketId: string,
+    answerId?: string,
   ): { ok: boolean; session?: CallSession; known?: boolean } {
     const current = this.getSessionForUser(receiverId);
     if (
       current?.state === 'ACTIVE' &&
       current.callerId === callerId &&
-      current.calleeSocketId === receiverSocketId
+      (current.calleeSocketId === receiverSocketId ||
+        (!!answerId && current.answerId === answerId))
     ) {
       return { ok: true, session: current, known: true };
     }
@@ -224,6 +228,7 @@ export class WebrtcSignalingService {
     // Transition to ACTIVE
     session.state = 'ACTIVE';
     session.calleeSocketId = receiverSocketId;
+    session.answerId = answerId;
     session.expiresAt = Date.now() + 4 * 60 * 60 * 1000; // 4-hour max active duration
 
     return { ok: true, session };

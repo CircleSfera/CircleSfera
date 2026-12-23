@@ -70,9 +70,13 @@ describe('useCallStore', () => {
     expect(call().status).toBe('active');
     expect(emit).toHaveBeenCalledWith(
       'call:accept',
-      { callerId: 'u-ana' },
+      { callerId: 'u-ana', answerId: expect.stringMatching(/^[\w-]{36}$/) },
       expect.any(Function),
     );
+
+    // Said again, it is the same answer.
+    call().sayAccepted();
+    expect(emit.mock.calls.at(-1)?.[1]).toEqual(emit.mock.calls.at(-2)?.[1]);
   });
 
   it('keeps the pass of the call it answered, to hang up with it, and none once it is over', () => {

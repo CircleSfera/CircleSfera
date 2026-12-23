@@ -81,6 +81,14 @@ export class CallAcceptDeclineDto {
   @IsNotEmpty()
   @MaxLength(64)
   callerId!: string;
+
+  // Made by the device that answers, which sends the same one if it has to
+  // say so again from another connection.
+  @ApiProperty({ required: false, type: () => String, maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  answerId?: string;
 }
 
 export class CallSignalDto {

@@ -65,6 +65,10 @@ const NO_CALL = {
   pass: null,
 };
 
+// By which the server knows, if this device says again that it answered a
+// call, that it is not another one of the same person.
+let answerId = '';
+
 export const useCallStore = create<CallState>((set, get) => ({
   ...NO_CALL,
 
@@ -101,6 +105,7 @@ export const useCallStore = create<CallState>((set, get) => ({
     const socket = useSocketStore.getState().socket;
     const { remoteUser } = get();
     if (socket && remoteUser) {
+      answerId = crypto.randomUUID();
       set({ status: 'active' });
       get().sayAccepted();
     }
@@ -112,7 +117,7 @@ export const useCallStore = create<CallState>((set, get) => ({
       .getState()
       .socket?.emit(
         'call:accept',
-        { callerId: remoteUser?.id },
+        { callerId: remoteUser?.id, answerId },
         (answer?: { pass?: CallPass }) => {
           // Unless the call was over by then.
           const { status, remoteUser: other } = get();

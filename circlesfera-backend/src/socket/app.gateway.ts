@@ -628,6 +628,7 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
       receiverId,
       payload.callerId,
       client.id,
+      payload.answerId,
     );
 
     if (!auth.ok || !auth.session) {
@@ -644,7 +645,11 @@ export class AppGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // again if its connection is lost.
     const { callId, callerPass, calleePass } = auth.session;
     const answer = { pass: { callId, pass: calleePass } };
-    if (auth.known) return answer;
+    if (auth.known) {
+      // Perhaps from a new connection, when the first answer to it was lost.
+      this.handleCallResume(answer.pass, client);
+      return answer;
+    }
     this.logger.log(
       `Call accepted by ${receiverId} (Caller: ${payload.callerId})`,
     );

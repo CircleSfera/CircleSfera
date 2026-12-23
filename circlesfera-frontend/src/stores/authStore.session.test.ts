@@ -120,6 +120,29 @@ describe('authStore session check', () => {
     },
   );
 
+  it('waits for the server when no Profile is remembered, asking until it answers', async () => {
+    vi.useFakeTimers();
+    reset({ isAuthenticated: true });
+    vi.mocked(profileApi.getMyProfile)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ data: { id: 'p2' } } as never);
+
+    await useAuthStore.getState().checkSession();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(useAuthStore.getState()).toMatchObject({
+      isAuthenticated: true,
+      isSessionChecked: false,
+    });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(useAuthStore.getState()).toMatchObject({
+      profile: { id: 'p2' },
+      isSessionChecked: true,
+    });
+    vi.useRealTimers();
+  });
+
   it('signs out locally even when the server cannot be reached', async () => {
     reset({
       isAuthenticated: true,

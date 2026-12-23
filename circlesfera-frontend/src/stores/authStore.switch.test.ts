@@ -62,7 +62,31 @@ describe('authStore.switchProfile', () => {
       useAuthStore.getState().switchProfile?.('p-new'),
     ).resolves.toBeUndefined();
 
-    // The reload that follows loads the new Profile again.
-    expect(useAuthStore.getState().isSessionChecked).toBe(false);
+    // The reload that follows loads the new Profile again, and the one
+    // before is not shown meanwhile.
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: false,
+      isAuthenticated: true,
+      profile: null,
+    });
+  });
+
+  it('does not take back the Profile before, asked for before the switch', async () => {
+    let answer: (value: unknown) => void = () => {};
+    vi.mocked(profileApi.getMyProfile)
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          answer = done;
+        }) as never,
+      )
+      .mockResolvedValueOnce({ data: { id: 'p-new' } } as never);
+    useAuthStore.setState({ isSessionChecked: false });
+    const checking = useAuthStore.getState().checkSession();
+
+    await useAuthStore.getState().switchProfile?.('p-new');
+    answer({ data: { id: 'p-old' } });
+    await checking;
+
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p-new' });
   });
 });
