@@ -48,7 +48,7 @@ const START_LOST_MS = 2 * 60 * 1000;
 // ago (or ran past its longest), is given up.
 const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
-// How long the live service is given to list its rooms.
+// How long the live service is given to list its rooms, or who is in one.
 const ROOMS_ANSWER_MS = 3000;
 // What a broadcast that ends has to stop its recording and close its room
 // itself, before the room counts as left open.
@@ -94,6 +94,24 @@ const alreadyStopped = (error: unknown): boolean =>
     /EGRESS_(ENDING|COMPLETE|FAILED|ABORTED|LIMIT_REACHED)/.test(
       error.message,
     ));
+
+/** An answer of the live service, given up after ROOMS_ANSWER_MS. */
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      answer,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('no answer')),
+          ROOMS_ANSWER_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const nsToMs = (ns: bigint): number => Number(ns / 1_000_000n);
 
@@ -176,25 +194,34 @@ export class LiveRecordingService {
   async openRooms(): Promise<Set<string> | null> {
     const [key, secret] = this.credentials();
     if (!key || !secret || !this.apiUrl()) return null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const rooms = await Promise.race([
-        this.rooms().listRooms(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error('no answer')),
-            ROOMS_ANSWER_MS,
-          );
-        }),
-      ]);
+      const rooms = await inTime(this.rooms().listRooms());
       return new Set(rooms.map((room) => room.name));
     } catch (error: unknown) {
       this.logger.warn(
         `The live service's rooms could not be read: ${errorText(error)}`,
       );
       return null;
-    } finally {
-      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Whether a Profile is in a broadcast's room now, or null when the live
+   * service did not answer within ROOMS_ANSWER_MS. Nobody is in a room that
+   * is gone. Never throws.
+   */
+  async isInRoom(streamId: string, identity: string): Promise<boolean | null> {
+    try {
+      const people = await inTime(this.rooms().listParticipants(streamId));
+      return people.some((person) => person.identity === identity);
+    } catch (error: unknown) {
+      if (error instanceof ServerError && error.code === 'not_found') {
+        return false;
+      }
+      this.logger.warn(
+        `Who is in the room of stream ${streamId} could not be read: ${errorText(error)}`,
+      );
+      return null;
     }
   }
 

@@ -17,6 +17,7 @@ import {
 const sdk = vi.hoisted(() => ({
   createRoom: vi.fn(),
   listRooms: vi.fn(),
+  listParticipants: vi.fn(),
   deleteRoom: vi.fn(),
   removeParticipant: vi.fn(),
   updateParticipant: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('livekit-server-sdk', async (importOriginal) => {
       Object.assign(this, {
         createRoom: sdk.createRoom,
         listRooms: sdk.listRooms,
+        listParticipants: sdk.listParticipants,
         deleteRoom: sdk.deleteRoom,
         removeParticipant: sdk.removeParticipant,
         updateParticipant: sdk.updateParticipant,
@@ -211,6 +213,37 @@ describe('LiveRecordingService', () => {
         const rooms = service.openRooms();
         await vi.advanceTimersByTimeAsync(3000);
         await expect(rooms).resolves.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('isInRoom', () => {
+    it('says whether a Profile is among those in the room', async () => {
+      sdk.listParticipants.mockResolvedValue([{ identity: 'host' }]);
+      await expect(service.isInRoom('s1', 'host')).resolves.toBe(true);
+      await expect(service.isInRoom('s1', 'other')).resolves.toBe(false);
+      expect(sdk.listParticipants).toHaveBeenCalledWith('s1');
+    });
+
+    it('finds nobody in a room that is gone', async () => {
+      sdk.listParticipants.mockRejectedValueOnce(
+        new ServerError('twirp', 'room not found', 404, 'not_found'),
+      );
+      await expect(service.isInRoom('s1', 'host')).resolves.toBe(false);
+    });
+
+    it('does not know when the live service fails or is late', async () => {
+      sdk.listParticipants.mockRejectedValueOnce(new Error('unreachable'));
+      await expect(service.isInRoom('s1', 'host')).resolves.toBeNull();
+
+      vi.useFakeTimers();
+      try {
+        sdk.listParticipants.mockReturnValueOnce(new Promise(() => {}));
+        const isIn = service.isInRoom('s1', 'host');
+        await vi.advanceTimersByTimeAsync(3000);
+        await expect(isIn).resolves.toBeNull();
       } finally {
         vi.useRealTimers();
       }
