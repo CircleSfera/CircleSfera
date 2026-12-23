@@ -52,18 +52,18 @@ import { UpdateSettingsDto } from './dto/update-settings.dto.js';
 import { legalNoticeSeenFields } from './legal-notice-seen.js';
 
 // The push switches of a Profile: the pause and the five groups.
-const PROFILE_PUSH_FIELDS = [
-  'pushNotifications',
-  'pushLikes',
-  'pushComments',
-  'pushFollows',
-  'pushMessages',
-  'pushLive',
-] as const;
+const PROFILE_PUSH_SELECT = {
+  pushNotifications: true,
+  pushLikes: true,
+  pushComments: true,
+  pushFollows: true,
+  pushMessages: true,
+  pushLive: true,
+} as const satisfies Prisma.ProfileSelect;
 
-const PROFILE_PUSH_SELECT = Object.fromEntries(
-  PROFILE_PUSH_FIELDS.map((f) => [f, true]),
-) as Record<(typeof PROFILE_PUSH_FIELDS)[number], true>;
+const PROFILE_PUSH_FIELDS = Object.keys(
+  PROFILE_PUSH_SELECT,
+) as (keyof typeof PROFILE_PUSH_SELECT)[];
 
 // What says whether a Profile is offered the choice of posts in search
 // engines (offersPostsInSearchEngines), and that choice.
@@ -1030,12 +1030,10 @@ export class UsersService {
         },
       });
       // What belongs to the Profile the session acts as.
-      const push = Object.fromEntries(
-        PROFILE_PUSH_FIELDS.filter((f) => dto[f] !== undefined).map((f) => [
-          f,
-          dto[f],
-        ]),
-      );
+      const push: Prisma.ProfileUpdateInput = {};
+      for (const field of PROFILE_PUSH_FIELDS) {
+        if (dto[field] !== undefined) push[field] = dto[field];
+      }
       if (Object.keys(push).length > 0) {
         await tx.profile.update({ where: { id: profileId }, data: push });
       }

@@ -256,32 +256,7 @@ export class AdminStatsService {
   // Analytics
 
   async getMonetizationAnalytics(): Promise<Record<string, unknown>> {
-    interface SubscriptionWithPlan {
-      id: string;
-      status: string;
-      planId: string;
-      billingInterval: string;
-      periodPriceCents: number | null;
-      plan: {
-        id: string;
-        name: string;
-        priceCents: number;
-        yearlyPriceCents: number | null;
-        features: string[];
-      };
-    }
-
-    const prisma = this.prisma as unknown as {
-      platformSubscription: {
-        findMany(args: {
-          where?: Record<string, unknown>;
-          include?: Record<string, boolean>;
-        }): Promise<SubscriptionWithPlan[]>;
-        count(args: { where?: Record<string, unknown> }): Promise<number>;
-      };
-    };
-
-    const rawSubscriptions = await prisma.platformSubscription.findMany({
+    const rawSubscriptions = await this.prisma.platformSubscription.findMany({
       where: { status: 'ACTIVE' },
       include: { plan: true },
     });
@@ -314,13 +289,13 @@ export class AdminStatsService {
     sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
 
     const [recentSubs, olderSubs] = await Promise.all([
-      prisma.platformSubscription.count({
+      this.prisma.platformSubscription.count({
         where: {
           status: 'ACTIVE',
           createdAt: { gte: thirtyDaysAgo },
         },
       }),
-      prisma.platformSubscription.count({
+      this.prisma.platformSubscription.count({
         where: {
           status: 'ACTIVE',
           createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo },

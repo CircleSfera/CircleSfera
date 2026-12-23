@@ -357,7 +357,9 @@ describe('Ad campaigns (e2e)', () => {
       await call('rival', 'delete', `/creatives/${one}`).expect(404);
     }
     expect((await call('rival', 'get', '').expect(200)).body.data).toEqual([]);
-    expect(await prisma.ad.count({ where: { id: ad.body.id } })).toBe(1);
+    expect(await prisma.ad.count({ where: { id: ad.body.id as string } })).toBe(
+      1,
+    );
   });
 
   it('is closed to a team member of the Profile, an administrator included', async () => {

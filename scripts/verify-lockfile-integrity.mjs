@@ -292,7 +292,9 @@ async function verifyWorkspace(workspace) {
         // For nested paths like node_modules/A/node_modules/@scope/B, extract the
         // LAST node_modules/ segment to get the actual installed package name.
         const lastNmIdx = pkgPath.lastIndexOf('node_modules/');
-        const pkgName = pkgPath.slice(lastNmIdx + 'node_modules/'.length);
+        // One installed under another name says its own.
+        const pkgName =
+          pkg.name ?? pkgPath.slice(lastNmIdx + 'node_modules/'.length);
         const version = pkg.version;
         if (!version) return;
 

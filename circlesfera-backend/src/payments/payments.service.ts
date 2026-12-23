@@ -150,7 +150,7 @@ const YEARLY_MOVE_CLAIM_MS = 2 * 60 * 1000;
 // When a subscription started at the provider, to keep on its row.
 function providerStart(
   subscription: { start_date?: number } | null | undefined,
-): { providerStartedAt: Date } | Record<string, never> {
+): { providerStartedAt?: Date } {
   return typeof subscription?.start_date === 'number'
     ? { providerStartedAt: new Date(subscription.start_date * 1000) }
     : {};

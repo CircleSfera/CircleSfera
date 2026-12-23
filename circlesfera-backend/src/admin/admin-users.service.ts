@@ -8,7 +8,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AdminAction, NotificationType, Prisma, Role } from '@prisma/client';
+import {
+  type AccountType,
+  AdminAction,
+  NotificationType,
+  Prisma,
+  Role,
+  type VerificationLevel,
+} from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { linkedAccountsWhere } from '../abuse/linked-accounts.js';
 import { computeTrustScore } from '../abuse/trust-score.js';
@@ -450,8 +457,8 @@ export class AdminUsersService {
     adminId: string,
     userId: string,
     data: {
-      verificationLevel?: string;
-      accountType?: string;
+      verificationLevel?: VerificationLevel;
+      accountType?: AccountType;
       isActive?: boolean;
     },
   ) {
@@ -461,7 +468,7 @@ export class AdminUsersService {
         include: { profiles: { take: 1 } },
       });
       if (user?.profiles[0]) {
-        const updateData: any = {};
+        const updateData: Prisma.ProfileUpdateInput = {};
         if (data.verificationLevel)
           updateData.verificationLevel = data.verificationLevel;
         if (data.accountType) updateData.accountType = data.accountType;
@@ -474,13 +481,9 @@ export class AdminUsersService {
       }
     }
 
-    const updateData: Record<string, boolean | undefined> = {
-      isActive: data.isActive,
-    };
-
     const result = await this.prisma.user.update({
       where: { id: userId },
-      data: updateData as unknown as Prisma.UserUpdateInput,
+      data: { isActive: data.isActive },
     });
     await this.logAction(
       adminId,

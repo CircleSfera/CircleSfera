@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, type TestingModule } from '@nestjs/testing';
+import type { Prisma } from '@prisma/client';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -288,7 +289,7 @@ describe('Usernames are looked up by value, never as a pattern (e2e)', () => {
     // value: in a list too, `_` and `%` are only themselves, a name written
     // in several cases finds its Profile once, and no name finds nobody.
     it('finds by value through the shared lookups, alone or in a list', async () => {
-      const named = async (where: object) =>
+      const named = async (where: Prisma.ProfileWhereInput) =>
         (await prisma.profile.findMany({ where, select: { username: true } }))
           .map((p) => p.username)
           .sort();

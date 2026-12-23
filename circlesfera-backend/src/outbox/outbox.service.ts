@@ -26,7 +26,7 @@ export class OutboxService {
   ) {}
 
   private get outboxDelegate(): OutboxDelegate {
-    return (this.prisma as any).outboxEvent;
+    return this.prisma.outboxEvent;
   }
 
   /**
@@ -38,7 +38,7 @@ export class OutboxService {
       throw new Error('Outbox event requires queueName and eventName');
     }
 
-    const txDelegate = (tx as any)?.outboxEvent as OutboxDelegate | undefined;
+    const txDelegate: OutboxDelegate | undefined = tx?.outboxEvent;
     if (!txDelegate || typeof txDelegate.create !== 'function') {
       this.logger.warn(
         `Outbox delegate not available on transaction client; skipping outbox write for "${data.eventName}".`,
@@ -50,8 +50,8 @@ export class OutboxService {
       data: {
         queueName: data.queueName,
         eventName: data.eventName,
-        payload: (data.payload ?? {}) as unknown as Record<string, unknown>,
-        options: (data.options ?? null) as unknown as Record<string, unknown>,
+        payload: (data.payload ?? {}) as Prisma.InputJsonValue,
+        options: (data.options ?? null) as Prisma.InputJsonValue,
         status: 'PENDING',
       },
     });
