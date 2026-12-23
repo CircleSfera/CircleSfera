@@ -329,9 +329,10 @@ export default function StoryViewer({
     }
   };
 
-  const replyRef = useRef<HTMLInputElement>(null);
-  const handleSendReply = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const handleSendReply = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    // The one this was written in: the next story has its own.
+    const field = e.currentTarget.querySelector('input');
     if (!replyText.trim() || isSendingReply) return;
 
     setIsSendingReply(true);
@@ -344,7 +345,7 @@ export default function StoryViewer({
       setReplyText('');
       setMessageSent(true);
       // Nothing more is being written: the story goes on.
-      replyRef.current?.blur();
+      field?.blur();
       setTimeout(() => setMessageSent(false), 3000);
     } catch (error) {
       logger.error('Failed to send story reply', error);
@@ -830,7 +831,6 @@ export default function StoryViewer({
                       className={`flex-1 min-w-0 bg-black/40 backdrop-blur-2xl border border-white/20 rounded-full min-h-12 pl-4 flex items-center shadow-2xl transition-all focus-within:bg-black/60 ${messageSent ? 'border-green-500/50 bg-green-500/20' : ''}`}
                     >
                       <input
-                        ref={replyRef}
                         type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
