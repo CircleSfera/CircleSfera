@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsDefined,
   IsIn,
   IsNotEmpty,
   IsOptional,
@@ -89,7 +90,10 @@ export class CallSignalDto {
   @MaxLength(64)
   targetId!: string;
 
+  // Passed on as it is to the other side of the call; its size is bounded
+  // where it is sent.
   @ApiProperty({ required: true, type: () => Object })
+  @IsDefined()
   signal!: unknown;
 }
 
@@ -182,11 +186,12 @@ export class LiveAskQuestionDto {
   @MaxLength(500)
   question!: string;
 
-  @ApiProperty({ required: true, type: () => String, maxLength: 100 })
+  // The app sends who asks; the server takes them from the session instead.
+  @ApiProperty({ required: false, type: () => String, maxLength: 100 })
   @IsString()
-  @IsNotEmpty()
+  @IsOptional()
   @MaxLength(100)
-  username!: string;
+  username?: string;
 
   @ApiProperty({ required: false, type: () => String, maxLength: 2048 })
   @IsString()

@@ -16,7 +16,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ServeStaticModule } from '@nestjs/serve-static';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { LoggerModule } from 'nestjs-pino';
 import { AbuseModule } from './abuse/abuse.module.js';
@@ -41,10 +41,12 @@ import { CollectionsModule } from './collections/collections.module.js';
 import { CommentsModule } from './comments/comments.module.js';
 import { RedisCacheModule } from './common/cache/cache.module.js';
 import { validateEnv } from './common/config/env.validation.js';
+import { APP_VALIDATION_OPTIONS } from './common/config/validation.config.js';
 import { GLOBAL_DEFAULT_JOB_OPTIONS } from './common/constants/queue-policy.constants.js';
 import { CorrelationMiddleware } from './common/correlation/correlation.middleware.js';
 import { CsrfController } from './common/csrf/csrf.controller.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { RequestThrottlerGuard } from './common/guards/request-throttler.guard.js';
 import { ObservabilityInterceptor } from './common/interceptors/observability.interceptor.js';
 import { PlaceLanguageInterceptor } from './common/places/place-language.interceptor.js';
 import {
@@ -254,11 +256,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     AppService,
     {
       provide: APP_PIPE,
-      useValue: new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
+      useValue: new ValidationPipe(APP_VALIDATION_OPTIONS),
     },
     {
       provide: APP_FILTER,
@@ -279,7 +277,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     },
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: RequestThrottlerGuard,
     },
   ],
 })

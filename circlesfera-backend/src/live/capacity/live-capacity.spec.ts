@@ -58,6 +58,8 @@ describe('LiveCapacityService', () => {
     recordingsAtOnce: ReturnType<typeof vi.fn>;
     place: ReturnType<typeof vi.fn>;
     begin: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    closeRoom: ReturnType<typeof vi.fn>;
   };
   let capacity: LiveCapacityService;
   let live: LiveService;
@@ -144,6 +146,8 @@ describe('LiveCapacityService', () => {
       recordingsAtOnce: vi.fn(async () => limits.max_concurrent_recordings),
       place: vi.fn(async () => ({ status: 'RECORDING', partId: 'P1' })),
       begin: vi.fn(async () => 'RECORDING'),
+      stop: vi.fn(async () => undefined),
+      closeRoom: vi.fn(async () => undefined),
     };
     capacity = new LiveCapacityService(
       prisma as unknown as PrismaService,

@@ -24,6 +24,7 @@ import { useSocketStore } from '../../stores/socketStore';
 import { useCallStore } from '../../stores/useCallStore';
 import type { Conversation, Message, Participant } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { logger } from '../../utils/logger';
 import { pickNativeImage } from '../../utils/nativeFilePicker';
 import { VoiceRecorder } from '../audio/VoiceRecorder';
@@ -1117,7 +1118,7 @@ export default function ChatWindow() {
                             src={
                               p.profile?.thumbnailUrl ||
                               p.profile?.avatar ||
-                              '/default-avatar.png'
+                              initialsAvatarUrl(p.profile?.username ?? '')
                             }
                             className="w-full h-full object-cover"
                             alt={p.profile?.username || t('chat.user')}

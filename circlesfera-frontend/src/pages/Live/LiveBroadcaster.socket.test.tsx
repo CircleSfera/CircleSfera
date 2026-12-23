@@ -171,12 +171,16 @@ async function goLive(title = '') {
   return view;
 }
 
-async function endLive() {
+async function askToEndLive() {
   fireEvent.click(screen.getByRole('button', { name: 'End livestream' }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'End livestream' }),
   );
+}
+
+async function endLive() {
+  await askToEndLive();
   await screen.findByText('Your live has ended');
 }
 
@@ -528,12 +532,71 @@ describe('LiveBroadcaster on the live connection', () => {
       expect(ended()).toHaveLength(1);
     });
 
-    it('ends the live when the host leaves the screen without ending it', async () => {
+    // The server closes the video room before it answers.
+    it('does not take the room closing while it ends for a lost connection', async () => {
+      await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) => {
+        if (url === '/live/end') {
+          (live.room.onDisconnected as () => void)();
+        }
+        return answerOthers?.(url, ...rest) as never;
+      });
+
+      await endLive();
+
+      expect(ended()).toHaveLength(1);
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(live.navigate).not.toHaveBeenCalled();
+    });
+
+    it('leaves as with any lost connection when it is lost while ending, and ending fails', async () => {
+      await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      let asked = 0;
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) => {
+        if (url !== '/live/end') return answerOthers?.(url, ...rest) as never;
+        asked += 1;
+        if (asked > 1) return Promise.resolve({ data: {} }) as never;
+        (live.room.onDisconnected as () => void)();
+        return Promise.reject(new Error('down')) as never;
+      });
+
+      await askToEndLive();
+
+      await waitFor(() => expect(live.navigate).toHaveBeenCalledWith(-1));
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'The connection to the live was lost.',
+      );
+      // Asked again, for its own live.
+      expect(ended()).toEqual([
+        ['/live/end', { streamId: 'stream-1' }],
+        ['/live/end', { streamId: 'stream-1' }],
+      ]);
+    });
+
+    // The first request may still fail, with no one left to try again.
+    it('asks again when the host leaves before the server has answered', async () => {
+      const { unmount } = await goLive();
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      vi.mocked(apiClient.post).mockImplementation((url: string, ...rest) =>
+        url === '/live/end'
+          ? (new Promise(() => {}) as never)
+          : (answerOthers?.(url, ...rest) as never),
+      );
+
+      await askToEndLive();
+      expect(ended()).toHaveLength(1);
+      unmount();
+      expect(ended()).toHaveLength(2);
+    });
+
+    it('ends the live when the host leaves the screen without ending it, naming it', async () => {
       const { unmount } = await goLive();
 
       unmount();
 
-      expect(ended()).toHaveLength(1);
+      expect(ended()).toEqual([['/live/end', { streamId: 'stream-1' }]]);
       expect(live.socket.off.mock.calls.map(([name]) => name)).toContain(
         'live:reaction_received',
       );
@@ -550,7 +613,8 @@ describe('LiveBroadcaster on the live connection', () => {
 
         act(() => (live.room[callback] as (error?: Error) => void)());
 
-        expect(ended()).toHaveLength(1);
+        // Its own live only: another device of the host may have started one.
+        expect(ended()).toEqual([['/live/end', { streamId: 'stream-1' }]]);
         expect(toast.error).toHaveBeenCalledWith(
           'The connection to the live was lost.',
         );
