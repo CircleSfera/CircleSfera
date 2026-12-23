@@ -111,6 +111,7 @@ model User {
   dataExportRequests    DataExportRequest[]
   pushSubscriptions     PushSubscription[]
   promotions            Promotion[]
+  adPayments            AdCampaignPayment[]
   platformSubscriptions PlatformSubscription[]
   interactionEvents     InteractionEvent[]
   sentTransactions      Transaction[]          @relation("SentTransactions")
@@ -2108,15 +2109,69 @@ model AdCampaign {
   name      String
   objective AdObjective
   status    AdCampaignStatus @default(DRAFT)
+  // Set while the bank disputes a payment of it, and kept if the bank gives
+  // the money back: a campaign with it is neither approved nor shown.
+  disputedAt DateTime?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
-  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  adSets  AdSet[]
+  profile  Profile             @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  adSets   AdSet[]
+  payments AdCampaignPayment[]
 
   // The campaigns of a Profile, newest first.
   @@index([profileId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("ad_campaigns")
+}
+
+// Where a payment of a campaign stands:
+// - PENDING: its payment page is open, or about to be.
+// - PAID: paid, and the campaign took it.
+// - CANCELLED: never paid; the page expired or the advertiser gave it up.
+// - NOT_APPLIED: paid, but the campaign could not take it (it was erased
+//   meanwhile, for instance): staff refund it.
+enum AdPaymentStatus {
+  PENDING
+  PAID
+  CANCELLED
+  NOT_APPLIED
+}
+
+// A payment of a campaign, in advance and for its whole budget, with the
+// advertising terms accepted to make it. Kept without its campaign and its
+// payer once they are erased, as the ledger is.
+model AdCampaignPayment {
+  id          String          @id @default(uuid())
+  campaignId  String?
+  userId      String?
+  status      AdPaymentStatus @default(PENDING)
+  currency    String          @default("EUR")
+  // Integer cents. The budget is worked out by the server, before VAT; the
+  // VAT and the total are what the payment provider charged.
+  budgetCents Int
+  vatCents    Int?
+  totalCents  Int?
+  // The wording of the advertising terms accepted, and when.
+  termsVersion    String
+  termsAcceptedAt DateTime
+  // The company as a customer of the payment provider, apart from the
+  // person's own: its invoices carry the company's name. The next payment of
+  // the Profile uses it again.
+  customerId        String?
+  // The payment page at the provider, once it is made.
+  checkoutSessionId String?   @unique
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  campaign AdCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // At most one PENDING payment for each campaign: a partial unique index in
+  // its migration.
+  @@index([campaignId])
+  @@index([userId])
+  @@map("ad_campaign_payments")
 }
 
 // Where, when and for how much the ads of a campaign show.
@@ -2194,6 +2249,8 @@ model Transaction {
   // Associated entities
 
   promotionId String?
+  // The AdCampaignPayment it is the money of.
+  adPaymentId String?
 
   stripePaymentIntentId String? @unique
 
@@ -3597,6 +3654,7 @@ enum TransactionStatus {
 enum TransactionType {
   STRIPE_SUBSCRIPTION
   PROMOTION_PAYMENT
+  AD_CAMPAIGN_PAYMENT
 }
 
 enum UserEventType {

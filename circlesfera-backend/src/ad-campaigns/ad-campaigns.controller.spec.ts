@@ -21,6 +21,7 @@ import {
 } from '../common/testing/http-controller.js';
 import { AdCampaignsController } from './ad-campaigns.controller.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
+import { AdPaymentsService } from './ad-payments.service.js';
 import { AdSetsService } from './ad-sets.service.js';
 import { AdsService } from './ads.service.js';
 import { AdsAccessService } from './ads-access.service.js';
@@ -34,6 +35,10 @@ const adSet = {
   placements: ['FEED'],
 };
 const ad = { name: 'Photo', postId: TEST_UUID, political: false };
+const payment = {
+  termsVersion: 'draft-1',
+  address: { line1: 'Calle Mayor 1', city: 'Madrid', postalCode: '28001' },
+};
 
 describe('AdCampaignsController', () => {
   let app: INestApplication;
@@ -42,6 +47,7 @@ describe('AdCampaignsController', () => {
   const campaigns = { ...crud(), list: vi.fn(), get: vi.fn() };
   const adSets = crud();
   const ads = crud();
+  const payments = { pay: vi.fn(), giveUp: vi.fn(), invoice: vi.fn() };
 
   const call = (
     method: 'get' | 'post' | 'patch' | 'delete',
@@ -61,6 +67,7 @@ describe('AdCampaignsController', () => {
         { provide: AdCampaignsService, useValue: campaigns },
         { provide: AdSetsService, useValue: adSets },
         { provide: AdsService, useValue: ads },
+        { provide: AdPaymentsService, useValue: payments },
       ],
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
@@ -70,7 +77,7 @@ describe('AdCampaignsController', () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
-    for (const service of [access, campaigns, adSets, ads]) {
+    for (const service of [access, campaigns, adSets, ads, payments]) {
       for (const fn of Object.values(service)) fn.mockResolvedValue({ ok: 1 });
     }
   });
@@ -96,6 +103,9 @@ describe('AdCampaignsController', () => {
     await call('post', `/sets/${id}/creatives`, ad).expect(201);
     await call('patch', `/creatives/${id}`, { political: true }).expect(200);
     await call('delete', `/creatives/${id}`).expect(200);
+    await call('post', `/${id}/payment`, payment).expect(201);
+    await call('delete', `/${id}/payment`).expect(200);
+    await call('get', `/${id}/payments/${id}/invoice`).expect(200);
 
     expect(access.access).toHaveBeenCalledWith(TEST_USER);
     expect(campaigns.list).toHaveBeenCalledWith(TEST_USER, 'abc', 5);
@@ -114,6 +124,9 @@ describe('AdCampaignsController', () => {
     expect(ads.create).toHaveBeenCalledWith(TEST_USER, id, ad);
     expect(ads.update).toHaveBeenCalledWith(TEST_USER, id, { political: true });
     expect(ads.remove).toHaveBeenCalledWith(TEST_USER, id);
+    expect(payments.pay).toHaveBeenCalledWith(TEST_USER, id, payment);
+    expect(payments.giveUp).toHaveBeenCalledWith(TEST_USER, id);
+    expect(payments.invoice).toHaveBeenCalledWith(TEST_USER, id, id);
   });
 
   // The routes as declared: every method of the controller with a verb.
@@ -130,7 +143,7 @@ describe('AdCampaignsController', () => {
     );
 
   it('has no path an ad blocker would cut', () => {
-    expect(routes).toHaveLength(12);
+    expect(routes).toHaveLength(15);
     const base = Reflect.getMetadata(PATH_METADATA, AdCampaignsController);
     for (const { handler } of routes) {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, handler)}`;
@@ -144,7 +157,7 @@ describe('AdCampaignsController', () => {
     const writes = routes.filter(
       ({ handler }) => Reflect.getMetadata(METHOD_METADATA, handler) !== 0,
     );
-    expect(writes).toHaveLength(9);
+    expect(writes).toHaveLength(11);
     for (const { name, handler } of writes) {
       expect(
         Reflect.getMetadata('THROTTLER:LIMITshort', handler),
@@ -158,6 +171,9 @@ describe('AdCampaignsController', () => {
     ['patch', '/not-an-id'],
     ['delete', '/not-an-id'],
     ['post', '/not-an-id/sets'],
+    ['post', '/not-an-id/payment'],
+    ['delete', '/not-an-id/payment'],
+    ['get', `/${TEST_UUID}/payments/not-an-id/invoice`],
     ['patch', '/sets/not-an-id'],
     ['delete', '/sets/not-an-id'],
     ['post', '/sets/not-an-id/creatives'],
@@ -258,6 +274,30 @@ describe('AdCampaignsController', () => {
     await call('patch', `/creatives/${TEST_UUID}`, change).expect(400);
     expect(ads.create).not.toHaveBeenCalled();
     expect(ads.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an amount', { amountCents: 1 }],
+    ['no terms accepted', { termsVersion: undefined }],
+    ['no address', { address: undefined }],
+    ['a null address', { address: null }],
+    ['an address as text', { address: 'Calle Mayor 1' }],
+    ['no street', { address: { ...payment.address, line1: ' ' } }],
+    ['no city', { address: { ...payment.address, city: undefined } }],
+    [
+      'the country of the company, which nobody chooses',
+      { address: { ...payment.address, country: 'US' } },
+    ],
+    [
+      'a street of two lines',
+      { address: { ...payment.address, line1: 'Calle\nMayor' } },
+    ],
+  ])('refuses a payment with %s', async (_case, change) => {
+    await call('post', `/${TEST_UUID}/payment`, {
+      ...payment,
+      ...change,
+    }).expect(400);
+    expect(payments.pay).not.toHaveBeenCalled();
   });
 
   it('empties the destination and the payer of an ad with a null', async () => {

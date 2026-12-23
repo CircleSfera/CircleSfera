@@ -81,6 +81,7 @@ describe('the Ads Manager', () => {
       name: 'Spring',
       objective: 'REACH',
       status: 'DRAFT',
+      disputedAt: null,
       ...change,
     };
     db.campaigns.push(row);

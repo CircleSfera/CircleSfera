@@ -43,7 +43,8 @@ export type HeldCampaign = Prisma.AdCampaignGetPayload<{
 
 // Holds a campaign until the transaction ends, for a write to it, its ad
 // sets or its ads: two at the same moment take turns, so neither counts
-// without the other. Only a draft is written to.
+// without the other. Only a draft is written to, and not while a payment of
+// it is open: what is paid is what was written when it was asked for.
 export async function holdDraft(
   tx: Prisma.TransactionClient,
   who: Advertiser,
@@ -58,7 +59,17 @@ export async function holdDraft(
   if (campaign.status !== 'DRAFT') {
     throw AppException.Conflict(
       ErrorCode.AD_CAMPAIGN_NOT_DRAFT,
-      'Only a draft is changed or deleted',
+      'Only a draft is changed, deleted or paid',
+    );
+  }
+  const open = await tx.adCampaignPayment.findFirst({
+    where: { campaignId, status: 'PENDING' },
+    select: { id: true },
+  });
+  if (open) {
+    throw AppException.Conflict(
+      ErrorCode.AD_CAMPAIGN_BEING_PAID,
+      'A payment of this campaign is open',
     );
   }
   return campaign;

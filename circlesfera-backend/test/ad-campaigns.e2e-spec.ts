@@ -1,12 +1,16 @@
+import { AD_TERMS_VERSION } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
+import type Stripe from 'stripe';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { PaymentsService } from '../src/payments/payments.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { StripeService } from '../src/stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../src/system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { UsersService } from '../src/users/users.service.js';
@@ -17,7 +21,8 @@ import { uniqueSuffix } from './utils/unique-id.js';
 
 // The Ads Manager against the database: closed by default, open to the owner
 // of a verified company only, never past its limits when written to at the
-// same moment, in the data export and erased with the account.
+// same moment, paid once whatever is repeated, in the data export and erased
+// with the account. The payment provider is replaced: nothing reaches it.
 describe('Ad campaigns (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -175,6 +180,15 @@ describe('Ad campaigns (e2e)', () => {
 
   afterAll(async () => {
     await setOpen('false');
+    await prisma.transaction.deleteMany({
+      where: { stripePaymentIntentId: { startsWith: `pi_${id}` } },
+    });
+    await prisma.adCampaignPayment.deleteMany({
+      where: { checkoutSessionId: { startsWith: `cs_${id}` } },
+    });
+    await prisma.webhookEvent.deleteMany({
+      where: { externalId: { startsWith: `evt_${id}` } },
+    });
     await prisma.user.deleteMany({ where: { email: { in: emails } } });
     await app.close();
   });
@@ -449,6 +463,154 @@ describe('Ad campaigns (e2e)', () => {
     expect(await prisma.adSet.count({ where: { campaignId: dear } })).toBe(2);
   });
 
+  it('is paid once, whatever is asked or told at the same moment', async () => {
+    const stripe = app.get(StripeService);
+    let pages = 0;
+    vi.spyOn(stripe, 'saveCompanyCustomer').mockResolvedValue(`cus_${id}`);
+    const expire = vi
+      .spyOn(stripe, 'expireCheckoutSession')
+      .mockResolvedValue({} as Stripe.Checkout.Session);
+    const checkout = vi
+      .spyOn(stripe, 'createCheckoutSession')
+      .mockImplementation(async () => {
+        pages++;
+        return {
+          id: `cs_${id}_${pages}`,
+          url: `https://pay.example/${pages}`,
+        } as Stripe.Checkout.Session;
+      });
+    const campaignId = await storedCampaign();
+    const setId = await newAdSet(campaignId);
+    const pay = () =>
+      call('shop', 'post', `/${campaignId}/payment`, {
+        termsVersion: AD_TERMS_VERSION,
+        address: {
+          line1: 'Calle Mayor 1',
+          city: 'Madrid',
+          postalCode: '28001',
+        },
+      });
+    const notReady = await pay().expect(409);
+    expect(notReady.body.details.problems).toEqual(['AD_SET_WITHOUT_ADS']);
+    await call('shop', 'post', `/sets/${setId}/creatives`, {
+      name: 'Photo',
+      postId: await passedPost('shop'),
+      political: false,
+    }).expect(201);
+
+    // Asked twice at once, at most one page can be paid on.
+    const asked = await Promise.all([pay(), pay()]);
+    expect(asked.some((res) => res.status === 201)).toBe(true);
+    expect(checkout.mock.calls.length - expire.mock.calls.length).toBe(1);
+    const open = await prisma.adCampaignPayment.findMany({
+      where: { campaignId, status: 'PENDING' },
+    });
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      budgetCents: 2000,
+      termsVersion: AD_TERMS_VERSION,
+      userId: userIdOf.shop,
+    });
+    // The database itself refuses a second one.
+    await expect(
+      prisma.adCampaignPayment.create({
+        data: {
+          campaignId,
+          budgetCents: 2000,
+          termsVersion: AD_TERMS_VERSION,
+          termsAcceptedAt: new Date(),
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    const frozen = await call('shop', 'patch', `/sets/${setId}`, {
+      budgetCents: 100,
+    }).expect(409);
+    expect(frozen.body.errorCode).toBe('AD_CAMPAIGN_BEING_PAID');
+
+    // The provider's notice, twice at the same moment under two names.
+    const notice = (name: string) =>
+      app.get(PaymentsService).processWebhookEvent({
+        id: `evt_${id}_${name}`,
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: open[0].checkoutSessionId,
+            mode: 'payment',
+            payment_status: 'paid',
+            payment_intent: `pi_${id}`,
+            amount_total: 2420,
+            total_details: { amount_tax: 420 },
+            currency: 'eur',
+            metadata: { type: 'AD_CAMPAIGN', adPaymentId: open[0].id },
+          },
+        },
+      } as unknown as Stripe.Event);
+    await Promise.allSettled([notice('a'), notice('b')]);
+    await notice('a');
+    await notice('b');
+
+    const paid = await call('shop', 'get', `/${campaignId}`).expect(200);
+    expect(paid.body).toMatchObject({
+      status: 'IN_REVIEW',
+      beingPaid: false,
+      payments: [
+        {
+          id: open[0].id,
+          status: 'PAID',
+          budgetCents: 2000,
+          vatCents: 420,
+          totalCents: 2420,
+        },
+      ],
+    });
+    expect(
+      await prisma.transaction.findMany({
+        where: { adPaymentId: open[0].id },
+        select: { type: true, amount: true, vatCents: true, senderId: true },
+      }),
+    ).toEqual([
+      {
+        type: 'AD_CAMPAIGN_PAYMENT',
+        amount: 2420,
+        vatCents: 420,
+        senderId: userIdOf.shop,
+      },
+    ]);
+    const again = await pay().expect(409);
+    expect(again.body.errorCode).toBe('AD_CAMPAIGN_NOT_DRAFT');
+    for (const [method, path] of [
+      ['delete', `/${campaignId}/payment`],
+      ['get', `/${campaignId}/payments/${open[0].id}/invoice`],
+    ] as const) {
+      await call('rival', method, path).expect(404);
+    }
+
+    // Disputed, the campaign stops, and nothing else is bought.
+    await prisma.paymentDispute.create({
+      data: {
+        stripeDisputeId: `dp_${id}`,
+        amountCents: 2420,
+        reason: 'fraudulent',
+        status: 'needs_response',
+        openedAt: new Date(),
+        transaction: { connect: { stripePaymentIntentId: `pi_${id}` } },
+      },
+    });
+    const blocked = await call(
+      'shop',
+      'post',
+      `/${await storedCampaign()}/payment`,
+      {
+        termsVersion: AD_TERMS_VERSION,
+        address: { line1: 'x', city: 'Madrid', postalCode: '28001' },
+      },
+    ).expect(403);
+    expect(blocked.body.errorCode).toBe('AD_PAYMENT_DISPUTED');
+    await prisma.paymentDispute.delete({
+      where: { stripeDisputeId: `dp_${id}` },
+    });
+  });
+
   it('lists the newest first, a page at a time', async () => {
     const all = await prisma.adCampaign.findMany({
       where: { profileId: profileIdOf.shop },
@@ -500,7 +662,15 @@ describe('Ad campaigns (e2e)', () => {
       adCampaigns: Array<{
         adSets: Array<{ ads: Array<{ political: boolean }> }>;
       }>;
+      payments: { adPayments: Array<{ status: string }> };
     };
+    expect(exported.payments.adPayments).toContainEqual(
+      expect.objectContaining({
+        status: 'PAID',
+        totalCents: 2420,
+        termsVersion: AD_TERMS_VERSION,
+      }),
+    );
     expect(exported.adCampaigns.length).toBeGreaterThan(2);
     // The first campaign written, with its ad declared political.
     expect(exported.adCampaigns[0].adSets[0].ads[0].political).toBe(true);
@@ -515,6 +685,16 @@ describe('Ad campaigns (e2e)', () => {
         where: { profileId: profileIdOf.shop },
       }),
     ).toBe(0);
+    // What was paid stays, without the campaign nor the person.
+    expect(
+      await prisma.adCampaignPayment.findMany({
+        where: {
+          checkoutSessionId: { startsWith: `cs_${id}` },
+          status: 'PAID',
+        },
+        select: { campaignId: true, userId: true, totalCents: true },
+      }),
+    ).toEqual([{ campaignId: null, userId: null, totalCents: 2420 }]);
   });
 
   it('needs a session', async () => {

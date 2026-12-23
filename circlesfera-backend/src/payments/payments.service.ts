@@ -2340,8 +2340,8 @@ export class PaymentsService {
         }
 
         // A checkout made on another account than CircleSfera's is never
-        // CircleSfera's sale: it is ignored. Promotions are fulfilled by
-        // PaymentEventsService; plans below. Both share this webhook's
+        // CircleSfera's sale: it is ignored. Promotions and advertising
+        // campaigns are fulfilled by PaymentEventsService; plans below. Both share this webhook's
         // signature verification and WebhookEvent idempotency bookkeeping.
         if (event.account) {
           this.logger.warn(

@@ -192,7 +192,7 @@ export class StripeService implements OnModuleInit {
     options?: Stripe.RequestOptions,
   ): Promise<Stripe.Checkout.Session> {
     // Every new payment starts here, so pausing payments stops them all:
-    // plans and promotions.
+    // plans, promotions and advertising campaigns.
     await this.assertPaymentsEnabled();
     return this.stripe.checkout.sessions.create(params, options);
   }
@@ -334,6 +334,51 @@ export class StripeService implements OnModuleInit {
     options?: Stripe.RequestOptions,
   ): Promise<Stripe.Customer> {
     return this.stripe.customers.create({ email, name }, options);
+  }
+
+  // A company as a customer, made or brought up to date before each of its
+  // payments: its invoices carry this name, address and VAT number. An
+  // address the VAT cannot be worked out for is refused by the provider
+  // (customer_tax_location_invalid). Only `euVatId` stays among its tax
+  // numbers, or none: the provider takes the VAT off for any it holds.
+  async saveCompanyCustomer(params: {
+    customerId: string | null;
+    name: string;
+    email: string;
+    locale: string;
+    address: Stripe.AddressParam;
+    euVatId: string | null;
+    metadata: Stripe.MetadataParam;
+  }): Promise<string> {
+    const details = {
+      name: params.name,
+      email: params.email,
+      address: params.address,
+      preferred_locales: [params.locale],
+      metadata: params.metadata,
+      tax: { validate_location: 'immediately' as const },
+    };
+    const { id } = params.customerId
+      ? await this.stripe.customers.update(params.customerId, details)
+      : await this.stripe.customers.create(details);
+
+    let held = false;
+    for await (const taxId of this.stripe.customers.listTaxIds(id, {
+      limit: 100,
+    })) {
+      if (taxId.type === 'eu_vat' && taxId.value === params.euVatId) {
+        held = true;
+      } else {
+        await this.stripe.customers.deleteTaxId(id, taxId.id);
+      }
+    }
+    if (params.euVatId && !held) {
+      await this.stripe.customers.createTaxId(id, {
+        type: 'eu_vat',
+        value: params.euVatId,
+      });
+    }
+    return id;
   }
 
   async createPortalSession(

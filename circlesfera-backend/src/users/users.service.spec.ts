@@ -74,6 +74,7 @@ describe('UsersService', () => {
   // What the person paid for.
   const paymentModels = {
     promotion: { findMany: vi.fn().mockResolvedValue([]) },
+    adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
     paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
@@ -266,12 +267,15 @@ describe('UsersService', () => {
       );
     });
 
-    it('holds the promotions the person paid for and the disputes of what they paid', async () => {
+    it('holds the promotions and campaigns the person paid for and the disputes of what they paid', async () => {
       mockPrismaService.user.findUnique
         .mockResolvedValueOnce({ id: 'u1', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({ profiles: [] });
       paymentModels.promotion.findMany.mockResolvedValueOnce([
         { status: 'ACTIVE', budgetCents: 500 },
+      ]);
+      paymentModels.adCampaignPayment.findMany.mockResolvedValueOnce([
+        { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
       ]);
       paymentModels.paymentDispute.findMany.mockResolvedValueOnce([
         { amountCents: 300, reason: 'fraudulent', status: 'won' },
@@ -281,6 +285,15 @@ describe('UsersService', () => {
 
       expect(paymentModels.promotion.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { userId: 'u1' } }),
+      );
+      expect(paymentModels.adCampaignPayment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'u1' },
+          select: expect.objectContaining({
+            termsVersion: true,
+            termsAcceptedAt: true,
+          }),
+        }),
       );
       expect(paymentModels.paymentDispute.findMany).toHaveBeenCalledWith({
         where: { userId: 'u1' },
@@ -296,6 +309,9 @@ describe('UsersService', () => {
       });
       expect(data.payments).toEqual({
         promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
+        adPayments: [
+          { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
+        ],
         disputes: [{ amountCents: 300, reason: 'fraudulent', status: 'won' }],
       });
     });

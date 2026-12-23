@@ -308,4 +308,25 @@ export enum ErrorCode {
   // The objective cannot change to one without a destination while ads of
   // the campaign have one.
   AD_OBJECTIVE_HAS_DESTINATIONS = 'AD_OBJECTIVE_HAS_DESTINATIONS',
+  // A payment of the campaign is open: the draft changes again once it is
+  // given up or its page expires.
+  AD_CAMPAIGN_BEING_PAID = 'AD_CAMPAIGN_BEING_PAID',
+  // The draft lacks something or has what it may not; details carry the
+  // problems (AD_CAMPAIGN_PROBLEMS).
+  AD_CAMPAIGN_NOT_READY = 'AD_CAMPAIGN_NOT_READY',
+  // The terms accepted are no longer the current ones: the app shows the
+  // current text and asks again.
+  AD_TERMS_OUTDATED = 'AD_TERMS_OUTDATED',
+  // The bank disputes, or took back, an earlier advertising payment of the
+  // person: nothing more is bought until it is settled.
+  AD_PAYMENT_DISPUTED = 'AD_PAYMENT_DISPUTED',
+  // Another request is opening a payment of the campaign, or it was just
+  // paid and the campaign has not taken it yet.
+  AD_PAYMENT_IN_PROGRESS = 'AD_PAYMENT_IN_PROGRESS',
+  // The VAT cannot be worked out for the company's address.
+  AD_BILLING_ADDRESS_INVALID = 'AD_BILLING_ADDRESS_INVALID',
+  // No paid payment with this id is of the campaign.
+  AD_PAYMENT_NOT_FOUND = 'AD_PAYMENT_NOT_FOUND',
+  // The payment provider has not made the invoice yet.
+  AD_INVOICE_NOT_READY = 'AD_INVOICE_NOT_READY',
 }

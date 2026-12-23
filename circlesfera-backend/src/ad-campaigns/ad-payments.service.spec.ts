@@ -1,0 +1,791 @@
+import {
+  AD_PAYMENT_STATUSES,
+  AD_TERMS_VERSION,
+  type AdBillingAddress,
+} from '@circlesfera/shared';
+import { $Enums } from '@prisma/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeAdCampaigns } from '../common/testing/fake-ad-campaigns.js';
+import { askVies } from '../company-verification/company-checks.js';
+import { PaymentEventsService } from '../payments/payment-events.service.js';
+import { AdCampaignsService } from './ad-campaigns.service.js';
+import { AdPaymentsService } from './ad-payments.service.js';
+import { AdSetsService } from './ad-sets.service.js';
+import { AdsAccessService } from './ads-access.service.js';
+
+vi.mock('../company-verification/company-checks.js', () => ({
+  askVies: vi.fn(),
+}));
+vi.mock('@sentry/nestjs', () => ({ captureMessage: vi.fn() }));
+
+const owner = { userId: 'ana', profileId: 'shop' };
+const stranger = { userId: 'eva', profileId: 'rival' };
+const member = { userId: 'leo', profileId: 'shop' };
+
+const address: AdBillingAddress = {
+  line1: 'Calle Mayor 1',
+  city: 'Madrid',
+  postalCode: '28001',
+};
+const input = { termsVersion: AD_TERMS_VERSION, address };
+
+const failsWith = (errorCode: string) => expect.objectContaining({ errorCode });
+
+type Session = {
+  id: string;
+  url: string;
+  status: 'open' | 'complete' | 'expired';
+  metadata: Record<string, string>;
+  params: any;
+  key?: string;
+};
+
+// The payment provider: its payment pages and customers, as it keeps them.
+class FakeProvider {
+  sessions: Session[] = [];
+  customers: any[] = [];
+  paused = false;
+  // What happens while a page is being made.
+  whileOpening: () => Promise<void> = async () => undefined;
+
+  assertPaymentsEnabled = async () => {
+    if (this.paused) throw { errorCode: 'PAYMENTS_PAUSED' };
+  };
+  cardOnlyPaymentMethods = () => ({ payment_method_configuration: 'pmc_1' });
+  saveCompanyCustomer = vi.fn(async (params: any) => {
+    const id = params.customerId ?? `cus_${this.customers.length + 1}`;
+    this.customers.push({ ...params, id });
+    return id;
+  });
+  createCheckoutSession = async (params: any, options: any) => {
+    await this.whileOpening();
+    const session: Session = {
+      id: `cs_${this.sessions.length + 1}`,
+      url: `https://pay.example/${this.sessions.length + 1}`,
+      status: 'open',
+      metadata: params.metadata,
+      params,
+      key: options.idempotencyKey,
+    };
+    this.sessions.push(session);
+    return session;
+  };
+  getCheckoutSession = async (id: string): Promise<any> => {
+    const session = this.sessions.find((one) => one.id === id);
+    if (!session) throw new Error('No such session');
+    return session;
+  };
+  listOpenCheckoutSessions = async (customer: string) =>
+    this.sessions.filter(
+      (one) => one.status === 'open' && one.params.customer === customer,
+    );
+  expireCheckoutSession = async (id: string) => {
+    const session = await this.getCheckoutSession(id);
+    if (session.status !== 'open') throw new Error('Session is not open');
+    session.status = 'expired';
+  };
+  open = () => this.sessions.filter((one) => one.status === 'open');
+}
+
+describe('paying a campaign', () => {
+  let db: FakeAdCampaigns;
+  let provider: FakeProvider;
+  let campaigns: AdCampaignsService;
+  let adSets: AdSetsService;
+  let payments: AdPaymentsService;
+  let events: PaymentEventsService;
+  let alerts: ReturnType<typeof vi.fn>;
+  let open: boolean;
+
+  // A campaign ready to be paid: 5 euros a day for 10 days.
+  const ready = (change: object = {}, set: object = {}) => {
+    const campaign = {
+      ...db.stamp(),
+      profileId: 'shop',
+      name: 'Spring',
+      objective: 'REACH' as const,
+      status: 'DRAFT',
+      disputedAt: null,
+      ...change,
+    };
+    const adSet = {
+      ...db.stamp(),
+      campaignId: campaign.id,
+      name: 'Spain',
+      budgetType: 'DAILY' as const,
+      budgetCents: 500,
+      startsOn: new Date('2026-03-10'),
+      endsOn: new Date('2026-03-19'),
+      countries: [],
+      topics: [],
+      placements: ['FEED' as const],
+      ...set,
+    };
+    db.campaigns.push(campaign);
+    db.adSets.push(adSet);
+    db.ads.push({
+      ...db.stamp(),
+      adSetId: adSet.id,
+      name: 'Photo',
+      postId: 'post-1',
+      destinationUrl: null,
+      payerName: null,
+      political: false,
+      politicalDeclaredAt: new Date('2026-03-01'),
+    });
+    return campaign;
+  };
+
+  // The provider's notice that a page was paid, with 21% of VAT unless said.
+  const notice = (session: Session, change: object = {}) => {
+    const net = session.params.line_items[0].price_data.unit_amount;
+    const vat = Math.round(net * 0.21);
+    return {
+      id: session.id,
+      metadata: session.metadata,
+      payment_intent: `pi_${session.id}`,
+      amount_total: net + vat,
+      total_details: { amount_tax: vat },
+      currency: 'eur',
+      ...change,
+    } as never;
+  };
+  const payOn = async (session: Session, change: object = {}) => {
+    session.status = 'complete';
+    await events.handleCheckoutSessionCompleted(notice(session, change));
+  };
+  const paid = async () => {
+    const campaign = ready();
+    await payments.pay(owner, campaign.id, input);
+    const session = provider.sessions[provider.sessions.length - 1];
+    await payOn(session);
+    return { campaign, session };
+  };
+  const dispute = (session: Session, status: string) => {
+    const known = db.disputes.find((one) => one.stripeDisputeId === 'dp_1');
+    if (known) known.status = status;
+    else {
+      db.disputes.push({
+        id: 'dispute-1',
+        stripeDisputeId: 'dp_1',
+        stripePaymentIntentId: `pi_${session.id}`,
+        transactionId: null,
+        status,
+      });
+    }
+    return events.applyDisputeToPayment({
+      id: 'dp_1',
+      payment_intent: `pi_${session.id}`,
+      status,
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T12:00Z') });
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_live_fake');
+    vi.mocked(askVies).mockReset().mockResolvedValue(null);
+    db = new FakeAdCampaigns();
+    const profile = {
+      accountType: 'BUSINESS',
+      verificationLevel: 'BUSINESS',
+      privacyLevel: 'PUBLIC',
+      isAccountBanned: false,
+      suspendedUntil: null,
+    };
+    db.profiles.push(
+      { ...profile, id: 'shop', userId: 'ana' },
+      { ...profile, id: 'rival', userId: 'eva' },
+    );
+    db.companies.push(
+      ...['shop', 'rival'].map((profileId) => ({
+        profileId,
+        status: 'APPROVED',
+        legalName: 'Acme SL',
+        country: 'ES',
+        taxId: 'B12345674',
+        registrationNumber: null,
+        domain: 'acme.es',
+        viesValid: true,
+      })),
+    );
+    db.users.push(
+      ...['ana', 'eva', 'leo'].map((id) => ({
+        id,
+        email: `${id}@example.com`,
+        locale: 'es',
+        dateOfBirth: new Date('1990-01-15'),
+        isTestAccount: false,
+      })),
+    );
+    db.posts.push({
+      id: 'post-1',
+      profileId: 'shop',
+      visibility: 'PUBLIC',
+      scheduledStatus: 'PUBLISHED',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: new Date('2026-02-01'),
+      deletedAt: null,
+      archivedAt: null,
+    });
+    open = true;
+    provider = new FakeProvider();
+    const prisma = db.prisma() as never;
+    const crypto = { decrypt: (text: string) => text } as never;
+    const access = new AdsAccessService(prisma, crypto, {
+      isEnabled: async () => open,
+    } as never);
+    campaigns = new AdCampaignsService(prisma, access);
+    adSets = new AdSetsService(prisma, access);
+    payments = new AdPaymentsService(
+      prisma,
+      access,
+      campaigns,
+      provider as never,
+      crypto,
+      { get: () => 'https://circlesfera.test' } as never,
+    );
+    alerts = vi.fn();
+    events = new PaymentEventsService(prisma, { emit: alerts } as never);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('says the same as the database, value for value', () => {
+    expect(Object.values($Enums.AdPaymentStatus)).toEqual([
+      ...AD_PAYMENT_STATUSES,
+    ]);
+  });
+
+  describe('the page to pay on', () => {
+    it('charges what the server works out, VAT apart, with an invoice to the company', async () => {
+      const campaign = ready();
+      const checkout = await payments.pay(owner, campaign.id, input);
+
+      const [session] = provider.sessions;
+      expect(checkout).toEqual({
+        paymentId: db.payments[0].id,
+        url: session.url,
+      });
+      expect(session.params).toMatchObject({
+        mode: 'payment',
+        customer: 'cus_1',
+        automatic_tax: { enabled: true },
+        payment_method_configuration: 'pmc_1',
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: 'eur',
+              unit_amount: 5000,
+              tax_behavior: 'exclusive',
+            },
+          },
+        ],
+        invoice_creation: {
+          enabled: true,
+          invoice_data: {
+            description: 'CircleSfera Ads: Spring (2026-03-10 – 2026-03-19)',
+            custom_fields: [{ name: 'NIF', value: 'B12345674' }],
+          },
+        },
+        metadata: {
+          type: 'AD_CAMPAIGN',
+          adPaymentId: db.payments[0].id,
+          campaignId: campaign.id,
+          userId: 'ana',
+          adTermsVersion: AD_TERMS_VERSION,
+        },
+      });
+      // The page never replaces the address the VAT is worked out for.
+      expect(session.params).not.toHaveProperty('customer_update');
+      const minutes = (session.params.expires_at * 1000 - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(30);
+      expect(minutes).toBeLessThan(60);
+      expect(provider.customers[0]).toMatchObject({
+        customerId: null,
+        name: 'Acme SL',
+        email: 'ana@example.com',
+        locale: 'es',
+        address: { country: 'ES', line1: 'Calle Mayor 1', line2: '' },
+        euVatId: null,
+      });
+    });
+
+    it('keeps which terms were accepted, and when', async () => {
+      await payments.pay(owner, ready().id, input);
+      expect(db.payments[0]).toMatchObject({
+        userId: 'ana',
+        status: 'PENDING',
+        budgetCents: 5000,
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date('2026-03-10T12:00Z'),
+      });
+    });
+
+    it('uses the same customer for the next payment of the Profile', async () => {
+      await payments.pay(owner, ready().id, input);
+      await payments.pay(owner, ready().id, input);
+      expect(provider.customers.map((one) => one.customerId)).toEqual([
+        null,
+        'cus_1',
+      ]);
+    });
+  });
+
+  describe('the VAT', () => {
+    const from = (change: object) => Object.assign(db.companies[0], change);
+
+    it.each([
+      ['VIES confirms it now', { valid: true, name: null }, null, true],
+      ['VIES denies it now', { valid: false, name: null }, true, false],
+      ['VIES does not answer, but had confirmed it', null, true, true],
+      ['VIES does not answer, and had not', null, null, false],
+      ['VIES does not answer, and had denied it', null, false, false],
+    ])(
+      'is taken off for a company of another member state only when its number is good: %s',
+      async (_case, answer, viesValid, without) => {
+        from({ country: 'GR', taxId: '123456789', viesValid });
+        vi.mocked(askVies).mockResolvedValue(answer);
+        await payments.pay(owner, ready().id, input);
+
+        expect(askVies).toHaveBeenCalledWith('GR', '123456789');
+        expect(provider.customers[0].euVatId).toBe(
+          without ? 'EL123456789' : null,
+        );
+        // A number the provider is not told of is printed all the same.
+        expect(
+          provider.sessions[0].params.invoice_creation.invoice_data
+            .custom_fields,
+        ).toEqual(
+          without ? undefined : [{ name: 'Tax ID', value: '123456789' }],
+        );
+      },
+    );
+
+    it('is never taken off for a Spanish company', async () => {
+      await payments.pay(owner, ready().id, input);
+      expect(askVies).not.toHaveBeenCalled();
+      expect(provider.customers[0].euVatId).toBeNull();
+    });
+
+    it('follows the country the verification proved, outside the EU too', async () => {
+      from({ country: 'US', taxId: null, registrationNumber: '123456789' });
+      await payments.pay(owner, ready().id, {
+        ...input,
+        address: { line1: 'Main St 1', city: 'Austin', state: 'TX' },
+      });
+      expect(provider.customers[0]).toMatchObject({
+        address: { country: 'US', state: 'TX', postal_code: '' },
+        euVatId: null,
+      });
+    });
+
+    it('asks a Spanish company for a postal code of Spain, which decides the tax', async () => {
+      for (const postalCode of [undefined, '99999', '00001', '2800', '53001']) {
+        await expect(
+          payments.pay(owner, ready().id, {
+            ...input,
+            address: { ...address, postalCode },
+          }),
+        ).rejects.toEqual(failsWith('AD_BILLING_ADDRESS_INVALID'));
+      }
+      expect(db.payments).toEqual([]);
+    });
+
+    it('tells an address the provider refuses, and leaves the draft free', async () => {
+      const campaign = ready();
+      provider.saveCompanyCustomer.mockRejectedValueOnce(
+        Object.assign(new Error('x'), {
+          code: 'customer_tax_location_invalid',
+        }),
+      );
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_BILLING_ADDRESS_INVALID'),
+      );
+      expect(db.payments[0].status).toBe('CANCELLED');
+      await campaigns.update(owner, campaign.id, { name: 'Summer' });
+    });
+  });
+
+  describe('what it asks for', () => {
+    it.each([
+      ['the Ads Manager open', 'ADS_NOT_OPEN', () => (open = false)],
+      [
+        'a payer 18 or older',
+        'PAYER_UNDER_AGE',
+        () => {
+          db.users[0].dateOfBirth = new Date('2010-01-15');
+        },
+      ],
+      [
+        'a verified company',
+        'ADS_COMPANY_NOT_VERIFIED',
+        () => {
+          db.companies = [];
+        },
+      ],
+      [
+        'payments not paused',
+        'PAYMENTS_PAUSED',
+        () => (provider.paused = true),
+      ],
+    ])('%s', async (_case, errorCode, spoil) => {
+      const campaign = ready();
+      spoil();
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith(errorCode),
+      );
+      expect(db.payments).toEqual([]);
+      expect(provider.sessions).toEqual([]);
+    });
+
+    it('a real account: a Test Account moves no real money', async () => {
+      db.users[0].isTestAccount = true;
+      await expect(payments.pay(owner, ready().id, input)).rejects.toThrow(
+        'TEST_ACCOUNT_NO_REAL_MONEY',
+      );
+      expect(provider.sessions).toEqual([]);
+    });
+
+    it('the terms as they are now', async () => {
+      await expect(
+        payments.pay(owner, ready().id, { ...input, termsVersion: 'old' }),
+      ).rejects.toEqual(failsWith('AD_TERMS_OUTDATED'));
+    });
+
+    it('a campaign of one’s own', async () => {
+      const campaign = ready();
+      await expect(payments.pay(stranger, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_CAMPAIGN_NOT_FOUND'),
+      );
+      await expect(payments.pay(member, campaign.id, input)).rejects.toEqual(
+        failsWith('PROFILE_NOT_FOUND'),
+      );
+      await payments.pay(owner, campaign.id, input);
+      for (const other of [stranger, member]) {
+        await expect(payments.giveUp(other, campaign.id)).rejects.toEqual(
+          failsWith('AD_CAMPAIGN_NOT_FOUND'),
+        );
+      }
+      expect(provider.open()).toHaveLength(1);
+    });
+
+    it('a draft with nothing missing, its posts checked at that moment', async () => {
+      const campaign = ready();
+      db.posts[0].visibility = 'FOLLOWERS';
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        expect.objectContaining({
+          errorCode: 'AD_CAMPAIGN_NOT_READY',
+          details: { problems: ['POST_NOT_AVAILABLE'] },
+        }),
+      );
+      expect(db.payments).toEqual([]);
+    });
+  });
+
+  describe('one payment, whatever is repeated', () => {
+    it('closes the page before when it is asked for again', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const second = await payments.pay(owner, campaign.id, input);
+      expect(provider.sessions.map((one) => one.status)).toEqual([
+        'expired',
+        'open',
+      ]);
+      expect(provider.open()[0].url).toBe(second.url);
+      expect(db.payments.map((one) => one.status)).toEqual([
+        'CANCELLED',
+        'PENDING',
+      ]);
+    });
+
+    it('opens one page when asked twice at the same moment', async () => {
+      const campaign = ready();
+      const results = await Promise.allSettled([
+        payments.pay(owner, campaign.id, input),
+        payments.pay(owner, campaign.id, input),
+      ]);
+      expect(results.filter((one) => one.status === 'fulfilled')).toHaveLength(
+        1,
+      );
+      expect(provider.open()).toHaveLength(1);
+      expect(
+        db.payments.filter((one) => one.status === 'PENDING'),
+      ).toHaveLength(1);
+    });
+
+    it('does not open another page once it is paid, before its notice or after', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const [session] = provider.sessions;
+      session.status = 'complete';
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_IN_PROGRESS'),
+      );
+      await expect(payments.giveUp(owner, campaign.id)).rejects.toEqual(
+        failsWith('AD_PAYMENT_IN_PROGRESS'),
+      );
+      await payOn(session);
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_CAMPAIGN_NOT_DRAFT'),
+      );
+      expect(provider.sessions).toHaveLength(1);
+    });
+
+    it('opens another when the page expired and its notice was lost', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      provider.sessions[0].status = 'expired';
+      await payments.pay(owner, campaign.id, input);
+      expect(provider.open()).toHaveLength(1);
+    });
+
+    it('closes a page made by a request that stopped before writing it down', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      db.payments[0].checkoutSessionId = null;
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_IN_PROGRESS'),
+      );
+      db.payments[0].createdAt = new Date('2026-03-10T11:54Z');
+      await payments.pay(owner, campaign.id, input);
+      expect(provider.sessions.map((one) => one.status)).toEqual([
+        'expired',
+        'open',
+      ]);
+    });
+
+    it('closes the page it was making when the payment was given up meanwhile', async () => {
+      const campaign = ready();
+      provider.whileOpening = async () => {
+        db.payments[0].status = 'CANCELLED';
+      };
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_IN_PROGRESS'),
+      );
+      expect(provider.open()).toEqual([]);
+    });
+  });
+
+  describe('while it is open', () => {
+    it('the draft does not change, until it is given up', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const [adSet] = db.adSets;
+      for (const write of [
+        () => campaigns.update(owner, campaign.id, { name: 'x' }),
+        () => campaigns.remove(owner, campaign.id),
+        () => adSets.update(owner, adSet.id, { budgetCents: 100_000 }),
+        () => adSets.remove(owner, adSet.id),
+      ]) {
+        await expect(write()).rejects.toEqual(
+          failsWith('AD_CAMPAIGN_BEING_PAID'),
+        );
+      }
+      expect(await campaigns.get(owner, campaign.id)).toMatchObject({
+        beingPaid: true,
+        payments: [{ status: 'PENDING', budgetCents: 5000, vatCents: null }],
+      });
+
+      // Also once the Ads Manager is closed: it is one's own draft.
+      open = false;
+      expect(await payments.giveUp(owner, campaign.id)).toMatchObject({
+        beingPaid: false,
+        payments: [],
+      });
+      open = true;
+      expect(provider.open()).toEqual([]);
+      await adSets.update(owner, adSet.id, { budgetCents: 600 });
+      await campaigns.remove(owner, campaign.id);
+      expect(db.payments).toEqual([]);
+    });
+
+    it('changes again once the page expires', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      await events.handleCheckoutSessionExpired(notice(provider.sessions[0]));
+      expect(db.payments[0].status).toBe('CANCELLED');
+      await campaigns.update(owner, campaign.id, { name: 'x' });
+    });
+  });
+
+  describe('once it is paid', () => {
+    it('goes to review, with the money in the ledger, once', async () => {
+      const { campaign, session } = await paid();
+      await payOn(session);
+
+      expect(await campaigns.get(owner, campaign.id)).toMatchObject({
+        status: 'IN_REVIEW',
+        beingPaid: false,
+        disputed: false,
+        payments: [
+          {
+            status: 'PAID',
+            budgetCents: 5000,
+            vatCents: 1050,
+            totalCents: 6050,
+            paidAt: '2026-03-10T12:00:00.000Z',
+          },
+        ],
+      });
+      expect(db.transactions).toHaveLength(1);
+      expect(db.transactions[0]).toMatchObject({
+        type: 'AD_CAMPAIGN_PAYMENT',
+        amount: 6050,
+        vatCents: 1050,
+        currency: 'EUR',
+        status: 'COMPLETED',
+        senderId: 'ana',
+        adPaymentId: db.payments[0].id,
+        stripePaymentIntentId: `pi_${session.id}`,
+      });
+      expect(alerts).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays paid when a late notice says the page expired', async () => {
+      const { session } = await paid();
+      await events.handleCheckoutSessionExpired(notice(session));
+      expect(db.payments[0].status).toBe('PAID');
+    });
+
+    it.each([
+      [
+        'the campaign was erased meanwhile',
+        () => {
+          db.campaigns = [];
+          db.payments[0].campaignId = null;
+        },
+        {},
+      ],
+      [
+        'the payment had been given up',
+        () => {
+          db.payments[0].status = 'CANCELLED';
+        },
+        {},
+      ],
+      ['another amount was charged', () => undefined, { amount_total: 100 }],
+      ['another currency was charged', () => undefined, { currency: 'usd' }],
+    ])(
+      'keeps the money in the ledger and tells staff to refund it when %s',
+      async (_case, spoil, change) => {
+        const campaign = ready();
+        await payments.pay(owner, campaign.id, input);
+        spoil();
+        await payOn(provider.sessions[0], change);
+        expect(db.payments[0].status).toBe('NOT_APPLIED');
+        expect(campaign.status).toBe('DRAFT');
+        expect(db.transactions).toHaveLength(1);
+        expect(alerts).toHaveBeenCalledWith(
+          'payment.alert',
+          expect.objectContaining({
+            eventType: 'Ad Campaign Payment to refund',
+          }),
+        );
+      },
+    );
+
+    it('gives its invoice to its owner only', async () => {
+      const { campaign, session } = await paid();
+      const [payment] = db.payments;
+      await expect(
+        payments.invoice(owner, campaign.id, payment.id),
+      ).rejects.toEqual(failsWith('AD_INVOICE_NOT_READY'));
+      Object.assign(session, {
+        invoice: { hosted_invoice_url: 'https://pay.example/invoice' },
+      });
+      expect(await payments.invoice(owner, campaign.id, payment.id)).toEqual({
+        url: 'https://pay.example/invoice',
+      });
+      for (const other of [stranger, member]) {
+        await expect(
+          payments.invoice(other, campaign.id, payment.id),
+        ).rejects.toEqual(failsWith('AD_PAYMENT_NOT_FOUND'));
+      }
+    });
+  });
+
+  describe('a dispute', () => {
+    it('stops the campaign and any other purchase, until it is won', async () => {
+      const { campaign, session } = await paid();
+      await dispute(session, 'needs_response');
+      expect(await campaigns.get(owner, campaign.id)).toMatchObject({
+        status: 'IN_REVIEW',
+        disputed: true,
+      });
+      const next = ready();
+      await expect(payments.pay(owner, next.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_DISPUTED'),
+      );
+
+      await dispute(session, 'won');
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(false);
+      await payments.pay(owner, next.id, input);
+    });
+
+    it('lost, ends the campaign and still stops any other purchase', async () => {
+      const { campaign, session } = await paid();
+      await dispute(session, 'needs_response');
+      await dispute(session, 'lost');
+      expect(await campaigns.get(owner, campaign.id)).toMatchObject({
+        status: 'CANCELLED',
+        disputed: true,
+      });
+      await expect(payments.pay(owner, ready().id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_DISPUTED'),
+      );
+    });
+
+    it('stops nothing while it is only an inquiry of the bank', async () => {
+      const { campaign, session } = await paid();
+      await dispute(session, 'warning_needs_response');
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(false);
+    });
+
+    it('of somebody else, or of another kind of payment, stops nobody', async () => {
+      const { session } = await paid();
+      await dispute(session, 'needs_response');
+      db.transactions[0].senderId = 'eva';
+      await payments.pay(owner, ready().id, input);
+      db.transactions[0].senderId = 'ana';
+      db.transactions[0].type = 'PROMOTION_PAYMENT';
+      await payments.pay(owner, ready().id, input);
+    });
+
+    it('told before the payment, applies once it is recorded', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      await dispute(provider.sessions[0], 'needs_response');
+      await payOn(provider.sessions[0]);
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(true);
+    });
+  });
+
+  describe('a refund made in the provider’s dashboard', () => {
+    const refund = (session: Session, cents: number) =>
+      events.handleChargeRefunded({
+        payment_intent: `pi_${session.id}`,
+        amount: 6050,
+        amount_refunded: cents,
+      });
+
+    it('in full, ends the campaign', async () => {
+      const { campaign, session } = await paid();
+      await refund(session, 6050);
+      expect((await campaigns.get(owner, campaign.id)).status).toBe(
+        'CANCELLED',
+      );
+    });
+
+    it('in part, or of one already over, leaves it as it is', async () => {
+      const { campaign, session } = await paid();
+      await refund(session, 100);
+      expect(campaign.status).toBe('IN_REVIEW');
+      campaign.status = 'COMPLETED';
+      await refund(session, 6050);
+      expect(campaign.status).toBe('COMPLETED');
+    });
+  });
+});

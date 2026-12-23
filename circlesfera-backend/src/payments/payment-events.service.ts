@@ -1,15 +1,26 @@
 import { ErrorCode, type PaymentAlertEvent } from '@circlesfera/shared';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  AD_CAMPAIGN_CHECKOUT,
+  expireAdPayment,
+  followAdPayment,
+  recordAdPayment,
+} from './ad-campaign-checkout.js';
 
 // Stripe Checkout Session metadata.type values fulfilled here rather than by
 // PaymentsService's plan branch. STRIPE_SUBSCRIPTION is dead legacy metadata
 // (VIP subscriptions were removed): routed here so it stays a no-op instead
 // of falling through to plan checkout processing.
-const ONE_TIME_CHECKOUT_TYPES = new Set(['PROMOTION', 'STRIPE_SUBSCRIPTION']);
+const ONE_TIME_CHECKOUT_TYPES = new Set([
+  'PROMOTION',
+  AD_CAMPAIGN_CHECKOUT,
+  'STRIPE_SUBSCRIPTION',
+]);
 
 export function isOneTimeCheckoutType(type: string | undefined): boolean {
   return !!type && ONE_TIME_CHECKOUT_TYPES.has(type);
@@ -48,8 +59,8 @@ const stripeId = (
 
 /**
  * Owns what the payment provider's notices do to CircleSfera's own one-time
- * sales and to the ledger: a promotion's checkout paid or expired, a refund
- * of a payment, and a dispute of one, a plan invoice's included. Plan
+ * sales and to the ledger: the checkout of a promotion or of an advertising
+ * campaign (ad-campaign-checkout.ts) paid or expired, a refund of a payment, and a dispute of one, a plan invoice's included. Plan
  * subscriptions themselves stay in PaymentsService; both share the one
  * webhook endpoint, its signature check and its idempotency bookkeeping.
  */
@@ -134,11 +145,40 @@ export class PaymentEventsService {
         description: `Promotion ID: ${promotionId}`,
       };
       this.eventEmitter?.emit('payment.alert', promotionAlert);
+    } else if (metadata?.type === AD_CAMPAIGN_CHECKOUT) {
+      await this.completeAdCheckout(session);
     } else if (metadata?.type === 'STRIPE_SUBSCRIPTION') {
       this.logger.debug('Legacy VIP Subscription event ignored.');
     }
 
     await this.applyEarlierDisputes(session);
+  }
+
+  private async completeAdCheckout(
+    session: Stripe.Checkout.Session,
+  ): Promise<void> {
+    const recorded = await recordAdPayment(this.prisma, session);
+    if (recorded === 'already_recorded') return;
+    const paymentId = session.metadata?.adPaymentId;
+    if (recorded === 'not_applied') {
+      const message = `Ad payment ${paymentId} was paid but its campaign could not take it; staff must refund it`;
+      this.logger.error(message);
+      Sentry.captureMessage(message, {
+        level: 'error',
+        tags: { area: 'ad-campaign-payment' },
+        extra: { paymentId, checkoutSessionId: session.id },
+      });
+    }
+    const alert: PaymentAlertEvent['payload'] = {
+      eventType:
+        recorded === 'applied'
+          ? 'Ad Campaign Payment'
+          : 'Ad Campaign Payment to refund',
+      amount: session.amount_total ?? 0,
+      currency: session.currency ?? 'eur',
+      description: `Ad payment ID: ${paymentId}`,
+    };
+    this.eventEmitter?.emit('payment.alert', alert);
   }
 
   // A dispute can be reported before the payment it is about is recorded:
@@ -185,6 +225,9 @@ export class PaymentEventsService {
         data: { status: 'FAILED' },
       });
     }
+    if (metadata?.type === AD_CAMPAIGN_CHECKOUT && metadata.adPaymentId) {
+      await expireAdPayment(this.prisma, metadata.adPaymentId);
+    }
   }
 
   // A refund of a payment, in part or in full, made by the app or by staff
@@ -222,6 +265,9 @@ export class PaymentEventsService {
     if (Object.keys(data).length > 0) {
       await this.prisma.transaction.update({ where: { id: tx.id }, data });
     }
+    if (full && tx.adPaymentId) {
+      await followAdPayment(this.prisma, tx.adPaymentId, 'refunded');
+    }
   }
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
@@ -251,6 +297,12 @@ export class PaymentEventsService {
       where: { stripeDisputeId: dispute.id, transactionId: null },
       data: { transactionId: tx.id },
     });
+
+    if (tx.adPaymentId) {
+      const outcome =
+        status === 'won' || status === 'lost' ? status : 'disputed';
+      await followAdPayment(this.prisma, tx.adPaymentId, outcome);
+    }
 
     if (status === 'won') {
       await this.prisma.transaction.updateMany({
@@ -362,6 +414,7 @@ export class PaymentEventsService {
         status: true,
         amount: true,
         refundedCents: true,
+        adPaymentId: true,
       },
     });
   }

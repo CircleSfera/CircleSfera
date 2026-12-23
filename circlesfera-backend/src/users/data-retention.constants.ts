@@ -45,7 +45,7 @@ export interface RetentionPolicy {
  */
 export const DATA_RETENTION_POLICY = {
   /**
-   * Monetary transactions (plans and promotions).
+   * Monetary transactions (plans, promotions and advertising campaigns).
    * onDelete: SetNull — row survives; senderId becomes NULL.
    * Schema already compliant.
    */
@@ -89,8 +89,22 @@ export const DATA_RETENTION_POLICY = {
   },
 
   /**
-   * Campaigns of the Ads Manager, with their ad sets and ads. Drafts: nothing
-   * is charged for them.
+   * What was paid for an advertising campaign, and the terms accepted to pay
+   * it. The row survives its campaign and its payer, without either.
+   */
+  AdCampaignPayment: {
+    label: 'Advertising Campaign Payment',
+    model: 'AdCampaignPayment',
+    retentionClass: 'FINANCIAL_AUDIT',
+    retentionDays: 7 * 365, // 7 years
+    disposalMethod: 'SET_NULL_ON_USER_DELETE',
+    rationale:
+      'The amounts, the VAT and the terms accepted are the evidence of a sale to a company, for its invoice, a refund or a dispute.',
+  },
+
+  /**
+   * Campaigns of the Ads Manager, with their ad sets and ads. What was paid
+   * for one is kept apart (AdCampaignPayment).
    */
   AdCampaign: {
     label: 'Advertising Campaign',
@@ -99,7 +113,7 @@ export const DATA_RETENTION_POLICY = {
     retentionDays: 0,
     disposalMethod: 'CASCADE_DELETE',
     rationale:
-      'A draft carries no charge and was shown to nobody, so there is nothing to keep it for once its Profile is erased.',
+      'What a campaign says belongs to its Profile and is erased with it; the money paid for it is kept in its payments and in the ledger.',
   },
 
   /**

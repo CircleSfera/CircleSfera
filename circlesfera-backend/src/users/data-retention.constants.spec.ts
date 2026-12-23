@@ -10,6 +10,7 @@ describe('DATA_RETENTION_POLICY', () => {
       'Transaction',
       'PlatformSubscription',
       'Promotion',
+      'AdCampaignPayment',
       'AdCampaign',
       'DataExportRequest',
     ];
@@ -78,9 +79,13 @@ describe('getFinancialAuditRecords', () => {
     }
   });
 
-  it('includes Transaction and PlatformSubscription', () => {
+  it('includes every record of money paid', () => {
     const models = getFinancialAuditRecords().map((r) => r.model);
-    expect(models).toEqual(['Transaction', 'PlatformSubscription']);
+    expect(models).toEqual([
+      'Transaction',
+      'PlatformSubscription',
+      'AdCampaignPayment',
+    ]);
   });
 
   it('does not include OPERATIONAL records', () => {

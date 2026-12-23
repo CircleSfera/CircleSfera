@@ -4,6 +4,7 @@ import {
   type AdCampaignProblem,
   type AdCampaignSummary,
   type AdCampaignView,
+  type AdPaymentView,
   type AdSetView,
   type AdView,
 } from '@circlesfera/shared';
@@ -46,14 +47,31 @@ export const AD_SET_SELECT = {
   ads: { select: AD_SELECT, orderBy: OLDEST_FIRST },
 } satisfies Prisma.AdSetSelect;
 
+// What was never paid is not told.
+const AD_PAYMENT_SELECT = {
+  id: true,
+  status: true,
+  budgetCents: true,
+  vatCents: true,
+  totalCents: true,
+  paidAt: true,
+  createdAt: true,
+} satisfies Prisma.AdCampaignPaymentSelect;
+
 export const AD_CAMPAIGN_SELECT = {
   id: true,
   name: true,
   objective: true,
   status: true,
+  disputedAt: true,
   createdAt: true,
   updatedAt: true,
   adSets: { select: AD_SET_SELECT, orderBy: OLDEST_FIRST },
+  payments: {
+    where: { status: { not: 'CANCELLED' } },
+    select: AD_PAYMENT_SELECT,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  },
 } satisfies Prisma.AdCampaignSelect;
 
 export type AdRow = Prisma.AdGetPayload<{ select: typeof AD_SELECT }>;
@@ -148,6 +166,22 @@ export function adSetView(adSet: AdSetRow): AdSetView {
   };
 }
 
+function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
+  return campaign.payments.flatMap(({ status, ...payment }) =>
+    status === 'CANCELLED'
+      ? []
+      : {
+          id: payment.id,
+          status,
+          budgetCents: payment.budgetCents,
+          vatCents: payment.vatCents,
+          totalCents: payment.totalCents,
+          paidAt: payment.paidAt?.toISOString() ?? null,
+          createdAt: payment.createdAt.toISOString(),
+        },
+  );
+}
+
 export function campaignSummary(
   campaign: AdCampaignRow,
   advertisable: ReadonlySet<string>,
@@ -160,6 +194,8 @@ export function campaignSummary(
     status: campaign.status,
     costCents: campaignCostCents(campaign.adSets),
     problems: problemsOf(campaign, advertisable, now),
+    beingPaid: campaign.payments.some(({ status }) => status === 'PENDING'),
+    disputed: campaign.disputedAt !== null,
     adSetCount: campaign.adSets.length,
     adCount: campaign.adSets.reduce((n, adSet) => n + adSet.ads.length, 0),
     createdAt: campaign.createdAt.toISOString(),
@@ -175,5 +211,6 @@ export function campaignView(
   return {
     ...campaignSummary(campaign, advertisable, now),
     adSets: campaign.adSets.map(adSetView),
+    payments: paymentViews(campaign),
   };
 }

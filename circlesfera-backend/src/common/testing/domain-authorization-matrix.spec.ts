@@ -440,6 +440,7 @@ describe('Domain Authorization Policy Matrix (15 Domains)', () => {
         name: 'Spring',
         objective: 'REACH',
         status: 'DRAFT',
+        disputedAt: null,
       });
       const campaigns = new AdCampaignsService(
         db.prisma() as never,

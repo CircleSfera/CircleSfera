@@ -22,7 +22,13 @@ const client = {
   paymentIntents: { retrieve: vi.fn() },
   invoices: { list: vi.fn(), voidInvoice: vi.fn() },
   invoicePayments: { list: vi.fn() },
-  customers: { create: vi.fn() },
+  customers: {
+    create: vi.fn(),
+    update: vi.fn(),
+    listTaxIds: vi.fn(),
+    createTaxId: vi.fn(),
+    deleteTaxId: vi.fn(),
+  },
   billingPortal: { sessions: { create: vi.fn() } },
   webhooks: { constructEvent: vi.fn() },
   subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },
@@ -50,6 +56,63 @@ const serviceWith = (env: Record<string, string | undefined> = {}) => {
 beforeEach(() => {
   vi.clearAllMocks();
   client.paymentIntents.retrieve.mockResolvedValue({ amount_received: 999 });
+});
+
+describe('a company as a customer', () => {
+  const company = {
+    customerId: null,
+    name: 'Acme GmbH',
+    email: 'ana@example.com',
+    locale: 'es',
+    address: { country: 'DE', line1: 'Hauptstr. 1' },
+    euVatId: 'DE123456789',
+    metadata: { profileId: 'shop' },
+  };
+
+  it('is made with its address checked, and its VAT number', async () => {
+    client.customers.create.mockResolvedValue({ id: 'cus_1' });
+    client.customers.listTaxIds.mockReturnValue([]);
+    const { service } = serviceWith();
+    expect(await service.saveCompanyCustomer(company)).toBe('cus_1');
+    expect(client.customers.create).toHaveBeenCalledWith({
+      name: 'Acme GmbH',
+      email: 'ana@example.com',
+      preferred_locales: ['es'],
+      address: company.address,
+      metadata: { profileId: 'shop' },
+      tax: { validate_location: 'immediately' },
+    });
+    expect(client.customers.createTaxId).toHaveBeenCalledWith('cus_1', {
+      type: 'eu_vat',
+      value: 'DE123456789',
+    });
+  });
+
+  it('keeps no other VAT number, each of which would take the VAT off', async () => {
+    client.customers.update.mockResolvedValue({ id: 'cus_1' });
+    client.customers.listTaxIds.mockReturnValue([
+      { id: 'txi_old', type: 'eu_vat', value: 'FR99999999999' },
+      { id: 'txi_same', type: 'eu_vat', value: 'DE123456789' },
+    ]);
+    const { service } = serviceWith();
+    await service.saveCompanyCustomer({ ...company, customerId: 'cus_1' });
+    expect(client.customers.create).not.toHaveBeenCalled();
+    expect(client.customers.deleteTaxId.mock.calls).toEqual([
+      ['cus_1', 'txi_old'],
+    ]);
+    expect(client.customers.createTaxId).not.toHaveBeenCalled();
+
+    await service.saveCompanyCustomer({
+      ...company,
+      customerId: 'cus_1',
+      euVatId: null,
+    });
+    expect(client.customers.deleteTaxId).toHaveBeenCalledWith(
+      'cus_1',
+      'txi_same',
+    );
+    expect(client.customers.createTaxId).not.toHaveBeenCalled();
+  });
 });
 
 describe('StripeService at startup', () => {
