@@ -66,7 +66,10 @@ const installed = (dir, pkg) =>
   fs.existsSync(path.join(dir, 'node_modules', ...pkg.split('/')));
 
 // 1. The root tools, then Biome on the changed files, as CI does on all.
-if (!installed(root, '@biomejs/biome')) {
+if (
+  !installed(root, '@biomejs/biome') ||
+  !installed(root, 'typescript-classic')
+) {
   run('Install the root tools', root, 'npm ci --ignore-scripts');
 }
 const biomeFiles = all ? ['.'] : changed;
@@ -108,6 +111,7 @@ if (backend) {
   run('Types of backend tests', cwd, 'npm run typecheck:tests --if-present');
   run('Lint backend', cwd, 'npm run lint');
   run('Backend module boundaries', cwd, 'npm run check:deps');
+  run('Backend database queries', cwd, 'npm run check:queries');
   run('Backend tests and coverage thresholds', cwd, 'npm run test:cov');
 }
 
@@ -131,6 +135,7 @@ if (helpdesk) {
   run('Types of the Help Desk and its tests', cwd, 'npm run typecheck');
   run('Lint Help Desk', cwd, 'npm run lint');
   run('Help Desk module boundaries', cwd, 'npm run check:deps');
+  run('Help Desk database queries', cwd, 'npm run check:queries');
   run('Help Desk tests and coverage thresholds', cwd, 'npm run test:cov');
 }
 

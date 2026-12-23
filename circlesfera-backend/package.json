@@ -19,6 +19,7 @@
     "typecheck:tests": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "check": "biome check --write .",
     "check:deps": "node ../scripts/check-module-boundaries.mjs",
+    "check:queries": "node --test ../scripts/check-database-queries.test.mjs && node ../scripts/check-database-queries.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
