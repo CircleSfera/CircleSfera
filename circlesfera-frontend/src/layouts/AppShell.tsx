@@ -9,6 +9,7 @@ import AdsConsentGate from '../components/ads/AdsConsentGate';
 import { AppLockScreen } from '../components/auth/AppLockScreen';
 import CookieConsent from '../components/CookieConsent';
 import ScrollToTop from '../components/common/ScrollToTop';
+import TabLeftBehind from '../components/common/TabLeftBehind';
 import ErrorBoundary from '../components/ErrorBoundary';
 import LegalTextsNotice from '../components/legal/LegalTextsNotice';
 import CreateBottomSheet from '../components/modals/CreateBottomSheet';
@@ -68,6 +69,7 @@ export default function AppShell() {
       <LegalTextsNotice />
       <AdsConsentGate />
       <AppLockScreen />
+      <TabLeftBehind />
       <CreateBottomSheet />
       <GlobalCreateHighlightModal />
       {/* A screen that fails shows its error here, inside the layout: the

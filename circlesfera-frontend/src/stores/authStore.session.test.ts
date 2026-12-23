@@ -193,6 +193,25 @@ describe('authStore session check', () => {
     expect(profileApi.getMyProfile).toHaveBeenCalledTimes(2);
   });
 
+  it('does not take what the service worker kept as the answer of the server', async () => {
+    vi.useFakeTimers();
+    vi.mocked(profileApi.getMyProfile)
+      .mockResolvedValueOnce({
+        data: { id: 'p0' },
+        headers: { 'x-from-cache': '1' },
+      } as never)
+      .mockResolvedValueOnce({ data: { id: 'p1', bio: 'new' } } as never);
+    reset({ isAuthenticated: true, profile: { id: 'p1' } as never });
+    await useAuthStore.getState().checkSession();
+    expect(useAuthStore.getState()).toMatchObject({
+      isSessionChecked: true,
+      profile: { id: 'p1' },
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(useAuthStore.getState().profile).toEqual({ id: 'p1', bio: 'new' });
+    vi.useRealTimers();
+  });
+
   it('opens in the same time however often the connection comes and goes', async () => {
     vi.useFakeTimers();
     vi.mocked(profileApi.getMyProfile).mockReturnValue(

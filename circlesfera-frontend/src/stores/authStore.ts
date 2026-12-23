@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { authApi } from '../services/auth.service';
 import { profileApi } from '../services/profile.service';
 import {
@@ -7,8 +7,10 @@ import {
   isSessionOver,
 } from '../services/sessionFreshness';
 import type { ProfileWithUser } from '../types';
+import { isCachedAnswer } from '../utils/cachedAnswer';
 import { reloadKeptPageOfAnother } from '../utils/keptPage';
 import { forgetNativePushToken } from '../utils/nativePush';
+import { followOtherTabs, sharedSessionStorage } from '../utils/sharedSession';
 
 // Auth state store.
 // Tokens are NO LONGER stored in this store or localStorage.
@@ -178,6 +180,11 @@ export const useAuthStore = create<AuthState>()(
           if (turn !== sessionTurn || !get().profile) return;
           set({ isSessionChecked: true, isCheckingSession: false });
         };
+        const askAgain = (wait: number) =>
+          askLater(() => {
+            if (turn !== sessionTurn || !get().isAuthenticated) return;
+            void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
+          }, wait);
         const ask = async (wait: number): Promise<void> => {
           // With the connection back, what was sent on the one before may
           // never be answered: it is asked again at once.
@@ -191,11 +198,19 @@ export const useAuthStore = create<AuthState>()(
           });
           window.addEventListener('online', onBack);
           try {
-            const { data } = await Promise.race([
+            const answer = await Promise.race([
               profileApi.getMyProfile(),
               back,
             ]);
             if (turn !== sessionTurn) return;
+            // Kept from before by the service worker: it is not the server
+            // saying whose the session is.
+            if (isCachedAnswer(answer)) {
+              openWithRemembered();
+              askAgain(wait);
+              return;
+            }
+            const { data } = answer;
             const { isSessionChecked: isOpen, profile: shown } = get();
             set({
               profile: data,
@@ -228,10 +243,7 @@ export const useAuthStore = create<AuthState>()(
             // the person stays signed in with the Profile remembered, as the
             // server checks each request anyway. With none, the app waits.
             openWithRemembered();
-            askLater(() => {
-              if (turn !== sessionTurn || !get().isAuthenticated) return;
-              void ask(Math.min(wait * 2, LONGEST_ASK_AGAIN_MS));
-            }, wait);
+            askAgain(wait);
           } finally {
             window.removeEventListener('online', onBack);
           }
@@ -277,6 +289,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: STORAGE_KEY,
+      storage: createJSONStorage(sharedSessionStorage),
       partialize: (state) => ({
         profile: state.profile,
         isAuthenticated: state.isAuthenticated,
@@ -287,6 +300,7 @@ export const useAuthStore = create<AuthState>()(
 );
 
 if (typeof window !== 'undefined') {
+  followOtherTabs(STORAGE_KEY);
   reloadKeptPageOfAnother(STORAGE_KEY, useAuthStore.getState, (state) =>
     state.isAuthenticated ? `signed in as ${state.profile?.id}` : null,
   );
