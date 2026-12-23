@@ -205,11 +205,16 @@ export class AdReviewService {
         },
       });
       const status = await settleAdReview(tx, campaignId);
-      const waiting = await tx.ad.findFirst({
-        where: { reviewStatus: 'PENDING', adSet: { campaignId } },
-        select: { id: true },
+      const reviews = await tx.ad.findMany({
+        where: { adSet: { campaignId } },
+        select: { reviewStatus: true },
       });
-      return { ad, status, allReviewed: waiting === null };
+      const has = (review: AdReviewStatus) =>
+        reviews.some(({ reviewStatus }) => reviewStatus === review);
+      // Nothing waits, and something of it can be shown.
+      const approved =
+        !campaign.disputedAt && has('APPROVED') && !has('PENDING');
+      return { ad, status, approved };
     });
 
     this.tell(input, told);
@@ -340,7 +345,7 @@ export class AdReviewService {
   // nothing of the campaign waits, not ad by ad.
   private tell(
     { decision, rule, reason }: DecideAdInput,
-    told: { ad: ReviewRow; status: string | null; allReviewed: boolean },
+    told: { ad: ReviewRow; status: string | null; approved: boolean },
   ): void {
     const { campaign } = told.ad.adSet;
     const send = (notice: Notice, targetId: string) =>
@@ -364,11 +369,7 @@ export class AdReviewService {
       );
     }
     // An ad taken down later finishes no review.
-    if (
-      told.allReviewed &&
-      (told.status === 'ACTIVE' || told.status === 'PAUSED') &&
-      told.ad.reviewStatus === 'PENDING'
-    ) {
+    if (told.approved && told.ad.reviewStatus === 'PENDING') {
       send(
         { key: 'ad_campaign_approved', campaign: campaign.name },
         campaign.id,

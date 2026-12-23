@@ -326,6 +326,17 @@ describe('the review of ads', () => {
       expect(notices().map(({ key }) => key)).toEqual(['ad_rejected']);
     });
 
+    it.each([1, 2])(
+      'rejected while the bank disputes the payment, the last of %i says nothing of an approval',
+      async (howMany) => {
+        const { ads: made, campaign } = paidCampaign(howMany, {}, 'ACTIVE');
+        campaign.disputedAt = new Date();
+        if (howMany === 2) made[1].reviewStatus = 'APPROVED';
+        await review.decide('staff-1', made[0].id, rejection(made[0]));
+        expect(notices().map(({ key }) => key)).toEqual(['ad_rejected']);
+      },
+    );
+
     it('is refused when the ad changed since it was looked at', async () => {
       const { ads: made } = paidCampaign();
       const looked = [approval(made[0]), rejection(made[0])];
