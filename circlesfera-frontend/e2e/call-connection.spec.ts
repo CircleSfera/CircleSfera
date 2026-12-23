@@ -26,6 +26,10 @@ async function openSide(page: Page, onMessage: (message: Message) => void) {
     const { useSocketStore } = await load('/src/stores/socketStore.ts');
     const { useCallStore } = await load('/src/stores/useCallStore.ts');
     const { webrtcService } = await load('/src/services/webrtc.service.ts');
+    const { realtimeService } = await load('/src/services/realtime.service.ts');
+    // Where there is a server, the app's own connection to it would take the
+    // place of the one played here.
+    realtimeService.disconnect();
     const listeners = new Map<string, Set<(data: unknown) => void>>();
     const { toServer } = window as never as {
       toServer: (name: string, data: unknown) => void;

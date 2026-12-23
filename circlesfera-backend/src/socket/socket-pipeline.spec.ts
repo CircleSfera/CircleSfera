@@ -53,7 +53,8 @@ async function connect(port: number, account: string) {
         received.push(JSON.parse(text.slice(`42/${events},`.length)));
       } else if (text.startsWith(`43/${events},`)) {
         const [, id, answer] = text.match(/,(\d+)(\[.*)$/) ?? [];
-        answers.get(id)?.(JSON.parse(answer)[0]);
+        const answered = answers.get(id);
+        if (typeof answered === 'function') answered(JSON.parse(answer)[0]);
       }
     };
   });
