@@ -172,17 +172,23 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The page is left out unless the three are set.
+      # The page is left out unless the three are set. One with only spaces
+      # is not set, as for the build. Names are told, never values.
       - name: Check who provides the service
         env:
-          HAS_NAME: ${{ secrets.SELLER_NAME != '' }}
-          HAS_TAX_ID: ${{ secrets.SELLER_TAX_ID != '' }}
-          HAS_ADDRESS: ${{ secrets.SELLER_ADDRESS != '' }}
+          SELLER_NAME: ${{ secrets.SELLER_NAME }}
+          SELLER_TAX_ID: ${{ secrets.SELLER_TAX_ID }}
+          SELLER_ADDRESS: ${{ secrets.SELLER_ADDRESS }}
         run: |
-          case "$HAS_NAME $HAS_TAX_ID $HAS_ADDRESS" in
-            "true true true") echo "✅ The site has its legal notice." ;;
-            *) echo "::warning::SELLER_NAME, SELLER_TAX_ID and SELLER_ADDRESS are not all set: the site has no legal notice." ;;
-          esac
+          missing=""
+          for name in SELLER_NAME SELLER_TAX_ID SELLER_ADDRESS; do
+            [[ "${!name}" =~ [^[:space:]] ]] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "✅ The site has its legal notice."
+          else
+            echo "::warning::The site has no legal notice. Not set:$missing."
+          fi
 
       - name: Build and push Frontend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
