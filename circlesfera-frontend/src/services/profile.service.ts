@@ -1,5 +1,5 @@
 import type { ProfileWithUser, UpdateProfileDto } from '../types';
-import { apiClient } from './api';
+import { apiClient, changeSession } from './api';
 
 export type ProfileAccountType = 'PERSONAL' | 'CREATOR' | 'BUSINESS';
 
@@ -62,8 +62,12 @@ export const profileApi = {
   }) => apiClient.post<OwnedProfile>('/profiles', data),
 
   switchProfile: (profileId: string) =>
-    apiClient.post<{ message: string; profile: any }>(
-      `/profiles/switch/${profileId}`,
+    changeSession('/auth/refresh', (config) =>
+      apiClient.post<{ message: string; profile: any }>(
+        `/profiles/switch/${profileId}`,
+        undefined,
+        config,
+      ),
     ),
 
   deactivateAccount: () => apiClient.post('/profiles/me/deactivate'),

@@ -1,6 +1,11 @@
+import {
+  COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+  isEuCountry,
+  viesPrefix,
+} from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, CheckCircle2, Copy, FileText, Trash2 } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -13,11 +18,13 @@ import {
 } from '../../services/companyVerification.service';
 import { useAuthStore } from '../../stores/authStore';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { countryName, countryOptions } from '../../utils/countries';
 import { promptIdentityVerification } from '../../utils/identityVerification';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button, Input } from '../ui';
 import { SegmentedControl } from '../ui/SegmentedControl';
+import { Select } from '../ui/Select';
 import SettingsSection from './SettingsSection';
 
 // The documents accepted, as the file picker offers them.
@@ -26,6 +33,35 @@ const MAX_DOCUMENTS = 3;
 
 const card =
   'flex flex-col gap-3 rounded-xl border border-white/5 bg-white/[0.02] p-4 text-left';
+
+// Applications made before the country was asked are Spanish.
+const countryOf = (application: CompanyApplication) =>
+  application.country ?? 'ES';
+
+// What a country asks for: in Spain the CIF, NIF or NIE; in the rest of the EU
+// the VAT number; elsewhere a tax or registration number, and the day the
+// registry document was issued.
+type CountryRules = 'spain' | 'eu' | 'world';
+const rulesOf = (country: string): CountryRules =>
+  country === 'ES' ? 'spain' : isEuCountry(country) ? 'eu' : 'world';
+
+// The oldest and the newest day a registry document may carry, as the date
+// field writes them. The newest is today where the person is, which may be
+// tomorrow in UTC: the server allows for it.
+function registryDocumentDays(now = new Date()) {
+  const earliest = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth() - COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+      now.getUTCDate(),
+    ),
+  );
+  const today = new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+  );
+  const day = (date: Date) => date.toISOString().slice(0, 10);
+  return { min: day(earliest), max: day(today) };
+}
 
 // "Verified company": a Business Profile on the Business plan, with a
 // verified identity, shows the company behind it. The steps follow the
@@ -230,6 +266,25 @@ export default function CompanySettings() {
   );
 }
 
+// The documents a country asks for, of a company or of a sole trader.
+function DocumentsAsked({
+  rules,
+  kind,
+}: {
+  rules: CountryRules;
+  kind: CompanyKind;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {t(`settings.company.documents.${rules}.${kind}`, {
+        months: COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+      })}{' '}
+      {t('settings.company.documents_format')}
+    </>
+  );
+}
+
 function DetailsForm({
   initial,
   onSaved,
@@ -237,11 +292,46 @@ function DetailsForm({
   initial?: CompanyApplication;
   onSaved: (next: CompanyVerificationStatusView) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const countries = useMemo(
+    () => countryOptions(i18n.language),
+    [i18n.language],
+  );
   const [kind, setKind] = useState<CompanyKind>(initial?.kind ?? 'COMPANY');
+  const [country, setCountry] = useState(initial ? countryOf(initial) : '');
   const [legalName, setLegalName] = useState(initial?.legalName ?? '');
-  const [taxId, setTaxId] = useState(initial?.taxId ?? '');
+  // A number of one country means nothing in another: each keeps its own, so
+  // passing by a country in the list loses nothing.
+  const [numbers, setNumbers] = useState<Record<string, string>>(
+    initial
+      ? {
+          [countryOf(initial)]:
+            initial.taxId ?? initial.registrationNumber ?? '',
+        }
+      : {},
+  );
+  const number = numbers[country] ?? '';
+  const [issuedOn, setIssuedOn] = useState(
+    initial?.registryDocumentIssuedOn?.slice(0, 10) ?? '',
+  );
   const [domain, setDomain] = useState(initial?.domain ?? '');
+
+  const rules = rulesOf(country);
+  // A sole trader outside Spain may have no number of their own.
+  const numberOptional = kind === 'SOLE_TRADER' && rules !== 'spain';
+  const numberLabel =
+    rules === 'spain'
+      ? kind === 'COMPANY'
+        ? t('settings.company.tax_id_company')
+        : t('settings.company.tax_id_person')
+      : rules === 'eu'
+        ? numberOptional
+          ? t('settings.company.vat_number_optional')
+          : t('settings.company.vat_number')
+        : numberOptional
+          ? t('settings.company.registration_number_optional')
+          : t('settings.company.registration_number');
+  const days = registryDocumentDays();
 
   const save = useMutation({
     mutationFn: (details: CompanyDetails) =>
@@ -256,7 +346,10 @@ function DetailsForm({
     save.mutate({
       kind,
       legalName: legalName.trim(),
-      taxId: taxId.trim(),
+      country,
+      taxId: rules === 'world' ? null : number.trim() || null,
+      registrationNumber: rules === 'world' ? number.trim() || null : null,
+      registryDocumentIssuedOn: rules === 'world' ? issuedOn : null,
       domain: domain.trim() || null,
     });
   };
@@ -279,38 +372,99 @@ function DetailsForm({
           },
         ]}
       />
-      <Input
-        label={t('settings.company.legal_name')}
-        value={legalName}
-        onChange={(e) => setLegalName(e.target.value)}
-        maxLength={200}
+      <Select
+        label={t('settings.company.country')}
+        value={country}
+        onChange={(e) => setCountry(e.target.value)}
         required
-      />
-      <Input
-        label={
-          kind === 'COMPANY'
-            ? t('settings.company.tax_id_company')
-            : t('settings.company.tax_id_person')
-        }
-        value={taxId}
-        onChange={(e) => setTaxId(e.target.value)}
-        maxLength={20}
-        autoCapitalize="characters"
-        required
-      />
-      <Input
-        label={
-          kind === 'COMPANY'
-            ? t('settings.company.domain')
-            : t('settings.company.domain_optional')
-        }
-        value={domain}
-        onChange={(e) => setDomain(e.target.value)}
-        placeholder={t('settings.company.domain_example')}
-        maxLength={253}
-        inputMode="url"
-        required={kind === 'COMPANY'}
-      />
+      >
+        <option value="" disabled>
+          {t('settings.company.country_choose')}
+        </option>
+        {countries.map((o) => (
+          <option key={o.code} value={o.code}>
+            {o.name}
+          </option>
+        ))}
+      </Select>
+      {country ? (
+        <>
+          <Input
+            label={t('settings.company.legal_name')}
+            value={legalName}
+            onChange={(e) => setLegalName(e.target.value)}
+            maxLength={200}
+            required
+          />
+          <div className="space-y-1.5">
+            <Input
+              label={numberLabel}
+              value={number}
+              onChange={(e) =>
+                setNumbers({ ...numbers, [country]: e.target.value })
+              }
+              placeholder={
+                rules === 'eu' && isEuCountry(country)
+                  ? t('settings.company.vat_number_example', {
+                      prefix: viesPrefix(country),
+                    })
+                  : undefined
+              }
+              maxLength={rules === 'world' ? 60 : 30}
+              autoCapitalize="characters"
+              aria-describedby={
+                numberOptional ? 'company-number-hint' : undefined
+              }
+              required={!numberOptional}
+            />
+            {numberOptional ? (
+              <p id="company-number-hint" className="text-xs text-white/60">
+                {rules === 'eu'
+                  ? t('settings.company.vat_number_hint')
+                  : t('settings.company.number_hint')}
+              </p>
+            ) : null}
+          </div>
+          {rules === 'world' ? (
+            <div className="space-y-1.5">
+              <Input
+                type="date"
+                label={t('settings.company.registry_date')}
+                value={issuedOn}
+                onChange={(e) => setIssuedOn(e.target.value)}
+                min={days.min}
+                max={days.max}
+                aria-describedby="company-date-hint"
+                required
+              />
+              <p id="company-date-hint" className="text-xs text-white/60">
+                {t('settings.company.registry_date_hint', {
+                  months: COMPANY_REGISTRY_DOCUMENT_MAX_AGE_MONTHS,
+                })}
+              </p>
+            </div>
+          ) : null}
+          <Input
+            label={
+              kind === 'COMPANY'
+                ? t('settings.company.domain')
+                : t('settings.company.domain_optional')
+            }
+            value={domain}
+            onChange={(e) => setDomain(e.target.value)}
+            placeholder={t('settings.company.domain_example')}
+            maxLength={253}
+            inputMode="url"
+            required={kind === 'COMPANY'}
+          />
+          {initial ? null : (
+            <p className="text-xs text-white/60">
+              {t('settings.company.documents_next')}{' '}
+              <DocumentsAsked rules={rules} kind={kind} />
+            </p>
+          )}
+        </>
+      ) : null}
       <Button
         type="submit"
         variant="white"
@@ -336,7 +490,9 @@ function DraftSteps({
   onWithdraw: () => void;
   withdrawing: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const country = countryOf(application);
+  const rules = rulesOf(country);
   const [editing, setEditing] = useState(false);
   const [localPart, setLocalPart] = useState('');
   const [code, setCode] = useState('');
@@ -425,6 +581,7 @@ function DraftSteps({
                 {/* A sole trader outside Spain may give no number. */}
                 {[
                   t(`settings.company.kinds.${application.kind}`),
+                  countryName(country, i18n.language),
                   application.taxId ?? application.registrationNumber,
                   application.domain,
                 ]
@@ -570,7 +727,7 @@ function DraftSteps({
           {t('settings.company.step_documents')}
         </p>
         <p className="text-xs text-white/60">
-          {t(`settings.company.documents_${application.kind}`)}
+          <DocumentsAsked rules={rules} kind={application.kind} />
         </p>
         {documents.length > 0 ? (
           <ul className="space-y-2">

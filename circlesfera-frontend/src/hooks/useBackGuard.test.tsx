@@ -14,7 +14,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goBack, goForward, historyAtRest } from '../test/history';
 import {
   HistoryPlace,
@@ -22,6 +22,13 @@ import {
   stepOffBackGuard,
   useBackGuard,
 } from './useBackGuard';
+
+// What a test started for the whole page, stopped with it.
+let stop: (() => void) | undefined;
+afterEach(() => {
+  stop?.();
+  stop = undefined;
+});
 
 const onBack = vi.fn();
 const visits = vi.fn();
@@ -191,7 +198,7 @@ describe('useBackGuard', () => {
     window.history.pushState({ key: 'create' }, '', '/create');
     window.history.pushState({ key: 'create', backGuard: true }, '', '/create');
 
-    passOldGuards();
+    stop = passOldGuards();
     show();
     await settle();
     expect(window.location.pathname).toBe('/create');
@@ -201,7 +208,7 @@ describe('useBackGuard', () => {
   });
 
   it('goes past a guard left behind by a screen the person went on from', async () => {
-    passOldGuards();
+    stop = passOldGuards();
     fireEvent.click(screen.getByText('toggle'));
     fireEvent.click(screen.getByText('leave'));
     await settle();
@@ -216,7 +223,7 @@ describe('useBackGuard', () => {
   });
 
   it('goes past it forward too, and back off it when there is nothing after', async () => {
-    passOldGuards();
+    stop = passOldGuards();
     fireEvent.click(screen.getByText('toggle'));
     fireEvent.click(screen.getByText('leave'));
     await settle();
@@ -239,6 +246,31 @@ describe('useBackGuard', () => {
     expect(window.location.pathname).toBe('/create');
     await back();
     expect(window.location.pathname).toBe('/home');
+  });
+
+  it('does nothing more once it is stopped', async () => {
+    stop = passOldGuards();
+    // An old guard come upon going forward, with nothing after it.
+    const { state } = window.history;
+    window.history.pushState(
+      { ...state, idx: state.idx + 1, backGuard: true },
+      '',
+    );
+    const comeUpon = () =>
+      window.dispatchEvent(
+        new PopStateEvent('popstate', { state: window.history.state }),
+      );
+    const later = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+    comeUpon();
+    stop();
+    await later();
+    expect(window.history.state.backGuard).toBe(true);
+    comeUpon();
+    await later();
+    expect(window.history.state.backGuard).toBe(true);
+
+    await back();
   });
 
   it('does not take the person back from a screen they went on to', async () => {

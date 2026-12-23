@@ -195,9 +195,9 @@ const COMPANY_REJECTION: Record<
   en: {
     DOCUMENTS_UNREADABLE: 'The documents could not be read.',
     DOCUMENTS_NOT_ACCEPTED:
-      'The documents are not the ones asked for: the tax ID card or a Commercial Registry certificate for a company, the 036 or 037 form for a sole trader.',
+      'The documents are not the ones asked for. Settings says which ones your country needs.',
     DETAILS_DO_NOT_MATCH:
-      'The legal name or the tax ID do not match the documents.',
+      'The legal name or the number do not match the documents.',
     NAME_NOT_IDENTITY:
       'The name on the documents does not match your verified identity.',
     OTHER: 'It could not be approved.',
@@ -205,9 +205,9 @@ const COMPANY_REJECTION: Record<
   es: {
     DOCUMENTS_UNREADABLE: 'No se pudieron leer los documentos.',
     DOCUMENTS_NOT_ACCEPTED:
-      'Los documentos no son los que se piden: la tarjeta de identificación fiscal o un certificado del Registro Mercantil para una empresa, el modelo 036 o 037 para un autónomo.',
+      'Los documentos no son los que se piden. En Ajustes verás cuáles hacen falta en tu país.',
     DETAILS_DO_NOT_MATCH:
-      'El nombre legal o el NIF no coinciden con los documentos.',
+      'El nombre legal o el número no coinciden con los documentos.',
     NAME_NOT_IDENTITY:
       'El nombre de los documentos no coincide con tu identidad verificada.',
     OTHER: 'No se pudo aprobar.',

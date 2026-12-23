@@ -173,18 +173,21 @@ model SignIn {
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid())
-  token     String    @unique
-  userId    String
+  id         String    @id @default(uuid())
+  token      String    @unique
+  userId     String
   // The sign-in that opened the session
-  signInId  String?
-  familyId  String?
-  isRevoked Boolean   @default(false)
-  revokedAt DateTime?
-  userAgent String?
-  ipAddress String?
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
+  signInId   String?
+  familyId   String?
+  // The token a renewal took to issue this one. Several share it when the
+  // renewal was retried: none of the answers was known to have arrived
+  replacesId String?
+  isRevoked  Boolean   @default(false)
+  revokedAt  DateTime?
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   signIn SignIn? @relation(fields: [signInId], references: [id], onDelete: Cascade)

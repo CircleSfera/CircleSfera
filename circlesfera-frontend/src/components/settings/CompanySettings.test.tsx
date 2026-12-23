@@ -83,6 +83,14 @@ const view = (over: object = {}) => ({
   ...over,
 });
 
+// Chooses the country the company is registered in, which opens the rest.
+const chooseCountry = async (label: string, code: string) =>
+  fireEvent.change(await screen.findByLabelText(label), {
+    target: { value: code },
+  });
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
 describe('CompanySettings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -134,6 +142,7 @@ describe('CompanySettings', () => {
     serveStatus(view());
     answers(api.saveDetails, view({ application: application() }));
     const { i18n } = renderWithProviders(<CompanySettings />);
+    await chooseCountry(i18n!.t('settings.company.country'), 'ES');
 
     fireEvent.change(
       await screen.findByLabelText(i18n!.t('settings.company.legal_name')),
@@ -154,7 +163,10 @@ describe('CompanySettings', () => {
       expect(api.saveDetails).toHaveBeenCalledWith({
         kind: 'COMPANY',
         legalName: 'Acme SL',
+        country: 'ES',
         taxId: 'B12345674',
+        registrationNumber: null,
+        registryDocumentIssuedOn: null,
         domain: 'acme.es',
       }),
     );
@@ -170,6 +182,7 @@ describe('CompanySettings', () => {
         name: i18n!.t('settings.company.kinds.SOLE_TRADER'),
       }),
     );
+    await chooseCountry(i18n!.t('settings.company.country'), 'ES');
     fireEvent.change(
       screen.getByLabelText(i18n!.t('settings.company.legal_name')),
       { target: { value: 'Ana Ruiz' } },
@@ -186,6 +199,253 @@ describe('CompanySettings', () => {
         expect.objectContaining({ kind: 'SOLE_TRADER', domain: null }),
       ),
     );
+  });
+
+  it('asks a company elsewhere in the EU for its VAT number, and no date', async () => {
+    serveStatus(view());
+    answers(api.saveDetails, view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    // Nothing else is asked until the country is known.
+    expect(
+      await screen.findByLabelText(t('settings.company.country')),
+    ).toHaveValue('');
+    expect(
+      screen.queryByLabelText(t('settings.company.legal_name')),
+    ).toBeNull();
+
+    await chooseCountry(t('settings.company.country'), 'GR');
+    const number = screen.getByLabelText(t('settings.company.vat_number'));
+    expect(number).toBeRequired();
+    // The prefix of Greece in the EU register, not its country code.
+    expect(number).toHaveAttribute(
+      'placeholder',
+      t('settings.company.vat_number_example', { prefix: 'EL' }),
+    );
+    expect(
+      screen.queryByLabelText(t('settings.company.registry_date')),
+    ).toBeNull();
+    type(t('settings.company.legal_name'), 'Acme AE');
+    type(t('settings.company.vat_number'), ' EL123456789 ');
+    type(t('settings.company.domain'), 'acme.gr');
+    fireEvent.click(
+      screen.getByRole('button', { name: t('settings.company.start') }),
+    );
+    await waitFor(() =>
+      expect(api.saveDetails).toHaveBeenCalledWith({
+        kind: 'COMPANY',
+        legalName: 'Acme AE',
+        country: 'GR',
+        taxId: 'EL123456789',
+        registrationNumber: null,
+        registryDocumentIssuedOn: null,
+        domain: 'acme.gr',
+      }),
+    );
+  });
+
+  it('asks outside the EU for the number and the day of a recent document', async () => {
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: new Date('2026-12-23T10:00:00Z'),
+    });
+    try {
+      serveStatus(view());
+      answers(api.saveDetails, view());
+      const { i18n } = renderWithProviders(<CompanySettings />);
+      const t = i18n!.t;
+      await chooseCountry(t('settings.company.country'), 'MX');
+      const day = screen.getByLabelText(t('settings.company.registry_date'));
+      expect(day).toBeRequired();
+      expect(day).toHaveAttribute('min', '2025-12-23');
+      expect(day).toHaveAttribute('max', '2026-12-23');
+      type(t('settings.company.legal_name'), 'Acme SA');
+      type(t('settings.company.registration_number'), 'ABC-010203-XY1');
+      type(t('settings.company.registry_date'), '2026-10-01');
+      type(t('settings.company.domain'), 'acme.mx');
+      fireEvent.click(
+        screen.getByRole('button', { name: t('settings.company.start') }),
+      );
+      await waitFor(() =>
+        expect(api.saveDetails).toHaveBeenCalledWith({
+          kind: 'COMPANY',
+          legalName: 'Acme SA',
+          country: 'MX',
+          taxId: null,
+          registrationNumber: 'ABC-010203-XY1',
+          registryDocumentIssuedOn: '2026-10-01',
+          domain: 'acme.mx',
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a sole trader outside Spain may leave the number out, and is told not to give an identity number', async () => {
+    serveStatus(view());
+    answers(api.saveDetails, view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings.company.kinds.SOLE_TRADER'),
+      }),
+    );
+    await chooseCountry(t('settings.company.country'), 'FR');
+    const number = screen.getByLabelText(
+      t('settings.company.vat_number_optional'),
+    );
+    expect(number).not.toBeRequired();
+    expect(number).toHaveAccessibleDescription(
+      t('settings.company.vat_number_hint'),
+    );
+    type(t('settings.company.legal_name'), 'Ana Ruiz');
+    fireEvent.click(
+      screen.getByRole('button', { name: t('settings.company.start') }),
+    );
+    await waitFor(() =>
+      expect(api.saveDetails).toHaveBeenCalledWith(
+        expect.objectContaining({ country: 'FR', taxId: null }),
+      ),
+    );
+  });
+
+  it('keeps the country, number and day of an application when it is changed', async () => {
+    const mexican = application({
+      legalName: 'Acme SA',
+      country: 'MX',
+      taxId: null,
+      registrationNumber: 'ABC010203XY1',
+      registryDocumentIssuedOn: '2026-10-01T00:00:00.000Z',
+      domain: 'acme.mx',
+    });
+    serveStatus(view({ application: mexican }));
+    answers(api.saveDetails, view({ application: mexican }));
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    const draft = await screen.findByTestId('company-draft');
+    expect(draft).toHaveTextContent('Mexico · ABC010203XY1');
+    // The documents asked for are those of the country.
+    expect(draft).toHaveTextContent(
+      t('settings.company.documents.world.COMPANY', { months: 12 }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: t('settings.company.edit') }),
+    );
+    type(t('settings.company.legal_name'), 'Acme SA de CV');
+    fireEvent.submit(screen.getByTestId('company-details'));
+    await waitFor(() =>
+      expect(api.saveDetails).toHaveBeenCalledWith({
+        kind: 'COMPANY',
+        legalName: 'Acme SA de CV',
+        country: 'MX',
+        taxId: null,
+        registrationNumber: 'ABC010203XY1',
+        registryDocumentIssuedOn: '2026-10-01',
+        domain: 'acme.mx',
+      }),
+    );
+  });
+
+  it('warns a sole trader outside the EU about their identity number', async () => {
+    serveStatus(view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings.company.kinds.SOLE_TRADER'),
+      }),
+    );
+    await chooseCountry(t('settings.company.country'), 'US');
+    expect(
+      screen.getByLabelText(t('settings.company.registration_number_optional')),
+    ).toHaveAccessibleDescription(t('settings.company.number_hint'));
+  });
+
+  it('takes an application made before the country was asked as Spanish', async () => {
+    serveStatus(view({ application: application({ country: null }) }));
+    answers(api.saveDetails, view());
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('settings.company.edit') }),
+    );
+    expect(screen.getByLabelText(t('settings.company.country'))).toHaveValue(
+      'ES',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: t('settings.company.save') }),
+    );
+    await waitFor(() =>
+      expect(api.saveDetails).toHaveBeenCalledWith(
+        expect.objectContaining({ country: 'ES', taxId: 'B12345674' }),
+      ),
+    );
+  });
+
+  it('says which documents will be asked for, after a rejection too', async () => {
+    serveStatus(
+      view({
+        application: application({
+          status: 'REJECTED',
+          rejectionReason: 'DOCUMENTS_NOT_ACCEPTED',
+        }),
+      }),
+    );
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    await chooseCountry(t('settings.company.country'), 'IT');
+    expect(screen.getByTestId('company-details')).toHaveTextContent(
+      t('settings.company.documents.eu.COMPANY'),
+    );
+  });
+
+  it('says why the server refuses a number or a day', async () => {
+    serveStatus(view({ application: application() }));
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('settings.company.edit') }),
+    );
+    for (const [errorCode, details, text] of [
+      ['COMPANY_TAX_ID_INVALID', { field: 'taxId' }, "isn't valid"],
+      ['COMPANY_PERSONAL_ID_NOT_ACCEPTED', {}, 'identity document'],
+      ['COMPANY_REGISTRY_DATE_INVALID', { maxAgeMonths: 12 }, '12 months'],
+    ] as const) {
+      api.saveDetails.mockRejectedValueOnce({
+        status: 400,
+        data: { errorCode, details },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: t('settings.company.save') }),
+      );
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenLastCalledWith(
+          expect.stringContaining(text),
+        ),
+      );
+    }
+  });
+
+  it('keeps the number of each country apart', async () => {
+    serveStatus(view({ application: application() }));
+    const { i18n } = renderWithProviders(<CompanySettings />);
+    const t = i18n!.t;
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('settings.company.edit') }),
+    );
+    expect(
+      screen.getByLabelText(t('settings.company.tax_id_company')),
+    ).toHaveValue('B12345674');
+    await chooseCountry(t('settings.company.country'), 'PT');
+    expect(screen.getByLabelText(t('settings.company.vat_number'))).toHaveValue(
+      '',
+    );
+    await chooseCountry(t('settings.company.country'), 'ES');
+    expect(
+      screen.getByLabelText(t('settings.company.tax_id_company')),
+    ).toHaveValue('B12345674');
   });
 
   it('shows the DNS record and the meta tag to copy, and checks the domain', async () => {
@@ -496,17 +756,16 @@ describe('CompanySettings', () => {
       }),
     );
     const { i18n } = renderWithProviders(<CompanySettings />);
-    const summary = await screen.findByText(
-      i18n!.t('settings.company.kinds.SOLE_TRADER'),
-    );
-    expect(summary.textContent).toBe(
-      i18n!.t('settings.company.kinds.SOLE_TRADER'),
-    );
+    expect(
+      await screen.findByText(
+        `${i18n!.t('settings.company.kinds.SOLE_TRADER')} · Italy`,
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: i18n!.t('settings.company.edit') }),
     );
     expect(
-      screen.getByLabelText(i18n!.t('settings.company.tax_id_person')),
+      screen.getByLabelText(i18n!.t('settings.company.vat_number_optional')),
     ).toHaveValue('');
   });
 
@@ -524,7 +783,7 @@ describe('CompanySettings', () => {
     const { i18n } = renderWithProviders(<CompanySettings />);
     expect(
       await screen.findByText(
-        `${i18n!.t('settings.company.kinds.COMPANY')} · 123456789 · acme.es`,
+        `${i18n!.t('settings.company.kinds.COMPANY')} · United States · 123456789 · acme.es`,
       ),
     ).toBeInTheDocument();
   });

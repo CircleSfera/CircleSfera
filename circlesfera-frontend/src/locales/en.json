@@ -988,7 +988,7 @@
     },
     "company": {
       "title": "Verified company",
-      "intro": "A Business profile on the Business plan can show \"Verified company\" beside its name once our team checks the company. Spanish companies and sole traders only, for now.",
+      "intro": "A Business profile on the Business plan can show \"Verified company\" beside its name once our team checks the company. For companies and sole traders in any country.",
       "business_only": "Company verification is for Business profiles. Change this profile's type in Profile settings to use it.",
       "needs_plan": "Company verification comes with the Business plan.",
       "see_plans": "See plans",
@@ -1003,8 +1003,19 @@
         "SOLE_TRADER": "Sole trader"
       },
       "legal_name": "Legal name",
+      "country": "Country of registration",
+      "country_choose": "Choose a country",
       "tax_id_company": "Tax ID (CIF)",
       "tax_id_person": "Tax ID (NIF or NIE)",
+      "vat_number": "VAT number",
+      "vat_number_optional": "VAT number (optional)",
+      "vat_number_example": "For example, {{prefix}}…",
+      "registration_number": "Tax or registration number",
+      "registration_number_optional": "Tax or registration number (optional)",
+      "number_hint": "Leave it empty if you have none. Don't enter the number of your identity document.",
+      "vat_number_hint": "Leave it empty if you have no VAT number.",
+      "registry_date": "Date of the registry document",
+      "registry_date_hint": "The day the document you will upload was issued. At most {{months}} months ago.",
       "domain": "Website domain",
       "domain_optional": "Website domain (optional)",
       "start": "Continue",
@@ -1027,8 +1038,22 @@
       "confirm_code": "Confirm",
       "email_confirmed": "{{address}} confirmed.",
       "step_documents": "Documents",
-      "documents_COMPANY": "Upload the tax ID card (tarjeta de identificación fiscal) or a Commercial Registry certificate. PDF, JPG or PNG, up to 5 MB, up to 3 files. They are deleted once our team decides.",
-      "documents_SOLE_TRADER": "Upload your 036 or 037 form; the name must match your verified identity. PDF, JPG or PNG, up to 5 MB, up to 3 files. They are deleted once our team decides.",
+      "documents_next": "Next, we will ask you for the documents.",
+      "documents": {
+        "spain": {
+          "COMPANY": "Upload the tax ID card (tarjeta de identificación fiscal) or a Commercial Registry certificate.",
+          "SOLE_TRADER": "Upload your 036 or 037 form; the name must match your verified identity."
+        },
+        "eu": {
+          "COMPANY": "Upload a certificate or extract from your country's company register, with the legal name and the VAT number.",
+          "SOLE_TRADER": "Upload an official document of your activity, such as your tax or trade registration; the name must match your verified identity."
+        },
+        "world": {
+          "COMPANY": "Upload a certificate or extract from your country's company register, with the legal name and the number, issued in the last {{months}} months.",
+          "SOLE_TRADER": "Upload an official document of your activity, such as your tax or trade registration, issued in the last {{months}} months; the name must match your verified identity."
+        }
+      },
+      "documents_format": "PDF, JPG or PNG, up to 5 MB, up to 3 files. They are deleted once our team decides.",
       "add_document": "Add document",
       "remove_document": "Remove {{name}}",
       "submit": "Send for review",
@@ -1039,17 +1064,17 @@
       "pending_body": "Sent on {{date}}. We will tell you in the app and by email when our team decides.",
       "approved_title": "Your company is verified",
       "approved_body": "{{name}} is verified. This profile shows \"Verified company\" while it has the Business plan.",
-      "change_hint": "To change the legal name, tax ID or domain, a new verification is needed.",
+      "change_hint": "To change the country, legal name, number or domain, a new verification is needed.",
       "rejected_title": "Your last application was not approved",
       "reasons": {
         "DOCUMENTS_UNREADABLE": "The documents could not be read.",
         "DOCUMENTS_NOT_ACCEPTED": "The documents were not the ones asked for.",
-        "DETAILS_DO_NOT_MATCH": "The legal name or the tax ID did not match the documents.",
+        "DETAILS_DO_NOT_MATCH": "The legal name or the number did not match the documents.",
         "NAME_NOT_IDENTITY": "The name on the documents did not match your verified identity.",
         "OTHER": "It could not be approved."
       },
       "change_company": "Change company details",
-      "domain_example": "example.es",
+      "domain_example": "example.com",
       "address_example": "info",
       "copy_failed": "Could not copy. Select the text and copy it yourself."
     }
@@ -5231,7 +5256,7 @@
       "reasons": {
         "DOCUMENTS_UNREADABLE": "Documents unreadable",
         "DOCUMENTS_NOT_ACCEPTED": "Not the documents asked for",
-        "DETAILS_DO_NOT_MATCH": "Name or tax ID do not match",
+        "DETAILS_DO_NOT_MATCH": "Name or number do not match",
         "NAME_NOT_IDENTITY": "Name not the verified identity",
         "OTHER": "Other"
       },
@@ -6732,7 +6757,9 @@
       "COMPANY_VERIFICATION_NOT_FOUND": "There is no company verification to act on.",
       "COMPANY_VERIFICATION_LOCKED": "This application was sent and can't be changed. Withdraw it to start again.",
       "COMPANY_VERIFICATION_INCOMPLETE": "Finish every step before sending the application.",
-      "COMPANY_TAX_ID_INVALID": "That tax ID isn't valid. A company gives its CIF; a sole trader their NIF or NIE.",
+      "COMPANY_TAX_ID_INVALID": "That number isn't valid for the country and kind you chose. Check it and try again.",
+      "COMPANY_PERSONAL_ID_NOT_ACCEPTED": "That looks like the number of your identity document, which we don't accept. Enter your tax number as a sole trader or leave the field empty.",
+      "COMPANY_REGISTRY_DATE_INVALID": "The date of the registry document is missing or not valid: it can't be in the future or more than {{maxAgeMonths}} months ago.",
       "COMPANY_DOMAIN_INVALID": "That isn't a valid website domain or address.",
       "COMPANY_DOMAIN_NOT_PROVED": "We couldn't find the DNS record or the meta tag yet. Changes to DNS can take a while; try again later.",
       "COMPANY_EMAIL_CODE_INVALID": "That code is wrong or has expired.",

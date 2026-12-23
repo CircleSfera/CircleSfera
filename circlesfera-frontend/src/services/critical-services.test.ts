@@ -10,7 +10,11 @@ const client = vi.hoisted(() => ({
   patch: vi.fn(),
   delete: vi.fn(),
 }));
-vi.mock('./api', () => ({ apiClient: client }));
+vi.mock('./api', () => ({
+  apiClient: client,
+  changeSession: (_path: string, send: (config: object) => unknown) =>
+    send({ _retry: true }),
+}));
 
 import * as appeals from './appeals.service';
 import { authApi } from './auth.service';
@@ -422,7 +426,7 @@ const cases: Case[] = [
     'profile.switch',
     () => profileApi.switchProfile('p2'),
     'post',
-    ['/profiles/switch/p2'],
+    ['/profiles/switch/p2', undefined, { _retry: true }],
   ],
   [
     'profile.deactivate',

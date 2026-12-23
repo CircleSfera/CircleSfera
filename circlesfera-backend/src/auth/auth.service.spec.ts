@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ApiErrorCode, LEGAL_NOTICE_SEEN } from '@circlesfera/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -1606,7 +1607,6 @@ describe('AuthService', () => {
           data: expect.objectContaining({ isRevoked: true }),
         }),
       );
-      expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
 
     it('should throw UnauthorizedException and delete token if user is banned during refreshToken', async () => {
@@ -2821,6 +2821,7 @@ describe('AuthService', () => {
     afterEach(() => {
       mockPrismaService.refreshToken.findUnique.mockReset();
       mockPrismaService.refreshToken.count.mockReset();
+      mockPrismaService.refreshToken.findMany.mockReset().mockResolvedValue([]);
     });
 
     function token(over: Record<string, unknown>) {
@@ -2848,11 +2849,13 @@ describe('AuthService', () => {
       mockPrismaService.user.findUnique.mockResolvedValue(operationalUser);
     }
 
-    // The two counts of isRetryOfLastRotation: renewals since, live tokens.
-    function family(renewedSince: number, live: number) {
-      mockPrismaService.refreshToken.count
-        .mockResolvedValueOnce(renewedSince)
-        .mockResolvedValueOnce(live);
+    // What isRetryOfLastRotation reads: how many renewals came after, and
+    // which token each live one of the family was issued in place of.
+    function family(renewedSince: number, live: (string | null)[]) {
+      mockPrismaService.refreshToken.count.mockResolvedValueOnce(renewedSince);
+      mockPrismaService.refreshToken.findMany.mockResolvedValueOnce(
+        live.map((replacesId) => ({ replacesId })),
+      );
     }
 
     async function expectFamilyEnded() {
@@ -2867,38 +2870,87 @@ describe('AuthService', () => {
       expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
     }
 
-    it('renews again within the window while the token it issued is unused', async () => {
-      const replaced = token({ isRevoked: true, revokedAt: recently() });
-      sent(replaced);
-      family(0, 1);
+    it.each([
+      ['once', ['sent-token']],
+      ['several times', ['sent-token', 'sent-token', 'sent-token']],
+      ['of a renewal made before what it replaced was kept', [null]],
+    ])(
+      'renews again within the window while no token it issued was used: %s',
+      async (_case, live) => {
+        const replaced = token({ isRevoked: true, revokedAt: recently() });
+        sent(replaced);
+        family(0, live);
 
-      const result = await service.refreshToken({ refreshToken: 'sent' });
+        const result = await service.refreshToken({ refreshToken: 'sent' });
 
-      expect(result).toHaveProperty('refreshToken');
-      // Decided with the token and the family's live tokens locked.
-      expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
-      expect(mockPrismaService.refreshToken.count).toHaveBeenNthCalledWith(1, {
+        expect(result).toHaveProperty('refreshToken');
+        // Decided with the token and the family's live tokens locked.
+        expect(mockPrismaService.$queryRaw).toHaveBeenCalledTimes(2);
+        expect(mockPrismaService.refreshToken.count).toHaveBeenNthCalledWith(
+          1,
+          {
+            where: {
+              userId: '1',
+              familyId: 'family-1',
+              isRevoked: true,
+              revokedAt: { gt: replaced.revokedAt },
+            },
+          },
+        );
+        expect(mockPrismaService.refreshToken.findMany).toHaveBeenCalledWith({
+          where: { userId: '1', familyId: 'family-1', isRevoked: false },
+          select: { replacesId: true },
+        });
+        // Any of the answers may be the one that arrives: none is withdrawn,
+        // and one that did not say what it replaced does from now on.
+        expect(
+          mockPrismaService.refreshToken.updateMany,
+        ).toHaveBeenCalledExactlyOnceWith({
+          where: {
+            userId: '1',
+            familyId: 'family-1',
+            replacesId: null,
+            isRevoked: false,
+          },
+          data: { replacesId: 'sent-token' },
+        });
+        expect(
+          mockPrismaService.refreshToken.deleteMany,
+        ).not.toHaveBeenCalled();
+        expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              familyId: 'family-1',
+              replacesId: 'sent-token',
+            }),
+          }),
+        );
+      },
+    );
+
+    it('withdraws every other token of the session once one is used', async () => {
+      sent(token({}));
+
+      await service.refreshToken({ refreshToken: 'sent' });
+
+      expect(
+        mockPrismaService.refreshToken.updateMany,
+      ).toHaveBeenCalledExactlyOnceWith({
         where: {
           userId: '1',
           familyId: 'family-1',
-          isRevoked: true,
-          revokedAt: { gt: replaced.revokedAt },
+          isRevoked: false,
         },
+        data: { isRevoked: true, revokedAt: expect.any(Date) },
       });
-      expect(mockPrismaService.refreshToken.count).toHaveBeenNthCalledWith(2, {
-        where: { userId: '1', familyId: 'family-1', isRevoked: false },
-      });
-      // The token the lost answer carried is withdrawn, never left live.
-      expect(mockPrismaService.refreshToken.updateMany).toHaveBeenCalledWith({
-        where: { userId: '1', familyId: 'family-1', isRevoked: false },
-        data: expect.objectContaining({ isRevoked: true }),
-      });
-      expect(mockPrismaService.refreshToken.deleteMany).not.toHaveBeenCalled();
-      expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ familyId: 'family-1' }),
-        }),
-      );
+    });
+
+    it('withdraws nothing for a token stored without its own family', async () => {
+      sent(token({ familyId: null }));
+
+      await service.refreshToken({ refreshToken: 'sent' });
+
+      expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
 
     it('ends the family once the window has passed', async () => {
@@ -2915,23 +2967,23 @@ describe('AuthService', () => {
 
     it('ends the family when the token it issued was already renewed', async () => {
       sent(token({ isRevoked: true, revokedAt: recently() }));
-      family(1, 1);
+      family(1, ['next-token']);
 
       await expectFamilyEnded();
     });
 
-    // Replays sent together queue on the lock: the first withdraws the live
-    // token, so every later one sees a renewal after its own.
-    it('ends the family for a replay that comes after another retry', async () => {
+    // Withdrawn at the same moment as the one that was used, so nothing is
+    // later than it: what is live was issued in place of another.
+    it('ends the family for a token withdrawn when another was used', async () => {
       sent(token({ isRevoked: true, revokedAt: recently() }));
-      family(1, 0);
+      family(0, ['the-one-used']);
 
       await expectFamilyEnded();
     });
 
-    it('ends the family when more than one token of it is live', async () => {
+    it('ends the family when the session changed Profile meanwhile', async () => {
       sent(token({ isRevoked: true, revokedAt: recently() }));
-      family(0, 2);
+      family(0, ['sent-token', null]);
 
       await expectFamilyEnded();
     });
@@ -2981,16 +3033,12 @@ describe('AuthService', () => {
     it('takes the second of two renewals with the same token as its retry', async () => {
       // Read live, then found revoked by the other renewal once locked.
       sent(token({}), token({ isRevoked: true, revokedAt: new Date() }));
-      family(0, 1);
+      family(0, ['sent-token']);
 
       const result = await service.refreshToken({ refreshToken: 'sent' });
 
       expect(result).toHaveProperty('refreshToken');
       expect(mockPrismaService.refreshToken.update).not.toHaveBeenCalled();
-      expect(mockPrismaService.refreshToken.updateMany).toHaveBeenCalledWith({
-        where: { userId: '1', familyId: 'family-1', isRevoked: false },
-        data: expect.objectContaining({ isRevoked: true }),
-      });
       expect(mockPrismaService.refreshToken.deleteMany).not.toHaveBeenCalled();
     });
 
@@ -3032,6 +3080,84 @@ describe('AuthService', () => {
       expect(mockPrismaService.refreshToken.update).not.toHaveBeenCalled();
       expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
     });
+  });
+
+  // The other half of a session's tokens: one more, for another Profile.
+  describe('switchSessionProfile', () => {
+    const session = {
+      userId: '1',
+      email: 'test@example.com',
+      sessionId: 'family-1',
+      signInId: 'sign-in-1',
+    };
+    const change = (refreshToken = 'held', over = {}) =>
+      service.switchSessionProfile(
+        { ...session, ...over },
+        refreshToken,
+        'p-2',
+      );
+
+    afterEach(() => {
+      mockPrismaService.refreshToken.findFirst.mockReset();
+      mockPrismaService.refreshToken.count.mockReset();
+    });
+
+    it('issues a token of the session for the Profile, beside the one held', async () => {
+      mockPrismaService.refreshToken.findFirst.mockResolvedValue({ id: 't1' });
+      mockPrismaService.refreshToken.count.mockResolvedValue(1);
+
+      await expect(change()).resolves.toHaveProperty('refreshToken');
+
+      expect(mockPrismaService.refreshToken.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: '1',
+          familyId: 'family-1',
+          token: createHash('sha256').update('held').digest('hex'),
+        },
+        select: { id: true },
+      });
+      expect(mockPrismaService.$queryRaw).toHaveBeenCalledOnce();
+      expect(mockPrismaService.refreshToken.count).toHaveBeenCalledWith({
+        where: {
+          id: 't1',
+          isRevoked: false,
+          expiresAt: { gt: expect.any(Date) },
+        },
+      });
+      expect(mockPrismaService.refreshToken.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          familyId: 'family-1',
+          replacesId: null,
+        }),
+      });
+      expect(mockPrismaService.refreshToken.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['replaced, withdrawn or expired', 'held', {}, { id: 't1' }],
+      ['of another session, or of none', 'held', {}, null],
+      ['not sent', '', {}, { id: 't1' }],
+      [
+        'sent with an access that names no session',
+        'held',
+        { sessionId: undefined },
+        { id: 't1' },
+      ],
+    ])(
+      'asks for a renewal first with a token %s',
+      async (_case, refreshToken, over, stored) => {
+        mockPrismaService.refreshToken.findFirst.mockResolvedValue(stored);
+        mockPrismaService.refreshToken.count.mockResolvedValue(0);
+
+        await expect(change(refreshToken, over)).rejects.toThrow(
+          new UnauthorizedException('The session must be renewed first'),
+        );
+        expect(mockPrismaService.refreshToken.create).not.toHaveBeenCalled();
+        expect(
+          mockPrismaService.refreshToken.deleteMany,
+        ).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('logout edge cases', () => {

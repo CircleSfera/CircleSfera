@@ -62,7 +62,12 @@ export interface CompanyVerificationStatusView {
 export interface CompanyDetails {
   kind: CompanyKind;
   legalName: string;
-  taxId: string;
+  country: string;
+  // The number the country asks for, the other null (see CompanyApplication).
+  taxId: string | null;
+  registrationNumber: string | null;
+  // YYYY-MM-DD; outside the EU only.
+  registryDocumentIssuedOn: string | null;
   domain: string | null;
 }
 
