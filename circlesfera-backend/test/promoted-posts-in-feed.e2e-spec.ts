@@ -23,6 +23,9 @@ describe('Promoted posts in the feed (e2e)', () => {
   // A country no one else has, so that only this viewer is reached.
   const country = `zz-${generateTestSuffix()}`;
   const userIds: string[] = [];
+  // What this file puts on sale, and what of it this person is shown.
+  const onSale = new Set<string>();
+  const shown: string[] = [];
   let viewerId: string;
   let viewerUserId: string;
   let advertiser: { userId: string; profileId: string };
@@ -60,14 +63,17 @@ describe('Promoted posts in the feed (e2e)', () => {
         endDate: new Date(Date.now() + 7 * 86_400_000),
       },
     });
+    onSale.add(promotion.id);
     return { postId, promotionId: promotion.id };
   }
 
   const promotedIn = async () => {
-    const page = await feed.getFollowingFeed(viewerId, { page: 1, limit: 10 });
+    const page = await feed.getFollowingFeed(viewerId, { page: 1, limit: 100 });
     return (page.data as { isPromoted?: boolean; promotionId?: string }[])
       .filter((post) => post.isPromoted)
-      .map((post) => post.promotionId);
+      .map((post) => post.promotionId as string)
+      .filter((id) => onSale.has(id))
+      .sort();
   };
 
   beforeAll(async () => {
@@ -78,8 +84,9 @@ describe('Promoted posts in the feed (e2e)', () => {
       where: { userId: viewer.userId },
       data: { country },
     });
-    // Its own posts fill the page: one promoted post for every five.
-    for (let at = 0; at < 5; at += 1) await createPost(prisma, viewerId);
+    // Its own posts fill the page: one promoted post for every five, so there
+    // is room for each one put on sale here, and none is left out by chance.
+    for (let at = 0; at < 75; at += 1) await createPost(prisma, viewerId);
     advertiser = await person();
   });
 
@@ -92,14 +99,12 @@ describe('Promoted posts in the feed (e2e)', () => {
   });
 
   it('shows the promoted post to someone it is aimed at', async () => {
-    const { promotionId } = await promote(advertiser);
-    expect(await promotedIn()).toEqual([promotionId]);
+    shown.push((await promote(advertiser)).promotionId);
+    expect(await promotedIn()).toEqual(shown);
   });
 
-  it('gives the place of one this person is not shown to the next', async () => {
-    const { promotionId } = await promote(advertiser);
-
-    // Newer ones, each kept from this person for a reason of its own.
+  it('leaves out each one this person is not to be shown', async () => {
+    // Each kept from this person for a reason of its own.
     await promote(advertiser, { contentRating: 'MATURE' });
     await promote(advertiser, { checked: false });
     await promote(advertiser, { caption: 'All about zeppelins' });
@@ -134,7 +139,7 @@ describe('Promoted posts in the feed (e2e)', () => {
       data: { deletedAt: new Date() },
     });
 
-    expect(await promotedIn()).toEqual([promotionId]);
+    expect(await promotedIn()).toEqual(shown);
   });
 
   it('counts the view of the person it was shown to, and of no one else', async () => {
@@ -146,7 +151,7 @@ describe('Promoted posts in the feed (e2e)', () => {
     expect(await views.recordView(promotionId, viewerUserId)).toEqual({
       success: false,
     });
-    expect(await promotedIn()).toEqual([promotionId]);
+    expect(await promotedIn()).toEqual([...shown, promotionId].sort());
     expect(await views.recordView(promotionId, viewerUserId)).toEqual({
       success: true,
     });
@@ -160,5 +165,14 @@ describe('Promoted posts in the feed (e2e)', () => {
         select: { reach: true, peopleReached: true },
       }),
     ).toEqual({ reach: 1, peopleReached: 1 });
+
+    // The next day, without being shown it again: not counted.
+    await prisma.promotionView.updateMany({
+      where: { promotionId },
+      data: { day: new Date(Date.now() - 86_400_000) },
+    });
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
   });
 });

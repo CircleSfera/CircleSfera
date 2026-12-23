@@ -32,6 +32,7 @@ import {
   dailyBudgetReached,
   utcDay,
 } from '../common/promotions/promotion-pacing.js';
+import { inTurn } from '../common/promotions/promotion-turn.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
 import { adAgeFrom } from '../common/utils/ad-age.util.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
@@ -919,29 +920,28 @@ export class FeedService {
     // Not one whose budget for today is spent, nor one this person has
     // already seen as often as a day allows.
     const day = utcDay();
-    const viewsToday = new Map<string, number>();
+    const seenEnough = new Set<string>();
     if (viewerUserId && activePromotionsRaw.length > 0) {
       const seen = await this.prisma.promotionView.findMany({
         where: {
           userId: viewerUserId,
           day: new Date(`${day}T00:00:00.000Z`),
           promotionId: { in: activePromotionsRaw.map((p) => p.id) },
+          views: { gte: PROMOTION_VIEWS_PER_PERSON_PER_DAY },
         },
-        select: { promotionId: true, views: true },
+        select: { promotionId: true },
       });
-      for (const row of seen) viewsToday.set(row.promotionId, row.views);
+      for (const row of seen) seenEnough.add(row.promotionId);
     }
 
-    const timesSeen = (promo: { id: string }) => viewsToday.get(promo.id) ?? 0;
     // Two promotions of one post are one post to who sees it, and one
     // already on this page needs no promoting to them.
     const taken = new Set(posts.map((post) => post.id));
-    const candidates = activePromotionsRaw
+    const running = activePromotionsRaw
       .filter((promo) => promotionReaches(promo.countries, viewerCountry))
       .filter((promo) => !dailyBudgetReached(promo, day))
-      .filter((promo) => timesSeen(promo) < PROMOTION_VIEWS_PER_PERSON_PER_DAY)
-      // The least seen first, so that every one has its turn.
-      .sort((a, b) => timesSeen(a) - timesSeen(b))
+      .filter((promo) => !seenEnough.has(promo.id));
+    const candidates = inTurn(running, profileId, day, posts[0].id)
       .filter((promo) => {
         if (taken.has(promo.targetId)) return false;
         taken.add(promo.targetId);

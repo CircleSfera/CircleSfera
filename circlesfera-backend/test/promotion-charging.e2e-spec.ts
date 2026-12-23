@@ -23,8 +23,9 @@ describe('Charging a promotion for its views (e2e)', () => {
     return user.id;
   }
 
-  const running = (budgetCents: number, dailyBudgetCents: number) =>
-    prisma.promotion.create({
+  // A running promotion the feed has given to every viewer.
+  const running = async (budgetCents: number, dailyBudgetCents: number) => {
+    const promotion = await prisma.promotion.create({
       data: {
         userId: ownerId,
         targetType: 'POST',
@@ -35,6 +36,16 @@ describe('Charging a promotion for its views (e2e)', () => {
         endDate: new Date(Date.now() + 7 * 86_400_000),
       },
     });
+    await prisma.promotionView.createMany({
+      data: viewers.map((userId) => ({
+        promotionId: promotion.id,
+        userId,
+        day: new Date(),
+        views: 0,
+      })),
+    });
+    return promotion;
+  };
 
   const state = (id: string) =>
     prisma.promotion.findUniqueOrThrow({

@@ -1095,8 +1095,26 @@ describe('FeedService', () => {
       const { data, skipDuplicates } =
         mockPrismaService.promotionView.createMany.mock.calls[0][0];
       expect(skipDuplicates).toBe(true);
-      expect(data).toHaveLength(1);
-      expect(data[0]).toMatchObject({ views: 0 });
+      expect(data).toEqual([
+        {
+          promotionId: 'promo-1',
+          userId: 'viewer-user',
+          day: new Date(
+            `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
+          ),
+          views: 0,
+        },
+      ]);
+    });
+
+    it('still gives the feed when what was shown cannot be kept', async () => {
+      mockPrismaService.promotionView.createMany.mockRejectedValueOnce(
+        new Error('no connection'),
+      );
+      const res = await feedSeenBy('BASIC', true);
+
+      expect(res.data).toHaveLength(6);
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
     });
 
     it('shows one post once, though it has two promotions, and none of a post already on the page', async () => {
@@ -1123,7 +1141,8 @@ describe('FeedService', () => {
       );
 
       const promoted = shown.filter((p: any) => p.isPromoted);
-      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-one']);
+      expect(promoted).toHaveLength(1);
+      expect(promoted[0].id).toBe('promoted-p1');
     });
 
     it('counts no promoted post among the posts there are', async () => {
@@ -1134,22 +1153,33 @@ describe('FeedService', () => {
       expect(res.meta.total).toBe(5);
     });
 
-    it('gives its turn first to the promotion this person has seen least today', async () => {
-      mockPrismaService.promotion.findMany.mockReset();
-      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-        { id: 'promo-twice', targetId: 'promoted-p1', countries: null },
-        { id: 'promo-once', targetId: 'promoted-p1', countries: null },
-      ]);
-      mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
-        { promotionId: 'promo-twice', views: 2 },
-        { promotionId: 'promo-once', views: 1 },
-      ]);
-      const res = await feedSeenBy('BASIC', true);
-      mockPrismaService.promotion.findMany.mockReset();
-      mockPrismaService.promotion.findMany.mockResolvedValue([]);
+    it('gives every promotion its turn, and the same one when a page is read again', async () => {
+      const ids = ['promoted-p1', 'promoted-p2', 'promoted-p3'];
+      const promotedOn = async (firstPost: string) => {
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
+        });
+        mockPrismaService.promotion.findMany.mockResolvedValueOnce(
+          ids.map((targetId) => ({ id: targetId, targetId, countries: null })),
+        );
+        mockPrismaService.post.findMany.mockResolvedValueOnce(
+          ids.map((id) => ({ id, likes: [], media: [] })),
+        );
+        const page = [firstPost, 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+        const shown = await (service as any).injectPromotions(
+          page,
+          'viewer-prof',
+        );
+        return shown.find((p: any) => p.isPromoted).id;
+      };
 
-      const promoted = res.data.filter((p: any) => p.isPromoted);
-      expect(promoted.map((p: any) => p.promotionId)).toEqual(['promo-once']);
+      const turns = new Set<string>();
+      for (let at = 0; at < 40; at += 1) {
+        turns.add(await promotedOn(`post-${at}`));
+      }
+      expect([...turns].sort()).toEqual(ids);
+      expect(await promotedOn('post-1')).toBe(await promotedOn('post-1'));
     });
 
     it('promotes no post with a word this person muted', async () => {
@@ -1243,7 +1273,7 @@ describe('FeedService', () => {
         { id: 'promo-fresh', targetId: 'promoted-p3', countries: null },
       ]);
       mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
-        { promotionId: 'promo-seen', views: 3 },
+        { promotionId: 'promo-seen' },
       ]);
 
       const res = (await service.getHybridFeed('viewer-prof', {
@@ -1255,6 +1285,7 @@ describe('FeedService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             userId: 'viewer-user',
+            views: { gte: 3 },
           }),
         }),
       );

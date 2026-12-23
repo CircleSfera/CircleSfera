@@ -18,6 +18,7 @@ describe('PostWhyService', () => {
     comment: { count: vi.fn() },
     postHashtag: { findMany: vi.fn() },
     promotionView: { findFirst: vi.fn() },
+    platformSubscription: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
     $queryRaw: vi.fn(),
   };
@@ -44,6 +45,7 @@ describe('PostWhyService', () => {
     prisma.comment.count.mockResolvedValue(0);
     prisma.postHashtag.findMany.mockResolvedValue([]);
     prisma.promotionView.findFirst.mockResolvedValue(null);
+    prisma.platformSubscription.findMany.mockResolvedValue([]);
     prisma.profile.findUnique.mockResolvedValue(null);
     prisma.$queryRaw.mockResolvedValue([]);
   });
@@ -230,6 +232,17 @@ describe('PostWhyService', () => {
       username: 'ana',
       countries: [],
     });
+  });
+
+  it('never says "promoted" to a Profile whose plan has no promoted posts', async () => {
+    prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
+    prisma.promotionView.findFirst.mockResolvedValue({
+      promotion: { countries: null },
+    });
+    prisma.platformSubscription.findMany.mockResolvedValue([
+      { plan: { features: ['no_promoted_content'] } },
+    ]);
+    expect(await codes('viewer')).not.toContain('promoted');
   });
 
   it('never says "promoted" to someone the feed gave no promotion of it', async () => {

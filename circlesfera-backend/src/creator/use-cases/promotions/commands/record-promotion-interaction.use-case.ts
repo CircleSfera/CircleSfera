@@ -52,7 +52,7 @@ export class RecordPromotionInteractionUseCase {
                "spentTodayCents", "reach"
         FROM promotions
         WHERE id = ${promotionId}
-        FOR UPDATE
+        FOR NO KEY UPDATE
       `;
 
       const promo = rows[0];
@@ -167,8 +167,9 @@ export class RecordPromotionInteractionUseCase {
     return { success: true };
   }
 
-  // Whether the feed gave this person the promotion today or yesterday: a
-  // page opened before midnight is still read after it.
+  // Whether the feed gave this person the promotion today, or yesterday and
+  // it is still to be seen: a page opened before midnight is read after it.
+  // A view already counted yesterday is no showing of today.
   private async wasShown(
     promotionId: string,
     userId: string,
@@ -178,7 +179,10 @@ export class RecordPromotionInteractionUseCase {
       where: {
         promotionId,
         userId,
-        day: { gte: new Date(`${yesterday}T00:00:00.000Z`) },
+        OR: [
+          { day: new Date(`${utcDay()}T00:00:00.000Z`) },
+          { day: new Date(`${yesterday}T00:00:00.000Z`), views: 0 },
+        ],
       },
       select: { day: true },
     });

@@ -223,12 +223,17 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
       success: false,
     });
-    // Today, or yesterday for a page opened before midnight.
+    // Today, or yesterday and not seen yet: a page opened before midnight.
+    // One seen yesterday would let a person be counted again each day
+    // without being shown it again.
     expect(shown).toHaveBeenCalledWith({
       where: {
         promotionId: 'promo-1',
         userId: 'viewer',
-        day: { gte: new Date('2026-10-16T00:00:00.000Z') },
+        OR: [
+          { day: new Date('2026-10-17T00:00:00.000Z') },
+          { day: new Date('2026-10-16T00:00:00.000Z'), views: 0 },
+        ],
       },
       select: { day: true },
     });

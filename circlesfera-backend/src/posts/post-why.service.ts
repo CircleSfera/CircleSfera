@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
+import { profilePlanFeatures } from '../payments/plan-features.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 // How far back the viewer's own activity counts as a reason.
@@ -229,6 +230,10 @@ export class PostWhyService {
       select: { userId: true },
     });
     if (!profile) return null;
+    // Kept by person: their Profile whose plan leaves promoted posts out was
+    // not the one shown it.
+    const features = await profilePlanFeatures(this.prisma, viewer);
+    if (features.has('no_promoted_content')) return null;
     const yesterday = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
     const shown = await this.prisma.promotionView.findFirst({
       where: {
