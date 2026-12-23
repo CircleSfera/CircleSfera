@@ -2,15 +2,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import { E2E_LIVEKIT_URL } from './e2e/e2e-livekit.ts';
+import { legalNotice } from './vite.legal-notice.ts';
 import { copyStudioMediaAssets } from './vite.studio-assets.ts';
-
-// Whether there is a legal notice: the links to it are on every public page,
-// and need not carry who it names.
-process.env.VITE_HAS_LEGAL_NOTICE = String(
-  ['NAME', 'TAX_ID', 'ADDRESS'].every((part) =>
-    process.env[`VITE_SELLER_${part}`]?.trim(),
-  ),
-);
 
 // The end-to-end tests of CI run the dev server of the app with no LiveKit
 // server of its own: it is given the address the tests answer for. A build
@@ -26,6 +19,7 @@ if (
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    legalNotice(),
     copyStudioMediaAssets(),
     react(),
     VitePWA({
