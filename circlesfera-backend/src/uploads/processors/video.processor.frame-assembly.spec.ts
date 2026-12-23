@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -6,6 +6,10 @@ import * as path from 'node:path';
 import type { Job } from 'bullmq';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  hasFfmpeg,
+  REAL_RUN_TIMEOUT_MS,
+} from '../../common/testing/real-ffmpeg.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { LocalStorageProvider } from '../providers/local.provider.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
@@ -17,14 +21,9 @@ import { VideoProcessor } from './video.processor.js';
 
 // Real files through the real tools. Skipped where FFmpeg is not installed;
 // the server image carries it.
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 const job = (data: FrameAssemblyJobData) =>
   ({ name: 'frame-assembly', data }) as unknown as Job<{ url: string }>;
-
-// A Frame lasts at least fifteen seconds: encoding one takes a few seconds,
-// more while other tests run beside it.
-const REAL_RUN_TIMEOUT_MS = 60_000;
 
 describe.skipIf(!hasFfmpeg)(
   'a Frame put together from its clips, for real',
@@ -207,6 +206,48 @@ describe.skipIf(!hasFfmpeg)(
       for (const kept of [wide, tall, layer]) {
         expect(fs.existsSync(path.join(process.cwd(), kept))).toBe(true);
       }
+    });
+
+    // As some browsers record: a webm that does not say how long it is.
+    it('takes clips that do not say how long they are', async () => {
+      const clips = ['red', 'blue'].map((colour) => {
+        const from = makeClip(colour, '270x480', true);
+        const name = `${randomUUID()}.webm`;
+        execFileSync('ffmpeg', [
+          '-v',
+          'error',
+          '-i',
+          path.join(uploadsDir, path.basename(from)),
+          '-c:v',
+          'libvpx',
+          '-c:a',
+          'libopus',
+          '-live',
+          '1',
+          path.join(uploadsDir, name),
+        ]);
+        made.push(name);
+        return `/uploads/${name}`;
+      });
+      expect(
+        probe(path.join(process.cwd(), clips[0])).format.duration,
+      ).toBeUndefined();
+      const { processor } = setup();
+
+      const { url } = (await processor.process(
+        job({
+          profileId: 'p-1',
+          clips: clips.map((clip) => ({
+            url: clip,
+            startMs: 500,
+            endMs: 9000,
+          })),
+        }),
+      )) as { url: string };
+
+      made.push(path.basename(url));
+      const read = probe(path.join(process.cwd(), url));
+      expect(Number(read.format.duration)).toBeCloseTo(17, 0);
     });
 
     it('puts the look on the picture and not on the layer', async () => {

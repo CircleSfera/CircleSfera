@@ -3,6 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  hasFfmpeg,
+  REAL_RUN_TIMEOUT_MS,
+} from '../../common/testing/real-ffmpeg.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
 import { composeArgs, LiveReplayMaker } from './live-replay.maker.js';
@@ -10,10 +14,9 @@ import { composeArgs, LiveReplayMaker } from './live-replay.maker.js';
 // The replay of a live with three guests, made by the real converter
 // program. Skipped where the program is not installed; the server image
 // carries it.
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-
 describe.skipIf(!hasFfmpeg)(
   'the replay of a live with guests, made for real',
+  { timeout: REAL_RUN_TIMEOUT_MS },
   () => {
     let folder: string;
     // A person's recording: one colour, upright, with a tone.
@@ -260,7 +263,7 @@ describe.skipIf(!hasFfmpeg)(
       expect(loudness(0.2)).toBeLessThan(-60);
       expect(loudness(1.8)).toBeGreaterThan(-40);
       expect(fs.readdirSync(recordings)).toEqual([]);
-    }, 60_000);
+    });
 
     it('keeps the host above and each guest in their own column below, upright 9:16', () => {
       const host = recording('host.mp4', 'white', 4);

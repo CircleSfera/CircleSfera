@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -14,6 +14,10 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  hasFfmpeg,
+  REAL_RUN_TIMEOUT_MS,
+} from '../../common/testing/real-ffmpeg.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { LocalStorageProvider } from '../providers/local.provider.js';
 import type { UploadsService } from '../uploads.service.js';
@@ -98,10 +102,9 @@ describe('VideoProcessor: the painted layer of a video story', () => {
 
 // Real files through the real tools. Skipped where FFmpeg is not installed;
 // the server image carries it.
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-
 describe.skipIf(!hasFfmpeg)(
   'a video story joined to its layer, for real',
+  { timeout: REAL_RUN_TIMEOUT_MS },
   () => {
     const uploadsDir = path.resolve(process.cwd(), 'uploads');
     const made: string[] = [];

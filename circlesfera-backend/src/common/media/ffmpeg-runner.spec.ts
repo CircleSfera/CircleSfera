@@ -221,6 +221,135 @@ describe('ffmpeg runner', () => {
       });
     });
 
+    describe('with a file that does not say how long it is', () => {
+      const sound = { index: 0, codec_type: 'audio' };
+      const picture = { index: 1, codec_type: 'video' };
+      const probe = async (
+        first: object,
+        pieces?: string[],
+        input = '/data/in.webm',
+      ) => {
+        const answer = ffprobe(input);
+        const before = last();
+        before.child.stdout?.emit('data', JSON.stringify(first));
+        before.child.emit('close', 0, null);
+        if (pieces) {
+          await vi.waitFor(() => expect(last()).not.toBe(before));
+          for (const some of pieces) last().child.stdout?.emit('data', some);
+          last().child.emit('close', 0, null);
+        }
+        const { format } = await answer;
+        return { length: Number(format?.duration), reading: last() };
+      };
+      const unsaid = { format: {}, streams: [sound, picture] };
+
+      it.each([
+        ['nothing', {}],
+        ['N/A', { duration: 'N/A' }],
+        ['a length of nothing', { duration: '0.000000' }],
+      ])('reads it to its end when it says %s', async (_, format) => {
+        const { length, reading } = await probe({ ...unsaid, format }, [
+          // Not always in order, nor cut where a line ends.
+          '1,0.000000,0.033000\n0,0.000000,0.020000\n1,3.9670',
+          '00,0.033000\n1,3.933000,0.033000\n0,3.960000,0.020000\n',
+        ]);
+        expect(length).toBeCloseTo(4, 6);
+        expect(reading.args.at(-1)).toBe('/data/in.webm');
+        expect(reading.child.kill).not.toHaveBeenCalled();
+      });
+
+      it('counts the sound that goes on after the picture', async () => {
+        const { length } = await probe(unsaid, [
+          '1,0.0,0.04\n0,0.0,0.02\n1,2.0,0.04\n0,39.98,0.02',
+        ]);
+        expect(length).toBeCloseTo(40, 6);
+      });
+
+      it('counts from where it starts', async () => {
+        const { length } = await probe(unsaid, [
+          '1,5.0,0.04\n0,5.02,0.02\n1,59.96,0.04\n0,59.9,0.02\n',
+        ]);
+        expect(length).toBeCloseTo(55, 6);
+      });
+
+      it('gives a last piece that does not say how long it lasts what the others do', async () => {
+        const { length } = await probe(unsaid, [
+          '1,0.0,N/A\n1,0.5,N/A\n1,1.0,N/A\n1,1.5,N/A\n',
+        ]);
+        expect(length).toBeCloseTo(2, 6);
+      });
+
+      it.each([
+        ['an image', '1,0.000000,0.040000\n'],
+        ['a file with nothing in it', '\n'],
+        ['pieces with no time, or of another kind', '1,N/A,N/A\n7,3.0,1.0\n'],
+      ])('gives no length to %s', async (_, pieces) => {
+        expect((await probe(unsaid, [pieces])).length).toBeNaN();
+      });
+
+      it('stops reading one made of too many pieces, and gives it no length', async () => {
+        const many = '1,1.0,0.001\n'.repeat(250_000);
+        const { length, reading } = await probe(
+          unsaid,
+          // It may still be writing when it is stopped.
+          Array.from({ length: 6 }, () => many),
+        );
+        expect(length).toBeNaN();
+        expect(reading.child.kill).toHaveBeenCalledWith('SIGKILL');
+      });
+
+      it('does not take a last piece for longer than a second', async () => {
+        const { length } = await probe(unsaid, [
+          '1,0.0,N/A\n1,40.0,N/A\n0,0.0,0.02\n0,39.98,0.02\n',
+        ]);
+        expect(length).toBeCloseTo(41, 6);
+      });
+
+      it('is stopped when its reader gives up', async () => {
+        const gone = new AbortController();
+        const answer = ffprobe('/data/in.webm', { signal: gone.signal });
+        const before = last();
+        before.child.stdout?.emit('data', JSON.stringify(unsaid));
+        before.child.emit('close', 0, null);
+        await vi.waitFor(() => expect(last()).not.toBe(before));
+
+        gone.abort(new Error('too slow'));
+        await expect(answer).rejects.toThrow('too slow');
+        expect(last().child.kill).toHaveBeenCalledWith('SIGKILL');
+      });
+
+      it('stops reading a line without end', async () => {
+        const { length, reading } = await probe(unsaid, [
+          '1,0.0,0.04\n1,2.0,0.04\n',
+          '1'.repeat(70_000),
+        ]);
+        // What was read before it is not the length of the file.
+        expect(length).toBeNaN();
+        expect(reading.child.kill).toHaveBeenCalledWith('SIGKILL');
+      });
+
+      it.each([
+        ['says how long it is', { ...unsaid, format: { duration: '3.9' } }],
+        ['has neither picture nor sound', { format: {}, streams: [] }],
+        ['is at an address', unsaid, 'https://cdn.example/endless.webm'],
+        ['is at one written otherwise', unsaid, 'cache:http:cdn.example/x'],
+      ])('reads nothing more of one that %s', async (_, first, input?) => {
+        const from = started.children.length;
+        await probe(first, undefined, input);
+        expect(started.children.length).toBe(from + 1);
+      });
+    });
+
+    it('stops a program that writes more than can be kept', async () => {
+      const answer = ffprobe('/data/in.webm');
+      const { child } = last();
+      const some = 'x'.repeat(1024 * 1024);
+      for (let at = 0; at < 6; at += 1) child.stdout?.emit('data', some);
+
+      await expect(answer).rejects.toThrow('wrote more than can be kept');
+      expect(child.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+    });
+
     it('starts the program FFPROBE_PATH names when it is set', async () => {
       process.env.FFPROBE_PATH = '/opt/ffmpeg/bin/ffprobe';
       const probing = ffprobe('a.mp4');
