@@ -1,10 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { bookmarksApi, creatorApi, postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
 import { telemetry } from '../utils/telemetry';
 import { usePromotionsOnSale } from './usePromotionsOnSale';
+
+// Tells the server something of a promotion once a day, as it counts it. One
+// that did not reach the server is told again the next time.
+function tellOnceADay(
+  told: RefObject<string | null>,
+  promotionId: string,
+  tell: (promotionId: string) => Promise<unknown>,
+) {
+  const mark = `${promotionId} ${new Date().toISOString().slice(0, 10)}`;
+  if (told.current === mark) return;
+  told.current = mark;
+  tell(promotionId).catch((error) => {
+    if (told.current === mark) told.current = null;
+    console.error(error);
+  });
+}
 
 export function usePostInteractions(post: Post) {
   const queryClient = useQueryClient();
@@ -35,17 +51,19 @@ export function usePostInteractions(post: Post) {
   const [isDeleted, setIsDeleted] = useState(false);
 
   const postRef = useRef<HTMLDivElement>(null);
-  // The promotion whose view, and whose click, was told: another one shown in
-  // the same place is told anew.
+  // The promotion and day whose view, and whose click, was told: another one
+  // shown in the same place is told anew.
   const viewRecorded = useRef<string | null>(null);
   const clickRecorded = useRef<string | null>(null);
   // Told as the person opens a promoted post, its author or a link of it; the
   // server counts one a day.
   const recordOpened = () => {
     if (!post.isPromoted || !post.promotionId) return;
-    if (clickRecorded.current === post.promotionId) return;
-    clickRecorded.current = post.promotionId;
-    creatorApi.recordPromotionClick(post.promotionId).catch(console.error);
+    tellOnceADay(
+      clickRecorded,
+      post.promotionId,
+      creatorApi.recordPromotionClick,
+    );
   };
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -63,15 +81,12 @@ export function usePostInteractions(post: Post) {
             targetType: 'POST',
           });
 
-          if (
-            post.isPromoted &&
-            post.promotionId &&
-            viewRecorded.current !== post.promotionId
-          ) {
-            viewRecorded.current = post.promotionId;
-            creatorApi
-              .recordPromotionView(post.promotionId)
-              .catch(console.error);
+          if (post.isPromoted && post.promotionId) {
+            tellOnceADay(
+              viewRecorded,
+              post.promotionId,
+              creatorApi.recordPromotionView,
+            );
           }
         } else if (visibleStartTime > 0) {
           const duration = Date.now() - visibleStartTime;

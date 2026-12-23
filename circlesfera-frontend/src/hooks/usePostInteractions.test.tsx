@@ -215,6 +215,35 @@ describe('usePostInteractions', () => {
       expect(creatorApi.recordPromotionClick).not.toHaveBeenCalled();
     });
 
+    it('tells again what did not reach the server, and what happens another day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-05-01T23:50:00Z'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const told = [
+        creatorApi.recordPromotionView,
+        creatorApi.recordPromotionClick,
+      ].map((one) => vi.mocked(one));
+      for (const one of told) one.mockRejectedValueOnce(new Error('offline'));
+      const promoted = renderPromoted('promo-1');
+      const both = async () => {
+        await act(async () => {
+          onScreen(true);
+          promoted.result.current.recordOpened();
+        });
+      };
+
+      await both();
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(2);
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-05-02T00:10:00Z'));
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(3);
+      vi.useRealTimers();
+    });
+
     it('does not count a view for a post that is not promoted', () => {
       setup();
 

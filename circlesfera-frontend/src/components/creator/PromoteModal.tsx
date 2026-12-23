@@ -121,6 +121,13 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
   const refusal = NOT_PROMOTABLE.find(
     (reason) => reason === audience?.notPromotable,
   );
+  // The choices wait for the first answer about the post, which may refuse
+  // it. Without one they are shown all the same: the server checks the post
+  // again when it is paid. Asked again for other choices, they stay.
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
+  if (chosen && answeredFor !== chosen.id && (audience || audienceFailed)) {
+    setAnsweredFor(chosen.id);
+  }
 
   const total = formatWholeEuros(dailyBudget * durationDays, language);
   const titleOf = (item: CreatorPost | Post) =>
@@ -160,6 +167,15 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
             <p role="alert" className="text-sm text-white/80 leading-relaxed">
               {t(`errors.codes.${refusal}`)}
             </p>
+          ) : answeredFor !== chosen.id ? (
+            <div className="space-y-2" data-testid="promote-checking" aria-busy>
+              {['budget', 'days', 'countries', 'total'].map((id) => (
+                <div
+                  key={id}
+                  className="h-16 rounded-lg bg-white/5 animate-pulse"
+                />
+              ))}
+            </div>
           ) : (
             <>
               <div className="space-y-2">

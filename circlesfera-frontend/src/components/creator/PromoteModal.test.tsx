@@ -36,11 +36,20 @@ const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_boost';
 describe('PromoteModal', () => {
   const onClose = vi.fn();
   const onToast = vi.fn();
-  const open = (given?: CreatorPost, lng?: 'en' | 'es') =>
+  // Opened on a post, it waits for the answer about it.
+  const open = async (given?: CreatorPost, lng?: 'en' | 'es') => {
     renderWithProviders(
       <PromoteModal post={given} onClose={onClose} onToast={onToast} />,
       lng ? { lng } : undefined,
     );
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByTestId('promote-checking'),
+        ).not.toBeInTheDocument(),
+      { timeout: 15_000 },
+    );
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -66,7 +75,7 @@ describe('PromoteModal', () => {
 
   it('closes without creating anything', async () => {
     const user = userEvent.setup();
-    open(post);
+    await open(post);
 
     expect(
       screen.getByRole('heading', { name: 'Promote a post' }),
@@ -79,7 +88,7 @@ describe('PromoteModal', () => {
 
   it('opens from a post on its settings, with 5 euros a day for 7 days', async () => {
     const user = userEvent.setup();
-    open(post);
+    await open(post);
 
     expect(creatorApi.getPosts).not.toHaveBeenCalled();
     expect(screen.getByText('Sunset reel')).toBeInTheDocument();
@@ -122,7 +131,7 @@ describe('PromoteModal', () => {
 
   it('sends the chosen budget and days, and the countries chosen from the list', async () => {
     const user = userEvent.setup();
-    open(frame);
+    await open(frame);
 
     await user.click(screen.getByRole('button', { name: '€25' }));
     await user.click(screen.getByRole('button', { name: '14 days' }));
@@ -157,8 +166,8 @@ describe('PromoteModal', () => {
     );
   });
 
-  it('says what is paid and when the promotion ends, and asks no objective or interests', () => {
-    open(post);
+  it('says what is paid and when the promotion ends, and asks no objective or interests', async () => {
+    await open(post);
 
     // The budget includes the taxes of the buyer's country, as plan prices
     // do: sold worldwide, it never names one country's VAT.
@@ -183,7 +192,7 @@ describe('PromoteModal', () => {
 
   it('shows a range of the people who can see it, said to be an estimate, and the exact most times it is shown, again when the choices change', async () => {
     const user = userEvent.setup();
-    open(post);
+    await open(post);
 
     expect(await screen.findByText('4,200–5,000 people')).toBeInTheDocument();
     // The range is read, not the single figure kept for older app bundles.
@@ -223,7 +232,7 @@ describe('PromoteModal', () => {
     vi.mocked(creatorApi.getPromotionAudience).mockResolvedValue({
       data: { peopleRange: null, people: null, maxShows: 3500 },
     } as never);
-    open(post);
+    await open(post);
     expect(
       await screen.findByText(
         'Too few people in these countries yet to give the figure',
@@ -236,7 +245,7 @@ describe('PromoteModal', () => {
     vi.mocked(creatorApi.getPromotionAudience).mockRejectedValue(
       new Error('down'),
     );
-    open(post);
+    await open(post);
     // Both figures say so.
     expect(
       await screen.findAllByText(
@@ -249,7 +258,7 @@ describe('PromoteModal', () => {
 
   it('asks which post first when it opens with none', async () => {
     const user = userEvent.setup();
-    open();
+    await open();
 
     expect(
       await screen.findByRole('heading', {
@@ -275,7 +284,7 @@ describe('PromoteModal', () => {
     vi.mocked(creatorApi.getPosts).mockResolvedValue({
       data: { data: [], meta: { total: 0 } },
     } as never);
-    open();
+    await open();
 
     expect(
       await screen.findByText('You have no posts to promote yet.'),
@@ -287,7 +296,7 @@ describe('PromoteModal', () => {
     vi.mocked(creatorApi.createPromotion).mockResolvedValue({
       data: { url: null },
     } as never);
-    open(post);
+    await open(post);
 
     // Paying waits for the consent to start at once.
 
@@ -308,7 +317,7 @@ describe('PromoteModal', () => {
   it('says so when the campaign cannot be created', async () => {
     const user = userEvent.setup();
     vi.mocked(creatorApi.createPromotion).mockRejectedValue(new Error('no'));
-    open(post);
+    await open(post);
 
     // Paying waits for the consent to start at once.
 
@@ -331,7 +340,7 @@ describe('PromoteModal', () => {
       isAxiosError: true,
       response: { status: 400, data: { errorCode: 'CONTENT_UNDER_REVIEW' } },
     });
-    open(post);
+    await open(post);
 
     await user.click(
       screen.getByRole('checkbox', { name: /14-day right of withdrawal/ }),
@@ -356,7 +365,7 @@ describe('PromoteModal', () => {
         maxShows: 3500,
       },
     } as never);
-    open(post, 'es');
+    await open(post, 'es');
 
     expect(
       screen.getByRole('heading', { name: 'Promocionar una publicación' }),
@@ -371,7 +380,7 @@ describe('PromoteModal', () => {
 
   it('the pay button waits for the consent to start at once and the acknowledgement of losing the withdrawal right', async () => {
     const user = userEvent.setup();
-    open(post);
+    await open(post);
 
     const pay = screen.getByRole('button', { name: 'Pay €35 and promote' });
     expect(pay).toBeDisabled();
@@ -402,13 +411,40 @@ describe('PromoteModal', () => {
           notPromotable,
         },
       } as never);
-      open(post);
+      await open(post);
 
       expect(await screen.findByRole('alert')).toHaveTextContent(words);
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Pay/ })).toBeNull();
     },
   );
+
+  it('shows no budget, consent or payment until the post is known to be promotable, and keeps them as the choices change', async () => {
+    const user = userEvent.setup();
+    let answer: (value: unknown) => void = () => {};
+    const waiting = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never;
+    const figures = {
+      data: { peopleRange: null, people: null, maxShows: 3500 },
+    };
+    vi.mocked(creatorApi.getPromotionAudience).mockImplementation(waiting);
+    renderWithProviders(
+      <PromoteModal post={post} onClose={onClose} onToast={onToast} />,
+    );
+    expect(screen.getByTestId('promote-checking')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pay/ })).toBeNull();
+
+    answer(figures);
+    await user.click(await screen.findByRole('button', { name: '€10' }));
+    // The new figures are awaited with the choices in sight.
+    expect(screen.queryByText('3,500 times')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).toBeInTheDocument();
+    answer(figures);
+    expect(await screen.findByText('3,500 times')).toBeInTheDocument();
+  });
 
   it('lets another post be chosen when the one chosen cannot be promoted', async () => {
     const user = userEvent.setup();
@@ -424,7 +460,7 @@ describe('PromoteModal', () => {
           },
         }) as never,
     );
-    open();
+    await open();
     await user.click(await screen.findByRole('button', { name: /Sunset/ }));
     await screen.findByRole('alert');
 
