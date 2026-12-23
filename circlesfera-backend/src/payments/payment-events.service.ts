@@ -6,6 +6,10 @@ import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
+import {
+  refundFailedReason,
+  STOPPED_BY_DISPUTE,
+} from '../common/payments/refund-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { REFUND_STOPPED_BY_DISPUTE } from '../stripe/stripe.service.js';
 import {
@@ -15,6 +19,7 @@ import {
   type PaymentAlert,
   recordAdPayment,
   TO_REFUND,
+  undoAdRefund,
 } from './ad-campaign-checkout.js';
 
 // Stripe Checkout Session metadata.type values fulfilled here rather than by
@@ -52,10 +57,6 @@ export interface StripeDisputePayload {
   payment_intent?: string | { id: string } | null;
   evidence_details?: { due_by?: number | null } | null;
 }
-
-// A promotion's refund that a dispute of its payment stopped, whether it was
-// refused or failed on the way.
-const STOPPED_BY_DISPUTE = { endsWith: 'charge_disputed' };
 
 // What is left of a promotion, that nobody has to give back yet.
 const REST_UNSETTLED: Prisma.PromotionWhereInput = {
@@ -444,7 +445,7 @@ export class PaymentEventsService {
   ): Promise<boolean> {
     const recorded = await db.transaction.findUnique({
       where: { stripePaymentIntentId: refund.id },
-      select: { id: true, promotionId: true },
+      select: { id: true, promotionId: true, adPaymentId: true },
     });
     if (recorded) {
       const { count } = await db.transaction.updateMany({
@@ -453,12 +454,25 @@ export class PaymentEventsService {
       });
       if (count === 0) return false;
     }
-    const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
-    if (!promotionId) return true;
     const isStopped = refund.failure_reason === REFUND_STOPPED_BY_DISPUTE;
     // When the bank has left the payment with us already, it is due again at
     // once, and staff have nothing to answer.
     const isDue = isStopped && (await this.isLeftWithUs(db, paymentIntentId));
+    const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
+    if (!promotionId) {
+      // The refund of a campaign does not name it: its payment does.
+      const adPaymentId =
+        recorded?.adPaymentId ??
+        (paymentIntentId &&
+          (await this.paymentOf(paymentIntentId, db))?.adPaymentId);
+      return adPaymentId
+        ? undoAdRefund(db, adPaymentId, {
+            recorded: !!recorded,
+            isStopped,
+            isDue,
+          })
+        : true;
+    }
     const { count } = await db.promotion.updateMany({
       where: {
         id: promotionId,
@@ -480,9 +494,7 @@ export class PaymentEventsService {
               refundSkippedAt: new Date(),
               // One a dispute stopped is due again if the bank leaves the
               // payment with us.
-              refundSkippedReason: isStopped
-                ? 'refund_failed: charge_disputed'
-                : 'refund_failed',
+              refundSkippedReason: refundFailedReason(isStopped),
             }),
       },
     });
@@ -789,7 +801,10 @@ export class PaymentEventsService {
         where: {
           id: { in: payments.flatMap(({ adPaymentId }) => adPaymentId ?? []) },
           closedAt: null,
-          refundSkippedAt: null,
+          OR: [
+            { refundSkippedAt: null },
+            { refundSkippedReason: STOPPED_BY_DISPUTE },
+          ],
         },
         select: { id: true },
       }),

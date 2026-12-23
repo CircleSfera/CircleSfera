@@ -14,3 +14,18 @@ export function errorCode(error: unknown): string {
   const { type, code } = (error ?? {}) as { type?: string; code?: string };
   return [type ?? 'unknown', code].filter(Boolean).join(': ');
 }
+
+// A refund that a dispute of its payment stopped, whether the provider refused
+// it or it failed on the way: due again if the bank leaves the payment with us.
+export const STOPPED_BY_DISPUTE = { endsWith: 'charge_disputed' };
+
+// Why a refund the bank did not give back is left to staff.
+export const refundFailedReason = (isStopped: boolean): string =>
+  isStopped ? 'refund_failed: charge_disputed' : 'refund_failed';
+
+// What staff have to do of one left to them. Given back by hand as well, one
+// a dispute stopped would be refunded twice.
+export const staffTask = (reason: string): string =>
+  reason.endsWith(STOPPED_BY_DISPUTE.endsWith)
+    ? 'staff must answer the dispute, never refund it besides: it is refunded by itself if the bank leaves the payment with us'
+    : 'staff must refund it';

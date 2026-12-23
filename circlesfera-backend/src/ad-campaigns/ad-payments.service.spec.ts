@@ -1303,6 +1303,114 @@ describe('paying a campaign', () => {
       });
     });
 
+    describe('fails at the bank after it was asked for', () => {
+      const fails = (failure_reason: string, id = 're_9') =>
+        events.handleRefundFailed(
+          {
+            id,
+            payment_intent: `pi_${provider.sessions[0].id}`,
+            metadata: {},
+            failure_reason,
+          },
+          async () => ({ refundedCents: 0, someFailed: true }),
+        );
+      const STOPPED = 'charge_for_pending_refund_disputed';
+      const given = (status: string) => ({
+        creditNoteId: 'cn_9',
+        refundId: 're_9',
+        status,
+        totalCents: 6050,
+        vatCents: 1050,
+        currency: 'eur',
+      });
+      const refunded = async (status: string) => {
+        provider.refundWithCreditNote
+          .mockResolvedValueOnce(given(status))
+          .mockResolvedValue(given('failed'));
+        const { campaign, session } = await paid();
+        await payments.cancel(owner, campaign.id);
+        return { campaign, session };
+      };
+      const told = () => vi.mocked(Sentry.captureMessage).mock.calls.length;
+
+      it.each(['succeeded', 'pending'])(
+        'is owed again and left to staff, told once, from %s',
+        async (status) => {
+          const { campaign } = await refunded(status);
+          await fails('declined');
+          await fails('declined');
+          await refunds.refundWhatIsDue();
+          expect(told()).toBe(1);
+          expect(paymentRow()).toMatchObject({
+            closedAt: null,
+            refundSkippedReason: 'refund_failed',
+          });
+          expect(
+            (await campaigns.get(owner, campaign.id)).payments[0].refund,
+          ).toMatchObject({ status: 'BY_HAND', totalCents: null });
+        },
+      );
+
+      it('is not told again when the job found it first', async () => {
+        await refunded('pending');
+        await refunds.refundWhatIsDue();
+        await fails('declined');
+        expect(told()).toBe(1);
+      });
+
+      it('is told, and changes nothing, when it is another one made by hand', async () => {
+        const { campaign } = await paid();
+        await fails('declined', 're_by_hand');
+        expect(told()).toBe(1);
+        expect(campaign.status).toBe('IN_REVIEW');
+        expect(paymentRow().refundSkippedAt).toBeNull();
+      });
+
+      it('because of a dispute, staff make it once the dispute is won', async () => {
+        const { session } = await refunded('succeeded');
+        await dispute(session, 'needs_response');
+        await fails(STOPPED);
+        expect(Sentry.captureMessage).toHaveBeenLastCalledWith(
+          expect.stringContaining('never refund it besides'),
+          expect.anything(),
+        );
+
+        await dispute(session, 'won');
+        await refunds.refundWhatIsDue();
+        expect(told()).toBe(2);
+        expect(Sentry.captureMessage).toHaveBeenLastCalledWith(
+          expect.stringMatching(/staff must refund it$/),
+          expect.anything(),
+        );
+      });
+
+      it('because of a dispute won before it is known, is left to staff once', async () => {
+        const { session } = await refunded('succeeded');
+        await dispute(session, 'needs_response');
+        await dispute(session, 'won');
+        await fails(STOPPED);
+        expect(told()).toBe(0);
+        await refunds.refundWhatIsDue();
+        expect(told()).toBe(1);
+        expect(paymentRow().refundSkippedReason).toBe('refund_failed');
+      });
+
+      it.each([
+        ['a part of the payment', 1000, null, 'disputed_in_part'],
+        ['all of the payment', 6050, expect.any(Date), expect.anything()],
+      ])(
+        'because of a dispute that takes back %s, is settled with it',
+        async (_, cents, closedAt, refundSkippedReason) => {
+          const { session } = await refunded('succeeded');
+          await dispute(session, 'needs_response', 'dp_1', cents);
+          await fails(STOPPED);
+          await dispute(session, 'lost', 'dp_1', cents);
+          expect(paymentRow()).toMatchObject({ closedAt, refundSkippedReason });
+          expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);
+        },
+      );
+    });
+
     it('is written down later when the server stopped after giving it back', async () => {
       const { campaign } = await paid();
       const create = vi

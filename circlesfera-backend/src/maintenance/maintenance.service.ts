@@ -14,7 +14,11 @@ import {
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
 } from '../common/constants/data-retention.constants.js';
-import { errorCode, refusedForGood } from '../common/payments/refund-errors.js';
+import {
+  errorCode,
+  refusedForGood,
+  staffTask,
+} from '../common/payments/refund-errors.js';
 import { RefundPromotionUseCase } from '../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { HelpdeskDataPort } from '../helpdesk/helpdesk-data.port.js';
 import { PostDistributionService } from '../posts/services/post-distribution.service.js';
@@ -217,12 +221,7 @@ export class MaintenanceService {
         },
       });
       if (count === 0) return;
-      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); ${
-        // Given back by hand as well, it would be refunded twice.
-        reason.endsWith('charge_disputed')
-          ? 'staff must answer the dispute, never refund it besides: it is refunded by itself if the bank leaves the payment with us'
-          : 'staff must refund it'
-      }`;
+      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); ${staffTask(reason)}`;
       this.logger.error(message);
       Sentry.captureMessage(message, {
         level: 'warning',

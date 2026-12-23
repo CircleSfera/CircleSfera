@@ -8,7 +8,11 @@ import {
   LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
 } from '../common/ads/ad-review.js';
-import { errorCode, refusedForGood } from '../common/payments/refund-errors.js';
+import {
+  errorCode,
+  refusedForGood,
+  staffTask,
+} from '../common/payments/refund-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   type CreditedRefund,
@@ -280,7 +284,7 @@ export class AdRefundsService {
       refundSkippedReason: reason,
     });
     if (count === 0) return;
-    const message = `Ad payment ${id} could not be refunded (${reason}); staff must refund it`;
+    const message = `Ad payment ${id} could not be refunded (${reason}); ${staffTask(reason)}`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'error',

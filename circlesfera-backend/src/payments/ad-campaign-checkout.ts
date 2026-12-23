@@ -8,6 +8,10 @@ import {
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
+import {
+  refundFailedReason,
+  STOPPED_BY_DISPUTE,
+} from '../common/payments/refund-errors.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 // The metadata.type of the checkout of an advertising campaign.
@@ -274,7 +278,7 @@ async function settleRefundOf(
   if (what === 'won') {
     // Refused because of the dispute, it is due again.
     await tx.adCampaignPayment.updateMany({
-      where: { ...owed, refundSkippedReason: { endsWith: 'charge_disputed' } },
+      where: { ...owed, refundSkippedReason: STOPPED_BY_DISPUTE },
       data: {
         refundAttempts: null,
         refundSkippedAt: null,
@@ -302,11 +306,56 @@ async function settleRefundOf(
     return false;
   }
   const { count } = await tx.adCampaignPayment.updateMany({
-    where: { ...owed, refundSkippedAt: null },
+    where: {
+      ...owed,
+      OR: [
+        { refundSkippedAt: null },
+        // Stopped by the dispute, nobody has settled it.
+        { refundSkippedReason: STOPPED_BY_DISPUTE },
+      ],
+    },
     data: {
       refundSkippedAt: new Date(),
       refundSkippedReason: 'disputed_in_part',
     },
   });
   return count > 0;
+}
+
+// A refund of a payment that gave no money back: owed again, and left to staff
+// unless it is due at once. Its credit note stands, so a new try finds that it
+// failed and leaves it to staff too. Answers whether staff have to be told.
+export async function undoAdRefund(
+  tx: Prisma.TransactionClient,
+  adPaymentId: string,
+  {
+    recorded,
+    isStopped,
+    isDue,
+  }: { recorded: boolean; isStopped: boolean; isDue: boolean },
+): Promise<boolean> {
+  // One not written down is ours only when its credit note was made: another
+  // refund of the payment was made by hand, and staff follow it.
+  const ours = { id: adPaymentId, creditNoteId: { not: null } };
+  const { count } = await tx.adCampaignPayment.updateMany({
+    where: {
+      ...ours,
+      ...(!recorded && { closedAt: null, refundSkippedAt: null }),
+    },
+    data: {
+      closedAt: null,
+      refundedCents: null,
+      refundClaimedAt: null,
+      refundAttempts: null,
+      refundSkippedAt: isDue ? null : new Date(),
+      refundSkippedReason: isDue ? null : refundFailedReason(isStopped),
+    },
+  });
+  if (count > 0) return !isDue;
+  // Told already, by the job that makes the refunds.
+  const told = await tx.adCampaignPayment.findFirst({
+    where: { ...ours, refundSkippedAt: { not: null } },
+    select: { id: true },
+  });
+  return told === null;
 }
