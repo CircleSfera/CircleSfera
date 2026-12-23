@@ -19,7 +19,7 @@ export const AD_CAMPAIGN_CHECKOUT = 'AD_CAMPAIGN';
 
 // Disputes that no longer stop the person from buying: won, given back
 // before they counted, or only an inquiry of the bank. One lost leaves what
-// was shown unpaid.
+// was shown unpaid, until staff settle it with the person.
 const SETTLED_DISPUTES = [
   'won',
   'prevented',
@@ -37,6 +37,7 @@ export async function hasUnsettledAdDispute(
   const dispute = await db.paymentDispute.findFirst({
     where: {
       status: { notIn: SETTLED_DISPUTES },
+      settledAt: null,
       transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
     },
     select: { id: true },

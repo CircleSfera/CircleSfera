@@ -19,6 +19,9 @@ export function errorCode(error: unknown): string {
 // it or it failed on the way: due again if the bank leaves the payment with us.
 export const STOPPED_BY_DISPUTE = { endsWith: 'charge_disputed' };
 
+export const isStoppedByDispute = (reason: string): boolean =>
+  reason.endsWith(STOPPED_BY_DISPUTE.endsWith);
+
 // Why a refund the bank did not give back is left to staff.
 export const refundFailedReason = (isStopped: boolean): string =>
   isStopped ? 'refund_failed: charge_disputed' : 'refund_failed';
@@ -26,6 +29,6 @@ export const refundFailedReason = (isStopped: boolean): string =>
 // What staff have to do of one left to them. Given back by hand as well, one
 // a dispute stopped would be refunded twice.
 export const staffTask = (reason: string): string =>
-  reason.endsWith(STOPPED_BY_DISPUTE.endsWith)
+  isStoppedByDispute(reason)
     ? 'staff must answer the dispute, never refund it besides: if the bank leaves the payment with us it is refunded by itself, or staff are told'
     : 'staff must refund it';

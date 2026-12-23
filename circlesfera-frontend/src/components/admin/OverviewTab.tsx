@@ -7,6 +7,7 @@ import {
   Megaphone,
   ShieldAlert,
   TrendingUp,
+  Undo2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -119,6 +120,11 @@ export default function OverviewTab() {
         .then((res) => res.data.meta.openCount),
     enabled: payments,
   });
+  const { data: handRefunds } = useQuery({
+    queryKey: ['admin', 'overview', 'refunds'],
+    queryFn: () => adminApi.getHandRefunds(1, 1).then(totalOf),
+    enabled: payments,
+  });
   const { data: openTickets } = useQuery({
     queryKey: ['admin', 'overview', 'tickets', 'OPEN'],
     queryFn: () => adminApi.getSupportTickets(1, 1, 'OPEN').then(totalOf),
@@ -160,6 +166,20 @@ export default function OverviewTab() {
           value={count(openDisputes)}
           hint={t('backoffice.overview.open_disputes_hint')}
           attention={!!openDisputes && openDisputes > 0}
+        />
+      ),
+    },
+    payments && {
+      waits: !!handRefunds && handRefunds > 0,
+      figure: (
+        <Figure
+          key="refunds"
+          to="refunds"
+          icon={Undo2}
+          label={t('backoffice.overview.hand_refunds')}
+          value={count(handRefunds)}
+          hint={t('backoffice.overview.hand_refunds_hint')}
+          attention={!!handRefunds && handRefunds > 0}
         />
       ),
     },

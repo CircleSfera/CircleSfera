@@ -12,6 +12,7 @@ import {
   takenBackInPart,
 } from '../common/payments/payment-disputes.js';
 import {
+  isStoppedByDispute,
   refundFailedReason,
   STOPPED_BY_DISPUTE,
 } from '../common/payments/refund-errors.js';
@@ -69,6 +70,12 @@ const REST_UNSETTLED: Prisma.PromotionWhereInput = {
   refundedAt: null,
   OR: [{ refundSkippedAt: null }, { refundSkippedReason: STOPPED_BY_DISPUTE }],
 };
+
+// The refund of a promotion that staff have to make by hand.
+const LEFT_TO_STAFF = {
+  refundedAt: null,
+  refundSkippedAt: { not: null },
+} satisfies Prisma.PromotionWhereInput;
 
 // States in which the provider expects nothing more from us.
 const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
@@ -664,7 +671,18 @@ export class PaymentEventsService {
     });
     if (status !== 'lost') return false;
     await this.endRefundedPromotion(db, promotionId);
-    if (!lostInPart) return false;
+    if (!lostInPart) {
+      // All of it is with the buyer: staff have nothing to give back by hand.
+      await db.promotion.updateMany({
+        where: { id: promotionId, ...LEFT_TO_STAFF },
+        data: {
+          refundAttempts: null,
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+        },
+      });
+      return false;
+    }
     const { count } = await db.promotion.updateMany({
       where: { id: promotionId, ...REST_UNSETTLED },
       data: {
@@ -763,9 +781,17 @@ export class PaymentEventsService {
             { status: { in: ['ACTIVE', 'PAUSED'] } },
             { disputedAt: null },
             REST_UNSETTLED,
+            LEFT_TO_STAFF,
           ],
         },
-        select: { id: true, status: true, disputedAt: true },
+        select: {
+          id: true,
+          status: true,
+          disputedAt: true,
+          refundedAt: true,
+          refundSkippedAt: true,
+          refundSkippedReason: true,
+        },
       }),
       this.prisma.adCampaignPayment.findMany({
         where: {
@@ -790,14 +816,19 @@ export class PaymentEventsService {
       if (running.has(payment.adPaymentId ?? '')) return disputes.slice(0, 1);
       const promotion = found.get(payment.promotionId ?? '');
       if (!promotion) return [];
-      // Over already, and all of its money with the buyer: nothing to do.
       const isOver =
         promotion.disputedAt !== null &&
         promotion.status !== 'ACTIVE' &&
         promotion.status !== 'PAUSED';
-      return isOver && !takenBackInPart(disputes, payment)
-        ? []
-        : disputes.slice(0, 1);
+      if (!isOver) return disputes.slice(0, 1);
+      // Over already. Staff are to be asked for the rest when the bank took
+      // back a part, and for nothing when it took back all of it.
+      if (promotion.refundedAt) return [];
+      const { refundSkippedAt, refundSkippedReason: reason } = promotion;
+      const isPending = takenBackInPart(disputes, payment)
+        ? !refundSkippedAt || (!!reason && isStoppedByDispute(reason))
+        : !!refundSkippedAt;
+      return isPending ? disputes.slice(0, 1) : [];
     });
   }
 

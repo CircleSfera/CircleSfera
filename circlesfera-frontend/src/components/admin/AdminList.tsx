@@ -44,6 +44,10 @@ interface MenuPosition {
 // Roomy under the thumb on a phone, dense where a list is read with a pointer.
 export const ADMIN_PAGE_ROW =
   'rounded-xl border-white/10 bg-white/5 p-4 sm:px-4 sm:py-2.5';
+// Two actions of a row: as wide as the wider one, one under the other on a
+// phone and side by side from tablet width.
+export const ADMIN_ROW_ACTIONS =
+  'grid w-fit max-w-full gap-3 sm:auto-cols-fr sm:grid-flow-col';
 export { ADMIN_PAGE_LIST_STATE };
 
 // Touch-friendly card row for mobile admin lists.

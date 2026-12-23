@@ -3182,7 +3182,8 @@
       "review_compliance": "Cumplimiento de normas",
       "review_business": "Pagos",
       "company_verifications": "Verificación de empresas",
-      "creatives": "Revisión de anuncios"
+      "creatives": "Revisión de anuncios",
+      "refunds": "Devoluciones a mano"
     },
     "table": {
       "empty_title": "No hay datos disponibles",
@@ -3710,7 +3711,16 @@
       "empty_open_title": "No hay disputas abiertas",
       "empty_title": "No hay disputas",
       "empty_description": "Cuando un cliente dispute un pago con su banco, aparecerá aquí con su plazo.",
-      "load_failed": "No se pudieron cargar las disputas"
+      "load_failed": "No se pudieron cargar las disputas",
+      "stops_buying": "Esta persona no puede comprar publicidad hasta que se resuelva.",
+      "settle": "Marcar como resuelta",
+      "settle_title": "Marcar como resuelta",
+      "settle_hint": "La persona ha pagado lo que el banco devolvió, o habéis decidido no reclamarlo. Podrá volver a comprar publicidad.",
+      "settle_note": "Qué se acordó",
+      "settle_placeholder": "Cómo pagó o por qué no se reclama. No escribas números de cuenta.",
+      "settle_confirm": "Guardar",
+      "settled": "Disputa resuelta",
+      "settle_failed": "No se pudo guardar"
     },
     "subscriptions": {
       "title": "Suscripciones",
@@ -4034,7 +4044,9 @@
         "IGNORE": "Descartó un caso",
         "STRIKE": "Puso un aviso",
         "AD_APPROVED": "Aprobó anuncio",
-        "AD_REJECTED": "Rechazó anuncio"
+        "AD_REJECTED": "Rechazó anuncio",
+        "REFUND_SETTLED": "Anotó una devolución",
+        "DISPUTE_SETTLED": "Resolvió una disputa"
       },
       "targets": {
         "USER": "Cuenta",
@@ -4061,7 +4073,9 @@
         "PROFILE_WARNING": "Advertencia a un perfil",
         "ACCOUNT_BOT_LABEL": "Marca de bot",
         "AD": "Anuncio",
-        "AD_REJECTION": "Rechazo de anuncio"
+        "AD_REJECTION": "Rechazo de anuncio",
+        "AD_PAYMENT": "Pago de publicidad",
+        "DISPUTE": "Disputa"
       }
     },
     "stats": {
@@ -5422,6 +5436,43 @@
       "decide_failed": "No se ha podido guardar la decisión",
       "changed": "El anunciante ha cambiado este anuncio después de que lo abrieras, así que esta versión ya no se puede decidir.",
       "see_changes": "Ver la versión nueva"
+    },
+    "refunds": {
+      "title": "Devoluciones a mano",
+      "subtitle": "Lo que no se pudo devolver de forma automática. Devuélvelo por transferencia o desde Stripe y anótalo aquí.",
+      "kinds": {
+        "PROMOTION": "Promoción",
+        "AD_CAMPAIGN": "Campaña de publicidad"
+      },
+      "reasons": {
+        "WAITING_BANK": "El banco está decidiendo una disputa de este pago. No devuelvas nada: responde a la disputa en Stripe.",
+        "REFUNDED_OUTSIDE": "Ya se devolvió una parte desde Stripe. Mira cuánto y devuelve solo lo que falte.",
+        "DISPUTED_IN_PART": "El banco devolvió solo una parte. Mira cuánto y devuelve solo lo que falte.",
+        "FAILED": "El banco o Stripe no pudieron hacer la devolución. Pide a la persona una cuenta donde recibir el dinero."
+      },
+      "since": "Pendiente desde el {{date}}",
+      "no_account": "Cuenta eliminada",
+      "open_in_stripe": "Ver el pago en Stripe",
+      "settle": "Anotar devolución",
+      "settle_title": "Anotar devolución",
+      "settle_hint": "Se deben como máximo {{amount}}, IVA incluido. Aquí no se mueve dinero: anota lo que ya has hecho. Si el pago tiene factura, emite también la rectificativa.",
+      "way": "Cómo se resolvió",
+      "way_choose": "Elige una opción",
+      "ways": {
+        "BANK_TRANSFER": "Por transferencia bancaria",
+        "PROVIDER": "Desde Stripe",
+        "NOTHING_OWED": "No había nada que devolver"
+      },
+      "amount": "Importe devuelto, en euros",
+      "amount_wrong": "Escribe un importe de hasta {{amount}}.",
+      "note": "Qué lo demuestra",
+      "note_placeholder": "La referencia de la transferencia o lo que has comprobado. No escribas números de cuenta.",
+      "settle_confirm": "Guardar",
+      "settled": "Devolución anotada",
+      "settle_failed": "No se pudo anotar la devolución",
+      "empty_title": "No hay devoluciones pendientes",
+      "empty_description": "Cuando una devolución no se pueda hacer de forma automática, aparecerá aquí.",
+      "load_failed": "No se pudieron cargar las devoluciones"
     }
   },
   "collections": {
@@ -6558,7 +6609,9 @@
       "tickets_past_target_other": "{{count}} fuera de objetivo",
       "tickets_with_moderation_one": "{{count}} en moderación",
       "tickets_with_moderation_other": "{{count}} en moderación",
-      "active_promotions": "Promociones en marcha"
+      "active_promotions": "Promociones en marcha",
+      "hand_refunds": "Devoluciones a mano",
+      "hand_refunds_hint": "No se pudieron hacer de forma automática"
     },
     "home": {
       "title": "El negocio de CircleSfera",
@@ -6949,7 +7002,11 @@
       "AD_REVIEW_CLOSED": "Este anuncio ya no espera esta decisión.",
       "AD_NOT_APPROVABLE": "Ahora no se puede aprobar este anuncio.",
       "AD_ADDRESS_UNCHECKED": "Comprueba la dirección de la empresa antes de aprobar: no se le ha cobrado IVA.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo."
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo.",
+      "REFUND_ALREADY_SETTLED": "Esta devolución ya estaba resuelta.",
+      "REFUND_WAITS_FOR_BANK": "El banco aún no ha decidido la disputa de este pago. No devuelvas nada todavía.",
+      "REFUND_ABOVE_OWED": "El importe es mayor de lo que se debe.",
+      "DISPUTE_NOT_TO_SETTLE": "Esta disputa no está pendiente de resolver."
     },
     "generic": {
       "network": "No hay conexión o ha fallado. Compruébala e inténtalo de nuevo.",

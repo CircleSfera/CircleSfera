@@ -595,6 +595,19 @@ describe('PaymentEventsService: refunds and disputes', () => {
         where: { id: 'promo_1', status: { in: ['ACTIVE', 'PAUSED'] } },
         data: { status: 'CANCELLED' },
       };
+      // Nothing is left for staff to give back.
+      const cleared = {
+        where: {
+          id: 'promo_1',
+          refundedAt: null,
+          refundSkippedAt: { not: null },
+        },
+        data: {
+          refundAttempts: null,
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+        },
+      };
       const mirrored = (
         id: string,
         status: string,
@@ -659,6 +672,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
         expect(prisma.promotion.updateMany.mock.calls).toEqual([
           [held],
           [ended],
+          [cleared],
         ]);
       });
 
@@ -727,6 +741,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           expect(prisma.promotion.updateMany.mock.calls).toEqual([
             [held],
             [ended],
+            [cleared],
           ]);
           expect(sentry.captureMessage).not.toHaveBeenCalled();
         },
@@ -775,6 +790,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
           expect(prisma.promotion.updateMany.mock.calls).toEqual([
             [held],
             [ended],
+            [cleared],
           ]);
         });
 
@@ -787,7 +803,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
 
           await service.applyMissedDisputes();
 
-          expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(2);
+          expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(3);
         });
 
         it.each([
@@ -820,6 +836,52 @@ describe('PaymentEventsService: refunds and disputes', () => {
             expect(sentry.captureMessage).toHaveBeenCalledTimes(times);
           },
         );
+
+        it.each([
+          ['no longer asked for one the bank gave back whole', 1000, {}, 1],
+          ['not asked again for the rest of one', 400, {}, 0],
+          [
+            'left alone once they settled it',
+            1000,
+            { refundedAt: new Date() },
+            0,
+          ],
+        ])('staff are %s', async (_, amountCents, over, times) => {
+          prisma.paymentDispute.findMany.mockResolvedValue([
+            {
+              ...mirrored('dp_1', 'lost', amountCents),
+              stripePaymentIntentId: 'pi_1',
+            },
+          ]);
+          prisma.transaction.findMany.mockResolvedValueOnce([
+            {
+              ...PAYMENT,
+              stripePaymentIntentId: 'pi_1',
+              promotionId: 'promo_1',
+            },
+          ]);
+          prisma.promotion.findMany.mockResolvedValue([
+            {
+              id: 'promo_1',
+              status: 'CANCELLED',
+              disputedAt: new Date(),
+              refundedAt: null,
+              refundSkippedAt: new Date(),
+              refundSkippedReason: 'refund_failed',
+              ...over,
+            },
+          ]);
+
+          await service.applyMissedDisputes();
+
+          expect(prisma.$transaction).toHaveBeenCalledTimes(times);
+          if (times) {
+            expect(prisma.promotion.updateMany).toHaveBeenLastCalledWith(
+              cleared,
+            );
+          }
+          expect(sentry.captureMessage).not.toHaveBeenCalled();
+        });
 
         it('asks nothing more when no dispute was lost', async () => {
           prisma.paymentDispute.findMany.mockResolvedValue([]);
@@ -878,6 +940,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
         expect(prisma.promotion.updateMany.mock.calls).toEqual([
           [held],
           [ended],
+          [cleared],
         ]);
       });
 

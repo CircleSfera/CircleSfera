@@ -2394,6 +2394,9 @@ model PaymentDispute {
   evidenceDueBy DateTime?
   openedAt      DateTime
   closedAt      DateTime?
+  // One lost leaves what was already given unpaid: when staff settled it with
+  // the person, who may buy again from then on.
+  settledAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3354,6 +3357,9 @@ enum AdminAction {
   SUBSCRIPTION_CANCELLED
   PROMOTION_APPROVED
   PROMOTION_REJECTED
+  // Money staff gave back by hand, and a lost dispute settled with the person.
+  REFUND_SETTLED
+  DISPUTE_SETTLED
   AD_APPROVED
   AD_REJECTED
   CREATE_AUDIO

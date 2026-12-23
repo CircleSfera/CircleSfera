@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, formatWholeEuros } from './money';
+import { formatCents, formatWholeEuros, parseCents } from './money';
 
 describe('formatCents', () => {
   it('formats cents in euros by default, in the app language', () => {
@@ -17,4 +17,23 @@ describe('formatWholeEuros', () => {
     expect(formatWholeEuros(2, 'en')).toBe('€2');
     expect(formatWholeEuros(50, 'es')).toMatch(/^50\s€$/);
   });
+});
+
+describe('parseCents', () => {
+  it.each([
+    ['24,20', 2420],
+    ['24.2', 2420],
+    [' 24 ', 2400],
+    ['0,07', 7],
+    ['1.10', 110],
+  ])('reads %s', (typed, cents) => {
+    expect(parseCents(typed)).toBe(cents);
+  });
+
+  it.each(['', 'ten', '1.234,50', '2,345', '-3', '4,'])(
+    'does not guess at %s',
+    (typed) => {
+      expect(parseCents(typed)).toBeNull();
+    },
+  );
 });

@@ -22,10 +22,18 @@ export async function bankSideOf(
   stripePaymentIntentId: string | null | undefined,
 ): Promise<BankSide> {
   if (!stripePaymentIntentId) return { state: 'NONE', lost: [] };
-  const mirrored = await db.paymentDispute.findMany({
-    where: { stripePaymentIntentId },
-    select: { status: true, amountCents: true, currency: true },
-  });
+  return bankSideFrom(
+    await db.paymentDispute.findMany({
+      where: { stripePaymentIntentId },
+      select: { status: true, amountCents: true, currency: true },
+    }),
+  );
+}
+
+// The same, from the disputes of one payment already read.
+export function bankSideFrom(
+  mirrored: { status: string; amountCents: number; currency: string }[],
+): BankSide {
   // An inquiry, which the bank opens before any dispute, is none.
   const real = mirrored.filter(({ status }) => !status.startsWith('warning_'));
   const lost = real.filter(({ status }) => status === 'lost');
@@ -38,16 +46,22 @@ export async function bankSideOf(
   return { state, lost };
 }
 
-// Whether the bank took back less than what was left of a payment. Told in
-// another currency, the two cannot be compared and it counts as all of it.
+// What is still with us of a payment, once what was refunded and what the bank
+// took back are out. Told in another currency, the two cannot be compared and
+// the bank took all of it.
+export function leftOfPayment(
+  lost: BankSide['lost'],
+  payment: { amount: number; refundedCents: number; currency: string },
+): number {
+  if (lost.some(({ currency }) => currency !== payment.currency)) return 0;
+  const taken = lost.reduce((sum, one) => sum + one.amountCents, 0);
+  return Math.max(0, payment.amount - payment.refundedCents - taken);
+}
+
+// Whether the bank took back less than what was left of a payment.
 export function takenBackInPart(
   lost: BankSide['lost'],
   payment: { amount: number; refundedCents: number; currency: string },
 ): boolean {
-  return (
-    lost.length > 0 &&
-    lost.every((dispute) => dispute.currency === payment.currency) &&
-    lost.reduce((sum, one) => sum + one.amountCents, 0) <
-      payment.amount - payment.refundedCents
-  );
+  return lost.length > 0 && leftOfPayment(lost, payment) > 0;
 }

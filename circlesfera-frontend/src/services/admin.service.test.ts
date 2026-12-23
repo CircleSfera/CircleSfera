@@ -343,6 +343,31 @@ const cases: Case[] = [
     ['admin/disputes', q({ state: 'open', page: 1 })],
   ],
   [
+    'settleDispute',
+    () => adminApi.settleDispute('d1', 'Paid by transfer'),
+    'post',
+    ['admin/disputes/d1/settle', { note: 'Paid by transfer' }],
+  ],
+  [
+    'getHandRefunds',
+    () => adminApi.getHandRefunds(2, 20),
+    'get',
+    ['admin/refunds', q({ page: 2, limit: 20 })],
+  ],
+  [
+    'settleHandRefund',
+    () =>
+      adminApi.settleHandRefund('PROMOTION', 'p1', {
+        way: 'NOTHING_OWED',
+        note: 'Refunded before',
+      }),
+    'post',
+    [
+      'admin/refunds/PROMOTION/p1/settle',
+      { way: 'NOTHING_OWED', note: 'Refunded before' },
+    ],
+  ],
+  [
     'getSubscriptions',
     () => adminApi.getSubscriptions({ status: 'active' }),
     'get',

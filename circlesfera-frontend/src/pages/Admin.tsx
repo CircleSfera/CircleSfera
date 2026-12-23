@@ -28,6 +28,7 @@ import {
   PlansTab,
   PostsTab,
   PromotionsTab,
+  RefundsTab,
   ReportsTab,
   ReviewBusinessTab,
   ReviewComplianceTab,
@@ -143,7 +144,8 @@ export default function Admin() {
         {activeTab === 'help-centre' && <HelpCentreTab onToast={addToast} />}
         {activeTab === 'plans' && <PlansTab onToast={addToast} />}
         {activeTab === 'subscriptions' && <SubscriptionsTab />}
-        {activeTab === 'disputes' && <DisputesTab />}
+        {activeTab === 'disputes' && <DisputesTab onToast={addToast} />}
+        {activeTab === 'refunds' && <RefundsTab onToast={addToast} />}
         {activeTab === 'moderation' && <ModerationTab onToast={addToast} />}
         {activeTab === 'firewall' && <FirewallTab onToast={addToast} />}
         {activeTab === 'monetization' && <MonetizationTab />}

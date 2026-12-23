@@ -11,6 +11,7 @@ vi.mock('../../services/admin.service', () => ({
     getSupportTickets: vi.fn(),
     getPromotions: vi.fn(),
     getDisputes: vi.fn(),
+    getHandRefunds: vi.fn(),
     getOverviewWeek: vi.fn(),
   },
 }));
@@ -61,6 +62,7 @@ describe('OverviewTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue({
       data: { data: [], meta: { total: 2, openCount: 2 } },
     } as never);
+    vi.mocked(adminApi.getHandRefunds).mockResolvedValue(total(5) as never);
   });
 
   it('shows every figure to an operator with every permission, each linked to its section', async () => {
@@ -82,6 +84,10 @@ describe('OverviewTab', () => {
     await waitFor(() => expect(disputes).toHaveTextContent('2'));
     expect(disputes).toHaveAttribute('href', '/disputes');
 
+    const refunds = screen.getByRole('link', { name: /Refunds by hand/ });
+    await waitFor(() => expect(refunds).toHaveTextContent('5'));
+    expect(refunds).toHaveAttribute('href', '/refunds');
+
     const tickets = screen.getByRole('link', { name: /Open tickets/ });
     await waitFor(() => expect(tickets).toHaveTextContent('4'));
     expect(tickets).toHaveTextContent('2 past target · 1 with moderation');
@@ -98,6 +104,7 @@ describe('OverviewTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue({
       data: { data: [], meta: { total: 0, openCount: 0 } },
     } as never);
+    vi.mocked(adminApi.getHandRefunds).mockResolvedValue(total(0) as never);
     withPermissions('payments', 'support', 'content');
     renderWithProviders(<OverviewTab />);
 
@@ -112,6 +119,7 @@ describe('OverviewTab', () => {
       ).toEqual([
         '/support',
         '/disputes',
+        '/refunds',
         '/promotions',
         '/subscriptions',
         '/monetization',
@@ -177,5 +185,6 @@ describe('OverviewTab', () => {
     expect(adminApi.getMonetizationAnalytics).not.toHaveBeenCalled();
     expect(adminApi.getPromotions).not.toHaveBeenCalled();
     expect(adminApi.getDisputes).not.toHaveBeenCalled();
+    expect(adminApi.getHandRefunds).not.toHaveBeenCalled();
   });
 });

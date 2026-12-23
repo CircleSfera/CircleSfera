@@ -207,6 +207,8 @@ function refundView(
 ): AdRefundView | null {
   const { refundBudgetCents, refundedCents, creditNoteId } = payment;
   if (!refundBudgetCents) return null;
+  // Staff looked at it and nothing was owed.
+  if (refundedCents === 0) return null;
   if (refundedCents === null && payment.closedAt) return null;
   let status: AdRefundView['status'] = 'DUE';
   if (refundedCents !== null) status = 'MADE';

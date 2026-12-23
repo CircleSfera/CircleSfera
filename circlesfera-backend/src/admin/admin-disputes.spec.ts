@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import request from 'supertest';
@@ -11,6 +12,7 @@ import {
   vi,
 } from 'vitest';
 import {
+  ADMIN_STEP_UP_KEY,
   AdminGuard,
   STAFF_PERMISSIONS_KEY,
 } from '../auth/guards/admin.guard.js';
@@ -28,7 +30,10 @@ describe('AdminDisputesService', () => {
     paymentDispute: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn(),
     },
+    adminAuditLog: { create: vi.fn() },
+    $transaction: vi.fn((run: (tx: unknown) => unknown) => run(prisma)),
   };
   const service = new AdminDisputesService(prisma as never);
   const query = () => prisma.paymentDispute.findMany.mock.calls[0][0];
@@ -85,11 +90,78 @@ describe('AdminDisputesService', () => {
       openCount: 2,
     });
   });
+
+  const AD = { id: 't1', type: 'AD_CAMPAIGN_PAYMENT', sender: { id: 'u1' } };
+  it.each([
+    ['a lost one of an ad', { status: 'lost', transaction: AD }, true],
+    [
+      'one settled already',
+      { status: 'lost', transaction: AD, settledAt: new Date() },
+      false,
+    ],
+    ['a won one', { status: 'won', transaction: AD }, false],
+    [
+      'one of a promotion',
+      { status: 'lost', transaction: { ...AD, type: 'PROMOTION_PAYMENT' } },
+      false,
+    ],
+    [
+      'one of an erased account',
+      { status: 'lost', transaction: { ...AD, sender: null } },
+      false,
+    ],
+    ['one of a plan', { status: 'lost', transaction: null }, false],
+  ])(
+    'says whether %s stops the person from buying',
+    async (_what, row, stops) => {
+      prisma.paymentDispute.findMany.mockResolvedValue([
+        { settledAt: null, ...row },
+      ] as never);
+
+      const { data } = await service.getDisputes();
+
+      expect(data[0].stopsBuying).toBe(stops);
+      expect(data[0]).not.toHaveProperty('settledAt');
+    },
+  );
+
+  it('settles a lost one of an ad, once, with who did it and how', async () => {
+    prisma.paymentDispute.updateMany.mockResolvedValueOnce({ count: 1 });
+    await service.settleDispute('admin-1', 'd1', 'Paid by transfer');
+
+    expect(prisma.paymentDispute.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'd1',
+        status: 'lost',
+        settledAt: null,
+        transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: { not: null } },
+      },
+      data: { settledAt: expect.any(Date) },
+    });
+    expect(prisma.adminAuditLog.create).toHaveBeenCalledWith({
+      data: {
+        adminId: 'admin-1',
+        action: 'DISPUTE_SETTLED',
+        targetType: 'DISPUTE',
+        targetId: 'd1',
+        details: JSON.stringify({ note: 'Paid by transfer' }),
+      },
+    });
+  });
+
+  it('settles nothing that is open, won or settled already', async () => {
+    prisma.paymentDispute.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(
+      service.settleDispute('admin-1', 'd1', 'Paid by transfer'),
+    ).rejects.toMatchObject({ errorCode: ErrorCode.DISPUTE_NOT_TO_SETTLE });
+    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('AdminDisputesController', () => {
   let app: INestApplication;
-  const mockService = { getDisputes: vi.fn() };
+  const mockService = { getDisputes: vi.fn(), settleDispute: vi.fn() };
 
   beforeAll(async () => {
     app = await createControllerApp({
@@ -130,6 +202,31 @@ describe('AdminDisputesController', () => {
       .expect(200);
 
     expect(mockService.getDisputes).toHaveBeenCalledWith(2, 10, 'open');
+  });
+
+  it('settles one with its note, after asking again who they are', async () => {
+    const id = '4f3d2c1b-0a9e-4d8c-b7a6-1234567890ab';
+    mockService.settleDispute.mockResolvedValue({ settled: true });
+    const post = (note: string) =>
+      request(app.getHttpServer())
+        .post(`/api/v1/admin/disputes/${id}/settle`)
+        .set(ADMIN_BEARER)
+        .send({ note });
+
+    await post(' Paid by transfer ').expect(201);
+    expect(mockService.settleDispute).toHaveBeenCalledWith(
+      expect.any(String),
+      id,
+      'Paid by transfer',
+    );
+    await post('short').expect(400);
+    expect(mockService.settleDispute).toHaveBeenCalledOnce();
+    expect(
+      new Reflector().get(
+        ADMIN_STEP_UP_KEY,
+        AdminDisputesController.prototype.settleDispute,
+      ),
+    ).toBe(true);
   });
 
   it('rejects a state that does not exist', async () => {

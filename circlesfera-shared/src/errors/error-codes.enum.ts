@@ -322,6 +322,14 @@ export enum ErrorCode {
   // The bank disputes, or took back, an earlier advertising payment of the
   // person: nothing more is bought until it is settled.
   AD_PAYMENT_DISPUTED = 'AD_PAYMENT_DISPUTED',
+  // Staff write down a refund they made by hand: somebody did already, the
+  // bank is still deciding a dispute of the payment, or it is more than what
+  // is owed.
+  REFUND_ALREADY_SETTLED = 'REFUND_ALREADY_SETTLED',
+  REFUND_WAITS_FOR_BANK = 'REFUND_WAITS_FOR_BANK',
+  REFUND_ABOVE_OWED = 'REFUND_ABOVE_OWED',
+  // A dispute that was not lost, or that was settled already.
+  DISPUTE_NOT_TO_SETTLE = 'DISPUTE_NOT_TO_SETTLE',
   // Another request is opening a payment of the campaign, or it was just
   // paid and the campaign has not taken it yet.
   AD_PAYMENT_IN_PROGRESS = 'AD_PAYMENT_IN_PROGRESS',

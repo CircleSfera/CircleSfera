@@ -219,6 +219,7 @@ describe('paying a campaign', () => {
         status,
         amountCents,
         currency: 'EUR',
+        settledAt: null,
       });
     }
     return events.applyDisputeToPayment({
@@ -1726,6 +1727,15 @@ describe('paying a campaign', () => {
       });
       await expect(payments.pay(owner, ready().id, input)).rejects.toEqual(
         failsWith('AD_PAYMENT_DISPUTED'),
+      );
+    });
+
+    it('lost and settled by staff, lets the person buy again', async () => {
+      const { session } = await paid();
+      await dispute(session, 'lost');
+      db.disputes[0].settledAt = new Date();
+      await expect(payments.pay(owner, ready().id, input)).resolves.toEqual(
+        expect.objectContaining({ paymentId: expect.any(String) }),
       );
     });
 
