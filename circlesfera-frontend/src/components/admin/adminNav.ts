@@ -11,6 +11,7 @@ import {
   Flag,
   FlaskConical,
   FolderTree,
+  GalleryVerticalEnd,
   Gavel,
   Hash,
   ImageIcon,
@@ -56,6 +57,7 @@ export type AdminTab =
   | 'verification'
   | 'monetization'
   | 'promotions'
+  | 'creatives'
   | 'moderation'
   | 'firewall'
   | 'newsletter'
@@ -98,6 +100,8 @@ export const ADMIN_TAB_PERMISSIONS: Record<
   analytics: 'users.read',
   monetization: 'payments',
   promotions: 'content',
+  // The ads of paid campaigns.
+  creatives: 'content',
   verification: 'users.read',
   whitelist: 'users.write',
   newsletter: 'system',
@@ -161,6 +165,11 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         id: 'promotions',
         labelKey: 'admin.nav.promotions',
         icon: Megaphone,
+      },
+      {
+        id: 'creatives',
+        labelKey: 'admin.nav.creatives',
+        icon: GalleryVerticalEnd,
       },
       {
         id: 'verification',
@@ -364,6 +373,7 @@ const BACKOFFICE_TABS: readonly AdminTab[] = [
   'subscriptions',
   'disputes',
   'promotions',
+  'creatives',
   'monetization',
   'newsletter',
   'review-business',

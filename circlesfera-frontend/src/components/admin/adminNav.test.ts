@@ -52,6 +52,7 @@ describe('the two staff sites', () => {
       'subscriptions',
       'disputes',
       'promotions',
+      'creatives',
       'monetization',
       'newsletter',
       'review-business',
