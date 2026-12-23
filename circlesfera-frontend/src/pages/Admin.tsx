@@ -11,6 +11,7 @@ import {
   AuditLogTab,
   CommentsTab,
   CompanyVerificationsTab,
+  CreativesTab,
   DisputesTab,
   ExperimentsTab,
   FirewallTab,
@@ -147,6 +148,7 @@ export default function Admin() {
         {activeTab === 'firewall' && <FirewallTab onToast={addToast} />}
         {activeTab === 'monetization' && <MonetizationTab />}
         {activeTab === 'promotions' && <PromotionsTab onToast={addToast} />}
+        {activeTab === 'creatives' && <CreativesTab />}
         {activeTab === 'verification' && (
           <UserVerificationTab onToast={addToast} />
         )}

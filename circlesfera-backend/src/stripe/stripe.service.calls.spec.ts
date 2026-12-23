@@ -18,7 +18,7 @@ const client = {
       list: vi.fn(),
     },
   },
-  refunds: { create: vi.fn(), list: vi.fn() },
+  refunds: { create: vi.fn(), list: vi.fn(), retrieve: vi.fn() },
   paymentIntents: { retrieve: vi.fn() },
   invoices: { list: vi.fn(), voidInvoice: vi.fn() },
   invoicePayments: { list: vi.fn() },
@@ -905,17 +905,23 @@ describe('StripeService refund of a checkout', () => {
     });
     expect(client.refunds.create).not.toHaveBeenCalled();
 
-    // None standing for it: refunded.
-    client.refunds.list.mockReturnValue(
-      refundsOf([{ ...standing, status: 'canceled' }]),
-    );
-    client.refunds.create.mockResolvedValue({ id: 're_new' });
-    await expect(
+    const ask = () =>
       refund(service, 350, {
         metadata: { promotionId: 'promo-1', type: 'ended-unspent' },
         oncePer: 'promotionId',
-      }),
-    ).resolves.toEqual({ id: 're_new' });
+      });
+    // Its own was refused by the bank: told, never made again.
+    for (const status of ['failed', 'canceled']) {
+      const refused = { ...standing, id: 're_refused', status };
+      client.refunds.list.mockReturnValue(refundsOf([refused]));
+      await expect(ask()).resolves.toBe(refused);
+    }
+    expect(client.refunds.create).not.toHaveBeenCalled();
+
+    // None was ever asked for it: refunded.
+    client.refunds.list.mockReturnValue(refundsOf([]));
+    client.refunds.create.mockResolvedValue({ id: 're_new' });
+    await expect(ask()).resolves.toEqual({ id: 're_new' });
   });
 
   it('refunds nothing when the payment holds a refund made outside, as by hand in the dashboard, and says which', async () => {
@@ -1110,6 +1116,61 @@ describe('StripeService event deliveries', () => {
       created: { gte: 1793188800, lte: 1793271600 },
       limit: 100,
     });
+  });
+});
+
+describe('StripeService refunds that failed', () => {
+  const { service } = serviceWith();
+
+  it('reads the notices of all that failed or were cancelled since a moment', async () => {
+    const change = (id: string, status: string) => ({
+      id,
+      type: 'refund.updated',
+      data: { object: { status } },
+    });
+    const events = [
+      { id: 'evt_1', type: 'refund.failed' },
+      change('evt_2', 'canceled'),
+      change('evt_3', 'succeeded'),
+    ];
+    client.events.list.mockReturnValue({
+      async *[Symbol.asyncIterator]() {
+        yield* events;
+      },
+    });
+    await expect(
+      service.listFailedRefundEvents(new Date('2026-10-28T12:00:00.000Z')),
+    ).resolves.toEqual(events.slice(0, 2));
+    expect(client.events.list).toHaveBeenLastCalledWith({
+      types: ['refund.failed', 'refund.updated'],
+      created: { gte: 1793188800 },
+      limit: 100,
+    });
+  });
+
+  it('counts what stands as refunded of a payment', async () => {
+    client.refunds.list.mockReturnValue({
+      async *[Symbol.asyncIterator]() {
+        yield { status: 'succeeded', amount: 300 };
+        yield { status: 'pending', amount: 50 };
+        yield { status: 'failed', amount: 400 };
+        yield { status: 'canceled', amount: 200 };
+      },
+    });
+    await expect(service.getRefundsOf('pi_1')).resolves.toEqual({
+      refundedCents: 350,
+      someFailed: true,
+    });
+    expect(client.refunds.list).toHaveBeenLastCalledWith({
+      payment_intent: 'pi_1',
+      limit: 100,
+    });
+  });
+
+  it('reads one refund', async () => {
+    client.refunds.retrieve.mockResolvedValue({ id: 're_1' });
+    await expect(service.getRefund('re_1')).resolves.toEqual({ id: 're_1' });
+    expect(client.refunds.retrieve).toHaveBeenCalledWith('re_1');
   });
 });
 

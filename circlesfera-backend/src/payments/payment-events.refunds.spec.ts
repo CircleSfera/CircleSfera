@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentEventsService } from './payment-events.service.js';
 
+const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+vi.mock('@sentry/nestjs', async (original) => ({
+  ...(await original<typeof import('@sentry/nestjs')>()),
+  captureMessage: sentry.captureMessage,
+}));
+
 // A payment of €10.00 for a promotion.
 const PAYMENT = {
   id: 'tx_1',
@@ -16,10 +22,14 @@ describe('PaymentEventsService: refunds and disputes', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
-    paymentDispute: { findUnique: vi.fn(), updateMany: vi.fn() },
-    promotion: { updateMany: vi.fn() },
+    paymentDispute: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    promotion: { findUnique: vi.fn(), updateMany: vi.fn() },
     $queryRaw: vi.fn(),
-    $transaction: (work: (tx: unknown) => Promise<void>) => work(prisma),
+    $transaction: (work: (tx: unknown) => Promise<unknown>) => work(prisma),
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.
@@ -30,6 +40,168 @@ describe('PaymentEventsService: refunds and disputes', () => {
     prisma.transaction.findUnique.mockResolvedValue({ ...PAYMENT });
     prisma.paymentDispute.findUnique.mockResolvedValue(null);
     service = new PaymentEventsService(prisma as never);
+  });
+
+  describe('handleRefundFailed', () => {
+    // What the database holds of the refund and of its payment.
+    let line: { id: string; promotionId: string | null } | null;
+    let payment: { status: string; refundedCents: number };
+    // What the provider still counts as refunded of the payment.
+    let standing: number;
+    const failed = (
+      metadata: Record<string, string> = {},
+      failure_reason = 'declined',
+    ) =>
+      service.handleRefundFailed(
+        { id: 're_1', payment_intent: 'pi_1', metadata, failure_reason },
+        async () => ({ refundedCents: standing, someFailed: true }),
+      );
+    const told = () => sentry.captureMessage.mock.calls.length;
+    const undone = {
+      refundedAt: null,
+      refundConfirmedAt: null,
+      refundClaimedAt: null,
+      refundSkippedAt: expect.any(Date),
+      refundSkippedReason: 'refund_failed',
+    };
+
+    beforeEach(() => {
+      line = { id: 'tx_refund', promotionId: 'promo_1' };
+      payment = { status: 'COMPLETED', refundedCents: 400 };
+      standing = 0;
+      prisma.transaction.findUnique.mockImplementation(({ where }) =>
+        where.stripePaymentIntentId === 're_1'
+          ? line
+          : { ...PAYMENT, ...payment },
+      );
+      prisma.transaction.updateMany.mockResolvedValue({ count: 1 });
+      prisma.promotion.updateMany.mockResolvedValue({ count: 1 });
+      prisma.promotion.findUnique.mockResolvedValue({ id: 'promo_1' });
+      prisma.paymentDispute.findMany.mockResolvedValue([]);
+    });
+
+    it('undoes the refund written down, and staff are told once', async () => {
+      await failed();
+      prisma.transaction.updateMany.mockResolvedValue({ count: 0 });
+      await failed();
+
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tx_refund', status: { not: 'FAILED' } },
+        data: { status: 'FAILED' },
+      });
+      expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+        // Whatever staff were told of it before.
+        where: { id: 'promo_1' },
+        data: undone,
+      });
+      expect(told()).toBe(1);
+      expect(sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('Refund re_1 failed'),
+        expect.objectContaining({ level: 'error' }),
+      );
+    });
+
+    it('leaves to staff one of a promotion that was still pending, once', async () => {
+      line = null;
+      await failed({ promotionId: 'promo_1' });
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+        where: { id: 'promo_1', refundSkippedAt: null, refundedAt: null },
+        data: undone,
+      });
+      expect(told()).toBe(1);
+
+      prisma.promotion.updateMany.mockResolvedValue({ count: 0 });
+      await failed({ promotionId: 'promo_1' });
+      expect(told()).toBe(1);
+      // Its payment is put right all the same: staff may have been told by
+      // the job that refunds it.
+      expect(prisma.transaction.update).toHaveBeenCalledTimes(2);
+
+      // Erased since: nobody else would ever know of it.
+      prisma.promotion.findUnique.mockResolvedValue(null);
+      await failed({ promotionId: 'promo_1' });
+      expect(told()).toBe(2);
+    });
+
+    it('tells staff never to refund besides one whose payment was disputed', async () => {
+      await failed({}, 'charge_for_pending_refund_disputed');
+      expect(sentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('must answer the dispute, never refund it'),
+        expect.anything(),
+      );
+    });
+
+    it('tells staff of one that is of no promotion', async () => {
+      line = null;
+      await failed();
+      expect(told()).toBe(1);
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a part of it', 'COMPLETED', 700, [], { refundedCents: 300 }],
+      [
+        'all of it',
+        'REFUNDED',
+        400,
+        // Settled for CircleSfera, or never more than a question.
+        ['won', 'warning_needs_response'],
+        { refundedCents: 0, status: 'COMPLETED' },
+      ],
+      [
+        'what the bank disputes still',
+        'REFUNDED',
+        400,
+        ['won', 'needs_response'],
+        { refundedCents: 0, status: 'DISPUTED' },
+      ],
+      [
+        'what the bank took back too',
+        'REFUNDED',
+        400,
+        ['needs_response', 'lost'],
+        { refundedCents: 0 },
+      ],
+    ])(
+      'its payment counts again when it was %s',
+      async (_case, status, refundedCents, disputes, data) => {
+        payment = { status, refundedCents };
+        standing = data.refundedCents;
+        prisma.paymentDispute.findMany.mockResolvedValue(
+          disputes.map((status) => ({ status })),
+        );
+        await failed();
+        expect(prisma.transaction.update).toHaveBeenCalledWith({
+          where: { id: 'tx_1' },
+          data,
+        });
+      },
+    );
+
+    it('takes nothing off a payment already right, or that is not known', async () => {
+      standing = 400;
+      await failed();
+      const read = vi.fn();
+      await service.handleRefundFailed(
+        { id: 're_1', payment_intent: null, metadata: null },
+        read,
+      );
+      expect(read).not.toHaveBeenCalled();
+      expect(prisma.transaction.update).not.toHaveBeenCalled();
+      expect(told()).toBe(2);
+    });
+
+    it('changes nothing when the provider does not say what stands, and is tried again', async () => {
+      await expect(
+        service.handleRefundFailed(
+          { id: 're_1', payment_intent: 'pi_1', metadata: {} },
+          () => Promise.reject(new Error('no answer')),
+        ),
+      ).rejects.toThrow('no answer');
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+      expect(told()).toBe(0);
+    });
   });
 
   describe('handleChargeRefunded', () => {
@@ -51,6 +223,31 @@ describe('PaymentEventsService: refunds and disputes', () => {
         data: { refundedCents: 500 },
       });
     });
+
+    it.each([
+      [
+        'counts what stands when a refund it counted failed since',
+        400,
+        true,
+        400,
+      ],
+      ['never counts more than it says', 900, true, 500],
+      ['is believed when no refund failed', 0, false, 500],
+      ['changes nothing when none stands', 0, true, null],
+    ])(
+      'a notice that comes late %s',
+      async (_case, refundedCents, someFailed, counted) => {
+        const read = vi.fn().mockResolvedValue({ refundedCents, someFailed });
+        await service.handleChargeRefunded(
+          { payment_intent: 'pi_1', amount: 1000, amount_refunded: 500 },
+          read,
+        );
+        expect(read).toHaveBeenCalledWith('pi_1');
+        expect(
+          prisma.transaction.update.mock.calls.map(([{ data }]) => data),
+        ).toEqual(counted === null ? [] : [{ refundedCents: counted }]);
+      },
+    );
 
     it('records the refunded total, not a sum, when more of the payment is refunded', async () => {
       prisma.transaction.findUnique.mockResolvedValue({

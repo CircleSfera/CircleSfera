@@ -8,20 +8,26 @@
  * they use it or not. This fails the build when:
  *
  *   - a file that loads only on demand is listed (the video editor's FFmpeg
- *     files, the fonts used to export images);
+ *     files, the fonts used to export images, the legal notice);
+ *   - the legal notice, which names a person, is not a file of its own;
  *   - the listed files add up to more than the budget below.
  *
  * Usage (after `vite build`): node scripts/check-service-worker-precache.mjs
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const dist = resolve(import.meta.dirname, '..', 'dist');
 const serviceWorker = join(dist, 'service-worker.js');
 
 // Files fetched only when a feature needs them.
-const ON_DEMAND = [/^ffmpeg\//, /^fonts\/.*\.ttf$/];
+const LEGAL_NOTICE = /^LegalNotice-.*\.js$/;
+const ON_DEMAND = [
+  /^ffmpeg\//,
+  /^fonts\/.*\.ttf$/,
+  /^assets\/LegalNotice-.*\.js$/,
+];
 
 // Total precache size the service worker may download, in MiB: the measured
 // size with some room, only to be tightened.
@@ -55,6 +61,12 @@ for (const url of urls) {
   }
   const file = join(dist, url);
   if (existsSync(file)) totalBytes += statSync(file).size;
+}
+
+if (!readdirSync(join(dist, 'assets')).some((f) => LEGAL_NOTICE.test(f))) {
+  problems.push(
+    'The legal notice has no file of its own: who it names would be in one everybody downloads.',
+  );
 }
 
 const totalMib = totalBytes / 1024 / 1024;

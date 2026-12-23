@@ -13,7 +13,8 @@ export type RefundPromotionResult =
       reason:
         | 'already_refunded'
         // Another path (cancel, staff reject, the end-date job) is refunding
-        // it at this moment: that one refunds it.
+        // it at this moment: that one refunds it. Or the bank has not given
+        // it back yet: the end-date job records it once it does.
         | 'in_progress'
         | 'not_charged'
         | 'no_remaining_budget'
@@ -60,6 +61,17 @@ export class RefundPromotionUseCase {
     }
     if (!promo.stripePaymentIntentId || !promo.chargedAt) {
       return { refunded: false, reason: 'not_charged' };
+    }
+
+    // Staff give it back by hand, or did: never refunded a second time.
+    if (promo.refundSkippedAt) {
+      return {
+        refunded: false,
+        reason:
+          promo.refundSkippedReason === 'refunded_outside'
+            ? 'refunded_outside'
+            : 'refund_failed',
+      };
     }
 
     const amountInCents = Math.max(0, promo.budgetCents);
@@ -130,7 +142,25 @@ export class RefundPromotionUseCase {
       refund &&
       (refund.status === 'failed' || refund.status === 'canceled')
     ) {
-      return this.leaveToStaff(promo, claimedAt, release, 'refund_failed');
+      return this.leaveToStaff(
+        promo,
+        claimedAt,
+        release,
+        'refund_failed',
+        // Disputed meanwhile, the bank gives the money back if the buyer
+        // wins.
+        refund.failure_reason === 'charge_for_pending_refund_disputed'
+          ? 'staff must answer the dispute of its payment, never refund it besides'
+          : undefined,
+      );
+    }
+
+    // Asked for, and the bank has not given it back yet: it may still fail.
+    // Recorded once it is known, by the end-date job, which finds the same
+    // refund at the provider.
+    if (refund?.status === 'pending' || refund?.status === 'requires_action') {
+      await release();
+      return { refunded: false, reason: 'in_progress' };
     }
 
     if (refund) {
@@ -154,7 +184,7 @@ export class RefundPromotionUseCase {
         await this.prisma.$transaction(async (tx) => {
           await tx.promotion.update({
             where: { id: promotionId },
-            data: { refundedAt },
+            data: { refundedAt, refundConfirmedAt: refundedAt },
           });
           await tx.transaction.create({
             data: {
@@ -193,7 +223,7 @@ export class RefundPromotionUseCase {
         // duplicate, is left to write.
         await this.prisma.promotion.updateMany({
           where: { id: promotionId, refundedAt: null },
-          data: { refundedAt },
+          data: { refundedAt, refundConfirmedAt: refundedAt },
         });
       }
       return {
@@ -216,6 +246,7 @@ export class RefundPromotionUseCase {
     claimedAt: Date,
     release: () => Promise<unknown>,
     reason: 'refunded_outside' | 'refund_failed' = 'refunded_outside',
+    task = 'staff must refund it',
   ): Promise<RefundPromotionResult> {
     const { count } = await this.prisma.promotion.updateMany({
       where: {
@@ -234,7 +265,7 @@ export class RefundPromotionUseCase {
       await release();
       return { refunded: false, reason };
     }
-    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); staff must refund it`;
+    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); ${task}`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'warning',

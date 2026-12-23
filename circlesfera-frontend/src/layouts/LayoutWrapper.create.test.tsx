@@ -184,7 +184,13 @@ describe('LayoutWrapper room for the bottom bar', () => {
 });
 
 describe('LayoutWrapper on a legal page, signed in', () => {
-  it.each(['/terms', '/privacy', '/guidelines', '/report-illegal-content'])(
+  it.each([
+    '/terms',
+    '/privacy',
+    '/guidelines',
+    '/report-illegal-content',
+    '/legal-notice',
+  ])(
     'shows %s as a screen of its own: no TopNav or BottomNav, the Sidebar kept',
     (path) => {
       renderWithProviders(

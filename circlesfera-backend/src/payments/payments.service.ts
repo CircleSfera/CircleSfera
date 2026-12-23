@@ -2540,6 +2540,18 @@ export class PaymentsService {
       case 'charge.refunded': {
         await this.paymentEvents.handleChargeRefunded(
           data.object as StripeRefundedCharge,
+          (paid) => this.stripeService.getRefundsOf(paid),
+        );
+        break;
+      }
+
+      case 'refund.updated':
+      case 'refund.failed': {
+        const refund = data.object as Stripe.Refund;
+        // One cancelled comes as a change; no other change matters here.
+        if (type === 'refund.updated' && refund.status !== 'canceled') break;
+        await this.paymentEvents.handleRefundFailed(refund, (paid) =>
+          this.stripeService.getRefundsOf(paid),
         );
         break;
       }

@@ -1215,6 +1215,20 @@
       "log_in": "Entrar",
       "sign_up": "Crear cuenta"
     },
+    "notice": {
+      "title": "Aviso legal - CircleSfera",
+      "header_title": "Aviso legal",
+      "sections": {
+        "s1_title": "1. Quién presta el servicio",
+        "s1_content": "CircleSfera (circlesfera.com y sus aplicaciones) es un servicio de {{name}}, con NIF {{taxId}} y domicilio en {{address}}, España.",
+        "s2_title": "2. Contacto",
+        "s2_content": "Escríbenos a legal@circlesfera.com.",
+        "s3_title": "3. Precios",
+        "s3_content": "Los precios de los planes y de las promociones se muestran en euros antes de pagar y son finales: si en tu país hay impuestos, ya están dentro.",
+        "s4_title": "4. Condiciones y privacidad",
+        "s4_content": "El uso de CircleSfera se rige por los Términos, las Normas de la Comunidad y la Política de Privacidad."
+      }
+    },
     "community": {
       "title": "Normas de la Comunidad - CircleSfera",
       "header_title": "Normas de la Comunidad",
@@ -1305,12 +1319,14 @@
       "privacy_hub": "Legal",
       "legal_center": "Legal",
       "terms_hub": "Legal",
-      "community_hub": "Legal"
+      "community_hub": "Legal",
+      "notice_hub": "Legal"
     },
     "quotes": {
       "privacy": "Qué datos guardamos, para qué los usamos y cómo puedes controlarlos.",
       "terms": "Las condiciones para usar CircleSfera, escritas para que se entiendan.",
-      "community": "Lo que se puede publicar en CircleSfera y cómo se aplican las normas."
+      "community": "Lo que se puede publicar en CircleSfera y cómo se aplican las normas.",
+      "notice": "Quién presta CircleSfera y cómo contactar."
     },
     "help_title": "¿Tienes dudas sobre este documento?",
     "help_desc": "Escríbenos desde Soporte y una persona te responde."
@@ -3162,7 +3178,8 @@
       "review": "Revisión",
       "review_compliance": "Cumplimiento de normas",
       "review_business": "Pagos",
-      "company_verifications": "Verificación de empresas"
+      "company_verifications": "Verificación de empresas",
+      "creatives": "Revisión de anuncios"
     },
     "table": {
       "empty_title": "No hay datos disponibles",
@@ -3998,6 +4015,7 @@
         "ACCOUNT_RESTORED": "Restauró cuenta",
         "SUBSCRIPTION_ADJUSTED": "Ajustó suscripción",
         "SUBSCRIPTION_CANCELLED": "Canceló suscripción",
+        "PROMOTION_APPROVED": "Aprobó promoción",
         "PROMOTION_REJECTED": "Rechazó promoción",
         "CREATE_AUDIO": "Creó audio",
         "UPDATE_AUDIO": "Actualizó audio",
@@ -5318,6 +5336,88 @@
       "DESTINATION": "Enlace que falla o no corresponde",
       "PAYER": "No dice quién paga",
       "COMMUNITY_GUIDELINES": "Normas de la comunidad"
+    },
+    "creatives": {
+      "title": "Revisión de anuncios",
+      "subtitle": "Ningún anuncio de una campaña pagada se muestra hasta que se aprueba aquí",
+      "case_title": "Anuncio",
+      "filter": {
+        "PENDING": "En espera",
+        "APPROVED": "Aprobados",
+        "REJECTED": "Rechazados"
+      },
+      "state": {
+        "PENDING": "En espera",
+        "APPROVED": "Aprobado",
+        "REJECTED": "Rechazado"
+      },
+      "empty": {
+        "PENDING": "No hay anuncios en espera",
+        "APPROVED": "No hay anuncios aprobados",
+        "REJECTED": "No hay anuncios rechazados"
+      },
+      "load_failed": "No se han podido cargar los anuncios",
+      "retry": "Reintentar",
+      "blocked": "Ahora no se puede aprobar",
+      "blockers": {
+        "CAMPAIGN_DISPUTED": "El banco disputa el pago de la campaña.",
+        "ADVERTISER_NOT_ALLOWED": "El anunciante ya no cumple lo que pedimos para anunciarse.",
+        "POST_NOT_AVAILABLE": "La publicación ya no existe, no es pública o no ha pasado la comprobación automática.",
+        "POLITICAL_AD": "El anunciante dice que es político. CircleSfera no muestra anuncios políticos."
+      },
+      "media": "Lo que muestra el anuncio",
+      "media_item": "Elemento {{n}} del anuncio",
+      "open_post": "Abrir la publicación",
+      "no_post": "La publicación de este anuncio se ha borrado.",
+      "caption": "Texto",
+      "no_caption": "Sin texto",
+      "destination": "Lleva a",
+      "rejected_for": "Rechazado por",
+      "payer": "Lo paga",
+      "political": "Político, según el anunciante",
+      "yes": "Sí",
+      "no": "No",
+      "campaign": "Campaña",
+      "objective": "Objetivo",
+      "objectives": {
+        "REACH": "Alcance",
+        "PROFILE_VISITS": "Visitas al perfil",
+        "LINK_CLICKS": "Clics en un enlace",
+        "MESSAGES": "Mensajes"
+      },
+      "days": "Días",
+      "countries": "Países",
+      "everywhere": "Todos",
+      "topics": "Intereses",
+      "any_topic": "Cualquiera",
+      "placements": "Se muestra en",
+      "places": {
+        "FEED": "Feed",
+        "FRAMES": "Frames",
+        "STORIES": "Stories"
+      },
+      "paid": "Pagado",
+      "paid_with_vat": "{{total}} ({{vat}} de IVA)",
+      "address": "Dirección que dio",
+      "sent": "Enviado o cambiado",
+      "address_check": "A la empresa no se le cobró IVA, y en España eso solo es correcto en Canarias, Ceuta y Melilla. La he buscado por su nombre en un registro público o en su web, y está allí.",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "take_down": "Rechazar y dejar de mostrarlo",
+      "reject_title": "Rechazar el anuncio",
+      "reject_hint": "El anunciante lee la norma y los hechos tal como los escribas, y puede apelar.",
+      "rule": "Norma que incumple",
+      "rule_choose": "Elige una norma",
+      "reason": "Los hechos",
+      "reason_placeholder": "Qué parte del anuncio incumple la norma y qué hay que cambiar",
+      "confirm_reject": "Rechazar y avisar",
+      "done": {
+        "APPROVED": "Anuncio aprobado",
+        "REJECTED": "Anuncio rechazado. Hemos avisado al anunciante."
+      },
+      "decide_failed": "No se ha podido guardar la decisión",
+      "changed": "El anunciante ha cambiado este anuncio después de que lo abrieras, así que esta versión ya no se puede decidir.",
+      "see_changes": "Ver la versión nueva"
     }
   },
   "collections": {
@@ -6099,7 +6199,8 @@
       "guidelines": "Normas",
       "copyright": "© 2026 CircleSfera Social. Todos los derechos reservados.",
       "designed_for": "Diseñado para la próxima generación de creadores.",
-      "report_illegal": "Denunciar contenido ilegal"
+      "report_illegal": "Denunciar contenido ilegal",
+      "legal_notice": "Aviso legal"
     },
     "collapse": "Contraer",
     "expand": "Expandir",

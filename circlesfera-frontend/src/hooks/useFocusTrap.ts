@@ -25,7 +25,6 @@ export function useFocusTrap<T extends HTMLElement>(
     // Store previous focus
     previousFocusRef.current = document.activeElement as HTMLElement;
 
-    // Get all focusable elements
     const focusableSelectors = [
       'a[href]',
       'button:not([disabled])',
@@ -35,19 +34,16 @@ export function useFocusTrap<T extends HTMLElement>(
       '[tabindex]:not([tabindex="-1"])',
     ].join(', ');
 
-    const focusableElements = Array.from(
-      container.querySelectorAll<HTMLElement>(focusableSelectors),
-    ).filter(
-      (el) =>
-        !el.hasAttribute('disabled') &&
-        el.getAttribute('aria-hidden') !== 'true',
-    );
+    // Read when needed, never kept: a dialog enables, adds and takes away
+    // controls while it is open.
+    const focusable = () =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(focusableSelectors),
+      ).filter((el) => el.getAttribute('aria-hidden') !== 'true');
 
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-
-    if (firstElement) {
-      firstElement.focus();
+    const [initial] = focusable();
+    if (initial) {
+      initial.focus();
     } else {
       container.focus(); // Fallback if no focusable elements inside
     }
@@ -59,7 +55,10 @@ export function useFocusTrap<T extends HTMLElement>(
         return;
       }
       if (e.key !== 'Tab') return;
-      if (!focusableElements.length) {
+      const elements = focusable();
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+      if (!firstElement) {
         e.preventDefault(); // Trap strictly if no focusable elements
         return;
       }
