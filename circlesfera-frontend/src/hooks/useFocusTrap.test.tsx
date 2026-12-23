@@ -56,6 +56,44 @@ function Toggled({ active }: { active: boolean }) {
   );
 }
 
+// A form whose button can be used only once something is written.
+function Form() {
+  const [text, setText] = useState('');
+  const ref = useFocusTrap<HTMLDivElement>(true);
+  return (
+    <div ref={ref} tabIndex={-1}>
+      <input
+        aria-label="Reason"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button type="button">Cancel</button>
+      <button type="button" disabled={!text}>
+        Send
+      </button>
+    </div>
+  );
+}
+
+it('lets the focus reach a button enabled after the dialog opened', () => {
+  render(<Form />);
+  const reason = screen.getByLabelText('Reason');
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  const send = screen.getByRole('button', { name: 'Send' });
+  // Disabled, the last control is the one before it.
+  cancel.focus();
+  fireEvent.keyDown(cancel, { key: 'Tab' });
+  expect(reason).toHaveFocus();
+
+  fireEvent.change(reason, { target: { value: 'Written' } });
+  cancel.focus();
+  // Not stopped: the browser moves the focus on to the button.
+  expect(fireEvent.keyDown(cancel, { key: 'Tab' })).toBe(true);
+  reason.focus();
+  fireEvent.keyDown(reason, { key: 'Tab', shiftKey: true });
+  expect(send).toHaveFocus();
+});
+
 const open = () => {
   const opener = screen.getByRole('button', { name: 'Open' });
   opener.focus();

@@ -5383,7 +5383,7 @@
       "paid_with_vat": "{{total}} ({{vat}} de IVA)",
       "address": "Dirección que dio",
       "sent": "Enviado o cambiado",
-      "address_check": "He comprobado la dirección de la empresa: no se le cobró IVA, y en España eso solo es correcto en Canarias, Ceuta y Melilla.",
+      "address_check": "A la empresa no se le cobró IVA, y en España eso solo es correcto en Canarias, Ceuta y Melilla. La he buscado por su nombre en un registro público o en su web, y está allí.",
       "approve": "Aprobar",
       "reject": "Rechazar",
       "take_down": "Rechazar y dejar de mostrarlo",
@@ -5398,7 +5398,9 @@
         "APPROVED": "Anuncio aprobado",
         "REJECTED": "Anuncio rechazado. Hemos avisado al anunciante."
       },
-      "decide_failed": "No se ha podido guardar la decisión"
+      "decide_failed": "No se ha podido guardar la decisión",
+      "changed": "El anunciante ha cambiado este anuncio después de que lo abrieras, así que esta versión ya no se puede decidir.",
+      "see_changes": "Ver la versión nueva"
     }
   },
   "collections": {

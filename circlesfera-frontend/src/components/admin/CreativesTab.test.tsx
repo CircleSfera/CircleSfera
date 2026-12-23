@@ -117,16 +117,22 @@ describe('CreativesTab', () => {
     expect(
       panel.getByRole('link', { name: 'https://shop.example/boots' }),
     ).toHaveAttribute('href', 'https://shop.example/boots');
+    expect(panel.getByRole('link', { name: '@shop' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/shop$/),
+    );
+    // Each value next to its name.
     for (const text of [
-      'Boots made by hand',
-      'Shop SL',
-      'Clicks on a link',
-      'Jan 10, 2027 – Jan 16, 2027',
-      'Spain and Portugal',
-      'Fashion',
-      'Feed and Stories',
-      '€121.00 (€21.00 of VAT)',
-      '28001, Spain',
+      'TextBoots made by hand',
+      'Paid byShop SL',
+      'Political, says the advertiserNo',
+      'ObjectiveClicks on a link',
+      'DaysJan 10, 2027 – Jan 16, 2027',
+      'CountriesSpain and Portugal',
+      'InterestsFashion',
+      'Shown inFeed and Stories',
+      'Paid€121.00 (€21.00 of VAT)',
+      'Address it gave28001, Spain',
     ]) {
       expect(box).toHaveTextContent(text);
     }
@@ -144,9 +150,9 @@ describe('CreativesTab', () => {
       }),
     );
     expect(box).toHaveTextContent('The post of this ad was erased.');
-    expect(box).toHaveTextContent('Everywhere');
-    expect(box).toHaveTextContent('Any');
-    expect(box).toHaveTextContent('Another company');
+    expect(box).toHaveTextContent('CountriesEverywhere');
+    expect(box).toHaveTextContent('InterestsAny');
+    expect(box).toHaveTextContent('Paid byAnother company');
   });
 
   it('approves the version that was looked at, and closes it', async () => {
@@ -168,6 +174,7 @@ describe('CreativesTab', () => {
     const { box, button } = await opened(
       ad({ political: true, blockers: ['POLITICAL_AD', 'CAMPAIGN_DISPUTED'] }),
     );
+    expect(box).toHaveTextContent('Political, says the advertiserYes');
     expect(box).toHaveTextContent('CircleSfera shows no political ads.');
     expect(box).toHaveTextContent('The bank disputes the payment');
     expect(button('Approve')).toBeDisabled();
@@ -215,7 +222,7 @@ describe('CreativesTab', () => {
     );
   });
 
-  it('refused because the ad changed, says so and shows the new version, its check not made', async () => {
+  it('changed while it was open, it is not decided until the new version is seen, its check made again', async () => {
     const { panel, button, box } = await opened(ad({ addressToCheck: true }));
     fireEvent.click(panel.getByRole('checkbox'));
     listed(
@@ -230,14 +237,86 @@ describe('CreativesTab', () => {
       response: { status: 409, data: { errorCode: 'AD_CHANGED_SINCE_REVIEW' } },
     });
     fireEvent.click(button('Approve')!);
-    await waitFor(() =>
-      expect(box).toHaveTextContent('https://shop.example/other'),
-    );
+    const see = await panel.findByRole('button', {
+      name: 'See the new version',
+    });
+    // What was looked at stays on the screen, with nothing to decide.
+    expect(box).toHaveTextContent('https://shop.example/boots');
+    expect(button('Approve')).not.toBeInTheDocument();
+    expect(button('Reject')).not.toBeInTheDocument();
+    fireEvent.click(see);
+    expect(box).toHaveTextContent('https://shop.example/other');
+    expect(button('Reject')).toBeEnabled();
     expect(adminToast).toHaveBeenCalledWith(
       expect.stringContaining('The advertiser changed this ad'),
       'error',
     );
     expect(panel.getByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('shows what now keeps the same version from being approved', async () => {
+    const { button, box } = await opened();
+    listed(ad({ blockers: ['CAMPAIGN_DISPUTED'] }));
+    api.decide.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 409, data: { errorCode: 'AD_NOT_APPROVABLE' } },
+    });
+    fireEvent.click(button('Approve')!);
+    await waitFor(() =>
+      expect(box).toHaveTextContent('The bank disputes the payment'),
+    );
+    expect(button('Approve')).toBeDisabled();
+  });
+
+  it('a decision that arrives late does not close the ad opened after it', async () => {
+    let answer: (item: AdReviewItem) => void = () => {};
+    api.decide.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const other = ad({ id: 'ad-2', name: 'Summer hats' });
+    listed(ad(), other);
+    renderWithProviders(<CreativesTab />);
+    fireEvent.click(await screen.findByText('Winter boots'));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(api.decide).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Summer hats'));
+    listed(other);
+    answer(ad());
+    await waitFor(() =>
+      expect(screen.queryByText('Winter boots')).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Summer hats' }),
+    ).toBeInTheDocument();
+  });
+
+  it('goes back to the last page with ads when the one it was on is left empty', async () => {
+    const pageOf = (items: AdReviewItem[], page: number, total: number) => ({
+      data: items,
+      meta: { total, page, limit: 20, totalPages: Math.ceil(total / 20) },
+    });
+    let decided = false;
+    api.list.mockImplementation((async (_status: string, page: number) =>
+      page === 1
+        ? pageOf([ad({ id: 'ad-1', name: 'First page' })], 1, 20 + +!decided)
+        : pageOf(
+            decided ? [] : [ad({ id: 'ad-2', name: 'Second page' })],
+            2,
+            20 + +!decided,
+          )) as never);
+    api.decide.mockImplementation((async () => {
+      decided = true;
+      return ad();
+    }) as never);
+    renderWithProviders(<CreativesTab />);
+    await screen.findByText('First page');
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(await screen.findByText('Second page'));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('First page')).toBeInTheDocument();
+    expect(screen.queryByText('No ads waiting')).not.toBeInTheDocument();
   });
 
   it('one approved can be rejected later while its campaign is open', async () => {

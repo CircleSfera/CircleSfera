@@ -45,11 +45,19 @@ interface Props {
   ad: AdReviewItem;
   deciding: boolean;
   onDecide: (input: DecideAdInput) => void;
+  // Given when its advertiser changed it since it was opened: this version
+  // is no longer decided, and it shows the new one.
+  onSeeChanges?: () => void;
 }
 
 // An ad with everything staff need to decide it: what people will see, where
 // it leads, who pays and whom it is for.
-export default function CreativeCase({ ad, deciding, onDecide }: Props) {
+export default function CreativeCase({
+  ad,
+  deciding,
+  onDecide,
+  onSeeChanges,
+}: Props) {
   const { t, i18n } = useTranslation();
   const { language } = i18n;
   const checkId = useId();
@@ -59,7 +67,9 @@ export default function CreativeCase({ ad, deciding, onDecide }: Props) {
   const { status, rejectionRule, rejectionReason } = ad.review;
   const waiting = status === 'PENDING';
   const open =
-    status !== 'REJECTED' && OPEN_CAMPAIGNS.includes(ad.campaign.status);
+    !onSeeChanges &&
+    status !== 'REJECTED' &&
+    OPEN_CAMPAIGNS.includes(ad.campaign.status);
   const list = (names: string[]) =>
     new Intl.ListFormat(language, { type: 'conjunction' }).format(names);
   // Calendar days at midnight UTC: read in UTC so no time zone moves them.
@@ -74,7 +84,14 @@ export default function CreativeCase({ ad, deciding, onDecide }: Props) {
             {ad.name}
           </h3>
           <p className="text-sm text-white/60 break-words">
-            @{ad.advertiser.username}
+            <a
+              href={`${platformOrigin()}/${ad.advertiser.username}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-brand-primary-text"
+            >
+              @{ad.advertiser.username}
+            </a>
             {ad.advertiser.companyName ? ` · ${ad.advertiser.companyName}` : ''}
           </p>
         </div>
@@ -82,6 +99,22 @@ export default function CreativeCase({ ad, deciding, onDecide }: Props) {
           <CreativeState status={status} />
         </span>
       </div>
+
+      {onSeeChanges && (
+        <div
+          role="alert"
+          className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
+        >
+          <p>{t('admin.creatives.changed')}</p>
+          <Button
+            variant="secondary"
+            className="min-h-11"
+            onClick={onSeeChanges}
+          >
+            {t('admin.creatives.see_changes')}
+          </Button>
+        </div>
+      )}
 
       {waiting && ad.blockers.length > 0 && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
@@ -249,7 +282,7 @@ export default function CreativeCase({ ad, deciding, onDecide }: Props) {
       )}
 
       <RejectDialog
-        isOpen={rejecting}
+        isOpen={rejecting && open}
         deciding={deciding}
         onClose={() => setRejecting(false)}
         onReject={(rule, reason) =>

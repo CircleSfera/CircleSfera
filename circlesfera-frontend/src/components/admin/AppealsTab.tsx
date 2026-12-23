@@ -24,6 +24,7 @@ import { Pagination, StatusBadge } from './AdminTable';
 import { adminTabPath } from './adminNav';
 import { adminToast } from './adminToast';
 import { CaseLine, CaseText } from './CaseFacts';
+import { usePageInRange } from './usePageInRange';
 
 const PAGE_SIZE = 20;
 
@@ -52,6 +53,7 @@ export default function AppealsTab() {
     queryKey: ['admin', 'appeals', page, PAGE_SIZE, view],
     queryFn: () => getAdminAppeals(page, PAGE_SIZE, view || undefined),
   });
+  usePageInRange(page, data?.meta, setPage);
   const appeals = data?.data ?? [];
   const selected = appeals.find((appeal) => appeal.id === selectedId) ?? null;
 

@@ -5383,7 +5383,7 @@
       "paid_with_vat": "{{total}} ({{vat}} of VAT)",
       "address": "Address it gave",
       "sent": "Sent or changed",
-      "address_check": "I checked the address of the company: it was charged no VAT, which in Spain is right only for the Canary Islands, Ceuta and Melilla.",
+      "address_check": "The company was charged no VAT, which in Spain is right only in the Canary Islands, Ceuta and Melilla. I looked it up by its name, in a public register or on its website, and it is there.",
       "approve": "Approve",
       "reject": "Reject",
       "take_down": "Reject and stop showing it",
@@ -5398,7 +5398,9 @@
         "APPROVED": "Ad approved",
         "REJECTED": "Ad rejected. The advertiser has been told."
       },
-      "decide_failed": "The decision could not be saved"
+      "decide_failed": "The decision could not be saved",
+      "changed": "The advertiser changed this ad after you opened it, so this version can no longer be decided.",
+      "see_changes": "See the new version"
     }
   },
   "collections": {

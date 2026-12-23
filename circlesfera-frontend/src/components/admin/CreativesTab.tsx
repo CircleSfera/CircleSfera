@@ -23,6 +23,7 @@ import { AdminSplitView } from './AdminSplitView';
 import { Pagination } from './AdminTable';
 import { adminToast } from './adminToast';
 import CreativeCase, { CreativeState } from './CreativeCase';
+import { usePageInRange } from './usePageInRange';
 
 const PAGE_SIZE = 20;
 const QUERY_KEY = ['admin', 'creatives'];
@@ -35,21 +36,28 @@ export default function CreativesTab() {
   // A queue opens on what waits.
   const [view, setView] = useState<AdReviewStatus>('PENDING');
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The ad as it was when it was opened. The list is read again by itself,
+  // and what is decided is what was looked at.
+  const [opened, setOpened] = useState<AdReviewItem | null>(null);
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: [...QUERY_KEY, view, page],
     queryFn: () => creativeReviewApi.list(view, page, PAGE_SIZE),
   });
   const ads = data?.data ?? [];
-  const selected = ads.find((ad) => ad.id === selectedId) ?? null;
+  usePageInRange(page, data?.meta, setPage);
+  const current = ads.find((ad) => ad.id === opened?.id);
+  const changed = !!current && current.submittedAt !== opened?.submittedAt;
+  // Of the same version, what keeps it from being approved may have changed.
+  const selected = changed ? opened : (current ?? opened);
 
   const decide = useMutation({
     mutationFn: ({ id, input }: { id: string; input: DecideAdInput }) =>
       creativeReviewApi.decide(id, input),
-    onSuccess: (_ad, { input }) => {
+    onSuccess: (_ad, { id, input }) => {
       adminToast(t(`admin.creatives.done.${input.decision}`), 'success');
-      setSelectedId(null);
+      // Another ad may have been opened meanwhile: it stays.
+      setOpened((ad) => (ad?.id === id ? null : ad));
     },
     onError: (error) =>
       adminToast(
@@ -85,7 +93,7 @@ export default function CreativesTab() {
           onChange={(next) => {
             setView(next as AdReviewStatus);
             setPage(1);
-            setSelectedId(null);
+            setOpened(null);
           }}
           options={AD_REVIEW_STATUSES.map((status) => ({
             value: status,
@@ -96,7 +104,7 @@ export default function CreativesTab() {
 
       <AdminSplitView
         hasSelection={!!selected}
-        onBack={() => setSelectedId(null)}
+        onBack={() => setOpened(null)}
         listAriaLabel={t('admin.creatives.title')}
         detailAriaLabel={t('admin.creatives.case_title')}
         list={
@@ -130,8 +138,8 @@ export default function CreativesTab() {
               {ads.map((ad) => (
                 <AdminListRow
                   key={ad.id}
-                  onClick={() => setSelectedId(ad.id)}
-                  selected={selectedId === ad.id}
+                  onClick={() => setOpened(ad)}
+                  selected={opened?.id === ad.id}
                   avatar={thumb(ad)}
                   title={ad.name}
                   subtitle={`@${ad.advertiser.username} · ${ad.campaign.name}`}
@@ -154,6 +162,7 @@ export default function CreativesTab() {
               key={`${selected.id}:${selected.submittedAt}`}
               ad={selected}
               deciding={decide.isPending}
+              onSeeChanges={changed ? () => setOpened(current) : undefined}
               onDecide={(input) => decide.mutate({ id: selected.id, input })}
             />
           )
