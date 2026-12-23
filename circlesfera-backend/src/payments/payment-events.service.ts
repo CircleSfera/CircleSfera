@@ -7,6 +7,11 @@ import * as Sentry from '@sentry/nestjs';
 import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import {
+  bankSideOf,
+  RELEASED_DISPUTE_STATUSES,
+  takenBackInPart,
+} from '../common/payments/payment-disputes.js';
+import {
   refundFailedReason,
   STOPPED_BY_DISPUTE,
 } from '../common/payments/refund-errors.js';
@@ -65,33 +70,12 @@ const REST_UNSETTLED: Prisma.PromotionWhereInput = {
   OR: [{ refundSkippedAt: null }, { refundSkippedReason: STOPPED_BY_DISPUTE }],
 };
 
-// Whether the bank took back less than what was left of a payment. Told in
-// another currency, the two cannot be compared and it counts as all of it.
-function takenBackInPart(
-  lost: { amountCents: number; currency: string }[],
-  payment: { amount: number; refundedCents: number; currency: string },
-): boolean {
-  return (
-    lost.length > 0 &&
-    lost.every((dispute) => dispute.currency === payment.currency) &&
-    lost.reduce((sum, one) => sum + one.amountCents, 0) <
-      payment.amount - payment.refundedCents
-  );
-}
-
 // States in which the provider expects nothing more from us.
 const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   'won',
   'lost',
   'prevented',
   'warning_closed',
-]);
-
-// Disputes that end without taking the money back.
-const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
-  'won',
-  // Settled before it counted, usually with a refund, which is read apart.
-  'prevented',
 ]);
 
 // An alert still pending after this was left by a server that stopped; and
@@ -457,16 +441,22 @@ export class PaymentEventsService {
     const isStopped = refund.failure_reason === REFUND_STOPPED_BY_DISPUTE;
     // When the bank has left the payment with us already, it is due again at
     // once, and staff have nothing to answer.
-    const isDue = isStopped && (await this.isLeftWithUs(db, paymentIntentId));
+    const { state, lost } = await bankSideOf(db, paymentIntentId);
+    const isDue = isStopped && state === 'RELEASED';
+    const payment = paymentIntentId
+      ? await this.paymentOf(paymentIntentId, db)
+      : null;
+    // The bank gave the buyer all of it back since: nothing is owed.
+    if (state === 'LOST' && payment && !takenBackInPart(lost, payment)) {
+      return false;
+    }
     const promotionId = recorded?.promotionId ?? refund.metadata?.promotionId;
     if (!promotionId) {
       // The refund of a campaign does not name it: its payment does.
-      const adPaymentId =
-        recorded?.adPaymentId ??
-        (paymentIntentId &&
-          (await this.paymentOf(paymentIntentId, db))?.adPaymentId);
+      const adPaymentId = recorded?.adPaymentId ?? payment?.adPaymentId;
       return adPaymentId
         ? undoAdRefund(db, adPaymentId, {
+            refundId: refund.id,
             recorded: !!recorded,
             isStopped,
             isDue,
@@ -507,26 +497,6 @@ export class PaymentEventsService {
     return known === null;
   }
 
-  // Whether the disputes of a payment are over, and none was lost. One not
-  // told yet is not over.
-  private async isLeftWithUs(
-    db: Prisma.TransactionClient,
-    stripePaymentIntentId: string | null | undefined,
-  ): Promise<boolean> {
-    if (!stripePaymentIntentId) return false;
-    const disputes = await db.paymentDispute.findMany({
-      where: { stripePaymentIntentId },
-      select: { status: true },
-    });
-    const real = disputes.filter(
-      ({ status }) => !status.startsWith('warning_'),
-    );
-    return (
-      real.length > 0 &&
-      real.every(({ status }) => RELEASED_DISPUTE_STATUSES.has(status))
-    );
-  }
-
   // The payment counts again what the refund had taken off it. One the bank
   // took back in a dispute stays refunded, and one it still disputes is held.
   private async lowerRefunded(
@@ -536,22 +506,15 @@ export class PaymentEventsService {
   ): Promise<void> {
     const payment = await this.paymentOf(paymentIntentId, db);
     if (!payment || (payment.refundedCents ?? 0) <= refundedCents) return;
-    const disputes = await db.paymentDispute.findMany({
-      where: { stripePaymentIntentId: paymentIntentId },
-      select: { status: true },
-    });
-    const standing = disputes.filter(
-      ({ status }) =>
-        !status.startsWith('warning_') &&
-        !RELEASED_DISPUTE_STATUSES.has(status),
-    );
-    const lost = standing.some(({ status }) => status === 'lost');
+    const { state } = await bankSideOf(db, paymentIntentId);
     await db.transaction.update({
       where: { id: payment.id },
       data: {
         refundedCents,
         ...(payment.status === 'REFUNDED' &&
-          !lost && { status: standing.length > 0 ? 'DISPUTED' : 'COMPLETED' }),
+          state !== 'LOST' && {
+            status: state === 'OPEN' ? 'DISPUTED' : 'COMPLETED',
+          }),
       },
     });
   }

@@ -1025,6 +1025,7 @@ describe('StripeService refund of a checkout', () => {
       creditNoteId: 'cn_1',
       refundId: 're_1',
       status: 'succeeded',
+      isStopped: false,
       totalCents: 4598,
       vatCents: 798,
       currency: 'eur',
@@ -1089,6 +1090,43 @@ describe('StripeService refund of a checkout', () => {
       );
       await expect(ask()).resolves.toEqual(made);
       expect(client.creditNotes.create).not.toHaveBeenCalled();
+    });
+
+    describe('when the one made failed', () => {
+      const failed = (failure_reason: string) => ({
+        ...note,
+        refunds: [{ refund: { id: 're_1', status: 'failed', failure_reason } }],
+      });
+
+      it.each([
+        ['declined', false],
+        ['charge_for_pending_refund_disputed', true],
+      ])('says why: %s', async (reason, isStopped) => {
+        client.creditNotes.list.mockReturnValue(listOf([failed(reason)]));
+        client.refunds.list.mockReturnValue(
+          listOf([{ id: 're_1', amount: 4598, status: 'failed' }]),
+        );
+        await expect(ask()).resolves.toEqual({
+          ...made,
+          status: 'failed',
+          isStopped,
+        });
+        expect(client.creditNotes.create).not.toHaveBeenCalled();
+      });
+
+      it('tells of another that gave it all back since', async () => {
+        client.creditNotes.list.mockReturnValue(listOf([failed('declined')]));
+        client.refunds.list.mockReturnValue(
+          listOf([
+            { id: 're_1', amount: 4598, status: 'failed' },
+            { id: 're_2', amount: 6050, status: 'succeeded' },
+          ]),
+        );
+        await expect(ask()).rejects.toMatchObject({
+          refundId: 're_2',
+          inFull: true,
+        });
+      });
     });
 
     it.each([

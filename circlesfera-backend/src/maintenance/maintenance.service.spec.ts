@@ -485,7 +485,7 @@ describe('MaintenanceService', () => {
         );
       });
 
-      it('one refund that fails does not stop the others, is counted, and is tried again on the next run with the same key', async () => {
+      it('one refund that fails does not stop the others, is counted, and is tried again on the next run as a new try', async () => {
         rows = [
           promo({ id: 'fails', budgetCents: 300 }),
           promo({ id: 'works', budgetCents: 500 }),
@@ -519,7 +519,7 @@ describe('MaintenanceService', () => {
         expect(keys).toEqual([
           'promotion-refund-fails',
           'promotion-refund-works',
-          'promotion-refund-fails',
+          'promotion-refund-fails-1',
         ]);
         expect(mockSentry.captureMessage).not.toHaveBeenCalled();
       });

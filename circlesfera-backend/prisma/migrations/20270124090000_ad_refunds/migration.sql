@@ -11,6 +11,7 @@ ADD COLUMN     "creditNoteId" TEXT,
 ADD COLUMN     "refundAttempts" INTEGER,
 ADD COLUMN     "refundBudgetCents" INTEGER,
 ADD COLUMN     "refundClaimedAt" TIMESTAMP(3),
+ADD COLUMN     "refundId" TEXT,
 ADD COLUMN     "refundSkippedAt" TIMESTAMP(3),
 ADD COLUMN     "refundSkippedReason" TEXT,
 ADD COLUMN     "refundedCents" INTEGER;

@@ -154,7 +154,6 @@ describe('PaymentEventsService: refunds and disputes', () => {
     it.each([
       ['settled for us', ['won', 'warning_closed'], true],
       ['still open', ['won', 'needs_response'], false],
-      ['lost', ['lost'], false],
     ])(
       'makes a refund the dispute stopped due again only when the dispute is over: %s',
       async (_, statuses, isDue) => {
@@ -174,6 +173,22 @@ describe('PaymentEventsService: refunds and disputes', () => {
         });
         // Nothing for staff to answer once it is over.
         expect(told()).toBe(isDue ? 0 : 1);
+      },
+    );
+
+    it.each([
+      ['all of the payment', 1000, 0],
+      ['a part of it', 100, 1],
+    ])(
+      'asks nobody for one of a payment the bank took back since, unless only in part: %s',
+      async (_, amountCents, times) => {
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          { status: 'lost', amountCents, currency: PAYMENT.currency },
+        ]);
+        payment = { status: 'REFUNDED', refundedCents: 0 };
+        await failed();
+        expect(told()).toBe(times);
+        expect(prisma.promotion.updateMany).toHaveBeenCalledTimes(times);
       },
     );
 

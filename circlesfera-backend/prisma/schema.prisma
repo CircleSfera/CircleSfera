@@ -2194,6 +2194,9 @@ model AdCampaignPayment {
   // note that corrects the invoice.
   refundedCents     Int?
   creditNoteId      String?
+  // The refund of that credit note at the provider: any other of the payment
+  // was made by hand.
+  refundId          String?
   // Nothing more of it is owed: given back, spent whole, or taken back by
   // the bank.
   closedAt          DateTime?

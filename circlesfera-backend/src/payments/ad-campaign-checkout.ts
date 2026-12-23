@@ -329,18 +329,21 @@ export async function undoAdRefund(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
   {
+    refundId,
     recorded,
     isStopped,
     isDue,
-  }: { recorded: boolean; isStopped: boolean; isDue: boolean },
+  }: {
+    refundId: string;
+    recorded: boolean;
+    isStopped: boolean;
+    isDue: boolean;
+  },
 ): Promise<boolean> {
-  // One not written down is ours only when its credit note was made: another
-  // refund of the payment was made by hand, and staff follow it.
-  const ours = { id: adPaymentId, creditNoteId: { not: null } };
   const { count } = await tx.adCampaignPayment.updateMany({
     where: {
-      ...ours,
-      ...(!recorded && { closedAt: null, refundSkippedAt: null }),
+      id: adPaymentId,
+      ...(!recorded && { refundId, closedAt: null, refundSkippedAt: null }),
     },
     data: {
       closedAt: null,
@@ -352,10 +355,24 @@ export async function undoAdRefund(
     },
   });
   if (count > 0) return !isDue;
-  // Told already, by the job that makes the refunds.
-  const told = await tx.adCampaignPayment.findFirst({
-    where: { ...ours, refundSkippedAt: { not: null } },
-    select: { id: true },
+  const payment = await tx.adCampaignPayment.findUnique({
+    where: { id: adPaymentId },
+    select: {
+      refundId: true,
+      refundBudgetCents: true,
+      closedAt: true,
+      refundSkippedAt: true,
+    },
   });
-  return told === null;
+  // Ours: told already, by the job that makes the refunds.
+  if (payment?.refundId === refundId) return false;
+  // Still to be given back, with no refund of ours known: the job finds how
+  // it ended, and gives back what one made by hand did not. Any other was
+  // made by hand, and nobody else would tell of it.
+  const isLeftToTheJob =
+    !!payment?.refundBudgetCents &&
+    !payment.refundId &&
+    !payment.closedAt &&
+    !payment.refundSkippedAt;
+  return !isLeftToTheJob;
 }

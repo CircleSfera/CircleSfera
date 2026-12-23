@@ -48,6 +48,7 @@ export type FakePayment = {
   refundSkippedReason: string | null;
   refundedCents: number | null;
   creditNoteId: string | null;
+  refundId: string | null;
   closedAt: Date | null;
   paidAt: Date | null;
   createdAt: Date;
@@ -107,6 +108,7 @@ export const NOT_GIVEN_BACK = {
   refundSkippedReason: null,
   refundedCents: null,
   creditNoteId: null,
+  refundId: null,
   closedAt: null,
 } satisfies Partial<FakePayment>;
 export type FakePost = {

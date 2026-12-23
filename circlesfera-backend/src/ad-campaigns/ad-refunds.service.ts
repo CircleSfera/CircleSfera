@@ -8,8 +8,10 @@ import {
   LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
 } from '../common/ads/ad-review.js';
+import { bankSideOf } from '../common/payments/payment-disputes.js';
 import {
   errorCode,
+  refundFailedReason,
   refusedForGood,
   staffTask,
 } from '../common/payments/refund-errors.js';
@@ -167,10 +169,17 @@ export class AdRefundsService {
   ): Promise<void> {
     const ledger = await this.prisma.transaction.findFirst({
       where: { adPaymentId: payment.id, amount: { gt: 0 } },
-      select: { status: true },
+      select: { status: true, stripePaymentIntentId: true },
     });
-    if (ledger?.status === 'DISPUTED') {
-      // It waits for the bank, without counting as a try.
+    // Read of the disputes too: a payment refunded already is not marked as
+    // disputed.
+    const { state } = await bankSideOf(
+      this.prisma,
+      ledger?.stripePaymentIntentId,
+    );
+    if (ledger?.status === 'DISPUTED' || state === 'OPEN' || state === 'LOST') {
+      // It waits for the bank, or for what it decided to be applied, without
+      // counting as a try.
       await this.release(payment.id, claimedAt, {});
       return;
     }
@@ -181,7 +190,9 @@ export class AdRefundsService {
         checkoutSessionId: payment.checkoutSessionId ?? '',
         amountBeforeTaxCents: payment.refundBudgetCents ?? 0,
         memo: 'Presupuesto no gastado / Budget not spent',
-        idempotencyKey: `ad-refund-${payment.id}`,
+        // The provider answers the same to the same key for a day, errors
+        // included: each try that failed gives way to a new one.
+        idempotencyKey: `ad-refund-${payment.id}-${payment.refundAttempts ?? 0}`,
         metadata: { adPaymentId: payment.id, type: 'ad-unspent' },
         oncePer: 'adPaymentId',
       });
@@ -204,19 +215,31 @@ export class AdRefundsService {
         `Ad payment ${payment.id} was not refunded (try ${tries})`,
         error,
       );
-      await this.release(payment.id, claimedAt, { refundAttempts: tries });
+      // The claim stays until it runs out: what the provider was asked for may
+      // still be under way.
+      await this.release(payment.id, claimedAt, {
+        refundAttempts: tries,
+        refundClaimedAt: claimedAt,
+      });
       return;
     }
     if (made.status === 'succeeded') {
       await this.record(payment, made);
     } else if (made.status === 'failed' || made.status === 'canceled') {
       // The card may no longer exist: a bank transfer gives it back.
-      await this.leaveToStaff(payment, claimedAt, 'refund_failed');
+      // One a dispute stopped waits for the bank, unless it has decided.
+      await this.leaveToStaff(
+        payment,
+        claimedAt,
+        refundFailedReason(made.isStopped && state !== 'RELEASED'),
+        made,
+      );
     } else {
       // Asked for, and the bank has not given it back yet: it may still
       // fail. A later run finds the same one and how it ended.
       await this.release(payment.id, claimedAt, {
         creditNoteId: made.creditNoteId,
+        refundId: made.refundId,
       });
     }
   }
@@ -255,6 +278,7 @@ export class AdRefundsService {
           refundClaimedAt: null,
           refundedCents: made.totalCents,
           creditNoteId: made.creditNoteId,
+          refundId: made.refundId,
         },
       });
     });
@@ -278,8 +302,13 @@ export class AdRefundsService {
     { id }: DuePayment,
     claimedAt: Date,
     reason: string,
+    failed?: CreditedRefund,
   ): Promise<void> {
     const count = await this.release(id, claimedAt, {
+      ...(failed && {
+        creditNoteId: failed.creditNoteId,
+        refundId: failed.refundId,
+      }),
       refundSkippedAt: new Date(),
       refundSkippedReason: reason,
     });

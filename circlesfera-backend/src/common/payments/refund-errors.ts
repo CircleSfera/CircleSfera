@@ -27,5 +27,5 @@ export const refundFailedReason = (isStopped: boolean): string =>
 // a dispute stopped would be refunded twice.
 export const staffTask = (reason: string): string =>
   reason.endsWith(STOPPED_BY_DISPUTE.endsWith)
-    ? 'staff must answer the dispute, never refund it besides: it is refunded by itself if the bank leaves the payment with us'
+    ? 'staff must answer the dispute, never refund it besides: if the bank leaves the payment with us it is refunded by itself, or staff are told'
     : 'staff must refund it';

@@ -48,6 +48,8 @@ export interface CreditedRefund {
   creditNoteId: string;
   refundId: string;
   status: string | null;
+  // Failed because the buyer disputed the payment, not refused by the bank.
+  isStopped: boolean;
   totalCents: number;
   vatCents: number;
   currency: string;
@@ -61,6 +63,9 @@ function creditedRefund(note: Stripe.CreditNote): CreditedRefund {
     creditNoteId: note.id,
     refundId: typeof refund === 'string' ? refund : refund.id,
     status: typeof refund === 'string' ? null : refund.status,
+    isStopped:
+      typeof refund !== 'string' &&
+      refund.failure_reason === REFUND_STOPPED_BY_DISPUTE,
     totalCents: note.total,
     vatCents: note.total - (note.total_excluding_tax ?? note.subtotal),
     currency: note.currency,
@@ -419,7 +424,13 @@ export class StripeService implements OnModuleInit {
     })) {
       const same =
         note.metadata?.[params.oncePer] === params.metadata[params.oncePer];
-      if (same && note.status !== 'void') return creditedRefund(note);
+      if (!same || note.status === 'void') continue;
+      const made = creditedRefund(note);
+      // It gave nothing back: another may have, made since.
+      if (made.status === 'failed' || made.status === 'canceled') {
+        await this.assertNotRefunded(paymentIntent, session.amount_total);
+      }
+      return made;
     }
     await this.assertNotRefunded(paymentIntent, session.amount_total);
 
