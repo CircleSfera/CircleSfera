@@ -391,14 +391,16 @@ function verifyAccessLogs(formats, servers) {
   const [block = ''] = blocks;
   const sameEverywhere = blocks.every((b) => b !== undefined && b === block);
 
-  // The rules of a map, run on addresses. nginx tries them in order; PCRE's
+  // The rules of the one map that gives a variable of the format its value,
+  // run on addresses. nginx tries them in order; PCRE's
   // \z is the end of the address, which JavaScript writes as $ without the
   // m flag.
-  const written = (variable) => {
-    const body =
-      new RegExp(`map \\$${variable} [^{]*\\{([\\s\\S]*?)\\n\\}`).exec(
-        block,
-      )?.[1] ?? '';
+  const written = (variable, target) => {
+    const maps = [
+      ...block.matchAll(/^map (\S+) (\S+) \{([\s\S]*?)\n\}/gm),
+    ].filter(([, , to]) => to === `$${target}`);
+    const [, from, , rulesOf] = maps[0] ?? [];
+    const body = maps.length === 1 && from === `$${variable}` ? rulesOf : '';
     const rules = [...body.matchAll(/"~([^"]+)"\s+"([^"]*)";/g)];
     const fallback = /^\s*default "([^"]*)";/m.exec(body)?.[1];
     return (value) => {
@@ -414,8 +416,8 @@ function verifyAccessLogs(formats, servers) {
       return fallback;
     };
   };
-  const uri = written('request_uri');
-  const referer = written('http_referer');
+  const uri = written('request_uri', 'circlesfera_logged_uri');
+  const referer = written('http_referer', 'circlesfera_logged_referer');
   const grant = 'A'.repeat(108);
   const file = `/uploads/g/${grant}/posts/a.jpg`;
   const samples = [
@@ -437,13 +439,20 @@ function verifyAccessLogs(formats, servers) {
       'https://circlesfera.com',
     ],
     [referer('https://circlesfera.com?token=s'), 'https://circlesfera.com'],
+    [referer('https://circlesfera.com'), 'https://circlesfera.com'],
+    [referer('http://localhost:5173/a'), 'http://localhost:5173'],
+    [referer('https://[2001:db8::1]:8443/a'), 'https://[2001:db8::1]:8443'],
+    [referer('https://name:secret@example.com/a'), 'https://example.com'],
+    [referer('https://name:secret/a@example.com/'), '-'],
+    [referer('https://a@name:secret@example.com/'), '-'],
+    [referer('https://example.com\\secret/'), '-'],
     [referer(''), '-'],
     [referer('token=s'), '-'],
   ];
   const wrong = samples.find(([got, expected]) => got !== expected);
 
   const format = /log_format circlesfera ([^;]*);/.exec(block)?.[1] ?? '';
-  const variables = [...format.matchAll(/\$(\w+)/g)].map((m) => m[1]);
+  const variables = [...format.matchAll(/\$\{?(\w+)/g)].map((m) => m[1]);
   const allowed = new Set([
     'remote_addr',
     'remote_user',
@@ -459,6 +468,19 @@ function verifyAccessLogs(formats, servers) {
   ]);
   const formatClean =
     variables.length > 0 && variables.every((name) => allowed.has(name));
+
+  // What a server says itself, without the blocks in it.
+  const ownText = (server) => {
+    let depth = 1;
+    let own = '';
+    for (const char of server) {
+      if (char === '{') depth += 1;
+      else if (char === '}') depth -= 1;
+      else if (depth === 1) own += char;
+      if (depth === 0) break;
+    }
+    return own;
+  };
 
   // Every server names the format once and writes nothing of a request to the
   // error log, which would write it as it came. Nothing else in its file says
@@ -495,8 +517,9 @@ function verifyAccessLogs(formats, servers) {
         parts.every((server) =>
           OWN.every(
             (line) =>
-              server.split('\n').filter((l) => l.trimEnd() === `    ${line};`)
-                .length === 1,
+              ownText(server)
+                .split('\n')
+                .filter((l) => l.trim() === `${line};`).length === 1,
           ),
         ) &&
         said.length === servers * OWN.length &&

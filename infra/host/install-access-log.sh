@@ -22,14 +22,21 @@ if [ -f "${TARGET}" ]; then
   cp "${TARGET}" "${previous}"
 fi
 
+# Puts a file in place whole: written beside it, under a name nginx does not
+# load, and renamed over it. It is never there half written, whatever stops
+# this.
+put_in_place() {
+  install -m 0644 "$1" "${TARGET}.new"
+  mv -f "${TARGET}.new" "${TARGET}"
+}
+
 # Until nginx has taken the file, any way out leaves it as it was: a file it
 # rejects would stop the reloads of every site on this server.
-# Nothing cuts it short, and the file is never there half written.
+# Nothing cuts it short.
 leave_as_it_was() {
   trap '' HUP INT TERM
   if [ "${existed}" -eq 1 ]; then
-    install -m 0644 "${previous}" "${TARGET}.before"
-    mv -f "${TARGET}.before" "${TARGET}"
+    put_in_place "${previous}"
   else
     rm -f "${TARGET}"
   fi
@@ -39,7 +46,7 @@ leave_as_it_was() {
 trap leave_as_it_was EXIT
 trap 'exit 1' HUP INT TERM
 
-install -m 0644 "${SOURCE}" "${TARGET}"
+put_in_place "${SOURCE}"
 if ! nginx -t 2> /dev/null; then
   nginx -t || true
   echo "nginx rejected its configuration with the access log format." >&2
