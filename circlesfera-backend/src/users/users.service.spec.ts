@@ -65,6 +65,7 @@ describe('UsersService', () => {
     pushSubscription: { findMany: vi.fn() },
     nativePushToken: { findMany: vi.fn() },
     adConsent: { findMany: vi.fn() },
+    adCampaign: { findMany: vi.fn() },
   };
   const mockCrypto = {
     decrypt: vi.fn((text: string) => text.replace(/^cipher_/, '')),
@@ -749,6 +750,52 @@ describe('UsersService', () => {
           locale: true,
           source: true,
           createdAt: true,
+        },
+      });
+    });
+
+    it('holds the advertising campaigns of the account’s Profiles, with their ad sets and ads', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({ id: 'u_adv', deviceSignals: [], signIns: [] })
+        .mockResolvedValueOnce({
+          profiles: [],
+          settings: null,
+          appeals: [],
+          sentTransactions: [],
+        });
+      const campaigns = [
+        { name: 'Autumn', adSets: [{ name: 'Spain', ads: [{ name: 'A' }] }] },
+      ];
+      heldModels.adCampaign.findMany.mockResolvedValue(campaigns);
+
+      const res = (await service.exportUserData('u_adv')) as any;
+
+      expect(res.adCampaigns).toEqual(campaigns);
+      const [query] = heldModels.adCampaign.findMany.mock.calls[0];
+      expect(query.where).toEqual({ profile: { userId: 'u_adv' } });
+      // What the person wrote at each level, the political answer included.
+      expect(query.select).toMatchObject({
+        name: true,
+        objective: true,
+        status: true,
+        adSets: {
+          select: {
+            budgetCents: true,
+            startsOn: true,
+            endsOn: true,
+            countries: true,
+            topics: true,
+            placements: true,
+            ads: {
+              select: {
+                postId: true,
+                destinationUrl: true,
+                payerName: true,
+                political: true,
+                politicalDeclaredAt: true,
+              },
+            },
+          },
         },
       });
     });

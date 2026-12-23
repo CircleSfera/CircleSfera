@@ -23,6 +23,8 @@ const NOT_STORED_FILES = new Set([
   'Media.thumbnailUrl',
   // The address of the reported page, given by the person who reports it.
   'IllegalContentNotice.contentUrl',
+  // The advertiser's web page an ad leads to.
+  'Ad.destinationUrl',
 ]);
 const ADDRESS_NAME = /(url|Url|avatar|cover)$/;
 

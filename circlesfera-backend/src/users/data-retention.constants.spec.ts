@@ -10,6 +10,7 @@ describe('DATA_RETENTION_POLICY', () => {
       'Transaction',
       'PlatformSubscription',
       'Promotion',
+      'AdCampaign',
       'DataExportRequest',
     ];
     for (const model of expectedModels) {

@@ -8,6 +8,7 @@ export const SYSTEM_SETTING_KEYS = {
   EMAIL_VERIFICATION_REQUIRED: 'email_verification_required',
   PAYMENTS_ENABLED: 'payments_enabled',
   PROMOTIONS_ON_SALE: 'promotions_on_sale',
+  ADS_ON_SALE: 'ads_on_sale',
   MAX_CONCURRENT_LIVES: 'max_concurrent_lives',
   MAX_CONCURRENT_RECORDINGS: 'max_concurrent_recordings',
 } as const;
@@ -77,6 +78,14 @@ export const SYSTEM_SETTING_DEFAULTS: readonly SystemSettingDefault[] = [
     value: 'true',
     description:
       'Sell new promotions. While off nobody can buy one; promotions already bought keep running.',
+  },
+  {
+    // Off until the advertising terms are approved. While off nobody writes
+    // a campaign; what was written is still read and deleted.
+    key: SYSTEM_SETTING_KEYS.ADS_ON_SALE,
+    value: 'false',
+    description:
+      'Open the Ads Manager to Business Profiles with a verified company. Keep it off until the advertising terms are approved: while off nobody can create or change a campaign.',
   },
   {
     // Lives run on CircleSfera's own live server, which takes so

@@ -1,0 +1,289 @@
+import type { AdBudgetType, AdObjective, AdPlacement } from '@prisma/client';
+
+// In-memory stand-in for the tables of the Ads Manager, for unit tests. It
+// reads the filters as Prisma does (an undefined one matches everything), so
+// a query that forgets whose campaign it reads finds somebody else's; and a
+// `FOR UPDATE` on a row makes the next transaction that asks for it wait, so
+// a limit counted without the lock is passed by two at the same moment.
+
+export type FakeProfile = {
+  id: string;
+  userId: string;
+  accountType: string;
+  verificationLevel: string;
+  privacyLevel: string;
+  isAccountBanned: boolean;
+  suspendedUntil: Date | null;
+};
+export type FakeCampaign = {
+  id: string;
+  profileId: string;
+  name: string;
+  objective: AdObjective;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+export type FakeAdSet = {
+  id: string;
+  campaignId: string;
+  name: string;
+  budgetType: AdBudgetType;
+  budgetCents: number;
+  startsOn: Date;
+  endsOn: Date;
+  countries: string[];
+  topics: string[];
+  placements: AdPlacement[];
+  createdAt: Date;
+  updatedAt: Date;
+};
+export type FakeAd = {
+  id: string;
+  adSetId: string;
+  name: string;
+  postId: string | null;
+  destinationUrl: string | null;
+  payerName: string | null;
+  political: boolean;
+  politicalDeclaredAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+};
+export type FakePost = {
+  id: string;
+  profileId: string;
+  visibility: string;
+  scheduledStatus: string;
+  moderationStatus: string;
+  moderationPassedAt: Date | null;
+  deletedAt: Date | null;
+  archivedAt: Date | null;
+};
+
+type Row = Record<string, unknown> & { id: string };
+type Where = Record<string, unknown>;
+
+const comparable = (value: unknown) =>
+  value instanceof Date ? value.getTime() : value;
+
+export class FakeAdCampaigns {
+  profiles: FakeProfile[] = [];
+  campaigns: FakeCampaign[] = [];
+  adSets: FakeAdSet[] = [];
+  ads: FakeAd[] = [];
+  posts: FakePost[] = [];
+  companies: Array<Record<string, unknown> & { profileId: string }> = [];
+
+  private made = 0;
+  private readonly held = new Map<string, Promise<void>>();
+
+  // An id and a moment of its own for each row, later than the one before.
+  stamp() {
+    this.made++;
+    const at = new Date(Date.UTC(2026, 0, 1) + this.made * 1000);
+    return { id: `row-${this.made}`, createdAt: at, updatedAt: at };
+  }
+
+  private related(row: Row, name: string): Row | undefined {
+    const from = {
+      profile: [this.profiles, row.profileId],
+      campaign: [this.campaigns, row.campaignId],
+      adSet: [this.adSets, row.adSetId],
+    }[name] as [Row[], unknown] | undefined;
+    return from?.[0].find((other) => other.id === from[1]);
+  }
+
+  private matches(row: Row, where: Where): boolean {
+    return Object.entries(where).every(([key, wanted]) => {
+      if (wanted === undefined) return true;
+      if (key === 'OR') {
+        return (wanted as Where[]).some((one) => this.matches(row, one));
+      }
+      if (['profile', 'campaign', 'adSet'].includes(key)) {
+        const other = this.related(row, key);
+        return !!other && this.matches(other, wanted as Where);
+      }
+      const value = comparable(row[key]);
+      if (
+        wanted === null ||
+        wanted instanceof Date ||
+        typeof wanted !== 'object'
+      ) {
+        return value === comparable(wanted);
+      }
+      return Object.entries(wanted).every(([operator, operand]) => {
+        if (operator === 'in') return (operand as unknown[]).includes(value);
+        if (operator === 'not') return value !== comparable(operand);
+        if (operator === 'lt') {
+          return (value as number) < (comparable(operand) as number);
+        }
+        throw new Error(`The fake does not read the filter "${operator}"`);
+      });
+    });
+  }
+
+  private table<T extends { id: string }>(
+    rows: () => T[],
+    hydrate: (row: T) => unknown,
+    drop: (id: string) => void = () => undefined,
+    // What the database fills in.
+    defaults: object = {},
+  ) {
+    // Every query lets others run meanwhile, as one over the network does.
+    const turn = () => new Promise((resolve) => setImmediate(resolve));
+    const found = (where: Where = {}) =>
+      rows().filter((row) => this.matches(row as unknown as Row, where));
+    return {
+      findFirst: async ({ where }: { where: Where }) => {
+        await turn();
+        const [row] = found(where);
+        return row ? hydrate(row) : null;
+      },
+      findMany: async ({
+        where,
+        orderBy,
+        take,
+      }: {
+        where: Where;
+        orderBy?: Array<Record<string, 'asc' | 'desc'>>;
+        take?: number;
+      }) => {
+        await turn();
+        const list = found(where).map(hydrate) as Row[];
+        // With no order asked for, as they were created.
+        const order = (orderBy ?? []).flatMap((one) => Object.entries(one));
+        list.sort((a, b) => {
+          for (const [field, direction] of order) {
+            const [x, y] = [a, b].map(
+              (row) => comparable(row[field]) as number,
+            );
+            if (x !== y) return x < y === (direction === 'asc') ? -1 : 1;
+          }
+          return 0;
+        });
+        return list.slice(0, take);
+      },
+      count: async ({ where }: { where: Where }) => {
+        await turn();
+        return found(where).length;
+      },
+      create: async ({ data }: { data: object }) => {
+        await turn();
+        const row = { ...this.stamp(), ...defaults, ...data } as unknown as T;
+        rows().push(row);
+        return hydrate(row);
+      },
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: object;
+      }) => {
+        await turn();
+        const row = rows().find((one) => one.id === where.id);
+        if (!row) throw new Error('Record to update not found');
+        for (const [key, value] of Object.entries(data)) {
+          if (value !== undefined) Object.assign(row, { [key]: value });
+        }
+        return hydrate(row);
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        await turn();
+        drop(where.id);
+      },
+    };
+  }
+
+  private withAds = (adSet: FakeAdSet) => ({
+    ...adSet,
+    ads: this.ads.filter((ad) => ad.adSetId === adSet.id),
+  });
+
+  private withAdSets = (campaign: FakeCampaign) => ({
+    ...campaign,
+    adSets: this.adSets
+      .filter((adSet) => adSet.campaignId === campaign.id)
+      .map(this.withAds),
+  });
+
+  private dropAdSets(which: (adSet: FakeAdSet) => boolean) {
+    const ids = this.adSets.filter(which).map((adSet) => adSet.id);
+    this.adSets = this.adSets.filter((adSet) => !ids.includes(adSet.id));
+    this.ads = this.ads.filter((ad) => !ids.includes(ad.adSetId));
+  }
+
+  private models() {
+    return {
+      profile: this.table(
+        () => this.profiles,
+        (row) => ({ ...row }),
+      ),
+      companyVerification: {
+        findFirst: async ({ where }: { where: Where }) =>
+          this.companies.find((row) =>
+            this.matches(row as unknown as Row, where),
+          ) ?? null,
+      },
+      post: this.table(
+        () => this.posts,
+        (row) => ({ ...row }),
+      ),
+      adCampaign: this.table(
+        () => this.campaigns,
+        this.withAdSets,
+        (id) => {
+          this.campaigns = this.campaigns.filter((row) => row.id !== id);
+          this.dropAdSets((adSet) => adSet.campaignId === id);
+        },
+        { status: 'DRAFT' },
+      ),
+      adSet: this.table(
+        () => this.adSets,
+        this.withAds,
+        (id) => this.dropAdSets((adSet) => adSet.id === id),
+      ),
+      ad: this.table(
+        () => this.ads,
+        (row) => ({
+          ...row,
+          adSet: this.adSets.find((adSet) => adSet.id === row.adSetId),
+        }),
+        (id) => {
+          this.ads = this.ads.filter((row) => row.id !== id);
+        },
+      ),
+    };
+  }
+
+  // What the services are given as PrismaService.
+  prisma() {
+    return {
+      ...this.models(),
+      $transaction: async <T>(work: (tx: unknown) => Promise<T>) => {
+        const releases: Array<() => void> = [];
+        const $queryRaw = async (sql: TemplateStringsArray, id: string) => {
+          if (!/FOR UPDATE\s*$/.test(sql.join('?'))) {
+            throw new Error('The fake only reads row locks');
+          }
+          while (this.held.has(id)) await this.held.get(id);
+          this.held.set(
+            id,
+            new Promise((resolve) => {
+              releases.push(() => {
+                this.held.delete(id);
+                resolve();
+              });
+            }),
+          );
+        };
+        try {
+          return await work({ ...this.models(), $queryRaw });
+        } finally {
+          for (const release of releases) release();
+        }
+      },
+    };
+  }
+}
