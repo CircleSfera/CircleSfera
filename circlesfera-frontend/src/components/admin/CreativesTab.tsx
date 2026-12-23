@@ -1,0 +1,164 @@
+import {
+  AD_REVIEW_STATUSES,
+  type AdReviewItem,
+  type AdReviewStatus,
+  type DecideAdInput,
+} from '@circlesfera/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle, Image as ImageIcon, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { creativeReviewApi } from '../../services/creativeReview.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { formatWaiting } from '../../utils/format';
+import MediaThumb, { postThumbShape } from '../common/MediaThumb';
+import { Button } from '../ui';
+import { AdminEmptyState } from './AdminEmptyState';
+import { AdminFilterBar } from './AdminFilterBar';
+import { AdminListRow } from './AdminList';
+import { AdminPageHeader } from './AdminPageHeader';
+import { AdminSegmentedControl } from './AdminSegmentedControl';
+import { AdminListSkeleton } from './AdminSkeletons';
+import { AdminSplitView } from './AdminSplitView';
+import { Pagination } from './AdminTable';
+import { adminToast } from './adminToast';
+import CreativeCase, { CreativeState } from './CreativeCase';
+
+const PAGE_SIZE = 20;
+const QUERY_KEY = ['admin', 'creatives'];
+
+// The ads of the paid campaigns: staff approve or reject each one before it
+// is shown, and may reject later one they approved.
+export default function CreativesTab() {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  // A queue opens on what waits.
+  const [view, setView] = useState<AdReviewStatus>('PENDING');
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+    queryKey: [...QUERY_KEY, view, page],
+    queryFn: () => creativeReviewApi.list(view, page, PAGE_SIZE),
+  });
+  const ads = data?.data ?? [];
+  const selected = ads.find((ad) => ad.id === selectedId) ?? null;
+
+  const decide = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: DecideAdInput }) =>
+      creativeReviewApi.decide(id, input),
+    onSuccess: (_ad, { input }) => {
+      adminToast(t(`admin.creatives.done.${input.decision}`), 'success');
+      setSelectedId(null);
+    },
+    onError: (error) =>
+      adminToast(
+        apiErrorMessage(error, t, 'admin.creatives.decide_failed'),
+        'error',
+      ),
+    // Refused, the ad may have changed: it is read again before another try.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+  });
+
+  const thumb = ({ post }: AdReviewItem) => {
+    const [first] = post?.media ?? [];
+    return (
+      <MediaThumb
+        src={first?.thumbnailUrl ?? first?.url}
+        video={first?.type === 'video' && !first.thumbnailUrl}
+        shape={postThumbShape(post?.type)}
+        fallback={<ImageIcon size={16} aria-hidden />}
+      />
+    );
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <AdminPageHeader
+        title={t('admin.creatives.title')}
+        subtitle={t('admin.creatives.subtitle')}
+      />
+
+      <AdminFilterBar>
+        <AdminSegmentedControl
+          value={view}
+          onChange={(next) => {
+            setView(next as AdReviewStatus);
+            setPage(1);
+            setSelectedId(null);
+          }}
+          options={AD_REVIEW_STATUSES.map((status) => ({
+            value: status,
+            label: t(`admin.creatives.filter.${status}`),
+          }))}
+        />
+      </AdminFilterBar>
+
+      <AdminSplitView
+        hasSelection={!!selected}
+        onBack={() => setSelectedId(null)}
+        listAriaLabel={t('admin.creatives.title')}
+        detailAriaLabel={t('admin.creatives.case_title')}
+        list={
+          isLoading ? (
+            <AdminListSkeleton rows={4} />
+          ) : isError ? (
+            <AdminEmptyState
+              icon={ImageIcon}
+              title={t('admin.creatives.load_failed')}
+              action={
+                <Button
+                  variant="secondary"
+                  className="min-h-11"
+                  isLoading={isFetching}
+                  onClick={() => void refetch()}
+                >
+                  <RefreshCw size={14} aria-hidden />
+                  {t('admin.creatives.retry')}
+                </Button>
+              }
+              compact
+            />
+          ) : ads.length === 0 ? (
+            <AdminEmptyState
+              icon={CheckCircle}
+              title={t(`admin.creatives.empty.${view}`)}
+              compact
+            />
+          ) : (
+            <div className="space-y-2">
+              {ads.map((ad) => (
+                <AdminListRow
+                  key={ad.id}
+                  onClick={() => setSelectedId(ad.id)}
+                  selected={selectedId === ad.id}
+                  avatar={thumb(ad)}
+                  title={ad.name}
+                  subtitle={`@${ad.advertiser.username} · ${ad.campaign.name}`}
+                  meta={formatWaiting(
+                    ad.review.reviewedAt ?? ad.submittedAt,
+                    i18n.language,
+                    t,
+                  )}
+                  badge={<CreativeState status={ad.review.status} />}
+                />
+              ))}
+              <Pagination meta={data?.meta} onPageChange={setPage} />
+            </div>
+          )
+        }
+        detail={
+          selected && (
+            // Another version of the ad starts its review again.
+            <CreativeCase
+              key={`${selected.id}:${selected.submittedAt}`}
+              ad={selected}
+              deciding={decide.isPending}
+              onDecide={(input) => decide.mutate({ id: selected.id, input })}
+            />
+          )
+        }
+      />
+    </div>
+  );
+}

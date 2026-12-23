@@ -3162,7 +3162,8 @@
       "review": "Revisión",
       "review_compliance": "Cumplimiento de normas",
       "review_business": "Pagos",
-      "company_verifications": "Verificación de empresas"
+      "company_verifications": "Verificación de empresas",
+      "creatives": "Revisión de anuncios"
     },
     "table": {
       "empty_title": "No hay datos disponibles",
@@ -5318,6 +5319,86 @@
       "DESTINATION": "Enlace que falla o no corresponde",
       "PAYER": "No dice quién paga",
       "COMMUNITY_GUIDELINES": "Normas de la comunidad"
+    },
+    "creatives": {
+      "title": "Revisión de anuncios",
+      "subtitle": "Ningún anuncio de una campaña pagada se muestra hasta que se aprueba aquí",
+      "case_title": "Anuncio",
+      "filter": {
+        "PENDING": "En espera",
+        "APPROVED": "Aprobados",
+        "REJECTED": "Rechazados"
+      },
+      "state": {
+        "PENDING": "En espera",
+        "APPROVED": "Aprobado",
+        "REJECTED": "Rechazado"
+      },
+      "empty": {
+        "PENDING": "No hay anuncios en espera",
+        "APPROVED": "No hay anuncios aprobados",
+        "REJECTED": "No hay anuncios rechazados"
+      },
+      "load_failed": "No se han podido cargar los anuncios",
+      "retry": "Reintentar",
+      "blocked": "Ahora no se puede aprobar",
+      "blockers": {
+        "CAMPAIGN_DISPUTED": "El banco disputa el pago de la campaña.",
+        "ADVERTISER_NOT_ALLOWED": "El anunciante ya no cumple lo que pedimos para anunciarse.",
+        "POST_NOT_AVAILABLE": "La publicación ya no existe, no es pública o no ha pasado la comprobación automática.",
+        "POLITICAL_AD": "El anunciante dice que es político. CircleSfera no muestra anuncios políticos."
+      },
+      "media": "Lo que muestra el anuncio",
+      "media_item": "Elemento {{n}} del anuncio",
+      "open_post": "Abrir la publicación",
+      "no_post": "La publicación de este anuncio se ha borrado.",
+      "caption": "Texto",
+      "no_caption": "Sin texto",
+      "destination": "Lleva a",
+      "rejected_for": "Rechazado por",
+      "payer": "Lo paga",
+      "political": "Político, según el anunciante",
+      "yes": "Sí",
+      "no": "No",
+      "campaign": "Campaña",
+      "objective": "Objetivo",
+      "objectives": {
+        "REACH": "Alcance",
+        "PROFILE_VISITS": "Visitas al perfil",
+        "LINK_CLICKS": "Clics en un enlace",
+        "MESSAGES": "Mensajes"
+      },
+      "days": "Días",
+      "countries": "Países",
+      "everywhere": "Todos",
+      "topics": "Intereses",
+      "any_topic": "Cualquiera",
+      "placements": "Se muestra en",
+      "places": {
+        "FEED": "Feed",
+        "FRAMES": "Frames",
+        "STORIES": "Stories"
+      },
+      "paid": "Pagado",
+      "paid_with_vat": "{{total}} ({{vat}} de IVA)",
+      "address": "Dirección que dio",
+      "sent": "Enviado o cambiado",
+      "address_check": "He comprobado la dirección de la empresa: no se le cobró IVA, y en España eso solo es correcto en Canarias, Ceuta y Melilla.",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "take_down": "Rechazar y dejar de mostrarlo",
+      "reject_title": "Rechazar el anuncio",
+      "reject_hint": "El anunciante lee la norma y los hechos tal como los escribas, y puede apelar.",
+      "rule": "Norma que incumple",
+      "rule_choose": "Elige una norma",
+      "reason": "Los hechos",
+      "reason_placeholder": "Qué parte del anuncio incumple la norma y qué hay que cambiar",
+      "confirm_reject": "Rechazar y avisar",
+      "done": {
+        "APPROVED": "Anuncio aprobado",
+        "REJECTED": "Anuncio rechazado. Hemos avisado al anunciante."
+      },
+      "decide_failed": "No se ha podido guardar la decisión"
     }
   },
   "collections": {

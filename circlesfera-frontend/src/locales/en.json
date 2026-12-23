@@ -3162,7 +3162,8 @@
       "review": "Review",
       "review_compliance": "Rules enforcement",
       "review_business": "Payments",
-      "company_verifications": "Company verification"
+      "company_verifications": "Company verification",
+      "creatives": "Ad review"
     },
     "table": {
       "empty_title": "No data available",
@@ -5318,6 +5319,86 @@
       "DESTINATION": "Link that fails or does not match",
       "PAYER": "Does not say who pays",
       "COMMUNITY_GUIDELINES": "Community guidelines"
+    },
+    "creatives": {
+      "title": "Ad review",
+      "subtitle": "No ad of a paid campaign is shown until it is approved here",
+      "case_title": "Ad",
+      "filter": {
+        "PENDING": "Waiting",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
+      },
+      "state": {
+        "PENDING": "Waiting",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
+      },
+      "empty": {
+        "PENDING": "No ads waiting",
+        "APPROVED": "No approved ads",
+        "REJECTED": "No rejected ads"
+      },
+      "load_failed": "The ads could not be loaded",
+      "retry": "Try again",
+      "blocked": "It cannot be approved now",
+      "blockers": {
+        "CAMPAIGN_DISPUTED": "The bank disputes the payment of the campaign.",
+        "ADVERTISER_NOT_ALLOWED": "The advertiser no longer meets what advertising asks for.",
+        "POST_NOT_AVAILABLE": "The post is gone, is not public or has not passed the automatic check.",
+        "POLITICAL_AD": "The advertiser says that it is political. CircleSfera shows no political ads."
+      },
+      "media": "What the ad shows",
+      "media_item": "Item {{n}} of the ad",
+      "open_post": "Open the post",
+      "no_post": "The post of this ad was erased.",
+      "caption": "Text",
+      "no_caption": "No text",
+      "destination": "Leads to",
+      "rejected_for": "Rejected for",
+      "payer": "Paid by",
+      "political": "Political, says the advertiser",
+      "yes": "Yes",
+      "no": "No",
+      "campaign": "Campaign",
+      "objective": "Objective",
+      "objectives": {
+        "REACH": "Reach",
+        "PROFILE_VISITS": "Profile visits",
+        "LINK_CLICKS": "Clicks on a link",
+        "MESSAGES": "Messages"
+      },
+      "days": "Days",
+      "countries": "Countries",
+      "everywhere": "Everywhere",
+      "topics": "Interests",
+      "any_topic": "Any",
+      "placements": "Shown in",
+      "places": {
+        "FEED": "Feed",
+        "FRAMES": "Frames",
+        "STORIES": "Stories"
+      },
+      "paid": "Paid",
+      "paid_with_vat": "{{total}} ({{vat}} of VAT)",
+      "address": "Address it gave",
+      "sent": "Sent or changed",
+      "address_check": "I checked the address of the company: it was charged no VAT, which in Spain is right only for the Canary Islands, Ceuta and Melilla.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "take_down": "Reject and stop showing it",
+      "reject_title": "Reject the ad",
+      "reject_hint": "The advertiser reads the rule and the facts exactly as you write them, and can appeal.",
+      "rule": "Rule it breaks",
+      "rule_choose": "Choose a rule",
+      "reason": "The facts",
+      "reason_placeholder": "What in the ad breaks the rule, and what to change",
+      "confirm_reject": "Reject and tell them",
+      "done": {
+        "APPROVED": "Ad approved",
+        "REJECTED": "Ad rejected. The advertiser has been told."
+      },
+      "decide_failed": "The decision could not be saved"
     }
   },
   "collections": {

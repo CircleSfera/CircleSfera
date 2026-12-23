@@ -23,6 +23,7 @@ import { AdminSplitView } from './AdminSplitView';
 import { Pagination, StatusBadge } from './AdminTable';
 import { adminTabPath } from './adminNav';
 import { adminToast } from './adminToast';
+import { CaseLine, CaseText } from './CaseFacts';
 
 const PAGE_SIZE = 20;
 
@@ -340,38 +341,6 @@ export default function AppealsTab() {
         inputLabel={t('admin.appeals.admin_notes')}
         inputRequired={false}
       />
-    </div>
-  );
-}
-
-function CaseLine({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-      <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
-        {label}
-      </dt>
-      <dd className="text-white font-semibold text-right">{children}</dd>
-    </div>
-  );
-}
-
-function CaseText({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="py-2.5 border-b border-white/5">
-      <dt className="text-xs font-medium text-white/50 mb-1.5">{label}</dt>
-      <dd className="text-sm text-white/80 whitespace-pre-wrap">{children}</dd>
     </div>
   );
 }
