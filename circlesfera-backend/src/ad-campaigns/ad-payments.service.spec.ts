@@ -673,6 +673,54 @@ describe('paying a campaign', () => {
     });
   });
 
+  describe('when making the page fails', () => {
+    const stored = () => db.payments[0].status;
+
+    it('keeps the payment open while a page may be open, and closes it first', async () => {
+      const campaign = ready();
+      const { expireCheckoutSession } = provider;
+      const real = provider.createCheckoutSession;
+      // Made by the provider, and its answer lost.
+      provider.createCheckoutSession = async (params, options) => {
+        await real(params, options);
+        throw Object.assign(new Error('x'), { type: 'StripeConnectionError' });
+      };
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toThrow();
+      expect(stored()).toBe('PENDING');
+
+      provider.createCheckoutSession = real;
+      vi.setSystemTime(new Date('2026-03-10T12:06Z'));
+      await payments.pay(owner, campaign.id, input);
+      expect(provider.open()).toHaveLength(1);
+      expect(stored()).toBe('CANCELLED');
+
+      // Made and answered, but neither written down nor closed.
+      const other = ready();
+      provider.whileOpening = async () => {
+        db.payments[2].checkoutSessionId = 'other';
+        provider.expireCheckoutSession = async () => {
+          throw new Error('provider down');
+        };
+      };
+      await expect(payments.pay(owner, other.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_IN_PROGRESS'),
+      );
+      expect(db.payments[2].status).toBe('PENDING');
+      provider.expireCheckoutSession = expireCheckoutSession;
+    });
+
+    it('lets the draft change when the provider refused to make it', async () => {
+      const campaign = ready();
+      provider.createCheckoutSession = async () => {
+        throw Object.assign(new Error('x'), {
+          type: 'StripeInvalidRequestError',
+        });
+      };
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toThrow();
+      expect(stored()).toBe('CANCELLED');
+    });
+  });
+
   describe('while it is open', () => {
     it('the draft does not change, until it is given up', async () => {
       const campaign = ready();
@@ -864,6 +912,29 @@ describe('paying a campaign', () => {
   });
 
   describe('a dispute', () => {
+    it('won while an older notice of it is being applied, stays won', async () => {
+      const { campaign, session } = await paid();
+      const turns = async (count: number) => {
+        for (let i = 0; i < count; i++) {
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      };
+      // The older one has read its state, and is slow to write it.
+      const slow = events as unknown as { paymentOf: () => Promise<unknown> };
+      const paymentOf = slow.paymentOf.bind(events) as () => Promise<unknown>;
+      let reading = false;
+      vi.spyOn(slow, 'paymentOf').mockImplementationOnce(async (...args) => {
+        reading = true;
+        await turns(50);
+        return paymentOf(...args);
+      });
+      const older = dispute(session, 'needs_response');
+      while (!reading) await turns(1);
+      await Promise.all([older, dispute(session, 'won')]);
+      expect(campaign.disputedAt).toBeNull();
+      expect(db.transactions[0].status).toBe('COMPLETED');
+    });
+
     it('stops the campaign and any other purchase, until it is won', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'needs_response');

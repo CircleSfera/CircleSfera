@@ -6652,7 +6652,7 @@
       "AD_CAMPAIGN_BEING_PAID": "This campaign has an open payment. Cancel it to change the campaign.",
       "AD_CAMPAIGN_NOT_READY": "This campaign still needs something before you can pay for it. Check it.",
       "AD_TERMS_OUTDATED": "The advertising terms have changed. Reload the app to read the current ones.",
-      "AD_PAYMENT_DISPUTED": "The bank is disputing an earlier advertising payment. You can buy another campaign once it is settled.",
+      "AD_PAYMENT_DISPUTED": "An earlier advertising payment is or was disputed with the bank. You cannot buy another campaign while the dispute is open, nor if the bank gave the money back.",
       "AD_PAYMENT_IN_PROGRESS": "We are processing a payment for this campaign. Wait a few minutes and check again.",
       "AD_PAYMENT_NOT_APPLIED": "We already received a payment for this campaign, but it does not match it and our team will review it to give it back. If you go on, you will make a new payment.",
       "AD_BILLING_ADDRESS_INVALID": "We cannot work out the VAT for this address. Check the address and the postal code.",

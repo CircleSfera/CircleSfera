@@ -18,6 +18,8 @@ describe('PaymentEventsService: refunds and disputes', () => {
     },
     paymentDispute: { findUnique: vi.fn(), updateMany: vi.fn() },
     promotion: { updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: (work: (tx: unknown) => Promise<void>) => work(prisma),
   };
   // The payment provider is never asked: a refund or a dispute only
   // changes what the payment counts.

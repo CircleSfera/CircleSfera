@@ -1,3 +1,4 @@
+import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -35,11 +36,9 @@ export async function hasUnsettledAdDispute(
 // A campaign that is paid and not over: what stops it acts on these only.
 const RUNNING = ['IN_REVIEW', 'ACTIVE', 'PAUSED'] as const;
 
-export type RecordedAdPayment = {
-  outcome: 'applied' | 'not_applied' | 'already_recorded';
-  // Where the company said it is, when the payment is known.
-  billingCountry?: string;
-};
+// What staff are told of a payment; the ones they must give back end so.
+export type PaymentAlert = PaymentAlertEvent['payload'];
+export const TO_REFUND = ' to refund';
 
 const stripeId = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : value?.id;
@@ -49,17 +48,21 @@ const stripeId = (value: string | { id: string } | null | undefined) =>
 // money is recorded even when the campaign cannot take it (erased meanwhile,
 // no longer a draft, paid with another amount, or by a person whose other
 // payment the bank disputes since the page was opened): the payment is then
-// NOT_APPLIED, for staff to refund. A notice that comes again changes
-// nothing.
+// NOT_APPLIED, for staff to refund. What was refunded of it already is
+// written with it, so a payment given back never starts its campaign.
+// Answers what staff are to be told, kept with the payment until they are;
+// null for a notice that comes again, which changes nothing.
 export function recordAdPayment(
   prisma: Pick<PrismaService, '$transaction'>,
   session: Stripe.Checkout.Session,
-): Promise<RecordedAdPayment> {
+  refundedCents: number,
+): Promise<PaymentAlert | null> {
   const stripePaymentIntentId = stripeId(session.payment_intent) ?? session.id;
   const paymentId = session.metadata?.adPaymentId;
   const vatCents = session.total_details?.amount_tax ?? 0;
   const totalCents = session.amount_total ?? 0;
   const currency = (session.currency ?? 'eur').toUpperCase();
+  const givenBack = totalCents > 0 && refundedCents >= totalCents;
 
   return prisma.$transaction(async (tx) => {
     // Everything is read once the campaign is held, so two notices of the
@@ -69,7 +72,7 @@ export function recordAdPayment(
       where: { stripePaymentIntentId },
       select: { id: true },
     });
-    if (recorded) return { outcome: 'already_recorded' };
+    if (recorded) return null;
 
     const payment = paymentId
       ? await tx.adCampaignPayment.findUnique({
@@ -110,26 +113,37 @@ export function recordAdPayment(
     if (applies) {
       await tx.adCampaign.update({
         where: { id: campaignId },
-        data: { status: 'IN_REVIEW' },
+        data: { status: givenBack ? 'CANCELLED' : 'IN_REVIEW' },
       });
     }
+    // Without VAT it is one more thing to look at before the campaign is
+    // approved: the postal code that decides it is the advertiser's own
+    // word. The country tells it from a sale that never has VAT.
+    const noVat = vatCents
+      ? ''
+      : `, without VAT (${payment?.billingCountry ?? 'country unknown'})`;
+    const alert: PaymentAlert = {
+      eventType: `Ad Campaign Payment${applies || givenBack ? '' : TO_REFUND}`,
+      amount: totalCents,
+      currency: currency.toLowerCase(),
+      description: `Ad payment ID: ${paymentId}${noVat}`,
+    };
     await tx.transaction.create({
       data: {
         type: 'AD_CAMPAIGN_PAYMENT',
         amount: totalCents,
         vatCents,
         currency,
-        status: 'COMPLETED',
+        status: givenBack ? 'REFUNDED' : 'COMPLETED',
+        refundedCents: Math.min(refundedCents, totalCents),
         senderId: payment?.userId ?? null,
         adPaymentId: payment?.id ?? null,
         stripePaymentIntentId,
         description: `Ad campaign checkout ${session.id}`,
+        pendingAlert: JSON.stringify(alert),
       },
     });
-    return {
-      outcome: applies ? 'applied' : 'not_applied',
-      billingCountry: payment?.billingCountry,
-    };
+    return alert;
   });
 }
 

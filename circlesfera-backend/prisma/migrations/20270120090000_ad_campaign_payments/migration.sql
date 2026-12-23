@@ -13,7 +13,8 @@ ALTER TYPE "TransactionType" ADD VALUE 'AD_CAMPAIGN_PAYMENT';
 ALTER TABLE "ad_campaigns" ADD COLUMN     "disputedAt" TIMESTAMP(3);
 
 -- AlterTable
-ALTER TABLE "transactions" ADD COLUMN     "adPaymentId" TEXT;
+ALTER TABLE "transactions" ADD COLUMN     "adPaymentId" TEXT,
+ADD COLUMN     "pendingAlert" TEXT;
 
 -- CreateTable
 CREATE TABLE "ad_campaign_payments" (

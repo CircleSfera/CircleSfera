@@ -22,6 +22,7 @@ describe('PaymentEventsService', () => {
             transaction: {
               create: vi.fn(),
               findUnique: vi.fn(),
+              findMany: vi.fn(),
               update: vi.fn(),
               updateMany: vi.fn(),
             },
@@ -34,6 +35,7 @@ describe('PaymentEventsService', () => {
             promotion: {
               updateMany: vi.fn().mockResolvedValue({ count: 1 }),
             },
+            $queryRaw: vi.fn(),
             $transaction: vi.fn((callback) => callback(prisma)),
           },
         },
@@ -88,6 +90,7 @@ describe('PaymentEventsService', () => {
           vatCents: 868,
           stripePaymentIntentId: 'pi_promo_1',
           description: 'Promotion checkout cs_promo_1',
+          pendingAlert: expect.stringContaining('promo_test_id'),
         },
       });
       expect(eventEmitter.emit).toHaveBeenCalledWith('payment.alert', {
@@ -181,6 +184,44 @@ describe('PaymentEventsService', () => {
         'payment.alert',
         expect.objectContaining({ eventType: 'Promotion Payment to refund' }),
       );
+    });
+
+    it('keeps what staff must be told until they are, and tells it later when it failed', async () => {
+      const session = {
+        id: 'cs_promo_a',
+        amount_total: 5000,
+        currency: 'eur',
+        payment_intent: 'pi_a',
+        metadata: { type: 'PROMOTION', promotionId: 'promo_a' },
+      } as any;
+      eventEmitter.emit.mockImplementationOnce(() => {
+        throw new Error('nobody could be told');
+      });
+
+      await service.handleCheckoutSessionCompleted(session);
+
+      const { pendingAlert } = prisma.transaction.create.mock.calls[0][0].data;
+      expect(prisma.transaction.updateMany).not.toHaveBeenCalled();
+
+      prisma.transaction.findMany.mockResolvedValue([
+        { stripePaymentIntentId: 'pi_a', pendingAlert },
+      ]);
+      await service.tellStaffWhatIsPending();
+
+      expect(prisma.transaction.findMany.mock.calls[0][0].where).toEqual({
+        pendingAlert: { not: null },
+        createdAt: { lt: expect.any(Date) },
+      });
+      expect(eventEmitter.emit).toHaveBeenLastCalledWith('payment.alert', {
+        eventType: 'Promotion Payment',
+        amount: 5000,
+        currency: 'eur',
+        description: 'Promotion ID: promo_a',
+      });
+      expect(prisma.transaction.updateMany).toHaveBeenCalledWith({
+        where: { stripePaymentIntentId: 'pi_a' },
+        data: { pendingAlert: null },
+      });
     });
 
     it('throws BadRequest when PROMOTION metadata lacks promotionId', async () => {

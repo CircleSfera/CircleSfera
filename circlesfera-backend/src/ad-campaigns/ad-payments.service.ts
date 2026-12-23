@@ -142,6 +142,9 @@ export class AdPaymentsService {
       campaignId,
       address,
     );
+    // The page is made once this is true, unless the provider refuses it.
+    let asked = false;
+    let sessionId: string | undefined;
     try {
       const customerId = await this.saveCustomer(
         who,
@@ -149,6 +152,7 @@ export class AdPaymentsService {
         company,
         address,
       );
+      asked = true;
       const session = await this.openCheckout(
         who,
         payment,
@@ -156,21 +160,39 @@ export class AdPaymentsService {
         company,
         customerId,
       );
+      sessionId = session.id;
       const { count } = await this.prisma.adCampaignPayment.updateMany({
         where: { id: payment.id, status: 'PENDING', checkoutSessionId: null },
         data: { checkoutSessionId: session.id },
       });
-      if (count === 0 || !session.url) {
-        // It was given up while its page was being made: nobody pays there.
-        await this.stripe.expireCheckoutSession(session.id);
-        throw inProgress();
-      }
+      // It was given up while its page was being made: nobody pays there.
+      if (count === 0 || !session.url) throw inProgress();
       return { paymentId: payment.id, url: session.url };
     } catch (error) {
-      // Nobody was given a page to pay on: the draft may change again.
-      await this.markCancelled(payment.id);
+      // Nobody was given a page to pay on. Once it is sure that none is
+      // open, the draft may change again; until then the payment stays open,
+      // and asking again, or the hourly task, closes its page first.
+      if (await this.hasNoPage(error, asked, sessionId)) {
+        await this.markCancelled(payment.id);
+      }
       throw addressRefusal(error);
     }
+  }
+
+  private async hasNoPage(
+    error: unknown,
+    asked: boolean,
+    sessionId: string | undefined,
+  ): Promise<boolean> {
+    if (sessionId) {
+      return this.stripe.expireCheckoutSession(sessionId).then(
+        () => true,
+        () => false,
+      );
+    }
+    // Asked for and not answered, it may have been made. Refused, it was not.
+    const refusal = (error as { type?: string } | null)?.type;
+    return !asked || refusal === 'StripeInvalidRequestError';
   }
 
   // The advertiser gives the open payment up, to change the draft. Like
@@ -312,8 +334,7 @@ export class AdPaymentsService {
     }
   }
 
-  // As its notice would. What was refunded meanwhile is read first, so a
-  // payment given back never leaves its campaign running.
+  // As its notice would, with what was refunded meanwhile.
   private async recordPaid(session: Stripe.Checkout.Session): Promise<void> {
     const paid = session.payment_intent;
     const charge =
@@ -321,8 +342,10 @@ export class AdPaymentsService {
       (await this.stripe.getChargeOfPayment(
         typeof paid === 'string' ? paid : paid.id,
       ));
-    await this.paymentEvents.handleCheckoutSessionCompleted(session);
-    if (charge) await this.paymentEvents.handleChargeRefunded(charge);
+    await this.paymentEvents.handleCheckoutSessionCompleted(
+      session,
+      charge ? charge.amount_refunded : 0,
+    );
   }
 
   private async markCancelled(paymentId: string): Promise<void> {

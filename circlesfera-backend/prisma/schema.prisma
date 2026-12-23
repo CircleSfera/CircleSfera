@@ -2259,8 +2259,11 @@ model Transaction {
 
   stripePaymentIntentId String? @unique
 
-  description String?
-  createdAt   DateTime @default(now())
+  description  String?
+  // What staff are to be told of it, as JSON, written with the payment and
+  // emptied once told: a server that stops in between never loses it.
+  pendingAlert String?
+  createdAt    DateTime @default(now())
   // When the row last changed (a refund, a dispute, a status), so the nightly
   // warehouse export takes a payment again after it changes.
   updatedAt   DateTime @default(now()) @updatedAt
