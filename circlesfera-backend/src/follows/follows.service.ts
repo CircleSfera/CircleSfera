@@ -378,8 +378,8 @@ export class FollowsService {
         },
       }),
     ]);
-    // A live where one of the two is a guest on air is hidden from the
-    // other at once. Not waited for, and never fails the block.
+    // A live that one of the two hosts, or is a guest on air in, is over for
+    // the other at once. Not waited for, and never fails the block.
     void this.live.hideOnBlock(blockerId, blockedId);
     return { success: true };
   }

@@ -49,6 +49,10 @@ export default function CinematicStage({
   const nameOf = (identity: string, name?: string) =>
     names[identity] || name || t('live.guests.fallback');
 
+  // The names meet in the middle: the edges of the video are under the
+  // controls of the live and the comment field.
+  const topRow = tracks.length === 2 ? 1 : 2;
+
   return (
     <div
       data-testid="live-stage"
@@ -58,7 +62,7 @@ export default function CinematicStage({
           : 'grid-cols-2 grid-rows-2'
       }`}
     >
-      {tracks.map((trackRef) => (
+      {tracks.map((trackRef, index) => (
         <div
           key={trackRef.participant.identity}
           className="relative h-full w-full overflow-hidden rounded-2xl border border-white/15 bg-surface-elevated shadow-2xl"
@@ -67,7 +71,9 @@ export default function CinematicStage({
             trackRef={trackRef}
             className="h-full w-full object-cover!"
           />
-          <div className="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1 text-xs font-bold text-white shadow-md backdrop-blur-md">
+          <div
+            className={`absolute left-3 ${index < topRow ? 'bottom-3' : 'top-3'} flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1 text-xs font-bold text-white shadow-md backdrop-blur-md`}
+          >
             <span className="h-2 w-2 shrink-0 rounded-full bg-brand-primary" />
             <span className="truncate">
               {nameOf(trackRef.participant.identity, trackRef.participant.name)}

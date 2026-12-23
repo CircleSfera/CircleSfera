@@ -75,6 +75,25 @@ describe('CinematicStage', () => {
     expect(screen.queryByText('guest-profile')).not.toBeInTheDocument();
   });
 
+  it.each([
+    [2, ['bottom-3', 'top-3']],
+    [4, ['bottom-3', 'bottom-3', 'top-3', 'top-3']],
+  ])(
+    'keeps the names of %i people away from the edges, where the controls are',
+    (count, sides) => {
+      const people = Array.from({ length: count }, (_, at) => `p${at}`);
+      useTracksMock.mockReturnValue(people.map((person) => track(person)));
+      renderWithProviders(
+        <CinematicStage
+          names={Object.fromEntries(people.map((p) => [p, p]))}
+        />,
+      );
+      people.forEach((person, at) => {
+        expect(screen.getByText(person).parentElement).toHaveClass(sides[at]);
+      });
+    },
+  );
+
   it('says guest for someone it has no name for', () => {
     useTracksMock.mockReturnValue([track('a', 'sid-1'), track('b', 'sid-2')]);
     const { i18n } = renderWithProviders(<CinematicStage />);

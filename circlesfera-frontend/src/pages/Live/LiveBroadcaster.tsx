@@ -21,7 +21,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -275,6 +275,14 @@ export default function LiveBroadcaster() {
     navigate(-1);
   };
 
+  // A comment deleted leaves nothing behind: not its line, nor the pinned
+  // one, nor the sheet open on it.
+  const takeOffComment = useCallback((commentId: string) => {
+    setChatMessages((prev) => prev.filter((m) => m.id !== commentId));
+    setPinnedComment((prev) => (prev?.commentId === commentId ? null : prev));
+    setSelectedMessage((prev) => (prev?.id === commentId ? null : prev));
+  }, []);
+
   useEffect(() => {
     if (!streamId) return;
 
@@ -295,10 +303,11 @@ export default function LiveBroadcaster() {
       );
     });
 
+    // The number is of the people watching: the host is not among them.
     socket.on('live:viewer_count_update', (data: { viewerCount: number }) => {
       if (typeof data?.viewerCount === 'number') {
-        setViewerCount(Math.max(0, data.viewerCount - 1)); // Broadcaster doesn't count as viewer
-        setPeakViewers((peak) => Math.max(peak, data.viewerCount - 1));
+        setViewerCount(data.viewerCount);
+        setPeakViewers((peak) => Math.max(peak, data.viewerCount));
       }
     });
 
@@ -308,6 +317,11 @@ export default function LiveBroadcaster() {
 
     socket.on('live:comment_unpinned', () => {
       setPinnedComment(null);
+    });
+
+    // Also taken off from another screen of the host.
+    socket.on('live:comment_deleted', (data?: { commentId?: string }) => {
+      if (data?.commentId) takeOffComment(data.commentId);
     });
 
     // Phase 2 listeners
@@ -354,6 +368,7 @@ export default function LiveBroadcaster() {
       socket.off('live:viewer_count_update');
       socket.off('live:comment_pinned');
       socket.off('live:comment_unpinned');
+      socket.off('live:comment_deleted');
       socket.off('live:heart_received');
       socket.off('live:reaction_received');
       socket.off('live:question_asked');
@@ -361,7 +376,7 @@ export default function LiveBroadcaster() {
       socket.off('live:question_cleared');
       for (const timer of floating) clearTimeout(timer);
     };
-  }, [streamId]);
+  }, [streamId, takeOffComment]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -471,10 +486,15 @@ export default function LiveBroadcaster() {
   };
 
   const handleDeleteMessage = () => {
-    if (!selectedMessage) return;
-    setChatMessages((prev) => prev.filter((m) => m.id !== selectedMessage.id));
-    // Would ideally emit a socket event to delete it for everyone, but local hide works for Phase 1
-    setSelectedMessage(null);
+    if (!selectedMessage || !streamId) return;
+    const socket = useSocketStore.getState().socket;
+    if (!socket) return;
+    // The server takes it off every screen; the host's does not wait for it.
+    socket.emit('live:delete_comment', {
+      streamId,
+      commentId: selectedMessage.id,
+    });
+    takeOffComment(selectedMessage.id);
   };
 
   const handleHighlightQuestion = (q: LiveQuestion) => {
@@ -803,6 +823,7 @@ export default function LiveBroadcaster() {
           >
             <LivePinnedComment
               pinnedComment={pinnedComment}
+              canUnpin
               onUnpin={handleUnpinMessage}
             />
 

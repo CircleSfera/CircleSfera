@@ -5,9 +5,10 @@ import { AccessToken } from 'livekit-server-sdk';
 // How long a token may be used to join a room. The live service checks a
 // token only when someone joins: whoever is connected stays connected after
 // it passes, and the service itself hands connected clients fresh tokens for
-// reconnecting. The app asks for a token right before it joins, so a short
-// life is enough, and a token kept after the server ended a broadcast,
-// removed a co-host or sanctioned a host is soon of no use.
+// reconnecting, which let them in as this one does. The app asks for a token
+// right before it joins, so a short life is enough. Neither kind can be
+// taken back before it passes: who may not be in a room is kept out by
+// checking each arrival, not by this.
 export const JOIN_TOKEN_TTL_SECONDS = 5 * 60;
 
 @Injectable()

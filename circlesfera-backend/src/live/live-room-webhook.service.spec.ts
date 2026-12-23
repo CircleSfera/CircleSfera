@@ -177,6 +177,24 @@ describe('LiveRoomWebhookService', () => {
     expect(recording.stopPublishing).not.toHaveBeenCalled();
   });
 
+  it('takes out a guest on air in a block with the host, whose place has not been taken from them yet', async () => {
+    prisma.block.findFirst.mockResolvedValueOnce({ id: 'b' });
+
+    await service.enforce(WebhookEvent.fromJson(joined(GUEST, true) as never));
+
+    expect(recording.removeFromRoom).toHaveBeenCalledWith(STREAM, GUEST);
+  });
+
+  it('takes out one the host blocked each time they come back with the token they hold', async () => {
+    prisma.block.findFirst.mockResolvedValue({ id: 'b' });
+
+    for (let times = 1; times <= 3; times += 1) {
+      await service.enforce(WebhookEvent.fromJson(joined(VIEWER) as never));
+      expect(recording.removeFromRoom).toHaveBeenCalledTimes(times);
+    }
+    expect(recording.removeFromRoom).toHaveBeenLastCalledWith(STREAM, VIEWER);
+  });
+
   it('takes out of the room one in a block with a guest on air', async () => {
     // Not with the host; with a guest on air.
     prisma.block.findFirst

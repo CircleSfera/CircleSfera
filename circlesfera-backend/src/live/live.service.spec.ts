@@ -110,7 +110,8 @@ describe('LiveService', () => {
 
   const mockGateway = {
     server: mockServer,
-    leaveLiveRoom: vi.fn(),
+    // Whether they were in the live's room, those in it being told.
+    leaveLiveRoom: vi.fn(async () => true),
   };
   // Lets the work started without being waited for run to its end.
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -973,17 +974,35 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.update.mockRejectedValueOnce(
         new Error('db busy'),
       );
-      mockRecording.stopCoHost.mockRejectedValueOnce(new Error('recorder'));
+      mockRecording.removeFromRoom.mockRejectedValueOnce(new Error('down'));
 
       await service.endBroadcastsOfSanctionedHost({ userId: 'user-1' });
 
       expect(mockRecording.closeRoom).toHaveBeenCalledTimes(1);
       expect(mockRecording.closeRoom).toHaveBeenCalledWith('stream-b');
-      expect(mockRecording.removeFromRoom).toHaveBeenCalledTimes(1);
-      expect(mockRecording.removeFromRoom).toHaveBeenCalledWith(
-        'stream-d',
-        'guest-1',
+      expect(mockRecording.removeFromRoom.mock.calls).toEqual([
+        ['stream-c', 'guest-1'],
+        ['stream-d', 'guest-1'],
+      ]);
+    });
+
+    it('takes a guest out of the video without waiting for the recorder', async () => {
+      seedGuest('stream-c', 'guest-1', 'ON_AIR');
+      mockPrismaService.liveStream.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.liveGuest.findMany.mockResolvedValueOnce([
+        { streamId: 'stream-c', profileId: 'guest-1' },
+      ]);
+      // It takes its time to close the file.
+      mockRecording.stopCoHost.mockReturnValueOnce(
+        new Promise(() => undefined),
       );
+
+      await service.endBroadcastsOfSanctionedHost({ userId: 'user-1' });
+
+      expect(mockRecording.removeFromRoom).toHaveBeenCalledTimes(1);
+      expect(
+        mockRecording.removeFromRoom.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockRecording.stopCoHost.mock.invocationCallOrder[0]);
     });
 
     it("for a sanction of one Profile, looks only at that Profile's broadcasts", async () => {
@@ -1056,6 +1075,35 @@ describe('LiveService', () => {
 
     beforeEach(() => {
       mockPrismaService.liveStream.findUnique.mockResolvedValue(onAirLive());
+    });
+
+    describe('a block made just before the live is locked', () => {
+      // What anyone reads from then on has it.
+      beforeEach(() => {
+        mockPrismaService.$queryRaw.mockImplementationOnce(async () => {
+          blocks = [[HOST, 'ana']];
+          return [];
+        });
+      });
+
+      it('is seen by an invite', async () => {
+        profilesFound('ana');
+
+        await expect(
+          service.inviteGuest('stream-1', HOST, { profileId: 'ana' }),
+        ).rejects.toMatchObject({ errorCode: 'USER_NOT_FOUND' });
+        expect(statusOf('stream-1', 'ana')).toBeUndefined();
+        expect(mockServer.emit).not.toHaveBeenCalled();
+      });
+
+      it('is seen by whoever goes on air', async () => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+
+        await expect(
+          service.acceptGuestInvite('stream-1', 'ana'),
+        ).rejects.toMatchObject({ errorCode: 'NOT_A_LIVE_GUEST' });
+        expect(statusOf('stream-1', 'ana')).toBe('INVITED');
+      });
     });
 
     describe('inviting', () => {
@@ -1473,6 +1521,20 @@ describe('LiveService', () => {
         });
       });
 
+      it('declined on one device, the invite goes from the others of that person', async () => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+
+        await service.declineGuestInvite('stream-1', 'ana');
+
+        const told = mockServer.emit.mock.calls.findIndex(
+          ([name]: unknown[]) => name === 'live:guest_invite_withdrawn',
+        );
+        expect(mockServer.emit.mock.calls[told]?.[1]).toEqual({
+          streamId: 'stream-1',
+        });
+        expect(mockServer.to.mock.calls[told]).toEqual(['user:ana']);
+      });
+
       it('refuses a Profile not invited, or already on air', async () => {
         for (const status of [null, 'ON_AIR'] as const) {
           guests = [];
@@ -1628,6 +1690,25 @@ describe('LiveService', () => {
         expect(mockRecording.stopCoHost).not.toHaveBeenCalled();
         expect(mockRecording.removeFromRoom).not.toHaveBeenCalled();
         expect(emitted('live:cohost_left')).toEqual([]);
+      });
+
+      it('tells the one invited, on their devices, that the invite was taken back, and not a guest who was on air', async () => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+        seedGuest('stream-1', 'bea', 'ON_AIR');
+
+        await service.removeGuest('stream-1', HOST, 'ana');
+
+        const told = mockServer.emit.mock.calls.findIndex(
+          ([name]: unknown[]) => name === 'live:guest_invite_withdrawn',
+        );
+        expect(mockServer.emit.mock.calls[told]?.[1]).toEqual({
+          streamId: 'stream-1',
+        });
+        // Each emit follows the room it is sent to.
+        expect(mockServer.to.mock.calls[told]).toEqual(['user:ana']);
+
+        await service.removeGuest('stream-1', HOST, 'bea');
+        expect(emitted('live:guest_invite_withdrawn')).toHaveLength(1);
       });
 
       it('refuses anyone but the host, a Profile with no place, and a live that does not exist', async () => {
@@ -1855,23 +1936,14 @@ describe('LiveService', () => {
         await settle();
 
         expect(typeof result.token).toBe('string');
-        expect(emitted('live:unavailable')).toEqual([
-          ['live:unavailable', { streamId: 'stream-1' }],
-          ['live:unavailable', { streamId: 'stream-1' }],
-        ]);
-        const told = mockServer.to.mock.calls
-          .map(([room]: unknown[]) => room)
-          .filter((room: unknown) =>
-            [
-              'user:zed',
-              'user:yan',
-              'user:bea',
-              'user:someone',
-              'user:else',
-            ].includes(room as string),
-          );
-        expect(told).toEqual(['user:zed', 'user:yan']);
-        // Their connections leave the live's room for comments.
+        // Their connections leave the live's room for comments, which tells
+        // those in it; nobody is told on their other devices.
+        const told = mockServer.to.mock.calls.map(
+          ([room]: unknown[]) => room as string,
+        );
+        for (const id of ['zed', 'yan', 'bea', 'someone', 'else']) {
+          expect(told).not.toContain(`user:${id}`);
+        }
         expect(mockGateway.leaveLiveRoom.mock.calls).toEqual([
           ['zed', 'stream-1'],
           ['yan', 'stream-1'],
@@ -1903,12 +1975,6 @@ describe('LiveService', () => {
         await service.acceptGuestInvite('stream-1', 'ana');
 
         const [left] = mockGateway.leaveLiveRoom.mock.invocationCallOrder;
-        const [unavailable] = emitted('live:unavailable').map(
-          (call) =>
-            mockServer.emit.mock.invocationCallOrder[
-              mockServer.emit.mock.calls.indexOf(call)
-            ],
-        );
         const orderOf = (event: string) =>
           mockServer.emit.mock.invocationCallOrder[
             mockServer.emit.mock.calls.findIndex(
@@ -1916,7 +1982,6 @@ describe('LiveService', () => {
             )
           ];
         expect(left).toBeDefined();
-        expect(unavailable).toBeLessThan(orderOf('live:cohost_joined'));
         expect(left).toBeLessThan(orderOf('live:cohost_joined'));
         expect(left).toBeLessThan(orderOf('live:guests_changed'));
       });
@@ -1986,7 +2051,7 @@ describe('LiveService', () => {
         await settle();
 
         expect(typeof result.token).toBe('string');
-        expect(emitted('live:unavailable')).toEqual([]);
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
       });
 
       it('tells nobody when the guest has no block', async () => {
@@ -1995,7 +2060,7 @@ describe('LiveService', () => {
         await service.acceptGuestInvite('stream-1', 'ana');
         await settle();
 
-        expect(emitted('live:unavailable')).toEqual([]);
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
         expect(mockPrismaService.profile.findMany).not.toHaveBeenCalled();
       });
     });
@@ -2003,19 +2068,36 @@ describe('LiveService', () => {
     describe('a block made while a guest is on air', () => {
       // Rows of guests on air in lives on, as the query answers them.
       const onAirIn = (
-        rows: { streamId: string; profileId: string; hostId: string }[],
+        rows: {
+          streamId: string;
+          profileId: string;
+          hostId: string;
+          status?: GuestStatus;
+        }[],
         others: string[] = [],
       ) =>
         mockPrismaService.liveGuest.findMany.mockResolvedValueOnce(
-          rows.map(({ streamId, profileId, hostId }) => ({
+          rows.map(({ streamId, profileId, hostId, status = 'ON_AIR' }) => ({
             streamId,
             profileId,
+            status,
             stream: {
               hostId,
               guests: [profileId, ...others].map((id) => ({ profileId: id })),
             },
           })),
         );
+
+      // The lives each Profile hosts now, by the host.
+      let hosted: Record<string, string[]> = {};
+
+      beforeEach(() => {
+        hosted = {};
+        mockPrismaService.liveStream.findMany.mockImplementation(
+          async ({ where }: { where: { hostId: string } }) =>
+            (hosted[where.hostId] ?? []).map((id) => ({ id })),
+        );
+      });
 
       it('hides the live from the Profile the guest blocked', async () => {
         onAirIn([{ streamId: 'stream-1', profileId: 'ana', hostId: HOST }]);
@@ -2024,14 +2106,11 @@ describe('LiveService', () => {
 
         const [args] = mockPrismaService.liveGuest.findMany.mock.calls[0];
         expect(args.where).toEqual({
-          status: 'ON_AIR',
+          status: { in: ['INVITED', 'ON_AIR'] },
           profileId: { in: ['ana', 'zed'] },
           stream: { status: 'LIVE' },
         });
-        expect(mockServer.to).toHaveBeenCalledWith('user:zed');
-        expect(emitted('live:unavailable')).toEqual([
-          ['live:unavailable', { streamId: 'stream-1' }],
-        ]);
+        expect(mockServer.to).not.toHaveBeenCalled();
         expect(mockGateway.leaveLiveRoom).toHaveBeenCalledWith(
           'zed',
           'stream-1',
@@ -2054,7 +2133,7 @@ describe('LiveService', () => {
         ]);
       });
 
-      it('never hides a live from its host or its guests', async () => {
+      it('never hides a live from its host, nor from one of its guests for another', async () => {
         onAirIn(
           [
             { streamId: 'stream-1', profileId: 'ana', hostId: 'zed' },
@@ -2065,8 +2144,183 @@ describe('LiveService', () => {
 
         await service.hideOnBlock('ana', 'zed');
 
-        expect(emitted('live:unavailable')).toEqual([]);
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
+        expect(mockServer.emit).not.toHaveBeenCalled();
         expect(mockRecording.removeFromRoom).not.toHaveBeenCalled();
+      });
+
+      it('tells a guest only invited, in a block with another, that the invite is withdrawn, and leaves both places as they are', async () => {
+        seedGuest('stream-1', 'ana', 'ON_AIR');
+        seedGuest('stream-1', 'zed', 'INVITED');
+        onAirIn(
+          [
+            { streamId: 'stream-1', profileId: 'ana', hostId: HOST },
+            {
+              streamId: 'stream-1',
+              profileId: 'zed',
+              hostId: HOST,
+              status: 'INVITED',
+            },
+          ],
+          ['ana', 'zed'],
+        );
+
+        await service.hideOnBlock('ana', 'zed');
+
+        expect(mockServer.to.mock.calls).toEqual([['user:zed']]);
+        expect(mockServer.emit.mock.calls).toEqual([
+          ['live:guest_invite_withdrawn', { streamId: 'stream-1' }],
+        ]);
+        expect(statusOf('stream-1', 'zed')).toBe('INVITED');
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
+      });
+
+      it('leaves alone the invite of someone in a block with a mere viewer', async () => {
+        onAirIn([
+          {
+            streamId: 'stream-1',
+            profileId: 'ana',
+            hostId: HOST,
+            status: 'INVITED',
+          },
+        ]);
+
+        await service.hideOnBlock('ana', 'zed');
+
+        expect(mockServer.emit).not.toHaveBeenCalled();
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
+      });
+
+      it('tells someone invited who was not in the live’s room that it is unavailable, and nobody else out of it', async () => {
+        mockGateway.leaveLiveRoom.mockResolvedValue(false);
+        try {
+          hosted = { [HOST]: ['stream-1'] };
+          await service.hideOnBlock(HOST, 'zed');
+          expect(mockServer.emit).not.toHaveBeenCalled();
+
+          seedGuest('stream-1', 'ana', 'INVITED');
+          await service.hideOnBlock(HOST, 'ana');
+          expect(emitted('live:unavailable')).toEqual([
+            ['live:unavailable', { streamId: 'stream-1' }],
+          ]);
+          expect(mockServer.to).toHaveBeenCalledWith('user:ana');
+        } finally {
+          mockGateway.leaveLiveRoom.mockResolvedValue(true);
+        }
+      });
+
+      it.each([
+        ['the host blocks the one invited', HOST, 'ana'],
+        ['the one invited blocks the host', 'ana', HOST],
+      ])('takes back the invite when %s, and tells them', async (_, by, of) => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+        seedGuest('stream-1', 'bea', 'INVITED');
+        seedGuest('stream-9', 'ana', 'INVITED');
+        onAirIn([]);
+        hosted = { [HOST]: ['stream-1'], another: ['stream-9'] };
+
+        await service.hideOnBlock(by, of);
+
+        // Not one to the live of someone else.
+        expect(statusOf('stream-9', 'ana')).toBe('INVITED');
+        expect(statusOf('stream-1', 'ana')).toBe('REMOVED');
+        expect(statusOf('stream-1', 'bea')).toBe('INVITED');
+        expect(emitted('live:guest_invite_withdrawn')).toEqual([
+          ['live:guest_invite_withdrawn', { streamId: 'stream-1' }],
+        ]);
+        expect(mockServer.to).toHaveBeenCalledWith('user:ana');
+        // The host's list of guests is without them.
+        expect(emitted('live:guest_invites')[0][1].guests).toMatchObject([
+          { profileId: 'bea' },
+        ]);
+      });
+
+      it.each([
+        ['its host blocks someone', HOST, 'zed'],
+        ['someone blocks its host', 'zed', HOST],
+      ])(
+        'takes that person out of a live at once when %s, the video last',
+        async (_, by, of) => {
+          hosted = { [HOST]: ['stream-1'] };
+
+          await service.hideOnBlock(by, of);
+
+          expect(mockPrismaService.liveStream.findMany).toHaveBeenCalledWith({
+            where: { hostId: HOST, status: 'LIVE' },
+            select: { id: true },
+          });
+          // Leaving the room tells those in it; nothing else is said.
+          expect(mockServer.emit).not.toHaveBeenCalled();
+          expect(mockGateway.leaveLiveRoom.mock.calls).toEqual([
+            ['zed', 'stream-1'],
+          ]);
+          expect(mockRecording.removeFromRoom.mock.calls).toEqual([
+            ['stream-1', 'zed'],
+          ]);
+          expect(
+            mockGateway.leaveLiveRoom.mock.invocationCallOrder[0],
+          ).toBeLessThan(
+            mockRecording.removeFromRoom.mock.invocationCallOrder[0],
+          );
+        },
+      );
+
+      it('takes a guest off air when the host blocks them, before they are out of the video, so they cannot come back as one', async () => {
+        seedGuest('stream-1', 'ana', 'ON_AIR');
+        onAirIn([{ streamId: 'stream-1', profileId: 'ana', hostId: HOST }]);
+        hosted = { [HOST]: ['stream-1'] };
+        let statusThen: string | undefined;
+        mockRecording.removeFromRoom.mockImplementationOnce(async () => {
+          statusThen = statusOf('stream-1', 'ana');
+        });
+
+        await service.hideOnBlock(HOST, 'ana');
+
+        expect(statusThen).toBe('REMOVED');
+        expect(mockRecording.stopCoHost).toHaveBeenCalledWith(
+          'stream-1',
+          'ana',
+        );
+        // Told once, on leaving the room.
+        expect(mockGateway.leaveLiveRoom).toHaveBeenCalledTimes(1);
+        expect(emitted('live:unavailable')).toEqual([]);
+      });
+
+      it('takes them out of the video even when their place as a guest cannot be read', async () => {
+        hosted = { [HOST]: ['stream-1'] };
+        mockPrismaService.$transaction.mockRejectedValueOnce(
+          new Error('db down'),
+        );
+
+        await service.hideOnBlock(HOST, 'zed');
+
+        expect(mockRecording.removeFromRoom.mock.calls).toEqual([
+          ['stream-1', 'zed'],
+        ]);
+      });
+
+      it('changes nothing for two who only watch', async () => {
+        hosted = { [HOST]: ['stream-1'] };
+
+        await service.hideOnBlock('ana', 'zed');
+
+        expect(mockServer.emit).not.toHaveBeenCalled();
+        expect(mockGateway.leaveLiveRoom).not.toHaveBeenCalled();
+        expect(mockRecording.removeFromRoom).not.toHaveBeenCalled();
+      });
+
+      it('never fails the one who blocks when the lives of the host cannot be read, and hides the others all the same', async () => {
+        onAirIn([{ streamId: 'stream-1', profileId: 'ana', hostId: HOST }]);
+        mockPrismaService.liveStream.findMany.mockRejectedValueOnce(
+          new Error('db down'),
+        );
+
+        await expect(
+          service.hideOnBlock('ana', 'zed'),
+        ).resolves.toBeUndefined();
+        expect(mockGateway.leaveLiveRoom.mock.calls).toEqual([
+          ['zed', 'stream-1'],
+        ]);
       });
 
       it('never fails the one who blocks', async () => {
@@ -2128,6 +2382,8 @@ describe('LiveService', () => {
           select: {
             profileId: true,
             status: true,
+            // Read for the one invited, and answered to nobody else.
+            invitedAt: true,
             profile: { select: { username: true, avatar: true } },
           },
           orderBy: [
@@ -2176,6 +2432,54 @@ describe('LiveService', () => {
             status: 'INVITED',
           },
         ]);
+      });
+
+      it('to the one invited, their own invite while the live is on; to anyone else, that there is none', async () => {
+        const invitedAt = new Date('2026-10-27T12:00:00Z');
+        const live = (status = 'LIVE') => ({
+          id: 'stream-1',
+          hostId: HOST,
+          status,
+          audience: 'EVERYONE',
+          host: shownHost,
+          guests: [
+            { ...row('ana', 'ON_AIR'), invitedAt },
+            { ...row('bea', 'INVITED'), invitedAt },
+          ],
+        });
+        const answered = async (
+          viewer: string | undefined,
+          status?: string,
+        ) => {
+          mockPrismaService.liveStream.findUnique.mockResolvedValue(
+            live(status),
+          );
+          seedGuest('stream-1', 'ana', 'ON_AIR');
+          seedGuest('stream-1', 'bea', 'INVITED');
+          return service.getStream('stream-1', viewer);
+        };
+
+        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        // On air already, the host, a viewer, and nobody in particular.
+        for (const viewer of ['ana', HOST, 'viewer', undefined]) {
+          expect((await answered(viewer)).invitation).toBeNull();
+        }
+        expect((await answered('bea', 'ENDED')).invitation).toBeNull();
+        // Since in a block with the guest on air, whoever blocked whom: it
+        // could not be accepted.
+        for (const block of [
+          ['ana', 'bea'],
+          ['bea', 'ana'],
+        ] as [string, string][]) {
+          blocks = [block];
+          expect((await answered('bea')).invitation).toBeNull();
+        }
+        blocks = [['bea', 'someone-else']];
+        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        // Nobody else learns of it, not even when it was sent.
+        const toViewer = JSON.stringify(await answered('viewer'));
+        expect(toViewer).not.toContain('bea');
+        expect(toViewer).not.toContain('invitedAt');
       });
 
       it('in the list of lives, the invited only to the host, and never without a viewer', async () => {

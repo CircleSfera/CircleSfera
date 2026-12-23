@@ -112,9 +112,6 @@ describe('CoHostInviteBanner', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Night set/)).toBeInTheDocument();
     expect(screen.queryByText('Invitación en directo')).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/te invita como co-anfitrión/i),
-    ).not.toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole('button', {

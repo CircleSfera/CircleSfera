@@ -1,8 +1,23 @@
 import type { LiveChatAuthor } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { canEnterStreamRoom } from '../../live/live-audience.js';
-import { isStreamHostOrOnAirGuest } from '../../live/live-authorization.js';
+import {
+  canEnterStreamRoom,
+  isKeptOutByBlock,
+} from '../../live/live-audience.js';
+import {
+  isStreamHost,
+  isStreamHostOrOnAirGuest,
+} from '../../live/live-authorization.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+
+/**
+ * How many are watching a live, its host not among them, and whether that is
+ * another number than the one before.
+ */
+export interface LiveWatching {
+  viewerCount: number;
+  changed: boolean;
+}
 
 @Injectable()
 export class LiveRealtimeService {
@@ -13,6 +28,11 @@ export class LiveRealtimeService {
   /** Whether this Profile may be in the room of this live. */
   canEnterRoom(streamId: string, profileId: string): Promise<boolean> {
     return canEnterStreamRoom(this.prisma, streamId, profileId);
+  }
+
+  /** Whether a block keeps this Profile out of this live, read again. */
+  isKeptOut(streamId: string, profileId: string): Promise<boolean> {
+    return isKeptOutByBlock(this.prisma, streamId, profileId);
   }
 
   /**
@@ -31,51 +51,46 @@ export class LiveRealtimeService {
   }
 
   /**
-   * Increments viewer count in the database for an active stream.
+   * How many watch a live, from the Profile of each connection in its room:
+   * a Profile once, however many connections it has, and never the host. The
+   * number is kept on the live, so the answers that carry it say the same as
+   * the room is told. Null when it could not be known; never throws.
    */
-  async incrementViewerCount(streamId: string): Promise<number> {
+  async setWatching(
+    streamId: string,
+    profileIds: Iterable<string>,
+  ): Promise<LiveWatching | null> {
     try {
-      const updatedStream = await this.prisma.liveStream.update({
+      const stream = await this.prisma.liveStream.findUnique({
         where: { id: streamId },
-        data: { viewerCount: { increment: 1 } },
-        select: { viewerCount: true },
+        select: { hostId: true },
       });
-      return updatedStream.viewerCount;
+      if (!stream) return null;
+      const watching = new Set(profileIds);
+      watching.delete(stream.hostId);
+      const viewerCount = watching.size;
+      const { count } = await this.prisma.liveStream.updateMany({
+        where: { id: streamId, viewerCount: { not: viewerCount } },
+        data: { viewerCount },
+      });
+      return { viewerCount, changed: count > 0 };
     } catch (error) {
       this.logger.warn(
-        `Failed to increment viewer count for ${streamId}: ${
+        `Failed to count who is watching ${streamId}: ${
           error instanceof Error ? error.message : 'Unknown'
         }`,
       );
-      return 1;
+      return null;
     }
   }
 
-  /**
-   * Decrements viewer count in the database for an active stream.
-   * The floor at 0 is enforced by the conditional updateMany itself (not by
-   * clamping the return value), so the column can never go negative under
-   * concurrent decrements.
-   */
-  async decrementViewerCount(streamId: string): Promise<number> {
-    try {
-      await this.prisma.liveStream.updateMany({
-        where: { id: streamId, viewerCount: { gt: 0 } },
-        data: { viewerCount: { decrement: 1 } },
-      });
-      const stream = await this.prisma.liveStream.findUnique({
-        where: { id: streamId },
-        select: { viewerCount: true },
-      });
-      return stream?.viewerCount ?? 0;
-    } catch (error) {
-      this.logger.warn(
-        `Failed to decrement viewer count for ${streamId}: ${
-          error instanceof Error ? error.message : 'Unknown'
-        }`,
-      );
-      return 0;
-    }
+  /** Whether this Profile is the host of a live that is on air. */
+  async isHostOnAir(streamId: string, profileId: string): Promise<boolean> {
+    const stream = await this.prisma.liveStream.findUnique({
+      where: { id: streamId },
+      select: { hostId: true, status: true },
+    });
+    return stream?.status === 'LIVE' && isStreamHost(stream, profileId);
   }
 
   /**

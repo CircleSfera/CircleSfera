@@ -311,7 +311,7 @@ describe('LiveStreamsTab', () => {
     expect(within(open).getByText('Participants')).toBeInTheDocument();
     expect(within(open).getByText('@host_a')).toBeInTheDocument();
     expect(within(open).getByText('Host')).toBeInTheDocument();
-    expect(within(open).queryByText('Guest co-host')).not.toBeInTheDocument();
+    expect(within(open).queryByText('Guest')).not.toBeInTheDocument();
     expect(within(open).getByText('Moderation actions')).toBeInTheDocument();
     expect(rowOf('Stream a')).toHaveClass('border-brand-primary/30');
   });
@@ -340,7 +340,7 @@ describe('LiveStreamsTab', () => {
       'https://media.test/b-replay.m3u8',
     );
     expect(within(open).getByText('@guest')).toBeInTheDocument();
-    expect(within(open).getByText('Guest co-host')).toBeInTheDocument();
+    expect(within(open).getByText('Guest')).toBeInTheDocument();
     expect(
       within(open).queryByText('Moderation actions'),
     ).not.toBeInTheDocument();
@@ -511,7 +511,7 @@ describe('LiveStreamsTab', () => {
       'En vivo',
       'Participantes',
       'Anfitrión principal',
-      'Coanfitrión invitado',
+      'Invitado',
       'Acciones de moderación',
       'Forzar cierre de la transmisión',
     ]) {
