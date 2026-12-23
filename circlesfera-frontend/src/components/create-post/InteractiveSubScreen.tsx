@@ -2,8 +2,9 @@ import { BarChart2, HelpCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../ui';
+import { buttonLook } from '../ui/buttonLook';
 import { SUBSCREEN_BODY, SUBSCREEN_SHELL } from './ComposerChrome';
-import { CREATE_PRIMARY } from './createStyles';
+
 import SubScreenHeader from './SubScreenHeader';
 
 export type InteractiveDraft =
@@ -131,7 +132,7 @@ export default function InteractiveSubScreen({
         <button
           type="button"
           onClick={save}
-          className={`button-alone ${CREATE_PRIMARY}`}
+          className={`button-alone ${buttonLook('primary')}`}
         >
           {t('createPost.interactive.save')}
         </button>

@@ -20,6 +20,7 @@ import {
 } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { formatWaiting } from '../../utils/format';
+import { buttonLook } from '../ui/buttonLook';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
   ADMIN_PAGE_LIST_STATE,
@@ -154,7 +155,7 @@ export default function TrustTab() {
           canOpenModeration && (
             <Link
               to={adminTabPath('moderation')}
-              className="inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-xl text-sm font-semibold text-white border border-white/12 hover:bg-white/6 transition-colors"
+              className={buttonLook('outline')}
             >
               <ShieldAlert
                 size={16}

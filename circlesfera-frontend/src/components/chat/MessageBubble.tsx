@@ -473,6 +473,7 @@ export default memo(function MessageBubble({
                       exit={{ scale: 0.7, opacity: 0 }}
                       whileHover={{ scale: 1.18 }}
                       whileTap={{ scale: 0.9 }}
+                      aria-pressed={!!hasReacted}
                       onClick={() => onReact(msg.id!, emoji)}
                       className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold backdrop-blur-xl transition-all shadow-lg ${
                         hasReacted

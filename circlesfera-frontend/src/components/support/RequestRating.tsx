@@ -117,7 +117,6 @@ export function RequestRating({ request }: { request: SupportRequestDetail }) {
             <MarketingCTA
               type="submit"
               variant="secondary"
-              className="w-full sm:w-auto"
               disabled={mutation.isPending}
             >
               {t(

@@ -143,13 +143,14 @@ export default function GroupDetailsModal({
                   })}
                 </p>
                 {isAdmin && (
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     onClick={() => setIsEditing(true)}
-                    className="mt-3 text-sm text-brand-primary-text hover:text-brand-primary-text/80 font-medium px-4 py-1.5 bg-brand-primary/10 rounded-full min-h-11"
+                    className="mt-3"
                   >
                     {t('chat.group_details.edit_info')}
-                  </button>
+                  </Button>
                 )}
               </>
             )}

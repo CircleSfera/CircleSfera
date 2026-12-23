@@ -2,7 +2,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseFilter } from '../../utils/styleUtils';
-import { Textarea } from '../ui';
+import { Button, Textarea } from '../ui';
 import { SUBSCREEN_BODY, SUBSCREEN_SHELL } from './ComposerChrome';
 import { CREATE_THUMB, createThumbRatio } from './createStyles';
 import { EditorHeaderAction } from './EditorHeader';
@@ -118,15 +118,11 @@ export default function AccessibilitySubScreen({
                   />
 
                   {!isVideo && (
-                    <button
+                    <Button
+                      variant="secondary"
                       type="button"
                       disabled={isGenerating}
                       onClick={() => handleAiGenerate(idx)}
-                      className={`inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border transition-all outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
-                        isGenerating
-                          ? 'bg-surface-raised border-white/10 text-white/40'
-                          : 'bg-brand-primary/10 border-brand-primary/20 text-brand-primary-text hover:bg-brand-primary hover:text-white'
-                      }`}
                     >
                       {isGenerating ? (
                         <Loader2
@@ -142,7 +138,7 @@ export default function AccessibilitySubScreen({
                           ? t('createPost.accessibility.generating')
                           : t('createPost.accessibility.magic_ai')}
                       </span>
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

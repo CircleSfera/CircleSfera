@@ -56,6 +56,7 @@ import { StoryViewersSheet } from './StoryViewersSheet';
 import { buildMentionElement } from './story/storyComposer.append';
 import { storyStartRoute } from './story/storyStart';
 import UserAvatar from './UserAvatar';
+import { Button } from './ui';
 import VerificationBadge, { type VerificationLevel } from './VerificationBadge';
 
 const STORY_IMAGE_DURATION_MS = 5000;
@@ -817,14 +818,14 @@ export default function StoryViewer({
               <div className="relative pointer-events-auto w-full">
                 {canAddToStory ? (
                   <div className="mb-3 flex justify-center">
-                    <button
+                    <Button
+                      variant="glass"
                       type="button"
                       onClick={handleAddToStory}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-black/40 px-5 text-sm font-semibold text-white shadow-2xl backdrop-blur-xl hover:bg-black/60"
                     >
                       <PlusCircle size={18} aria-hidden />
                       {t('story.add_to_your_story')}
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
                 {!isOwner ? (
@@ -898,10 +899,10 @@ export default function StoryViewer({
                   </div>
                 ) : (
                   <div className="flex justify-between items-center">
-                    <button
+                    <Button
+                      variant="glass"
                       type="button"
                       onClick={handleShowViewers}
-                      className="flex items-center gap-2 text-white bg-black/40 backdrop-blur-xl rounded-full px-5 py-3 border border-white/20 hover:bg-black/60 transition-colors shadow-2xl"
                     >
                       <Eye size={20} />
                       <span className="font-bold text-sm">
@@ -913,7 +914,7 @@ export default function StoryViewer({
                           {t('story.responses_tab')}
                         </span>
                       ) : null}
-                    </button>
+                    </Button>
                     <button
                       type="button"
                       onClick={(e) => {

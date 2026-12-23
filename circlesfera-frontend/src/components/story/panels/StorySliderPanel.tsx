@@ -2,7 +2,8 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import { buildSliderElement } from '../storyComposer.append';
 import { POLL_QUESTION_MAX, SLIDER_EMOJIS } from '../storyComposer.constants';
 import { SliderStickerPreview } from '../storyInteractive';
@@ -70,7 +71,7 @@ export default function StorySliderPanel({
           const el = buildSliderElement({ question, emoji });
           if (el) onAdd(el);
         }}
-        className={`button-alone ${CREATE_PRIMARY}`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_slider')}
       </button>

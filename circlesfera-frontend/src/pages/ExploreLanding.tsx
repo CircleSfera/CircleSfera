@@ -8,6 +8,7 @@ import {
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
+import { BUTTON_STACK } from '../components/ui/buttonWidth';
 
 const BLOCKS: {
   key: 'search' | 'people' | 'tags' | 'feeds';
@@ -78,7 +79,9 @@ export default function ExploreLanding() {
           <p className="text-sm md:text-base text-white/50 max-w-md mx-auto mb-6">
             {t('explore.landing.join_desc')}
           </p>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
+          <div
+            className={`${BUTTON_STACK} mx-auto sm:auto-cols-fr sm:grid-flow-col`}
+          >
             <MarketingCTA to="/accounts/signup" variant="primary">
               {t('explore.landing.create_account')}
             </MarketingCTA>

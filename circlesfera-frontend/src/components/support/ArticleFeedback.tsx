@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { helpCentreApi } from '../../services/helpCentre.service';
+import { Button } from '../ui';
 
 const keyOf = (slug: string) => `help-article-answered:${slug}`;
 
@@ -82,16 +83,17 @@ export function ArticleFeedback({ slug }: { slug: string }) {
           [false, ThumbsDown, 'no'],
         ] as const
       ).map(([value, Icon, key]) => (
-        <button
+        <Button
+          variant="secondary"
           key={key}
           type="button"
           onClick={() => answer(value)}
           disabled={state === 'sending'}
-          className="inline-flex min-h-11 min-w-20 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 disabled:opacity-50"
+          className="min-w-24"
         >
           <Icon size={18} aria-hidden />
           {t(`helpCentre.feedback.${key}`)}
-        </button>
+        </Button>
       ))}
       {state === 'failed' && (
         <p className="w-full text-sm text-brand-secondary" role="alert">

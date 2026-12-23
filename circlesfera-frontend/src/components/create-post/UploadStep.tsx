@@ -27,7 +27,8 @@ import {
 } from '../../constants/uploadLimits';
 import type { CreateMode } from '../../hooks/useCreatePost';
 import { hasDeviceGallery } from '../../utils/photoLibrary';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from './createStyles';
+import { buttonLook } from '../ui/buttonLook';
+
 import DeviceGallery from './gallery/DeviceGallery';
 
 interface UploadStepProps {
@@ -299,7 +300,7 @@ export default function UploadStep({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className={`button-alone button-alone-wide ${CREATE_PRIMARY}`}
+          className={`button-alone button-alone-wide ${buttonLook('primary')}`}
         >
           {mode === 'FRAME'
             ? t('createPost.upload.select_video')
@@ -307,14 +308,16 @@ export default function UploadStep({
         </button>
 
         {mode !== 'FRAME' ? (
-          <button
-            type="button"
-            onClick={openCamera}
-            className={`button-alone button-alone-wide md:hidden ${CREATE_SECONDARY}`}
-          >
-            <Camera size={18} aria-hidden />
-            {t('createPost.upload.take_photo')}
-          </button>
+          <div className="md:hidden">
+            <button
+              type="button"
+              onClick={openCamera}
+              className={`button-alone button-alone-wide ${buttonLook('secondary')}`}
+            >
+              <Camera size={18} aria-hidden />
+              {t('createPost.upload.take_photo')}
+            </button>
+          </div>
         ) : null}
 
         <AnimatePresence>
@@ -322,7 +325,7 @@ export default function UploadStep({
             <motion.button
               type="button"
               onClick={onTextStory}
-              className={`button-alone button-alone-wide ${CREATE_SECONDARY}`}
+              className={`button-alone button-alone-wide ${buttonLook('secondary')}`}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
@@ -371,7 +374,7 @@ export default function UploadStep({
                 <button
                   type="button"
                   onClick={onTextStory}
-                  className={`button-alone button-alone-wide shrink-0 ${CREATE_SECONDARY}`}
+                  className={`button-alone button-alone-wide shrink-0 ${buttonLook('secondary')}`}
                 >
                   <Sparkles
                     size={18}

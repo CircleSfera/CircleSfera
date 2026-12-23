@@ -127,7 +127,7 @@ export function GuestSupportForm() {
         <p className="text-white/70">
           {t('supportPage.guest.success_follow_up', { reference })}
         </p>
-        <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+        <div className="flex flex-wrap gap-3 pt-1">
           <MarketingCTA variant="secondary" onClick={writeAgain}>
             {t('supportPage.guest.write_again')}
           </MarketingCTA>
@@ -207,12 +207,7 @@ export function GuestSupportForm() {
         </p>
       )}
 
-      <MarketingCTA
-        type="submit"
-        variant="primary"
-        className="w-full"
-        disabled={send.isPending}
-      >
+      <MarketingCTA type="submit" variant="primary" disabled={send.isPending}>
         {send.isPending ? t('supportPage.submitting') : t('supportPage.submit')}
       </MarketingCTA>
 

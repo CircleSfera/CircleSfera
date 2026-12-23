@@ -1164,6 +1164,8 @@
       "newsletter_no": "No quiero recibir novedades de CircleSfera"
     },
     "verify": {
+      "enter": "Entrar en CircleSfera",
+      "back_to_signup": "Volver al registro",
       "no_token": "Token de verificación no encontrado.",
       "success": "Tu email ha sido verificado con éxito.",
       "error": "Fallo al verificar el email.",

@@ -827,8 +827,9 @@ function RoleChecklist({
             key={role.id}
             type="button"
             title={role.description || role.name}
+            aria-pressed={active}
             onClick={() => onChange(switchRole(selected, role.id))}
-            className={`px-3 min-h-11 sm:min-h-9 rounded-lg text-xs font-semibold border transition-colors ${
+            className={`px-3 min-h-11 rounded-lg text-xs font-semibold border transition-colors ${
               active
                 ? 'bg-brand-primary/15 text-white border-brand-primary/30'
                 : 'bg-white/5 text-white/50 border-white/10 hover:text-white'

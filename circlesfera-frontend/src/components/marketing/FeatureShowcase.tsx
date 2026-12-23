@@ -2,6 +2,7 @@ import { clsx } from 'clsx';
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { buttonLook } from '../ui/buttonLook';
 import { AppCapture, type CapturedScreen } from './AppCapture';
 import { EYEBROW } from './eyebrow';
 import { Device } from './LandingPhone';
@@ -95,7 +96,7 @@ export function FeatureShowcase() {
             <Link
               to={`/features/${key}`}
               aria-label={`${t('landing.chapters.learn_more')}: ${t(`landing.chapters.items.${key}.title`)}`}
-              className="mt-6 inline-flex h-12 items-center gap-2 rounded-full border border-white/10 bg-white/8 px-6 text-sm font-semibold text-white transition-colors hover:bg-white/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+              className={`${buttonLook('secondary')} mt-6`}
             >
               {t('landing.chapters.learn_more')}
               <ArrowRight size={16} aria-hidden />

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useStudioStore } from '../../../stores/studioStore';
 import { mainClips, mainTrackOf } from '../../../utils/studioTimeline';
 import { transitionOf } from '../../../utils/studioTransitions';
+import { buttonLook } from '../../ui/buttonLook';
 import TimelineClip from './TimelineClip';
 
 export const MIN_ZOOM = 10;
@@ -264,10 +265,10 @@ export default function EditorTimeline({ onAddMedia }: EditorTimelineProps) {
               type="button"
               onClick={onAddMedia}
               aria-label={t('studio.add_media')}
-              className={`absolute top-1/2 -translate-y-1/2 z-10 flex items-center justify-center rounded-xl bg-white text-black shadow-lg ${
+              className={`absolute top-1/2 z-10 -translate-y-1/2 transition-colors! ${
                 ordered.length
-                  ? 'h-11 w-11'
-                  : 'h-14 gap-2 px-4 text-sm font-bold'
+                  ? buttonLook('secondary', 'icon')
+                  : buttonLook('primary')
               }`}
               style={{
                 left: `${mainEnd * zoom + (ordered.length ? 12 : 0)}px`,

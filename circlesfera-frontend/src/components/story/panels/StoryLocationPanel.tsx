@@ -2,10 +2,8 @@ import { MapPin } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import {
-  CREATE_PRIMARY,
-  CREATE_SECONDARY,
-} from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import { buildLocationElement } from '../storyComposer.append';
 import { LocationStickerPreview } from '../storyInteractive';
 import { StoryStickerSetup } from './StoryStickerSetup';
@@ -63,7 +61,7 @@ export default function StoryLocationPanel({
         <button
           type="button"
           onClick={() => onAdd(buildLocationElement(placeName))}
-          className={`button-alone ${CREATE_PRIMARY}`}
+          className={`button-alone ${buttonLook('primary')}`}
         >
           {t('createPost.storyComposer.add_location_sticker')}
         </button>
@@ -71,7 +69,7 @@ export default function StoryLocationPanel({
       <button
         type="button"
         onClick={choose}
-        className={`button-alone ${placeName ? CREATE_SECONDARY : CREATE_PRIMARY}`}
+        className={`button-alone ${placeName ? buttonLook('secondary') : buttonLook('primary')}`}
       >
         {t(
           placeName

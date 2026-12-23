@@ -8,6 +8,7 @@ import { audioApi } from '../../services/audio.service';
 import type { Audio } from '../../types';
 import AudioClipWaveform from '../audio/AudioClipWaveform';
 import { MEDIA_THUMB, thumbRatio } from '../common/MediaThumb';
+import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { SUBSCREEN_SHELL } from './ComposerChrome';
 import { SearchError, SearchMessage } from './SearchState';
@@ -318,10 +319,10 @@ export default function MusicSubScreen({
                 </div>
 
                 <div className={`items-center pt-2 ${BUTTON_PAIR}`}>
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     onClick={handleTrimPreview}
-                    className="min-h-12 h-12 px-5 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all shadow-sm"
                   >
                     {isTrimPreviewPlaying ? (
                       <>
@@ -337,15 +338,15 @@ export default function MusicSubScreen({
                         {t('modals.audio.preview_clip')}
                       </>
                     )}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="primary"
                     type="button"
                     onClick={handleConfirmTrim}
-                    className="min-h-12 h-12 px-5 rounded-full bg-linear-to-r from-brand-primary to-brand-blue text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-lg shadow-brand-primary/25 transition-transform active:scale-95"
                   >
                     <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden />
                     {t('modals.audio.confirm_clip')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -368,13 +369,13 @@ export default function MusicSubScreen({
               <div className="flex-1 overflow-y-auto px-2 py-3 space-y-1 custom-scrollbar min-h-0 relative">
                 {selectedAudioId && (
                   <div className="px-4 mb-4 mt-1">
-                    <button
+                    <Button
+                      variant="secondary"
                       type="button"
                       onClick={handleClearSelection}
-                      className="button-alone px-4 py-2 min-h-11 text-sm font-semibold text-brand-secondary bg-brand-secondary/10 hover:bg-brand-secondary/20 border border-brand-secondary/20 rounded-full flex items-center justify-center transition shrink-0"
                     >
                       {t('modals.audio.clear_selection')}
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -461,17 +462,14 @@ export default function MusicSubScreen({
                           </div>
                         </div>
 
-                        <button
+                        <Button
                           type="button"
+                          variant={isSelected ? 'success' : 'secondary'}
+                          className="shrink-0"
                           onClick={(e) => {
                             e.stopPropagation();
                             openTrim(audio);
                           }}
-                          className={`px-3.5 py-1.5 min-h-11 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 shadow-sm ${
-                            isSelected
-                              ? 'bg-white text-black'
-                              : 'bg-white/10 hover:bg-white/20 text-white'
-                          }`}
                         >
                           {isSelected ? (
                             <>
@@ -481,7 +479,7 @@ export default function MusicSubScreen({
                           ) : (
                             t('modals.audio.use')
                           )}
-                        </button>
+                        </Button>
                       </motion.div>
                     );
                   })

@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { toast } from 'react-hot-toast';
+import { Button } from '../components/ui';
 import { usersApi } from '../services/users.service';
 import {
   apiErrorMessage,
@@ -18,9 +19,9 @@ export function promptIdentityVerification(t: TFunction): void {
         <span className="text-xs text-white/70">
           {t('pricingPage.verification_required_desc')}
         </span>
-        <button
+        <Button
+          variant="primary"
           type="button"
-          className="bg-brand-primary text-white text-xs font-bold py-2.5 min-h-11 px-3 rounded-lg mt-1 hover:bg-brand-primary/95 transition-all"
           onClick={async () => {
             toast.dismiss(toastItem.id);
             try {
@@ -36,7 +37,7 @@ export function promptIdentityVerification(t: TFunction): void {
           }}
         >
           {t('pricingPage.verify_button')}
-        </button>
+        </Button>
       </div>
     ),
     { duration: 8000 },

@@ -60,9 +60,8 @@ export function MarketingPageHeader({
       {actions && (
         <div
           className={clsx(
-            'mt-5 flex flex-col sm:flex-row gap-3',
-            align === 'center' &&
-              'items-stretch sm:items-center justify-center',
+            'mt-5 flex flex-wrap gap-3',
+            align === 'center' && 'justify-center',
           )}
         >
           {actions}

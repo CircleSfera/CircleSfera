@@ -6,6 +6,7 @@ import { followsApi } from '../../services';
 import { useAuthStore } from '../../stores/authStore';
 import type { Profile } from '../../types';
 import UserAvatar from '../UserAvatar';
+import { Button } from '../ui';
 
 // The Profile's Favorites first, then everyone it follows, each with a heart
 // that adds or removes it. Only Profiles it follows can be Favorites, so the
@@ -65,14 +66,15 @@ export default function FavoritesManager() {
           <ul className="space-y-0.5">{others.map(row)}</ul>
         )}
         {following.hasNextPage && (
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => following.fetchNextPage()}
             disabled={following.isFetchingNextPage}
-            className="mt-2 min-h-11 px-4 rounded-xl text-sm font-semibold text-white/80 bg-white/5 hover:bg-white/10 disabled:opacity-60"
+            className="button-alone mt-2"
           >
             {t('favorites.load_more')}
-          </button>
+          </Button>
         )}
       </div>
     </div>

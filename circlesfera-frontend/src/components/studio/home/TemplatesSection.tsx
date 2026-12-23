@@ -17,7 +17,7 @@ import {
   templateNeedsPro,
 } from '../../../utils/studioTemplates';
 import ConfirmModal from '../../modals/ConfirmModal';
-import { Input } from '../../ui';
+import { Button, Input } from '../../ui';
 import { formatClock } from '../editor/EditorTimeline';
 
 interface Listed {
@@ -197,12 +197,9 @@ export default function TemplatesSection({
                 }
               />
             </div>
-            <button
-              type="submit"
-              className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-black"
-            >
+            <Button variant="primary" type="submit">
               {t('common.save')}
-            </button>
+            </Button>
           </form>
         ) : (
           <div className="flex items-start justify-between gap-3">
@@ -257,7 +254,8 @@ export default function TemplatesSection({
                   </button>
                 </>
               )}
-              <button
+              <Button
+                variant="primary"
                 type="button"
                 disabled={locked}
                 onClick={() => {
@@ -265,10 +263,9 @@ export default function TemplatesSection({
                   input.current?.click();
                 }}
                 aria-label={t('studio.templates.use', { name: item.name })}
-                className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-black disabled:opacity-40"
               >
                 {t('studio.templates.use_short')}
-              </button>
+              </Button>
             </div>
           </div>
         )}

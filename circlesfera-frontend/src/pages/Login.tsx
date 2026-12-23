@@ -394,16 +394,17 @@ export default function Login() {
                       {t('auth.login.submit_appeal')}
                     </Button>
                   </div>
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     onClick={() => {
                       setAppealToken(null);
                       loginMutation.reset();
                     }}
-                    className="w-full text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wide font-bold pt-2"
+                    className="button-alone"
                   >
                     {t('auth.login.back_to_login')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : is2FARequired ? (
@@ -429,7 +430,7 @@ export default function Login() {
                         });
                       }
                     }}
-                    className="w-full px-2 py-1.5 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+                    className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
                     placeholder="000000"
                     autoComplete="one-time-code"
                   />
@@ -437,13 +438,14 @@ export default function Login() {
                     {t('auth.login.2fa_hint')}
                   </p>
                 </div>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   onClick={() => loginMutation.reset()}
-                  className="w-full text-xs text-gray-400 hover:text-white transition-colors uppercase tracking-wide font-bold pt-2"
+                  className="button-alone"
                 >
                   {t('auth.login.back_to_login')}
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="space-y-3 pt-2">

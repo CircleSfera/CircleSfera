@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '../../ui';
 import { PHOTO_RANGE_CLASS } from '../photoEditor.look';
 import type { PhotoEditorState } from '../usePhotoEditor';
 
@@ -35,8 +36,9 @@ export default function PhotoOverlayPanel({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
+          aria-pressed={drawMode}
           onClick={() => setDrawMode(!drawMode)}
-          className={`min-h-11 h-11 px-4 text-sm font-semibold rounded-full transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
+          className={`h-12 px-5 text-sm font-semibold rounded-xl transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/25 ${
             drawMode
               ? 'bg-brand-primary text-white'
               : 'bg-white/5 text-white/60 hover:text-white'
@@ -46,7 +48,8 @@ export default function PhotoOverlayPanel({
             ? t('createPost.edit.overlay_drawing')
             : t('createPost.edit.overlay_draw')}
         </button>
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={() => {
             setDrawMode(false);
@@ -64,22 +67,21 @@ export default function PhotoOverlayPanel({
               },
             ]);
           }}
-          className="min-h-11 h-11 px-4 text-sm font-semibold rounded-full bg-white/5 text-white/60 hover:text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-white/25"
         >
           {t('createPost.edit.overlay_add_text')}
-        </button>
+        </Button>
         {selectedOverlayId && (
-          <button
+          <Button
+            variant="danger"
             type="button"
             onClick={() => {
               setOverlays(overlays.filter((o) => o.id !== selectedOverlayId));
               setSelectedOverlayId(null);
             }}
-            className="min-h-11 h-11 px-4 text-sm font-semibold rounded-full bg-brand-secondary/15 text-brand-secondary hover:bg-brand-secondary hover:text-white transition-all inline-flex items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-brand-secondary/40"
           >
             <Trash2 size={16} aria-hidden />{' '}
             {t('createPost.edit.overlay_delete')}
-          </button>
+          </Button>
         )}
       </div>
       <div className="flex gap-1.5 justify-center">

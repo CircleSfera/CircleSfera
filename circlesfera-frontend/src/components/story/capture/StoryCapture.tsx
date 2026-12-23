@@ -20,6 +20,7 @@ import {
 } from '../../../constants/uploadLimits';
 import { logger } from '../../../utils/logger';
 import { CREATE_FULL_SCREEN } from '../../create-post/createStyles';
+import { Button } from '../../ui';
 import { BUTTON_STACK } from '../../ui/buttonWidth';
 import { STORY_RECORD_MAX_SEC, useStoryCamera } from './useStoryCamera';
 
@@ -245,33 +246,25 @@ export default function StoryCapture({
               </p>
               <div className={`${BUTTON_STACK}`}>
                 {isLive ? (
-                  <button
-                    type="button"
-                    onClick={onGoLive}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 text-sm font-semibold hover:bg-white/15"
-                  >
+                  <Button variant="primary" type="button" onClick={onGoLive}>
                     <Radio size={18} aria-hidden />
                     {t('story.capture.go_live')}
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     onClick={onOpenGallery}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 text-sm font-semibold hover:bg-white/15"
                   >
                     <Images size={18} aria-hidden />
                     {t('story.capture.gallery')}
-                  </button>
+                  </Button>
                 )}
                 {isStory ? (
-                  <button
-                    type="button"
-                    onClick={onCreate}
-                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 text-sm font-semibold hover:bg-white/15"
-                  >
+                  <Button variant="secondary" type="button" onClick={onCreate}>
                     <Sparkles size={18} aria-hidden />
                     {t('createPost.upload.create_text_story')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </div>
@@ -357,14 +350,10 @@ export default function StoryCapture({
             )}
 
             {isLive ? (
-              <button
-                type="button"
-                onClick={onGoLive}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-brand-secondary px-6 text-sm font-bold text-white hover:opacity-90"
-              >
+              <Button variant="primary" type="button" onClick={onGoLive}>
                 <Radio size={18} aria-hidden />
                 {t('story.capture.go_live')}
-              </button>
+              </Button>
             ) : camera.state === 'on' ? (
               <button
                 type="button"
