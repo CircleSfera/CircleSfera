@@ -799,7 +799,7 @@ describe('AppealsService.update — effects and notices', () => {
       undefined,
       false,
       undefined,
-      false,
+      undefined,
     );
   });
 
@@ -823,7 +823,7 @@ describe('AppealsService.update — effects and notices', () => {
       'ana',
       true,
       'Restored',
-      false,
+      undefined,
     );
   });
 

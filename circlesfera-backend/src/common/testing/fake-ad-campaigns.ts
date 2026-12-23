@@ -71,6 +71,7 @@ export type FakeAd = {
   submittedAt: Date | null;
   reviewedAt: Date | null;
   reviewedById: string | null;
+  overturnedReviewerId: string | null;
   rejectionRule: string | null;
   rejectionReason: string | null;
   createdAt: Date;
@@ -82,6 +83,7 @@ export const NOT_REVIEWED = {
   submittedAt: null,
   reviewedAt: null,
   reviewedById: null,
+  overturnedReviewerId: null,
   rejectionRule: null,
   rejectionReason: null,
 } satisfies Partial<FakeAd>;
@@ -131,9 +133,10 @@ export class FakeAdCampaigns {
   appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
-  // The permission each search for another member of staff asked for; one is
-  // always found.
+  // The permission each search for another member of staff asked for, and
+  // whether there is one.
   staffAsked: string[] = [];
+  staffAlone = false;
 
   private made = 0;
   private readonly held = new Map<string, Promise<void>>();
@@ -387,7 +390,7 @@ export class FakeAdCampaigns {
         findFirst: async ({ where }: { where: unknown }) => {
           const asked = JSON.stringify(where).match(/"in":\["(\w+)"/);
           this.staffAsked.push(asked?.[1] ?? '');
-          return { id: 'somebody-else' };
+          return this.staffAlone ? null : { id: 'somebody-else' };
         },
       },
       adminAuditLog: this.table(

@@ -26,7 +26,8 @@ ALTER TYPE "AppealStatus" ADD VALUE 'WITHDRAWN';
 ALTER TYPE "AppealTargetType" ADD VALUE 'AD_REJECTION';
 
 -- AlterTable
-ALTER TABLE "ads" ADD COLUMN     "rejectionReason" TEXT,
+ALTER TABLE "ads" ADD COLUMN     "overturnedReviewerId" TEXT,
+ADD COLUMN     "rejectionReason" TEXT,
 ADD COLUMN     "rejectionRule" "AdRejectionRule",
 ADD COLUMN     "reviewStatus" "AdReviewStatus" NOT NULL DEFAULT 'PENDING',
 ADD COLUMN     "reviewedAt" TIMESTAMP(3),
@@ -38,4 +39,7 @@ CREATE INDEX "ads_reviewStatus_submittedAt_idx" ON "ads"("reviewStatus", "submit
 
 -- AddForeignKey
 ALTER TABLE "ads" ADD CONSTRAINT "ads_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "admin_identities"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ads" ADD CONSTRAINT "ads_overturnedReviewerId_fkey" FOREIGN KEY ("overturnedReviewerId") REFERENCES "admin_identities"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 

@@ -12,6 +12,25 @@ import type {
 
 type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
 
+// What is left before an ad whose appeal was won is shown: staff check it, or
+// its campaign, whose payment was given back, is paid again.
+export type AdAfterAppeal = 'REVIEW' | 'PAY_AGAIN';
+
+export const AD_NEXT = {
+  en: {
+    REVIEW:
+      'We still have to check your ad before it is shown. We will tell you when that is done.',
+    PAY_AGAIN:
+      'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
+  },
+  es: {
+    REVIEW:
+      'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
+    PAY_AGAIN:
+      'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
+  },
+} as const satisfies Record<string, Record<AdAfterAppeal, string>>;
+
 export type Notice =
   | { key: 'post_liked' }
   | { key: 'comment_liked' }
@@ -41,8 +60,7 @@ export type Notice =
       key: 'appeal_decided';
       outcome: string;
       notes?: string;
-      // The ad of the appeal is reviewed again before it is shown.
-      reviewedAgain?: boolean;
+      adNext?: AdAfterAppeal;
     }
   | { key: 'account_suspended'; until: Date; reason?: string }
   | { key: 'account_warned'; reason?: string }
@@ -431,9 +449,7 @@ function renderEn(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? n.reviewedAgain
-            ? 'Your appeal was approved. We still have to check your ad before it is shown.'
-            : 'Your appeal was approved.'
+          ? `Your appeal was approved.${n.adNext ? ` ${AD_NEXT.en[n.adNext]}` : ''}`
           : n.outcome === 'REJECTED'
             ? 'Your appeal was reviewed and the decision stays in place.'
             : 'Your appeal is pending review again.',
@@ -582,9 +598,7 @@ function renderEs(n: Notice): string {
     case 'appeal_decided': {
       const text = withNote(
         n.outcome === 'APPROVED'
-          ? n.reviewedAgain
-            ? 'Tu apelación ha sido aprobada. Aún tenemos que comprobar tu anuncio antes de mostrarlo.'
-            : 'Tu apelación ha sido aprobada.'
+          ? `Tu apelación ha sido aprobada.${n.adNext ? ` ${AD_NEXT.es[n.adNext]}` : ''}`
           : n.outcome === 'REJECTED'
             ? 'Hemos revisado tu apelación y la decisión se mantiene.'
             : 'Tu apelación vuelve a estar pendiente de revisión.',

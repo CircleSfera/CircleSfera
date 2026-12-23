@@ -2265,6 +2265,9 @@ model Ad {
   reviewedAt      DateTime?
   // Who decided: somebody else looks at the appeal.
   reviewedById    String?
+  // Whose rejection of this ad an appeal overturned: they do not decide about
+  // it again while somebody else can.
+  overturnedReviewerId String?
   // Only of a rejection: the rule, and the facts the advertiser reads.
   rejectionRule   AdRejectionRule?
   rejectionReason String?
@@ -2274,7 +2277,8 @@ model Ad {
 
   adSet      AdSet          @relation(fields: [adSetId], references: [id], onDelete: Cascade)
   post       Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
-  reviewedBy AdminIdentity? @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedBy AdminIdentity? @relation("AdReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  overturnedReviewer AdminIdentity? @relation("AdOverturnedReviewer", fields: [overturnedReviewerId], references: [id], onDelete: SetNull)
 
   @@index([adSetId])
   @@index([postId])
@@ -2414,7 +2418,8 @@ model AdminIdentity {
   passkeyChallenges     AdminPasskeyChallenge[]
   auditLogs             AdminAuditLog[]
   assignedReports       Report[]                @relation("ReportAssignedAdmin")
-  reviewedAds           Ad[]
+  reviewedAds           Ad[] @relation("AdReviewedBy")
+  overturnedAds         Ad[] @relation("AdOverturnedReviewer")
   issuedStrikes         ProfileStrike[]
   reviewedRiskCases     RiskCase[]
   staffNotes            StaffNote[]

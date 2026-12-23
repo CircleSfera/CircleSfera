@@ -16,6 +16,7 @@ import { assertAnotherReviewer } from '../common/policies/another-reviewer.polic
 import { resolvedAtOnStatusChange } from '../common/utils/resolved-at.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
 import { EmailService } from '../email/email.service.js';
+import type { AdAfterAppeal } from '../notifications/notice-copy.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileStrikesService } from '../strikes/profile-strikes.service.js';
@@ -513,9 +514,9 @@ export class AppealsService {
     const affectedProfileIds: string[] = [];
     // Profiles whose protective restriction is lifted, to clear their caps.
     const liftedRestrictionIds: string[] = [];
-    // An ad whose appeal is won may have something left to check before it is
-    // shown: the person is told so.
-    const ad = { reviewedAgain: false };
+    // An ad whose appeal is won may have something left before it is shown:
+    // the person is told so.
+    const ad: { next?: AdAfterAppeal } = {};
     const updatedAppeal = await this.prisma.$transaction(async (tx) => {
       const resolvedAt = resolvedAtOnStatusChange(
         dto.status,
@@ -537,7 +538,6 @@ export class AppealsService {
           dto.status === 'APPROVED',
           adminId,
         );
-        ad.reviewedAgain = outcome === 'REVIEWED_AGAIN';
         if (outcome === 'STALE') {
           await tx.appeal.updateMany({
             where: { id, status: 'PENDING' },
@@ -545,6 +545,7 @@ export class AppealsService {
           });
           return null;
         }
+        if (outcome) ad.next = outcome;
       }
       const res = await tx.appeal.update({
         where: { id },
@@ -681,7 +682,7 @@ export class AppealsService {
             key: 'appeal_decided',
             outcome: dto.status,
             notes: dto.adminNotes,
-            ...(ad.reviewedAgain && ad),
+            ...(ad.next && { adNext: ad.next }),
           },
           postId:
             appeal.targetType === 'POST_REMOVAL'
@@ -710,7 +711,7 @@ export class AppealsService {
           profile?.fullName || profile?.username,
           dto.status === 'APPROVED',
           dto.adminNotes,
-          ad.reviewedAgain,
+          ad.next,
         )
         .catch((e) => console.error(e));
     }

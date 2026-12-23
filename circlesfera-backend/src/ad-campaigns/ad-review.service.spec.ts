@@ -580,8 +580,10 @@ describe('the review of ads', () => {
       campaign.status = 'PAUSED';
       await ads.update(owner, made[0].id, { postId: 'post-2' });
       expect(campaign.status).toBe('PAUSED');
+      emit.mockClear();
       await review.decide('staff-1', made[0].id, approval(made[0]));
       expect(campaign.status).toBe('PAUSED');
+      expect(notices().map(({ key }) => key)).toEqual(['ad_campaign_approved']);
     });
 
     it('of what the post says stops every ad that shows it, in every campaign', async () => {
@@ -639,7 +641,7 @@ describe('the review of ads', () => {
     it('given back, the campaign is a draft to pay again, and runs once paid with no new review', async () => {
       const { ads: made, campaign, appealedAt } = await rejected();
       db.transactions[0].status = 'REFUNDED';
-      await win(made[0], appealedAt);
+      expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
       expect(campaign.status).toBe('DRAFT');
       expect(made[0].reviewStatus).toBe('APPROVED');
 
@@ -731,7 +733,7 @@ describe('the review of ads', () => {
       const { ads: made, payment, appealedAt } = await rejected(2);
       payment.vatCents = 0;
       for (const ad of made) {
-        expect(await win(ad, appealedAt)).toBe('REVIEWED_AGAIN');
+        expect(await win(ad, appealedAt)).toBe('REVIEW');
       }
       // A change of the advertiser meanwhile gives it back to nobody.
       await ads.update(owner, made[0].id, { postId: 'post-2' });
@@ -750,10 +752,17 @@ describe('the review of ads', () => {
         reviewStatus: 'REJECTED',
         reviewedById: 'staff-2',
       });
-      // Corrected, that rejection is of the past: anybody reviews it.
-      later();
-      await ads.update(owner, made[0].id, { postId: 'post-1' });
-      expect(made[0].reviewedById).toBeNull();
+    });
+
+    it('approved at once, is not taken down by who rejected it, unless there is nobody else', async () => {
+      const { ads: made, appealedAt } = await rejected();
+      expect(await win(made[0], appealedAt)).toBeNull();
+      await expect(
+        review.decide('staff-1', made[0].id, rejection(made[0])),
+      ).rejects.toEqual(failsWith('APPEAL_NEEDS_ANOTHER_REVIEWER'));
+      db.staffAlone = true;
+      await review.decide('staff-1', made[0].id, rejection(made[0]));
+      expect(made[0].reviewStatus).toBe('REJECTED');
     });
 
     it('of a political ad is refused', async () => {

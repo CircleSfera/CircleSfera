@@ -780,12 +780,18 @@ describe('Ad campaigns (e2e)', () => {
     const stored = (adId: string) =>
       prisma.ad.findUnique({
         where: { id: adId },
-        select: { reviewStatus: true, submittedAt: true, reviewedById: true },
+        select: {
+          reviewStatus: true,
+          submittedAt: true,
+          reviewedById: true,
+          overturnedReviewerId: true,
+        },
       });
     expect(await stored(two.id)).toEqual({
       reviewStatus: 'PENDING',
       submittedAt: null,
       reviewedById: null,
+      overturnedReviewerId: staff.id,
     });
 
     // Who reviewed the other may leave the staff; the decision stays.
@@ -795,6 +801,7 @@ describe('Ad campaigns (e2e)', () => {
       reviewStatus: 'REJECTED',
       reviewedById: null,
     });
+    expect(await stored(two.id)).toMatchObject({ overturnedReviewerId: null });
     // Corrected, the appeal of its rejection has nothing left to decide.
     await call('shop', 'patch', `/creatives/${one.id}`, {
       political: true,

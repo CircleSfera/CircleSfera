@@ -194,13 +194,13 @@ describe('the appeal of a rejected ad', () => {
     );
   });
 
-  it('won with something left to check, the advertiser is told so, and somebody else reviews it', async () => {
+  it('won with something left before it is shown, the advertiser is told so', async () => {
     stored();
     db.profiles[0].isAccountBanned = true;
     await service.update('appeal-1', { status: 'APPROVED' }, 'staff-2');
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
-        notice: expect.objectContaining({ reviewedAgain: true }),
+        notice: expect.objectContaining({ adNext: 'PAY_AGAIN' }),
       }),
     );
     expect(email).toHaveBeenCalledWith(
@@ -208,11 +208,11 @@ describe('the appeal of a rejected ad', () => {
       undefined,
       true,
       undefined,
-      true,
+      'PAY_AGAIN',
     );
     expect(ad).toMatchObject({
       reviewStatus: 'PENDING',
-      reviewedById: 'staff-1',
+      overturnedReviewerId: 'staff-1',
     });
   });
 
