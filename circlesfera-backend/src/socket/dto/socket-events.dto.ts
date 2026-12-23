@@ -159,6 +159,20 @@ export class LivePinCommentDto {
   avatar?: string;
 }
 
+export class LiveDeleteCommentDto {
+  @ApiProperty({ required: true, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  streamId!: string;
+
+  @ApiProperty({ required: true, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  commentId!: string;
+}
+
 export class LiveReactionDto {
   @ApiProperty({ required: true, type: () => String, maxLength: 64 })
   @IsString()

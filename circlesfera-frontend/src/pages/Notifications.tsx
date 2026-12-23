@@ -136,6 +136,15 @@ const rowPath = (notif: Notification): string | null =>
   targetPath(notif) ??
   (notif.sender?.username ? `/${notif.sender.username}` : null);
 
+/**
+ * Whether every link of the row leads to the same place, so the whole row
+ * opens it: a notice with a target of its own, or of a live still to come,
+ * which leads to its host. With a post in it there is a second place to go.
+ */
+const isOneLink = (notif: Notification): boolean =>
+  !notif.postId &&
+  (targetPath(notif) !== null || notif.type === 'LIVE_STARTING_SOON');
+
 /** What the link to a notice's target is called. */
 const targetLabelKey = (notif: { targetType?: string | null }) =>
   isSupportNotice(notif)
@@ -567,7 +576,12 @@ export default function Notifications() {
                 <p className="text-sm leading-snug">
                   <RowLink
                     to={rowPath(notif)}
-                    className="font-bold text-white hover:opacity-80 transition-opacity"
+                    // The name's link covers the row, the text included.
+                    className={`font-bold text-white hover:opacity-80 transition-opacity ${
+                      isOneLink(notif)
+                        ? 'after:absolute after:inset-0 after:rounded-xl'
+                        : ''
+                    }`}
                   >
                     {senderName(notif, t)}
                   </RowLink>
@@ -683,7 +697,7 @@ export default function Notifications() {
                 <Link
                   to={targetPath(notif) as string}
                   aria-label={t(targetLabelKey(notif))}
-                  className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                  className="relative shrink-0 w-11 h-11 rounded-full flex items-center justify-center bg-white/5 border border-white/8 text-white/50 hover:text-white hover:bg-white/10 transition-colors"
                 >
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>

@@ -27,6 +27,8 @@ const RAW_KEPT_MS = 48 * 60 * 60 * 1000;
 // The host's file of a broadcast, or one of its guests'.
 const RAW_FILE =
   /^live-[0-9a-f-]{36}-(?:host|cohost-\d+|guest-[0-9a-f-]{36}-\d+)\.mp4$/i;
+// The recorder's own description of one of its jobs, named by the job's id.
+const JOB_FILE = /^(EG_[0-9A-Za-z]{12})\.json$/;
 const ERASE_PAGE = 100;
 const PAGE_MAX = 50;
 
@@ -263,9 +265,9 @@ export class LiveRecordingsService {
    * Every night: deletes at once the recordings not published within 30
    * days of their broadcast (they were kept those days already), those of
    * broadcasts ended by staff once their review window (the appeal window)
-   * is over, and the recorder's files left more than 48 hours. Safe on two
-   * servers: each recording is taken from the state it was read in. Never
-   * throws.
+   * is over, the recorder's files left more than 48 hours, and what the
+   * recorder wrote of its jobs that are over. Safe on two servers: each
+   * recording is taken from the state it was read in. Never throws.
    */
   @Cron(CronExpression.EVERY_DAY_AT_2AM)
   async eraseExpired(now: Date = new Date()): Promise<number> {
@@ -284,6 +286,7 @@ export class LiveRecordingsService {
         (endedAt) => appealDeadline(endedAt) <= now,
       );
       await this.eraseOldRecorderFiles(now);
+      await this.eraseJobFiles();
     } catch (error: unknown) {
       this.logger.error(
         `Deleting expired recordings stopped: ${error instanceof Error ? error.message : String(error)}`,
@@ -396,6 +399,30 @@ export class LiveRecordingsService {
           `The recorder file ${name} could not be cleared; it is tried again tomorrow: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
+    }
+  }
+
+  // The descriptions of jobs the recorder left beside its recordings, which
+  // nothing reads: each is deleted unless its job is still being recorded.
+  private async eraseJobFiles(): Promise<void> {
+    const folder = recordingsFolder();
+    const names = await fs.promises.readdir(folder).catch(() => []);
+    const left = names.filter((name) => JOB_FILE.test(name));
+    if (left.length === 0) return;
+    const running = await this.prisma.liveRecordingPart.findMany({
+      where: { status: 'RECORDING', egressId: { not: null } },
+      select: { egressId: true },
+    });
+    const kept = new Set(running.map((part) => `${part.egressId}.json`));
+    for (const name of left) {
+      if (kept.has(name)) continue;
+      await fs.promises
+        .rm(path.join(folder, name), { force: true })
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `The recorder file ${name} could not be deleted; it is tried again tomorrow: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
     }
   }
 }

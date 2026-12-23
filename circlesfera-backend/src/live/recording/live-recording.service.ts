@@ -23,6 +23,11 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../../system-settings/system-settings.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
+import {
+  canEnterStreamRoom,
+  HOST_SHOWN_SELECT,
+  hostShown,
+} from '../live-audience.js';
 import { liveKitApiUrl } from '../livekit-api-url.js';
 import {
   COHOST_PARTS_MAX,
@@ -48,6 +53,13 @@ const ROOMS_ANSWER_MS = 3000;
 // What a broadcast that ends has to stop its recording and close its room
 // itself, before the room counts as left open.
 const ROOM_CLOSING_MS = 30_000;
+// How long is waited before asking again, and once more, for someone the live
+// service did not take out of a room.
+export const REMOVAL_AGAIN_MS = [2_000, 10_000];
+// How far back a block is looked at to find someone it did not take out of a
+// room: long past the tries above, and as long as the tokens the live service
+// hands to those connected.
+export const RECENT_BLOCK_MS = 10 * 60 * 1000;
 // A broadcast that holds a recording place: on air, its recording running.
 // One that ended is over for the recorder, even while the minute check has
 // not settled its files yet.
@@ -279,6 +291,9 @@ export class LiveRecordingService {
         file: new EncodedFileOutput({
           fileType: EncodedFileType.MP4,
           filepath: `${RECORDER_FOLDER}/${part.file}`,
+          // The recorder would leave a description of the job beside each
+          // recording: what it says is asked of the recorder instead.
+          disableManifest: true,
         }),
       },
       {
@@ -487,15 +502,123 @@ export class LiveRecordingService {
   /**
    * Takes one participant out of a broadcast's room at the live service,
    * the broadcast going on for the others. One already gone counts as taken
-   * out; any other failure is logged and the caller goes on.
+   * out; any other failure is logged and asked again a little later, if they
+   * may still not be in it, while the caller goes on.
+   *
+   * It revokes no token. The live service we run ignores the option of its
+   * library to do so, and the default the library tells of: the token they
+   * hold, and the newer ones it hands to those connected, let them back in
+   * until they pass. One who comes back is taken out again as the live
+   * service tells of their arrival, and one allowed again comes in at once.
    */
   async removeFromRoom(streamId: string, identity: string): Promise<void> {
+    if (await this.tryRemoving(streamId, identity)) return;
+    void this.removeLater(streamId, identity);
+  }
+
+  private async tryRemoving(
+    streamId: string,
+    identity: string,
+  ): Promise<boolean> {
     try {
       await this.rooms().removeParticipant(streamId, identity);
+      return true;
     } catch (error: unknown) {
-      if (alreadyStopped(error)) return;
+      if (alreadyStopped(error)) return true;
       this.logger.warn(
         `Could not take ${identity} out of the room of stream ${streamId}: ${errorText(error)}`,
+      );
+      return false;
+    }
+  }
+
+  private async removeLater(streamId: string, identity: string) {
+    for (const wait of REMOVAL_AGAIN_MS) {
+      await new Promise((done) => {
+        setTimeout(done, wait).unref();
+      });
+      if (!(await this.mustBeOut(streamId, identity))) return;
+      if (await this.tryRemoving(streamId, identity)) return;
+    }
+  }
+
+  // Whether a Profile may not be in a broadcast's room now: one that may not
+  // be seen any more (banned, suspended, its account closed), or that may not
+  // watch the broadcast. With no answer, `withNoAnswer`: true for one who was
+  // asked out a moment ago.
+  private async mustBeOut(
+    streamId: string,
+    profileId: string,
+    withNoAnswer = true,
+  ): Promise<boolean> {
+    try {
+      const profile = await this.prisma.profile.findUnique({
+        where: { id: profileId },
+        select: HOST_SHOWN_SELECT,
+      });
+      return (
+        !profile ||
+        !hostShown(profile) ||
+        !(await canEnterStreamRoom(this.prisma, streamId, profileId))
+      );
+    } catch {
+      return withNoAnswer;
+    }
+  }
+
+  /**
+   * Takes out of the open rooms whoever a recent block keeps out and is still
+   * in one: those no try took out. The blocks of the hosts and of the guests
+   * on air are read, almost always none that recent; only for one is its
+   * person asked out, whether in the room or not, so it costs the same
+   * however many are watching. Never throws.
+   */
+  private async takeOutBlocked(open: Set<string>, now: Date): Promise<void> {
+    try {
+      const streams = await this.prisma.liveStream.findMany({
+        where: { id: { in: [...open] }, status: 'LIVE' },
+        select: {
+          id: true,
+          hostId: true,
+          guests: { where: { status: 'ON_AIR' }, select: { profileId: true } },
+        },
+      });
+      const onAir = streams.map(({ id, hostId, guests }) => ({
+        id,
+        hostId,
+        people: new Set([hostId, ...guests.map(({ profileId }) => profileId)]),
+      }));
+      const everyone = [...new Set(onAir.flatMap(({ people }) => [...people]))];
+      if (everyone.length === 0) return;
+      const blocks = await this.prisma.block.findMany({
+        where: {
+          createdAt: { gte: new Date(now.getTime() - RECENT_BLOCK_MS) },
+          OR: [
+            { blockerId: { in: everyone } },
+            { blockedId: { in: everyone } },
+          ],
+        },
+        select: { blockerId: true, blockedId: true },
+      });
+      for (const { id, hostId, people } of onAir) {
+        const others = new Set(
+          blocks.flatMap(({ blockerId, blockedId }) => [
+            ...(people.has(blockerId) ? [blockedId] : []),
+            ...(people.has(blockedId) ? [blockerId] : []),
+          ]),
+        );
+        others.delete(hostId);
+        for (const identity of others) {
+          // Not one unblocked since, nor a guest of a block between guests.
+          // With no answer they are left for the next time.
+          if (await this.mustBeOut(id, identity, false)) {
+            await this.tryRemoving(id, identity);
+          }
+        }
+      }
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Those a block keeps out could not be looked for: ${errorText(error)}`,
       );
     }
   }
@@ -543,13 +666,21 @@ export class LiveRecordingService {
   /**
    * Closes the rooms still open of broadcasts that are over, at most a minute
    * after they ended: one the live service did not close when it was asked
-   * would leave whoever is in it on air. Read from the rooms themselves, so it needs no memory of
-   * what failed. A room of no known broadcast is left alone. Never throws.
+   * would leave whoever is in it on air. Then takes out of the others whoever
+   * a recent block keeps out. Read from the rooms themselves, so it needs no
+   * memory of what failed. A room of no known broadcast is left alone. Never
+   * throws.
    */
   @Cron(CronExpression.EVERY_30_SECONDS)
   async closeRoomsLeftOpen(now: Date = new Date()): Promise<number> {
     const open = await this.openRooms();
     if (!open?.size) return 0;
+    const closed = await this.closeRoomsOver(open, now);
+    await this.takeOutBlocked(open, now);
+    return closed;
+  }
+
+  private async closeRoomsOver(open: Set<string>, now: Date): Promise<number> {
     try {
       const over = await this.prisma.liveStream.findMany({
         where: {

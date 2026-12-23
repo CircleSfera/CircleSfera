@@ -63,23 +63,6 @@ vi.mock('../../components/live/MirrorOwnCamera', () => ({
 vi.mock('../../components/live/CinematicStage', () => ({
   default: () => null,
 }));
-vi.mock('../../components/live/LivePinnedComment', () => ({
-  default: ({
-    pinnedComment,
-    onUnpin,
-  }: {
-    pinnedComment: { message: string } | null;
-    onUnpin?: () => void;
-  }) =>
-    pinnedComment ? (
-      <div>
-        <span>pinned: {pinnedComment.message}</span>
-        <button type="button" onClick={onUnpin}>
-          unpin
-        </button>
-      </div>
-    ) : null,
-}));
 vi.mock('../../components/live/LiveQnAPanel', () => ({
   default: ({
     isOpen,
@@ -166,8 +149,8 @@ async function goLive(title = '') {
   fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
   await screen.findByRole('button', { name: 'End livestream' });
   // The screen is drawn a moment before it starts listening to the room.
-  // Ten events of the live, and the new connection that joins it again.
-  if (live.hasSocket) await waitFor(() => expect(live.handlers.size).toBe(11));
+  // Eleven events of the live, and the new connection that joins it again.
+  if (live.hasSocket) await waitFor(() => expect(live.handlers.size).toBe(12));
   return view;
 }
 
@@ -275,11 +258,11 @@ describe('LiveBroadcaster on the live connection', () => {
     expect(live.navigate).toHaveBeenCalledWith(-1);
   });
 
-  it('counts the people watching without the host', async () => {
+  it('shows how many are watching as the server counts them, without the host', async () => {
     await goLive();
 
     fire('live:viewer_count_update', { viewerCount: 41 });
-    expect(screen.getByText('40')).toBeInTheDocument();
+    expect(screen.getByText('41')).toBeInTheDocument();
 
     fire('live:viewer_count_update', { viewerCount: 0 });
     expect(screen.getByText('0')).toBeInTheDocument();
@@ -331,6 +314,7 @@ describe('LiveBroadcaster on the live connection', () => {
     it('counts the hearts, and only the hearts, as likes in the summary', async () => {
       await goLive();
       fire('live:viewer_count_update', { viewerCount: 13 });
+      fire('live:viewer_count_update', { viewerCount: 9 });
       fire('live:reaction_received', { reaction: '❤️' });
       fire('live:reaction_received', { reaction: '❤️' });
       fire('live:heart_received', { reaction: '❤️' });
@@ -341,7 +325,7 @@ describe('LiveBroadcaster on the live connection', () => {
       const figure = (label: string) =>
         screen.getByText(label).previousElementSibling?.textContent;
       expect(figure('Likes')).toBe('3');
-      expect(figure('Most watching at once')).toBe('12');
+      expect(figure('Most watching at once')).toBe('13');
     });
   });
 
@@ -414,14 +398,59 @@ describe('LiveBroadcaster on the live connection', () => {
         screen.queryByRole('button', { name: 'Pin' }),
       ).not.toBeInTheDocument();
 
-      fire('live:comment_pinned', { message: 'Great light' });
-      fireEvent.click(screen.getByRole('button', { name: 'unpin' }));
+      fire('live:comment_pinned', {
+        commentId: 'm1',
+        message: 'Great light',
+        username: 'bob',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Unpin comment' }));
       expect(live.socket.emit).toHaveBeenCalledWith('live:unpin_comment', {
         streamId: 'stream-1',
       });
 
       fire('live:comment_unpinned');
-      expect(screen.queryByText(/pinned:/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Unpin comment' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('deletes a comment for everyone, at once on the host’s screen, pinned or not', async () => {
+      await goLive();
+      say('m1', 'eve', 'Remove me');
+      fire('live:comment_pinned', {
+        commentId: 'm1',
+        message: 'Remove me',
+        username: 'bob',
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Remove me/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+      expect(live.socket.emit).toHaveBeenCalledWith('live:delete_comment', {
+        streamId: 'stream-1',
+        commentId: 'm1',
+      });
+      expect(screen.queryByText(/Remove me/)).not.toBeInTheDocument();
+    });
+
+    it('takes off a comment deleted from another screen, with the sheet open on it', async () => {
+      await goLive();
+      say('m1', 'bob', 'Keep me');
+      say('m2', 'eve', 'Remove me');
+      fire('live:comment_pinned', {
+        commentId: 'm2',
+        message: 'Remove me',
+        username: 'bob',
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Remove me/ }));
+
+      fire('live:comment_deleted', { streamId: 'stream-1', commentId: 'm2' });
+
+      expect(screen.queryByText(/Remove me/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Delete' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('Keep me')).toBeInTheDocument();
     });
 
     it('takes a comment off the host’s screen, and closes its options without doing anything', async () => {

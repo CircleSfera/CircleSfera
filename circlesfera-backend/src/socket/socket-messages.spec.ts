@@ -62,6 +62,7 @@ const SENT: Record<string, unknown[]> = {
     },
   ],
   'live:unpin_comment': [{ streamId: 's1' }],
+  'live:delete_comment': [{ streamId: 's1', commentId: 'k1' }],
   'live:heart': [{ streamId: 's1' }],
   'live:send_reaction': [{ streamId: 's1', reaction: '🔥' }],
   'live:ask_question': [
