@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Areas that stay the owner's: direct messages, money, the
-// owner's notices, the account and the company's verification. No route there may be opened to a team
-// member until a later step reviews it.
+// owner's notices, the account, the company's verification and its
+// advertising campaigns. No route there may be opened to a team member until
+// a later step reviews it.
 const OWNER_ONLY_DIRS = [
   'chat',
   'payments',
@@ -13,6 +14,7 @@ const OWNER_ONLY_DIRS = [
   'admin',
   'push',
   'company-verification',
+  'ad-campaigns',
 ];
 
 const SRC = join(import.meta.dirname, '..');

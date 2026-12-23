@@ -267,4 +267,43 @@ export enum ErrorCode {
   // Not a set of topics from the list: an unknown key, `other`, a repeated
   // one or more than the most allowed; details carry the most.
   AD_INTERESTS_INVALID = 'AD_INTERESTS_INVALID',
+
+  // Ads Manager
+  // It is closed (the ads_on_sale setting is off).
+  ADS_NOT_OPEN = 'ADS_NOT_OPEN',
+  // The Profile is banned or suspended.
+  ADS_PROFILE_RESTRICTED = 'ADS_PROFILE_RESTRICTED',
+  // Only a Business Profile advertises.
+  ADS_BUSINESS_PROFILE_REQUIRED = 'ADS_BUSINESS_PROFILE_REQUIRED',
+  // The Profile does not show the verified company mark now.
+  ADS_COMPANY_NOT_VERIFIED = 'ADS_COMPANY_NOT_VERIFIED',
+  // No campaign, ad set or ad with this id is of the Profile.
+  AD_CAMPAIGN_NOT_FOUND = 'AD_CAMPAIGN_NOT_FOUND',
+  AD_SET_NOT_FOUND = 'AD_SET_NOT_FOUND',
+  AD_NOT_FOUND = 'AD_NOT_FOUND',
+  // Only a draft is changed or deleted.
+  AD_CAMPAIGN_NOT_DRAFT = 'AD_CAMPAIGN_NOT_DRAFT',
+  // The Profile has as many drafts, the campaign as many ad sets, or the ad
+  // set as many ads as it may; details carry the most.
+  AD_CAMPAIGN_DRAFTS_FULL = 'AD_CAMPAIGN_DRAFTS_FULL',
+  AD_SETS_FULL = 'AD_SETS_FULL',
+  ADS_FULL = 'ADS_FULL',
+  // The days of an ad set: it starts before today or too far ahead, ends
+  // before it starts, or runs too long. Details carry the most days ahead
+  // and the most days it runs.
+  AD_SET_DATES_INVALID = 'AD_SET_DATES_INVALID',
+  // The budget is under the least or over the most a day; details carry the
+  // least and the most for that kind of budget and those days, in cents and
+  // in euros.
+  AD_SET_BUDGET_INVALID = 'AD_SET_BUDGET_INVALID',
+  // All the ad sets together cost more than a campaign may; details carry
+  // the most, in cents and in euros.
+  AD_CAMPAIGN_COST_OVER_LIMIT = 'AD_CAMPAIGN_COST_OVER_LIMIT',
+  // The destination is not a public https address.
+  AD_DESTINATION_INVALID = 'AD_DESTINATION_INVALID',
+  // A destination was sent in a campaign that is not for clicks on a link.
+  AD_DESTINATION_NOT_ALLOWED = 'AD_DESTINATION_NOT_ALLOWED',
+  // The objective cannot change to one without a destination while ads of
+  // the campaign have one.
+  AD_OBJECTIVE_HAS_DESTINATIONS = 'AD_OBJECTIVE_HAS_DESTINATIONS',
 }

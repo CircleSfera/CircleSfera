@@ -3,11 +3,13 @@ import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Visibility } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdCampaignsService } from '../../ad-campaigns/ad-campaigns.service.js';
 import { AdminGuard } from '../../auth/guards/admin.guard.js';
 import { IdentityVerifiedGuard } from '../../auth/guards/identity-verified.guard.js';
 import { OwnershipGuard } from '../../auth/guards/ownership.guard.js';
 import { MediaAuthService } from '../../media/media-auth.service.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { FakeAdCampaigns } from './fake-ad-campaigns.js';
 
 describe('Domain Authorization Policy Matrix (15 Domains)', () => {
   // =========================================================================
@@ -416,6 +418,52 @@ describe('Domain Authorization Policy Matrix (15 Domains)', () => {
       expect(() =>
         verifyPromotionOwner('user-advertiser', 'user-other'),
       ).toThrow(ForbiddenException);
+    });
+
+    it('finds a campaign only for the owner of its Profile, on that Profile', async () => {
+      const db = new FakeAdCampaigns();
+      const shop = {
+        accountType: 'BUSINESS',
+        verificationLevel: 'BUSINESS',
+        isAccountBanned: false,
+        suspendedUntil: null,
+      };
+      db.profiles.push(
+        { ...shop, id: 'profile-shop', userId: 'user-owner' },
+        { ...shop, id: 'profile-rival', userId: 'user-rival' },
+      );
+      db.campaigns.push({
+        ...db.stamp(),
+        id: 'campaign-1',
+        profileId: 'profile-shop',
+        name: 'Spring',
+        objective: 'REACH',
+        status: 'DRAFT',
+      });
+      const campaigns = new AdCampaignsService(
+        db.prisma() as never,
+        {} as never,
+      );
+      await expect(
+        campaigns.get(
+          { userId: 'user-owner', profileId: 'profile-shop' },
+          'campaign-1',
+        ),
+      ).resolves.toMatchObject({ id: 'campaign-1' });
+      for (const other of [
+        { userId: 'user-rival', profileId: 'profile-rival' },
+        // A team member of the Profile, not its owner.
+        { userId: 'user-member', profileId: 'profile-shop' },
+      ]) {
+        for (const use of [
+          campaigns.get(other, 'campaign-1'),
+          campaigns.remove(other, 'campaign-1'),
+        ]) {
+          await expect(use).rejects.toMatchObject({
+            errorCode: ErrorCode.AD_CAMPAIGN_NOT_FOUND,
+          });
+        }
+      }
     });
   });
 

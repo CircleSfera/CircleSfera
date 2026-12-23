@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -197,4 +199,40 @@ describe('SystemSettingsService', () => {
       )?.value,
     ).toBe('true');
   });
+
+  it('keeps the Ads Manager closed until staff open it, also on a value that is not a switch', async () => {
+    store.clear();
+    expect(await service.isEnabled(SYSTEM_SETTING_KEYS.ADS_ON_SALE)).toBe(
+      false,
+    );
+    store.set('ads_on_sale', 'yes');
+    expect(await service.isEnabled(SYSTEM_SETTING_KEYS.ADS_ON_SALE)).toBe(
+      false,
+    );
+    store.set('ads_on_sale', 'true');
+    expect(await service.isEnabled(SYSTEM_SETTING_KEYS.ADS_ON_SALE)).toBe(true);
+  });
+
+  it.each(['en', 'es'])(
+    'has a name and a description for staff in the app’s texts (%s)',
+    (language) => {
+      const { admin } = JSON.parse(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            `../../../circlesfera-frontend/src/locales/${language}.json`,
+          ),
+          'utf8',
+        ),
+      ) as {
+        admin: {
+          settings: Record<'keys' | 'descriptions', Record<string, string>>;
+        };
+      };
+      for (const { key } of SYSTEM_SETTING_DEFAULTS) {
+        expect(admin.settings.keys[key], key).toBeTruthy();
+        expect(admin.settings.descriptions[key], key).toBeTruthy();
+      }
+    },
+  );
 });

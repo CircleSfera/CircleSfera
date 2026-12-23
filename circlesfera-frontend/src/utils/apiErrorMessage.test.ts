@@ -1,3 +1,4 @@
+import { ErrorCode } from '@circlesfera/shared';
 import { describe, expect, it } from 'vitest';
 import en from '../locales/en.json';
 import es from '../locales/es.json';
@@ -192,6 +193,33 @@ describe('apiErrorMessage', () => {
       false,
     );
     expect(isEmailNotVerified(null)).toBe(false);
+  });
+
+  it('says every refusal of the Ads Manager in both languages', () => {
+    const codes = Object.values(ErrorCode).filter((code) =>
+      /^ADS?_/.test(code),
+    );
+    expect(codes).toContain('ADS_NOT_OPEN');
+    for (const code of codes) {
+      expect(es.errors.codes, code).toHaveProperty(code);
+      expect(en.errors.codes, code).toHaveProperty(code);
+    }
+    expect(
+      apiErrorMessage(
+        clientError(400, {
+          errorCode: 'AD_SET_BUDGET_INVALID',
+          details: {
+            minCents: 1000,
+            maxCents: 1000000,
+            minEuros: 10,
+            maxEuros: 10000,
+          },
+        }),
+        t,
+      ),
+    ).toBe(
+      'Este presupuesto debe estar entre 10 y 10000 euros, IVA no incluido.',
+    );
   });
 
   it('both languages translate every error code and generic message', () => {
