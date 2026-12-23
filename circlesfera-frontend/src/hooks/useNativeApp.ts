@@ -69,6 +69,17 @@ export function useNativeApp() {
         }),
       );
 
+      // Android's back button: a step back in the app, and out of it from its
+      // first screen, as in any other app.
+      listeners.push(
+        App.addListener('backButton', ({ canGoBack }) => {
+          if (canGoBack) window.history.back();
+          else void App.minimizeApp();
+        }).catch((err) => {
+          console.warn('Back button listener failed to attach', err);
+        }),
+      );
+
       // Biometric App Lock listener
       listeners.push(
         App.addListener('appStateChange', ({ isActive }) => {
