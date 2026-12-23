@@ -15,25 +15,29 @@ const FRAME_VIDEO = readFileSync(
 /**
  * The frames viewer: the frame keeps its 9:16 shape on a phone, text is at
  * least 12 px and the controls over the video are at size.
+ *
+ * Answers what the server knows of the follow: a test that changes it says so
+ * there, as the Frames are asked for again after a follow.
  */
 async function openFrames(
   page: Page,
   followStatus: 'NONE' | 'PENDING' | 'ACCEPTED' = 'NONE',
 ) {
   await prepareAuthenticatedSession(page);
+  const server = { followStatus };
   const ana = {
     ...testProfile(),
     id: 'profile-ana',
     userId: 'user-ana',
     username: 'ana',
   };
-  const frames = [0, 1].map((index) =>
+  const frame = (index: number) =>
     testPost({
       id: `frame-${index}`,
       type: 'FRAME',
       profileId: 'profile-ana',
       profile: ana,
-      followStatus,
+      followStatus: server.followStatus,
       caption:
         'Atardecer en la costa con @bea, una tarde larga para recordar, de las que no se olvidan nunca jamás. #verano',
       location: 'Cádiz, España',
@@ -47,13 +51,12 @@ async function openFrames(
           order: 0,
         },
       ],
-    }),
-  );
+    });
   await page.route('**/api/v1/posts/frames**', (route) =>
     route.fulfill({
       status: 200,
       json: {
-        data: frames,
+        data: [0, 1].map(frame),
         meta: { total: 2, page: 1, limit: 10, totalPages: 1 },
       },
     }),
@@ -65,6 +68,7 @@ async function openFrames(
   await expect(
     page.getByRole('link', { name: 'ana', exact: true }).first(),
   ).toBeVisible();
+  return server;
 }
 
 async function expectInOrder(page: Page) {
@@ -172,10 +176,11 @@ for (const viewport of [
     });
 
     test('a tap asks a private account once, and says so', async ({ page }) => {
-      await openFrames(page);
+      const server = await openFrames(page);
       let asked = 0;
       await page.route('**/api/v1/users/ana/follow', (route) => {
         asked++;
+        server.followStatus = 'PENDING';
         return route.fulfill({
           status: 201,
           json: { following: false, status: 'PENDING' },
