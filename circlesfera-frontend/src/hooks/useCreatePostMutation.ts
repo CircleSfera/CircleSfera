@@ -288,8 +288,22 @@ export function useCreatePostMutation(deps: MutationDeps) {
       });
 
       const finalMediaFiles = await Promise.all(processedFilesPromises);
-      const uploadedMedia = await deps.uploadFiles(
-        finalMediaFiles,
+      // What goes with them is sent at once with them, as part of the same
+      // progress: what is painted over a video story, which keeps its video
+      // and goes only with the very one it was painted on, or the image
+      // chosen as the cover of a frame.
+      const layer =
+        deps.mode === 'STORY' &&
+        deps.storyOverlay &&
+        finalMediaFiles[0]?.type === 'video' &&
+        deps.storyOverlay.video === deps.mediaFiles[0]?.file
+          ? deps.storyOverlay.layer
+          : null;
+      const extra = layer ?? (deps.mode === 'FRAME' ? deps.coverImage : null);
+      const uploaded = await deps.uploadFiles(
+        extra
+          ? [...finalMediaFiles, { file: extra, url: '', type: 'image' }]
+          : finalMediaFiles,
         deps.altTextMap,
         // Sent whole, the server still has to take it in.
         (sent) =>
@@ -297,6 +311,8 @@ export function useCreatePostMutation(deps: MutationDeps) {
             sent < 1 ? { kind: 'uploading', sent } : { kind: 'publishing' },
           ),
       );
+      const uploadedMedia = uploaded.slice(0, finalMediaFiles.length);
+      const extraUrl = extra ? uploaded[finalMediaFiles.length].url : undefined;
       setShareStep({ kind: 'publishing' });
 
       if (deps.mode === 'STORY') {
@@ -305,22 +321,6 @@ export function useCreatePostMutation(deps: MutationDeps) {
           deps.storyElements,
           deps.storyCanvasSize,
         );
-        // A video keeps its video: what is painted over it goes as a layer,
-        // only with the very video it was painted on.
-        const layer =
-          deps.storyOverlay &&
-          uploadedMedia[0]?.type === 'video' &&
-          deps.storyOverlay.video === deps.mediaFiles[0]?.file
-            ? deps.storyOverlay.layer
-            : null;
-        const overlayUrl = layer
-          ? (
-              await deps.uploadFiles(
-                [{ file: layer, url: '', type: 'image' }],
-                {},
-              )
-            )[0].url
-          : undefined;
         const sent = await Promise.allSettled(
           deps.mediaFiles.map(async (media, idx) => {
             const { file } = media;
@@ -351,7 +351,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
                 ? new Date(deps.scheduledAt).toISOString()
                 : undefined,
               ...(idx === 0 && stickers.length > 0 ? { stickers } : {}),
-              ...(idx === 0 && overlayUrl ? { overlayUrl } : {}),
+              ...(idx === 0 && extraUrl ? { overlayUrl: extraUrl } : {}),
             });
             published.current.set(file, look);
           }),
@@ -363,16 +363,6 @@ export function useCreatePostMutation(deps: MutationDeps) {
         await stepOffBackGuard();
         navigate('/');
       } else {
-        // An image chosen as a frame's cover is sent as any other upload.
-        const coverImageUrl =
-          deps.mode === 'FRAME' && deps.coverImage
-            ? (
-                await deps.uploadFiles(
-                  [{ file: deps.coverImage, url: '', type: 'image' }],
-                  {},
-                )
-              )[0].url
-            : undefined;
         const payload: CreatePostDto = {
           caption: deps.caption,
           hideLikes: deps.hideLikes,
@@ -383,8 +373,8 @@ export function useCreatePostMutation(deps: MutationDeps) {
           // The cover of a frame, when its author chose one.
           ...(deps.mode === 'FRAME' &&
             deps.coverTimeMs !== null &&
-            !coverImageUrl && { coverTimeMs: deps.coverTimeMs }),
-          ...(coverImageUrl && { coverImageUrl }),
+            !extraUrl && { coverTimeMs: deps.coverTimeMs }),
+          ...(extraUrl && { coverImageUrl: extraUrl }),
           // A song chosen here plays over the video; one already mixed into
           // it (from the Edits Studio) is sent so it counts as used, and the
           // video keeps its own sound.

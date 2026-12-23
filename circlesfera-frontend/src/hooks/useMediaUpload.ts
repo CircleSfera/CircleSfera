@@ -34,7 +34,11 @@ export function useMediaUpload() {
     );
     const total = sizes.reduce((sum, size) => sum + size, 0);
     const sent = sizes.map(() => 0);
+    // One file that fails ends it all while others may still be on their way:
+    // those say nothing more.
+    let isOver = false;
     const tellSent = (idx: number, fraction: number) => {
+      if (isOver) return;
       sent[idx] = sizes[idx] * Math.min(1, fraction);
       if (total > 0) {
         onProgress?.(sent.reduce((sum, size) => sum + size, 0) / total);
@@ -126,6 +130,7 @@ export function useMediaUpload() {
       );
       return results;
     } finally {
+      isOver = true;
       setIsUploading(false);
     }
   };

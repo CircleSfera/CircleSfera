@@ -368,16 +368,21 @@ describe('useCreatePostMutation', () => {
         coverTimeMs: 4200,
         coverImage: cover,
       });
-      vi.mocked(deps.uploadFiles)
-        .mockResolvedValueOnce(UPLOADED)
-        .mockResolvedValueOnce([{ url: '/uploads/cover.jpg', type: 'image' }]);
+      vi.mocked(deps.uploadFiles).mockResolvedValueOnce([
+        ...UPLOADED,
+        { url: '/uploads/cover.jpg', type: 'image' },
+      ]);
       await submit();
 
-      expect(deps.uploadFiles).toHaveBeenLastCalledWith(
-        [{ file: cover, url: '', type: 'image' }],
-        {},
-      );
+      // In the one upload, whose progress is the one that is shown.
+      expect(deps.uploadFiles).toHaveBeenCalledTimes(1);
+      expect(deps.uploadFiles.mock.calls[0][0][1]).toEqual({
+        file: cover,
+        url: '',
+        type: 'image',
+      });
       const sent = vi.mocked(postsApi.create).mock.calls[0][0];
+      expect(sent.media).toEqual(UPLOADED);
       expect(sent).toMatchObject({ coverImageUrl: '/uploads/cover.jpg' });
       expect(sent).not.toHaveProperty('coverTimeMs');
     });
@@ -653,13 +658,15 @@ describe('useCreatePostMutation', () => {
       mediaFiles: [clip],
       storyOverlay: { video: clip.file, layer },
     });
-    deps.uploadFiles
-      .mockResolvedValueOnce([{ url: '/uploads/v.mp4', type: 'video' }])
-      .mockResolvedValueOnce([{ url: '/uploads/l.avif', type: 'image' }]);
+    deps.uploadFiles.mockResolvedValueOnce([
+      { url: '/uploads/v.mp4', type: 'video' },
+      { url: '/uploads/l.avif', type: 'image' },
+    ]);
     await submit();
 
     expect(deps.uploadFiles.mock.calls[0][0][0].file).toBe(clip.file);
-    expect(deps.uploadFiles.mock.calls[1][0][0]).toEqual({
+    expect(deps.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(deps.uploadFiles.mock.calls[0][0][1]).toEqual({
       file: layer,
       url: '',
       type: 'image',

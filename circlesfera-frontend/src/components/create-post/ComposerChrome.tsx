@@ -31,6 +31,8 @@ export type ComposerChromeSize = 'default' | 'wide' | 'fit';
 interface ComposerChromeProps {
   children: ReactNode;
   size?: ComposerChromeSize;
+  /** Covered by something else: neither pointer nor keys reach it. */
+  inert?: boolean;
   'data-testid'?: string;
   'data-create-mode'?: string;
 }
@@ -38,6 +40,7 @@ interface ComposerChromeProps {
 export default function ComposerChrome({
   children,
   size = 'default',
+  inert = false,
   'data-testid': testId,
   'data-create-mode': createMode,
 }: ComposerChromeProps) {
@@ -51,6 +54,7 @@ export default function ComposerChrome({
   return (
     <div
       className="relative h-dvh w-full bg-transparent pt-safe pb-safe flex max-md:flex-col md:items-center md:justify-center overflow-hidden md:px-4 md:py-4"
+      inert={inert}
       data-testid={testId}
       data-create-mode={createMode}
       data-chrome-size={size}

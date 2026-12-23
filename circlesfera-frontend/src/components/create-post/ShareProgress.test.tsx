@@ -16,6 +16,19 @@ describe('ShareProgress', () => {
     ).toHaveAttribute('aria-valuenow', '45');
   });
 
+  it('takes the keyboard, and gives it back once it is over', () => {
+    const share = document.createElement('button');
+    document.body.append(share);
+    share.focus();
+    const { unmount } = renderWithProviders(
+      <ShareProgress step={{ kind: 'preparing' }} />,
+    );
+    expect(screen.getByTestId('share-progress')).toHaveFocus();
+    unmount();
+    expect(share).toHaveFocus();
+    share.remove();
+  });
+
   it.each([
     ['preparing', 'Getting it ready…'],
     ['publishing', 'Publishing…'],

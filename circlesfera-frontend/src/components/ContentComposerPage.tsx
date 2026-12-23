@@ -154,6 +154,7 @@ export default function ContentComposerPage() {
     interactiveDraft,
     isPending,
     shareStep,
+    isAddingFiles,
     setMediaFiles,
     takeAssembledFrame,
   } = composer;
@@ -569,7 +570,9 @@ export default function ContentComposerPage() {
     return (
       <ComposerProvider value={composer}>
         <SEO title={documentTitle} noIndex />
-        {editorOverlay}
+        <div className="contents" inert={showStoryComposer && !!shareStep}>
+          {editorOverlay}
+        </div>
         {showStoryComposer && shareStep ? (
           <ShareProgress step={shareStep} />
         ) : null}
@@ -661,6 +664,7 @@ export default function ContentComposerPage() {
     <ComposerProvider value={composer}>
       <SEO title={documentTitle} noIndex />
       <ComposerChrome
+        inert={!!shareStep}
         size={step === 'caption' ? 'wide' : 'default'}
         data-testid="content-composer"
         data-create-mode={mode}
@@ -675,6 +679,7 @@ export default function ContentComposerPage() {
             step === 'upload'
               ? galleryNext !== null
               : mediaFiles.length > 0 &&
+                !isAddingFiles &&
                 !(step === 'caption' && caption.length > 2200)
           }
         />
@@ -738,6 +743,7 @@ export default function ContentComposerPage() {
                   onApplyFilter={handleQuickFilter}
                   fileInputRef={fileInputRef}
                   onAddFiles={handleFileSelect}
+                  isAddingFiles={isAddingFiles}
                   allowModeSwitch={!modeLockedFromEntry}
                   postShape={postShape}
                   onPostShapeChange={setPostShape}

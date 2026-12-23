@@ -1185,10 +1185,28 @@ describe('ContentComposerPage', () => {
         shareStep: { kind: 'uploading', sent: 0.3 },
       });
       expect(screen.getByTestId('share-progress')).toHaveTextContent('30 %');
+      expect(screen.getByTestId('content-composer')).toHaveAttribute('inert');
 
       composer.state = { ...composer.state, isPending: false, shareStep: null };
       rerender(<ContentComposerPage />);
       expect(screen.queryByTestId('share-progress')).not.toBeInTheDocument();
+      expect(screen.getByTestId('content-composer')).not.toHaveAttribute(
+        'inert',
+      );
+    });
+
+    it('goes on only once the files being added are ready', () => {
+      const { rerender } = compose({
+        step: 'edit',
+        mediaFiles: [photo],
+        isAddingFiles: true,
+      });
+      const next = () => screen.getByRole('button', { name: 'Next' });
+      expect(next()).toBeDisabled();
+
+      composer.state = { ...composer.state, isAddingFiles: false };
+      rerender(<ContentComposerPage />);
+      expect(next()).toBeEnabled();
     });
 
     it('asks before the page is closed while it is being shared', () => {

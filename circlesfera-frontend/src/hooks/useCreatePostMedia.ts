@@ -56,12 +56,16 @@ export function useCreatePostMedia({
   const [tagsMap, setTagsMap] = useState<Record<number, PostTagData[]>>({});
   const [isProcessingEdit, setIsProcessingEdit] = useState(false);
 
+  // One selection at a time: the next would not count the files of this one.
+  const [isAddingFiles, setIsAddingFiles] = useState(false);
+  const adding = useRef(false);
+
   const { processFiles } = useMediaProcessing();
   const { isUploading, uploadFiles } = useMediaUpload();
 
-  const handleFileSelect = async (
+  const addFiles = async (
     e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>,
-    { taken = false }: { taken?: boolean } = {},
+    taken: boolean,
   ) => {
     if (e.target.files && e.target.files.length > 0) {
       let selectedFiles = Array.from(e.target.files);
@@ -339,8 +343,27 @@ export function useCreatePostMedia({
     }
   };
 
+  const handleFileSelect = async (
+    e: Pick<React.ChangeEvent<HTMLInputElement>, 'target'>,
+    { taken = false }: { taken?: boolean } = {},
+  ) => {
+    if (adding.current) {
+      e.target.value = '';
+      return;
+    }
+    adding.current = true;
+    setIsAddingFiles(true);
+    try {
+      await addFiles(e, taken);
+    } finally {
+      adding.current = false;
+      setIsAddingFiles(false);
+    }
+  };
+
   return {
     mediaFiles,
+    isAddingFiles,
     setMediaFiles,
     currentEditIndex,
     setCurrentEditIndex,

@@ -99,6 +99,37 @@ describe('useMediaUpload', () => {
     expect(told).toEqual([0, 0.25, 0.625, 0.625, 1]);
   });
 
+  it('says nothing more once a file has failed, though another goes on', async () => {
+    let goOn = () => {};
+    vi.mocked(api.post).mockImplementation((_path, body, options) => {
+      const { name } = (body as FormData).get('file') as File;
+      if (name === 'bad.jpg') return Promise.reject(refused({ status: 400 }));
+      return new Promise((resolve) => {
+        goOn = () => {
+          options?.onUploadProgress?.({ loaded: 5, total: 10 } as never);
+          resolve({ data: { url: '/slow.jpg', type: 'image' } } as never);
+        };
+      });
+    });
+    const told = vi.fn();
+    const { result } = renderHook(() => useMediaUpload());
+    await act(async () => {
+      await result.current
+        .uploadFiles(
+          [
+            { file: file('slow.jpg'), type: 'image' },
+            { file: file('bad.jpg'), type: 'image' },
+          ],
+          {},
+          told,
+        )
+        .catch(() => {});
+    });
+    told.mockClear();
+    await act(async () => goOn());
+    expect(told).not.toHaveBeenCalled();
+  });
+
   it('does not upload again a file that is already stored, and gives it an empty alt text when none was written', async () => {
     const { outcome } = await upload([
       { file: file('a.jpg'), type: 'image', remoteUrl: 'https://cdn/kept.jpg' },

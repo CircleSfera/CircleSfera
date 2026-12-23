@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CREATE_FULL_SCREEN } from './createStyles';
 
@@ -15,6 +16,15 @@ export type ShareStep =
  */
 export default function ShareProgress({ step }: { step: ShareStep }) {
   const { t } = useTranslation();
+  const region = useRef<HTMLDivElement>(null);
+  // Where the keyboard was, to go back there if the sharing fails.
+  const [before] = useState(() => document.activeElement);
+  useEffect(() => {
+    region.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
+  }, [before]);
   const label = t(`createPost.sharing.${step.kind}`);
   const percent =
     step.kind === 'uploading' ? Math.floor(step.sent * 100) : null;
@@ -22,7 +32,9 @@ export default function ShareProgress({ step }: { step: ShareStep }) {
   const filled = percent ?? (step.kind === 'publishing' ? 100 : 0);
   return (
     <div
-      className={`${CREATE_FULL_SCREEN} flex flex-col items-center justify-center gap-4 px-6 text-center text-white`}
+      ref={region}
+      tabIndex={-1}
+      className={`${CREATE_FULL_SCREEN} outline-none flex flex-col items-center justify-center gap-4 px-6 text-center text-white`}
       data-testid="share-progress"
     >
       <p className="text-base font-semibold" role="status">

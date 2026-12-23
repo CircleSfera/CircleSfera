@@ -7,6 +7,7 @@ import {
   Film,
   Image,
   Layers,
+  Loader2,
   Pencil,
   Plus,
   Scissors,
@@ -51,6 +52,8 @@ interface EditStepProps {
   fileInputRef: MutableRefObject<HTMLInputElement | null>;
   /** Adds the files picked with the button at the end of the strip. */
   onAddFiles: (event: ChangeEvent<HTMLInputElement>) => void;
+  /** Files picked are being got ready: no more are picked meanwhile. */
+  isAddingFiles?: boolean;
   allowModeSwitch?: boolean;
   /** The shape of a post, every item in it; Stories and Frames are 9:16. */
   postShape?: PostShape;
@@ -120,6 +123,7 @@ export default function EditStep({
   onApplyFilter,
   fileInputRef,
   onAddFiles,
+  isAddingFiles = false,
   allowModeSwitch = true,
   postShape,
   onPostShapeChange,
@@ -508,6 +512,8 @@ export default function EditStep({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
+                disabled={isAddingFiles}
+                aria-busy={isAddingFiles}
                 className="h-14 w-auto min-w-11 rounded-md border-2 border-dashed border-white/10
                      flex items-center justify-center text-white/35 hover:text-white/55
                      hover:border-white/20 hover:bg-white/4 transition-all shrink-0
@@ -515,7 +521,11 @@ export default function EditStep({
                 style={{ aspectRatio: `${ratioW} / ${ratioH}` }}
                 aria-label={t('createPost.edit.add_more')}
               >
-                <Plus size={18} strokeWidth={2} />
+                {isAddingFiles ? (
+                  <Loader2 size={18} className="animate-spin" aria-hidden />
+                ) : (
+                  <Plus size={18} strokeWidth={2} />
+                )}
               </button>
             </>
           ) : null}

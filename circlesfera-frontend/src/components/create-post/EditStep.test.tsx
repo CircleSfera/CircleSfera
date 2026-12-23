@@ -94,6 +94,25 @@ describe('EditStep', () => {
     expect(onAddFiles).toHaveBeenCalledTimes(1);
   });
 
+  it('takes no more files while those picked are being got ready', () => {
+    renderWithProviders(
+      <EditStep
+        mediaFiles={mediaFiles}
+        mode="POST"
+        setMode={vi.fn()}
+        setCurrentEditIndex={vi.fn()}
+        handleRemoveFile={vi.fn()}
+        fileInputRef={createRef<HTMLInputElement>()}
+        onAddFiles={vi.fn()}
+        isAddingFiles
+      />,
+      { lng: 'es' },
+    );
+    expect(
+      screen.getByRole('button', { name: 'Añadir más medios' }),
+    ).toBeDisabled();
+  });
+
   describe('the row of filters', () => {
     const renderStep = (
       props: Partial<React.ComponentProps<typeof EditStep>> = {},

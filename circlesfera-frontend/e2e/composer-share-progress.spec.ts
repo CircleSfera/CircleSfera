@@ -78,6 +78,14 @@ for (const viewport of [
       await expect(progress.getByText(sharing.hint)).toBeVisible();
       await page.screenshot({ path: info.outputPath('progress.png') });
 
+      // The keyboard does not reach what is under it either.
+      await expect(progress).toBeFocused();
+      const composer = page.getByTestId('content-composer');
+      for (let i = 0; i < 12; i += 1) {
+        await page.keyboard.press('Tab');
+        await expect(composer.locator(':focus')).toHaveCount(0);
+      }
+
       letGo();
       await expect(progress).toHaveCount(0);
       await expect(page).toHaveURL(/\/$/);
