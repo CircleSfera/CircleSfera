@@ -174,13 +174,22 @@ export class PaymentEventsService {
 
         // Erased with its account since the page was opened, nothing can be
         // shown: the money is recorded all the same, for staff to refund.
-        const { count } = await tx.promotion.updateMany({
-          where: { id: promotionId },
-          data: {
-            status: 'ACTIVE',
-            chargedAt: new Date(),
+        const chargedAt = new Date();
+        let { count } = await tx.promotion.updateMany({
+          where: {
+            id: promotionId,
+            status: { notIn: ['CANCELLED', 'REJECTED'] },
           },
+          data: { status: 'ACTIVE', chargedAt },
         });
+        if (count === 0) {
+          // Paid in a page opened before it was cancelled or rejected: it is
+          // not shown, and the job that refunds those gives it all back.
+          ({ count } = await tx.promotion.updateMany({
+            where: { id: promotionId },
+            data: { chargedAt },
+          }));
+        }
         const exists = count > 0;
         const alert: PaymentAlert = {
           eventType: `Promotion Payment${exists ? '' : TO_REFUND}`,

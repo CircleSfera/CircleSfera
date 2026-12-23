@@ -8,13 +8,21 @@ import { AdminAction, NotificationType, PromotionStatus } from '@prisma/client';
 import { RefundPromotionUseCase } from '../../../../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { StripeService } from '../../../../stripe/stripe.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
-const unpaid = () =>
-  new BadRequestException(
-    'The payment of this promotion is disputed or was refunded',
-  );
+// The ones staff can still reject: not paid yet, shown or paused.
+const OPEN: PromotionStatus[] = [
+  PromotionStatus.PENDING,
+  PromotionStatus.ACTIVE,
+  PromotionStatus.PAUSED,
+];
 
+const over = () =>
+  new BadRequestException('This promotion is over: there is nothing to reject');
+
+// Staff reject a promotion, paid or not. They never approve one: it is shown
+// as soon as it is paid, and never before.
 @Injectable()
 export class ReviewPromotionUseCase {
   constructor(
@@ -25,14 +33,10 @@ export class ReviewPromotionUseCase {
     private readonly logAdminAction: LogAdminActionUseCase,
     @Inject(RefundPromotionUseCase)
     private readonly refundPromotion: RefundPromotionUseCase,
+    @Inject(StripeService) private readonly stripeService: StripeService,
   ) {}
 
-  async execute(
-    adminId: string,
-    promotionId: string,
-    status: PromotionStatus,
-    note?: string,
-  ) {
+  async execute(adminId: string, promotionId: string, note: string) {
     const promo = await this.prisma.promotion.findUnique({
       where: { id: promotionId },
     });
@@ -41,24 +45,15 @@ export class ReviewPromotionUseCase {
       throw new NotFoundException('Promotion not found');
     }
 
-    // Nobody pays for it: the bank disputes its payment, or it was given back.
-    if (
-      status === PromotionStatus.ACTIVE &&
-      (promo.disputedAt || promo.refundedAt)
-    ) {
-      throw unpaid();
-    }
+    if (!OPEN.includes(promo.status)) throw over();
+    const paid =
+      promo.status !== PromotionStatus.PENDING || promo.chargedAt !== null;
 
     // The notice says money came back only when it did, and that it is on
     // its way only when another try holds it.
     let refunded = false;
     let refundUnderWay = false;
-    if (
-      status === PromotionStatus.REJECTED &&
-      (promo.status === PromotionStatus.ACTIVE ||
-        promo.status === PromotionStatus.PAUSED ||
-        Boolean(promo.chargedAt))
-    ) {
+    if (paid) {
       try {
         const result = await this.refundPromotion.execute(
           promotionId,
@@ -85,37 +80,39 @@ export class ReviewPromotionUseCase {
     // Never a decision without its record: one that fails takes the other
     // with it, and staff decide again.
     const updated = await this.prisma.$transaction(async (tx) => {
-      const approved = status === PromotionStatus.ACTIVE;
       const { count } = await tx.promotion.updateMany({
-        where: {
-          id: promotionId,
-          ...(approved && { disputedAt: null, refundedAt: null }),
-        },
+        // Not one its owner cancelled, or that ended, since it was read.
+        where: { id: promotionId, status: { in: OPEN } },
         data: {
-          status: status as PromotionStatus,
+          status: PromotionStatus.REJECTED,
           // The reason stays with the promotion, for the appeal.
-          rejectionReason:
-            status === PromotionStatus.REJECTED ? (note ?? null) : null,
+          rejectionReason: note,
           reviewedAt: new Date(),
         },
       });
-      if (count === 0) throw unpaid();
+      if (count === 0) throw over();
       const decided = await tx.promotion.findUniqueOrThrow({
         where: { id: promotionId },
       });
       await this.logAdminAction.execute(
         adminId,
-        status === PromotionStatus.ACTIVE
-          ? AdminAction.PROMOTION_APPROVED
-          : AdminAction.PROMOTION_REJECTED,
+        AdminAction.PROMOTION_REJECTED,
         'promotion',
         promotionId,
-        `Status changed to ${status}${note ? `: ${note}` : ''}`,
+        `Status changed to REJECTED: ${note}`,
         undefined,
         tx,
       );
       return decided;
     });
+
+    // Its payment page is closed. One paid at this very moment is refunded by
+    // the job that refunds what a promotion did not spend.
+    if (!paid && promo.stripePaymentIntentId) {
+      await this.stripeService
+        .expireCheckoutSession(promo.stripePaymentIntentId)
+        .catch(() => undefined);
+    }
 
     const recipientProfile = await this.prisma.profile.findFirst({
       where: { userId: promo.userId },
@@ -126,21 +123,15 @@ export class ReviewPromotionUseCase {
       await this.notificationsService.create({
         recipientId: recipientProfile.id,
         type: NotificationType.MODERATION,
-        notice:
-          status === PromotionStatus.ACTIVE
-            ? { key: 'promotion_approved' }
-            : {
-                key: 'promotion_rejected',
-                note,
-                refunded,
-                ...(refundUnderWay ? { refundUnderWay } : {}),
-              },
+        notice: {
+          key: 'promotion_rejected',
+          note,
+          refunded,
+          ...(refundUnderWay ? { refundUnderWay } : {}),
+        },
         // About the promotion, not the post: a rejection is appealed as
         // the promotion's, never as a post removed.
-        targetType:
-          status === PromotionStatus.ACTIVE
-            ? 'promotion_approved'
-            : 'promotion_rejected',
+        targetType: 'promotion_rejected',
         targetId: promotionId,
       });
     }

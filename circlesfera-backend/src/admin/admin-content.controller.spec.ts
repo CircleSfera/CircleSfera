@@ -427,7 +427,6 @@ describe('AdminContentController', () => {
     expect(reviewPromotion.execute).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       'promo-1',
-      'REJECTED',
       'Misleading claims',
     );
   });
@@ -439,7 +438,8 @@ describe('AdminContentController', () => {
     ['no status', { note: 'x' }],
     ['a reason too long', { status: 'REJECTED', note: 'x'.repeat(501) }],
     ['a reason of spaces only', { status: 'REJECTED', note: '   ' }],
-    ['a note that is not text', { status: 'ACTIVE', note: 42 }],
+    ['a note that is not text', { status: 'REJECTED', note: 42 }],
+    ['an approval: it is shown once paid', { status: 'ACTIVE', note: 'x' }],
   ])('refuses a promotion review with %s', async (_what, body) => {
     reviewPromotion.execute.mockClear();
 
@@ -450,21 +450,6 @@ describe('AdminContentController', () => {
       .expect(400);
 
     expect(reviewPromotion.execute).not.toHaveBeenCalled();
-  });
-
-  it('approves without a reason', async () => {
-    reviewPromotion.execute.mockClear();
-    await request(app.getHttpServer())
-      .patch('/api/v1/admin/promotions/promo-1')
-      .set(ADMIN_BEARER)
-      .send({ status: 'ACTIVE' })
-      .expect(200);
-    expect(reviewPromotion.execute).toHaveBeenCalledWith(
-      TEST_ADMIN.adminId,
-      'promo-1',
-      'ACTIVE',
-      undefined,
-    );
   });
 
   it('lists the moderation queue and updates status as adminId', async () => {

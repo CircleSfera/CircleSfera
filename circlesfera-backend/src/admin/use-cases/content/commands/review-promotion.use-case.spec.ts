@@ -19,15 +19,18 @@ describe('ReviewPromotionUseCase', () => {
       .fn()
       .mockResolvedValue({ refunded: true, amount: 1, currency: 'EUR' }),
   };
+  const stripe = { expireCheckoutSession: vi.fn() };
   let useCase: ReviewPromotionUseCase;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    stripe.expireCheckoutSession.mockResolvedValue({});
     prisma.promotion.findUnique.mockResolvedValue({
       id: 'promo-1',
       userId: 'owner',
-      status: 'PENDING',
+      status: 'ACTIVE',
       chargedAt: new Date(),
+      stripePaymentIntentId: 'cs_1',
       targetType: 'POST',
       targetId: 'post-1',
     });
@@ -45,20 +48,19 @@ describe('ReviewPromotionUseCase', () => {
       notifications as never,
       log as never,
       refund as never,
+      stripe as never,
     );
   });
 
   it('keeps the reason of a rejection and tells it about the promotion', async () => {
-    await useCase.execute(
-      'admin-1',
-      'promo-1',
-      'REJECTED' as never,
-      'Misleading',
-    );
+    await useCase.execute('admin-1', 'promo-1', 'Misleading');
 
     expect(refund.execute).toHaveBeenCalledWith('promo-1', 'admin-reject');
     expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
-      where: { id: 'promo-1' },
+      where: {
+        id: 'promo-1',
+        status: { in: ['PENDING', 'ACTIVE', 'PAUSED'] },
+      },
       data: {
         status: 'REJECTED',
         rejectionReason: 'Misleading',
@@ -76,84 +78,77 @@ describe('ReviewPromotionUseCase', () => {
     expect(notice.postId).toBeUndefined();
   });
 
-  it.each(['disputedAt', 'refundedAt'])(
-    'approves none that nobody pays for: %s',
-    async (since) => {
-      prisma.promotion.findUnique.mockResolvedValue({
-        id: 'promo-1',
-        userId: 'owner',
-        status: 'PENDING',
-        chargedAt: new Date(),
-        [since]: new Date(),
-      });
+  it.each(['COMPLETED', 'CANCELLED', 'REJECTED', 'FAILED'])(
+    'leaves alone one that is over: %s',
+    async (status) => {
+      prisma.promotion.findUnique.mockResolvedValue({ id: 'promo-1', status });
 
       await expect(
-        useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
-      ).rejects.toThrow('disputed or was refunded');
+        useCase.execute('admin-1', 'promo-1', 'Spam'),
+      ).rejects.toThrow('is over');
+      expect(refund.execute).not.toHaveBeenCalled();
       expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
     },
   );
 
-  it('approves none whose payment was given back or disputed since it was read', async () => {
-    tx.promotion.updateMany.mockImplementation(({ where }) => ({
-      count: where.disputedAt === null && where.refundedAt === null ? 0 : 1,
-    }));
+  it('decides nothing on one that ended since it was read', async () => {
+    tx.promotion.updateMany.mockReturnValue({ count: 0 });
 
-    await expect(
-      useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
-    ).rejects.toThrow('disputed or was refunded');
+    await expect(useCase.execute('admin-1', 'promo-1', 'Spam')).rejects.toThrow(
+      'is over',
+    );
     expect(log.execute).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
   });
 
-  it('clears any reason when it is approved', async () => {
-    await useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never);
+  it.each([true, false])(
+    'closes the payment page of one not paid yet, and refunds nothing (closed: %s)',
+    async (closed) => {
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: 'promo-1',
+        userId: 'owner',
+        status: 'PENDING',
+        chargedAt: null,
+        stripePaymentIntentId: 'cs_1',
+      });
+      if (!closed) {
+        stripe.expireCheckoutSession.mockRejectedValue(new Error('paid'));
+      }
+      await useCase.execute('admin-1', 'promo-1', 'Spam');
 
-    expect(refund.execute).not.toHaveBeenCalled();
-    expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
-      where: { id: 'promo-1', disputedAt: null, refundedAt: null },
-      data: {
-        status: 'ACTIVE',
-        rejectionReason: null,
-        reviewedAt: expect.any(Date),
-      },
-    });
-    expect(notifications.create.mock.calls[0][0]).toMatchObject({
-      notice: { key: 'promotion_approved' },
-      targetType: 'promotion_approved',
-      targetId: 'promo-1',
-    });
-  });
-
-  it.each([
-    ['ACTIVE', undefined, 'PROMOTION_APPROVED', 'Status changed to ACTIVE'],
-    [
-      'REJECTED',
-      'Spam',
-      'PROMOTION_REJECTED',
-      'Status changed to REJECTED: Spam',
-    ],
-  ])(
-    'leaves in the audit log what was decided: %s',
-    async (status, note, action, details) => {
-      await useCase.execute('admin-1', 'promo-1', status as never, note);
-      expect(log.execute).toHaveBeenCalledExactlyOnceWith(
-        'admin-1',
-        action,
-        'promotion',
-        'promo-1',
-        details,
-        undefined,
-        tx,
-      );
+      expect(refund.execute).not.toHaveBeenCalled();
+      expect(stripe.expireCheckoutSession).toHaveBeenCalledWith('cs_1');
+      expect(notifications.create.mock.calls[0][0].notice).toEqual({
+        key: 'promotion_rejected',
+        note: 'Spam',
+        refunded: false,
+      });
     },
   );
 
+  it('closes no payment page of one already paid', async () => {
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
+    expect(stripe.expireCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('leaves in the audit log what was decided', async () => {
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
+    expect(log.execute).toHaveBeenCalledExactlyOnceWith(
+      'admin-1',
+      'PROMOTION_REJECTED',
+      'promotion',
+      'promo-1',
+      'Status changed to REJECTED: Spam',
+      undefined,
+      tx,
+    );
+  });
+
   it('is not decided nor told when its record cannot be kept', async () => {
     log.execute.mockRejectedValueOnce(new Error('no database'));
-    await expect(
-      useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
-    ).rejects.toThrow('no database');
+    await expect(useCase.execute('admin-1', 'promo-1', 'Spam')).rejects.toThrow(
+      'no database',
+    );
     // The record fails inside the transaction, so the decision goes with it.
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     await expect(prisma.$transaction.mock.results[0].value).rejects.toThrow();
@@ -165,7 +160,7 @@ describe('ReviewPromotionUseCase', () => {
       refunded: false,
       reason: 'already_refunded',
     });
-    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
 
     expect(notifications.create.mock.calls[0][0].notice).toEqual({
       key: 'promotion_rejected',
@@ -179,7 +174,7 @@ describe('ReviewPromotionUseCase', () => {
       refunded: false,
       reason: 'no_remaining_budget',
     });
-    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
 
     expect(notifications.create.mock.calls[0][0].notice).toEqual({
       key: 'promotion_rejected',
@@ -195,7 +190,7 @@ describe('ReviewPromotionUseCase', () => {
       refunded: false,
       reason: 'in_progress',
     });
-    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
 
     expect(prisma.promotion.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -215,7 +210,7 @@ describe('ReviewPromotionUseCase', () => {
       refunded: false,
       reason: 'refunded_outside',
     });
-    await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
+    await useCase.execute('admin-1', 'promo-1', 'Spam');
 
     expect(notifications.create.mock.calls[0][0].notice).toEqual({
       key: 'promotion_rejected',

@@ -1443,8 +1443,8 @@ export const adminApi = {
       params: { page, limit, status, search },
     }),
 
-  updatePromotion: (id: string, status: string, note?: string) =>
-    apiClient.patch(`/admin/promotions/${id}`, { status, note }),
+  rejectPromotion: (id: string, note: string) =>
+    apiClient.patch(`/admin/promotions/${id}`, { status: 'REJECTED', note }),
 
   // Communications
   sendBroadcast: (data: BroadcastMessage & BroadcastAudience) =>
