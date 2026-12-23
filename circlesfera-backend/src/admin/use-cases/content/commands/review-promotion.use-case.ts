@@ -81,8 +81,8 @@ export class ReviewPromotionUseCase {
     await this.logAdminAction.execute(
       adminId,
       status === PromotionStatus.ACTIVE
-        ? AdminAction.UPDATE_USER_STATUS
-        : AdminAction.DELETE_POST,
+        ? AdminAction.PROMOTION_APPROVED
+        : AdminAction.PROMOTION_REJECTED,
       'promotion',
       promotionId,
       `Status changed to ${status}${note ? `: ${note}` : ''}`,

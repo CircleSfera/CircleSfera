@@ -3998,6 +3998,7 @@
         "ACCOUNT_RESTORED": "Restored account",
         "SUBSCRIPTION_ADJUSTED": "Adjusted subscription",
         "SUBSCRIPTION_CANCELLED": "Cancelled subscription",
+        "PROMOTION_APPROVED": "Approved promotion",
         "PROMOTION_REJECTED": "Rejected promotion",
         "CREATE_AUDIO": "Created audio",
         "UPDATE_AUDIO": "Updated audio",

@@ -87,6 +87,28 @@ describe('ReviewPromotionUseCase', () => {
     });
   });
 
+  it.each([
+    ['ACTIVE', undefined, 'PROMOTION_APPROVED', 'Status changed to ACTIVE'],
+    [
+      'REJECTED',
+      'Spam',
+      'PROMOTION_REJECTED',
+      'Status changed to REJECTED: Spam',
+    ],
+  ])(
+    'leaves in the audit log what was decided: %s',
+    async (status, note, action, details) => {
+      await useCase.execute('admin-1', 'promo-1', status as never, note);
+      expect(log.execute).toHaveBeenCalledExactlyOnceWith(
+        'admin-1',
+        action,
+        'promotion',
+        'promo-1',
+        details,
+      );
+    },
+  );
+
   it('tells no refund when none was made', async () => {
     refund.execute.mockResolvedValueOnce({
       refunded: false,
