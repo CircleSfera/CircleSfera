@@ -78,13 +78,20 @@ describe('PromotionsTab', () => {
     ...over,
   });
   const show = () => renderWithProviders(<PromotionsTab onToast={onToast} />);
-  const reject = async (reason: string) => {
+  const openDialog = async () => {
     fireEvent.click(within(detail()).getByRole('button', { name: 'Reject' }));
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('textbox'), {
+    return within(await screen.findByRole('dialog'));
+  };
+  const SEND = { name: 'Reject and tell them' };
+  const reject = async (reason: string) => {
+    const dialog = await openDialog();
+    fireEvent.change(dialog.getByLabelText('Reason for the rejection'), {
+      target: { value: 'MISLEADING' },
+    });
+    fireEvent.change(dialog.getByLabelText('Explanation'), {
       target: { value: reason },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
+    fireEvent.click(dialog.getByRole('button', SEND));
   };
 
   beforeEach(() => {
@@ -358,23 +365,19 @@ describe('PromotionsTab', () => {
     expect(api.getPromotions).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects with the reason typed and goes back to the list after the last one', async () => {
+  it('goes back to the list after the last one', async () => {
     api.getPromotions.mockResolvedValue(list([promo('a')]) as never);
     show();
     await screen.findByText('@brand_a');
     fireEvent.click(rowOf('@brand_a'));
-
-    fireEvent.click(within(detail()).getByRole('button', { name: 'Reject' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Reject promotion?')).toBeInTheDocument();
-    fireEvent.change(
-      within(dialog).getByRole('textbox', { name: 'Rejection reason' }),
-      { target: { value: '  Misleading claim  ' } },
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
+    await reject('  Misleading claims  ');
 
     await waitFor(() =>
-      expect(api.rejectPromotion).toHaveBeenCalledWith('a', 'Misleading claim'),
+      expect(api.rejectPromotion).toHaveBeenCalledWith(
+        'a',
+        'MISLEADING',
+        'Misleading claims',
+      ),
     );
     await waitFor(() =>
       expect(onToast).toHaveBeenCalledWith('Promotion rejected', 'success'),
@@ -384,39 +387,35 @@ describe('PromotionsTab', () => {
     );
   });
 
-  it('rejects only with a reason, and rejects nothing on cancel', async () => {
+  it('rejects only with a reason from the list and an explanation, and nothing on cancel', async () => {
     api.getPromotions.mockResolvedValue(list([promo('a')]) as never);
     show();
     await screen.findByText('@brand_a');
     fireEvent.click(rowOf('@brand_a'));
 
-    fireEvent.click(within(detail()).getByRole('button', { name: 'Reject' }));
-    fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Cancel',
-      }),
-    );
+    const dialog = await openDialog();
+    const why = dialog.getByLabelText('Reason for the rejection');
+    const explanation = dialog.getByLabelText('Explanation');
+    const send = dialog.getByRole('button', SEND);
+    // None is chosen beforehand, and who pays is not asked of a promotion.
+    expect(why).toHaveValue('');
+    expect(
+      within(why).getByRole('option', { name: 'Misleading' }),
+    ).toBeInTheDocument();
+    expect(why.querySelector('[value="PAYER"]')).toBeNull();
+
+    fireEvent.change(explanation, { target: { value: 'Misleading claims' } });
+    expect(send).toBeDisabled();
+    fireEvent.change(why, { target: { value: 'MISLEADING' } });
+    expect(send).toBeEnabled();
+    fireEvent.change(explanation, { target: { value: 'Bad' } });
+    expect(send).toBeDisabled();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
     expect(api.rejectPromotion).not.toHaveBeenCalled();
-
-    fireEvent.click(within(detail()).getByRole('button', { name: 'Reject' }));
-    const dialog = await screen.findByRole('dialog');
-    // The advertiser is told why and may appeal: no reason, no rejection.
-    expect(
-      within(dialog).getByRole('button', { name: 'Reject' }),
-    ).toBeDisabled();
-    fireEvent.change(within(dialog).getByRole('textbox'), {
-      target: { value: 'Misleading claims' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
-    await waitFor(() =>
-      expect(api.rejectPromotion).toHaveBeenCalledWith(
-        'a',
-        'Misleading claims',
-      ),
-    );
   });
 
   it('says so when the decision cannot be saved and keeps the request open', async () => {

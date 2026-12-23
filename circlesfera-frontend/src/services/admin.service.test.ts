@@ -329,9 +329,12 @@ const cases: Case[] = [
   ],
   [
     'rejectPromotion',
-    () => adminApi.rejectPromotion('p1', 'misleading'),
+    () => adminApi.rejectPromotion('p1', 'MISLEADING', 'No such discount'),
     'patch',
-    ['/admin/promotions/p1', { status: 'REJECTED', note: 'misleading' }],
+    [
+      '/admin/promotions/p1',
+      { status: 'REJECTED', rule: 'MISLEADING', reason: 'No such discount' },
+    ],
   ],
   [
     'getDisputes',

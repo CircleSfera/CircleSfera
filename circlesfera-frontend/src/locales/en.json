@@ -4327,9 +4327,6 @@
       "confirm_reject_message": "It stops being shown and what it did not spend is refunded. The advertiser is told the reason and may appeal.",
       "confirm_reject_unpaid": "It can no longer be paid. The advertiser is told the reason and may appeal.",
       "confirm_reject_disputed": "It does not come back, even if the dispute is won. Nothing is refunded while the bank decides. The advertiser is told the reason and may appeal.",
-      "confirm_reject": "Reject",
-      "reject_reason_label": "Rejection reason",
-      "reject_reason_placeholder": "Enter the rejection reason...",
       "badge": {
         "PENDING": "Pending",
         "ACTIVE": "Active",
@@ -5322,6 +5319,13 @@
       "identity_name_failed": "The verified name could not be read",
       "document_blocked": "The browser blocked the new tab. Allow pop-ups for the Backoffice."
     },
+    "reject": {
+      "rule": "Reason for the rejection",
+      "rule_choose": "Choose a reason",
+      "reason": "Explanation",
+      "reason_placeholder": "What in the ad breaks the rule, and what to change",
+      "confirm": "Reject and tell them"
+    },
     "ad_rules": {
       "ILLEGAL": "Illegal product or service",
       "WEAPONS": "Weapons and explosives",
@@ -5410,12 +5414,7 @@
       "reject": "Reject",
       "take_down": "Reject and stop showing it",
       "reject_title": "Reject the ad",
-      "reject_hint": "The advertiser reads the rule and the facts exactly as you write them, and can appeal.",
-      "rule": "Rule it breaks",
-      "rule_choose": "Choose a rule",
-      "reason": "The facts",
-      "reason_placeholder": "What in the ad breaks the rule, and what to change",
-      "confirm_reject": "Reject and tell them",
+      "reject_hint": "The advertiser reads the reason and the explanation as you write it, and may appeal.",
       "done": {
         "APPROVED": "Ad approved",
         "REJECTED": "Ad rejected. The advertiser has been told."
@@ -6559,7 +6558,7 @@
       "tickets_past_target_other": "{{count}} past target",
       "tickets_with_moderation_one": "{{count}} with moderation",
       "tickets_with_moderation_other": "{{count}} with moderation",
-      "pending_promotions": "Promotions to review"
+      "active_promotions": "Promotions running"
     },
     "home": {
       "title": "The business of CircleSfera",

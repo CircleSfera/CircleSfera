@@ -447,7 +447,7 @@ describe('AppealsService.findAll — staff listing', () => {
 
   it('previews a rejected promotion by the caption of its post', async () => {
     t.prisma.appeal.findMany.mockResolvedValue(
-      ['kept', 'no-post', 'gone'].map((id) =>
+      ['kept', 'no-post', 'gone', 'ruled'].map((id) =>
         appeal({ targetType: 'PROMOTION_REJECTION', targetId: id }),
       ),
     );
@@ -455,7 +455,13 @@ describe('AppealsService.findAll — staff listing', () => {
       async ({ where }: { where: { id: string } }) =>
         where.id === 'gone'
           ? null
-          : { status: 'REJECTED', targetId: `post-${where.id}` },
+          : {
+              status: 'REJECTED',
+              targetId: `post-${where.id}`,
+              // One rejected before staff chose the rule has none.
+              rejectionRule: where.id === 'ruled' ? 'MISLEADING' : null,
+              rejectionReason: 'No such discount',
+            },
     );
     t.prisma.post.findUnique.mockImplementation(
       async ({ where }: { where: { id: string } }) =>
@@ -468,6 +474,12 @@ describe('AppealsService.findAll — staff listing', () => {
       { text: 'Summer sale', moderationStatus: 'REJECTED', type: 'PROMOTION' },
       { text: null, moderationStatus: 'REJECTED', type: 'PROMOTION' },
       null,
+      {
+        text: null,
+        moderationStatus: 'REJECTED',
+        type: 'PROMOTION',
+        adRejection: { rule: 'MISLEADING', reason: 'No such discount' },
+      },
     ]);
   });
 
@@ -626,7 +638,11 @@ describe('AppealsService.update — effects and notices', () => {
     );
 
     expect(t.notifications.create).toHaveBeenCalledWith(
-      expect.objectContaining({ recipientId: 'p-shop' }),
+      expect.objectContaining({
+        recipientId: 'p-shop',
+        // Its money went back: it is not shown again by itself.
+        notice: expect.objectContaining({ adNext: 'PROMOTE_AGAIN' }),
+      }),
     );
   });
 

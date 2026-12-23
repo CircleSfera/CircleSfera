@@ -425,7 +425,12 @@ export class AppealsService {
         ) {
           const promotion = await this.prisma.promotion.findUnique({
             where: { id: appeal.targetId },
-            select: { status: true, targetId: true },
+            select: {
+              status: true,
+              targetId: true,
+              rejectionRule: true,
+              rejectionReason: true,
+            },
           });
           if (promotion) {
             const post = await this.prisma.post.findUnique({
@@ -436,6 +441,12 @@ export class AppealsService {
               text: post?.caption?.slice(0, 160) ?? null,
               moderationStatus: promotion.status,
               type: 'PROMOTION',
+              ...(promotion.rejectionRule && {
+                adRejection: {
+                  rule: promotion.rejectionRule,
+                  reason: promotion.rejectionReason,
+                },
+              }),
             };
           }
         } else if (appeal.targetType === 'AD_REJECTION' && appeal.targetId) {
@@ -526,7 +537,8 @@ export class AppealsService {
     const affectedProfileIds: string[] = [];
     // Profiles whose protective restriction is lifted, to clear their caps.
     const liftedRestrictionIds: string[] = [];
-    // An ad whose appeal is won may have something left before it is shown:
+    // An ad or a promotion whose appeal is won may have something left before
+    // it is shown:
     // the person is told so.
     const ad: { next?: AdAfterAppeal } = {};
     const updatedAppeal = await this.prisma.$transaction(async (tx) => {
@@ -614,6 +626,9 @@ export class AppealsService {
               isActive: true,
             },
           });
+        }
+        if (appeal.targetType === 'PROMOTION_REJECTION') {
+          ad.next = 'PROMOTE_AGAIN';
         }
         if (appeal.targetType === 'BOT_LABEL') {
           await tx.user.update({

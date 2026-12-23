@@ -4327,9 +4327,6 @@
       "confirm_reject_message": "Deja de mostrarse y se devuelve lo que no se haya gastado. Al anunciante se le dice el motivo y puede apelar.",
       "confirm_reject_unpaid": "Ya no se podrá pagar. Al anunciante se le dice el motivo y puede apelar.",
       "confirm_reject_disputed": "No volverá a mostrarse, aunque se gane la disputa. No se devuelve nada mientras el banco decide. Al anunciante se le dice el motivo y puede apelar.",
-      "confirm_reject": "Rechazar",
-      "reject_reason_label": "Motivo del rechazo",
-      "reject_reason_placeholder": "Escribe el motivo del rechazo...",
       "badge": {
         "PENDING": "Pendiente",
         "ACTIVE": "Activa",
@@ -5322,6 +5319,13 @@
       "identity_name_failed": "No se pudo leer el nombre verificado",
       "document_blocked": "El navegador bloqueó la pestaña nueva. Permite ventanas emergentes para el Backoffice."
     },
+    "reject": {
+      "rule": "Motivo del rechazo",
+      "rule_choose": "Elige un motivo",
+      "reason": "Explicación",
+      "reason_placeholder": "Qué parte del anuncio incumple la norma y qué hay que cambiar",
+      "confirm": "Rechazar y avisar"
+    },
     "ad_rules": {
       "ILLEGAL": "Producto o servicio ilegal",
       "WEAPONS": "Armas y explosivos",
@@ -5410,12 +5414,7 @@
       "reject": "Rechazar",
       "take_down": "Rechazar y dejar de mostrarlo",
       "reject_title": "Rechazar el anuncio",
-      "reject_hint": "El anunciante lee la norma y los hechos tal como los escribas, y puede apelar.",
-      "rule": "Norma que incumple",
-      "rule_choose": "Elige una norma",
-      "reason": "Los hechos",
-      "reason_placeholder": "Qué parte del anuncio incumple la norma y qué hay que cambiar",
-      "confirm_reject": "Rechazar y avisar",
+      "reject_hint": "El anunciante lee el motivo y la explicación tal como la escribas, y puede apelar.",
       "done": {
         "APPROVED": "Anuncio aprobado",
         "REJECTED": "Anuncio rechazado. Hemos avisado al anunciante."
@@ -6559,7 +6558,7 @@
       "tickets_past_target_other": "{{count}} fuera de objetivo",
       "tickets_with_moderation_one": "{{count}} en moderación",
       "tickets_with_moderation_other": "{{count}} en moderación",
-      "pending_promotions": "Promociones por revisar"
+      "active_promotions": "Promociones en marcha"
     },
     "home": {
       "title": "El negocio de CircleSfera",

@@ -1,3 +1,7 @@
+import {
+  PROMOTION_REJECTION_RULES,
+  type PromotionRejectionRule,
+} from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -16,7 +20,6 @@ import { platformOrigin } from '../../utils/adminPanel';
 import { formatDay, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
-import ConfirmModal from '../modals/ConfirmModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
@@ -31,6 +34,7 @@ import {
   SearchInput,
   StatusBadge,
 } from './AdminTable';
+import { RejectDialog } from './RejectDialog';
 import { usePageInRange } from './usePageInRange';
 
 interface AdminPromotion {
@@ -106,8 +110,15 @@ export default function PromotionsTab({ onToast }: Props) {
   };
 
   const rejectMutation = useMutation({
-    mutationFn: ({ id, note }: { id: string; note: string }) =>
-      adminApi.rejectPromotion(id, note),
+    mutationFn: ({
+      id,
+      rule,
+      reason,
+    }: {
+      id: string;
+      rule: PromotionRejectionRule;
+      reason: string;
+    }) => adminApi.rejectPromotion(id, rule, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'promotions'] });
 
@@ -427,31 +438,27 @@ export default function PromotionsTab({ onToast }: Props) {
         }
       />
 
-      <ConfirmModal
-        isOpen={confirmRejectOpen}
-        onClose={() => setConfirmRejectOpen(false)}
-        onConfirm={(reason) => {
-          if (selectedPromo) {
-            rejectMutation.mutate({ id: selectedPromo.id, note: reason || '' });
-          }
-          setConfirmRejectOpen(false);
-        }}
-        title={t('admin.promotions.confirm_reject_title')}
-        message={t(
-          selectedPromo?.status === 'PENDING'
-            ? 'admin.promotions.confirm_reject_unpaid'
-            : selectedPromo?.disputedAt
-              ? 'admin.promotions.confirm_reject_disputed'
-              : 'admin.promotions.confirm_reject_message',
-        )}
-        confirmText={t('admin.promotions.confirm_reject')}
-        cancelText={t('admin.shared.cancel')}
-        isDestructive={true}
-        showInput={true}
-        inputLabel={t('admin.promotions.reject_reason_label')}
-        inputPlaceholder={t('admin.promotions.reject_reason_placeholder')}
-        inputRequired={true}
-      />
+      {selectedPromo && (
+        <RejectDialog
+          key={selectedPromo.id}
+          isOpen={confirmRejectOpen}
+          title={t('admin.promotions.confirm_reject_title')}
+          hint={t(
+            selectedPromo.status === 'PENDING'
+              ? 'admin.promotions.confirm_reject_unpaid'
+              : selectedPromo.disputedAt
+                ? 'admin.promotions.confirm_reject_disputed'
+                : 'admin.promotions.confirm_reject_message',
+          )}
+          rules={PROMOTION_REJECTION_RULES}
+          deciding={rejectMutation.isPending}
+          onClose={() => setConfirmRejectOpen(false)}
+          onReject={(rule, reason) => {
+            rejectMutation.mutate({ id: selectedPromo.id, rule, reason });
+            setConfirmRejectOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

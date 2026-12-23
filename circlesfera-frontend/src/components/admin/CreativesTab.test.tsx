@@ -200,10 +200,10 @@ describe('CreativesTab', () => {
     fireEvent.click(button('Reject')!);
     const dialog = within(await screen.findByRole('dialog'));
     const send = dialog.getByRole('button', { name: 'Reject and tell them' });
-    const facts = dialog.getByLabelText('The facts');
+    const facts = dialog.getByLabelText('Explanation');
     fireEvent.change(facts, { target: { value: 'It says free and costs 20' } });
     expect(send).toBeDisabled();
-    fireEvent.change(dialog.getByLabelText('Rule it breaks'), {
+    fireEvent.change(dialog.getByLabelText('Reason for the rejection'), {
       target: { value: 'MISLEADING' },
     });
     fireEvent.change(facts, { target: { value: '   short   ' } });

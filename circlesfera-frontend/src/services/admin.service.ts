@@ -1,3 +1,4 @@
+import type { PromotionRejectionRule } from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
 
@@ -1443,8 +1444,12 @@ export const adminApi = {
       params: { page, limit, status, search },
     }),
 
-  rejectPromotion: (id: string, note: string) =>
-    apiClient.patch(`/admin/promotions/${id}`, { status: 'REJECTED', note }),
+  rejectPromotion: (id: string, rule: PromotionRejectionRule, reason: string) =>
+    apiClient.patch(`/admin/promotions/${id}`, {
+      status: 'REJECTED',
+      rule,
+      reason,
+    }),
 
   // Communications
   sendBroadcast: (data: BroadcastMessage & BroadcastAudience) =>

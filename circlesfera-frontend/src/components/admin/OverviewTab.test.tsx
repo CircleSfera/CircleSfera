@@ -84,7 +84,7 @@ describe('OverviewTab', () => {
     expect(tickets).toHaveAttribute('href', '/support');
 
     const promotions = screen.getByRole('link', {
-      name: /Promotions to review/,
+      name: /Promotions running/,
     });
     await waitFor(() => expect(promotions).toHaveTextContent('6'));
     expect(promotions).toHaveAttribute('href', '/promotions');
@@ -99,7 +99,7 @@ describe('OverviewTab', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByRole('link', { name: /Promotions to review/ }),
+        screen.getByRole('link', { name: /Promotions running/ }),
       ).toHaveTextContent('6'),
     );
     await waitFor(() =>
@@ -107,8 +107,8 @@ describe('OverviewTab', () => {
         screen.getAllByRole('link').map((link) => link.getAttribute('href')),
       ).toEqual([
         '/support',
-        '/promotions',
         '/disputes',
+        '/promotions',
         '/subscriptions',
         '/monetization',
       ]),

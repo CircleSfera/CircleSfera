@@ -322,7 +322,10 @@ export class AdminContentController {
     @Body() body: ReviewPromotionDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.reviewPromotionUseCase.execute(admin.adminId, id, body.note);
+    return this.reviewPromotionUseCase.execute(admin.adminId, id, {
+      rule: body.rule,
+      reason: body.reason,
+    });
   }
 
   @RequireStaffPermissions('moderation')
