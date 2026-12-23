@@ -35,7 +35,11 @@ export async function hasUnsettledAdDispute(
 // A campaign that is paid and not over: what stops it acts on these only.
 const RUNNING = ['IN_REVIEW', 'ACTIVE', 'PAUSED'] as const;
 
-export type RecordedAdPayment = 'applied' | 'not_applied' | 'already_recorded';
+export type RecordedAdPayment = {
+  outcome: 'applied' | 'not_applied' | 'already_recorded';
+  // Where the company said it is, when the payment is known.
+  billingCountry?: string;
+};
 
 const stripeId = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : value?.id;
@@ -65,7 +69,7 @@ export function recordAdPayment(
       where: { stripePaymentIntentId },
       select: { id: true },
     });
-    if (recorded) return 'already_recorded';
+    if (recorded) return { outcome: 'already_recorded' };
 
     const payment = paymentId
       ? await tx.adCampaignPayment.findUnique({
@@ -76,6 +80,7 @@ export function recordAdPayment(
             userId: true,
             budgetCents: true,
             currency: true,
+            billingCountry: true,
             campaign: { select: { status: true } },
           },
         })
@@ -121,7 +126,10 @@ export function recordAdPayment(
         description: `Ad campaign checkout ${session.id}`,
       },
     });
-    return applies ? 'applied' : 'not_applied';
+    return {
+      outcome: applies ? 'applied' : 'not_applied',
+      billingCountry: payment?.billingCountry,
+    };
   });
 }
 

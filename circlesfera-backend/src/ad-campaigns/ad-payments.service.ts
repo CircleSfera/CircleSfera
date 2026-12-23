@@ -293,6 +293,11 @@ export class AdPaymentsService {
     try {
       await this.stripe.expireCheckoutSession(open.checkoutSessionId);
     } catch (error) {
+      // One the provider does not know is a page nobody can pay on.
+      if ((error as { code?: string })?.code === 'resource_missing') {
+        this.logger.warn(`The page of ad payment ${open.id} does not exist`);
+        return;
+      }
       // The provider refuses to close one that is not open: it was paid, or
       // it had expired.
       const session = await this.stripe.getCheckoutSession(

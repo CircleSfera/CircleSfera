@@ -181,10 +181,13 @@ export class PaymentEventsService {
   private async completeAdCheckout(
     session: Stripe.Checkout.Session,
   ): Promise<void> {
-    const recorded = await recordAdPayment(this.prisma, session);
-    if (recorded === 'already_recorded') return;
+    const { outcome, billingCountry } = await recordAdPayment(
+      this.prisma,
+      session,
+    );
+    if (outcome === 'already_recorded') return;
     const paymentId = session.metadata?.adPaymentId;
-    if (recorded === 'not_applied') {
+    if (outcome === 'not_applied') {
       this.tellToRefund(
         `Ad payment ${paymentId} was paid but its campaign could not take it; staff must refund it`,
         'ad-campaign-payment',
@@ -194,19 +197,12 @@ export class PaymentEventsService {
     // Without VAT it is one more thing to look at before the campaign is
     // approved: the postal code that decides it is the advertiser's own
     // word. The country tells it from a sale that never has VAT.
-    let noVat = '';
-    if (!session.total_details?.amount_tax) {
-      const payment = paymentId
-        ? await this.prisma.adCampaignPayment.findUnique({
-            where: { id: paymentId },
-            select: { billingCountry: true },
-          })
-        : null;
-      noVat = `, without VAT (${payment?.billingCountry ?? 'country unknown'})`;
-    }
+    const noVat = session.total_details?.amount_tax
+      ? ''
+      : `, without VAT (${billingCountry ?? 'country unknown'})`;
     const alert: PaymentAlertEvent['payload'] = {
       eventType:
-        recorded === 'applied'
+        outcome === 'applied'
           ? 'Ad Campaign Payment'
           : 'Ad Campaign Payment to refund',
       amount: session.amount_total ?? 0,
@@ -326,17 +322,15 @@ export class PaymentEventsService {
   }
 
   // Nobody pays any more for a promotion whose payment was given back whole:
-  // it is not shown. One being refunded by the app, or already refunded or
-  // over, is left to what that writes.
+  // it is not shown. Whose refund it was, the app's or one made by hand, is
+  // for the job that refunds cancelled promotions to find out and record.
   private async endRefundedPromotion(promotionId: string): Promise<void> {
     await this.prisma.promotion.updateMany({
       where: {
         id: promotionId,
         status: { in: ['ACTIVE', 'PAUSED'] },
-        refundClaimedAt: null,
-        refundedAt: null,
       },
-      data: { status: 'CANCELLED', refundedAt: new Date() },
+      data: { status: 'CANCELLED' },
     });
   }
 

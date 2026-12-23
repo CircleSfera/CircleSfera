@@ -598,6 +598,16 @@ describe('paying a campaign', () => {
       expect(db.transactions[0].status).toBe('REFUNDED');
     });
 
+    it('lets the draft change when the provider does not know its page', async () => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      provider.expireCheckoutSession = async () => {
+        throw { code: 'resource_missing' };
+      };
+      await payments.giveUp(owner, campaign.id);
+      expect(db.payments[0].status).toBe('CANCELLED');
+    });
+
     it('settles by itself what nobody came back to, and nothing still open', async () => {
       const { campaign: untold } = await paidUntold();
       const left = ready();
@@ -617,7 +627,7 @@ describe('paying a campaign', () => {
 
       vi.setSystemTime(new Date('2026-03-10T14:01Z'));
       await payments.settleForgotten();
-      // One the provider does not know stops none of the others.
+      // One that cannot be asked about stops none of the others.
       expect(db.payments.map((one) => one.status)).toEqual([
         'PAID',
         'CANCELLED',

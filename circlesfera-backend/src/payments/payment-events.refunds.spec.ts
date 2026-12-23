@@ -209,7 +209,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
       await refund(1000, 'OTHER');
     });
 
-    it('in full, ends it unless the app is refunding it or already did', async () => {
+    it('in full, ends it, and leaves who refunded it to the job of the refunds', async () => {
       prisma.transaction.findUnique.mockResolvedValue({
         ...PAYMENT,
         promotionId: 'promo_1',
@@ -223,10 +223,8 @@ describe('PaymentEventsService: refunds and disputes', () => {
         where: {
           id: 'promo_1',
           status: { in: ['ACTIVE', 'PAUSED'] },
-          refundClaimedAt: null,
-          refundedAt: null,
         },
-        data: { status: 'CANCELLED', refundedAt: expect.any(Date) },
+        data: { status: 'CANCELLED' },
       });
     });
   });
