@@ -604,7 +604,8 @@ describe('Ad campaigns (e2e)', () => {
       reason: 'fraudulent',
       payment_intent: `pi_${id}`,
     };
-    await Promise.all([
+    // At the same moment, and again as the provider does with one that failed.
+    const both = () => [
       tell('d1', 'charge.dispute.created', {
         ...dispute,
         status: 'warning_needs_response',
@@ -613,7 +614,9 @@ describe('Ad campaigns (e2e)', () => {
         ...dispute,
         status: 'needs_response',
       }),
-    ]);
+    ];
+    await Promise.allSettled(both());
+    await Promise.all(both());
     const stopped = await call('shop', 'get', `/${campaignId}`).expect(200);
     expect(stopped.body.disputed).toBe(true);
     const blocked = await call(
