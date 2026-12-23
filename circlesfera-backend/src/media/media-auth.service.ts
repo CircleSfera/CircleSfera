@@ -282,9 +282,14 @@ export class MediaAuthService {
       inFolder.length > 0 && STREAM_FOLDER.test(first)
         ? [`${first}/`, `${first}.`]
         : [normalised];
-    const matchOn = (...columns: string[]) => ({
+    const matchOn = <Column extends string>(...columns: Column[]) => ({
       OR: columns.flatMap((column) =>
-        needles.map((needle) => ({ [column]: { contains: needle } })),
+        needles.map(
+          (needle) =>
+            ({ [column]: { contains: needle } }) as {
+              [Name in Column]?: { contains: string };
+            },
+        ),
       ),
     });
     const urlMatch = matchOn('url', 'standardUrl', 'thumbnailUrl');
@@ -487,9 +492,14 @@ export class MediaAuthService {
     candidates: string[],
     viewerProfileId: string | null,
   ): Promise<boolean> {
-    const contains = (...columns: string[]) => ({
+    const contains = <Column extends string>(...columns: Column[]) => ({
       OR: columns.flatMap((column) =>
-        needles.map((needle) => ({ [column]: { contains: needle } })),
+        needles.map(
+          (needle) =>
+            ({ [column]: { contains: needle } }) as {
+              [Name in Column]?: { contains: string };
+            },
+        ),
       ),
     });
     const [groups, drafts] = await Promise.all([

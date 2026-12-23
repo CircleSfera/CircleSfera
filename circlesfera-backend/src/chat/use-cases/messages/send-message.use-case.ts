@@ -23,6 +23,11 @@ import { ActionLimitsService } from '../../../trust/action-limits.service.js';
 import { StoredFilesService } from '../../../uploads/services/stored-files.service.js';
 import { isNotice } from '../../message-kind.js';
 
+// A conversation with who takes part in it.
+type GroupOrChat = Prisma.ConversationGetPayload<{
+  include: { participants: { include: { profile: { select: { id: true } } } } };
+}>;
+
 @Injectable()
 export class SendMessageUseCase {
   private readonly logger = new Logger(SendMessageUseCase.name);
@@ -96,7 +101,7 @@ export class SendMessageUseCase {
 
     const { message, conversation } = await this.prisma.$transaction(
       async (tx) => {
-        let conv: any;
+        let conv: GroupOrChat | null;
         let isNewRequest = false;
 
         if (conversationId) {
@@ -120,10 +125,10 @@ export class SendMessageUseCase {
           // In a group, a declined invitation is no longer membership: only
           // a row still in the group may write. A 1:1 chat removed by the
           // sender comes back when they write in it.
+          const { isGroup } = conv;
           const isParticipant = conv.participants.some(
-            (p: any) =>
-              p.profileId === senderId &&
-              (!conv.isGroup || p.deletedAt === null),
+            (p) =>
+              p.profileId === senderId && (!isGroup || p.deletedAt === null),
           );
           if (!isParticipant)
             throw AppException.Forbidden(
@@ -202,7 +207,7 @@ export class SendMessageUseCase {
         }
 
         const participantIds = conv.participants
-          .map((p: any) => p.profileId)
+          .map((p) => p.profileId)
           .filter((id: string) => id !== senderId);
 
         const blocks = await tx.block.findMany({
@@ -433,10 +438,10 @@ export class SendMessageUseCase {
       const restricting = await restrictersOf(
         this.prisma,
         senderId,
-        conversation.participants.map((p: any) => p.profileId),
+        conversation.participants.map((p) => p.profileId),
       );
       const recipients = conversation.participants.filter(
-        (p: any) =>
+        (p) =>
           p.profileId !== senderId &&
           p.hasAccepted !== false &&
           !muted.has(p.profileId) &&
@@ -445,13 +450,13 @@ export class SendMessageUseCase {
       const locales = new Map(
         (recipients.length
           ? await this.prisma.profile.findMany({
-              where: { id: { in: recipients.map((p: any) => p.profileId) } },
+              where: { id: { in: recipients.map((p) => p.profileId) } },
               select: { id: true, user: { select: { locale: true } } },
             })
           : []
         ).map((p) => [p.id, p.user?.locale ?? DEFAULT_LOCALE]),
       );
-      recipients.forEach((p: any) => {
+      recipients.forEach((p) => {
         this.pushService
           .sendNotification(
             p.profileId,

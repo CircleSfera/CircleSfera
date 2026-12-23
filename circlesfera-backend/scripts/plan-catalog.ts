@@ -302,7 +302,7 @@ export function planUpdate(
   productId: string,
   priceId: string,
   yearlyPrice: { id: string; cents: number } | null,
-): Record<string, unknown> | null {
+) {
   const target = {
     name: plan.name,
     description: plan.description,
@@ -321,7 +321,7 @@ export function planUpdate(
   // A new plan goes on sale; whether one is on sale after that is staff's
   // (the admin panel), so the sync never puts back one taken off.
   if (!row) return { ...target, isActive: true };
-  const changed = Object.fromEntries(
+  const changed: Partial<typeof target> = Object.fromEntries(
     Object.entries(target).filter(([key, value]) => {
       const current = (row as Record<string, unknown>)[key];
       return Array.isArray(value)

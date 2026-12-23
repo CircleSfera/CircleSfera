@@ -7,7 +7,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AdminAction } from '@prisma/client';
+import { AdminAction, type Prisma } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { AppException } from '../common/errors/app.exception.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
@@ -131,7 +131,10 @@ export class AdminService {
     return this.systemSettings.list();
   }
 
-  async updateSystemSettings(adminId: string, updates: any[]) {
+  async updateSystemSettings(
+    adminId: string,
+    updates: { key: string; value: string; description?: string }[],
+  ) {
     if (!updates || !Array.isArray(updates)) return { count: 0 };
 
     // Every value of the catalog fits its setting before anything is
@@ -180,7 +183,7 @@ export class AdminService {
 
   async getFirewallRules(page = 1, limit = 20, search?: string) {
     const skip = (page - 1) * limit;
-    const where: any = {};
+    const where: Prisma.ModerationRuleWhereInput = {};
     if (search) {
       where.keyword = containsIgnoringCase(search);
     }

@@ -1192,7 +1192,7 @@ export class AuthService {
       storedToken.signInId ?? payload.signInId ?? undefined;
 
     // Legitimate rotation: mark current token as revoked and issue a new token within the same family
-    const currentFamilyId =
+    const currentFamilyId: string =
       storedToken.familyId || payload.familyId || randomUUID();
 
     // Renewals of one session run one at a time: with the token sent and the

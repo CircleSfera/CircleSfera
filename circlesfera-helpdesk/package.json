@@ -13,6 +13,7 @@
     "lint": "biome lint .",
     "check": "biome check --write .",
     "check:deps": "node ../scripts/check-module-boundaries.mjs",
+    "check:queries": "node ../scripts/check-database-queries.mjs",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
     "test:db": "vitest run --config vitest.db.config.ts",

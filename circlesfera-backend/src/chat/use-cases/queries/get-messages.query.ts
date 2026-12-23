@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { MediaStatus, Message, Participant } from '@prisma/client';
+import type { MediaStatus, Message, Participant, Prisma } from '@prisma/client';
 import { isUnlisted } from '../../../common/policies/removed-content.policy.js';
 import { PUBLIC_PROFILE_SELECT } from '../../../common/selects/public-profile.select.js';
 import { CryptoService } from '../../../common/services/crypto.service.js';
@@ -41,7 +41,7 @@ export class GetMessagesQuery {
       );
     }
 
-    const whereClause: any = { conversationId };
+    const whereClause: Prisma.MessageWhereInput = { conversationId };
     if (!withNotices) {
       whereClause.kind = 'USER';
     }

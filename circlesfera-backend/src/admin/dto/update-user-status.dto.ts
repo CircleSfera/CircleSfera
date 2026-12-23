@@ -1,16 +1,17 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsOptional, IsString } from 'class-validator';
+import { AccountType, VerificationLevel } from '@prisma/client';
+import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
 
 export class UpdateUserStatusDto {
-  @ApiProperty({ required: false, type: () => String })
+  @ApiProperty({ required: false, enum: VerificationLevel })
   @IsOptional()
-  @IsString()
-  verificationLevel?: string;
+  @IsEnum(VerificationLevel)
+  verificationLevel?: VerificationLevel;
 
-  @ApiProperty({ required: false, type: () => String })
+  @ApiProperty({ required: false, enum: AccountType })
   @IsOptional()
-  @IsString()
-  accountType?: string;
+  @IsEnum(AccountType)
+  accountType?: AccountType;
 
   @ApiProperty({ required: false, type: () => Boolean })
   @IsOptional()

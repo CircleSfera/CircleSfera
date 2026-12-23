@@ -9,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@prisma/client';
 import type {
   AuthenticatorTransport,
   GenerateAuthenticationOptionsOpts,
@@ -338,9 +339,9 @@ export class PasskeyService {
     // registration ones are kept here.
     expectedScope: 'REGISTRATION',
   ): Promise<{ challenge: string; isSensitive: boolean }> {
-    const prisma = this.prisma as any;
+    const prisma = this.prisma;
 
-    const executeConsumption = async (tx: any) => {
+    const executeConsumption = async (tx: Prisma.TransactionClient) => {
       const record = await tx.passkeyChallenge.findUnique({
         where: { challenge },
       });
@@ -430,7 +431,7 @@ export class PasskeyService {
       passkeys: {
         id: string;
         credentialID: string;
-        publicKey: Buffer;
+        publicKey: Buffer<ArrayBuffer>;
         counter: bigint | number;
         transports: AuthenticatorTransport[];
       }[];
@@ -568,13 +569,13 @@ export class PasskeyService {
       userId: string;
       signInId: string;
       credentialID: string;
-      publicKey: Buffer;
+      publicKey: Buffer<ArrayBuffer>;
       counter: bigint;
       transports: AuthenticatorTransport[];
     },
   ): Promise<void> {
-    const prisma = this.prisma as any;
-    const store = async (tx: any) => {
+    const prisma = this.prisma;
+    const store = async (tx: Prisma.TransactionClient) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const registered = await tx.passkey.count({
         where: { signInId: data.signInId },
@@ -729,16 +730,7 @@ export class PasskeyService {
     }
 
     // Update counter
-    const prisma = this.prisma as unknown as {
-      passkey: {
-        update: (args: {
-          where: { credentialID: string };
-          data: { counter: bigint };
-        }) => Promise<any>;
-      };
-    };
-
-    await prisma.passkey.update({
+    await this.prisma.passkey.update({
       where: {
         credentialID: checkedWith.credentialID,
       },
@@ -831,17 +823,7 @@ export class PasskeyService {
     authenticationResponse: unknown,
     signInId?: string,
   ) {
-    const owned = await (
-      this.prisma as unknown as {
-        passkey: {
-          findUnique: (args: { where: { id: string } }) => Promise<{
-            id: string;
-            userId: string;
-            signInId: string | null;
-          } | null>;
-        };
-      }
-    ).passkey.findUnique({
+    const owned = await this.prisma.passkey.findUnique({
       where: { id: passkeyId },
     });
 
@@ -877,15 +859,7 @@ export class PasskeyService {
   private async removePasskey(userId: string, passkeyId: string) {
     // deleteMany scoped to the owner: a concurrent change cannot make this
     // remove someone else's credential.
-    const { count } = await (
-      this.prisma as unknown as {
-        passkey: {
-          deleteMany: (args: {
-            where: { id: string; userId: string };
-          }) => Promise<{ count: number }>;
-        };
-      }
-    ).passkey.deleteMany({
+    const { count } = await this.prisma.passkey.deleteMany({
       where: { id: passkeyId, userId },
     });
     if (count === 0) {

@@ -126,6 +126,7 @@ jobs:
           npm run typecheck:tests
           npm run lint
           npm run check:deps
+          npm run check:queries
           npm run test:cov
 
       - name: "Prisma: schema vs migrations"
@@ -178,6 +179,7 @@ jobs:
           npm run typecheck
           npm run lint
           npm run check:deps
+          npm run check:queries
           npm run test:cov
 
       - name: "Help Desk Prisma: schema vs migrations"

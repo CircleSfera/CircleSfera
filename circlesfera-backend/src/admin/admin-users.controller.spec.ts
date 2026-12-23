@@ -449,6 +449,20 @@ describe('AdminUsersController', () => {
     );
   });
 
+  it('refuses a level or a kind of account that does not exist', async () => {
+    for (const body of [
+      { verificationLevel: 'PLATINUM' },
+      { accountType: 'COMPANY' },
+    ]) {
+      await request(app.getHttpServer())
+        .patch('/api/v1/admin/users/user-2/status')
+        .set(ADMIN_BEARER)
+        .send(body)
+        .expect(400);
+    }
+    expect(mockService.updateUserStatus).not.toHaveBeenCalled();
+  });
+
   it('updates role, status and KYC as adminId', async () => {
     const status = { isActive: false };
     mockService.updateUserRole.mockResolvedValue({ id: 'user-2' });
