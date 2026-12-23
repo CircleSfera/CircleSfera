@@ -15,6 +15,20 @@ const payerAge = vi.hoisted(() => ({
 }));
 vi.mock('../../../../common/policies/payer-age.policy.js', () => payerAge);
 
+// A post that may be promoted, as it is read.
+const sellable = (over: Record<string, unknown> = {}) => ({
+  id: 'post-100',
+  moderationStatus: 'VISIBLE',
+  moderationPassedAt: new Date(),
+  deletedAt: null,
+  archivedAt: null,
+  scheduledStatus: 'PUBLISHED',
+  visibility: 'PUBLIC',
+  contentRating: 'GENERAL',
+  profile: { privacyLevel: 'PUBLIC' },
+  ...over,
+});
+
 describe('CreatePromotionUseCase', () => {
   let useCase: CreatePromotionUseCase;
 
@@ -71,11 +85,7 @@ describe('CreatePromotionUseCase', () => {
 
   it('asks a buyer who is not a customer yet for the address the VAT needs, saving nothing on a customer', async () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-    mockPrismaService.post.findFirst.mockResolvedValue({
-      id: 'post-100',
-      visibility: 'PUBLIC',
-      profile: { privacyLevel: 'PUBLIC' },
-    });
+    mockPrismaService.post.findFirst.mockResolvedValue(sellable());
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
       email: 'creator@example.com',
@@ -100,11 +110,7 @@ describe('CreatePromotionUseCase', () => {
 
   it('creates promotion and checkout session when target post is owned by user', async () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-    mockPrismaService.post.findFirst.mockResolvedValue({
-      id: 'post-100',
-      visibility: 'PUBLIC',
-      profile: { privacyLevel: 'PUBLIC' },
-    });
+    mockPrismaService.post.findFirst.mockResolvedValue(sellable());
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
       email: 'creator@example.com',
@@ -128,23 +134,12 @@ describe('CreatePromotionUseCase', () => {
       'EUR',
     );
 
-    // Only one's own post that passed moderation and is published.
-    expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith({
-      where: {
-        id: 'post-100',
-        profileId: { in: ['p-1'] },
-        moderationStatus: 'VISIBLE',
-        moderationPassedAt: { not: null },
-        deletedAt: null,
-        archivedAt: null,
-        scheduledStatus: 'PUBLISHED',
-      },
-      select: {
-        id: true,
-        visibility: true,
-        profile: { select: { privacyLevel: true } },
-      },
-    });
+    // Only one's own post.
+    expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'post-100', profileId: { in: ['p-1'] } },
+      }),
+    );
     expect(mockStripeService.createCheckoutSession).toHaveBeenCalledWith(
       expect.objectContaining({
         line_items: [
@@ -200,11 +195,7 @@ describe('CreatePromotionUseCase', () => {
 
   it('writes down no promotion while payments are paused', async () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-    mockPrismaService.post.findFirst.mockResolvedValue({
-      id: 'post-100',
-      visibility: 'PUBLIC',
-      profile: { privacyLevel: 'PUBLIC' },
-    });
+    mockPrismaService.post.findFirst.mockResolvedValue(sellable());
     mockPrismaService.user.findUnique.mockResolvedValue({
       id: 'u-1',
       email: 'creator@example.com',
@@ -227,11 +218,9 @@ describe('CreatePromotionUseCase', () => {
     'sells no promotion of %s, which nobody would be shown',
     async (_what, visibility, privacyLevel) => {
       mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-      mockPrismaService.post.findFirst.mockResolvedValue({
-        id: 'post-100',
-        visibility,
-        profile: { privacyLevel },
-      });
+      mockPrismaService.post.findFirst.mockResolvedValue(
+        sellable({ visibility, profile: { privacyLevel } }),
+      );
 
       await expect(
         useCase.execute('u-1', 'post', 'post-100', 7, 50),
@@ -279,23 +268,13 @@ describe('CreatePromotionUseCase', () => {
 
   it('says to wait for content still being checked, and promotes nothing', async () => {
     mockPrismaService.profile.findMany.mockResolvedValue([{ id: 'p-1' }]);
-    mockPrismaService.post.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 'post-new' });
+    mockPrismaService.post.findFirst.mockResolvedValue(
+      sellable({ id: 'post-new', moderationPassedAt: null }),
+    );
 
     await expect(
       useCase.execute('u-1', 'frame', 'post-new', 7, 50),
     ).rejects.toMatchObject({ errorCode: ErrorCode.CONTENT_UNDER_REVIEW });
-    expect(mockPrismaService.post.findFirst).toHaveBeenLastCalledWith({
-      where: {
-        id: 'post-new',
-        profileId: { in: ['p-1'] },
-        moderationStatus: 'VISIBLE',
-        moderationPassedAt: null,
-        deletedAt: null,
-      },
-      select: { id: true },
-    });
     expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
   });
 

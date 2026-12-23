@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GetPromotionsQuery } from './get-promotions.query.js';
+
+describe('GetPromotionsQuery', () => {
+  const prisma = {
+    promotion: { updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    post: { findUnique: vi.fn() },
+  };
+  const query = new GetPromotionsQuery(prisma as never);
+  const promo = (status: string) => ({
+    id: 'promo-1',
+    status,
+    targetType: 'POST',
+    targetId: 'post-1',
+  });
+  const post = (over: Record<string, unknown> = {}) => ({
+    id: 'post-1',
+    moderationStatus: 'VISIBLE',
+    moderationPassedAt: new Date(),
+    deletedAt: null,
+    archivedAt: null,
+    scheduledStatus: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    contentRating: 'GENERAL',
+    profile: { privacyLevel: 'PUBLIC' },
+    caption: 'Hello',
+    type: 'POST',
+    media: [{ url: 'https://cdn.example/1.jpg', type: 'image' }],
+    ...over,
+  });
+  const listed = async (status: string, found: unknown) => {
+    prisma.promotion.findMany.mockResolvedValue([promo(status)]);
+    prisma.promotion.count.mockResolvedValue(1);
+    prisma.post.findUnique.mockResolvedValue(found);
+    return (await query.execute('buyer')).data[0];
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('has nothing to say of one that is shown, and gives only what the list needs of its post', async () => {
+    expect(await listed('ACTIVE', post())).toEqual({
+      ...promo('ACTIVE'),
+      notShown: null,
+      target: {
+        caption: 'Hello',
+        thumbnail: 'https://cdn.example/1.jpg',
+        type: 'POST',
+      },
+    });
+  });
+
+  it.each([
+    [
+      'its Profile went private',
+      post({ profile: { privacyLevel: 'PRIVATE' } }),
+      'PROMOTION_CONTENT_NOT_PUBLIC',
+    ],
+    [
+      'its new caption is being checked',
+      post({ moderationPassedAt: null }),
+      'CONTENT_UNDER_REVIEW',
+    ],
+    ['its post is gone', null, 'POST_NOT_FOUND'],
+  ])(
+    'says why one that runs is shown to nobody: %s',
+    async (_why, found, reason) => {
+      expect((await listed('ACTIVE', found)).notShown).toBe(reason);
+    },
+  );
+
+  it('says nothing of one that is not running', async () => {
+    expect((await listed('PAUSED', null)).notShown).toBeNull();
+    expect((await listed('COMPLETED', null)).notShown).toBeNull();
+  });
+});

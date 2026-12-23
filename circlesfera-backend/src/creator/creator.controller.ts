@@ -162,15 +162,22 @@ export class CreatorController {
   }
 
   // Before a promotion is bought: a range of the people it can be shown to
-  // in the countries chosen, and the exact most times its budget can show it.
+  // in the countries chosen, the exact most times its budget can show it, and
+  // whether the post can be promoted at all.
   @Get('promotions/audience')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 200 })
-  async estimatePromotionReach(@Query() query: EstimatePromotionReachDto) {
+  async estimatePromotionReach(
+    @Req() req: AuthRequest,
+    @Query() query: EstimatePromotionReachDto,
+  ) {
     return this.estimatePromotionReachQ.execute(
       query.dailyBudget,
       query.durationDays,
       query.countries,
+      query.postId
+        ? { postId: query.postId, userId: req.user.userId }
+        : undefined,
     );
   }
 

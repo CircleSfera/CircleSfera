@@ -17,7 +17,7 @@ import type {
   CreatorPost,
   CreatorPromotion,
 } from '../../services/creator.service';
-import { creatorApi } from '../../services/creator.service';
+import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
 import { formatDate, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
@@ -77,6 +77,11 @@ const STATES = [
 function stateOf(status: string): string {
   const upper = status.toUpperCase();
   return STATES.includes(upper) ? upper : 'COMPLETED';
+}
+
+// Why a campaign that runs is shown to nobody, among the reasons with words.
+function notShownOf(promo: CreatorPromotion) {
+  return NOT_PROMOTABLE.find((reason) => reason === promo.notShown);
 }
 
 interface Props {
@@ -194,8 +199,10 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
     return (
       <div className="space-y-5">
         <div className="flex items-center gap-2 flex-wrap">
-          <CreatorBadge on={state === 'ACTIVE'}>
-            {t(`creator.promotions.state.${state}`)}
+          <CreatorBadge on={state === 'ACTIVE' && !notShownOf(promo)}>
+            {notShownOf(promo)
+              ? t('creator.promotions.not_shown.state')
+              : t(`creator.promotions.state.${state}`)}
           </CreatorBadge>
           <span className="text-xs text-white/60">
             {t('creator.promotions.started_on', {
@@ -203,6 +210,12 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             })}
           </span>
         </div>
+
+        {notShownOf(promo) && (
+          <p className="text-sm text-white/80 leading-relaxed">
+            {t(`creator.promotions.not_shown.${notShownOf(promo)}`)}
+          </p>
+        )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
           {(
@@ -441,8 +454,10 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                     : started,
                 ]}
                 state={
-                  <CreatorBadge on={state === 'ACTIVE'}>
-                    {t(`creator.promotions.state.${state}`)}
+                  <CreatorBadge on={state === 'ACTIVE' && !notShownOf(promo)}>
+                    {notShownOf(promo)
+                      ? t('creator.promotions.not_shown.state')
+                      : t(`creator.promotions.state.${state}`)}
                   </CreatorBadge>
                 }
                 onOpen={() => {

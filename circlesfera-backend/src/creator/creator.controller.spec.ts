@@ -409,10 +409,25 @@ describe('CreatorController', () => {
       .expect(200);
 
     expect(res.body).toEqual(reach);
-    expect(mockEstimatePromotionReachQ.execute).toHaveBeenCalledWith(5, 7, [
-      'ES',
-      'MX',
-    ]);
+    expect(mockEstimatePromotionReachQ.execute).toHaveBeenCalledWith(
+      5,
+      7,
+      ['ES', 'MX'],
+      undefined,
+    );
+
+    // With the post, it is asked as the buyer's own.
+    await request(app.getHttpServer())
+      .get('/api/v1/creator/promotions/audience')
+      .query({ dailyBudget: '5', durationDays: '7', postId: 'post-1' })
+      .set(BEARER)
+      .expect(200);
+    expect(mockEstimatePromotionReachQ.execute).toHaveBeenLastCalledWith(
+      5,
+      7,
+      undefined,
+      { postId: 'post-1', userId: expect.any(String) },
+    );
   });
 
   it.each([

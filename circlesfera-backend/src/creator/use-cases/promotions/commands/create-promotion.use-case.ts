@@ -8,10 +8,13 @@ import { AppException } from '../../../../common/errors/app.exception.js';
 import { assertPayerOfAge } from '../../../../common/policies/payer-age.policy.js';
 import {
   AWAITING_MODERATION,
-  MODERATION_PASSED_POST,
   MODERATION_PASSED_STORY,
 } from '../../../../common/policies/removed-content.policy.js';
 import { assertRealMoneyAllowed } from '../../../../common/policies/test-account.policy.js';
+import {
+  PROMOTABLE_POST_SELECT,
+  whyNotPromotable,
+} from '../../../../common/promotions/promotable-post.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
 import { SYSTEM_SETTING_KEYS } from '../../../../system-settings/system-settings.constants.js';
@@ -27,17 +30,16 @@ export class CreatePromotionUseCase {
     private readonly systemSettings: SystemSettingsService,
   ) {}
 
-  // One's own content still waiting for automatic moderation: promoted once
-  // it is checked, so the person is told to wait rather than that it is gone.
-  private async assertNotAwaitingModeration(
-    kind: 'post' | 'story',
-    owned: { id: string; profileId: { in: string[] } },
-  ): Promise<void> {
-    const where = { ...owned, ...AWAITING_MODERATION, deletedAt: null };
-    const waiting =
-      kind === 'post'
-        ? await this.prisma.post.findFirst({ where, select: { id: true } })
-        : await this.prisma.story.findFirst({ where, select: { id: true } });
+  // One's own story still waiting for automatic moderation: promoted once it
+  // is checked, so the person is told to wait rather than that it is gone.
+  private async assertStoryNotAwaitingModeration(owned: {
+    id: string;
+    profileId: { in: string[] };
+  }): Promise<void> {
+    const waiting = await this.prisma.story.findFirst({
+      where: { ...owned, ...AWAITING_MODERATION, deletedAt: null },
+      select: { id: true },
+    });
     if (waiting) {
       throw AppException.BadRequest(
         ErrorCode.CONTENT_UNDER_REVIEW,
@@ -88,30 +90,17 @@ export class CreatePromotionUseCase {
     const owned = { id: targetId, profileId: { in: profileIds } };
     if (targetType === 'post' || targetType === 'frame') {
       const post = await this.prisma.post.findFirst({
-        where: {
-          ...owned,
-          ...MODERATION_PASSED_POST,
-          scheduledStatus: 'PUBLISHED',
-        },
-        select: {
-          id: true,
-          visibility: true,
-          profile: { select: { privacyLevel: true } },
-        },
+        where: owned,
+        select: PROMOTABLE_POST_SELECT,
       });
-      if (!post) {
-        await this.assertNotAwaitingModeration('post', owned);
-        throw AppException.NotFound(ErrorCode.POST_NOT_FOUND, 'Post not found');
-      }
-      // The feed promotes only what everyone may see: nobody pays for what
-      // would be shown to no one.
-      if (
-        post.visibility !== 'PUBLIC' ||
-        post.profile.privacyLevel !== 'PUBLIC'
-      ) {
-        throw AppException.BadRequest(
-          ErrorCode.PROMOTION_CONTENT_NOT_PUBLIC,
-          'Only a public post of a public Profile can be promoted.',
+      const refusal = whyNotPromotable(post);
+      if (refusal) {
+        throw new AppException(
+          refusal,
+          refusal === ErrorCode.POST_NOT_FOUND
+            ? HttpStatus.NOT_FOUND
+            : HttpStatus.BAD_REQUEST,
+          'This post cannot be promoted now.',
         );
       }
     } else if (targetType === 'story') {
@@ -124,7 +113,7 @@ export class CreatePromotionUseCase {
         select: { id: true },
       });
       if (!story) {
-        await this.assertNotAwaitingModeration('story', owned);
+        await this.assertStoryNotAwaitingModeration(owned);
         throw AppException.NotFound(
           ErrorCode.STORY_NOT_FOUND,
           'Story not found',

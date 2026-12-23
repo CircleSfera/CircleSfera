@@ -8,7 +8,8 @@ import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
 import CreatorPromotionsTab from './CreatorPromotionsTab';
 
-vi.mock('../../services/creator.service', () => ({
+vi.mock('../../services/creator.service', async (original) => ({
+  ...(await original<typeof import('../../services/creator.service')>()),
   creatorApi: {
     getPromotionsOnSale: vi.fn(async () => ({ data: { onSale: true } })),
     getPromotions: vi.fn(),
@@ -512,4 +513,19 @@ describe('CreatorPromotionsTab with campaigns', () => {
     await show([promo('a')]);
     expect(screen.queryByText(/^Page /)).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['PROMOTION_CONTENT_NOT_PUBLIC', /is not public/],
+    ['CONTENT_UNDER_REVIEW', /being checked/],
+    ['POST_NOT_FOUND', /no longer available/],
+  ] as const)(
+    'says why a campaign that runs is shown to nobody: %s',
+    async (notShown, words) => {
+      await show([promo('a', { notShown })]);
+
+      expect(await screen.findAllByText('Not showing')).not.toHaveLength(0);
+      expect(screen.queryByText('Running')).not.toBeInTheDocument();
+      expect(await open('Caption a')).toHaveTextContent(words);
+    },
+  );
 });

@@ -22,12 +22,12 @@ const query = new EstimatePromotionReachQuery(prisma, {
   get: async () => undefined,
   set: async () => undefined,
 } as never);
-const audienceByCountry = () =>
+const audienceByCountry = (sensitive = false) =>
   (
     query as unknown as {
-      audienceByCountry(): Promise<Record<string, number>>;
+      audienceByCountry(sensitive: boolean): Promise<Record<string, number>>;
     }
-  ).audienceByCountry();
+  ).audienceByCountry(sensitive);
 
 describe('Promotion audience by Profile (e2e)', () => {
   const tag = `zz-${generateTestSuffix()}`;
@@ -117,6 +117,20 @@ describe('Promotion audience by Profile (e2e)', () => {
   it('does not count a person whose only Profile without a plan cannot open the feed (banned or suspended)', () => {
     expect(byCountry[country('banned-plain-and-premium')]).toBeUndefined();
     expect(byCountry[country('suspended-plain-only')]).toBeUndefined();
+  });
+
+  it('counts for a sensitive post only the people who allow that content', async () => {
+    await prisma.userSettings.updateMany({
+      where: { country: country('two-plain') },
+      data: { contentPreference: 'MATURE' },
+    });
+    const sensitive = await audienceByCountry(true);
+    expect(sensitive[country('two-plain')]).toBe(1);
+    expect(sensitive[country('premium-and-plain')]).toBeUndefined();
+    // Any other post still reaches them.
+    const everyone = await audienceByCountry();
+    expect(everyone[country('two-plain')]).toBe(1);
+    expect(everyone[country('premium-and-plain')]).toBe(1);
   });
 
   it('still counts no minor and no account without a date of birth', () => {
