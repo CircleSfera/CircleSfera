@@ -3,9 +3,11 @@ import { ReviewPromotionUseCase } from './review-promotion.use-case.js';
 
 describe('ReviewPromotionUseCase', () => {
   // What a decision writes, all of it or none.
-  const tx = { promotion: { update: vi.fn() } };
+  const tx = {
+    promotion: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+  };
   const prisma = {
-    promotion: { findUnique: vi.fn(), update: tx.promotion.update },
+    promotion: { findUnique: vi.fn(), updateMany: tx.promotion.updateMany },
     $transaction: vi.fn((run: (db: typeof tx) => unknown) => run(tx)),
     profile: { findFirst: vi.fn() },
     adminIdentity: { findUnique: vi.fn() },
@@ -29,10 +31,13 @@ describe('ReviewPromotionUseCase', () => {
       targetType: 'POST',
       targetId: 'post-1',
     });
-    prisma.promotion.update.mockImplementation(({ data }) => ({
-      id: 'promo-1',
-      ...data,
-    }));
+    tx.promotion.updateMany.mockImplementation(({ data }) => {
+      tx.promotion.findUniqueOrThrow.mockResolvedValue({
+        id: 'promo-1',
+        ...data,
+      });
+      return { count: 1 };
+    });
     prisma.profile.findFirst.mockResolvedValue({ id: 'profile-owner' });
     prisma.adminIdentity.findUnique.mockResolvedValue(null);
     useCase = new ReviewPromotionUseCase(
@@ -52,7 +57,7 @@ describe('ReviewPromotionUseCase', () => {
     );
 
     expect(refund.execute).toHaveBeenCalledWith('promo-1', 'admin-reject');
-    expect(prisma.promotion.update).toHaveBeenCalledWith({
+    expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
       where: { id: 'promo-1' },
       data: {
         status: 'REJECTED',
@@ -71,12 +76,42 @@ describe('ReviewPromotionUseCase', () => {
     expect(notice.postId).toBeUndefined();
   });
 
+  it.each(['disputedAt', 'refundedAt'])(
+    'approves none that nobody pays for: %s',
+    async (since) => {
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: 'promo-1',
+        userId: 'owner',
+        status: 'PENDING',
+        chargedAt: new Date(),
+        [since]: new Date(),
+      });
+
+      await expect(
+        useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
+      ).rejects.toThrow('disputed or was refunded');
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('approves none whose payment was given back or disputed since it was read', async () => {
+    tx.promotion.updateMany.mockImplementation(({ where }) => ({
+      count: where.disputedAt === null && where.refundedAt === null ? 0 : 1,
+    }));
+
+    await expect(
+      useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never),
+    ).rejects.toThrow('disputed or was refunded');
+    expect(log.execute).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
   it('clears any reason when it is approved', async () => {
     await useCase.execute('admin-1', 'promo-1', 'ACTIVE' as never);
 
     expect(refund.execute).not.toHaveBeenCalled();
-    expect(prisma.promotion.update).toHaveBeenCalledWith({
-      where: { id: 'promo-1' },
+    expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
+      where: { id: 'promo-1', disputedAt: null, refundedAt: null },
       data: {
         status: 'ACTIVE',
         rejectionReason: null,
@@ -162,7 +197,7 @@ describe('ReviewPromotionUseCase', () => {
     });
     await useCase.execute('admin-1', 'promo-1', 'REJECTED' as never, 'Spam');
 
-    expect(prisma.promotion.update).toHaveBeenCalledWith(
+    expect(prisma.promotion.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'REJECTED' }),
       }),

@@ -226,6 +226,26 @@ describe('PromotionsTab', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ['2026-12-20T10:00:00Z', true],
+    [null, false],
+  ])(
+    'says when the bank disputes the payment of a promotion: %s',
+    async (disputedAt, said) => {
+      api.getPromotions.mockResolvedValue(
+        list([promo('a', { disputedAt })]) as never,
+      );
+      show();
+      await screen.findByText('@brand_a');
+
+      fireEvent.click(rowOf('@brand_a'));
+
+      expect(
+        /The bank disputes its payment/.test(detail().textContent ?? ''),
+      ).toBe(said);
+    },
+  );
+
   it('plays a promoted video, falls back to the text and links only posts', async () => {
     api.getPromotions.mockResolvedValue(
       list([

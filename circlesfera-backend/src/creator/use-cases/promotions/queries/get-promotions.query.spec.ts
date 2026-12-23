@@ -7,11 +7,12 @@ describe('GetPromotionsQuery', () => {
     post: { findUnique: vi.fn() },
   };
   const query = new GetPromotionsQuery(prisma as never);
-  const promo = (status: string) => ({
+  const promo = (status: string, disputedAt: Date | null = null) => ({
     id: 'promo-1',
     status,
     targetType: 'POST',
     targetId: 'post-1',
+    disputedAt,
   });
   const post = (over: Record<string, unknown> = {}) => ({
     id: 'post-1',
@@ -28,8 +29,12 @@ describe('GetPromotionsQuery', () => {
     media: [{ url: 'https://cdn.example/1.jpg', type: 'image' }],
     ...over,
   });
-  const listed = async (status: string, found: unknown) => {
-    prisma.promotion.findMany.mockResolvedValue([promo(status)]);
+  const listed = async (
+    status: string,
+    found: unknown,
+    disputedAt: Date | null = null,
+  ) => {
+    prisma.promotion.findMany.mockResolvedValue([promo(status, disputedAt)]);
     prisma.promotion.count.mockResolvedValue(1);
     prisma.post.findUnique.mockResolvedValue(found);
     return (await query.execute('buyer')).data[0];
@@ -67,6 +72,19 @@ describe('GetPromotionsQuery', () => {
       expect((await listed('ACTIVE', found)).notShown).toBe(reason);
     },
   );
+
+  it('says the bank disputes its payment, whatever its post is and also paused, but not once it is over', async () => {
+    const at = new Date();
+    for (const found of [post(), null]) {
+      expect((await listed('ACTIVE', found, at)).notShown).toBe(
+        'PAYMENT_DISPUTED',
+      );
+    }
+    expect((await listed('PAUSED', post(), at)).notShown).toBe(
+      'PAYMENT_DISPUTED',
+    );
+    expect((await listed('CANCELLED', post(), at)).notShown).toBeNull();
+  });
 
   it('says nothing of one that is not running', async () => {
     expect((await listed('PAUSED', null)).notShown).toBeNull();

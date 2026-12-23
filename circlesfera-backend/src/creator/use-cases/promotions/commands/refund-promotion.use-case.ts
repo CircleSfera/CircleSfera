@@ -17,6 +17,9 @@ export type RefundPromotionResult =
         // it back yet: the end-date job records it once it does.
         | 'in_progress'
         | 'not_charged'
+        // The bank disputes its payment, or took it back: what is owed, if
+        // anything, is known once that ends, and the end-date job refunds it.
+        | 'disputed'
         | 'no_remaining_budget'
         | 'skipped_unpaid'
         // Its payment holds a refund made outside (by hand in the
@@ -62,6 +65,9 @@ export class RefundPromotionUseCase {
     if (!promo.stripePaymentIntentId || !promo.chargedAt) {
       return { refunded: false, reason: 'not_charged' };
     }
+    if (promo.disputedAt) {
+      return { refunded: false, reason: 'disputed' };
+    }
 
     // Staff give it back by hand, or did: never refunded a second time.
     if (promo.refundSkippedAt) {
@@ -84,6 +90,8 @@ export class RefundPromotionUseCase {
       where: {
         id: promotionId,
         refundedAt: null,
+        // Not one the bank began to dispute since it was read.
+        disputedAt: null,
         OR: [
           { refundClaimedAt: null },
           {
@@ -96,7 +104,14 @@ export class RefundPromotionUseCase {
       data: { refundClaimedAt: claimedAt },
     });
     if (count === 0) {
-      return { refunded: false, reason: 'in_progress' };
+      const now = await this.prisma.promotion.findUnique({
+        where: { id: promotionId },
+        select: { disputedAt: true },
+      });
+      return {
+        refunded: false,
+        reason: now?.disputedAt ? 'disputed' : 'in_progress',
+      };
     }
     // Let go of the claim when nothing was refunded, so the next try can.
     const release = () =>
@@ -142,17 +157,7 @@ export class RefundPromotionUseCase {
       refund &&
       (refund.status === 'failed' || refund.status === 'canceled')
     ) {
-      return this.leaveToStaff(
-        promo,
-        claimedAt,
-        release,
-        'refund_failed',
-        // Disputed meanwhile, the bank gives the money back if the buyer
-        // wins.
-        refund.failure_reason === 'charge_for_pending_refund_disputed'
-          ? 'staff must answer the dispute of its payment, never refund it besides'
-          : undefined,
-      );
+      return this.leaveToStaff(promo, claimedAt, release, 'refund_failed');
     }
 
     // Asked for, and the bank has not given it back yet: it may still fail.
@@ -246,7 +251,6 @@ export class RefundPromotionUseCase {
     claimedAt: Date,
     release: () => Promise<unknown>,
     reason: 'refunded_outside' | 'refund_failed' = 'refunded_outside',
-    task = 'staff must refund it',
   ): Promise<RefundPromotionResult> {
     const { count } = await this.prisma.promotion.updateMany({
       where: {
@@ -265,7 +269,7 @@ export class RefundPromotionUseCase {
       await release();
       return { refunded: false, reason };
     }
-    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); ${task}`;
+    const message = `The unspent budget of promotion ${promo.id} (${promo.status}) could not be refunded (${reason}); staff must refund it`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'warning',

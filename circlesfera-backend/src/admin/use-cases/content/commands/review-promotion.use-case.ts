@@ -10,6 +10,11 @@ import { NotificationsService } from '../../../../notifications/notifications.se
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
+const unpaid = () =>
+  new BadRequestException(
+    'The payment of this promotion is disputed or was refunded',
+  );
+
 @Injectable()
 export class ReviewPromotionUseCase {
   constructor(
@@ -34,6 +39,14 @@ export class ReviewPromotionUseCase {
 
     if (!promo) {
       throw new NotFoundException('Promotion not found');
+    }
+
+    // Nobody pays for it: the bank disputes its payment, or it was given back.
+    if (
+      status === PromotionStatus.ACTIVE &&
+      (promo.disputedAt || promo.refundedAt)
+    ) {
+      throw unpaid();
     }
 
     // The notice says money came back only when it did, and that it is on
@@ -72,8 +85,12 @@ export class ReviewPromotionUseCase {
     // Never a decision without its record: one that fails takes the other
     // with it, and staff decide again.
     const updated = await this.prisma.$transaction(async (tx) => {
-      const decided = await tx.promotion.update({
-        where: { id: promotionId },
+      const approved = status === PromotionStatus.ACTIVE;
+      const { count } = await tx.promotion.updateMany({
+        where: {
+          id: promotionId,
+          ...(approved && { disputedAt: null, refundedAt: null }),
+        },
         data: {
           status: status as PromotionStatus,
           // The reason stays with the promotion, for the appeal.
@@ -81,6 +98,10 @@ export class ReviewPromotionUseCase {
             status === PromotionStatus.REJECTED ? (note ?? null) : null,
           reviewedAt: new Date(),
         },
+      });
+      if (count === 0) throw unpaid();
+      const decided = await tx.promotion.findUniqueOrThrow({
+        where: { id: promotionId },
       });
       await this.logAdminAction.execute(
         adminId,

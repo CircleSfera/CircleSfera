@@ -69,6 +69,11 @@ export const NOT_PROMOTABLE = [
 ] as const;
 export type NotPromotable = (typeof NOT_PROMOTABLE)[number];
 
+// Why a promotion that runs is shown to nobody: its post cannot be promoted
+// now, or the bank disputes its payment.
+export const NOT_SHOWN = [...NOT_PROMOTABLE, 'PAYMENT_DISPUTED'] as const;
+export type NotShown = (typeof NOT_SHOWN)[number];
+
 export interface CreatorPromotion {
   id: string;
   targetType: string;
@@ -89,8 +94,10 @@ export interface CreatorPromotion {
   // ISO codes joined by commas; none for everywhere.
   countries?: string | null;
   refundedAt?: string | null;
+  // The bank disputes its payment, or took it back.
+  disputedAt?: string | null;
   // Why it runs and is shown to nobody, if so.
-  notShown?: NotPromotable | null;
+  notShown?: NotShown | null;
   target?: {
     caption?: string | null;
     thumbnail?: string | null;

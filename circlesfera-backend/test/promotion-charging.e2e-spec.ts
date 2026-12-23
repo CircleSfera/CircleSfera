@@ -90,6 +90,18 @@ describe('Charging a promotion for its views (e2e)', () => {
     expect(await state(id)).toMatchObject({ reach: 2, budgetCents: 999 });
   });
 
+  it('charges nothing while the bank disputes its payment', async () => {
+    const { id } = await running(1000, 500);
+    await prisma.promotion.update({
+      where: { id },
+      data: { disputedAt: new Date() },
+    });
+
+    await Promise.all(viewers.map((viewer) => useCase.recordView(id, viewer)));
+
+    expect(await state(id)).toMatchObject({ reach: 0, budgetCents: 1000 });
+  });
+
   it('charges the same when the people see it at once', async () => {
     const { id } = await running(1000, 500);
 

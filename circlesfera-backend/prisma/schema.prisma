@@ -2028,6 +2028,9 @@ model Promotion {
   refundAttempts        Int?
   refundSkippedAt       DateTime?
   refundSkippedReason   String?
+  // Set while the bank disputes its payment, and kept if the bank gives the
+  // money back: meanwhile it is not shown and nothing of it is refunded.
+  disputedAt            DateTime?
   // Why staff rejected it, told to the advertiser; it may be appealed once.
   rejectionReason       String?
   // When staff approved or rejected it: the six months to appeal a

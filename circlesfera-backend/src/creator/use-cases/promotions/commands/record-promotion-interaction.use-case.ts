@@ -23,7 +23,8 @@ export class RecordPromotionInteractionUseCase {
   // than the budget per day, nor more than what is left. A person under
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
-  // the feed did not show it to, or of a promotion already ended.
+  // the feed did not show it to, or of a promotion already ended or whose
+  // payment the bank disputes.
   async recordView(promotionId: string, viewerId: string) {
     if (
       !viewerId ||
@@ -41,6 +42,7 @@ export class RecordPromotionInteractionUseCase {
           userId: string;
           status: string;
           endDate: Date;
+          disputedAt: Date | null;
           dailyBudgetCents: number | null;
           spendDay: string | null;
           spentTodayCents: number;
@@ -48,6 +50,7 @@ export class RecordPromotionInteractionUseCase {
         }>
       >`
         SELECT id, "budgetCents", "userId", status::text AS status, "endDate",
+               "disputedAt",
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
                "spentTodayCents", "reach"
         FROM promotions
@@ -56,7 +59,11 @@ export class RecordPromotionInteractionUseCase {
       `;
 
       const promo = rows[0];
-      if (promo?.status !== 'ACTIVE' || promo.endDate <= new Date()) {
+      if (
+        promo?.status !== 'ACTIVE' ||
+        promo.disputedAt ||
+        promo.endDate <= new Date()
+      ) {
         return { success: false };
       }
       if (promo.userId === viewerId) {

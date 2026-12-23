@@ -46,6 +46,8 @@ interface AdminPromotion {
   endDate: string;
   reach: number;
   createdAt: string;
+  // The bank disputes its payment, or took it back.
+  disputedAt?: string | null;
   user: {
     email: string;
     profile: {
@@ -338,7 +340,7 @@ export default function PromotionsTab({ onToast }: Props) {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-3 sm:p-4 flex flex-col items-center">
-                  <div className="w-full max-w-2xl mb-4 grid grid-cols-2 sm:grid-cols-4 rounded-lg bg-white/3 overflow-hidden divide-x divide-y sm:divide-y-0 divide-white/5">
+                  <div className="w-full max-w-2xl mb-4 shrink-0 grid grid-cols-2 sm:grid-cols-4 rounded-lg bg-white/3 overflow-hidden divide-x divide-y sm:divide-y-0 divide-white/5">
                     <div className="px-3 py-2.5">
                       <p className="text-[10px] text-white/50 font-semibold uppercase tracking-wide mb-0.5">
                         {t('admin.promotions.budget_label')}
@@ -381,6 +383,17 @@ export default function PromotionsTab({ onToast }: Props) {
                     </div>
                   </div>
 
+                  {selectedPromo.disputedAt && (
+                    <p className="w-full max-w-2xl mb-4 text-sm text-white/80 leading-relaxed">
+                      {t('admin.promotions.payment_disputed', {
+                        date: formatDay(
+                          selectedPromo.disputedAt,
+                          i18n.language,
+                        ),
+                      })}
+                    </p>
+                  )}
+
                   <div className="w-full max-w-md">
                     <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-2">
                       {t('admin.promotions.promoted_type', {
@@ -390,7 +403,7 @@ export default function PromotionsTab({ onToast }: Props) {
                     <div className="bg-black/40 rounded-lg overflow-hidden">
                       {selectedPromo.target?.media &&
                         selectedPromo.target.media.length > 0 && (
-                          <div className="relative aspect-4/5 bg-black max-h-[min(60vh,28rem)]">
+                          <div className="relative mx-auto aspect-4/5 bg-black max-h-[min(60vh,28rem)]">
                             {selectedPromo.target.media[0].type?.includes(
                               'video',
                             ) ? (

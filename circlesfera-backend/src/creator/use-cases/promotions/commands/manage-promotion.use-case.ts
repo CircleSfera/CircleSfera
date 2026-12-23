@@ -56,12 +56,31 @@ export class ManagePromotionUseCase {
       throw new BadRequestException('Cannot pause an expired promotion');
     }
 
-    return this.asRow(
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: { status: PromotionStatus.PAUSED },
-      }),
+    return this.move(
+      userId,
+      promotionId,
+      PromotionStatus.ACTIVE,
+      PromotionStatus.PAUSED,
     );
+  }
+
+  // From one state to another, unless it left the first one meanwhile: one
+  // that ended is never brought back.
+  private async move(
+    userId: string,
+    promotionId: string,
+    from: PromotionStatus,
+    to: PromotionStatus,
+  ) {
+    const { count } = await this.prisma.promotion.updateMany({
+      where: { id: promotionId, status: from },
+      data: { status: to },
+    });
+    const promo = await this.requireOwnedPromotion(userId, promotionId);
+    if (count === 0 && promo.status !== to) {
+      throw new BadRequestException('The promotion has changed meanwhile');
+    }
+    return promo;
   }
 
   async resumePromotion(userId: string, promotionId: string) {
@@ -80,11 +99,11 @@ export class ManagePromotionUseCase {
       throw new BadRequestException('Cannot resume a promotion with no budget');
     }
 
-    return this.asRow(
-      await this.prisma.promotion.update({
-        where: { id: promotionId },
-        data: { status: PromotionStatus.ACTIVE },
-      }),
+    return this.move(
+      userId,
+      promotionId,
+      PromotionStatus.PAUSED,
+      PromotionStatus.ACTIVE,
     );
   }
 
@@ -104,7 +123,10 @@ export class ManagePromotionUseCase {
           status: promo.refundedAt
             ? 'already_refunded'
             : // Charged with budget left: the end-date job refunds it.
-              promo.chargedAt && promo.budgetCents > 0 && !promo.refundSkippedAt
+              promo.chargedAt &&
+                promo.budgetCents > 0 &&
+                !promo.refundSkippedAt &&
+                !promo.disputedAt
               ? 'in_progress'
               : 'none',
         },
@@ -180,7 +202,8 @@ export class ManagePromotionUseCase {
         // 'not_charged' / 'no_remaining_budget' / 'already_refunded':
         // nothing to refund — refundResult stays 'none'. 'refunded_outside'
         // (its payment holds a refund made by hand): nothing refunded, left
-        // to staff, so no refund is told either.
+        // to staff, so no refund is told either. 'disputed': the end-date job
+        // refunds it if the bank leaves the payment with us.
       } catch (_err) {
         throw new BadRequestException(
           'Could not process refund. Promotion was not cancelled; please retry.',

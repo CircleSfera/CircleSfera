@@ -174,20 +174,20 @@ describe('paying a campaign', () => {
     await payOn(session);
     return { campaign, session };
   };
-  const dispute = (session: Session, status: string) => {
-    const known = db.disputes.find((one) => one.stripeDisputeId === 'dp_1');
+  const dispute = (session: Session, status: string, id = 'dp_1') => {
+    const known = db.disputes.find((one) => one.stripeDisputeId === id);
     if (known) known.status = status;
     else {
       db.disputes.push({
-        id: 'dispute-1',
-        stripeDisputeId: 'dp_1',
+        id: `dispute-${id}`,
+        stripeDisputeId: id,
         stripePaymentIntentId: `pi_${session.id}`,
         transactionId: null,
         status,
       });
     }
     return events.applyDisputeToPayment({
-      id: 'dp_1',
+      id,
       payment_intent: `pi_${session.id}`,
       status,
     });
@@ -965,6 +965,20 @@ describe('paying a campaign', () => {
       await dispute(session, 'won');
       expect((await campaigns.get(owner, campaign.id)).disputed).toBe(false);
       await payments.pay(owner, next.id, input);
+    });
+
+    it('goes on stopping the campaign, and holding its money, while another of its payment is open', async () => {
+      const { campaign, session } = await paid();
+      await dispute(session, 'needs_response');
+      await dispute(session, 'needs_response', 'dp_2');
+
+      await dispute(session, 'won');
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(true);
+      expect(db.transactions[0].status).toBe('DISPUTED');
+
+      await dispute(session, 'won', 'dp_2');
+      expect((await campaigns.get(owner, campaign.id)).disputed).toBe(false);
+      expect(db.transactions[0].status).toBe('COMPLETED');
     });
 
     it('lost, ends the campaign and still stops any other purchase', async () => {

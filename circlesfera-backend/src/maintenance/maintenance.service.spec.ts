@@ -182,6 +182,7 @@ describe('MaintenanceService', () => {
         refundAttempts: number | null;
         refundSkippedAt: Date | null;
         refundSkippedReason: string | null;
+        disputedAt: Date | null;
         updatedAt: Date;
       };
       const hourAgo = () => new Date(Date.now() - 60 * 60 * 1000);
@@ -199,6 +200,7 @@ describe('MaintenanceService', () => {
         refundAttempts: null,
         refundSkippedAt: null,
         refundSkippedReason: null,
+        disputedAt: null,
         updatedAt: new Date('2026-12-01T00:00:00Z'),
         ...over,
       });
@@ -312,6 +314,23 @@ describe('MaintenanceService', () => {
             currency: 'eur',
           }),
         );
+      });
+
+      it('waits for the bank to settle a dispute of the payment before refunding what is left', async () => {
+        rows = [promo({ id: 'held', budgetCents: 750, disputedAt: hourAgo() })];
+
+        await service.checkExpiredPromotions();
+        expect(rows[0].status).toBe('COMPLETED');
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).not.toHaveBeenCalled();
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+
+        rows[0].disputedAt = null;
+        await service.checkExpiredPromotions();
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
       });
 
       it('refunds what a promotion ended by date did not spend, once, after completing it', async () => {
@@ -460,6 +479,7 @@ describe('MaintenanceService', () => {
               chargedAt: { not: null },
               refundedAt: null,
               refundSkippedAt: null,
+              disputedAt: null,
             },
           }),
         );
@@ -569,6 +589,29 @@ describe('MaintenanceService', () => {
       });
 
       it('a refund the provider refuses for good is not tried again, and staff are told once', async () => {
+        rows = [promo({ id: 'old', status: 'COMPLETED', budgetCents: 300 })];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('Too old'), {
+            type: 'StripeInvalidRequestError',
+            code: 'charge_expired_for_refund',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+        await service.checkExpiredPromotions();
+
+        expect(
+          mockStripe.createRefundFromCheckoutSession,
+        ).toHaveBeenCalledTimes(1);
+        expect(rows[0]).toMatchObject({
+          refundSkippedReason:
+            'StripeInvalidRequestError: charge_expired_for_refund',
+          refundAttempts: 1,
+        });
+        expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      });
+
+      it('tries again a refund the provider refuses while the bank disputes the payment', async () => {
         rows = [
           promo({ id: 'disputed', status: 'COMPLETED', budgetCents: 300 }),
         ];
@@ -580,16 +623,37 @@ describe('MaintenanceService', () => {
         );
 
         await service.checkExpiredPromotions();
-        await service.checkExpiredPromotions();
 
-        expect(
-          mockStripe.createRefundFromCheckoutSession,
-        ).toHaveBeenCalledTimes(1);
         expect(rows[0]).toMatchObject({
-          refundSkippedReason: 'StripeInvalidRequestError: charge_disputed',
+          refundSkippedAt: null,
           refundAttempts: 1,
         });
+        expect(mockSentry.captureMessage).not.toHaveBeenCalled();
+      });
+
+      it('given up while the bank disputes the payment, staff are told never to refund it besides', async () => {
+        rows = [
+          promo({
+            id: 'disputed',
+            status: 'COMPLETED',
+            budgetCents: 300,
+            refundAttempts: 47,
+          }),
+        ];
+        mockStripe.createRefundFromCheckoutSession.mockRejectedValue(
+          Object.assign(new Error('Charge is disputed'), {
+            type: 'StripeInvalidRequestError',
+            code: 'charge_disputed',
+          }),
+        );
+
+        await service.checkExpiredPromotions();
+
         expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+        expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+          expect.stringContaining('never refund it besides'),
+          expect.anything(),
+        );
       });
 
       it('a refund that keeps failing is given up after the last try, and staff are told once', async () => {

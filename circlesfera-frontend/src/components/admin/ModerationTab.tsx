@@ -446,9 +446,9 @@ export default function ModerationTab({ onToast }: Props) {
                     </div>
                   </div>
 
-                  <div className="w-full max-w-2xl bg-black/40 rounded-lg overflow-hidden">
+                  <div className="w-full max-w-2xl shrink-0 bg-black/40 rounded-lg overflow-hidden">
                     {selectedItem.media && selectedItem.media.length > 0 && (
-                      <div className="relative aspect-4/5 bg-black max-h-[min(60vh,28rem)]">
+                      <div className="relative mx-auto aspect-4/5 bg-black max-h-[min(60vh,28rem)]">
                         {selectedItem.media[0].type?.includes('video') ? (
                           <video
                             src={selectedItem.media[0].url}

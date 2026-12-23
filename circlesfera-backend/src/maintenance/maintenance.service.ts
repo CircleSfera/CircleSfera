@@ -45,11 +45,14 @@ const UNSPENT_REFUND_REASON: Record<string, string> = {
 };
 
 // A refusal of a refund that will not change by trying again: the card or
-// its bank refuses it, or the payment cannot be refunded (disputed, or too
-// old, for instance).
+// its bank refuses it, or the payment cannot be refunded (too old, for
+// instance). One the bank disputes can be, once that ends.
 function refusedForGood(error: unknown): boolean {
-  const type = (error as { type?: string })?.type;
-  return type === 'StripeCardError' || type === 'StripeInvalidRequestError';
+  const { type, code } = (error ?? {}) as { type?: string; code?: string };
+  return (
+    type === 'StripeCardError' ||
+    (type === 'StripeInvalidRequestError' && code !== 'charge_disputed')
+  );
 }
 
 // The provider's error, never its message: what staff are told.
@@ -126,6 +129,9 @@ export class MaintenanceService {
   // tap, the job) and left it to that one, which may have failed and let go
   // of it. Whatever ended it, what it did not spend is refunded.
   //
+  // One whose payment the bank disputes waits until that ends, and is never
+  // picked once the bank took the money back.
+  //
   // One whose refund fails is tried again on the next runs; the ones tried
   // longest ago come first, so one that keeps failing never holds up the
   // others. One that cannot be refunded (the provider refuses it for good,
@@ -150,6 +156,7 @@ export class MaintenanceService {
           chargedAt: { not: null },
           refundedAt: null,
           refundSkippedAt: null,
+          disputedAt: null,
         },
         select: { id: true, status: true, refundAttempts: true },
         orderBy: { updatedAt: 'asc' },
@@ -226,7 +233,12 @@ export class MaintenanceService {
         },
       });
       if (count === 0) return;
-      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); staff must refund it`;
+      const message = `The unspent budget of promotion ${id} (${status}) could not be refunded (${reason}); ${
+        // Given back by hand as well, it would be refunded twice.
+        reason.endsWith('charge_disputed')
+          ? 'staff must answer the dispute, never refund it besides: it is refunded by itself if the bank leaves the payment with us'
+          : 'staff must refund it'
+      }`;
       this.logger.error(message);
       Sentry.captureMessage(message, {
         level: 'warning',

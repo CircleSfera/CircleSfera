@@ -208,6 +208,14 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     expect(tx.promotion.update).not.toHaveBeenCalled();
   });
 
+  it('charges nothing while the bank disputes its payment', async () => {
+    answers(promo({ disputedAt: new Date() }));
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+  });
+
   it('charges nothing once its end date has passed', async () => {
     answers(promo({ endDate: new Date(`${TODAY}T11:59:59Z`) }));
     expect(await useCase.recordView('promo-1', 'viewer')).toEqual({

@@ -17,7 +17,7 @@ import type {
   CreatorPost,
   CreatorPromotion,
 } from '../../services/creator.service';
-import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
+import { creatorApi, NOT_SHOWN } from '../../services/creator.service';
 import type { PaginatedResponse } from '../../types';
 import { formatDate, formatNumber } from '../../utils/format';
 import { formatCents } from '../../utils/money';
@@ -81,7 +81,7 @@ function stateOf(status: string): string {
 
 // Why a campaign that runs is shown to nobody, among the reasons with words.
 function notShownOf(promo: CreatorPromotion) {
-  return NOT_PROMOTABLE.find((reason) => reason === promo.notShown);
+  return NOT_SHOWN.find((reason) => reason === promo.notShown);
 }
 
 interface Props {
@@ -216,6 +216,14 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             {t(`creator.promotions.not_shown.${notShownOf(promo)}`)}
           </p>
         )}
+        {!active &&
+          promo.disputedAt &&
+          !promo.refundedAt &&
+          promo.budgetCents > 0 && (
+            <p className="text-sm text-white/80 leading-relaxed">
+              {t('creator.promotions.ended_disputed')}
+            </p>
+          )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
           {(
@@ -306,11 +314,14 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
             )}
             {confirmCancel === promo.id ? (
               <div className="space-y-2">
+                {/* Nothing is refunded while the bank disputes the payment. */}
                 {promo.budgetCents > 0 && (
                   <p className="text-white/60 text-xs leading-relaxed">
-                    {t('creator.promotions.cancel_refund_hint', {
-                      amount: money(promo.budgetCents, promo.currency),
-                    })}
+                    {notShownOf(promo) === 'PAYMENT_DISPUTED'
+                      ? t('creator.promotions.cancel_disputed_hint')
+                      : t('creator.promotions.cancel_refund_hint', {
+                          amount: money(promo.budgetCents, promo.currency),
+                        })}
                   </p>
                 )}
                 <div className={`${BUTTON_PAIR}`}>

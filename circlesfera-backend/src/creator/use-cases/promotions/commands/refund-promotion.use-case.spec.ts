@@ -95,6 +95,39 @@ describe('RefundPromotionUseCase', () => {
     expect(result).toEqual({ refunded: false, reason: 'not_charged' });
   });
 
+  it('refunds nothing of a payment the bank disputes, or took back', async () => {
+    mockPrismaService.promotion.findUnique.mockResolvedValue(
+      basePromo({ disputedAt: new Date() }),
+    );
+
+    const result = await useCase.execute('promo-1', 'user-cancel');
+
+    expect(result).toEqual({ refunded: false, reason: 'disputed' });
+    expect(mockPrismaService.promotion.updateMany).not.toHaveBeenCalled();
+    expect(
+      mockStripeService.createRefundFromCheckoutSession,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('refunds nothing when the bank begins to dispute the payment before the claim', async () => {
+    mockPrismaService.promotion.findUnique
+      .mockResolvedValueOnce(basePromo())
+      .mockResolvedValueOnce({ disputedAt: new Date() });
+    mockPrismaService.promotion.updateMany.mockImplementationOnce(
+      async ({ where }: { where: Record<string, unknown> }) => ({
+        count: 'disputedAt' in where && where.disputedAt === null ? 0 : 1,
+      }),
+    );
+
+    expect(await useCase.execute('promo-1', 'user-cancel')).toEqual({
+      refunded: false,
+      reason: 'disputed',
+    });
+    expect(
+      mockStripeService.createRefundFromCheckoutSession,
+    ).not.toHaveBeenCalled();
+  });
+
   it('reports no_remaining_budget when budgetCents is 0', async () => {
     mockPrismaService.promotion.findUnique.mockResolvedValue(
       basePromo({ budgetCents: 0 }),
@@ -453,22 +486,6 @@ describe('RefundPromotionUseCase', () => {
         );
       },
     );
-
-    it('refused because the buyer disputed its payment, staff are told never to refund it besides', async () => {
-      mockStripeService.createRefundFromCheckoutSession.mockResolvedValue({
-        id: 're_failed',
-        amount: 3000,
-        currency: 'eur',
-        status: 'failed',
-        failure_reason: 'charge_for_pending_refund_disputed',
-      });
-      await useCase.execute('promo-1', 'ended-unspent');
-      expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
-      expect(mockSentry.captureMessage).toHaveBeenCalledWith(
-        expect.stringMatching(/answer the dispute .*never refund it besides$/),
-        expect.anything(),
-      );
-    });
 
     it('left to staff because the bank refused it, is never asked for again', async () => {
       Object.assign(row, {
