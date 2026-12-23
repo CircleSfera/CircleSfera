@@ -474,6 +474,10 @@ describe('Ad campaigns (e2e)', () => {
   it('is paid once, whatever is asked or told at the same moment', async () => {
     const stripe = app.get(StripeService);
     let pages = 0;
+    vi.spyOn(stripe, 'getRefundsOf').mockResolvedValue({
+      refundedCents: 0,
+      someFailed: false,
+    });
     vi.spyOn(stripe, 'saveCompanyCustomer').mockResolvedValue(`cus_${id}`);
     const expire = vi
       .spyOn(stripe, 'expireCheckoutSession')

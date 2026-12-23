@@ -54,7 +54,7 @@ describe('PaymentEventsService: refunds and disputes', () => {
     ) =>
       service.handleRefundFailed(
         { id: 're_1', payment_intent: 'pi_1', metadata, failure_reason },
-        async () => standing,
+        async () => ({ refundedCents: standing, someFailed: true }),
       );
     const told = () => sentry.captureMessage.mock.calls.length;
     const undone = {
@@ -223,6 +223,31 @@ describe('PaymentEventsService: refunds and disputes', () => {
         data: { refundedCents: 500 },
       });
     });
+
+    it.each([
+      [
+        'counts what stands when a refund it counted failed since',
+        400,
+        true,
+        400,
+      ],
+      ['never counts more than it says', 900, true, 500],
+      ['is believed when no refund failed', 0, false, 500],
+      ['changes nothing when none stands', 0, true, null],
+    ])(
+      'a notice that comes late %s',
+      async (_case, refundedCents, someFailed, counted) => {
+        const read = vi.fn().mockResolvedValue({ refundedCents, someFailed });
+        await service.handleChargeRefunded(
+          { payment_intent: 'pi_1', amount: 1000, amount_refunded: 500 },
+          read,
+        );
+        expect(read).toHaveBeenCalledWith('pi_1');
+        expect(
+          prisma.transaction.update.mock.calls.map(([{ data }]) => data),
+        ).toEqual(counted === null ? [] : [{ refundedCents: counted }]);
+      },
+    );
 
     it('records the refunded total, not a sum, when more of the payment is refunded', async () => {
       prisma.transaction.findUnique.mockResolvedValue({

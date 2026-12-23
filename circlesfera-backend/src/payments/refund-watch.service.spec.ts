@@ -81,9 +81,10 @@ describe('RefundWatchService', () => {
         refund,
         expect.any(Function),
       );
-      stripe.getRefundsOf.mockResolvedValue({ refundedCents: 300 });
-      const [, readRefunded] = paymentEvents.handleRefundFailed.mock.calls[0];
-      await expect(readRefunded('pi_1')).resolves.toBe(300);
+      const stand = { refundedCents: 300, someFailed: true };
+      stripe.getRefundsOf.mockResolvedValue(stand);
+      const [, readRefunds] = paymentEvents.handleRefundFailed.mock.calls[0];
+      await expect(readRefunds('pi_1')).resolves.toBe(stand);
       expect(stripe.getRefundsOf).toHaveBeenCalledWith('pi_1');
       expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
     });

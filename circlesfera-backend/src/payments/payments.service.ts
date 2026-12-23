@@ -2317,23 +2317,6 @@ export class PaymentsService {
     });
   }
 
-  // A notice of a refund says what was refunded when it was written. Come
-  // late, it may count a refund that has failed since: that one is left out.
-  private async withoutFailedRefunds(
-    charge: StripeRefundedCharge,
-  ): Promise<StripeRefundedCharge> {
-    const paid = charge.payment_intent;
-    if (!paid) return charge;
-    const { refundedCents, someFailed } = await this.stripeService.getRefundsOf(
-      typeof paid === 'string' ? paid : paid.id,
-    );
-    if (!someFailed) return charge;
-    return {
-      ...charge,
-      amount_refunded: Math.min(charge.amount_refunded ?? 0, refundedCents),
-    };
-  }
-
   private async dispatchStripeEvent(event: Stripe.Event) {
     const { type, data } = event;
 
@@ -2556,7 +2539,8 @@ export class PaymentsService {
 
       case 'charge.refunded': {
         await this.paymentEvents.handleChargeRefunded(
-          await this.withoutFailedRefunds(data.object as StripeRefundedCharge),
+          data.object as StripeRefundedCharge,
+          (paid) => this.stripeService.getRefundsOf(paid),
         );
         break;
       }
@@ -2566,10 +2550,8 @@ export class PaymentsService {
         const refund = data.object as Stripe.Refund;
         // One cancelled comes as a change; no other change matters here.
         if (type === 'refund.updated' && refund.status !== 'canceled') break;
-        await this.paymentEvents.handleRefundFailed(
-          refund,
-          async (paid) =>
-            (await this.stripeService.getRefundsOf(paid)).refundedCents,
+        await this.paymentEvents.handleRefundFailed(refund, (paid) =>
+          this.stripeService.getRefundsOf(paid),
         );
         break;
       }

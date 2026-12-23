@@ -5400,36 +5400,17 @@ describe('PaymentsService', () => {
         }),
       );
 
-      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith(charge);
+      expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith(
+        charge,
+        expect.any(Function),
+      );
+      const stand = { refundedCents: 300, someFailed: true };
+      stripeService.getRefundsOf.mockResolvedValue(stand);
+      const [, readRefunds] = paymentEvents.handleChargeRefunded.mock.calls[0];
+      await expect(readRefunds('pi_route')).resolves.toBe(stand);
       expect(paymentEvents.syncDispute).not.toHaveBeenCalled();
       expect(paymentEvents.applyDisputeToPayment).not.toHaveBeenCalled();
     });
-
-    it.each([
-      [900, 400, 400],
-      [300, 400, 300],
-    ])(
-      'a notice of a refund that comes late (%i) never counts one that failed since (%i stand)',
-      async (told, refundedCents, counted) => {
-        stripeService.getRefundsOf.mockResolvedValue({
-          refundedCents,
-          someFailed: true,
-        });
-        const charge = { payment_intent: { id: 'pi_route' }, amount: 1000 };
-        await service.processWebhookEvent(
-          asEvent({
-            id: `evt_late_${told}`,
-            type: 'charge.refunded',
-            data: { object: { ...charge, amount_refunded: told } },
-          }),
-        );
-        expect(stripeService.getRefundsOf).toHaveBeenCalledWith('pi_route');
-        expect(paymentEvents.handleChargeRefunded).toHaveBeenCalledWith({
-          ...charge,
-          amount_refunded: counted,
-        });
-      },
-    );
 
     it('hands over a refund cancelled, and no other change of one', async () => {
       for (const status of ['succeeded', 'canceled']) {
@@ -5461,9 +5442,10 @@ describe('PaymentsService', () => {
         refund,
         expect.any(Function),
       );
-      stripeService.getRefundsOf.mockResolvedValue({ refundedCents: 300 });
-      const [, readRefunded] = paymentEvents.handleRefundFailed.mock.calls[0];
-      await expect(readRefunded('pi_route')).resolves.toBe(300);
+      const stand = { refundedCents: 300, someFailed: true };
+      stripeService.getRefundsOf.mockResolvedValue(stand);
+      const [, readRefunds] = paymentEvents.handleRefundFailed.mock.calls[0];
+      await expect(readRefunds('pi_route')).resolves.toBe(stand);
     });
 
     it('mirrors a dispute when it is created, updated and closed, then applies it to its payment', async () => {

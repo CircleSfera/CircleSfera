@@ -68,10 +68,8 @@ export class RefundWatchService {
           ? await this.stripe.getRefund(row.stripePaymentIntentId)
           : null;
         if (refund?.status === 'failed' || refund?.status === 'canceled') {
-          await this.paymentEvents.handleRefundFailed(
-            refund,
-            async (paid) =>
-              (await this.stripe.getRefundsOf(paid)).refundedCents,
+          await this.paymentEvents.handleRefundFailed(refund, (paid) =>
+            this.stripe.getRefundsOf(paid),
           );
           continue;
         }

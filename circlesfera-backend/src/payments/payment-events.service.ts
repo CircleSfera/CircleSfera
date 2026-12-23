@@ -77,6 +77,11 @@ type FailedRefund = Pick<
   'id' | 'payment_intent' | 'metadata' | 'failure_reason'
 >;
 
+// What the provider says of the refunds of a payment (getRefundsOf).
+type ReadRefunds = (
+  paymentIntentId: string,
+) => Promise<{ refundedCents: number; someFailed: boolean }>;
+
 // The provider is asked while the payment is held: more than the usual five
 // seconds, and past them nothing is written and the notice comes again.
 const REFUND_READ = { timeout: 20_000 };
@@ -317,27 +322,36 @@ export class PaymentEventsService {
   // get back; refunded in full, it is REFUNDED. A notice that comes again
   // changes nothing. One that comes before the payment it is about is
   // recorded is refused, so the provider sends it again: lost, what was
-  // refunded would then be sold as paid.
-  async handleChargeRefunded(charge: StripeRefundedCharge): Promise<void> {
+  // refunded would then be sold as paid. It says what was refunded when it
+  // was written: come late, it may count a refund that has failed since, which
+  // `readRefunds`, the provider's own list, leaves out.
+  async handleChargeRefunded(
+    charge: StripeRefundedCharge,
+    readRefunds?: ReadRefunds,
+  ): Promise<void> {
     const paymentIntentId = stripeId(charge.payment_intent);
-    const refunded = charge.amount_refunded ?? 0;
-    if (!paymentIntentId || refunded <= 0) {
+    const told = charge.amount_refunded ?? 0;
+    if (!paymentIntentId || told <= 0) {
       return;
     }
     await this.prisma.$transaction(async (db) => {
       await holdPayment(db, paymentIntentId);
+      const now = await readRefunds?.(paymentIntentId);
+      const refunded = now?.someFailed
+        ? Math.min(told, now.refundedCents)
+        : told;
+      if (refunded <= 0) return;
       await this.applyRefund(db, paymentIntentId, charge, refunded);
-    });
+    }, REFUND_READ);
   }
 
   // A refund asked for that gave no money back: the bank refused it, at once
   // or days after taking it. What was written down as given back is undone,
   // and staff are told to give it back some other way: nothing here tries
-  // again. A notice that comes again changes nothing. `readRefunded` reads
-  // from the provider how much of a payment stands as refunded.
+  // again. A notice that comes again changes nothing.
   async handleRefundFailed(
     refund: FailedRefund,
-    readRefunded: (paymentIntentId: string) => Promise<number>,
+    readRefunds: ReadRefunds,
   ): Promise<void> {
     const paymentIntentId = stripeId(refund.payment_intent);
     const news = await this.prisma.$transaction(async (db) => {
@@ -348,7 +362,7 @@ export class PaymentEventsService {
         await this.lowerRefunded(
           db,
           paymentIntentId,
-          await readRefunded(paymentIntentId),
+          (await readRefunds(paymentIntentId)).refundedCents,
         );
       }
       return this.undoRefund(db, refund);

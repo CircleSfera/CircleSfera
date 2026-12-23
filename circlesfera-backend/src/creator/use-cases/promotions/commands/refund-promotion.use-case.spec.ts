@@ -454,6 +454,22 @@ describe('RefundPromotionUseCase', () => {
       },
     );
 
+    it('refused because the buyer disputed its payment, staff are told never to refund it besides', async () => {
+      mockStripeService.createRefundFromCheckoutSession.mockResolvedValue({
+        id: 're_failed',
+        amount: 3000,
+        currency: 'eur',
+        status: 'failed',
+        failure_reason: 'charge_for_pending_refund_disputed',
+      });
+      await useCase.execute('promo-1', 'ended-unspent');
+      expect(mockSentry.captureMessage).toHaveBeenCalledTimes(1);
+      expect(mockSentry.captureMessage).toHaveBeenCalledWith(
+        expect.stringMatching(/answer the dispute .*never refund it besides$/),
+        expect.anything(),
+      );
+    });
+
     it('left to staff because the bank refused it, is never asked for again', async () => {
       Object.assign(row, {
         refundSkippedAt: new Date(),
