@@ -131,15 +131,16 @@ async function readLeft(
   };
 }
 
-// Settles what was left to staff of a payment the caller holds, once all of it
-// was given back, or leaves it to them again when a refund that had settled it
-// failed. `isLess` says that one just did, and that the payment had counted it:
-// one it never counted had settled nothing. Answers whether all that was owed
-// is given back, or it is owed again.
+// Follows a refund of a payment the caller holds, made or failed. It settles
+// what was left to staff when that refund gave back the last of it, or leaves
+// it to them again when it had settled it and failed. `beforeCents` is what the
+// payment counted as refunded until then: one that was covered already waits
+// for a person, who knows what the refund was for. Answers whether all that
+// was owed is given back, or it is owed again.
 export async function followHandRefund(
   db: Prisma.TransactionClient,
   transactionId: string,
-  isLess = false,
+  beforeCents: number,
 ): Promise<'covered' | 'reopened' | null> {
   const paid = await db.transaction.findUnique({
     where: { id: transactionId },
@@ -153,10 +154,13 @@ export async function followHandRefund(
   if (paid.refundedCents + transferredCents >= unspentCents) {
     // Also when it was closed by a refund of the whole payment, which does not
     // say how much of it was owed.
-    await closeLeft(db, paid, unspentCents);
+    if (isSettled || beforeCents + transferredCents < unspentCents) {
+      await closeLeft(db, paid, unspentCents);
+    }
     return 'covered';
   }
-  if (!isSettled || !isLess) return null;
+  // One the payment never counted had settled nothing.
+  if (!isSettled || beforeCents <= paid.refundedCents) return null;
   const bank = await bankSideOf(db, paid.stripePaymentIntentId);
   if (owedByHand(unspentCents, transferredCents, paid, bank) === 0) return null;
   // Never as one a dispute stopped, which the app would refund whole again

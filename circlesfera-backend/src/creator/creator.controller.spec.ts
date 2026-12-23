@@ -392,6 +392,34 @@ describe('CreatorController', () => {
     );
   });
 
+  it.each([
+    ['delete', '', 'cancelPromotion', 200],
+    ['post', '/pause', 'pausePromotion', 201],
+    ['post', '/resume', 'resumePromotion', 201],
+    ['patch', '', 'updatePromotion', 200],
+  ] as const)(
+    'answers %s %s without how staff follow its refund',
+    async (method, path, name, status) => {
+      mockManagePromotionUC[name].mockResolvedValue({
+        id: 'promo-1',
+        refundedAt: null,
+        refundClaimedAt: null,
+        refundAttempts: 3,
+        refundSkippedAt: null,
+        refundSkippedReason: 'nothing_owed',
+        refundWaivedCents: 500,
+      });
+
+      const res = await request(app.getHttpServer())
+        [method](`/api/v1/creator/promotions/promo-1${path}`)
+        .set(BEARER)
+        .send({})
+        .expect(status);
+
+      expect(res.body).toEqual({ id: 'promo-1', refundedAt: null });
+    },
+  );
+
   // Creator and Business Profiles promote without a platform plan: the Account
   // Type decides, so no promotion route may carry a plan check.
   it('gives a range of the people and the exact most shows of a promotion from its budget, length and countries', async () => {

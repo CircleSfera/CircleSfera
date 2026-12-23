@@ -54,6 +54,17 @@ describe('GetPromotionsQuery', () => {
     });
   });
 
+  it('keeps to staff how its refund is followed', async () => {
+    prisma.promotion.findMany.mockResolvedValue([
+      { ...promo('CANCELLED'), refundSkippedReason: 'x', refundWaivedCents: 5 },
+    ]);
+    prisma.promotion.count.mockResolvedValue(1);
+    prisma.post.findUnique.mockResolvedValue(null);
+    expect((await query.execute('buyer')).data).toEqual([
+      { ...promo('CANCELLED'), notShown: null, target: null },
+    ]);
+  });
+
   it.each([
     [
       'its Profile went private',

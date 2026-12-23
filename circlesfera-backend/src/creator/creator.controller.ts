@@ -41,6 +41,7 @@ import { GetCreatorStoriesQuery } from './use-cases/content/queries/get-creator-
 import { CreatePromotionUseCase } from './use-cases/promotions/commands/create-promotion.use-case.js';
 import { ManagePromotionUseCase } from './use-cases/promotions/commands/manage-promotion.use-case.js';
 import { RecordPromotionInteractionUseCase } from './use-cases/promotions/commands/record-promotion-interaction.use-case.js';
+import { ownPromotion } from './use-cases/promotions/own-promotion.js';
 import { EstimatePromotionReachQuery } from './use-cases/promotions/queries/estimate-promotion-reach.query.js';
 import { GetPromotionsQuery } from './use-cases/promotions/queries/get-promotions.query.js';
 
@@ -220,30 +221,27 @@ export class CreatorController {
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 200, type: Object })
   async cancelPromotion(@Req() req: AuthRequest, @Param('id') id: string) {
-    return this.managePromotionUC.cancelPromotion(
-      req.user.userId,
-      id,
-    ) as Promise<unknown>;
+    return ownPromotion(
+      await this.managePromotionUC.cancelPromotion(req.user.userId, id),
+    );
   }
 
   @Post('promotions/:id/pause')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 201, type: Object })
   async pausePromotion(@Req() req: AuthRequest, @Param('id') id: string) {
-    return this.managePromotionUC.pausePromotion(
-      req.user.userId,
-      id,
-    ) as Promise<unknown>;
+    return ownPromotion(
+      await this.managePromotionUC.pausePromotion(req.user.userId, id),
+    );
   }
 
   @Post('promotions/:id/resume')
   @UseGuards(CreatorAccountGuard)
   @ApiResponse({ status: 201, type: Object })
   async resumePromotion(@Req() req: AuthRequest, @Param('id') id: string) {
-    return this.managePromotionUC.resumePromotion(
-      req.user.userId,
-      id,
-    ) as Promise<unknown>;
+    return ownPromotion(
+      await this.managePromotionUC.resumePromotion(req.user.userId, id),
+    );
   }
 
   @Post('promotions/:id/click')
@@ -260,11 +258,9 @@ export class CreatorController {
     @Param('id') id: string,
     @Body() body: UpdatePromotionDto,
   ) {
-    return this.managePromotionUC.updatePromotion(
-      req.user.userId,
-      id,
-      body,
-    ) as Promise<unknown>;
+    return ownPromotion(
+      await this.managePromotionUC.updatePromotion(req.user.userId, id, body),
+    );
   }
 
   // Advanced analytics come with the Elite Creator and Business plans. The

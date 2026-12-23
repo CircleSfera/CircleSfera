@@ -404,7 +404,7 @@ export class PaymentEventsService {
       await holdPayment(db, paymentIntentId);
       // Read once the payment is held: a refund written down meanwhile is in
       // what is read.
-      const isLess = await this.lowerRefunded(
+      const beforeCents = await this.lowerRefunded(
         db,
         paymentIntentId,
         (await readRefunds(paymentIntentId)).refundedCents,
@@ -412,7 +412,7 @@ export class PaymentEventsService {
       const isNews = await this.undoRefund(db, refund, paymentIntentId);
       const payment = await this.paymentOf(paymentIntentId, db);
       const followed =
-        payment && (await followHandRefund(db, payment.id, isLess));
+        payment && (await followHandRefund(db, payment.id, beforeCents));
       if (followed === 'reopened') return followed;
       return isNews ? (followed ?? 'owed') : null;
     }, REFUND_READ);
@@ -520,16 +520,17 @@ export class PaymentEventsService {
     return known === null;
   }
 
-  // The payment counts again what the refund had taken off it: answers whether
-  // it did. One the bank took back in a dispute stays refunded, and one it
-  // still disputes is held.
+  // The payment counts again what the refund had taken off it: answers how
+  // much it counted before. One the bank took back in a dispute stays refunded,
+  // and one it still disputes is held.
   private async lowerRefunded(
     db: Prisma.TransactionClient,
     paymentIntentId: string,
     refundedCents: number,
-  ): Promise<boolean> {
+  ): Promise<number> {
     const payment = await this.paymentOf(paymentIntentId, db);
-    if (!payment || (payment.refundedCents ?? 0) <= refundedCents) return false;
+    const beforeCents = payment?.refundedCents ?? 0;
+    if (!payment || beforeCents <= refundedCents) return beforeCents;
     const { state } = await bankSideOf(db, paymentIntentId);
     await db.transaction.update({
       where: { id: payment.id },
@@ -541,7 +542,7 @@ export class PaymentEventsService {
           }),
       },
     });
-    return true;
+    return beforeCents;
   }
 
   private async applyRefund(
@@ -586,7 +587,7 @@ export class PaymentEventsService {
     if (full && tx.promotionId) {
       await this.endRefundedPromotion(db, tx.promotionId);
     }
-    await followHandRefund(db, tx.id);
+    await followHandRefund(db, tx.id, tx.refundedCents ?? 0);
   }
 
   // Nobody pays any more for a promotion whose payment was given back whole,

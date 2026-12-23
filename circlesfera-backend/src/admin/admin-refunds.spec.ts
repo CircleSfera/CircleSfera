@@ -369,7 +369,7 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       delete standing.re_1;
       Object.assign(payment(), { refundedCents: OWED });
       await atProvider('re_2', 2000);
-      expect(await list()).toEqual([]);
+      expect((await list())[0].amountCents).toBe(0);
 
       await fails('re_1');
       expect((await list())[0].amountCents).toBe(OWED - 2000);
@@ -482,6 +482,11 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       expect(await list()).toEqual([
         expect.objectContaining({ amountCents: 0, refundedCents: OWED }),
       ]);
+      // Nor does another refund, made or failed, settle it for them.
+      standing.re_before = OWED;
+      await atProvider('re_more', 1000);
+      await fails('re_more');
+      expect(await list()).toHaveLength(1);
       await nothingOwed();
       expect(await list()).toEqual([]);
       expect(row().refundSkippedReason).toBe('refund_failed');
