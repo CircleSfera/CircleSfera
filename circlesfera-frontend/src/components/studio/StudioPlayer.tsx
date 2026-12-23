@@ -1,5 +1,6 @@
 import { type MouseEvent, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWhenLeftBehind } from '../../hooks/useWhenLeftBehind';
 import { useStudioStore } from '../../stores/studioStore';
 import type {
   AspectRatioType,
@@ -282,6 +283,18 @@ export default function StudioPlayer() {
     to: { current: null } as Scratch,
     effect: { current: null } as Scratch,
     sharp: new SharpCache(),
+  });
+
+  // It stops, and is started again by hand: its videos and sounds follow the
+  // playhead and not each other.
+  useWhenLeftBehind(() => {
+    useStudioStore.getState().setPlaying(false);
+    for (const el of [
+      ...Object.values(videoElementsRef.current),
+      ...Object.values(audioElementsRef.current),
+    ]) {
+      el.pause();
+    }
   });
 
   const aspect: AspectRatioType = project?.aspectRatio || '9:16';

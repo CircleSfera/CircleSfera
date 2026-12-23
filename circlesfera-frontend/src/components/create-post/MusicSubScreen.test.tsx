@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioApi } from '../../services/audio.service';
 import { renderWithProviders } from '../../test/test-utils';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import MusicSubScreen from './MusicSubScreen';
 
 type Props = Record<string, any>;
@@ -172,6 +173,23 @@ describe('MusicSubScreen', () => {
         ) as HTMLElement,
       );
       expect(sounds[1].pause).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the track heard when the tab is left behind by another one', async () => {
+      show();
+      await screen.findByText('Song a');
+      const button = (label: string) =>
+        rowOf('Song a').querySelector(`[aria-label="${label}"]`);
+      fireEvent.click(button('Play preview') as HTMLElement);
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      expect(sounds[0].pause).toHaveBeenCalledOnce();
+      expect(button('Play preview')).toBeInTheDocument();
+      act(() => useTabLeftBehind.setState({ now: null }));
+      expect(sounds).toHaveLength(1);
     });
 
     it('shows play again when a track has been heard to the end', async () => {

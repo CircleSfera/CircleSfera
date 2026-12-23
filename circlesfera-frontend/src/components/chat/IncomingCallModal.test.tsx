@@ -1,8 +1,9 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCallStore } from '../../stores/useCallStore';
 import { renderWithProviders } from '../../test/test-utils';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import { IncomingCallModal } from './IncomingCallModal';
 
 vi.mock('../../stores/useCallStore', () => ({
@@ -104,6 +105,21 @@ describe('IncomingCallModal', () => {
 
     expect(declineCall).toHaveBeenCalledTimes(2);
     expect(acceptCall).not.toHaveBeenCalled();
+  });
+
+  it('is over the notice of a tab left behind, and else under the app lock', () => {
+    mockCall();
+    renderWithProviders(<IncomingCallModal />);
+    const overlay = screen.getByRole('dialog').parentElement;
+    expect(overlay).toHaveClass('z-[100]');
+    expect(overlay).not.toHaveClass('z-9999!');
+    act(() =>
+      useTabLeftBehind.setState({
+        now: { signedIn: true, username: 'dos', before: 'uno' },
+      }),
+    );
+    expect(overlay).toHaveClass('z-9999!');
+    act(() => useTabLeftBehind.setState({ now: null }));
   });
 
   it('does not decline when the overlay is clicked', () => {

@@ -8,6 +8,7 @@ import type {
   TextClip,
   Track,
 } from '../../types/studio';
+import { useTabLeftBehind } from '../../utils/sharedSession';
 import {
   drawEffect,
   drawTransition,
@@ -229,6 +230,21 @@ describe('StudioPlayer', () => {
 
   describe('video', () => {
     const clip = (over: Partial<MediaClip> = {}) => media('v1', 'video', over);
+
+    it('stops when the tab is left behind, and does not start by itself after', () => {
+      open(project([track('video', [clip()])]), { isPlaying: true });
+      expect(video('v1').paused).toBe(false);
+
+      act(() =>
+        useTabLeftBehind.setState({
+          now: { signedIn: true, username: 'dos', before: 'uno' },
+        }),
+      );
+      expect(video('v1').paused).toBe(true);
+      act(() => useTabLeftBehind.setState({ now: null }));
+      expect(useStudioStore.getState().isPlaying).toBe(false);
+      expect(video('v1').paused).toBe(true);
+    });
 
     it('shows the moment of the clip the playhead is on, counting its trim', () => {
       open(project([track('video', [clip({ startAt: 2, mediaStart: 5 })])]), {
