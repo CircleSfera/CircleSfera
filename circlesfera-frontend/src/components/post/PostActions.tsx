@@ -9,6 +9,8 @@ interface PostActionsProps {
   isBookmarkPending: boolean;
   onLikeToggle: (newLiked: boolean) => void;
   onShare: () => void;
+  // The post is being opened to comment on it.
+  onOpen?: () => void;
   size?: 'default' | 'lg';
   hideCommentLink?: boolean;
 }
@@ -20,6 +22,7 @@ export default function PostActions({
   isBookmarkPending: _isBookmarkPending,
   onLikeToggle,
   onShare,
+  onOpen,
   size = 'default',
   hideCommentLink = false,
 }: PostActionsProps) {
@@ -31,7 +34,10 @@ export default function PostActions({
       variant="horizontal"
       isBookmarked={isBookmarked}
       onLikeToggle={onLikeToggle}
-      onComment={() => navigate(`/p/${post.id}`)}
+      onComment={() => {
+        onOpen?.();
+        navigate(`/p/${post.id}`);
+      }}
       onShare={onShare}
       onBookmark={onToggleBookmark}
       hideComment={hideCommentLink}

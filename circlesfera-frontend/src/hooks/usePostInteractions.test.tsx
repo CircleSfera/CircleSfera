@@ -22,7 +22,7 @@ vi.mock('./usePromotionsOnSale', () => ({
 
 vi.mock('../services', () => ({
   bookmarksApi: { check: vi.fn(), toggle: vi.fn() },
-  creatorApi: { recordPromotionView: vi.fn() },
+  creatorApi: { recordPromotionView: vi.fn(), recordPromotionClick: vi.fn() },
   postsApi: { delete: vi.fn(), update: vi.fn() },
 }));
 vi.mock('../utils/telemetry', () => ({ telemetry: { track: vi.fn() } }));
@@ -49,6 +49,22 @@ function setup(current: Post = post()) {
   return { client, invalidate, on: () => hook.result.current, ...hook };
 }
 
+/** A promoted post, whose promotion can be changed for another. */
+function renderPromoted(first: string) {
+  const client = createTestQueryClient();
+  return renderHook(
+    ({ promotionId }) =>
+      usePostInteractions(post({ isPromoted: true, promotionId } as never)),
+    {
+      initialProps: { promotionId: first },
+      // The hook watches the element it is given.
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
+}
+
 const tracked = () =>
   vi.mocked(telemetry.track).mock.calls.map(([event]) => event);
 
@@ -60,6 +76,7 @@ describe('usePostInteractions', () => {
       data: { bookmarked: false },
     } as never);
     vi.mocked(creatorApi.recordPromotionView).mockResolvedValue({} as never);
+    vi.mocked(creatorApi.recordPromotionClick).mockResolvedValue({} as never);
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -167,6 +184,64 @@ describe('usePostInteractions', () => {
 
       expect(creatorApi.recordPromotionView).toHaveBeenCalledTimes(1);
       expect(creatorApi.recordPromotionView).toHaveBeenCalledWith('promo-1');
+    });
+
+    it('tells anew another promotion shown in its place', () => {
+      const { rerender, result } = renderPromoted('promo-1');
+      act(() => onScreen(true));
+      act(() => result.current.recordOpened());
+
+      rerender({ promotionId: 'promo-2' });
+      act(() => onScreen(true));
+      act(() => result.current.recordOpened());
+
+      for (const told of [
+        creatorApi.recordPromotionView,
+        creatorApi.recordPromotionClick,
+      ]) {
+        expect(vi.mocked(told).mock.calls).toEqual([['promo-1'], ['promo-2']]);
+      }
+    });
+
+    it('tells a promoted post was opened once, and says nothing of any other', () => {
+      const promoted = renderPromoted('promo-1');
+      act(() => promoted.result.current.recordOpened());
+      act(() => promoted.result.current.recordOpened());
+      expect(creatorApi.recordPromotionClick).toHaveBeenCalledTimes(1);
+
+      vi.mocked(creatorApi.recordPromotionClick).mockClear();
+      const other = setup();
+      act(() => other.on().recordOpened());
+      expect(creatorApi.recordPromotionClick).not.toHaveBeenCalled();
+    });
+
+    it('tells again what did not reach the server, and what happens another day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-05-01T23:50:00Z'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const told = [
+        creatorApi.recordPromotionView,
+        creatorApi.recordPromotionClick,
+      ].map((one) => vi.mocked(one));
+      for (const one of told) one.mockRejectedValueOnce(new Error('offline'));
+      const promoted = renderPromoted('promo-1');
+      const both = async () => {
+        await act(async () => {
+          onScreen(true);
+          promoted.result.current.recordOpened();
+        });
+      };
+
+      await both();
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(2);
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-05-02T00:10:00Z'));
+      await both();
+      for (const one of told) expect(one).toHaveBeenCalledTimes(3);
+      vi.useRealTimers();
     });
 
     it('does not count a view for a post that is not promoted', () => {

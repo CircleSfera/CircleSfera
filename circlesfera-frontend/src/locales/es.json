@@ -2948,6 +2948,12 @@
       "reached_one": "{{formatted}} persona alcanzada",
       "reached_other": "{{formatted}} personas alcanzadas",
       "open_this": "Abrir la campaña: {{name}}",
+      "not_shown": {
+        "state": "Sin mostrarse",
+        "POST_NOT_FOUND": "Ahora no se muestra a nadie, porque la publicación ya no está disponible. Si cancelas la campaña, se te devuelve el presupuesto que no se ha usado.",
+        "CONTENT_UNDER_REVIEW": "Ahora no se muestra a nadie, porque la publicación se está revisando. Volverá a mostrarse en cuanto termine.",
+        "PROMOTION_CONTENT_NOT_PUBLIC": "Ahora no se muestra a nadie, porque la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y se te devuelve el presupuesto que no se ha usado."
+      },
       "state": {
         "PENDING": "Pendiente de pago",
         "ACTIVE": "En marcha",

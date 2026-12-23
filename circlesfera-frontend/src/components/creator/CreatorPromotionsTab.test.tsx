@@ -8,7 +8,8 @@ import CreatorPromotionsTab from './CreatorPromotionsTab';
 const sells = vi.hoisted(() => ({ value: true }));
 vi.mock('../../utils/sellsInApp', () => ({ sellsInApp: () => sells.value }));
 
-vi.mock('../../services/creator.service', () => ({
+vi.mock('../../services/creator.service', async (original) => ({
+  ...(await original<typeof import('../../services/creator.service')>()),
   creatorApi: {
     getPromotionsOnSale: vi.fn(async () => ({ data: { onSale: true } })),
     getPromotions: vi.fn(),

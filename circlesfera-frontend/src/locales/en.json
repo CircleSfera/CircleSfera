@@ -2948,6 +2948,12 @@
       "reached_one": "{{formatted}} person reached",
       "reached_other": "{{formatted}} people reached",
       "open_this": "Open the campaign: {{name}}",
+      "not_shown": {
+        "state": "Not showing",
+        "POST_NOT_FOUND": "It is not being shown to anyone, because the post is no longer available. If you cancel the campaign, the budget it has not used is refunded.",
+        "CONTENT_UNDER_REVIEW": "It is not being shown to anyone, because the post is being checked. It will show again once that is done.",
+        "PROMOTION_CONTENT_NOT_PUBLIC": "It is not being shown to anyone, because the post or the profile is not public. Make them public to show it again, or cancel the campaign and the budget it has not used is refunded."
+      },
       "state": {
         "PENDING": "Awaiting payment",
         "ACTIVE": "Running",

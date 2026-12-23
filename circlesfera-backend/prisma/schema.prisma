@@ -2052,6 +2052,8 @@ model PromotionView {
   userId      String
   day         DateTime @db.Date
   views       Int      @default(1)
+  // Whether they opened it that day: a click counts once a day too.
+  clicked     Boolean  @default(false)
 
   promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)

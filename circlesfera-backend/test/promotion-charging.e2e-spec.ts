@@ -102,6 +102,29 @@ describe('Charging a promotion for its views (e2e)', () => {
     });
   });
 
+  it('counts every view and every click when each person sees it and opens it at once, and a click only once', async () => {
+    const { id } = await running(1000, 500);
+
+    const answers = await Promise.all(
+      viewers.flatMap((viewer) => [
+        useCase.recordView(id, viewer),
+        useCase.recordClick(id, viewer),
+        useCase.recordClick(id, viewer),
+      ]),
+    );
+
+    expect(answers.filter((answer) => answer.success)).toHaveLength(
+      2 * VIEWERS,
+    );
+    expect(await state(id)).toMatchObject({ reach: VIEWERS });
+    expect(
+      await prisma.promotion.findUniqueOrThrow({
+        where: { id },
+        select: { clicks: true },
+      }),
+    ).toEqual({ clicks: VIEWERS });
+  });
+
   it('never goes past the budget of the day, however many see it at once', async () => {
     const { id } = await running(1000, 5);
 

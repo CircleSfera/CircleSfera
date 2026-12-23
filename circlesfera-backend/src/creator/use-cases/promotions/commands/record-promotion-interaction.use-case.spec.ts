@@ -291,11 +291,12 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
   let prisma: {
     user: { findUnique: ReturnType<typeof vi.fn> };
     promotion: { findUnique: ReturnType<typeof vi.fn> };
-    promotionView: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
+    $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
+    promotionView: { updateMany: ReturnType<typeof vi.fn> };
     interactionEvent: { create: ReturnType<typeof vi.fn> };
   };
   let useCase: RecordPromotionInteractionUseCase;
@@ -304,7 +305,9 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
     tx = {
+      $queryRaw: vi.fn(),
       promotion: { update: vi.fn() },
+      promotionView: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       interactionEvent: { create: vi.fn() },
     };
     prisma = {
@@ -319,9 +322,6 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
           userId: 'owner',
           targetId: 'post-1',
         }),
-      },
-      promotionView: {
-        findFirst: vi.fn().mockResolvedValue({ day: new Date(TODAY) }),
       },
       $transaction: vi.fn((run: (t: typeof tx) => unknown) => run(tx)),
     };
@@ -357,13 +357,55 @@ describe('RecordPromotionInteractionUseCase.recordClick', () => {
     expect(tx.interactionEvent.create).not.toHaveBeenCalled();
   });
 
-  it('counts no click by a person the feed did not show it to, nor after it ended', async () => {
-    prisma.promotionView.findFirst.mockResolvedValueOnce(null);
+  it('takes the promotion before the row of the person, as a view does', async () => {
+    await useCase.recordClick('promo-1', 'viewer');
+
+    expect(tx.$queryRaw.mock.calls[0][0].join('')).toContain(
+      'FOR NO KEY UPDATE',
+    );
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.promotionView.updateMany.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('counts once a day, and only a person the feed gave it to', async () => {
+    // Nothing of theirs still to be clicked.
+    tx.promotionView.updateMany.mockResolvedValueOnce({ count: 0 });
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: false,
     });
+    expect(tx.promotionView.updateMany).toHaveBeenCalledWith({
+      where: {
+        promotionId: 'promo-1',
+        userId: 'viewer',
+        // Today, or yesterday for a page opened before midnight.
+        day: { gte: new Date('2026-10-16T00:00:00.000Z') },
+        clicked: false,
+      },
+      data: { clicked: true },
+    });
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+    expect(tx.interactionEvent.create).not.toHaveBeenCalled();
+  });
 
-    vi.setSystemTime(new Date('2026-10-20T00:00:00Z'));
+  it('counts the click of a person shown it, also when their view used up its budget', async () => {
+    prisma.promotion.findUnique.mockResolvedValueOnce({
+      id: 'promo-1',
+      status: 'COMPLETED',
+      endDate: new Date('2026-10-20T00:00:00Z'),
+      userId: 'owner',
+      targetId: 'post-1',
+    });
+    expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
+      success: true,
+    });
+  });
+
+  it('counts no click of its buyer, nor of a promotion that is not there', async () => {
+    expect(await useCase.recordClick('promo-1', 'owner')).toEqual({
+      success: false,
+    });
+    prisma.promotion.findUnique.mockResolvedValueOnce(null);
     expect(await useCase.recordClick('promo-1', 'viewer')).toEqual({
       success: false,
     });

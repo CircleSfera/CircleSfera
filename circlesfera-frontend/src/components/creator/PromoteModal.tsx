@@ -3,7 +3,7 @@ import { Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CreatorPost } from '../../services/creator.service';
-import { creatorApi } from '../../services/creator.service';
+import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
 import type { PaginatedResponse, Post } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatNumber } from '../../utils/format';
@@ -102,14 +102,32 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       dailyBudget,
       durationDays,
       countries.join(','),
+      chosen?.id,
     ],
     queryFn: () =>
       creatorApi
-        .getPromotionAudience({ dailyBudget, durationDays, countries })
+        .getPromotionAudience({
+          dailyBudget,
+          durationDays,
+          countries,
+          postId: chosen?.id ?? '',
+        })
         .then((r) => r.data),
     enabled: !!chosen,
-    staleTime: 60_000,
+    // A refusal is asked again each time: the person may have just made the
+    // post public, or its check may have ended.
+    staleTime: (query) => (query.state.data?.notPromotable ? 0 : 60_000),
   });
+  const refusal = NOT_PROMOTABLE.find(
+    (reason) => reason === audience?.notPromotable,
+  );
+  // The choices wait for the first answer about the post, which may refuse
+  // it. Without one they are shown all the same: the server checks the post
+  // again when it is paid. Asked again for other choices, they stay.
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
+  if (chosen && answeredFor !== chosen.id && (audience || audienceFailed)) {
+    setAnsweredFor(chosen.id);
+  }
 
   const total = formatWholeEuros(dailyBudget * durationDays, language);
   const titleOf = (item: CreatorPost | Post) =>
@@ -145,147 +163,167 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-sm text-white/70">
-              {t('creator.promote.daily_budget')}
+          {refusal ? (
+            <p role="alert" className="text-sm text-white/80 leading-relaxed">
+              {t(`errors.codes.${refusal}`)}
             </p>
-            <CreatorViewChoice
-              wrap
-              label={t('creator.promote.daily_budget')}
-              items={DAILY_BUDGETS.map((value) => ({
-                value: String(value),
-                label: formatWholeEuros(value, language),
-              }))}
-              value={String(dailyBudget)}
-              onChange={(value) => setDailyBudget(Number(value))}
-            />
-          </div>
+          ) : answeredFor !== chosen.id ? (
+            <div className="space-y-2" data-testid="promote-checking" aria-busy>
+              {['budget', 'days', 'countries', 'total'].map((id) => (
+                <div
+                  key={id}
+                  className="h-16 rounded-lg bg-white/5 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <p className="text-sm text-white/70">
+                  {t('creator.promote.daily_budget')}
+                </p>
+                <CreatorViewChoice
+                  wrap
+                  label={t('creator.promote.daily_budget')}
+                  items={DAILY_BUDGETS.map((value) => ({
+                    value: String(value),
+                    label: formatWholeEuros(value, language),
+                  }))}
+                  value={String(dailyBudget)}
+                  onChange={(value) => setDailyBudget(Number(value))}
+                />
+              </div>
 
-          <div className="space-y-2">
-            <p className="text-sm text-white/70">
-              {t('creator.promote.duration')}
-            </p>
-            <CreatorViewChoice
-              wrap
-              label={t('creator.promote.duration')}
-              items={DURATIONS.map((value) => ({
-                value: String(value),
-                label: t('creator.promote.days', { count: value }),
-              }))}
-              value={String(durationDays)}
-              onChange={(value) => setDurationDays(Number(value))}
-            />
-          </div>
+              <div className="space-y-2">
+                <p className="text-sm text-white/70">
+                  {t('creator.promote.duration')}
+                </p>
+                <CreatorViewChoice
+                  wrap
+                  label={t('creator.promote.duration')}
+                  items={DURATIONS.map((value) => ({
+                    value: String(value),
+                    label: t('creator.promote.days', { count: value }),
+                  }))}
+                  value={String(durationDays)}
+                  onChange={(value) => setDurationDays(Number(value))}
+                />
+              </div>
 
-          <div className="space-y-2">
-            <label
-              htmlFor="promote-countries"
-              className="text-sm text-white/70"
-            >
-              {t('creator.promote.countries')}
-            </label>
-            <CountryPicker
-              id="promote-countries"
-              value={countries}
-              onChange={setCountries}
-              describedBy="promote-countries-hint"
-            />
-            <p
-              id="promote-countries-hint"
-              className="text-xs text-white/50 leading-relaxed"
-            >
-              {t('creator.promote.countries_hint')}
-            </p>
-          </div>
+              <div className="space-y-2">
+                <label
+                  htmlFor="promote-countries"
+                  className="text-sm text-white/70"
+                >
+                  {t('creator.promote.countries')}
+                </label>
+                <CountryPicker
+                  id="promote-countries"
+                  value={countries}
+                  onChange={setCountries}
+                  describedBy="promote-countries-hint"
+                />
+                <p
+                  id="promote-countries-hint"
+                  className="text-xs text-white/50 leading-relaxed"
+                >
+                  {t('creator.promote.countries_hint')}
+                </p>
+              </div>
 
-          <div className="pt-4 border-t border-white/10 space-y-3">
-            <div
-              className="flex items-baseline justify-between gap-3"
-              aria-live="polite"
-            >
-              <span className="text-sm text-white/70">
-                {t('creator.promote.audience')}
-              </span>
-              {/* A range is read whole, so it keeps to one line and the label
+              <div className="pt-4 border-t border-white/10 space-y-3">
+                <div
+                  className="flex items-baseline justify-between gap-3"
+                  aria-live="polite"
+                >
+                  <span className="text-sm text-white/70">
+                    {t('creator.promote.audience')}
+                  </span>
+                  {/* A range is read whole, so it keeps to one line and the label
                   beside it wraps instead; the longer messages wrap. */}
-              <span
-                className={`text-base font-semibold text-white tabular-nums text-right${
-                  audience?.peopleRange ? ' whitespace-nowrap' : ''
-                }`}
-              >
-                {audience
-                  ? audience.peopleRange
-                    ? t('creator.promote.people_range', {
-                        count: audience.peopleRange.to,
-                        from: formatNumber(audience.peopleRange.from, language),
-                        to: formatNumber(audience.peopleRange.to, language),
-                      })
-                    : t('creator.promote.audience_few')
-                  : audienceFailed
-                    ? t('creator.promote.audience_unknown')
-                    : '…'}
-              </span>
-            </div>
-            <div
-              className="flex items-baseline justify-between gap-3"
-              aria-live="polite"
-            >
-              <span className="text-sm text-white/70">
-                {t('creator.promote.max_shows')}
-              </span>
-              <span className="text-base font-semibold text-white tabular-nums text-right">
-                {audience
-                  ? t('creator.promote.times', {
-                      count: audience.maxShows,
-                      formatted: formatNumber(audience.maxShows, language),
-                    })
-                  : audienceFailed
-                    ? t('creator.promote.audience_unknown')
-                    : '…'}
-              </span>
-            </div>
-            <p className="text-xs text-white/50 leading-relaxed">
-              {t('creator.promote.audience_hint')}
-            </p>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-sm text-white/70">
-                {t('creator.promote.total')}
-              </span>
-              <span className="flex flex-col items-end">
-                <span className="text-2xl font-semibold text-white tabular-nums tracking-tight">
-                  {total}
-                </span>
-                <span className="text-xs text-white/50">
-                  {t('vat.included')}
-                </span>
-              </span>
-            </div>
-            <p className="text-xs text-white/50 leading-relaxed">
-              {t('creator.promote.total_hint', { count: durationDays })}
-            </p>
-            <p className="text-xs text-white/50 leading-relaxed">
-              {t('vat.final_price')}
-            </p>
-            <WithdrawalConsentBox
-              checked={withdrawalConsent}
-              onChange={setWithdrawalConsent}
-            />
-            <Button
-              variant="primary"
-              size="lg"
-              className="button-alone min-h-12"
-              disabled={!withdrawalConsent}
-              onClick={() => {
-                if (withdrawalConsent) mutation.mutate(chosen);
-              }}
-              isLoading={mutation.isPending}
-            >
-              {t('creator.promote.pay', { total })}
-            </Button>
-            <p className="text-center text-xs text-white/50">
-              {t('creator.promote.terms')}
-            </p>
-          </div>
+                  <span
+                    className={`text-base font-semibold text-white tabular-nums text-right${
+                      audience?.peopleRange ? ' whitespace-nowrap' : ''
+                    }`}
+                  >
+                    {audience
+                      ? audience.peopleRange
+                        ? t('creator.promote.people_range', {
+                            count: audience.peopleRange.to,
+                            from: formatNumber(
+                              audience.peopleRange.from,
+                              language,
+                            ),
+                            to: formatNumber(audience.peopleRange.to, language),
+                          })
+                        : t('creator.promote.audience_few')
+                      : audienceFailed
+                        ? t('creator.promote.audience_unknown')
+                        : '…'}
+                  </span>
+                </div>
+                <div
+                  className="flex items-baseline justify-between gap-3"
+                  aria-live="polite"
+                >
+                  <span className="text-sm text-white/70">
+                    {t('creator.promote.max_shows')}
+                  </span>
+                  <span className="text-base font-semibold text-white tabular-nums text-right">
+                    {audience
+                      ? t('creator.promote.times', {
+                          count: audience.maxShows,
+                          formatted: formatNumber(audience.maxShows, language),
+                        })
+                      : audienceFailed
+                        ? t('creator.promote.audience_unknown')
+                        : '…'}
+                  </span>
+                </div>
+                <p className="text-xs text-white/50 leading-relaxed">
+                  {t('creator.promote.audience_hint')}
+                </p>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm text-white/70">
+                    {t('creator.promote.total')}
+                  </span>
+                  <span className="flex flex-col items-end">
+                    <span className="text-2xl font-semibold text-white tabular-nums tracking-tight">
+                      {total}
+                    </span>
+                    <span className="text-xs text-white/50">
+                      {t('vat.included')}
+                    </span>
+                  </span>
+                </div>
+                <p className="text-xs text-white/50 leading-relaxed">
+                  {t('creator.promote.total_hint', { count: durationDays })}
+                </p>
+                <p className="text-xs text-white/50 leading-relaxed">
+                  {t('vat.final_price')}
+                </p>
+                <WithdrawalConsentBox
+                  checked={withdrawalConsent}
+                  onChange={setWithdrawalConsent}
+                />
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="button-alone min-h-12"
+                  disabled={!withdrawalConsent}
+                  onClick={() => {
+                    if (withdrawalConsent) mutation.mutate(chosen);
+                  }}
+                  isLoading={mutation.isPending}
+                >
+                  {t('creator.promote.pay', { total })}
+                </Button>
+                <p className="text-center text-xs text-white/50">
+                  {t('creator.promote.terms')}
+                </p>
+              </div>
+            </>
+          )}
         </div>
       ) : loadingPosts ? (
         <div className="space-y-2" data-testid="promote-loading">
