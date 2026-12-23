@@ -12,7 +12,8 @@
  * what it names, since nothing can tell whether that part is right.
  *
  * Not seen: a call through an interface written by hand in place of the
- * client's own types, and raw SQL.
+ * client's own types, raw SQL, and whether a text only known when it runs is
+ * a value of a closed list.
  *
  * It reads the types with the classic edition of the TypeScript compiler
  * (`@circlesfera/typescript-classic`, another name for `typescript` 6): the
@@ -65,6 +66,37 @@ function bare(expression) {
     : expression;
 }
 
+// Whether an expression says by itself which fields it names, whatever comes
+// after it. A cast hides them, and an empty list is filled later.
+function isWritten(expression) {
+  if (ts.isParenthesizedExpression(expression)) {
+    return isWritten(expression.expression);
+  }
+  if (ts.isAsExpression(expression)) {
+    return ts.isConstTypeReference(expression.type)
+      ? isWritten(expression.expression)
+      : false;
+  }
+  if (ts.isSatisfiesExpression(expression)) {
+    return isWritten(expression.expression);
+  }
+  if (ts.isConditionalExpression(expression)) {
+    return isWritten(expression.whenTrue) && isWritten(expression.whenFalse);
+  }
+  return (
+    ts.isObjectLiteralExpression(expression) ||
+    (ts.isArrayLiteralExpression(expression) && expression.elements.length > 0)
+  );
+}
+
+// What a class gives its instances is not copied with their fields.
+const isOfClass = (property) =>
+  property.declarations?.some(
+    (declaration) =>
+      ts.isClassLike(declaration.parent) &&
+      (ts.isMethodDeclaration(declaration) || ts.isAccessor(declaration)),
+  ) ?? false;
+
 /**
  * Checks the Prisma calls of the files of a program. `unread` are the parts
  * of a query whose type does not say which fields they name.
@@ -76,7 +108,9 @@ export function checkQueries(program, isChecked) {
   let calls = 0;
 
   const itemsOf = (type) =>
-    checker.getIndexTypeOfType(type, ts.IndexKind.Number);
+    type.flags & OBJECT
+      ? checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+      : undefined;
   const isRecord = (type) => (type.flags & OBJECT) !== 0 && !itemsOf(type);
 
   const isValue = (type) => VALUE_TYPES.has(type.symbol?.name);
@@ -90,16 +124,35 @@ export function checkQueries(program, isChecked) {
   }
 
   // Whether a type comes from a library or from the generated client, whose
-  // types name what they may.
+  // types name what they may. One made here with a helper of the language
+  // (Record, Partial, Pick) does not.
   const isForeign = (type) => {
-    const declarations = (itemsOf(type) ?? type).symbol?.declarations ?? [];
+    const one = itemsOf(type) ?? type;
+    const declarations = one.symbol?.declarations ?? [];
     return (
       declarations.length > 0 &&
+      !(
+        one.objectFlags & ts.ObjectFlags.Mapped &&
+        declarations.every((declaration) =>
+          program.isSourceFileDefaultLibrary(declaration.getSourceFile()),
+        )
+      ) &&
       declarations.every(
         (declaration) => declaration.getSourceFile().isDeclarationFile,
       )
     );
   };
+
+  // Whether a type says nothing of the fields a value has: `any`, `object`,
+  // `{}` or a record of any name. The type of a literal `{}` says it has none.
+  const isOpaque = (type) =>
+    (type.flags &
+      (LOOSE | ts.TypeFlags.Instantiable | ts.TypeFlags.NonPrimitive)) !==
+      0 ||
+    (isRecord(type) &&
+      (takesAnyName(type) ||
+        (type.getProperties().length === 0 &&
+          !((type.symbol?.flags ?? 0) & ts.SymbolFlags.ObjectLiteral))));
 
   // Compares a text with the ones taken in its place, when they are listed.
   function compareText(text, types, node, trail) {
@@ -140,15 +193,13 @@ export function checkQueries(program, isChecked) {
         continue;
       }
       if (!records || isValue(member)) continue;
-      if (
-        member.flags & (LOOSE | ts.TypeFlags.Instantiable) ||
-        (isRecord(member) && takesAnyName(member))
-      ) {
+      if (isOpaque(member)) {
         note(unread, node, trail);
         continue;
       }
       if (!isRecord(member)) continue;
       for (const property of member.getProperties()) {
+        if (isOfClass(property)) continue;
         const name = `${trail}.${property.name}`;
         const known = fieldOf(records, property.name, node);
         if (!known) {
@@ -180,14 +231,17 @@ export function checkQueries(program, isChecked) {
       : undefined;
   }
 
-  // What a constant without a written type was given, where it is declared.
+  // The fields a constant was given where it is declared, when they are
+  // written there: more is known of them than its type says.
   function initialValueOf(symbol) {
     const declaration = symbol?.valueDeclaration;
     return declaration &&
       ts.isVariableDeclaration(declaration) &&
       ts.isIdentifier(declaration.name) &&
       !declaration.type &&
-      declaration.parent.flags & ts.NodeFlags.Const
+      declaration.parent.flags & ts.NodeFlags.Const &&
+      declaration.initializer &&
+      isWritten(declaration.initializer)
       ? declaration.initializer
       : undefined;
   }
@@ -214,13 +268,26 @@ export function checkQueries(program, isChecked) {
     }
     if (ts.isBinaryExpression(expression)) {
       // `a && b` gives b; `a || b` and `a ?? b` may give either.
-      if (
-        expression.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken
-      ) {
-        compare(expression.left, expected, trail);
+      const operator = expression.operatorToken.kind;
+      const { left, right } = expression;
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+        compare(right, expected, trail);
+        return;
       }
-      compare(expression.right, expected, trail);
-      return;
+      if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+        compare(left, expected, trail);
+        compare(right, expected, trail);
+        return;
+      }
+      if (operator === ts.SyntaxKind.BarBarToken) {
+        // An empty text on the left gives way to what is on the right.
+        for (const type of membersOf(checker.getTypeAtLocation(left))) {
+          if (type.isStringLiteral() && type.value === '') continue;
+          compareType(type, expected, left, trail);
+        }
+        compare(right, expected, trail);
+        return;
+      }
     }
     const types = expected.flatMap(membersOf);
     if (ts.isArrayLiteralExpression(expression)) {
@@ -278,7 +345,7 @@ export function checkQueries(program, isChecked) {
     if (value) {
       compare(value, expected, trail);
     } else {
-      const type = checker.getTypeOfSymbolAtLocation(symbol, property);
+      const type = checker.getTypeAtLocation(property.name);
       compareType(type, expected, property, trail);
     }
   }
@@ -295,18 +362,28 @@ export function checkQueries(program, isChecked) {
       .filter((args) => args && /Args\b/.test(checker.typeToString(args)));
   }
 
+  // The name of the operation a call makes, however it is written.
+  function operationOf(callee) {
+    if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+    return ts.isElementAccessExpression(callee) &&
+      ts.isStringLiteralLike(callee.argumentExpression)
+      ? callee.argumentExpression.text
+      : undefined;
+  }
+
   function visit(node) {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      OPERATIONS.has(node.expression.name.text) &&
-      node.arguments[0]
-    ) {
+    const name = ts.isCallExpression(node) && operationOf(node.expression);
+    if (name && OPERATIONS.has(name) && node.arguments[0]) {
       const types = argumentsOf(node.expression);
       if (types.length > 0) {
         calls += 1;
-        const name = checker.typeToString(types[0]).split('<')[0];
-        compare(node.arguments[0], types, name);
+        const args = checker.typeToString(types[0]).split('<')[0];
+        compare(node.arguments[0], types, args);
+      } else if (
+        isRecord(checker.getTypeAtLocation(bare(node.arguments[0]))) &&
+        checker.getTypeAtLocation(node.expression).flags & LOOSE
+      ) {
+        note(unread, node, `the client of ${name}`);
       }
     }
     ts.forEachChild(node, visit);

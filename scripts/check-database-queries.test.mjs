@@ -152,3 +152,64 @@ test('says what it cannot read, and leaves other functions alone', () => {
     'PostCountArgs.where',
   ]);
 });
+
+test('a cast, a later change or a helper type does not hide a field', () => {
+  const { unread, problems } = check(`
+  const later = {} as any;
+  later.nobody = id;
+  await db.post.count({ where: later });
+  const record = { id } as Record<string, unknown>;
+  await db.post.count({ where: record });
+  const and = [];
+  and.push({ nobody: id });
+  await db.post.count({ where: { AND: and } as any });
+  const anything = async (where: object) => db.post.count({ where });
+  await anything({});
+  const inside: { profile: { is: Record<string, unknown> } } = loose;
+  await db.post.count({ where: { ...inside } });
+  const part: { profile: Partial<{ nobody: string }> } = loose;
+  await db.post.count({ where: { ...part } });
+`);
+  assert.deepEqual(problems.sort(), [
+    'PostCountArgs.where.AND[].nobody',
+    'PostCountArgs.where.profile.nobody',
+  ]);
+  assert.deepEqual(unread.sort(), [
+    'PostCountArgs.where',
+    'PostCountArgs.where',
+    'PostCountArgs.where',
+    'PostCountArgs.where.profile.is',
+  ]);
+});
+
+test('sees a client typed as any, an operation in brackets and listed names', () => {
+  const { unread, problems } = check(`
+  await loose.post.findMany({ where: { nobody: id } });
+  await db.post['findMany']({ where: { nobody: id } as any });
+  await db.post.findMany({ distinct: ['nobody'] as any });
+  await db.post.groupBy({ by: ['none'], _count: true } as any);
+`);
+  assert.deepEqual(unread, ['the client of findMany']);
+  assert.deepEqual(problems.sort(), [
+    "PostFindManyArgs.distinct[] = 'nobody'",
+    'PostFindManyArgs.where.nobody',
+    "PostGroupByArgs.by[] = 'none'",
+  ]);
+});
+
+test('takes a value as it is where it is used', () => {
+  const { unread, problems } = check(`
+  const asked = id as 'ALL' | 'PUBLIC';
+  const visibility = loose.visibility as 'ALL' | 'PUBLIC';
+  if (visibility !== 'ALL') await db.post.findMany({ where: { visibility } });
+  if (asked !== 'ALL') await db.post.findMany({ where: { visibility: asked } });
+  await db.user.updateMany({ data: { isActive: loose.status === 'active' } });
+  await db.user.updateMany({ data: { isActive: loose instanceof Date } });
+  const chosen = loose.chosen as '' | 'PUBLIC';
+  await db.post.count({ where: { visibility: chosen || 'PUBLIC' } });
+  class Owner { constructor(readonly profileId: string) {} name() { return id; } }
+  await db.post.count({ where: { ...new Owner(id) } });
+`);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(unread, []);
+});
