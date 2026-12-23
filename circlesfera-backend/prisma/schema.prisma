@@ -120,8 +120,6 @@ model User {
   userExperiments       UserExperiment[]
   // Every answer to how ads are chosen, as proof of consent.
   adConsents            AdConsent[]
-  // The ads the person said are political or not.
-  politicalDeclarations Ad[]
 
   uploadedFiles StoredFile[]
 
@@ -2147,30 +2145,28 @@ model AdSet {
 
 // An ad: a published post of the Profile, shown as advertising.
 model Ad {
-  id                    String   @id @default(uuid())
-  adSetId               String
-  name                  String
+  id                  String   @id @default(uuid())
+  adSetId             String
+  name                String
   // Null once the post is erased.
-  postId                String?
+  postId              String?
   // Where it leads, https only: in a campaign for clicks on a link.
-  destinationUrl        String?
+  destinationUrl      String?
   // Who pays, when it is somebody other than the verified company.
-  payerName             String?
-  // The advertiser's answer to whether the ad is political, when it was
-  // given or last changed, and by whom.
-  political             Boolean
-  politicalDeclaredAt   DateTime
-  politicalDeclaredById String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  payerName           String?
+  // The advertiser's answer to whether the ad is political, and when it was
+  // given or last changed. The person is that of the Profile, the only one
+  // who can give it.
+  political           Boolean
+  politicalDeclaredAt DateTime
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  adSet               AdSet @relation(fields: [adSetId], references: [id], onDelete: Cascade)
-  post                Post? @relation(fields: [postId], references: [id], onDelete: SetNull)
-  politicalDeclaredBy User? @relation(fields: [politicalDeclaredById], references: [id], onDelete: SetNull)
+  adSet AdSet @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+  post  Post? @relation(fields: [postId], references: [id], onDelete: SetNull)
 
   @@index([adSetId])
   @@index([postId])
-  @@index([politicalDeclaredById])
   @@map("ads")
 }
 

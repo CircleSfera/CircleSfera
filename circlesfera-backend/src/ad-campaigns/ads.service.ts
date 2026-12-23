@@ -60,7 +60,6 @@ export class AdsService {
           payerName: input.payerName || null,
           political: input.political,
           politicalDeclaredAt: new Date(),
-          politicalDeclaredById: who.userId,
         },
         select: AD_SELECT,
       });
@@ -99,7 +98,6 @@ export class AdsService {
           ...(newAnswer && {
             political: input.political,
             politicalDeclaredAt: new Date(),
-            politicalDeclaredById: who.userId,
           }),
         },
         select: AD_SELECT,

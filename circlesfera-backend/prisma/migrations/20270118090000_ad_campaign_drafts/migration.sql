@@ -57,7 +57,6 @@ CREATE TABLE "ads" (
     "payerName" TEXT,
     "political" BOOLEAN NOT NULL,
     "politicalDeclaredAt" TIMESTAMP(3) NOT NULL,
-    "politicalDeclaredById" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -77,7 +76,6 @@ CREATE INDEX "ads_adSetId_idx" ON "ads"("adSetId");
 CREATE INDEX "ads_postId_idx" ON "ads"("postId");
 
 -- CreateIndex
-CREATE INDEX "ads_politicalDeclaredById_idx" ON "ads"("politicalDeclaredById");
 
 -- AddForeignKey
 ALTER TABLE "ad_campaigns" ADD CONSTRAINT "ad_campaigns_profileId_fkey" FOREIGN KEY ("profileId") REFERENCES "profiles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -90,7 +88,4 @@ ALTER TABLE "ads" ADD CONSTRAINT "ads_adSetId_fkey" FOREIGN KEY ("adSetId") REFE
 
 -- AddForeignKey
 ALTER TABLE "ads" ADD CONSTRAINT "ads_postId_fkey" FOREIGN KEY ("postId") REFERENCES "posts"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ads" ADD CONSTRAINT "ads_politicalDeclaredById_fkey" FOREIGN KEY ("politicalDeclaredById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 

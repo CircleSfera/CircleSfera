@@ -246,7 +246,10 @@ describe('AdCampaignsController', () => {
     ['a null name', { name: null }],
     ['an address of 2049 characters', { destinationUrl: 'x'.repeat(2049) }],
     ['a payer of 201 characters', { payerName: 'x'.repeat(201) }],
-    ['who gave the political answer', { politicalDeclaredById: 'someone' }],
+    [
+      'when the political answer was given',
+      { politicalDeclaredAt: '2026-01-01' },
+    ],
   ])('refuses an ad with %s, created or changed', async (_case, change) => {
     await call('post', `/sets/${TEST_UUID}/creatives`, {
       ...ad,

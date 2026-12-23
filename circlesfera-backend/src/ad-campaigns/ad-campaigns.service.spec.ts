@@ -113,7 +113,6 @@ describe('the Ads Manager', () => {
       payerName: null,
       political: false,
       politicalDeclaredAt: new Date('2026-03-01'),
-      politicalDeclaredById: 'ana',
       ...change,
     };
     db.ads.push(row);
@@ -734,7 +733,7 @@ describe('the Ads Manager', () => {
   });
 
   describe('ads', () => {
-    it('show a post of the Profile and keep the political answer, with who gave it and when', async () => {
+    it('show a post of the Profile and keep the political answer, with when it was given', async () => {
       const { s } = oneOfEach({ objective: 'LINK_CLICKS' });
       const made = await ads.create(
         owner,
@@ -752,25 +751,19 @@ describe('the Ads Manager', () => {
         political: true,
         politicalDeclaredAt: '2026-03-10T12:00:00.000Z',
       });
-      expect(db.ads[1].politicalDeclaredById).toBe('ana');
-      // Who gave it is kept, not shown.
-      expect(made).not.toHaveProperty('politicalDeclaredById');
     });
 
-    it('renew who and when only as the political answer changes', async () => {
+    it('renew when it was given only as the political answer changes', async () => {
       const { a } = oneOfEach();
-      db.ads[0].politicalDeclaredById = null;
       await ads.update(owner, a, { name: 'New', political: false });
       expect(db.ads[0]).toMatchObject({
         name: 'New',
         politicalDeclaredAt: new Date('2026-03-01'),
-        politicalDeclaredById: null,
       });
       await ads.update(owner, a, { political: true });
       expect(db.ads[0]).toMatchObject({
         political: true,
         politicalDeclaredAt: new Date('2026-03-10T12:00:00Z'),
-        politicalDeclaredById: 'ana',
       });
     });
 

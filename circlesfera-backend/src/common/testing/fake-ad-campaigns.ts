@@ -47,7 +47,6 @@ export type FakeAd = {
   payerName: string | null;
   political: boolean;
   politicalDeclaredAt: Date;
-  politicalDeclaredById: string | null;
   createdAt: Date;
   updatedAt: Date;
 };

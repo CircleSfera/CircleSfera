@@ -258,10 +258,6 @@ describe('Ad campaigns (e2e)', () => {
         },
       ],
     });
-    const stored = await prisma.ad.findUniqueOrThrow({
-      where: { id: ad.body.id },
-    });
-    expect(stored.politicalDeclaredById).toBe(userIdOf.shop);
 
     // An erased post leaves the ad without one, and the draft says so.
     await prisma.post.delete({ where: { id: postId } });
