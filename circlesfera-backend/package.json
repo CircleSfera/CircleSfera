@@ -56,8 +56,8 @@
     }
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1195.0",
-    "@aws-sdk/lib-storage": "3.1195.0",
+    "@aws-sdk/client-s3": "3.1196.0",
+    "@aws-sdk/lib-storage": "3.1196.0",
     "@circlesfera/shared": "file:../circlesfera-shared",
     "@getbrevo/brevo": "6.5.0",
     "@keyv/redis": "6.2.0",
@@ -87,7 +87,7 @@
     "@types/web-push": "3.6.4",
     "archiver": "8.0.0",
     "argon2": "0.45.3",
-    "axios": "1.22.0",
+    "axios": "1.23.0",
     "bcrypt": "6.0.0",
     "buffer-to-stream": "1.0.0",
     "bullmq": "6.9.0",
@@ -106,7 +106,7 @@
     "keyv": "6.2.0",
     "livekit-server-sdk": "2.21.0",
     "nestjs-pino": "5.3.2",
-    "openai": "7.80.0",
+    "openai": "7.82.1",
     "otplib": "13.6.0",
     "passport": "0.7.0",
     "passport-jwt": "4.0.1",
@@ -123,7 +123,7 @@
     "web-push": "4.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@nestjs/testing": "12.7.6",
     "@swc/core": "1.16.32",
     "@types/archiver": "8.0.0",
