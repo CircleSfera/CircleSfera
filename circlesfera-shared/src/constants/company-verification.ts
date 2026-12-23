@@ -104,9 +104,11 @@ export const EU_VAT_NUMBER_PATTERNS: Record<
 /**
  * A tax or registration number outside the European Union, once written in
  * capitals without spaces, dots or dashes: letters, digits and slashes, with
- * at least one digit.
+ * at least one digit. A Mexican number (RFC) takes letters of the company's
+ * name, which may be an Ñ or an ampersand.
  */
-export const COMPANY_REGISTRATION_NUMBER_PATTERN = /^(?=.*\d)[A-Z0-9/]{3,40}$/;
+export const COMPANY_REGISTRATION_NUMBER_PATTERN =
+  /^(?=.*\d)[A-ZÑ0-9&/]{3,40}$/;
 export const COMPANY_REGISTRATION_NUMBER_MAX = 40;
 
 /**
