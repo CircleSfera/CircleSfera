@@ -406,7 +406,23 @@ jobs:
               compose down --volumes --remove-orphans
             fi
 
-            compose pull --quiet backend frontend
+            # Runs a download, and again after a wait when it fails: two images
+            # that share a layer can get in each other's way, and the registry
+            # can fail for a moment. One that never works stops the deploy here,
+            # with the running containers untouched.
+            download() {
+              local attempt
+              for attempt in 1 2 3 4; do
+                "$@" && return 0
+                [ "$attempt" -lt 4 ] || break
+                echo "⚠️  Download failed (attempt ${attempt} of 4); trying again in $((attempt * 10)) s: $*"
+                sleep $((attempt * 10))
+              done
+              echo "❌ Download failed 4 times: $*"
+              return 1
+            }
+
+            download compose pull --quiet backend frontend
             compose up -d --remove-orphans
             # The proxy reads its rules from this checkout, not from an image.
             compose up -d --no-deps --force-recreate nginx-proxy

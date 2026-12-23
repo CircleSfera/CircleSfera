@@ -445,13 +445,29 @@ jobs:
             fi
             set -e
 
+            # Runs a download, and again after a wait when it fails: two images
+            # that share a layer can get in each other's way, and the registry
+            # can fail for a moment. One that never works stops the deploy here,
+            # with the running containers untouched.
+            download() {
+              local attempt
+              for attempt in 1 2 3 4; do
+                "$@" && return 0
+                [ "$attempt" -lt 4 ] || break
+                echo "⚠️  Download failed (attempt ${attempt} of 4); trying again in $((attempt * 10)) s: $*"
+                sleep $((attempt * 10))
+              done
+              echo "❌ Download failed 4 times: $*"
+              return 1
+            }
+
             # Pull SHA-tagged images (and latest for redis/postgres/nginx)
-            docker compose -f docker-compose.prod.yml --env-file .env.production pull
+            download docker compose -f docker-compose.prod.yml --env-file .env.production pull
 
             # Rolling recreate without full stack downtime (keep postgres/redis up).
             # Override image tags via environment if compose supports REGISTRY; pin via pull of :latest after tagging.
-            docker pull "${REGISTRY}/backend:${IMAGE_SHA}"
-            docker pull "${REGISTRY}/frontend:${IMAGE_SHA}"
+            download docker pull "${REGISTRY}/backend:${IMAGE_SHA}"
+            download docker pull "${REGISTRY}/frontend:${IMAGE_SHA}"
             docker tag "${REGISTRY}/backend:${IMAGE_SHA}" "${REGISTRY}/backend:latest"
             docker tag "${REGISTRY}/frontend:${IMAGE_SHA}" "${REGISTRY}/frontend:latest"
 
