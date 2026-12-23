@@ -15,6 +15,12 @@ import { countryName } from '../../utils/countries';
 import { formatDate, formatDateTime } from '../../utils/format';
 import { formatCents } from '../../utils/money';
 import { Button } from '../ui';
+import {
+  BUTTON_GROUP,
+  BUTTON_PAIR,
+  BUTTON_ROW,
+  FIELD_COLUMN,
+} from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
@@ -106,13 +112,11 @@ export default function CreativeCase({
           className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100"
         >
           <p>{t('admin.creatives.changed')}</p>
-          <Button
-            variant="secondary"
-            className="min-h-11"
-            onClick={onSeeChanges}
-          >
-            {t('admin.creatives.see_changes')}
-          </Button>
+          <div className={BUTTON_ROW}>
+            <Button variant="secondary" onClick={onSeeChanges}>
+              {t('admin.creatives.see_changes')}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -245,11 +249,10 @@ export default function CreativeCase({
       )}
 
       {open && (
-        <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+        <div className={BUTTON_GROUP}>
           {waiting && (
             <Button
               variant="success"
-              className="min-h-11"
               disabled={
                 deciding ||
                 ad.blockers.length > 0 ||
@@ -263,17 +266,16 @@ export default function CreativeCase({
                 })
               }
             >
-              <CheckCircle size={16} className="mr-2" aria-hidden />
+              <CheckCircle size={16} aria-hidden />
               {t('admin.creatives.approve')}
             </Button>
           )}
           <Button
             variant="danger"
-            className="min-h-11"
             disabled={deciding}
             onClick={() => setRejecting(true)}
           >
-            <XCircle size={16} className="mr-2" aria-hidden />
+            <XCircle size={16} aria-hidden />
             {t(
               waiting ? 'admin.creatives.reject' : 'admin.creatives.take_down',
             )}
@@ -370,7 +372,7 @@ function RejectDialog({
       onClose={onClose}
       title={t('admin.creatives.reject_title')}
     >
-      <div className="space-y-4">
+      <div className={FIELD_COLUMN}>
         <p className="text-sm text-white/70">
           {t('admin.creatives.reject_hint')}
         </p>
@@ -394,13 +396,12 @@ function RejectDialog({
           maxLength={AD_REJECTION_REASON_MAX_LENGTH}
           rows={4}
         />
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" className="min-h-11" onClick={onClose}>
+        <div className={BUTTON_PAIR}>
+          <Button variant="secondary" onClick={onClose}>
             {t('admin.shared.cancel')}
           </Button>
           <Button
             variant="danger"
-            className="min-h-11"
             isLoading={deciding}
             disabled={!rule || facts.length < AD_REJECTION_REASON_MIN_LENGTH}
             onClick={() => rule && onReject(rule, facts)}

@@ -117,7 +117,6 @@ export default function CreativesTab() {
               action={
                 <Button
                   variant="secondary"
-                  className="min-h-11"
                   isLoading={isFetching}
                   onClick={() => void refetch()}
                 >
