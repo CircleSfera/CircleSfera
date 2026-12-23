@@ -18,6 +18,7 @@ import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { Pagination, SearchInput, StatusBadge } from './AdminTable';
 import { adminToast } from './adminToast';
+import { usePageInRange } from './usePageInRange';
 
 export default function WhitelistTab() {
   const { t, i18n } = useTranslation();
@@ -31,13 +32,16 @@ export default function WhitelistTab() {
   const [createName, setCreateName] = useState('');
   const debouncedSearch = useDebouncedValue(search, 400);
 
-  const { data, isLoading } = useQuery<PaginatedResponse<WhitelistEntry>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<WhitelistEntry>
+  >({
     queryKey: ['admin', 'whitelist', page, debouncedSearch],
     queryFn: () =>
       adminApi
         .getWhitelist(page, 10, debouncedSearch || undefined)
         .then((res) => res.data as PaginatedResponse<WhitelistEntry>),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const entries = data?.data ?? [];
   const selectedEntry =

@@ -49,11 +49,11 @@ export default function AppealsTab() {
     status: 'APPROVED' | 'REJECTED';
   } | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ['admin', 'appeals', page, PAGE_SIZE, view],
     queryFn: () => getAdminAppeals(page, PAGE_SIZE, view || undefined),
   });
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
   const appeals = data?.data ?? [];
   const selected = appeals.find((appeal) => appeal.id === selectedId) ?? null;
 

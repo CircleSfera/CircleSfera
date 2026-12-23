@@ -45,7 +45,7 @@ export default function CreativesTab() {
     queryFn: () => creativeReviewApi.list(view, page, PAGE_SIZE),
   });
   const ads = data?.data ?? [];
-  usePageInRange(page, data?.meta, setPage);
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
   const current = ads.find((ad) => ad.id === opened?.id);
   const changed = !!current && current.submittedAt !== opened?.submittedAt;
   // Of the same version, what keeps it from being approved may have changed.

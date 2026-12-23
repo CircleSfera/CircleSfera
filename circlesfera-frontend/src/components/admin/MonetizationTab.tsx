@@ -25,6 +25,7 @@ import {
 import { adminToast } from './adminToast';
 import { RecurringIncomeDays } from './RecurringIncomeDays';
 import StatCard from './StatCard';
+import { usePageInRange } from './usePageInRange';
 
 export default function MonetizationTab() {
   const { t, i18n } = useTranslation();
@@ -42,9 +43,11 @@ export default function MonetizationTab() {
     queryFn: () => adminApi.getMonetizationAnalytics().then((res) => res.data),
   });
 
-  const { data: txData, isLoading: txLoading } = useQuery<
-    PaginatedResponse<AdminTransaction>
-  >({
+  const {
+    data: txData,
+    isLoading: txLoading,
+    isFetching: txFetching,
+  } = useQuery<PaginatedResponse<AdminTransaction>>({
     queryKey: ['admin', 'transactions', txPage, txStatus, debouncedTxSearch],
     queryFn: () =>
       adminApi
@@ -56,6 +59,7 @@ export default function MonetizationTab() {
         )
         .then((res) => res.data),
   });
+  usePageInRange(txPage, txFetching ? undefined : txData?.meta, setTxPage);
 
   const handleExportLedger = async () => {
     try {

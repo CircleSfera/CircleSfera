@@ -18,6 +18,7 @@ import {
 import { AdminPageHeader } from './AdminPageHeader';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { FilterDropdown, Pagination, SearchInput } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 const STATUSES = [
   'ACTIVE',
@@ -58,7 +59,7 @@ export default function SubscriptionsTab() {
   const [status, setStatus] = useState('');
   const [planId, setPlanId] = useState('');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'subscriptions', page, debouncedSearch, status, planId],
     queryFn: () =>
       adminApi
@@ -71,6 +72,7 @@ export default function SubscriptionsTab() {
         })
         .then((res) => res.data),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   // The plan filter needs the catalogue, which has its own permission: staff
   // without it get no filter and no refused request.

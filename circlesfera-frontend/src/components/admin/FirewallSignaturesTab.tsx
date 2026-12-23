@@ -15,6 +15,7 @@ import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination } from './AdminTable';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -52,13 +53,16 @@ export default function FirewallSignaturesTab({ onToast, views }: Props) {
   const queryClient = useQueryClient();
   const stepUp = useAdminStepUp();
 
-  const { data, isLoading } = useQuery<PaginatedResponse<FirewallSignature>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<FirewallSignature>
+  >({
     queryKey: ['admin', 'firewall', page],
     queryFn: () =>
       adminApi
         .getFirewallSignatures(page, 20)
         .then((res) => res.data as PaginatedResponse<FirewallSignature>),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const items = data?.data || [];
   const selectedItem =

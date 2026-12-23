@@ -32,6 +32,7 @@ import {
   SearchInput,
   StatusBadge,
 } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 interface AdminPromotion {
   id: string;
@@ -73,7 +74,9 @@ export default function PromotionsTab({ onToast }: Props) {
   const [selectedPromoId, setSelectedPromoId] = useState<string | null>(null);
   const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminPromotion>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminPromotion>
+  >({
     queryKey: ['admin', 'promotions', page, debouncedSearch, statusFilter],
     queryFn: () =>
       adminApi
@@ -85,6 +88,7 @@ export default function PromotionsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminPromotion>),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const promos = data?.data || [];
   const selectedPromo = promos.find((p) => p.id === selectedPromoId);

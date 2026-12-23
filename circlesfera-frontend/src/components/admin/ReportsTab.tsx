@@ -45,6 +45,8 @@ import {
   useAdminQueueUserFilter,
 } from './AdminUserFilterChip';
 import { adminTabPath } from './adminNav';
+import { usePageInRange } from './usePageInRange';
+import { useShownSelection } from './useShownSelection';
 
 // Where the reported post or profile is seen by participants. The staff
 // sites do not serve those pages, and the other kinds have no page of
@@ -86,7 +88,6 @@ export default function ReportsTab({ onToast }: Props) {
   const [mineOnly, setMineOnly] = useState(false);
   const adminId = useAdminAuthStore((s) => s.admin?.id);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [internalNotes, setInternalNotes] = useState('');
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -97,16 +98,11 @@ export default function ReportsTab({ onToast }: Props) {
   const debouncedSearch = useDebouncedValue(search, 400);
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    setStatusFilter(userId ? '' : 'PENDING');
-    setPage(1);
-    setSelectedReportId(null);
-    setSelectedIds(new Set());
-  }, [userId]);
-
   const assignedAdminId = mineOnly && adminId ? adminId : undefined;
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminReport>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminReport>
+  >({
     queryKey: [
       'admin',
       'reports',
@@ -128,9 +124,20 @@ export default function ReportsTab({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminReport>),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const reports = data?.data ?? [];
+  const [selectedIds, setSelectedIds] = useShownSelection(
+    reports.map((r) => r.id),
+  );
   const selectedReport = reports.find((r) => r.id === selectedReportId);
+
+  useEffect(() => {
+    setStatusFilter(userId ? '' : 'PENDING');
+    setPage(1);
+    setSelectedReportId(null);
+    setSelectedIds(new Set());
+  }, [userId, setSelectedIds]);
 
   useEffect(() => {
     setInternalNotes(selectedReport?.internalNotes ?? '');

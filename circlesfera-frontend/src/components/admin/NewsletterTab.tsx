@@ -14,6 +14,7 @@ import { AdminEmptyState } from './AdminEmptyState';
 import { AdminListRow } from './AdminList';
 import { AdminPageHeader } from './AdminPageHeader';
 import { FilterDropdown, Pagination } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 // The words for what narrowed a send, as the log keeps it.
 const AUDIENCE_WORDS = {
@@ -50,11 +51,16 @@ export default function NewsletterTab({
     queryFn: () =>
       adminApi.getBroadcastRecipients(audience).then((res) => res.data),
   });
-  const { data: history } = useQuery({
+  const { data: history, isFetching: historyFetching } = useQuery({
     queryKey: ['admin', 'broadcast', 'history', historyPage],
     queryFn: () =>
       adminApi.getBroadcastHistory(historyPage, 10).then((res) => res.data),
   });
+  usePageInRange(
+    historyPage,
+    historyFetching ? undefined : history?.meta,
+    setHistoryPage,
+  );
   const people =
     recipients === undefined
       ? undefined

@@ -43,6 +43,7 @@ import {
 } from './AdminTable';
 import UserDetailPanel from './UserDetailPanel';
 import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
+import { usePageInRange } from './usePageInRange';
 
 interface Props {
   onToast: (msg: string, type: 'success' | 'error') => void;
@@ -121,7 +122,9 @@ export default function Dashboard({ onToast }: Props) {
     queryFn: () => adminApi.getEnhancedStats(),
   });
 
-  const { data, isLoading } = useQuery<PaginatedResponse<AdminUser>>({
+  const { data, isLoading, isFetching } = useQuery<
+    PaginatedResponse<AdminUser>
+  >({
     queryKey: [
       'admin',
       'users',
@@ -141,6 +144,7 @@ export default function Dashboard({ onToast }: Props) {
         )
         .then((res) => res.data as PaginatedResponse<AdminUser>),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const clearConfirm = () =>
     setConfirmAction({ type: null, id: null, username: '' });

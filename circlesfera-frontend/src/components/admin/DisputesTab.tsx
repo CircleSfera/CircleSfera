@@ -15,6 +15,7 @@ import { AdminPageHeader } from './AdminPageHeader';
 import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { Pagination } from './AdminTable';
+import { usePageInRange } from './usePageInRange';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -41,7 +42,7 @@ export default function DisputesTab() {
   const [page, setPage] = useState(1);
   const [state, setState] = useState<'open' | 'closed' | 'all'>('open');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'disputes', page, state],
     queryFn: () =>
       adminApi
@@ -52,6 +53,7 @@ export default function DisputesTab() {
         })
         .then((res) => res.data),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const now = Date.now();
 

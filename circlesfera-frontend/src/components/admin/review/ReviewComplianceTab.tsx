@@ -22,6 +22,7 @@ import { AdminPageHeader } from '../AdminPageHeader';
 import { AdminSegmentedControl } from '../AdminSegmentedControl';
 import { AdminListSkeleton } from '../AdminSkeletons';
 import { Pagination } from '../AdminTable';
+import { usePageInRange } from '../usePageInRange';
 import {
   ReviewFigure,
   ReviewIntro,
@@ -41,13 +42,14 @@ export default function ReviewComplianceTab() {
   const [page, setPage] = useState(1);
   const summary = useReviewSummary();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['admin', 'review', 'enforcement', kind, page],
     queryFn: () =>
       reviewApi
         .enforcement({ kind, page, limit: PAGE_SIZE })
         .then((res) => res.data),
   });
+  usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
   const day = (value: string | null) =>
     value ? formatDay(value, i18n.language) : null;

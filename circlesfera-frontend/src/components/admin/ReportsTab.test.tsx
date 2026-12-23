@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../../services/admin.service';
 import { useAdminAuthStore } from '../../stores/adminAuthStore';
@@ -260,6 +266,43 @@ describe('ReportsTab', () => {
     expect(onToast).toHaveBeenCalledWith(
       i18n!.t('admin.reports.toast_bulk_resolved', { count: 2 }),
       'success',
+    );
+  });
+
+  it('leaves out of a decision on several the one decided on its own', async () => {
+    vi.mocked(adminApi.getReports)
+      .mockResolvedValueOnce(
+        page([
+          report(),
+          report({ id: 'r2', targetContent: { author: 'leo' } }),
+        ]) as never,
+      )
+      .mockResolvedValue(
+        page([report({ id: 'r2', targetContent: { author: 'leo' } })]) as never,
+      );
+    vi.mocked(adminApi.bulkUpdateReports).mockResolvedValue({} as never);
+    const { i18n, queryClient } = renderWithProviders(
+      <ReportsTab onToast={onToast} />,
+    );
+    await screen.findByText('@leo');
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: i18n!.t('admin.shared.select_all'),
+      }),
+    );
+
+    await act(() => queryClient.invalidateQueries());
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n!.t('admin.reports.bulk_resolve'),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(adminApi.bulkUpdateReports).toHaveBeenCalledWith(
+        ['r2'],
+        'RESOLVED',
+      ),
     );
   });
 
