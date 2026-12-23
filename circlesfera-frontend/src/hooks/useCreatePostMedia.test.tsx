@@ -119,6 +119,34 @@ describe('useCreatePostMedia', () => {
       ]);
     });
 
+    it('takes one selection at a time, and says it is at it', async () => {
+      const { pick, media } = setup();
+      let measured: (seconds: number) => void = () => {};
+      vi.mocked(probeVideoDuration).mockReturnValueOnce(
+        new Promise((resolve) => {
+          measured = resolve;
+        }),
+      );
+      let first: Promise<void> = Promise.resolve();
+      act(() => {
+        first = media().handleFileSelect({
+          target: { files: [clip('slow.mp4')] },
+        } as never);
+      });
+      expect(media().isAddingFiles).toBe(true);
+      await pick(photo('meanwhile.jpg'));
+      await act(async () => {
+        measured(5);
+        await first;
+      });
+      expect(media().isAddingFiles).toBe(false);
+      await pick(photo('after.jpg'));
+      expect(media().mediaFiles.map((m) => m.file.name)).toEqual([
+        'slow.mp4',
+        'after.jpg',
+      ]);
+    });
+
     it('does nothing when the dialog is closed with no file', async () => {
       const { pick, media, page } = setup();
 

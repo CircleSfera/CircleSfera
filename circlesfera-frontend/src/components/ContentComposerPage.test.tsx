@@ -595,15 +595,26 @@ describe('ContentComposerPage', () => {
         expect(at.path).toBe('/live/broadcast');
       });
 
-      it('a post picks from its own upload step, and back returns to the camera', () => {
-        compose({ mode: 'POST' });
+      it.each([
+        ['POST', true, 'image/*,video/*'],
+        ['FRAME', false, 'video/*'],
+      ] as const)(
+        'a %s opens the picker of the device at once, with what it takes',
+        (mode, several, takes) => {
+          compose({ mode });
+          const input =
+            document.querySelector<HTMLInputElement>('input[type="file"]');
+          if (!input) throw new Error('no file input');
+          const click = vi.spyOn(input, 'click').mockImplementation(() => {});
 
-        act(() => seen.capture.onOpenGallery());
-        expect(screen.getByTestId('upload-step')).toBeInTheDocument();
+          act(() => seen.capture.onOpenGallery());
 
-        fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-        expect(screen.getByTestId('story-capture')).toBeInTheDocument();
-      });
+          expect(click).toHaveBeenCalledTimes(1);
+          expect(input.multiple).toBe(several);
+          expect(input.accept).toBe(takes);
+          expect(screen.getByTestId('story-capture')).toBeInTheDocument();
+        },
+      );
 
       it.each(['POST', 'FRAME'])(
         'on a computer a %s starts on the gallery, and back leaves',
@@ -1163,6 +1174,39 @@ describe('ContentComposerPage', () => {
       rerender(<ContentComposerPage />);
       await back();
       expect(hook.reset).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows how the sharing goes, over the screen it was shared from', () => {
+      const { rerender } = compose({
+        step: 'caption',
+        mediaFiles: [photo],
+        caption: 'Hola',
+        isPending: true,
+        shareStep: { kind: 'uploading', sent: 0.3 },
+      });
+      expect(screen.getByTestId('share-progress')).toHaveTextContent('30 %');
+      expect(screen.getByTestId('content-composer')).toHaveAttribute('inert');
+
+      composer.state = { ...composer.state, isPending: false, shareStep: null };
+      rerender(<ContentComposerPage />);
+      expect(screen.queryByTestId('share-progress')).not.toBeInTheDocument();
+      expect(screen.getByTestId('content-composer')).not.toHaveAttribute(
+        'inert',
+      );
+    });
+
+    it('goes on only once the files being added are ready', () => {
+      const { rerender } = compose({
+        step: 'edit',
+        mediaFiles: [photo],
+        isAddingFiles: true,
+      });
+      const next = () => screen.getByRole('button', { name: 'Next' });
+      expect(next()).toBeDisabled();
+
+      composer.state = { ...composer.state, isAddingFiles: false };
+      rerender(<ContentComposerPage />);
+      expect(next()).toBeEnabled();
     });
 
     it('asks before the page is closed while it is being shared', () => {

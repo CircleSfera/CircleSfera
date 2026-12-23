@@ -219,6 +219,7 @@ export function useCreatePost() {
     ...state,
     ...media,
     handleSubmit: mutation.handleSubmit,
+    shareStep: mutation.shareStep,
     reset,
     discardStory,
     confirmDiscard,

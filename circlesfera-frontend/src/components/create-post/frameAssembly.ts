@@ -9,7 +9,14 @@ import type { FrameClip } from './frameClips';
 
 /** Where the putting together of a Frame is, to show it. */
 export type FrameAssemblyStep =
-  { kind: 'uploading'; done: number; total: number } | { kind: 'assembling' };
+  | {
+      kind: 'uploading';
+      done: number;
+      total: number;
+      /** How much of the clip on its way has gone, from 0 to 1. */
+      sent?: number;
+    }
+  | { kind: 'assembling' };
 
 export class FrameAssemblyError extends Error {
   readonly reason: 'failed' | 'timeout';
@@ -89,7 +96,18 @@ export async function assembleFrame(
     signal?.throwIfAborted();
     const { data } = await deps.api.uploadFrameClip(
       asForm(clip.file, clip.file.name),
-      request,
+      {
+        ...request,
+        onUploadProgress: ({ loaded, total: size }) => {
+          if (!size) return;
+          onStep({
+            kind: 'uploading',
+            done: index,
+            total: clips.length,
+            sent: Math.min(1, loaded / size),
+          });
+        },
+      },
     );
     sent.push({ url: data.url, startMs: clip.startMs, endMs: clip.endMs });
   }

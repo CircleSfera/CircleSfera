@@ -1,9 +1,10 @@
 import type { PlaceInput, PostShape } from '@circlesfera/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import type { ShareStep } from '../components/create-post/ShareProgress';
 import { buildPostElement } from '../components/story/storyComposer.append';
 import { STORY_STICKER_MAX } from '../components/story/storyComposer.constants';
 import type { StoryCanvasSize } from '../components/story/storyComposer.export';
@@ -46,6 +47,7 @@ import type { UploadResult } from './useMediaUpload';
 async function frameFromServer(
   media: MediaFile,
   window: NonNullable<MediaFile['videoData']>,
+  onStep: (step: ShareStep) => void,
 ): Promise<MediaFile> {
   const [{ assembleFrame }, { frameLookFromFilterText }] = await Promise.all([
     import('../components/create-post/frameAssembly'),
@@ -63,7 +65,12 @@ async function frameFromServer(
       look: frameLookFromFilterText(media.filter),
       muted: window.muted,
     },
-    () => {},
+    (step) =>
+      onStep(
+        step.kind === 'uploading' && step.sent !== undefined && step.sent < 1
+          ? { kind: 'uploading', sent: step.sent }
+          : { kind: 'preparing' },
+      ),
   );
   return {
     ...media,
@@ -111,6 +118,7 @@ interface MutationDeps {
   uploadFiles: (
     files: MediaFile[],
     altTextMap: Record<number, string>,
+    onProgress?: (sent: number) => void,
   ) => Promise<UploadResult[]>;
   setShowFrameTrim: (val: boolean) => void;
 }
@@ -139,6 +147,8 @@ export function useCreatePostMutation(deps: MutationDeps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Where the sharing is, to show it; none while nothing is being shared.
+  const [shareStep, setShareStep] = useState<ShareStep | null>(null);
 
   const createPostMutation = useMutation({
     mutationFn: async (data: CreatePostDto) => {
@@ -221,6 +231,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
 
     try {
       deps.setIsProcessingEdit(true);
+      setShareStep({ kind: 'preparing' });
 
       const processedFilesPromises = deps.mediaFiles.map(async (m) => {
         if (
@@ -234,7 +245,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
         // painted over it and its filter: the phone does not re-encode it.
         if (deps.mode === 'FRAME' && m.type === 'video' && m.videoData) {
           try {
-            return await frameFromServer(m, m.videoData);
+            return await frameFromServer(m, m.videoData, setShareStep);
           } catch (e) {
             logger.error(
               'Error putting a Frame together, failing submission',
@@ -277,10 +288,32 @@ export function useCreatePostMutation(deps: MutationDeps) {
       });
 
       const finalMediaFiles = await Promise.all(processedFilesPromises);
-      const uploadedMedia = await deps.uploadFiles(
-        finalMediaFiles,
+      // What goes with them is sent at once with them, as part of the same
+      // progress: what is painted over a video story, which keeps its video
+      // and goes only with the very one it was painted on, or the image
+      // chosen as the cover of a frame.
+      const layer =
+        deps.mode === 'STORY' &&
+        deps.storyOverlay &&
+        finalMediaFiles[0]?.type === 'video' &&
+        deps.storyOverlay.video === deps.mediaFiles[0]?.file
+          ? deps.storyOverlay.layer
+          : null;
+      const extra = layer ?? (deps.mode === 'FRAME' ? deps.coverImage : null);
+      const uploaded = await deps.uploadFiles(
+        extra
+          ? [...finalMediaFiles, { file: extra, url: '', type: 'image' }]
+          : finalMediaFiles,
         deps.altTextMap,
+        // Sent whole, the server still has to take it in.
+        (sent) =>
+          setShareStep(
+            sent < 1 ? { kind: 'uploading', sent } : { kind: 'publishing' },
+          ),
       );
+      const uploadedMedia = uploaded.slice(0, finalMediaFiles.length);
+      const extraUrl = extra ? uploaded[finalMediaFiles.length].url : undefined;
+      setShareStep({ kind: 'publishing' });
 
       if (deps.mode === 'STORY') {
         // The stickers of a composed story go with it; it is one picture.
@@ -288,22 +321,6 @@ export function useCreatePostMutation(deps: MutationDeps) {
           deps.storyElements,
           deps.storyCanvasSize,
         );
-        // A video keeps its video: what is painted over it goes as a layer,
-        // only with the very video it was painted on.
-        const layer =
-          deps.storyOverlay &&
-          uploadedMedia[0]?.type === 'video' &&
-          deps.storyOverlay.video === deps.mediaFiles[0]?.file
-            ? deps.storyOverlay.layer
-            : null;
-        const overlayUrl = layer
-          ? (
-              await deps.uploadFiles(
-                [{ file: layer, url: '', type: 'image' }],
-                {},
-              )
-            )[0].url
-          : undefined;
         const sent = await Promise.allSettled(
           deps.mediaFiles.map(async (media, idx) => {
             const { file } = media;
@@ -334,7 +351,7 @@ export function useCreatePostMutation(deps: MutationDeps) {
                 ? new Date(deps.scheduledAt).toISOString()
                 : undefined,
               ...(idx === 0 && stickers.length > 0 ? { stickers } : {}),
-              ...(idx === 0 && overlayUrl ? { overlayUrl } : {}),
+              ...(idx === 0 && extraUrl ? { overlayUrl: extraUrl } : {}),
             });
             published.current.set(file, look);
           }),
@@ -346,16 +363,6 @@ export function useCreatePostMutation(deps: MutationDeps) {
         await stepOffBackGuard();
         navigate('/');
       } else {
-        // An image chosen as a frame's cover is sent as any other upload.
-        const coverImageUrl =
-          deps.mode === 'FRAME' && deps.coverImage
-            ? (
-                await deps.uploadFiles(
-                  [{ file: deps.coverImage, url: '', type: 'image' }],
-                  {},
-                )
-              )[0].url
-            : undefined;
         const payload: CreatePostDto = {
           caption: deps.caption,
           hideLikes: deps.hideLikes,
@@ -366,8 +373,8 @@ export function useCreatePostMutation(deps: MutationDeps) {
           // The cover of a frame, when its author chose one.
           ...(deps.mode === 'FRAME' &&
             deps.coverTimeMs !== null &&
-            !coverImageUrl && { coverTimeMs: deps.coverTimeMs }),
-          ...(coverImageUrl && { coverImageUrl }),
+            !extraUrl && { coverTimeMs: deps.coverTimeMs }),
+          ...(extraUrl && { coverImageUrl: extraUrl }),
           // A song chosen here plays over the video; one already mixed into
           // it (from the Edits Studio) is sent so it counts as used, and the
           // video keeps its own sound.
@@ -489,12 +496,14 @@ export function useCreatePostMutation(deps: MutationDeps) {
           ),
       );
     } finally {
+      setShareStep(null);
       deps.setIsProcessingEdit(false);
     }
   };
 
   return {
     handleSubmit,
+    shareStep,
     isPending: createPostMutation.isPending || createStoryMutation.isPending,
   };
 }

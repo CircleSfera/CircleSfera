@@ -1,6 +1,6 @@
 import { DEFAULT_POST_SHAPE, POST_SHAPES } from '@circlesfera/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { toast } from 'react-hot-toast';
 import { I18nextProvider } from 'react-i18next';
@@ -96,7 +96,11 @@ function setup(overrides: Record<string, unknown> = {}) {
   const { result } = renderHook(() => useCreatePostMutation(deps as never), {
     wrapper,
   });
-  return { deps, submit: () => act(() => result.current.handleSubmit()) };
+  return {
+    deps,
+    result,
+    submit: () => act(() => result.current.handleSubmit()),
+  };
 }
 
 describe('useCreatePostMutation', () => {
@@ -200,6 +204,49 @@ describe('useCreatePostMutation', () => {
       expect(sent.templateId).toBeUndefined();
       expect(studioTemplatesApi.create).not.toHaveBeenCalled();
     });
+  });
+
+  it('says where the sharing is, and nothing once it is over, well or not', async () => {
+    const { result, deps } = setup();
+    expect(result.current.shareStep).toBeNull();
+    let tell: (sent: number) => void = () => {};
+    let finish: (value: unknown) => void = () => {};
+    let fail: (reason: unknown) => void = () => {};
+    vi.mocked(deps.uploadFiles).mockImplementation(
+      (_files, _alt, onProgress) => {
+        tell = onProgress;
+        return new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        });
+      },
+    );
+
+    let sharing: Promise<void> = Promise.resolve();
+    act(() => {
+      sharing = result.current.handleSubmit();
+    });
+    expect(result.current.shareStep).toEqual({ kind: 'preparing' });
+    await waitFor(() => expect(deps.uploadFiles).toHaveBeenCalled());
+    act(() => tell(0.4));
+    expect(result.current.shareStep).toEqual({ kind: 'uploading', sent: 0.4 });
+    act(() => tell(1));
+    expect(result.current.shareStep).toEqual({ kind: 'publishing' });
+    await act(async () => {
+      finish(UPLOADED);
+      await sharing;
+    });
+    expect(result.current.shareStep).toBeNull();
+
+    act(() => {
+      sharing = result.current.handleSubmit();
+    });
+    await waitFor(() => expect(deps.uploadFiles).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      fail(new Error('offline'));
+      await sharing;
+    });
+    expect(result.current.shareStep).toBeNull();
   });
 
   it('does nothing without media', async () => {
@@ -321,16 +368,21 @@ describe('useCreatePostMutation', () => {
         coverTimeMs: 4200,
         coverImage: cover,
       });
-      vi.mocked(deps.uploadFiles)
-        .mockResolvedValueOnce(UPLOADED)
-        .mockResolvedValueOnce([{ url: '/uploads/cover.jpg', type: 'image' }]);
+      vi.mocked(deps.uploadFiles).mockResolvedValueOnce([
+        ...UPLOADED,
+        { url: '/uploads/cover.jpg', type: 'image' },
+      ]);
       await submit();
 
-      expect(deps.uploadFiles).toHaveBeenLastCalledWith(
-        [{ file: cover, url: '', type: 'image' }],
-        {},
-      );
+      // In the one upload, whose progress is the one that is shown.
+      expect(deps.uploadFiles).toHaveBeenCalledTimes(1);
+      expect(deps.uploadFiles.mock.calls[0][0][1]).toEqual({
+        file: cover,
+        url: '',
+        type: 'image',
+      });
       const sent = vi.mocked(postsApi.create).mock.calls[0][0];
+      expect(sent.media).toEqual(UPLOADED);
       expect(sent).toMatchObject({ coverImageUrl: '/uploads/cover.jpg' });
       expect(sent).not.toHaveProperty('coverTimeMs');
     });
@@ -606,13 +658,15 @@ describe('useCreatePostMutation', () => {
       mediaFiles: [clip],
       storyOverlay: { video: clip.file, layer },
     });
-    deps.uploadFiles
-      .mockResolvedValueOnce([{ url: '/uploads/v.mp4', type: 'video' }])
-      .mockResolvedValueOnce([{ url: '/uploads/l.avif', type: 'image' }]);
+    deps.uploadFiles.mockResolvedValueOnce([
+      { url: '/uploads/v.mp4', type: 'video' },
+      { url: '/uploads/l.avif', type: 'image' },
+    ]);
     await submit();
 
     expect(deps.uploadFiles.mock.calls[0][0][0].file).toBe(clip.file);
-    expect(deps.uploadFiles.mock.calls[1][0][0]).toEqual({
+    expect(deps.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(deps.uploadFiles.mock.calls[0][0][1]).toEqual({
       file: layer,
       url: '',
       type: 'image',
