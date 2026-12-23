@@ -17,7 +17,6 @@ import {
 const sdk = vi.hoisted(() => ({
   createRoom: vi.fn(),
   listRooms: vi.fn(),
-  listParticipants: vi.fn(),
   deleteRoom: vi.fn(),
   removeParticipant: vi.fn(),
   updateParticipant: vi.fn(),
@@ -43,7 +42,6 @@ vi.mock('livekit-server-sdk', async (importOriginal) => {
       Object.assign(this, {
         createRoom: sdk.createRoom,
         listRooms: sdk.listRooms,
-        listParticipants: sdk.listParticipants,
         deleteRoom: sdk.deleteRoom,
         removeParticipant: sdk.removeParticipant,
         updateParticipant: sdk.updateParticipant,
@@ -220,27 +218,34 @@ describe('LiveRecordingService', () => {
   });
 
   describe('isInRoom', () => {
-    it('says whether a Profile is among those in the room', async () => {
-      sdk.listParticipants.mockResolvedValue([{ identity: 'host' }]);
+    it('finds one whose connection answers, and changes nothing of theirs', async () => {
+      sdk.updateParticipant.mockResolvedValueOnce({ identity: 'host' });
       await expect(service.isInRoom('s1', 'host')).resolves.toBe(true);
-      await expect(service.isInRoom('s1', 'other')).resolves.toBe(false);
-      expect(sdk.listParticipants).toHaveBeenCalledWith('s1');
+      expect(sdk.updateParticipant).toHaveBeenCalledWith('s1', 'host', {});
     });
 
-    it('finds nobody in a room that is gone', async () => {
-      sdk.listParticipants.mockRejectedValueOnce(
-        new ServerError('twirp', 'room not found', 404, 'not_found'),
+    it.each([
+      ['is not in the room', 'participant does not exist', 404, 'not_found'],
+      [
+        'is only in the copy, with no connection',
+        'no response from servers',
+        503,
+        'unavailable',
+      ],
+    ])('does not find one who %s', async (_case, message, status, code) => {
+      sdk.updateParticipant.mockRejectedValueOnce(
+        new ServerError('twirp', message, status, code),
       );
       await expect(service.isInRoom('s1', 'host')).resolves.toBe(false);
     });
 
     it('does not know when the live service fails or is late', async () => {
-      sdk.listParticipants.mockRejectedValueOnce(new Error('unreachable'));
+      sdk.updateParticipant.mockRejectedValueOnce(new Error('unreachable'));
       await expect(service.isInRoom('s1', 'host')).resolves.toBeNull();
 
       vi.useFakeTimers();
       try {
-        sdk.listParticipants.mockReturnValueOnce(new Promise(() => {}));
+        sdk.updateParticipant.mockReturnValueOnce(new Promise(() => {}));
         const isIn = service.isInRoom('s1', 'host');
         await vi.advanceTimersByTimeAsync(3000);
         await expect(isIn).resolves.toBeNull();

@@ -1357,10 +1357,6 @@ model LiveStream {
   // the host.
   endedByStaff        Boolean             @default(false)
 
-  // Since when the host is not in the live's room, while it is on air; null
-  // when they are in it. The live ends when they do not come back.
-  hostMissingSince DateTime?
-
   // A host's streams are erased with the host.
   host           Profile             @relation("LiveStreamHost", fields: [hostId], references: [id], onDelete: Cascade)
   coHost         Profile?            @relation("LiveStreamCoHost", fields: [coHostId], references: [id], onDelete: SetNull)

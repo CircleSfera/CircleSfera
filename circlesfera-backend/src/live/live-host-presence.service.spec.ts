@@ -7,42 +7,38 @@ import {
 } from './live-host-presence.service.js';
 import type { LiveRecordingService } from './recording/live-recording.service.js';
 
-const NOW = new Date('2026-10-27T12:00:00Z');
-const later = (ms: number) => new Date(NOW.getTime() + ms);
+const LOOK_MS = 30_000;
+const LOOKS_TO_END = HOST_MISSING_MS / LOOK_MS + 1;
 
 describe('LiveHostPresenceService', () => {
-  // The lives on air, as the table holds them.
-  let lives: { id: string; hostId: string; hostMissingSince: Date | null }[];
+  let lives: { id: string; hostId: string }[];
   // Who is in each open room; null when the live service does not say.
   let rooms: Map<string, string[] | null> | null;
   let endStream: ReturnType<typeof vi.fn>;
   let findMany: ReturnType<typeof vi.fn>;
   let service: LiveHostPresenceService;
+  let time: number;
+
+  /** Looks as many times as said, half a minute apart; how many ended. */
+  const look = async (times = 1) => {
+    let ended = 0;
+    for (let i = 0; i < times; i++) {
+      ended += await service.endLivesWithoutHost(new Date(time));
+      time += LOOK_MS;
+    }
+    return ended;
+  };
 
   beforeEach(() => {
-    lives = [{ id: 's1', hostId: 'ana', hostMissingSince: null }];
+    time = new Date('2026-10-27T12:00:00Z').getTime();
+    lives = [{ id: 's1', hostId: 'ana' }];
     rooms = new Map([['s1', ['ana', 'viewer']]]);
     endStream = vi.fn(async (_host: string, id: string) => {
       const before = lives.length;
       lives = lives.filter((live) => live.id !== id);
       return { success: true, endedCount: before - lives.length };
     });
-    findMany = vi.fn(async () => lives.map((live) => ({ ...live })));
-    const prisma = {
-      liveStream: {
-        findMany,
-        updateMany: vi.fn(
-          async (args: {
-            where: { id: string };
-            data: { hostMissingSince: Date | null };
-          }) => {
-            const live = lives.find(({ id }) => id === args.where.id);
-            if (live) Object.assign(live, args.data);
-            return { count: live ? 1 : 0 };
-          },
-        ),
-      },
-    };
+    findMany = vi.fn(async () => lives);
     const recording = {
       openRooms: vi.fn(async () => rooms && new Set(rooms.keys())),
       isInRoom: vi.fn(async (id: string, identity: string) => {
@@ -51,17 +47,14 @@ describe('LiveHostPresenceService', () => {
       }),
     };
     service = new LiveHostPresenceService(
-      prisma as unknown as PrismaService,
+      { liveStream: { findMany } } as unknown as PrismaService,
       { endStream } as unknown as LiveService,
       recording as unknown as LiveRecordingService,
     );
   });
 
   it('leaves alone a live whose host is in its room', async () => {
-    await service.endLivesWithoutHost(NOW);
-    await service.endLivesWithoutHost(later(HOST_MISSING_MS));
-
-    expect(lives[0].hostMissingSince).toBeNull();
+    await expect(look(LOOKS_TO_END * 2)).resolves.toBe(0);
     expect(endStream).not.toHaveBeenCalled();
   });
 
@@ -74,68 +67,66 @@ describe('LiveHostPresenceService', () => {
       if (people) rooms?.set('s1', people);
       else rooms?.delete('s1');
 
-      await expect(service.endLivesWithoutHost(NOW)).resolves.toBe(0);
-      await expect(
-        service.endLivesWithoutHost(later(HOST_MISSING_MS - 1)),
-      ).resolves.toBe(0);
+      await expect(look(LOOKS_TO_END - 1)).resolves.toBe(0);
       expect(endStream).not.toHaveBeenCalled();
-
-      await expect(
-        service.endLivesWithoutHost(later(HOST_MISSING_MS)),
-      ).resolves.toBe(1);
+      await expect(look()).resolves.toBe(1);
       expect(endStream).toHaveBeenCalledExactlyOnceWith('ana', 's1');
     },
   );
 
   it('counts again from the start for a host who came back in between', async () => {
     rooms?.set('s1', []);
-    await service.endLivesWithoutHost(NOW);
+    await look(LOOKS_TO_END - 1);
     rooms?.set('s1', ['ana']);
-    await service.endLivesWithoutHost(later(60_000));
-    expect(lives[0].hostMissingSince).toBeNull();
-
+    await look();
     rooms?.set('s1', []);
-    await service.endLivesWithoutHost(later(HOST_MISSING_MS));
-    await service.endLivesWithoutHost(later(HOST_MISSING_MS + 60_000));
-    expect(endStream).not.toHaveBeenCalled();
+    await expect(look(LOOKS_TO_END - 1)).resolves.toBe(0);
+    await expect(look()).resolves.toBe(1);
   });
 
-  it('ends nothing while the live service does not say who is there', async () => {
-    lives[0].hostMissingSince = NOW;
+  it('goes on counting over one look without an answer', async () => {
+    rooms = new Map([['s1', []]]);
+    await look(2);
     rooms = null;
-    await service.endLivesWithoutHost(later(HOST_MISSING_MS * 5));
-    rooms = new Map([['s1', null]]);
-    await service.endLivesWithoutHost(later(HOST_MISSING_MS * 5));
+    await look();
+    rooms = new Map([['s1', []]]);
+    await expect(look(LOOKS_TO_END - 3)).resolves.toBe(1);
+  });
 
+  it('counts again after a while without knowing who was there', async () => {
+    rooms = new Map([['s1', []]]);
+    await look(2);
+    rooms = null;
+    await look(LOOKS_TO_END);
+    rooms = new Map([['s1', null]]);
+    await look(LOOKS_TO_END);
     expect(endStream).not.toHaveBeenCalled();
-    expect(lives[0].hostMissingSince).toEqual(NOW);
+
+    // The host may have been there all that time.
+    rooms = new Map([['s1', []]]);
+    await expect(look(LOOKS_TO_END - 1)).resolves.toBe(0);
+    await expect(look()).resolves.toBe(1);
   });
 
   it('goes on with the others when one cannot be ended, and never throws', async () => {
-    lives = ['s1', 's2'].map((id) => ({
-      id,
-      hostId: 'ana',
-      hostMissingSince: NOW,
-    }));
+    lives = ['s1', 's2'].map((id) => ({ id, hostId: 'ana' }));
     rooms = new Map();
+    await look(LOOKS_TO_END - 1);
     endStream.mockRejectedValueOnce(new Error('down'));
-    await expect(
-      service.endLivesWithoutHost(later(HOST_MISSING_MS)),
-    ).resolves.toBe(1);
+    await expect(look()).resolves.toBe(1);
     expect(endStream).toHaveBeenLastCalledWith('ana', 's2');
+    // The one that could not is asked again.
+    await expect(look()).resolves.toBe(1);
 
     findMany.mockRejectedValueOnce(new Error('down'));
-    await expect(service.endLivesWithoutHost(NOW)).resolves.toBe(0);
+    await expect(look()).resolves.toBe(0);
   });
 
   it('does not count a live its host ended at the same moment', async () => {
-    lives[0].hostMissingSince = NOW;
     rooms = new Map();
+    await look(LOOKS_TO_END - 1);
     endStream.mockResolvedValueOnce({ success: true, endedCount: 0 });
-
-    await expect(
-      service.endLivesWithoutHost(later(HOST_MISSING_MS)),
-    ).resolves.toBe(0);
+    await expect(look()).resolves.toBe(0);
   });
 
   it('runs one round at a time', async () => {
@@ -145,12 +136,12 @@ describe('LiveHostPresenceService', () => {
         answer = resolve;
       }),
     );
-    const first = service.endLivesWithoutHost(NOW);
-    await service.endLivesWithoutHost(NOW);
+    const first = service.endLivesWithoutHost();
+    await service.endLivesWithoutHost();
     expect(findMany).toHaveBeenCalledOnce();
     answer([]);
     await first;
-    await service.endLivesWithoutHost(NOW);
+    await service.endLivesWithoutHost();
     expect(findMany).toHaveBeenCalledTimes(2);
   });
 });

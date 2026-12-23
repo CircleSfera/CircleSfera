@@ -6,10 +6,15 @@ import { LiveRecordingService } from './recording/live-recording.service.js';
 
 /**
  * How long a host may be out of their live's room before it ends. Longer
- * than their app tries to come back after losing the connection: past it, it
- * has left the live for good.
+ * than their app tries to come back after losing the connection, about three
+ * minutes on the worst of networks: past it, it has left the live for good.
  */
-export const HOST_MISSING_MS = 2 * 60 * 1000;
+export const HOST_MISSING_MS = 4 * 60 * 1000;
+/**
+ * How far apart two looks may be to say that a host was missing all along.
+ * With more time between them, unseen, the count starts again.
+ */
+export const LOOKS_APART_MS = 90 * 1000;
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -24,6 +29,9 @@ export class LiveHostPresenceService {
   private readonly logger = new Logger(LiveHostPresenceService.name);
   // One round at a time on this server, however slow the live service is.
   private checking = false;
+  // The hosts seen missing, by live: since when, and when last seen so. Kept
+  // by each server for itself: one that starts begins to count again.
+  private readonly missing = new Map<string, { since: Date; seen: Date }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -33,9 +41,9 @@ export class LiveHostPresenceService {
 
   /**
    * Looks for the host of each live in its room, as the live service tells.
-   * One seen missing is noted with the time, and their live ends, as if they
-   * had ended it, when they are still missing HOST_MISSING_MS later. When
-   * the live service does not answer nothing is known, and nothing changes.
+   * The live of one missing in every look for HOST_MISSING_MS ends, as if
+   * they had ended it. When the live service does not answer nothing is
+   * known, and nothing ends.
    * Returns how many lives ended. Never throws.
    */
   @Cron(CronExpression.EVERY_30_SECONDS)
@@ -46,9 +54,13 @@ export class LiveHostPresenceService {
     try {
       const lives = await this.prisma.liveStream.findMany({
         where: { status: 'LIVE' },
-        select: { id: true, hostId: true, hostMissingSince: true },
+        select: { id: true, hostId: true },
         orderBy: { startedAt: 'asc' },
       });
+      const onAir = new Set(lives.map(({ id }) => id));
+      for (const id of this.missing.keys()) {
+        if (!onAir.has(id)) this.missing.delete(id);
+      }
       if (lives.length === 0) return 0;
       const rooms = await this.recording.openRooms();
       if (!rooms) return 0;
@@ -72,23 +84,23 @@ export class LiveHostPresenceService {
   }
 
   private async checkOne(
-    live: { id: string; hostId: string; hostMissingSince: Date | null },
+    { id, hostId }: { id: string; hostId: string },
     rooms: Set<string>,
     now: Date,
   ): Promise<boolean> {
-    const { id, hostId, hostMissingSince: since } = live;
     const isIn = rooms.has(id)
       ? await this.recording.isInRoom(id, hostId)
       : false;
     if (isIn === null) return false;
-    if (isIn || !since) {
-      if (isIn && !since) return false;
-      await this.prisma.liveStream.updateMany({
-        where: { id, status: 'LIVE' },
-        data: { hostMissingSince: isIn ? null : now },
-      });
+    if (isIn) {
+      this.missing.delete(id);
       return false;
     }
+    const before = this.missing.get(id);
+    const isSameAbsence =
+      before && now.getTime() - before.seen.getTime() <= LOOKS_APART_MS;
+    const since = isSameAbsence ? before.since : now;
+    this.missing.set(id, { since, seen: now });
     if (now.getTime() - since.getTime() < HOST_MISSING_MS) return false;
     const { endedCount } = await this.live.endStream(hostId, id);
     if (endedCount === 0) return false;

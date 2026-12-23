@@ -48,7 +48,8 @@ const START_LOST_MS = 2 * 60 * 1000;
 // ago (or ran past its longest), is given up.
 const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
-// How long the live service is given to list its rooms, or who is in one.
+// How long the live service is given to list its rooms, or to look for
+// someone in one.
 const ROOMS_ANSWER_MS = 3000;
 // What a broadcast that ends has to stop its recording and close its room
 // itself, before the room counts as left open.
@@ -206,16 +207,23 @@ export class LiveRecordingService {
   }
 
   /**
-   * Whether a Profile is in a broadcast's room now, or null when the live
-   * service did not answer within ROOMS_ANSWER_MS. Nobody is in a room that
-   * is gone. Never throws.
+   * Whether a Profile is connected to a broadcast's room now, or null when
+   * the live service did not answer within ROOMS_ANSWER_MS. Never throws.
+   *
+   * Asked with a change of nothing, which their own connection answers. The
+   * list of those in the room is a copy the live service keeps: one it was
+   * stopped without clearing still names whoever was there.
    */
   async isInRoom(streamId: string, identity: string): Promise<boolean | null> {
     try {
-      const people = await inTime(this.rooms().listParticipants(streamId));
-      return people.some((person) => person.identity === identity);
+      await inTime(this.rooms().updateParticipant(streamId, identity, {}));
+      return true;
     } catch (error: unknown) {
-      if (error instanceof ServerError && error.code === 'not_found') {
+      // Not in the room, or in the copy only, with no connection to answer.
+      if (
+        error instanceof ServerError &&
+        (error.code === 'not_found' || error.code === 'unavailable')
+      ) {
         return false;
       }
       this.logger.warn(
