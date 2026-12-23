@@ -323,6 +323,7 @@ export enum ErrorCode {
   // Another request is opening a payment of the campaign, or it was just
   // paid and the campaign has not taken it yet.
   AD_PAYMENT_IN_PROGRESS = 'AD_PAYMENT_IN_PROGRESS',
+  AD_PAYMENT_NOT_APPLIED = 'AD_PAYMENT_NOT_APPLIED',
   // The VAT cannot be worked out for the company's address.
   AD_BILLING_ADDRESS_INVALID = 'AD_BILLING_ADDRESS_INVALID',
   // No paid payment with this id is of the campaign.

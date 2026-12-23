@@ -3,11 +3,15 @@ import {
   type AdCampaignView,
   type AdCheckout,
   type AdInvoiceLink,
+  type AdPaymentStatus,
   ErrorCode,
   type PayAdCampaignInput,
 } from '@circlesfera/shared';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '@prisma/client';
+import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertPayerOfAge } from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
@@ -47,18 +51,29 @@ const CHECKOUT_MINUTES = 35;
 // this was left by a request that stopped half-way.
 const OPENING_MS = 5 * MINUTE_MS;
 
+// A payment still open after this, longer than its page can be, is one whose
+// notice never came.
+const FORGOTTEN_MS = 2 * 60 * MINUTE_MS;
+
+// Forgotten payments settled at a time.
+const FORGOTTEN_BATCH = 100;
+
 const inProgress = () =>
   AppException.Conflict(
     ErrorCode.AD_PAYMENT_IN_PROGRESS,
     'A payment of this campaign is being processed',
   );
 
-type OpenPayment = {
-  id: string;
-  createdAt: Date;
-  customerId: string | null;
-  checkoutSessionId: string | null;
-};
+const OPEN_PAYMENT_SELECT = {
+  id: true,
+  createdAt: true,
+  customerId: true,
+  checkoutSessionId: true,
+} satisfies Prisma.AdCampaignPaymentSelect;
+
+type OpenPayment = Prisma.AdCampaignPaymentGetPayload<{
+  select: typeof OPEN_PAYMENT_SELECT;
+}>;
 
 // The payment of a campaign, in advance and for its whole budget plus VAT.
 // The server works the amount out from what is stored; the person only says
@@ -68,6 +83,8 @@ type OpenPayment = {
 // paid is in payments/ad-campaign-checkout.ts.
 @Injectable()
 export class AdPaymentsService {
+  private readonly logger = new Logger(AdPaymentsService.name);
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AdsAccessService) private readonly access: AdsAccessService,
@@ -111,7 +128,15 @@ export class AdPaymentsService {
     );
     const address = billingAddress(company.country, input.address);
 
-    await this.closeOpenPayment(campaignId);
+    const closed = await this.closeOpenPayment(campaignId);
+    if (closed === 'NOT_APPLIED') {
+      // The person paid already, and will be given it back: they are told
+      // before they pay again.
+      throw AppException.Conflict(
+        ErrorCode.AD_PAYMENT_NOT_APPLIED,
+        'An earlier payment was taken but does not match the campaign',
+      );
+    }
     const { payment, campaign } = await this.startPayment(
       who,
       campaignId,
@@ -202,20 +227,49 @@ export class AdPaymentsService {
 
   // Closes the payment page left open, if there is one, so that nobody can
   // pay on it. One already paid is recorded instead, as its notice would.
-  // Refused while another request is making it.
-  private async closeOpenPayment(campaignId: string): Promise<void> {
+  // Refused while another request is making it. Answers how the payment
+  // ended, or null when none was open.
+  private async closeOpenPayment(
+    campaignId: string,
+  ): Promise<AdPaymentStatus | null> {
     const open = await this.prisma.adCampaignPayment.findFirst({
       where: { campaignId, status: 'PENDING' },
-      select: {
-        id: true,
-        createdAt: true,
-        customerId: true,
-        checkoutSessionId: true,
-      },
+      select: OPEN_PAYMENT_SELECT,
     });
-    if (!open) return;
+    return open && this.settle(open);
+  }
+
+  private async settle(open: OpenPayment): Promise<AdPaymentStatus | null> {
     await this.expireAtProvider(open);
     await this.markCancelled(open.id);
+    const settled = await this.prisma.adCampaignPayment.findUnique({
+      where: { id: open.id },
+      select: { status: true },
+    });
+    return settled?.status ?? null;
+  }
+
+  // Asks the provider about every payment left open: paid, it is recorded;
+  // not paid, the draft may change again. It is what is left when a notice
+  // never comes and the person does not come back.
+  @Cron(CronExpression.EVERY_HOUR)
+  async settleForgotten(): Promise<void> {
+    const forgotten = await this.prisma.adCampaignPayment.findMany({
+      where: {
+        status: 'PENDING',
+        createdAt: { lt: new Date(Date.now() - FORGOTTEN_MS) },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: FORGOTTEN_BATCH,
+      select: OPEN_PAYMENT_SELECT,
+    });
+    for (const open of forgotten) {
+      try {
+        await this.settle(open);
+      } catch (error) {
+        this.logger.error(`Ad payment ${open.id} could not be settled`, error);
+      }
+    }
   }
 
   private async expireAtProvider(open: OpenPayment): Promise<void> {
@@ -246,11 +300,24 @@ export class AdPaymentsService {
       );
       if (session.status === 'complete') {
         if (session.payment_status !== 'paid') throw inProgress();
-        await this.paymentEvents.handleCheckoutSessionCompleted(session);
+        await this.recordPaid(session);
         return;
       }
       if (session.status !== 'expired') throw error;
     }
+  }
+
+  // As its notice would. What was refunded meanwhile is read first, so a
+  // payment given back never leaves its campaign running.
+  private async recordPaid(session: Stripe.Checkout.Session): Promise<void> {
+    const paid = session.payment_intent;
+    const charge =
+      paid &&
+      (await this.stripe.getChargeOfPayment(
+        typeof paid === 'string' ? paid : paid.id,
+      ));
+    await this.paymentEvents.handleCheckoutSessionCompleted(session);
+    if (charge) await this.paymentEvents.handleChargeRefunded(charge);
   }
 
   private async markCancelled(paymentId: string): Promise<void> {

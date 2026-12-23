@@ -59,7 +59,7 @@ const CLOSED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
 // Disputes that end without taking the money back.
 const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   'won',
-  // Settled with a refund before it counted: the refund's own notice says so.
+  // Settled before it counted, usually with a refund, which is read apart.
   'prevented',
 ]);
 
@@ -104,52 +104,66 @@ export class PaymentEventsService {
         typeof session.payment_intent === 'string'
           ? session.payment_intent
           : session.payment_intent?.id || session.id;
-      const recordedNow = await this.prisma.$transaction(async (tx) => {
+      const recorded = await this.prisma.$transaction(async (tx) => {
         // A notice sent again after this committed finds the payment
         // recorded and changes nothing: the promotion is not turned on
         // again (it may have been cancelled or rejected since), and staff
         // are not told twice.
-        const recorded = await tx.transaction.findUnique({
+        const known = await tx.transaction.findUnique({
           where: { stripePaymentIntentId },
           select: { id: true },
         });
-        if (recorded) return false;
+        if (known) return 'already_recorded';
 
-        await tx.promotion.update({
+        // Erased with its account since the page was opened, nothing can be
+        // shown: the money is recorded all the same, for staff to refund.
+        const { count } = await tx.promotion.updateMany({
           where: { id: promotionId },
           data: {
             status: 'ACTIVE',
             chargedAt: new Date(),
           },
         });
+        const exists = count > 0;
         await tx.transaction.create({
           data: {
             type: 'PROMOTION_PAYMENT',
             amount,
             currency,
             status: 'COMPLETED',
-            senderId: metadata.userId || null,
-            promotionId,
+            senderId: (exists && metadata.userId) || null,
+            promotionId: exists ? promotionId : null,
             // The VAT inside the amount, as the provider worked it out.
             vatCents: session.total_details?.amount_tax ?? 0,
             stripePaymentIntentId,
             description: `Promotion checkout ${session.id}`,
           },
         });
-        return true;
+        return exists ? 'applied' : 'not_applied';
       });
-      if (!recordedNow) {
+      if (recorded === 'already_recorded') {
         this.logger.log(
           `Promotion payment ${stripePaymentIntentId} was already recorded; nothing changed`,
         );
         return;
       }
 
-      this.logger.log(
-        `Successfully processed promotion payment for ${promotionId}`,
-      );
+      if (recorded === 'applied') {
+        this.logger.log(
+          `Successfully processed promotion payment for ${promotionId}`,
+        );
+      } else {
+        this.tellToRefund(
+          `Promotion ${promotionId} was paid but no longer exists; staff must refund it`,
+          'promotion-payment',
+          { promotionId, checkoutSessionId: session.id },
+        );
+      }
       const promotionAlert: PaymentAlertEvent['payload'] = {
-        eventType: 'Promotion Payment',
+        eventType:
+          recorded === 'applied'
+            ? 'Promotion Payment'
+            : 'Promotion Payment to refund',
         amount,
         currency: session.currency || 'eur',
         description: `Promotion ID: ${promotionId}`,
@@ -171,17 +185,25 @@ export class PaymentEventsService {
     if (recorded === 'already_recorded') return;
     const paymentId = session.metadata?.adPaymentId;
     if (recorded === 'not_applied') {
-      const message = `Ad payment ${paymentId} was paid but its campaign could not take it; staff must refund it`;
-      this.logger.error(message);
-      Sentry.captureMessage(message, {
-        level: 'error',
-        tags: { area: 'ad-campaign-payment' },
-        extra: { paymentId, checkoutSessionId: session.id },
-      });
+      this.tellToRefund(
+        `Ad payment ${paymentId} was paid but its campaign could not take it; staff must refund it`,
+        'ad-campaign-payment',
+        { paymentId, checkoutSessionId: session.id },
+      );
     }
     // Without VAT it is one more thing to look at before the campaign is
-    // approved: the place that decides it is the advertiser's own word.
-    const noVat = session.total_details?.amount_tax ? '' : ', without VAT';
+    // approved: the postal code that decides it is the advertiser's own
+    // word. The country tells it from a sale that never has VAT.
+    let noVat = '';
+    if (!session.total_details?.amount_tax) {
+      const payment = paymentId
+        ? await this.prisma.adCampaignPayment.findUnique({
+            where: { id: paymentId },
+            select: { billingCountry: true },
+          })
+        : null;
+      noVat = `, without VAT (${payment?.billingCountry ?? 'country unknown'})`;
+    }
     const alert: PaymentAlertEvent['payload'] = {
       eventType:
         recorded === 'applied'
@@ -192,6 +214,16 @@ export class PaymentEventsService {
       description: `Ad payment ID: ${paymentId}${noVat}`,
     };
     this.eventEmitter?.emit('payment.alert', alert);
+  }
+
+  // Money came in for something that cannot be given.
+  private tellToRefund(
+    message: string,
+    area: string,
+    extra: Record<string, string | undefined>,
+  ) {
+    this.logger.error(message);
+    Sentry.captureMessage(message, { level: 'error', tags: { area }, extra });
   }
 
   // A dispute can be reported before the payment it is about is recorded:
@@ -288,6 +320,24 @@ export class PaymentEventsService {
     if (full && tx.adPaymentId) {
       await followAdPayment(this.prisma, tx.adPaymentId, 'refunded');
     }
+    if (full && tx.promotionId) {
+      await this.endRefundedPromotion(tx.promotionId);
+    }
+  }
+
+  // Nobody pays any more for a promotion whose payment was given back whole:
+  // it is not shown. One being refunded by the app, or already refunded or
+  // over, is left to what that writes.
+  private async endRefundedPromotion(promotionId: string): Promise<void> {
+    await this.prisma.promotion.updateMany({
+      where: {
+        id: promotionId,
+        status: { in: ['ACTIVE', 'PAUSED'] },
+        refundClaimedAt: null,
+        refundedAt: null,
+      },
+      data: { status: 'CANCELLED', refundedAt: new Date() },
+    });
   }
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
@@ -438,6 +488,7 @@ export class PaymentEventsService {
         amount: true,
         refundedCents: true,
         adPaymentId: true,
+        promotionId: true,
       },
     });
   }

@@ -6654,6 +6654,7 @@
       "AD_TERMS_OUTDATED": "Las condiciones de publicidad han cambiado. Vuelve a cargar la app para leer las actuales.",
       "AD_PAYMENT_DISPUTED": "Un pago de publicidad anterior está en disputa con el banco. Podrás comprar otra campaña cuando se resuelva.",
       "AD_PAYMENT_IN_PROGRESS": "Estamos procesando un pago de esta campaña. Espera unos minutos y vuelve a mirar.",
+      "AD_PAYMENT_NOT_APPLIED": "Ya recibimos un pago de esta campaña, pero no coincide con ella y nuestro equipo lo revisará para devolvértelo. Si sigues, harás un pago nuevo.",
       "AD_BILLING_ADDRESS_INVALID": "No podemos calcular el IVA con esta dirección. Revisa la dirección y el código postal.",
       "AD_PAYMENT_NOT_FOUND": "No hemos encontrado ese pago.",
       "AD_INVOICE_NOT_READY": "La factura aún no está lista. Vuelve a intentarlo en unos minutos.",

@@ -1122,12 +1122,13 @@ describe('MaintenanceService', () => {
           createdAt: { lt: new Date(now.getTime() - 7 * DAY) },
         },
       });
-      // Only what was never paid: the rest is evidence of a sale.
+      // Only what was closed unpaid: one still open may have been paid, and
+      // the rest is evidence of a sale.
       expect(
         mockPrismaService.adCampaignPayment.deleteMany,
       ).toHaveBeenCalledWith({
         where: {
-          status: { in: ['PENDING', 'CANCELLED'] },
+          status: 'CANCELLED',
           createdAt: { lt: new Date(now.getTime() - 30 * DAY) },
         },
       });

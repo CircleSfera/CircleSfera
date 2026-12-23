@@ -650,8 +650,8 @@ export class MaintenanceService {
 
   // Retention of records with no product use after a while: read
   // notifications (90 days), closed support tickets, resolved appeals and
-  // the staff audit log (2 years), failed export requests (7 days), company
-  // verification drafts (30 days after they last changed) and rejected or
+  // the staff audit log (2 years), advertising payments nobody paid (30
+  // days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
   // withdrawn applications (12 months after the decision or withdrawal).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
@@ -706,12 +706,13 @@ export class MaintenanceService {
           }),
       ],
       [
-        // Never paid, so there is no sale to keep the evidence of.
+        // Closed without being paid, so there is no sale to keep the evidence
+        // of. One still open is closed first, by whoever asks the provider.
         'unpaid advertising payments',
         () =>
           this.prisma.adCampaignPayment.deleteMany({
             where: {
-              status: { in: ['PENDING', 'CANCELLED'] },
+              status: 'CANCELLED',
               createdAt: { lt: daysAgo(UNPAID_AD_PAYMENT_RETENTION_DAYS) },
             },
           }),

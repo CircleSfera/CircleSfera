@@ -418,6 +418,17 @@ export class StripeService implements OnModuleInit {
     return this.stripe.webhooks.constructEvent(payload, sig, secret);
   }
 
+  // The charge a payment made, with what was refunded of it so far.
+  async getChargeOfPayment(
+    paymentIntentId: string,
+  ): Promise<Stripe.Charge | null> {
+    const { latest_charge } = await this.stripe.paymentIntents.retrieve(
+      paymentIntentId,
+      { expand: ['latest_charge'] },
+    );
+    return typeof latest_charge === 'object' ? latest_charge : null;
+  }
+
   // The customer a charge was made to, when it has one.
   async getChargeCustomerId(chargeId: string): Promise<string | undefined> {
     const { customer } = await this.stripe.charges.retrieve(chargeId);

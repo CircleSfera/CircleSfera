@@ -2550,6 +2550,15 @@ export class PaymentsService {
         const dispute = data.object as StripeDisputePayload;
         await this.syncDispute(dispute);
         await this.paymentEvents.applyDisputeToPayment(dispute);
+        // Settled before it counted, which is done by giving the money back:
+        // the charge says how much, without waiting for another notice.
+        const paid = dispute.payment_intent;
+        if (dispute.status === 'prevented' && paid) {
+          const refunded = await this.stripeService.getChargeOfPayment(
+            typeof paid === 'string' ? paid : paid.id,
+          );
+          if (refunded) await this.paymentEvents.handleChargeRefunded(refunded);
+        }
         break;
       }
 

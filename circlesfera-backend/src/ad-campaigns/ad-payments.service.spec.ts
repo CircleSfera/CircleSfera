@@ -44,6 +44,8 @@ type Session = {
 class FakeProvider {
   sessions: Session[] = [];
   customers: any[] = [];
+  // What was refunded of each payment, in cents.
+  refunded: Record<string, number> = {};
   paused = false;
   // What happens while a page is being made.
   whileOpening: () => Promise<void> = async () => undefined;
@@ -75,6 +77,11 @@ class FakeProvider {
     if (!session) throw new Error('No such session');
     return session;
   };
+  getChargeOfPayment = async (id: string): Promise<any> => ({
+    payment_intent: id,
+    amount: 6050,
+    amount_refunded: this.refunded[id] ?? 0,
+  });
   listOpenCheckoutSessions = async (customer: string) =>
     this.sessions.filter(
       (one) => one.status === 'open' && one.params.customer === customer,
@@ -559,6 +566,68 @@ describe('paying a campaign', () => {
       expect(alerts).toHaveBeenCalledTimes(2);
     });
 
+    // Paid on the provider's page, and nobody was told.
+    const paidUntold = async (change: object = {}) => {
+      const campaign = ready();
+      await payments.pay(owner, campaign.id, input);
+      const session = provider.sessions[provider.sessions.length - 1];
+      session.status = 'complete';
+      Object.assign(session, notice(session, change), {
+        payment_status: 'paid',
+      });
+      return { campaign, session };
+    };
+
+    it('tells the person of a payment that does not match before taking another', async () => {
+      const { campaign } = await paidUntold({ currency: 'usd' });
+      await expect(payments.pay(owner, campaign.id, input)).rejects.toEqual(
+        failsWith('AD_PAYMENT_NOT_APPLIED'),
+      );
+      expect(provider.sessions).toHaveLength(1);
+      await payments.pay(owner, campaign.id, input);
+      expect(provider.sessions).toHaveLength(2);
+    });
+
+    it('never runs a campaign whose untold payment was refunded meanwhile', async () => {
+      const { campaign, session } = await paidUntold();
+      Object.assign(session, { payment_intent: { id: 'pi_object' } });
+      provider.refunded.pi_object = 6050;
+      expect((await payments.giveUp(owner, campaign.id)).status).toBe(
+        'CANCELLED',
+      );
+      expect(db.transactions[0].status).toBe('REFUNDED');
+    });
+
+    it('settles by itself what nobody came back to, and nothing still open', async () => {
+      const { campaign: untold } = await paidUntold();
+      const left = ready();
+      await payments.pay(owner, left.id, input);
+      const broken = ready();
+      await payments.pay(owner, broken.id, input);
+      const free = ready();
+      await payments.pay(owner, free.id, input);
+      const page = provider.sessions[3];
+      Object.assign(page, { status: 'complete', payment_status: 'paid' });
+      Object.assign(page, notice(page, { payment_intent: null }));
+      db.payments[2].checkoutSessionId = 'cs_unknown';
+
+      vi.setSystemTime(new Date('2026-03-10T13:59Z'));
+      await payments.settleForgotten();
+      expect(db.payments.every((one) => one.status === 'PENDING')).toBe(true);
+
+      vi.setSystemTime(new Date('2026-03-10T14:01Z'));
+      await payments.settleForgotten();
+      // One the provider does not know stops none of the others.
+      expect(db.payments.map((one) => one.status)).toEqual([
+        'PAID',
+        'CANCELLED',
+        'PENDING',
+        'PAID',
+      ]);
+      expect([untold.status, left.status]).toEqual(['IN_REVIEW', 'DRAFT']);
+      expect(provider.sessions[1].status).toBe('expired');
+    });
+
     it('opens another when the page expired and its notice was lost', async () => {
       const campaign = ready();
       await payments.pay(owner, campaign.id, input);
@@ -761,7 +830,7 @@ describe('paying a campaign', () => {
         vatCents: 0,
         billingPostalCode: '35001',
       });
-      expect(alerts.mock.calls[0][1].description).toContain('without VAT');
+      expect(alerts.mock.calls[0][1].description).toContain('without VAT (ES)');
     });
 
     it('gives its invoice to its owner only', async () => {

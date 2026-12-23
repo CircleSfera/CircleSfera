@@ -31,7 +31,9 @@ describe('PaymentEventsService', () => {
               findUnique: vi.fn().mockResolvedValue(null),
               updateMany: vi.fn(),
             },
-            promotion: { update: vi.fn(), updateMany: vi.fn() },
+            promotion: {
+              updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+            },
             $transaction: vi.fn((callback) => callback(prisma)),
           },
         },
@@ -71,7 +73,7 @@ describe('PaymentEventsService', () => {
 
       await service.handleCheckoutSessionCompleted(session);
 
-      expect(prisma.promotion.update).toHaveBeenCalledWith({
+      expect(prisma.promotion.updateMany).toHaveBeenCalledWith({
         where: { id: 'promo_test_id' },
         data: { status: 'ACTIVE', chargedAt: expect.any(Date) },
       });
@@ -147,9 +149,38 @@ describe('PaymentEventsService', () => {
         where: { stripePaymentIntentId: 'pi_again' },
         select: { id: true },
       });
-      expect(prisma.promotion.update).not.toHaveBeenCalled();
+      expect(prisma.promotion.updateMany).not.toHaveBeenCalled();
       expect(prisma.transaction.create).not.toHaveBeenCalled();
       expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('records the money of a promotion erased meanwhile, and tells staff to refund it', async () => {
+      prisma.promotion.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await service.handleCheckoutSessionCompleted({
+        id: 'cs_promo_gone',
+        amount_total: 5000,
+        currency: 'eur',
+        payment_intent: 'pi_gone',
+        metadata: {
+          type: 'PROMOTION',
+          promotionId: 'promo_gone',
+          userId: 'user_gone',
+        },
+      } as any);
+
+      expect(prisma.transaction.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 5000,
+          senderId: null,
+          promotionId: null,
+          stripePaymentIntentId: 'pi_gone',
+        }),
+      });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        'payment.alert',
+        expect.objectContaining({ eventType: 'Promotion Payment to refund' }),
+      );
     });
 
     it('throws BadRequest when PROMOTION metadata lacks promotionId', async () => {

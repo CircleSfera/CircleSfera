@@ -91,7 +91,8 @@ export const DATA_RETENTION_POLICY = {
   /**
    * What was paid for an advertising campaign, and the terms accepted to pay
    * it. The row survives its campaign and its payer, without either. One
-   * never paid is no sale: the maintenance job deletes it after 30 days.
+   * never paid is no sale: once the provider says so it is closed, and the
+   * maintenance job deletes it after 30 days.
    */
   AdCampaignPayment: {
     label: 'Advertising Campaign Payment',
