@@ -769,7 +769,7 @@ describe('Ad campaigns (e2e)', () => {
     const [one, two] = await waiting();
     expect(one).toMatchObject({
       advertiser: { companyName: 'Company shop' },
-      payment: { country: 'ES', postalCode: '35001', vatCents: 0 },
+      payments: [{ country: 'ES', postalCode: '35001', vatCents: 0 }],
       post: { id: postId },
       addressToCheck: true,
       blockers: [],

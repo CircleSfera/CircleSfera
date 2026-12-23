@@ -1,5 +1,5 @@
 import type { AdCampaignStatus, Prisma } from '@prisma/client';
-import { budgetRaisesOf } from './ad-budget-raise.js';
+import { closeAdPayments, isStillPaid } from './ad-live-payments.js';
 
 // A campaign that is paid and not over: what stops it, and what sends its ads
 // back to review, acts on these only.
@@ -8,14 +8,6 @@ export const RUNNING_AD_CAMPAIGN = [
   'ACTIVE',
   'PAUSED',
 ] as const satisfies AdCampaignStatus[];
-
-// A payment that still pays for its campaign: taken, and nobody has worked
-// out yet what is given back of it.
-export const LIVE_AD_PAYMENT = {
-  status: 'PAID',
-  refundBudgetCents: null,
-  closedAt: null,
-} as const satisfies Prisma.AdCampaignPaymentWhereInput;
 
 // Holds a campaign until the transaction ends, as every write to it, its ad
 // sets or its ads does.
@@ -115,6 +107,9 @@ export async function settleAdReview(
     }
   }
   if (next === 'DRAFT') {
+    // What is left of its payments is given back now: a draft may be deleted,
+    // or paid whole again.
+    await closeAdPayments(tx, campaignId);
     // Paid again, its budgets are charged for all their days.
     await tx.adSet.updateMany({
       where: { campaignId },
@@ -132,47 +127,6 @@ export async function settleAdReview(
     });
   }
   return next;
-}
-
-// The last payment of a whole campaign, and those that made its budget larger
-// since.
-export async function paymentsItLivesOn(
-  tx: Prisma.TransactionClient,
-  campaignId: string,
-): Promise<string[]> {
-  const paid = await tx.adCampaignPayment.findMany({
-    where: { campaignId, status: 'PAID' },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { id: true, budgetRaises: true },
-  });
-  const whole = paid.findIndex((one) => budgetRaisesOf(one).length === 0);
-  return paid.slice(0, whole + 1).map(({ id }) => id);
-}
-
-// Whether all it lives on still pays for the campaign: nothing given back nor
-// about to be.
-async function isStillPaid(
-  tx: Prisma.TransactionClient,
-  campaignId: string,
-): Promise<boolean> {
-  const ids = await paymentsItLivesOn(tx, campaignId);
-  if (ids.length === 0) return false;
-  const [live, kept] = await Promise.all([
-    tx.adCampaignPayment.count({
-      where: { id: { in: ids }, ...LIVE_AD_PAYMENT },
-    }),
-    tx.transaction.findMany({
-      where: {
-        adPaymentId: { in: ids },
-        status: { notIn: ['REFUNDED', 'FAILED'] },
-      },
-      select: { adPaymentId: true },
-    }),
-  ]);
-  return (
-    live === ids.length &&
-    ids.every((id) => kept.some(({ adPaymentId }) => adPaymentId === id))
-  );
 }
 
 // The content of a post changed: the ads that show it are reviewed again, so

@@ -218,7 +218,7 @@ describe('the review of ads', () => {
         },
         campaign: { name: 'Spring', status: 'IN_REVIEW' },
         advertiser: { profileId: 'shop', companyName: 'Acme SL' },
-        payment: { country: 'ES', postalCode: '28001', vatCents: 1050 },
+        payments: [{ country: 'ES', postalCode: '28001', vatCents: 1050 }],
         addressToCheck: false,
         blockers: [],
       });
@@ -488,8 +488,20 @@ describe('the review of ads', () => {
       const [item] = (await review.list()).data;
       expect(item).toMatchObject({
         addressToCheck: true,
-        payment: { postalCode: '35001', vatCents: 0 },
+        payments: [{ postalCode: '35001', vatCents: 0 }],
       });
+      // Another address with no VAT is shown beside it, each one once.
+      for (const billingPostalCode of ['51001', '35001']) {
+        db.payments.push({
+          ...payment,
+          ...db.stamp(),
+          billingPostalCode,
+        });
+      }
+      const postalCodes = async () =>
+        (await review.list()).data[0].payments.map((one) => one.postalCode);
+      expect(await postalCodes()).toEqual(['35001', '51001']);
+      db.payments.splice(2);
       await expect(
         review.decide('staff-1', made[0].id, approval(made[0])),
       ).rejects.toEqual(failsWith('AD_ADDRESS_UNCHECKED'));
@@ -498,7 +510,7 @@ describe('the review of ads', () => {
       payment.refundBudgetCents = 5000;
       expect((await review.list()).data[0]).toMatchObject({
         addressToCheck: false,
-        payment: { postalCode: '28001' },
+        payments: [{ postalCode: '28001' }],
       });
     });
 
@@ -735,6 +747,8 @@ describe('the review of ads', () => {
       expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
       expect(campaign.status).toBe('DRAFT');
       expect(adSet).toMatchObject({ budgetCents: 800, notChargedCents: 0 });
+      // Before anybody deletes the draft or pays it again.
+      expect(raise.refundBudgetCents).toBe(1500);
     });
 
     it('runs when all of its payments are still ours, with the budgets they paid', async () => {

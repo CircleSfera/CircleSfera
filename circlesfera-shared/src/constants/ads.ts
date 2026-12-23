@@ -435,15 +435,15 @@ export interface AdReviewItem {
     companyName: string | null;
   };
   /**
-   * The payment to look at: where the company said it is, and the VAT charged.
-   * One whose address has to be checked, or else the last.
+   * The payments to look at: where the company said it is, and the VAT charged.
+   * All those whose address has to be checked, or else only the last.
    */
-  payment: {
+  payments: Array<{
     country: string;
     postalCode: string | null;
     vatCents: number;
     totalCents: number;
-  } | null;
+  }>;
   /**
    * Whether approving it asks staff to say that they checked the company's
    * address: a Spanish company was charged no VAT.

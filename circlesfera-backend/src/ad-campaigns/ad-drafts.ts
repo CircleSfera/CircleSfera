@@ -1,6 +1,6 @@
 import { ErrorCode } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
-import { closeAdPayments } from '../common/ads/ad-refund.js';
+import { closeAdPayments } from '../common/ads/ad-live-payments.js';
 import {
   holdAdCampaign,
   RUNNING_AD_CAMPAIGN,

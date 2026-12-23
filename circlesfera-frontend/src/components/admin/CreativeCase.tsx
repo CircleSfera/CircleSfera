@@ -5,7 +5,7 @@ import {
   type DecideAdInput,
 } from '@circlesfera/shared';
 import { CheckCircle, ExternalLink, XCircle } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { platformOrigin } from '../../utils/adminPanel';
 import { countryName } from '../../utils/countries';
@@ -199,24 +199,21 @@ export default function CreativeCase({
             ),
           )}
         </CaseLine>
-        {ad.payment && (
-          <>
+        {ad.payments.map((payment) => (
+          <Fragment key={`${payment.country} ${payment.postalCode}`}>
             <CaseLine label={t('admin.creatives.paid')}>
               {t('admin.creatives.paid_with_vat', {
-                total: formatCents(ad.payment.totalCents, language),
-                vat: formatCents(ad.payment.vatCents, language),
+                total: formatCents(payment.totalCents, language),
+                vat: formatCents(payment.vatCents, language),
               })}
             </CaseLine>
             <CaseLine label={t('admin.creatives.address')}>
-              {[
-                ad.payment.postalCode,
-                countryName(ad.payment.country, language),
-              ]
+              {[payment.postalCode, countryName(payment.country, language)]
                 .filter(Boolean)
                 .join(', ')}
             </CaseLine>
-          </>
-        )}
+          </Fragment>
+        ))}
         <CaseLine label={t('admin.creatives.sent')}>
           {formatDateTime(ad.submittedAt, language)}
         </CaseLine>

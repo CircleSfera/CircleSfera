@@ -9,11 +9,11 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, type Prisma } from '@prisma/client';
+import { LIVE_AD_PAYMENT } from '../common/ads/ad-live-payments.js';
 import {
   askForReview,
   hasAddressToCheck,
   holdAdCampaign,
-  LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
@@ -383,7 +383,6 @@ export class AdReviewService {
 
   private async item(ad: ReviewRow): Promise<AdReviewItem> {
     const { campaign, startsOn, endsOn, ...audience } = ad.adSet;
-    const payment = paymentToLookAt(ad);
     return {
       id: ad.id,
       name: ad.name,
@@ -422,14 +421,12 @@ export class AdReviewService {
         companyName:
           campaign.profile.companyVerifications[0]?.legalName ?? null,
       },
-      payment: payment
-        ? {
-            country: payment.billingCountry,
-            postalCode: payment.billingPostalCode,
-            vatCents: payment.vatCents ?? 0,
-            totalCents: payment.totalCents ?? 0,
-          }
-        : null,
+      payments: paymentsToLookAt(ad).map((payment) => ({
+        country: payment.billingCountry,
+        postalCode: payment.billingPostalCode,
+        vatCents: payment.vatCents ?? 0,
+        totalCents: payment.totalCents ?? 0,
+      })),
       addressToCheck: addressToCheck(ad),
       blockers: await this.blockers(this.prisma, ad),
     };
@@ -440,18 +437,24 @@ export class AdReviewService {
   }
 }
 
-// Of the payments that pay for the campaign, one that charged a Spanish
-// company no VAT, whichever came after it; or else the last of all.
-const paymentToLookAt = (ad: ReviewRow) => {
+// Of the payments that pay for the campaign, the ones that charged a Spanish
+// company no VAT, one for each postal code; or else the last of all.
+const paymentsToLookAt = (ad: ReviewRow) => {
   const { payments } = ad.adSet.campaign;
-  const toCheck = payments.find(
+  const toCheck = payments.filter(
     (payment) =>
       payment.refundBudgetCents === LIVE_AD_PAYMENT.refundBudgetCents &&
       payment.closedAt === LIVE_AD_PAYMENT.closedAt &&
       hasAddressToCheck(payment),
   );
-  return toCheck ?? payments[0];
+  if (toCheck.length === 0) return payments.slice(0, 1);
+  return toCheck.filter(
+    ({ billingPostalCode }, i) =>
+      toCheck.findIndex(
+        (other) => other.billingPostalCode === billingPostalCode,
+      ) === i,
+  );
 };
 
 const addressToCheck = (ad: ReviewRow) =>
-  hasAddressToCheck(paymentToLookAt(ad));
+  paymentsToLookAt(ad).some(hasAddressToCheck);
