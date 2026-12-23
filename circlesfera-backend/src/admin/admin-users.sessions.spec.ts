@@ -7,7 +7,6 @@ describe('AdminUsersService: the sessions of an account', () => {
   const prisma = {
     user: { findUnique: vi.fn(), update: vi.fn() },
     refreshToken: {
-      count: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -33,12 +32,18 @@ describe('AdminUsersService: the sessions of an account', () => {
   });
 
   it('counts the sessions that can still be renewed', async () => {
-    prisma.refreshToken.count.mockResolvedValue(3);
+    // Two of the tokens are of one session, and one was stored without any.
+    prisma.refreshToken.findMany.mockResolvedValueOnce([
+      { id: 't1', familyId: 'a' },
+      { id: 't2', familyId: 'a' },
+      { id: 't3', familyId: 'b' },
+      { id: 't4', familyId: null },
+    ]);
 
     await expect(service.countOpenSessions('user-1')).resolves.toEqual({
       open: 3,
     });
-    const { where } = prisma.refreshToken.count.mock.calls[0][0];
+    const { where } = prisma.refreshToken.findMany.mock.calls[0][0];
     expect(where).toMatchObject({ userId: 'user-1', isRevoked: false });
     expect(where.expiresAt.gt).toBeInstanceOf(Date);
   });
@@ -49,7 +54,9 @@ describe('AdminUsersService: the sessions of an account', () => {
       profiles: [{ id: 'p1' }, { id: 'p2' }],
     });
     // Five rows are stored and four can still be renewed: four are closed.
-    prisma.refreshToken.count.mockResolvedValue(4);
+    prisma.refreshToken.findMany.mockResolvedValueOnce(
+      ['a', 'b', 'c', 'd'].map((id) => ({ id, familyId: id })),
+    );
     prisma.refreshToken.deleteMany.mockResolvedValue({ count: 5 });
 
     await expect(

@@ -380,6 +380,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         refreshToken: {
           findUnique: vi.fn(),
           findFirst: vi.fn(),
+          findMany: vi.fn().mockResolvedValue([]),
           delete: vi.fn().mockResolvedValue({}),
           deleteMany: vi.fn().mockResolvedValue({ count: 3 }),
           update: vi.fn().mockResolvedValue({}),
@@ -479,18 +480,30 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
     });
 
     // Only the retry of the last renewal is forgiven, within 30 seconds
-    // and while the token it issued was never used. Anything else is replay.
+    // and while no token issued in its place was used. Anything else is replay.
     it.each([
       [
         'after the 30-second window',
         new Date(Date.now() - REFRESH_RETRY_GRACE_MS - 60_000),
-        [0, 1],
+        0,
+        ['rt-revoked'],
       ],
-      ['once the token it issued was renewed', new Date(), [1, 1]],
-      ['while two tokens of its family are live', new Date(), [0, 2]],
+      ['once the token it issued was renewed', new Date(), 1, ['rt-next']],
+      [
+        'of a token withdrawn when another was used',
+        new Date(),
+        0,
+        ['rt-used'],
+      ],
+      [
+        'after the session changed Profile',
+        new Date(),
+        0,
+        ['rt-revoked', null],
+      ],
     ])(
       'revokes the entire family for a replay %s',
-      async (_when, revokedAt, [renewedSince, live]) => {
+      async (_when, revokedAt, renewedSince, live) => {
         mockJwtService.verify.mockReturnValue({
           sub: 'user-victim',
           email: 'victim@example.com',
@@ -505,9 +518,10 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
           token: 'some-hash',
           expiresAt: new Date(Date.now() + 86400000),
         });
-        mockPrisma.refreshToken.count
-          .mockResolvedValueOnce(renewedSince)
-          .mockResolvedValueOnce(live);
+        mockPrisma.refreshToken.count.mockResolvedValueOnce(renewedSince);
+        mockPrisma.refreshToken.findMany.mockResolvedValueOnce(
+          live.map((replacesId) => ({ replacesId })),
+        );
 
         await expect(
           authService.refreshToken(

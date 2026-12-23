@@ -721,13 +721,14 @@ export class AdminUsersService {
   }
 
   // How many devices the account is signed in on: sessions that can still be
-  // renewed.
+  // renewed. A session holds more than one live token after a change of
+  // Profile or a renewal that was retried; one without a family is its own.
   async countOpenSessions(userId: string) {
-    return {
-      open: await this.prisma.refreshToken.count({
-        where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
-      }),
-    };
+    const tokens = await this.prisma.refreshToken.findMany({
+      where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
+      select: { id: true, familyId: true },
+    });
+    return { open: new Set(tokens.map((t) => t.familyId ?? t.id)).size };
   }
 
   // Signs the account out everywhere without sanctioning it: its holder signs
