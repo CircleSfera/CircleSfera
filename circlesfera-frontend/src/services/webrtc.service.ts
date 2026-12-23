@@ -3,6 +3,19 @@ import { useSocketStore } from '../stores/socketStore';
 import { useCallStore } from '../stores/useCallStore';
 import { logger } from '../utils/logger';
 
+// How long a call whose connection was lost waits for it to come back, as when
+// a phone goes from wifi to mobile data. The server waits as long.
+const GRACE_MS = 30_000;
+// How often it is tried again meanwhile.
+const RETRY_MS = 5_000;
+// How long the server has to answer before its connection is taken for dead.
+const ANSWER_MS = 4_000;
+// The least time between two offers: the server drops one made sooner.
+const OFFER_EVERY_MS = 2_500;
+
+/** An offer, or the answer to one, with the number of the attempt it is of. */
+type Description = RTCSessionDescriptionInit & { restart?: number };
+
 class WebRTCService {
   private pc: RTCPeerConnection | null = null;
   private localStream: MediaStream | null = null;
@@ -20,6 +33,31 @@ class WebRTCService {
   private attempt = 0;
   private connecting = false;
   private askingForScreen = false;
+
+  // Only the one who placed the call makes offers, a new one after each loss;
+  // the number tells an answer to the last one from an answer to one before.
+  private isCaller = false;
+  private restarts = 0;
+  private lastOfferAt = 0;
+  private restarting: ReturnType<typeof setTimeout> | undefined;
+  // The last offer that arrived and is still to be answered.
+  private offer: Description | null = null;
+  private answering = false;
+  private wasConnected = false;
+  // While the connection is lost.
+  private giveUp: ReturnType<typeof setTimeout> | undefined;
+  private retry: ReturnType<typeof setInterval> | undefined;
+  // The server no longer knows the call: if it is lost, it is over.
+  private forgotten = false;
+
+  /**
+   * Sends something to the other person. Without a connection it is dropped,
+   * not kept for later: once there is one, a new offer replaces it.
+   */
+  private send(targetId: string, signal: object) {
+    const { socket } = useSocketStore.getState();
+    if (socket?.connected) socket.emit('call:signal', { targetId, signal });
+  }
 
   /** Starts a call, or gives nothing when there is one already. */
   private begin(): number | null {
@@ -75,6 +113,7 @@ class WebRTCService {
     const attempt = this.begin();
     if (attempt === null) return;
     try {
+      this.isCaller = true;
       const pc = await this.open(attempt, userId, type === 'video');
       if (!pc) return;
 
@@ -83,10 +122,8 @@ class WebRTCService {
       await pc.setLocalDescription(offer);
 
       // Send offer
-      useSocketStore.getState().socket?.emit('call:signal', {
-        targetId: userId,
-        signal: { type: 'offer', sdp: offer.sdp },
-      });
+      this.lastOfferAt = Date.now();
+      this.send(userId, { type: 'offer', sdp: offer.sdp });
     } catch (error) {
       if (attempt !== this.attempt) return;
       logger.error('Failed to start call (Hardware/Permission issue):', error);
@@ -104,25 +141,25 @@ class WebRTCService {
     }
   }
 
-  async handleOffer(offer: RTCSessionDescriptionInit, fromId: string) {
-    // Only the first offer of a call: another would open the microphone and
-    // the camera again, out of reach of hanging up.
+  async handleOffer(offer: Description, fromId: string) {
+    if (this.isCaller) return;
+    this.offer = offer;
+    // Only the first offer of a call opens the microphone and the camera:
+    // another would open them again, out of reach of hanging up. One that
+    // comes later finds the way to the other person again.
     const attempt = this.begin();
-    if (attempt === null) return;
+    if (attempt === null) {
+      if (!this.localStream) return;
+      await this.answer(fromId).catch((error) => {
+        logger.error('Failed to answer a new offer in a call', error);
+      });
+      return;
+    }
     try {
       const video = useCallStore.getState().callType === 'video';
       const pc = await this.open(attempt, fromId, video);
       if (!pc) return;
-
-      await pc.setRemoteDescription(new RTCSessionDescription(offer));
-      this.processIceCandidateQueue();
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-
-      useSocketStore.getState().socket?.emit('call:signal', {
-        targetId: fromId,
-        signal: { type: 'answer', sdp: answer.sdp },
-      });
+      await this.answer(fromId);
     } catch (error) {
       if (attempt !== this.attempt) return;
       logger.error('Failed to answer call (Hardware/Permission issue):', error);
@@ -140,16 +177,40 @@ class WebRTCService {
     }
   }
 
-  async handleAnswer(answer: RTCSessionDescriptionInit) {
-    if (!this.pc) return;
+  /** Answers the last offer, and any that arrives meanwhile. */
+  private async answer(userId: string) {
+    if (this.answering) return;
+    const { attempt, pc } = this;
+    if (!pc) return;
+    this.answering = true;
+    try {
+      while (this.offer) {
+        const { restart, ...offer } = this.offer;
+        this.offer = null;
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        if (attempt !== this.attempt) return;
+        this.send(userId, { type: 'answer', sdp: answer.sdp, restart });
+      }
+    } finally {
+      if (attempt === this.attempt) this.answering = false;
+    }
+    await this.processIceCandidateQueue();
+  }
+
+  async handleAnswer({ restart, ...answer }: Description) {
+    // One to an offer that another has replaced is of no use.
+    if (!this.pc || (restart ?? 0) !== this.restarts) return;
     await this.pc.setRemoteDescription(new RTCSessionDescription(answer));
     this.processIceCandidateQueue();
   }
 
   async addIceCandidate(candidate: RTCIceCandidateInit) {
     if (!this.connecting) return;
-    // They start to arrive while this side is still getting ready.
-    if (!this.pc?.remoteDescription?.type) {
+    // They start to arrive while this side is still getting ready, and those
+    // of a new offer before it is taken in.
+    if (!this.pc?.remoteDescription?.type || this.offer || this.answering) {
       logger.log('Queuing ICE candidate (waiting for remote description)');
       this.iceCandidateQueue.push(candidate);
       return;
@@ -182,10 +243,7 @@ class WebRTCService {
 
     this.pc.onicecandidate = (event) => {
       if (event.candidate) {
-        useSocketStore.getState().socket?.emit('call:signal', {
-          targetId,
-          signal: { type: 'candidate', candidate: event.candidate },
-        });
+        this.send(targetId, { type: 'candidate', candidate: event.candidate });
       }
     };
 
@@ -209,22 +267,142 @@ class WebRTCService {
 
     this.pc.onconnectionstatechange = () => {
       if (!this.pc) return;
-      logger.log('WebRTC connection state:', this.pc.connectionState);
-      useCallStore.getState().setConnectionStatus(this.pc.connectionState);
+      const { connectionState } = this.pc;
+      logger.log('WebRTC connection state:', connectionState);
+      useCallStore.getState().setConnectionStatus(connectionState);
 
-      if (
-        this.pc.connectionState === 'disconnected' ||
-        this.pc.connectionState === 'failed' ||
-        this.pc.connectionState === 'closed'
+      if (connectionState === 'connected') {
+        this.wasConnected = true;
+        this.found();
+      } else if (connectionState === 'closed') {
+        this.end();
+      } else if (
+        connectionState === 'disconnected' ||
+        connectionState === 'failed'
       ) {
-        // The call is over, however it ended: close the connection and stop
-        // the camera, the microphone and any screen being shared, then free
-        // the line.
-        this.cleanup();
-        // Told to the server too, which would hold both as busy.
-        useCallStore.getState().endCall();
+        // A call that never got to connect will not do so now.
+        if (this.wasConnected || this.giveUp) this.lose();
+        else this.end();
       }
     };
+  }
+
+  /**
+   * The call is over, however it ended: closes the connection and stops the
+   * camera, the microphone and any screen being shared, then frees the line.
+   */
+  private end() {
+    this.cleanup();
+    // Told to the server too, which would hold both as busy.
+    useCallStore.getState().endCall();
+  }
+
+  /** The connection was lost: it is looked for a while before giving up. */
+  private lose() {
+    if (this.forgotten) {
+      this.end();
+      return;
+    }
+    if (this.giveUp) return;
+    useCallStore.setState({ isReconnecting: true });
+    this.giveUp = setTimeout(() => this.end(), GRACE_MS);
+    this.retry = setInterval(() => this.resume(), RETRY_MS);
+    this.resume();
+  }
+
+  /** The two are connected, again or for the first time. */
+  private found() {
+    clearTimeout(this.giveUp);
+    clearInterval(this.retry);
+    this.giveUp = undefined;
+    this.retry = undefined;
+    useCallStore.setState({ isReconnecting: false });
+  }
+
+  /**
+   * Tells the server that this device is still in the call, from the
+   * connection it has now, and looks for the way to the other person again.
+   * A phone that changes network may keep a dead connection to the server for
+   * most of a minute: one that does not answer is replaced.
+   */
+  resume() {
+    const { socket } = useSocketStore.getState();
+    const { status, pass } = useCallStore.getState();
+    if (status !== 'active' || !pass || !socket?.connected) return;
+    const { id } = socket;
+    socket
+      .timeout(ANSWER_MS)
+      .emit(
+        'call:resume',
+        pass,
+        (silence: Error | null, answer?: { ok?: boolean }) => {
+          if (useCallStore.getState().pass !== pass) return;
+          if (silence) {
+            if (this.giveUp && socket.connected && socket.id === id) {
+              socket.io.engine.close();
+            }
+          } else if (answer?.ok) {
+            this.sayWhatIsSeen();
+            if (this.pc?.connectionState !== 'connected') this.restart();
+          } else {
+            this.forgotten = true;
+            if (this.pc?.connectionState !== 'connected') this.end();
+          }
+        },
+      );
+  }
+
+  /** The other person is back, from another connection. */
+  peerResumed() {
+    this.sayWhatIsSeen();
+    this.restart();
+  }
+
+  /** The connection to the server was closed; the call may go on without. */
+  serverLost(reason: string) {
+    if (useCallStore.getState().status !== 'active') return;
+    // Signed out, here or by the server, which has ended the call.
+    if (
+      reason === 'io client disconnect' ||
+      reason === 'io server disconnect'
+    ) {
+      this.end();
+    } else if (this.pc?.connectionState !== 'connected') {
+      this.lose();
+    }
+  }
+
+  /** Looks for a new way to the other person, with a new offer. */
+  private async restart() {
+    const { attempt, pc } = this;
+    const userId = useCallStore.getState().remoteUser?.id;
+    // Only in a call whose first offer is made, by the one who made it.
+    if (!this.isCaller || !pc?.localDescription || !userId) return;
+    const wait = this.lastOfferAt + OFFER_EVERY_MS - Date.now();
+    clearTimeout(this.restarting);
+    if (wait > 0) {
+      this.restarting = setTimeout(() => this.restart(), wait);
+      return;
+    }
+    this.lastOfferAt = Date.now();
+    this.restarts += 1;
+    const restart = this.restarts;
+    try {
+      const offer = await pc.createOffer({ iceRestart: true });
+      if (attempt !== this.attempt) return;
+      await pc.setLocalDescription(offer);
+      if (attempt !== this.attempt) return;
+      this.send(userId, { type: 'offer', sdp: offer.sdp, restart });
+    } catch (error) {
+      logger.error('Failed to look for the connection again', error);
+    }
+  }
+
+  // The other side shows a screen whole and a camera filling the phone.
+  private sayWhatIsSeen() {
+    const { callType, remoteUser } = useCallStore.getState();
+    if (callType !== 'video' || !remoteUser) return;
+    this.send(remoteUser.id, { type: 'screen', on: !!this.screenStream });
   }
 
   /**
@@ -273,6 +451,7 @@ class WebRTCService {
         };
 
         useCallStore.getState().setIsScreenSharing(true);
+        this.sayWhatIsSeen();
         // Replace video in local UI
         const newLocalStream = new MediaStream([
           screenVideoTrack,
@@ -306,6 +485,7 @@ class WebRTCService {
       if (attempt !== this.attempt) return;
 
       useCallStore.getState().setIsScreenSharing(false);
+      this.sayWhatIsSeen();
       // Restore video in local UI
       useCallStore.getState().setLocalStream(this.localStream);
     }
@@ -315,6 +495,15 @@ class WebRTCService {
     this.attempt += 1;
     this.connecting = false;
     this.askingForScreen = false;
+    this.found();
+    clearTimeout(this.restarting);
+    this.wasConnected = false;
+    this.forgotten = false;
+    this.isCaller = false;
+    this.restarts = 0;
+    this.lastOfferAt = 0;
+    this.offer = null;
+    this.answering = false;
     this.pc?.close();
     this.pc = null;
     this.localStream?.getTracks().forEach((t) => {

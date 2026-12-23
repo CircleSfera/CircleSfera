@@ -13,6 +13,9 @@ vi.mock('../services/webrtc.service', () => ({
     handleAnswer: vi.fn(),
     addIceCandidate: vi.fn(),
     cleanup: vi.fn(),
+    resume: vi.fn(),
+    peerResumed: vi.fn(),
+    serverLost: vi.fn(),
   },
 }));
 vi.mock('react-hot-toast', () => ({
@@ -53,11 +56,50 @@ describe('useCallListeners', () => {
       'call:declined',
       'call:ended',
       'call:incoming',
+      'call:peer_resumed',
       'call:signal',
+      'connect',
+      'disconnect',
     ]);
 
     unmount();
     expect(handlers.size).toBe(0);
+  });
+
+  it('takes the call up again when the connection comes back, and knows when it is lost', () => {
+    renderHook(() => useCallListeners());
+    receive('disconnect', 'transport close');
+    expect(webrtcService.serverLost).toHaveBeenCalledWith('transport close');
+    receive('connect');
+    expect(webrtcService.resume).toHaveBeenCalledOnce();
+    receive('call:peer_resumed');
+    expect(webrtcService.peerResumed).toHaveBeenCalledOnce();
+  });
+
+  it('shows a screen as a screen, only from whoever is in the call', () => {
+    renderHook(() => useCallListeners());
+    useCallStore.setState({ status: 'active', remoteUser: ana });
+    const signal = { type: 'screen', on: true };
+    receive('call:signal', { signal, fromId: 'u-luis' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(false);
+    receive('call:signal', { signal, fromId: 'u-ana' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(true);
+    receive('call:signal', { signal: { type: 'screen' }, fromId: 'u-ana' });
+    expect(useCallStore.getState().isRemoteScreen).toBe(false);
+  });
+
+  it('hangs up when the page is closed, and leaves a call not taken ringing elsewhere', () => {
+    renderHook(() => useCallListeners());
+    useCallStore.setState({ status: 'incoming', remoteUser: ana });
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(socket.emit).not.toHaveBeenCalled();
+
+    act(() => useCallStore.setState({ status: 'active' }));
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    expect(webrtcService.cleanup).toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith('call:hangup', {
+      targetId: 'u-ana',
+    });
   });
 
   it('listens for nothing without a connection', () => {

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  LoaderCircle,
   Mic,
   MicOff,
   MonitorUp,
@@ -22,6 +23,8 @@ export const CallOverlay: React.FC = () => {
     localStream,
     remoteStream,
     isScreenSharing,
+    isRemoteScreen,
+    isReconnecting,
     endCall,
   } = useCallStore();
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -128,9 +131,9 @@ export const CallOverlay: React.FC = () => {
               }}
               autoPlay
               playsInline
-              // Whole on a wide screen: a phone's upright picture would lose
-              // most of the face there.
-              className="absolute inset-0 w-full h-full object-cover md:object-contain"
+              // Whole on a wide screen, where a phone's upright picture would
+              // lose most of the face; and a screen, whole everywhere.
+              className={`absolute inset-0 w-full h-full md:object-contain ${isRemoteScreen ? 'object-contain' : 'object-cover'}`}
             >
               <track kind="captions" />
             </video>
@@ -153,6 +156,22 @@ export const CallOverlay: React.FC = () => {
               </div>
             </div>
           )}
+
+          <div
+            role="status"
+            className="absolute top-[calc(env(safe-area-inset-top)+16px)] left-4 md:top-8 md:left-8 z-10"
+          >
+            {isReconnecting && (
+              <span className="flex items-center gap-2 px-4 py-2 bg-black/75 rounded-full border border-white/10 text-sm font-medium text-white">
+                <LoaderCircle
+                  size={16}
+                  aria-hidden
+                  className="animate-spin motion-reduce:animate-none"
+                />
+                {t('chat.reconnecting')}
+              </span>
+            )}
+          </div>
 
           {/* Local Video PIP (For Video Calls) */}
           {callType === 'video' && localStream && (

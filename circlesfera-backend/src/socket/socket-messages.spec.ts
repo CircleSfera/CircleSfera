@@ -48,7 +48,11 @@ const SENT: Record<string, unknown[]> = {
       },
     },
   ],
-  'call:hangup': [{ targetId: 'p2' }],
+  'call:hangup': [
+    { targetId: 'p2' },
+    { targetId: 'p2', callId: 'c1', pass: 'a1' },
+  ],
+  'call:resume': [{ callId: 'c1', pass: 'a1' }],
   'live:join': [{ streamId: 's1' }],
   'live:leave': [{ streamId: 's1' }],
   'live:chat': [{ streamId: 's1', message: 'Hola' }],

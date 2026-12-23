@@ -1,7 +1,11 @@
 import { Test, type TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { WebrtcSignalingService } from './webrtc-signaling.service.js';
+import {
+  CALL_GRACE_MS,
+  type CallPass,
+  WebrtcSignalingService,
+} from './webrtc-signaling.service.js';
 
 describe('WebrtcSignalingService', () => {
   let service: WebrtcSignalingService;
@@ -297,7 +301,7 @@ describe('WebrtcSignalingService', () => {
     });
   });
 
-  it('lets the caller offer once and the other answer once, and routes at any time', async () => {
+  it('lets the caller offer and the other answer each offer once, and routes at any time', async () => {
     await service.authorizeAndInitiateCall(
       'user-1',
       'user-2',
@@ -319,6 +323,115 @@ describe('WebrtcSignalingService', () => {
       false,
       false,
     ]);
+  });
+
+  describe('a device in an answered call that loses its connection', () => {
+    const over = vi.fn();
+    let caller: CallPass;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      const { session } = service.authorizeAndAcceptCall(
+        'user-2',
+        'user-1',
+        'phone-2',
+      );
+      caller = {
+        callId: session?.callId ?? '',
+        pass: session?.callerPass ?? '',
+      };
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const lose = () => service.handleSocketLost('user-1', 'phone-1', over);
+    const busy = () => !!service.getSessionForUser('user-2');
+
+    it('is waited for, and the call is over for both when it does not come back', () => {
+      expect(lose()).toBeNull();
+      vi.advanceTimersByTime(CALL_GRACE_MS - 1);
+      expect([busy(), over.mock.calls]).toEqual([true, []]);
+
+      vi.advanceTimersByTime(1);
+      expect(busy()).toBe(false);
+      expect(over.mock.calls).toEqual([
+        [{ peerId: 'user-2', peerSocketId: 'phone-2' }],
+      ]);
+      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+        ok: false,
+      });
+    });
+
+    it('is no longer waited for once it is back, on the connection it has now', () => {
+      lose();
+      vi.advanceTimersByTime(CALL_GRACE_MS - 1);
+      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+        ok: true,
+        peer: { peerId: 'user-2', peerSocketId: 'phone-2' },
+      });
+      // Asked again from the same one, the other side is not told again.
+      expect(service.resumeCall('user-1', 'phone-1b', caller)).toEqual({
+        ok: true,
+      });
+
+      vi.advanceTimersByTime(CALL_GRACE_MS);
+      expect([busy(), over.mock.calls]).toEqual([true, []]);
+      expect(
+        service.authorizeSignal('user-2', 'user-1', 'phone-2', 'candidate'),
+      ).toEqual({ ok: true, peerSocketId: 'phone-1b' });
+      expect(
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'candidate').ok,
+      ).toBe(false);
+    });
+
+    it('leaves nothing waiting when the other person hangs up meanwhile', () => {
+      lose();
+      expect(
+        service.authorizeAndEndCall('user-2', 'user-1', 'phone-2').ok,
+      ).toBe(true);
+      vi.advanceTimersByTime(CALL_GRACE_MS);
+      expect(over).not.toHaveBeenCalled();
+    });
+
+    it('may make a new offer after a while, answered once, and not without end', () => {
+      const offer = () =>
+        service.authorizeSignal('user-1', 'user-2', 'phone-1', 'offer').ok;
+      const reply = () =>
+        service.authorizeSignal('user-2', 'user-1', 'phone-2', 'answer').ok;
+
+      expect([offer(), offer(), reply(), reply()]).toEqual([
+        true,
+        false,
+        true,
+        false,
+      ]);
+      vi.advanceTimersByTime(2_000);
+      expect([offer(), reply(), reply()]).toEqual([true, true, false]);
+
+      let made = 2;
+      for (let at = 0; at < 200; at += 1) {
+        vi.advanceTimersByTime(2_000);
+        if (offer()) made += 1;
+      }
+      expect(made).toBe(100);
+    });
+
+    it('ends a call that was still ringing at once', async () => {
+      service.authorizeAndEndCall('user-1', 'user-2', 'phone-1');
+      await service.authorizeAndInitiateCall(
+        'user-1',
+        'user-2',
+        'audio',
+        'phone-1',
+      );
+      expect(lose()).toMatchObject({ peerId: 'user-2', peerSocketId: null });
+      expect(busy()).toBe(false);
+    });
   });
 
   describe('authorizeAndEndCall', () => {

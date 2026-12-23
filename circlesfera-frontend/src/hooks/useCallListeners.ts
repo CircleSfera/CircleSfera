@@ -3,7 +3,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { webrtcService } from '../services/webrtc.service';
 import { useSocketStore } from '../stores/socketStore';
-import type { CallType, CallUser } from '../stores/useCallStore';
+import type { CallPass, CallType, CallUser } from '../stores/useCallStore';
 import { useCallStore } from '../stores/useCallStore';
 import { logger } from '../utils/logger';
 
@@ -39,16 +39,22 @@ export const useCallListeners = () => {
       toast.error(t('chat.call_no_device'));
     };
 
-    const handleAccepted = async ({ receiverId }: { receiverId: string }) => {
+    const handleAccepted = async ({
+      receiverId,
+      pass,
+    }: {
+      receiverId: string;
+      pass?: CallPass;
+    }) => {
       logger.log('Call accepted by:', receiverId);
       const { status, remoteUser, callType } = useCallStore.getState();
       if (status !== 'ringing' || remoteUser?.id !== receiverId || !callType) {
         // They answered just as this side gave up: they are told, or they
         // would stay in a call with no one.
-        socket.emit('call:hangup', { targetId: receiverId });
+        socket.emit('call:hangup', { targetId: receiverId, ...pass });
         return;
       }
-      useCallStore.setState({ status: 'active' }); // Update caller to active
+      useCallStore.setState({ status: 'active', pass: pass ?? null });
       await webrtcService.startCall(receiverId, callType).catch(sayNoDevice);
     };
 
@@ -56,7 +62,13 @@ export const useCallListeners = () => {
       signal,
       fromId,
     }: {
-      signal: { type: string; sdp?: string; candidate?: RTCIceCandidateInit };
+      signal: {
+        type: string;
+        sdp?: string;
+        candidate?: RTCIceCandidateInit;
+        restart?: number;
+        on?: boolean;
+      };
       fromId: string;
     }) => {
       // An offer opens the microphone and the camera: only in a call this
@@ -66,12 +78,21 @@ export const useCallListeners = () => {
 
       if (signal.type === 'offer' && signal.sdp) {
         await webrtcService
-          .handleOffer({ type: 'offer', sdp: signal.sdp }, fromId)
+          .handleOffer(
+            { type: 'offer', sdp: signal.sdp, restart: signal.restart },
+            fromId,
+          )
           .catch(sayNoDevice);
       } else if (signal.type === 'answer' && signal.sdp) {
-        await webrtcService.handleAnswer({ type: 'answer', sdp: signal.sdp });
+        await webrtcService.handleAnswer({
+          type: 'answer',
+          sdp: signal.sdp,
+          restart: signal.restart,
+        });
       } else if (signal.type === 'candidate' && signal.candidate) {
         await webrtcService.addIceCandidate(signal.candidate);
+      } else if (signal.type === 'screen') {
+        useCallStore.setState({ isRemoteScreen: signal.on === true });
       }
     };
 
@@ -91,6 +112,24 @@ export const useCallListeners = () => {
       if (wasRinging) toast(t('chat.call_unavailable'));
     };
 
+    const handlePeerResumed = () => webrtcService.peerResumed();
+    const handleConnect = () => webrtcService.resume();
+    const handleDisconnect = (reason: string) =>
+      webrtcService.serverLost(reason);
+
+    // The page is closed or left: the other person is told now, and does not
+    // wait for this one to come back.
+    const handlePageHide = () => {
+      const { status, endCall } = useCallStore.getState();
+      if (status !== 'active' && status !== 'ringing') return;
+      webrtcService.cleanup();
+      endCall();
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('call:peer_resumed', handlePeerResumed);
+    window.addEventListener('pagehide', handlePageHide);
     socket.on('call:incoming', handleIncoming);
     socket.on('call:accepted', handleAccepted);
     socket.on('call:signal', handleSignal);
@@ -98,6 +137,10 @@ export const useCallListeners = () => {
     socket.on('call:declined', handleDeclined);
 
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('call:peer_resumed', handlePeerResumed);
+      window.removeEventListener('pagehide', handlePageHide);
       socket.off('call:incoming', handleIncoming);
       socket.off('call:accepted', handleAccepted);
       socket.off('call:signal', handleSignal);

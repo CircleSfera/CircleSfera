@@ -2678,6 +2678,7 @@
     "accept": "Accept",
     "calling": "Calling…",
     "in_call": "In call",
+    "reconnecting": "Reconnecting…",
     "microphone": "Microphone",
     "camera": "Camera",
     "share_screen": "Share screen",

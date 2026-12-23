@@ -8,6 +8,25 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 export type CallState = 'RINGING' | 'ACTIVE';
 
+// How long an answered call waits for a device whose connection was lost, as
+// when a phone goes from wifi to mobile data.
+export const CALL_GRACE_MS = 30_000;
+
+// A caller makes a new offer to find the other person again after a loss.
+// Apart, and not without end: each makes the other app work.
+const OFFER_EVERY_MS = 2_000;
+const MAX_OFFERS = 100;
+
+/**
+ * What a device in an answered call keeps to take it up again from another
+ * connection. Given to that device alone: the other devices of the same
+ * person have none, and cannot enter the call.
+ */
+export interface CallPass {
+  callId: string;
+  pass: string;
+}
+
 export interface CallSession {
   callId: string;
   callerId: string;
@@ -20,8 +39,15 @@ export interface CallSession {
   // person may be connected from several devices, and only one is in the call.
   callerSocketId: string;
   calleeSocketId: string | null;
-  // What has already passed between them that may pass only once.
-  passed: Set<'offer' | 'answer'>;
+  callerPass: string;
+  calleePass: string;
+  // The offers the caller made, when the last one, and whether it waits for
+  // its answer.
+  offers: number;
+  lastOfferAt: number;
+  awaitsAnswer: boolean;
+  // The Profiles whose connection was lost, and until when each is waited for.
+  lost: Map<string, NodeJS.Timeout>;
 }
 
 /**
@@ -147,7 +173,12 @@ export class WebrtcSignalingService {
       expiresAt: now + 60 * 1000, // 60-second ringing timeout
       callerSocketId,
       calleeSocketId: null,
-      passed: new Set(),
+      callerPass: crypto.randomUUID(),
+      calleePass: crypto.randomUUID(),
+      offers: 0,
+      lastOfferAt: 0,
+      awaitsAnswer: false,
+      lost: new Map(),
     };
 
     this.sessions.set(callId, session);
@@ -203,8 +234,8 @@ export class WebrtcSignalingService {
    * which connection it goes to. Only between the two devices in a call that
    * was answered: a signal makes the app that receives it open its microphone
    * and camera, so none may arrive before the person has said yes, nor on a
-   * device they did not answer on. The caller makes the one offer of a call
-   * and the other the one answer: a second offer would open them again.
+   * device they did not answer on. Only the caller makes offers, one again
+   * after each loss of connection, and the other answers each once.
    */
   authorizeSignal(
     senderId: string,
@@ -223,7 +254,7 @@ export class WebrtcSignalingService {
       );
       return { ok: false };
     }
-    if (kind !== 'candidate' && !this.passOnce(call.session, senderId, kind)) {
+    if (!this.mayPass(call.session, senderId, kind)) {
       this.logger.warn(
         `Call signal rejected: not one ${senderId} may send now`,
       );
@@ -234,18 +265,70 @@ export class WebrtcSignalingService {
 
   /**
    * Authorizes hanging up an active/ringing call, from a device that is in
-   * it. Terminates the session and returns whom to notify.
+   * it, or that shows its pass: one that hung up without a connection says so
+   * when it has another. Terminates the session and returns whom to notify.
    */
   authorizeAndEndCall(
     senderId: string,
     targetId: string,
     senderSocketId: string,
+    held?: Partial<CallPass>,
   ): { ok: boolean; peer?: CallPeer } {
-    const call = this.callOf(senderId, senderSocketId);
+    const call =
+      this.callOf(senderId, senderSocketId) ?? this.callHeld(senderId, held);
     if (call?.peerId !== targetId) return { ok: false };
 
     this.deleteSession(call.session.callId);
     return { ok: true, peer: call };
+  }
+
+  /**
+   * A connection was lost without the person leaving. A call that was
+   * answered waits a while for the device to take it up again, and only then
+   * is over, when `onOver` is given whom to notify. One that still rings is
+   * over at once, and whom to notify is returned.
+   */
+  handleSocketLost(
+    profileId: string,
+    socketId: string,
+    onOver: (peer: CallPeer) => void,
+  ): CallPeer | null {
+    const call = this.callOf(profileId, socketId);
+    if (call?.session.state !== 'ACTIVE') {
+      return this.handleSocketDisconnect(profileId, socketId);
+    }
+    const { session } = call;
+    clearTimeout(session.lost.get(profileId));
+    const waiting = setTimeout(() => {
+      this.deleteSession(session.callId);
+      onOver(this.peerOf(session, profileId));
+    }, CALL_GRACE_MS);
+    waiting.unref();
+    session.lost.set(profileId, waiting);
+    return null;
+  }
+
+  /**
+   * Takes an answered call up again from another connection of the same
+   * device, which shows the pass it was given. Returns whom to tell, when it
+   * was on another connection until now.
+   */
+  resumeCall(
+    profileId: string,
+    socketId: string,
+    held: Partial<CallPass> | undefined,
+  ): { ok: boolean; peer?: CallPeer } {
+    const call = this.callHeld(profileId, held);
+    if (!call) return { ok: false };
+
+    const { session } = call;
+    clearTimeout(session.lost.get(profileId));
+    session.lost.delete(profileId);
+    const side =
+      session.callerId === profileId ? 'callerSocketId' : 'calleeSocketId';
+    if (session[side] === socketId) return { ok: true };
+    session[side] = socketId;
+    return { ok: true, peer: this.peerOf(session, profileId) };
   }
 
   /**
@@ -270,15 +353,51 @@ export class WebrtcSignalingService {
     return this.sessions.get(callId);
   }
 
-  private passOnce(
+  private mayPass(
     session: CallSession,
     senderId: string,
     kind: unknown,
   ): boolean {
-    const own = senderId === session.callerId ? 'offer' : 'answer';
-    if (kind !== own || session.passed.has(own)) return false;
-    session.passed.add(own);
+    // Ways to reach the other side, and whether what is seen is a screen.
+    if (kind === 'candidate' || kind === 'screen') return true;
+    if (senderId === session.callerId) {
+      const now = Date.now();
+      if (
+        kind !== 'offer' ||
+        session.offers >= MAX_OFFERS ||
+        now - session.lastOfferAt < OFFER_EVERY_MS
+      ) {
+        return false;
+      }
+      session.offers += 1;
+      session.lastOfferAt = now;
+      session.awaitsAnswer = true;
+      return true;
+    }
+    if (kind !== 'answer' || !session.awaitsAnswer) return false;
+    session.awaitsAnswer = false;
     return true;
+  }
+
+  private peerOf(session: CallSession, profileId: string): CallPeer {
+    return session.callerId === profileId
+      ? { peerId: session.calleeId, peerSocketId: session.calleeSocketId }
+      : { peerId: session.callerId, peerSocketId: session.callerSocketId };
+  }
+
+  /** The answered call a pass is for, when it is the one of this Profile. */
+  private callHeld(
+    profileId: string,
+    held: Partial<CallPass> | undefined,
+  ): (CallPeer & { session: CallSession }) | undefined {
+    const session = this.getSessionForUser(profileId);
+    if (session?.state !== 'ACTIVE' || session.callId !== held?.callId) {
+      return undefined;
+    }
+    const own =
+      session.callerId === profileId ? session.callerPass : session.calleePass;
+    if (held.pass !== own) return undefined;
+    return { session, ...this.peerOf(session, profileId) };
   }
 
   /** The call ringing for someone, from the caller they say. */
@@ -301,26 +420,18 @@ export class WebrtcSignalingService {
   ): (CallPeer & { session: CallSession }) | undefined {
     const session = this.getSessionForUser(profileId);
     if (!session) return undefined;
-    if (session.callerId === profileId && session.callerSocketId === socketId) {
-      return {
-        session,
-        peerId: session.calleeId,
-        peerSocketId: session.calleeSocketId,
-      };
-    }
-    if (session.calleeId === profileId && session.calleeSocketId === socketId) {
-      return {
-        session,
-        peerId: session.callerId,
-        peerSocketId: session.callerSocketId,
-      };
-    }
-    return undefined;
+    const own =
+      session.callerId === profileId
+        ? session.callerSocketId
+        : session.calleeSocketId;
+    if (own !== socketId) return undefined;
+    return { session, ...this.peerOf(session, profileId) };
   }
 
   private deleteSession(callId: string): void {
     const session = this.sessions.get(callId);
     if (session) {
+      for (const waiting of session.lost.values()) clearTimeout(waiting);
       this.userCalls.delete(session.callerId);
       this.userCalls.delete(session.calleeId);
       this.sessions.delete(callId);

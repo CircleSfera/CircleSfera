@@ -62,7 +62,30 @@ describe('useCallStore', () => {
 
     call().acceptCall();
     expect(call().status).toBe('active');
-    expect(emit).toHaveBeenCalledWith('call:accept', { callerId: 'u-ana' });
+    expect(emit).toHaveBeenCalledWith(
+      'call:accept',
+      { callerId: 'u-ana' },
+      expect.any(Function),
+    );
+  });
+
+  it('keeps the pass of the call it answered, to hang up with it, and none once it is over', () => {
+    const pass = { callId: 'c-1', pass: 'mine' };
+    call().setIncomingCall(ana, 'audio');
+    call().acceptCall();
+    const [, , answered] = emit.mock.calls.at(-1) ?? [];
+    answered({ pass });
+    expect(call().pass).toEqual(pass);
+
+    call().endCall();
+    expect(emit).toHaveBeenLastCalledWith('call:hangup', {
+      targetId: 'u-ana',
+      ...pass,
+    });
+    expect(call().pass).toBeNull();
+
+    answered({ pass });
+    expect(call().pass).toBeNull();
   });
 
   it('declines a second call while one is going on, and keeps the first', () => {

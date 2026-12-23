@@ -103,6 +103,33 @@ export class CallHangupDto {
   @IsNotEmpty()
   @MaxLength(64)
   targetId!: string;
+
+  // The pass of the call, for one hung up while there was no connection.
+  @ApiProperty({ required: false, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  callId?: string;
+
+  @ApiProperty({ required: false, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  pass?: string;
+}
+
+export class CallPassDto {
+  @ApiProperty({ required: true, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  callId!: string;
+
+  @ApiProperty({ required: true, type: () => String, maxLength: 64 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  pass!: string;
 }
 
 export class LiveStreamIdDto {

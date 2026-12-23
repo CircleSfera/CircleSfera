@@ -32,6 +32,7 @@ interface ServiceOverrides {
     authorizeAndEndCall: ReturnType<typeof vi.fn>;
     getCallerProfile: ReturnType<typeof vi.fn>;
     handleSocketDisconnect: ReturnType<typeof vi.fn>;
+    handleSocketLost: ReturnType<typeof vi.fn>;
   };
   liveRealtimeService?: Partial<{
     setWatching: ReturnType<typeof vi.fn>;
@@ -77,6 +78,7 @@ function gatewayWithServer(
       authorizeAndEndCall: vi.fn(),
       getCallerProfile: vi.fn(),
       handleSocketDisconnect: vi.fn().mockReturnValue(null),
+      handleSocketLost: vi.fn().mockReturnValue(null),
     },
     {
       // No block keeps anyone out unless a test says so.
@@ -308,6 +310,7 @@ describe('AppGateway connection and presence routing', () => {
       handleSocketDisconnect: vi
         .fn()
         .mockReturnValue({ peerId: 'peer', peerSocketId: 'peer-phone' }),
+      handleSocketLost: vi.fn(),
     };
 
     const gateway = gatewayWithServer(
@@ -319,7 +322,7 @@ describe('AppGateway connection and presence routing', () => {
     );
 
     const client = mockSocket('prof-1');
-    await gateway.handleDisconnect(client);
+    await gateway.handleDisconnect(client, 'client namespace disconnect');
 
     expect(mockPresenceService.setUserOffline).toHaveBeenCalledWith(
       'user-account',
@@ -368,6 +371,7 @@ describe('AppGateway payload bounds and authorization', () => {
           authorizeAndEndCall: vi.fn(),
           getCallerProfile: vi.fn(),
           handleSocketDisconnect: vi.fn().mockReturnValue(null),
+          handleSocketLost: vi.fn().mockReturnValue(null),
         },
       },
     );
@@ -401,6 +405,7 @@ describe('AppGateway payload bounds and authorization', () => {
           authorizeAndEndCall: vi.fn(),
           getCallerProfile: vi.fn(),
           handleSocketDisconnect: vi.fn().mockReturnValue(null),
+          handleSocketLost: vi.fn().mockReturnValue(null),
         },
       },
     );
@@ -430,6 +435,7 @@ describe('AppGateway payload bounds and authorization', () => {
           authorizeAndEndCall: vi.fn(),
           getCallerProfile: vi.fn(),
           handleSocketDisconnect: vi.fn().mockReturnValue(null),
+          handleSocketLost: vi.fn().mockReturnValue(null),
         },
       },
     );
@@ -450,23 +456,37 @@ describe('AppGateway payload bounds and authorization', () => {
           authorizeSignal: vi.fn(),
           authorizeAndAcceptCall: vi.fn().mockReturnValue({
             ok: true,
-            session: { callerSocketId: 'caller-phone' },
+            session: {
+              callId: 'call-1',
+              callerSocketId: 'caller-phone',
+              callerPass: 'pass-caller',
+              calleePass: 'pass-callee',
+            },
           }),
           authorizeAndDeclineCall: vi.fn(),
           authorizeAndInitiateCall: vi.fn(),
           authorizeAndEndCall: vi.fn(),
           getCallerProfile: vi.fn(),
           handleSocketDisconnect: vi.fn().mockReturnValue(null),
+          handleSocketLost: vi.fn().mockReturnValue(null),
         },
       },
     );
 
     const socket = mockSocket('profile-callee');
-    gateway.handleCallAccept({ callerId: 'profile-caller' }, socket);
+    const answer = gateway.handleCallAccept(
+      { callerId: 'profile-caller' },
+      socket,
+    );
 
+    // Each device is given its own pass, and not the other's.
     expect(mockTo).toHaveBeenCalledWith('caller-phone');
     expect(mockEmit).toHaveBeenCalledWith('call:accepted', {
       receiverId: 'profile-callee',
+      pass: { callId: 'call-1', pass: 'pass-caller' },
+    });
+    expect(answer).toEqual({
+      pass: { callId: 'call-1', pass: 'pass-callee' },
     });
   });
 
@@ -1344,6 +1364,7 @@ describe('AppGateway payload bounds and authorization', () => {
         authorizeAndEndCall: vi.fn(),
         getCallerProfile: vi.fn(),
         handleSocketDisconnect: vi.fn().mockReturnValue(null),
+        handleSocketLost: vi.fn().mockReturnValue(null),
       };
 
       const gateway = gatewayWithServer(
@@ -1398,6 +1419,7 @@ describe('AppGateway payload bounds and authorization', () => {
           .fn()
           .mockResolvedValue({ id: 'prof-caller', username: 'caller' }),
         handleSocketDisconnect: vi.fn().mockReturnValue(null),
+        handleSocketLost: vi.fn().mockReturnValue(null),
       };
 
       const gateway = gatewayWithServer(
@@ -1437,6 +1459,7 @@ describe('AppGateway payload bounds and authorization', () => {
         authorizeAndEndCall: vi.fn(),
         getCallerProfile: vi.fn(),
         handleSocketDisconnect: vi.fn().mockReturnValue(null),
+        handleSocketLost: vi.fn().mockReturnValue(null),
       };
 
       const gateway = gatewayWithServer(
@@ -1476,6 +1499,7 @@ describe('AppGateway payload bounds and authorization', () => {
           }),
         getCallerProfile: vi.fn(),
         handleSocketDisconnect: vi.fn().mockReturnValue(null),
+        handleSocketLost: vi.fn().mockReturnValue(null),
       };
 
       const gateway = gatewayWithServer(
