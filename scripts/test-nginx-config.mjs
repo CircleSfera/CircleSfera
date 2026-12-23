@@ -25,8 +25,8 @@
  *    for every address but a file the app ships.
  * 8. The three nginx an address goes through (the host's, in infra/host, this
  *    one and the web app's) write their access log in one format, without
- *    the tokens and grants an address may carry, and only what is critical
- *    to the error log, which would write them.
+ *    the tokens and grants an address may carry, and nothing of a request to
+ *    the error log, which would write them.
  *
  * Usage:
  *   node scripts/test-nginx-config.mjs
@@ -460,32 +460,46 @@ function verifyAccessLogs(formats, servers) {
   const formatClean =
     variables.length > 0 && variables.every((name) => allowed.has(name));
 
-  // Every server names the format once and writes to the error log only what
-  // is critical, as that one writes the request as it came. Nothing else in
-  // its file says otherwise, wherever it is written.
+  // Every server names the format once and writes nothing of a request to the
+  // error log, which would write it as it came. Nothing else in its file says
+  // otherwise, wherever it is written, nor takes in another file.
   const OWN = [
     'access_log /var/log/nginx/access.log circlesfera',
-    'error_log /var/log/nginx/error.log crit',
+    'error_log /var/log/nginx/error.log emerg',
   ];
   const otherwise = Object.entries(servers)
     .filter(([, content]) => {
-      const text = content.replace(/(^|\s)#.*$/gm, '$1');
-      const parts = text.split(/^server \{/m).slice(1);
+      // Without comments, and with every quoted text and the regular
+      // expressions of a location or a map left empty.
+      const text = content.replace(
+        /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:^|(?<=\s))#.*$/gm,
+        (m) =>
+          /^["'](?:access_log|error_log|log_not_found|include|server)["']$/.test(
+            m,
+          )
+            ? m.slice(1, -1)
+            : m[0] === '#'
+              ? ''
+              : '""',
+      );
+      const servers = [...text.matchAll(/(?<![\w$-])server\s*\{/g)].length;
       const said = [
         ...text.matchAll(
-          /(?<![\w$-])((?:access_log|error_log|log_not_found)\s[^;]*);/g,
+          /(?<![\w$/-])((?:access_log|error_log|log_not_found|include)\s[^;]*);/g,
         ),
       ].map((m) => m[1].trim());
+      const parts = text.split(/^server \{$/m).slice(1);
       return !(
-        parts.length > 0 &&
+        servers > 0 &&
+        parts.length === servers &&
         parts.every((server) =>
           OWN.every(
             (line) =>
-              server.split('\n').filter((l) => l === `    ${line};`).length ===
-              1,
+              server.split('\n').filter((l) => l.trimEnd() === `    ${line};`)
+                .length === 1,
           ),
         ) &&
-        said.length === parts.length * OWN.length &&
+        said.length === servers * OWN.length &&
         said.every((directive) => OWN.includes(directive))
       );
     })

@@ -65,7 +65,7 @@ Statically audits and validates `nginx/master.conf.template` ensuring compliance
 - Validates explicit 100MB body and unbuffered streaming exceptions for `/api/v1/uploads`.
 - Validates 3600s keepalive and unbuffered duplex transmission for `/socket.io/`.
 - Validates unbuffered chunked streaming for GDPR export downloads.
-- Validates that the three nginx (`infra/host/nginx`, `nginx/`, `circlesfera-frontend/`) share one access log format, which writes no token or grant an address carries.
+- Validates that the three nginx (`infra/host/nginx`, `nginx/`, `circlesfera-frontend/`) share one access log format, which writes no token or grant an address carries, and write nothing of a request to the error log, which would.
 
 ```bash
 # Run static Nginx traffic policy linter

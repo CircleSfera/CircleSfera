@@ -44,9 +44,11 @@ map $http_origin $media_grant_origin {
 # cut at the first. The rules are tried in order.
 #
 # The error log cannot leave them out: it writes the request line, and the page
-# it comes from, as they came. So the sites write to it only what is critical:
-# a request that fails because the server behind does not answer, or because a
-# file is not there, is in the access log with its status (502, 504, 404).
+# it comes from, as they came, from any level a request can reach. So the
+# sites write nothing to it: a request that fails is in the access log with
+# its status (502, 504, 404). What is of nginx itself, and of no request, goes
+# to the error log of the whole server. To look into a failure, the level is
+# raised for a while.
 map $request_uri $circlesfera_logged_uri {
     default "-";
     "~^(?<circlesfera_log_head>(?:[^/?]{0,99}/)*)[^/?]{100,}(?<circlesfera_log_tail>(?:/[^/?]{0,99})*)(?:\?|\z)" "${circlesfera_log_head}-${circlesfera_log_tail}";
@@ -72,7 +74,7 @@ server {
     # same headers and routes, and are checked as production will be.
     server_name circlesfera.com www.circlesfera.com staging.circlesfera.com dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    error_log /var/log/nginx/error.log crit;
+    error_log /var/log/nginx/error.log emerg;
 
     # The site has one address: a page asked on www moves to circlesfera.com.
     # The API, the sockets and the app-link files still answer on www: the
@@ -359,7 +361,7 @@ server {
     listen 80 default_server;
     server_name localhost 127.0.0.1;
     access_log /var/log/nginx/access.log circlesfera;
-    error_log /var/log/nginx/error.log crit;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -535,7 +537,7 @@ server {
     listen 80;
     server_name admin.circlesfera.com admin.staging.circlesfera.com admin.dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    error_log /var/log/nginx/error.log crit;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;
@@ -703,7 +705,7 @@ server {
     listen 80;
     server_name backoffice.circlesfera.com backoffice.staging.circlesfera.com backoffice.dev.circlesfera.com;
     access_log /var/log/nginx/access.log circlesfera;
-    error_log /var/log/nginx/error.log crit;
+    error_log /var/log/nginx/error.log emerg;
 
     # Bounded client payload and request buffer defaults
     client_max_body_size 10m;

@@ -24,9 +24,12 @@ fi
 
 # Until nginx has taken the file, any way out leaves it as it was: a file it
 # rejects would stop the reloads of every site on this server.
+# Nothing cuts it short, and the file is never there half written.
 leave_as_it_was() {
+  trap '' HUP INT TERM
   if [ "${existed}" -eq 1 ]; then
-    cat "${previous}" > "${TARGET}"
+    install -m 0644 "${previous}" "${TARGET}.before"
+    mv -f "${TARGET}.before" "${TARGET}"
   else
     rm -f "${TARGET}"
   fi
@@ -42,6 +45,8 @@ if ! nginx -t 2> /dev/null; then
   echo "nginx rejected its configuration with the access log format." >&2
   exit 1
 fi
+# From here nginx may have the new file: a signal no longer takes it back.
+trap '' HUP INT TERM
 systemctl reload nginx
 
 trap - EXIT HUP INT TERM
