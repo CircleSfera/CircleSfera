@@ -188,6 +188,9 @@ jobs:
             VITE_TURNSTILE_SITE_KEY=${{ steps.vite_args.outputs.turnstile_site_key }}
             VITE_MAPBOX_ACCESS_TOKEN=${{ steps.vite_args.outputs.mapbox_access_token }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
+            VITE_SELLER_NAME=${{ secrets.SELLER_NAME }}
+            VITE_SELLER_TAX_ID=${{ secrets.SELLER_TAX_ID }}
+            VITE_SELLER_ADDRESS=${{ secrets.SELLER_ADDRESS }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

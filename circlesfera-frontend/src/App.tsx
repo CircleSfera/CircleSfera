@@ -68,6 +68,7 @@ const HighlightViewerPage = lazy(() => import('./pages/HighlightViewerPage'));
 const LiveBroadcaster = lazy(() => import('./pages/Live/LiveBroadcaster'));
 const LiveViewer = lazy(() => import('./pages/Live/LiveViewer'));
 const Messages = lazy(() => import('./pages/Messages'));
+const LegalNotice = lazy(() => import('./pages/LegalNotice'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
@@ -559,6 +560,7 @@ function App() {
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/guidelines" element={<CommunityGuidelines />} />
+        <Route path="/legal-notice" element={<LegalNotice />} />
         <Route
           path="/report-illegal-content"
           element={<ReportIllegalContent />}

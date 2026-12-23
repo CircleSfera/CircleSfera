@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import SEO from '../common/SEO';
+import { seller } from '../legal/seller';
 
 /** The policy pages and the form to report illegal content, in their order. */
 export const LEGAL_DOCUMENTS = [
@@ -11,6 +12,12 @@ export const LEGAL_DOCUMENTS = [
   { to: '/guidelines', label: 'common.footer.guidelines' },
   { to: '/report-illegal-content', label: 'common.footer.report_illegal' },
 ] as const;
+
+/** Who provides the service: a page only where that is configured. */
+export const LEGAL_NOTICE = {
+  to: '/legal-notice',
+  label: 'common.footer.legal_notice',
+} as const;
 
 /** Where the back arrow goes when the page was opened directly. */
 export const LEGAL_BACK_FALLBACK = '/';
@@ -23,12 +30,15 @@ export function LegalDocumentChips({
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const documents = seller()
+    ? [...LEGAL_DOCUMENTS, LEGAL_NOTICE]
+    : LEGAL_DOCUMENTS;
   return (
     <nav
       aria-label={t('landing.footer.legal')}
       className={`flex flex-wrap gap-2 ${centered ? 'justify-center' : ''}`}
     >
-      {LEGAL_DOCUMENTS.map(({ to, label }) => {
+      {documents.map(({ to, label }) => {
         const current = pathname === to;
         return (
           <Link
@@ -54,6 +64,7 @@ interface LegalSubscreenProps {
   title: string;
   seoTitle: string;
   seoDescription?: string;
+  noIndex?: boolean;
   children: ReactNode;
 }
 
@@ -66,6 +77,7 @@ export function LegalSubscreen({
   title,
   seoTitle,
   seoDescription,
+  noIndex,
   children,
 }: LegalSubscreenProps) {
   const { t } = useTranslation();
@@ -81,7 +93,7 @@ export function LegalSubscreen({
 
   return (
     <div className="flex min-h-dvh w-full flex-col text-white">
-      <SEO title={seoTitle} description={seoDescription} />
+      <SEO title={seoTitle} description={seoDescription} noIndex={noIndex} />
       <header className="sticky top-0 z-30 border-b border-white/10 bg-surface-base/90 backdrop-blur-md pt-safe">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center gap-2 px-2 sm:px-4">
           <button

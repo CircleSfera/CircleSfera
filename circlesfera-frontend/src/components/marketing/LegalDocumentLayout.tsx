@@ -25,6 +25,8 @@ interface LegalDocumentLayoutProps {
   badgeKey: string;
   quoteKey: string;
   sections: LegalSection[];
+  // Not listed by the search engines.
+  noIndex?: boolean;
 }
 
 // Section titles carry their own number ("1. Acceptable use"); the page
@@ -47,6 +49,7 @@ export function LegalDocumentLayout({
   badgeKey,
   quoteKey,
   sections,
+  noIndex = false,
 }: LegalDocumentLayoutProps) {
   const { t } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -54,7 +57,7 @@ export function LegalDocumentLayout({
   // Signed in, the page is a screen of the app; signed out, a public page.
   if (isAuthenticated) {
     return (
-      <LegalSubscreen title={headerTitle} seoTitle={seoTitle}>
+      <LegalSubscreen title={headerTitle} seoTitle={seoTitle} noIndex={noIndex}>
         <LegalDocumentChips />
         <div className="mt-4">
           <LegalBody sections={sections} />
@@ -65,7 +68,7 @@ export function LegalDocumentLayout({
 
   return (
     <MarketingPage>
-      <SEO title={seoTitle} />
+      <SEO title={seoTitle} noIndex={noIndex} />
       <div className="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"

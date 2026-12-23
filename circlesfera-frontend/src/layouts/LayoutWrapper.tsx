@@ -62,6 +62,7 @@ export default function LayoutWrapper({
     '/explore',
     '/guidelines',
     '/report-illegal-content',
+    '/legal-notice',
   ];
   // Inside a conversation the phone shows the conversation alone: no top
   // bar and no bottom bar, so the message field sits at the bottom.

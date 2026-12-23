@@ -23,6 +23,7 @@ export const RESERVED_USERNAMES = [
   'frames',
   'guidelines',
   'help',
+  'legal-notice',
   'live',
   'login',
   'messages',

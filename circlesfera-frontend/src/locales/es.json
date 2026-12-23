@@ -1212,6 +1212,20 @@
       "log_in": "Entrar",
       "sign_up": "Crear cuenta"
     },
+    "notice": {
+      "title": "Aviso legal - CircleSfera",
+      "header_title": "Aviso legal",
+      "sections": {
+        "s1_title": "1. Quién presta el servicio",
+        "s1_content": "CircleSfera (circlesfera.com y sus aplicaciones) es un servicio de {{name}}, con NIF {{taxId}} y domicilio en {{address}}, España.",
+        "s2_title": "2. Contacto",
+        "s2_content": "Escríbenos a legal@circlesfera.com.",
+        "s3_title": "3. Precios",
+        "s3_content": "Los precios de los planes y de las promociones se muestran en euros antes de pagar y son finales: si en tu país hay impuestos, ya están dentro.",
+        "s4_title": "4. Condiciones y privacidad",
+        "s4_content": "El uso de CircleSfera se rige por los Términos, las Normas de la Comunidad y la Política de Privacidad."
+      }
+    },
     "community": {
       "title": "Normas de la Comunidad - CircleSfera",
       "header_title": "Normas de la Comunidad",
@@ -1302,12 +1316,14 @@
       "privacy_hub": "Legal",
       "legal_center": "Legal",
       "terms_hub": "Legal",
-      "community_hub": "Legal"
+      "community_hub": "Legal",
+      "notice_hub": "Legal"
     },
     "quotes": {
       "privacy": "Qué datos guardamos, para qué los usamos y cómo puedes controlarlos.",
       "terms": "Las condiciones para usar CircleSfera, escritas para que se entiendan.",
-      "community": "Lo que se puede publicar en CircleSfera y cómo se aplican las normas."
+      "community": "Lo que se puede publicar en CircleSfera y cómo se aplican las normas.",
+      "notice": "Quién presta CircleSfera y cómo contactar."
     },
     "help_title": "¿Tienes dudas sobre este documento?",
     "help_desc": "Escríbenos desde Soporte y una persona te responde."
@@ -6062,7 +6078,8 @@
       "guidelines": "Normas",
       "copyright": "© 2026 CircleSfera Social. Todos los derechos reservados.",
       "designed_for": "Diseñado para la próxima generación de creadores.",
-      "report_illegal": "Denunciar contenido ilegal"
+      "report_illegal": "Denunciar contenido ilegal",
+      "legal_notice": "Aviso legal"
     },
     "collapse": "Contraer",
     "expand": "Expandir",

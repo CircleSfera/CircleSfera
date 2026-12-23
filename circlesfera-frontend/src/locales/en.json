@@ -1212,6 +1212,20 @@
       "log_in": "Log in",
       "sign_up": "Create account"
     },
+    "notice": {
+      "title": "Legal Notice - CircleSfera",
+      "header_title": "Legal Notice",
+      "sections": {
+        "s1_title": "1. Who provides the service",
+        "s1_content": "CircleSfera (circlesfera.com and its apps) is a service of {{name}}, with Spanish tax ID (NIF) {{taxId}} and address at {{address}}, Spain.",
+        "s2_title": "2. Contact",
+        "s2_content": "Write to us at legal@circlesfera.com.",
+        "s3_title": "3. Prices",
+        "s3_content": "The prices of plans and promotions are shown in euros before you pay and are final: if your country has taxes, they are already included.",
+        "s4_title": "4. Terms and privacy",
+        "s4_content": "The use of CircleSfera is governed by the Terms, the Community Guidelines and the Privacy Policy."
+      }
+    },
     "community": {
       "title": "Community Guidelines - CircleSfera",
       "header_title": "Community Guidelines",
@@ -1302,12 +1316,14 @@
       "privacy_hub": "Legal",
       "legal_center": "Legal",
       "terms_hub": "Legal",
-      "community_hub": "Legal"
+      "community_hub": "Legal",
+      "notice_hub": "Legal"
     },
     "quotes": {
       "privacy": "What data we keep, what we use it for and how you can control it.",
       "terms": "The conditions for using CircleSfera, written to be understood.",
-      "community": "What can be posted on CircleSfera and how the rules are applied."
+      "community": "What can be posted on CircleSfera and how the rules are applied.",
+      "notice": "Who provides CircleSfera and how to reach them."
     },
     "help_title": "Any questions about this document?",
     "help_desc": "Write to us from Support and a person replies."
@@ -6062,7 +6078,8 @@
       "guidelines": "Guidelines",
       "copyright": "© 2026 CircleSfera Social. All rights reserved.",
       "designed_for": "Designed for the next generation of creators.",
-      "report_illegal": "Report illegal content"
+      "report_illegal": "Report illegal content",
+      "legal_notice": "Legal notice"
     },
     "collapse": "Collapse",
     "expand": "Expand",
