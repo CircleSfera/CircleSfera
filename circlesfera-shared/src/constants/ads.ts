@@ -263,8 +263,18 @@ export interface AdReviewView {
   rejectionReason: string | null;
 }
 
+/**
+ * The languages an ad or a promotion can be aimed at: those of the app. A
+ * person is shown only what is aimed at the one they use it in.
+ */
+export const AD_LANGUAGES = ['es', 'en'] as const;
+
+export type AdLanguage = (typeof AD_LANGUAGES)[number];
+
 /** Why one ad is shown to one person: only what is true for them. */
 export interface AdReasons {
+  /** The language they use the app in, when it is not aimed at them all. */
+  language: AdLanguage | null;
   /** The country it is aimed at, when it is; ISO 3166-1 alpha-2. */
   country: string | null;
   /** The topics it is aimed at that the person chose as an interest. */
@@ -419,6 +429,8 @@ export interface AdSetView {
   costCents: number;
   /** ISO 3166-1 alpha-2 codes; empty for everywhere. */
   countries: string[];
+  /** Those the people it reaches use the app in; empty for any. */
+  languages: AdLanguage[];
   /** Keys of AD_INTEREST_TOPICS; empty for any. */
   topics: string[];
   placements: AdPlacement[];
@@ -580,6 +592,7 @@ export interface AdReviewItem {
     startsOn: string;
     endsOn: string;
     countries: string[];
+    languages: AdLanguage[];
     topics: string[];
     placements: AdPlacement[];
   };

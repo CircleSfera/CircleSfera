@@ -1,3 +1,4 @@
+import type { AdLanguage } from '@circlesfera/shared';
 import {
   BadRequestException,
   Inject,
@@ -241,6 +242,7 @@ export class ManagePromotionUseCase {
     promotionId: string,
     data: {
       countries?: string[];
+      languages?: AdLanguage[];
       endDate?: string;
       dailyBudget?: number;
       dailyBudgetCents?: number;
@@ -283,6 +285,7 @@ export class ManagePromotionUseCase {
                   : null,
               }
             : {}),
+          languages: data.languages,
           ...(dailyBudgetCents !== undefined ? { dailyBudgetCents } : {}),
           ...(endDate ? { endDate } : {}),
         },

@@ -1,3 +1,4 @@
+import type { AdLanguage } from '@circlesfera/shared';
 import type { WithdrawalConsentGiven } from '../components/payments/WithdrawalConsent';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
@@ -159,7 +160,7 @@ export const creatorApi = {
     apiClient.get<{ onSale: boolean }>('creator/promotions/on-sale'),
 
   // Before a promotion is bought: an estimate of the people it can be shown
-  // to in the countries chosen, as a rounded range (null when a country has
+  // to in the countries and languages chosen, as a rounded range (null when a country has
   // too few to say), and the exact most times its budget can show it.
   // `people` is the low end of the range, kept for older app bundles; the
   // app reads `peopleRange`. What is delivered is counted exactly afterwards.
@@ -167,6 +168,7 @@ export const creatorApi = {
     dailyBudget: number;
     durationDays: number;
     countries: string[];
+    languages: AdLanguage[];
     postId: string;
   }) =>
     apiClient.get<{
@@ -180,6 +182,7 @@ export const creatorApi = {
         dailyBudget: params.dailyBudget,
         durationDays: params.durationDays,
         postId: params.postId,
+        languages: params.languages.join(','),
         ...(params.countries.length
           ? { countries: params.countries.join(',') }
           : {}),
@@ -206,6 +209,8 @@ export const creatorApi = {
       currency?: string;
       // ISO codes from the closed list; none for everywhere.
       countries?: string[];
+      // Those the people it reaches use the app in.
+      languages: AdLanguage[];
     } & WithdrawalConsentGiven,
   ) =>
     apiClient.post<{ url: string; promotionId: string }>(

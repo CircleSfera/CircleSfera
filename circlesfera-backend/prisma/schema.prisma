@@ -2049,9 +2049,10 @@ model Promotion {
   peopleReached Int               @default(0)
   clicks      Int                 @default(0)
 
-  // Aimed by country only: ISO codes joined by commas, or none for
-  // everywhere.
+  // Aimed by country: ISO codes joined by commas, or none for everywhere.
   countries        String?
+  // And by the language people use the app in; empty for any.
+  languages        Locale[] @default([])
   dailyBudgetCents Int? // Daily cap in cents
   // What the promotion spent on spendDay (UTC); a new day starts at zero.
   spendDay         DateTime? @db.Date
@@ -2304,6 +2305,8 @@ model AdSet {
   endsOn      DateTime      @db.Date
   // ISO 3166-1 alpha-2 codes; empty for everywhere.
   countries   String[]
+  // Those the people it reaches use the app in; empty for any.
+  languages   Locale[]      @default([])
   // Keys of AD_INTEREST_TOPICS of circlesfera-shared; empty for any.
   topics      String[]
   // At least one; the service keeps it so.

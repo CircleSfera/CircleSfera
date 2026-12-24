@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { type Locale, Prisma } from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertCanAccessPost } from '../common/policies/post-access.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
@@ -34,7 +34,12 @@ export type WhyReason =
   | { code: 'similar_content' }
   | { code: 'popular' }
   | { code: 'new' }
-  | { code: 'promoted'; username: string; countries: string[] };
+  | {
+      code: 'promoted';
+      username: string;
+      countries: string[];
+      languages: Locale[];
+    };
 
 /**
  * Why one post is shown to one viewer: only reasons that are true for this
@@ -242,13 +247,14 @@ export class PostWhyService {
         promotion: { targetType: 'POST', targetId: postId },
       },
       orderBy: { day: 'desc' },
-      select: { promotion: { select: { countries: true } } },
+      select: { promotion: { select: { countries: true, languages: true } } },
     });
     if (!shown) return null;
     return {
       code: 'promoted',
       username: author,
       countries: (shown.promotion.countries ?? '').split(',').filter(Boolean),
+      languages: shown.promotion.languages,
     };
   }
 }

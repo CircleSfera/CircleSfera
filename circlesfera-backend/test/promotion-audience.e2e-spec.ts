@@ -25,7 +25,9 @@ const query = new EstimatePromotionReachQuery(prisma, {
 const audienceByCountry = (sensitive = false) =>
   (
     query as unknown as {
-      audienceByCountry(sensitive: boolean): Promise<Record<string, number>>;
+      audienceByCountry(
+        sensitive: boolean,
+      ): Promise<Record<string, { es?: number; en?: number }>>;
     }
   ).audienceByCountry(sensitive);
 
@@ -35,7 +37,7 @@ describe('Promotion audience by Profile (e2e)', () => {
   const userIds: string[] = [];
   const subscriptionIds: string[] = [];
   let planId: string;
-  let byCountry: Record<string, number>;
+  let byCountry: Awaited<ReturnType<typeof audienceByCountry>>;
 
   const ofAge = new Date('1990-03-10T00:00:00Z');
   const tenYearsAgo = new Date(Date.now() - 10 * 365 * 24 * 60 * 60 * 1000);
@@ -88,6 +90,11 @@ describe('Promotion audience by Profile (e2e)', () => {
     await prisma.adContextObjection.create({
       data: { userId: userIds.at(-1) as string },
     });
+    await person('in-english', ['plain']);
+    await prisma.user.update({
+      where: { id: userIds.at(-1) },
+      data: { locale: 'en' },
+    });
     await person('minor', ['plain'], tenYearsAgo);
     await person('no-birth-date', ['plain'], null);
     await person('banned-plain-and-premium', ['banned', 'premium']);
@@ -107,16 +114,20 @@ describe('Promotion audience by Profile (e2e)', () => {
   });
 
   it('counts a person whose plain Profile sees promotions though their other Profile is Premium, once', () => {
-    expect(byCountry[country('premium-and-plain')]).toBe(1);
+    expect(byCountry[country('premium-and-plain')]).toEqual({ es: 1 });
   });
 
   it('counts a person with two plain Profiles once: the figure is people, not Profiles', () => {
-    expect(byCountry[country('two-plain')]).toBe(1);
+    expect(byCountry[country('two-plain')]).toEqual({ es: 1 });
   });
 
   it('counts whoever objects to ads chosen by context in no country', () => {
     expect(byCountry[country('objects')]).toBeUndefined();
-    expect(byCountry['']).toBeGreaterThanOrEqual(1);
+    expect(byCountry[''].es).toBeGreaterThanOrEqual(1);
+  });
+
+  it('counts each person in the language they use the app in', () => {
+    expect(byCountry[country('in-english')]).toEqual({ en: 1 });
   });
 
   it('does not count a person whose only Profile is Premium', () => {
@@ -134,12 +145,12 @@ describe('Promotion audience by Profile (e2e)', () => {
       data: { contentPreference: 'MATURE' },
     });
     const sensitive = await audienceByCountry(true);
-    expect(sensitive[country('two-plain')]).toBe(1);
+    expect(sensitive[country('two-plain')]).toEqual({ es: 1 });
     expect(sensitive[country('premium-and-plain')]).toBeUndefined();
     // Any other post still reaches them.
     const everyone = await audienceByCountry();
-    expect(everyone[country('two-plain')]).toBe(1);
-    expect(everyone[country('premium-and-plain')]).toBe(1);
+    expect(everyone[country('two-plain')]).toEqual({ es: 1 });
+    expect(everyone[country('premium-and-plain')]).toEqual({ es: 1 });
   });
 
   it('still counts no minor and no account without a date of birth', () => {

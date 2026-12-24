@@ -98,6 +98,7 @@ describe('AdDeliveryService', () => {
       startsOn: day('2026-03-09'),
       endsOn: day('2026-03-12'),
       countries: [],
+      languages: ['es'],
       topics: [],
       placements: ['FEED'],
       spentCents: 0,
@@ -127,6 +128,7 @@ describe('AdDeliveryService', () => {
   const viewer = (change: Partial<AdViewer> = {}): AdViewer => ({
     profileId: 'viewer',
     userId: 'eva',
+    language: 'es',
     country: 'ES',
     interests: [],
     objects: false,
@@ -186,10 +188,35 @@ describe('AdDeliveryService', () => {
             advertiser: 'Company shop-1',
             payer: 'Acme Group',
             destinationUrl: 'https://acme.es/',
-            reasons: { country: 'ES', interests: [], context: [] },
+            reasons: {
+              language: 'es',
+              country: 'ES',
+              interests: [],
+              context: [],
+            },
           },
         },
       ]);
+    });
+
+    it('is shown only to people who use the app in its language, also to whoever objects', async () => {
+      const inSpanish = onTheAir({ adSet: { languages: ['es'] } }).ad.id;
+      const inEnglish = onTheAir({ adSet: { languages: ['en'] } }).ad.id;
+      const inBoth = onTheAir({ adSet: { languages: ['es', 'en'] } }).ad.id;
+      const ofBefore = onTheAir({ adSet: { languages: [] } }).ad.id;
+      for (const objects of [false, true]) {
+        expect((await shownTo(viewer({ objects }))).sort()).toEqual(
+          [inSpanish, inBoth, ofBefore].sort(),
+        );
+        expect(
+          (await shownTo(viewer({ objects, language: 'en' }))).sort(),
+        ).toEqual([inEnglish, inBoth, ofBefore].sort());
+      }
+      // The language is a reason only for one that is not for everybody.
+      const given = await service.candidates(viewer(), 'FEED', page, NOON);
+      expect(
+        Object.fromEntries(given.map(({ ad }) => [ad.id, ad.reasons.language])),
+      ).toEqual({ [inSpanish]: 'es', [inBoth]: null, [ofBefore]: null });
     });
 
     it.each<[string, Parameters<typeof onTheAir>[0]]>([
@@ -249,11 +276,21 @@ describe('AdDeliveryService', () => {
           (one) => one.ad.reasons,
         );
       expect(await why(viewer({ interests: ['fashion', 'music'] }))).toEqual([
-        { country: null, interests: ['fashion'], context: [] },
+        {
+          language: 'es',
+          country: null,
+          interests: ['fashion'],
+          context: [],
+        },
       ]);
       db.posts.push(postOf('page-1', { topic: 'travel' }));
       expect(await why(viewer())).toEqual([
-        { country: null, interests: [], context: ['travel'] },
+        {
+          language: 'es',
+          country: null,
+          interests: [],
+          context: ['travel'],
+        },
       ]);
       expect(ad.postId).toBe('ad-post-1');
     });

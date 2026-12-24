@@ -1,6 +1,7 @@
 import {
   AD_SETS_PER_CAMPAIGN_MAX,
   type AdBudgetType,
+  type AdLanguage,
   type AdPlacement,
   type AdSetView,
   ErrorCode,
@@ -34,13 +35,14 @@ export type AdSetInput = {
   startsOn: string;
   endsOn: string;
   countries?: string[];
+  languages: AdLanguage[];
   topics?: string[];
   placements: AdPlacement[];
 };
 
 // Who sees its ads and where, in any order.
 const sameAudience = (a: AdSetRow, b: AdSetRow) =>
-  (['countries', 'topics', 'placements'] as const).every(
+  (['countries', 'languages', 'topics', 'placements'] as const).every(
     (field) => [...a[field]].sort().join() === [...b[field]].sort().join(),
   );
 
@@ -90,6 +92,7 @@ export class AdSetsService {
           name: input.name,
           ...plan,
           countries: input.countries ?? [],
+          languages: input.languages,
           topics: input.topics ?? [],
           placements: input.placements,
         },
@@ -148,6 +151,7 @@ export class AdSetsService {
           name: input.name,
           ...plan,
           countries: input.countries,
+          languages: input.languages,
           topics: input.topics,
           placements: input.placements,
         },

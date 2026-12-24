@@ -225,6 +225,8 @@ describe('CreatorController', () => {
       5,
       undefined,
       undefined,
+      // An app from before it could be chosen: every language.
+      undefined,
     );
   });
 
@@ -247,6 +249,8 @@ describe('CreatorController', () => {
     ['countries as free text', { countries: 'Spain, France' }],
     ['a country off the closed list', { countries: ['ES', 'XY'] }],
     ['a country twice', { countries: ['ES', 'es'] }],
+    ['no language', { languages: [] }],
+    ['a language the app is not in', { languages: ['fr'] }],
   ])('refuses a promotion with %s', async (_what, change) => {
     mockCreatePromotionUC.execute.mockClear();
 
@@ -296,6 +300,7 @@ describe('CreatorController', () => {
       dailyBudget,
       'EUR',
       undefined,
+      undefined,
     );
   });
 
@@ -313,6 +318,7 @@ describe('CreatorController', () => {
         dailyBudget: 5,
         durationDays: 3,
         countries: ['es', 'FR'],
+        languages: ['es'],
       })
       .expect(201);
 
@@ -324,12 +330,14 @@ describe('CreatorController', () => {
       5,
       undefined,
       ['ES', 'FR'],
+      ['es'],
     );
   });
 
   it.each([
     ['countries as free text', { countries: 'Spain' }],
     ['a country off the closed list', { countries: ['ZZ'] }],
+    ['no language', { languages: [] }],
     ['an end date that is not a date', { endDate: 'tomorrow' }],
     ['a budget per day off the choices', { dailyBudget: 7 }],
     ['an objective', { objective: 'REACH' }],
@@ -445,7 +453,12 @@ describe('CreatorController', () => {
 
     const res = await request(app.getHttpServer())
       .get('/api/v1/creator/promotions/audience')
-      .query({ dailyBudget: '5', durationDays: '7', countries: 'es,MX' })
+      .query({
+        dailyBudget: '5',
+        durationDays: '7',
+        countries: 'es,MX',
+        languages: 'es,EN',
+      })
       .set(BEARER)
       .expect(200);
 
@@ -454,6 +467,7 @@ describe('CreatorController', () => {
       5,
       7,
       ['ES', 'MX'],
+      ['es', 'en'],
       undefined,
     );
 
@@ -467,6 +481,7 @@ describe('CreatorController', () => {
       5,
       7,
       undefined,
+      undefined,
       { postId: 'post-1', userId: expect.any(String) },
     );
   });
@@ -475,6 +490,7 @@ describe('CreatorController', () => {
     { dailyBudget: '6', durationDays: '7' },
     { dailyBudget: '5', durationDays: '8' },
     { dailyBudget: '5', durationDays: '7', countries: 'ZZ' },
+    { dailyBudget: '5', durationDays: '7', languages: 'fr' },
   ])('refuses an estimate with a choice not on sale: %o', async (query) => {
     mockEstimatePromotionReachQ.execute.mockClear();
     await request(app.getHttpServer())

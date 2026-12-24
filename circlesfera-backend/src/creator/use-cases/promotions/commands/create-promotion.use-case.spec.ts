@@ -134,8 +134,13 @@ describe('CreatePromotionUseCase', () => {
       7,
       50,
       'EUR',
+      ['ES'],
+      ['es'],
     );
 
+    expect(mockPrismaService.promotion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ countries: 'ES', languages: ['es'] }),
+    });
     // Only one's own post.
     expect(mockPrismaService.post.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({

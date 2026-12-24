@@ -550,7 +550,12 @@ describe('FeedService', () => {
           user: { dateOfBirth, signupCountry: null, settings: null },
         });
         mockPrismaService.promotion.findMany.mockResolvedValue([
-          { id: 'promo-f', targetId: 'promoted-f', countries: null },
+          {
+            id: 'promo-f',
+            targetId: 'promoted-f',
+            countries: null,
+            languages: [],
+          },
         ]);
         try {
           const result = await service.getFollowingFeed('user-1', {
@@ -1065,7 +1070,12 @@ describe('FeedService', () => {
           },
         ]);
         mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-          { id: 'promo-1', targetId: 'promoted-p1', countries: null },
+          {
+            id: 'promo-1',
+            targetId: 'promoted-p1',
+            countries: null,
+            languages: [],
+          },
         ]);
       }
 
@@ -1168,8 +1178,18 @@ describe('FeedService', () => {
     it('gives the place of a promotion whose post is not shown to the next one', async () => {
       mockPrismaService.promotion.findMany.mockReset();
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-        { id: 'promo-gone', targetId: 'post-gone', countries: null },
-        { id: 'promo-next', targetId: 'promoted-p1', countries: null },
+        {
+          id: 'promo-gone',
+          targetId: 'post-gone',
+          countries: null,
+          languages: [],
+        },
+        {
+          id: 'promo-next',
+          targetId: 'promoted-p1',
+          countries: null,
+          languages: [],
+        },
       ]);
       const res = await feedSeenBy('BASIC', true);
       mockPrismaService.promotion.findMany.mockReset();
@@ -1233,9 +1253,24 @@ describe('FeedService', () => {
         user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
       });
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-        { id: 'promo-listed', targetId: 'post-1', countries: null },
-        { id: 'promo-one', targetId: 'promoted-p1', countries: null },
-        { id: 'promo-two', targetId: 'promoted-p1', countries: null },
+        {
+          id: 'promo-listed',
+          targetId: 'post-1',
+          countries: null,
+          languages: [],
+        },
+        {
+          id: 'promo-one',
+          targetId: 'promoted-p1',
+          countries: null,
+          languages: [],
+        },
+        {
+          id: 'promo-two',
+          targetId: 'promoted-p1',
+          countries: null,
+          languages: [],
+        },
       ]);
       mockPrismaService.post.findMany.mockResolvedValueOnce(
         ['post-1', 'promoted-p1'].map((id) => ({ id, likes: [], media: [] })),
@@ -1277,6 +1312,7 @@ describe('FeedService', () => {
             id,
             targetId: `post-of-${id}`,
             countries: null,
+            languages: [],
           })),
         );
         mockPrismaService.post.findMany.mockImplementationOnce(
@@ -1441,7 +1477,12 @@ describe('FeedService', () => {
           user: { dateOfBirth: OF_AGE, signupCountry: null, settings: null },
         });
         mockPrismaService.promotion.findMany.mockResolvedValueOnce(
-          ids.map((targetId) => ({ id: targetId, targetId, countries: null })),
+          ids.map((targetId) => ({
+            id: targetId,
+            targetId,
+            countries: null,
+            languages: [],
+          })),
         );
         mockPrismaService.post.findMany.mockResolvedValueOnce(
           ids.map((id) => ({ id, likes: [], media: [] })),
@@ -1557,16 +1598,27 @@ describe('FeedService', () => {
 
       const today = new Date().toISOString().slice(0, 10);
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-        { id: 'promo-seen', targetId: 'promoted-p1', countries: null },
+        {
+          id: 'promo-seen',
+          targetId: 'promoted-p1',
+          countries: null,
+          languages: [],
+        },
         {
           id: 'promo-spent',
           targetId: 'promoted-p2',
           countries: null,
+          languages: [],
           dailyBudgetCents: 500,
           spendDay: today,
           spentTodayCents: 500,
         },
-        { id: 'promo-fresh', targetId: 'promoted-p3', countries: null },
+        {
+          id: 'promo-fresh',
+          targetId: 'promoted-p3',
+          countries: null,
+          languages: [],
+        },
       ]);
       mockPrismaService.promotionView.findMany.mockResolvedValueOnce([
         { promotionId: 'promo-seen' },
@@ -1620,8 +1672,18 @@ describe('FeedService', () => {
           },
         });
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
-        { id: 'promo-es', targetId: 'promoted-es', countries: 'ES' },
-        { id: 'promo-all', targetId: 'promoted-all', countries: null },
+        {
+          id: 'promo-es',
+          targetId: 'promoted-es',
+          countries: 'ES',
+          languages: [],
+        },
+        {
+          id: 'promo-all',
+          targetId: 'promoted-all',
+          countries: null,
+          languages: [],
+        },
       ]);
 
       await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
@@ -1630,6 +1692,49 @@ describe('FeedService', () => {
       expect(query.where.id.in).toEqual(['promoted-all']);
       const [viewer] = mockPrismaService.profile.findUnique.mock.calls[1];
       expect(viewer.include.user.select).toHaveProperty('adContextObjection');
+    });
+
+    it('gives only promotions in the language the person uses the app in, and says which', async () => {
+      const page = Array.from({ length: 5 }, (_, i) => ({
+        id: `post-${i}`,
+        likes: [],
+        media: [],
+      }));
+      mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+        userId: 'viewer-user',
+        user: {
+          dateOfBirth: OF_AGE,
+          locale: 'en',
+          signupCountry: null,
+          settings: null,
+        },
+      });
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-es', targetId: 'in-es', languages: ['es'] },
+        { id: 'promo-en', targetId: 'in-en', languages: ['en'] },
+      ]);
+      mockPrismaService.post.findMany.mockImplementationOnce(
+        async ({ where }: { where: { id: { in: string[] } } }) =>
+          where.id.in.map((id) => ({ id, likes: [], media: [] })),
+      );
+
+      const { data } = await (
+        service as unknown as {
+          withPaidPosts(
+            feed: { data: object[] },
+            profileId: string,
+            hasPaid: boolean,
+          ): Promise<{ data: Array<{ promotionLanguages?: string[] }> }>;
+        }
+      ).withPaidPosts({ data: page }, 'viewer-prof', true);
+
+      expect(data.filter((post) => 'promotionId' in post)).toEqual([
+        expect.objectContaining({
+          id: 'in-en',
+          promotionId: 'promo-en',
+          promotionLanguages: ['en'],
+        }),
+      ]);
     });
 
     it('injects promotions matching viewer location into feed with >= 5 posts', async () => {
@@ -1675,11 +1780,13 @@ describe('FeedService', () => {
           id: 'promo-1',
           targetId: 'promoted-p1',
           countries: 'ES,FR',
+          languages: [],
         },
         {
           id: 'promo-nomatch',
           targetId: 'promoted-p2',
           countries: 'DE',
+          languages: [],
         },
       ]);
 

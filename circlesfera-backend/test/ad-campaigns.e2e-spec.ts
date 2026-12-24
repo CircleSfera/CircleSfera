@@ -90,6 +90,7 @@ describe('Ad campaigns (e2e)', () => {
     startsOn: day(2),
     endsOn: day(5),
     countries: ['ES'],
+    languages: ['es'],
     topics: ['travel'],
     placements: ['FEED', 'STORIES'],
     ...change,
@@ -274,6 +275,7 @@ describe('Ad campaigns (e2e)', () => {
           days: 4,
           costCents: 2000,
           countries: ['ES'],
+          languages: ['es'],
           topics: ['travel'],
           placements: ['FEED', 'STORIES'],
           ads: [
@@ -424,6 +426,7 @@ describe('Ad campaigns (e2e)', () => {
         startsOn: new Date(`${day(2)}T00:00:00.000Z`),
         endsOn: new Date(`${day(2)}T00:00:00.000Z`),
         countries: [],
+        languages: ['es' as const],
         topics: [],
         placements: ['FEED' as const],
       })),

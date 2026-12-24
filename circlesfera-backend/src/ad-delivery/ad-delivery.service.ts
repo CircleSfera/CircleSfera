@@ -1,4 +1,6 @@
 import {
+  AD_LANGUAGES,
+  type AdLanguage,
   type AdPlacement,
   type AdReasons,
   type ShownAd,
@@ -43,6 +45,9 @@ const KEPT_DAYS_ONCE_OVER = 60;
 export interface AdViewer {
   profileId: string;
   userId: string;
+  // The one they use the app in. It is not a way of choosing for them: whoever
+  // objects is shown ads in their language too.
+  language: AdLanguage;
   // Null of someone who objects to ads chosen by context, and so are none of
   // their interests: only what is aimed at everyone reaches them.
   country: string | null;
@@ -475,23 +480,43 @@ export class AdDeliveryService {
 }
 
 // What the database can tell of whom an ad set reaches: those of no country, or
-// of the person's; for whoever objects, only those aimed at everyone.
-function within({ country, objects }: AdViewer): Prisma.AdSetWhereInput {
+// of the person's; for whoever objects, only those aimed at everyone. Always
+// in the language they use the app in.
+function within({
+  country,
+  language,
+  objects,
+}: AdViewer): Prisma.AdSetWhereInput {
   const everywhere = { countries: { isEmpty: true } };
-  if (objects) return { ...everywhere, topics: { isEmpty: true } };
+  const inTheirLanguage = {
+    OR: [{ languages: { isEmpty: true } }, { languages: { has: language } }],
+  };
+  if (objects) {
+    return {
+      AND: [inTheirLanguage],
+      ...everywhere,
+      topics: { isEmpty: true },
+    };
+  }
   return {
+    AND: [inTheirLanguage],
     OR: [everywhere, ...(country ? [{ countries: { has: country } }] : [])],
   };
 }
 
 // Why an ad set reaches a person, or null when it does not: one aimed at
-// countries or topics needs one of each, and whoever objects to being chosen
+// languages needs theirs, one aimed at countries or topics needs one of each, and whoever objects to being chosen
 // by them has none.
 function reasonsFor(
-  adSet: { countries: string[]; topics: string[] },
+  adSet: { countries: string[]; languages: AdLanguage[]; topics: string[] },
   viewer: AdViewer,
   watched: string[],
 ): AdReasons | null {
+  const { languages } = adSet;
+  if (languages.length > 0 && !languages.includes(viewer.language)) return null;
+  const everyLanguage = AD_LANGUAGES.every((one) => languages.includes(one));
+  const language =
+    languages.length === 0 || everyLanguage ? null : viewer.language;
   const country =
     adSet.countries.find(
       (code) => !viewer.objects && code === viewer.country,
@@ -504,7 +529,7 @@ function reasonsFor(
   if (adSet.topics.length > 0 && interests.length + context.length === 0) {
     return null;
   }
-  return { country, interests, context };
+  return { language, country, interests, context };
 }
 
 // Where a view or a click counts: where the app says, if the ad is bought for

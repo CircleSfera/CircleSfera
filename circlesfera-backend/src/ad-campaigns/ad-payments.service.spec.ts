@@ -159,6 +159,7 @@ describe('paying a campaign', () => {
       startsOn: new Date('2026-03-10'),
       endsOn: new Date('2026-03-19'),
       countries: [],
+      languages: ['es' as const],
       topics: [],
       placements: ['FEED' as const],
       ...set,

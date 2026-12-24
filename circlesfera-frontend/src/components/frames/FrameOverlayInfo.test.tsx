@@ -49,7 +49,12 @@ describe('an ad among Frames', () => {
           advertiser: 'Acme SL',
           payer: 'Acme Group',
           destinationUrl: 'https://www.acme.test/sale',
-          reasons: { country: null, interests: [], context: [] },
+          reasons: {
+            language: null,
+            country: null,
+            interests: [],
+            context: [],
+          },
         },
       }),
     );

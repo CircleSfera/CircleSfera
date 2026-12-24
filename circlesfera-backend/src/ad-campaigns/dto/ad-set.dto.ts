@@ -3,9 +3,11 @@ import {
   AD_CAMPAIGN_COST_MAX_CENTS,
   AD_DAILY_BUDGET_MIN_CENTS,
   AD_INTEREST_TOPICS,
+  AD_LANGUAGES,
   AD_NAME_MAX_LENGTH,
   AD_PLACEMENTS,
   type AdBudgetType,
+  type AdLanguage,
   type AdPlacement,
   COUNTRY_CODES,
 } from '@circlesfera/shared';
@@ -101,6 +103,19 @@ export class CreateAdSetDto {
   @ArrayMaxSize(COUNTRY_CODES.length)
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
+
+  @ApiProperty({
+    enum: AD_LANGUAGES,
+    isArray: true,
+    uniqueItems: true,
+    minItems: 1,
+    description: 'Those the people it reaches use the app in.',
+  })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages!: AdLanguage[];
 
   // The topics a person may choose as an interest: `other` is what fits
   // none of them, so nothing is aimed at it.

@@ -1,6 +1,6 @@
 import { type AdPlacement, type ShownAd } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Prisma, Promotion } from '@prisma/client';
+import type { Locale, Prisma, Promotion } from '@prisma/client';
 import {
   AdDeliveryService,
   type AdToShow,
@@ -51,8 +51,12 @@ type LoadPosts<T> = (
 // What says that a post is paid for, and by which ad or promotion.
 type Paid = { isPromoted: true } & (
   | { ad: ShownAd }
-  // For "Why am I seeing this?": the countries it is aimed at.
-  | { promotionId: string; promotionCountries: string[] }
+  // For "Why am I seeing this?": the countries and languages it is aimed at.
+  | {
+      promotionId: string;
+      promotionCountries: string[];
+      promotionLanguages: Locale[];
+    }
 );
 
 const postIdOf = (one: Promotion | AdToShow): string =>
@@ -128,6 +132,7 @@ export class PaidPostsService {
         user: {
           select: {
             ...AD_VIEWER_SELECT,
+            locale: true,
             signupCountry: true,
             settings: { select: { country: true } },
             adContextObjection: { select: { userId: true } },
@@ -144,6 +149,7 @@ export class PaidPostsService {
     return {
       profileId,
       userId: profile.userId,
+      language: profile.user.locale,
       country: adCountryOf(profile.user),
       interests: objects ? [] : (profile.user.adInterests?.topics ?? []),
       objects,
@@ -223,6 +229,7 @@ export class PaidPostsService {
           : {
               promotionId: one.id,
               promotionCountries: one.countries ? one.countries.split(',') : [],
+              promotionLanguages: one.languages,
             }),
       };
       return [{ ...post, ...paid }];
@@ -263,7 +270,7 @@ export class PaidPostsService {
     const seenEnough = new Set(seen.map(({ promotionId }) => promotionId));
     const reaching = running.filter(
       (promo) =>
-        promotionReaches(promo.countries, viewer.country) &&
+        promotionReaches(promo, viewer) &&
         !dailyBudgetReached(promo, day) &&
         !seenEnough.has(promo.id),
     );
