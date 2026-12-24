@@ -587,7 +587,7 @@ describe('StoryViewer', () => {
           advertiser: 'Acme SL',
           payer: null,
           destinationUrl: 'https://acme.test/menu',
-          reasons: { country: null, interests: [], context: [] },
+          reasons: { country: null, interests: [], context: false },
         },
       }) as unknown as Post;
     let ask: ReturnType<typeof vi.spyOn>;

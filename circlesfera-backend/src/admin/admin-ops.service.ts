@@ -160,6 +160,11 @@ export class AdminOpsService {
     experimentKey: string,
     variant: string,
   ) {
+    // Its people are taken by chance, or its results say nothing, and they are
+    // let go after a time.
+    if (experimentKey === AD_RETENTION_FLAG) {
+      throw new BadRequestException('Nobody is put in this test by hand');
+    }
     const experiment = await this.prisma.userExperiment.upsert({
       where: {
         userId_experimentKey: { userId, experimentKey },

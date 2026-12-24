@@ -53,7 +53,7 @@ describe('an ad among Frames', () => {
             language: null,
             country: null,
             interests: [],
-            context: [],
+            context: false,
           },
         },
       }),

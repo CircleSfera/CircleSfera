@@ -525,12 +525,12 @@ function reasonsFor(
   const among = (topics: string[]) =>
     viewer.objects ? [] : adSet.topics.filter((one) => topics.includes(one));
   const interests = among(viewer.interests);
-  // All it is aimed at, never which of them a post is about: the topic of a
-  // post is told to nobody.
-  const context = among(watched).length > 0 ? adSet.topics : [];
-  if (adSet.topics.length > 0 && interests.length + context.length === 0) {
+  const isWatched = among(watched).length > 0;
+  if (adSet.topics.length > 0 && interests.length === 0 && !isWatched) {
     return null;
   }
+  // Beside an interest, which is named, it would tell the topic of a post.
+  const context = isWatched && interests.length === 0;
   return { language, country, interests, context };
 }
 

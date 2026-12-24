@@ -30,7 +30,7 @@ const ad = (change: Partial<ShownAd> = {}): ShownAd => ({
   advertiser: 'Acme SL',
   payer: null,
   destinationUrl: null,
-  reasons: { language: null, country: null, interests: [], context: [] },
+  reasons: { language: null, country: null, interests: [], context: false },
   ...change,
 });
 
@@ -118,7 +118,7 @@ describe('the label of an ad', () => {
         language: 'en',
         country: 'ES',
         interests: ['travel'],
-        context: ['music'],
+        context: false,
       },
     });
     for (const text of [
@@ -126,7 +126,6 @@ describe('the label of an ad', () => {
       /aimed at people who use the app in English/,
       /aimed at people in Spain/,
       /in your interests: Travel\./,
-      /shown next to posts about these topics: Music\./,
     ]) {
       expect(dialog).toHaveTextContent(text);
     }
@@ -135,12 +134,19 @@ describe('the label of an ad', () => {
     ).toHaveAttribute('href', '/accounts/ads');
   });
 
+  it('says that it goes with what they are looking at, and not with which topic', async () => {
+    const dialog = await why({
+      reasons: { language: null, country: null, interests: [], context: true },
+    });
+    expect(dialog).toHaveTextContent(/topic of what you are looking at now\./);
+  });
+
   it('gives no reason that is not true: one for everyone says so', async () => {
     const dialog = await why();
     expect(dialog).toHaveTextContent('Ad from Acme SL. Paid for by Acme SL.');
     expect(dialog).toHaveTextContent('people aged 18 or older');
     expect(dialog).not.toHaveTextContent(
-      /your interests|next to posts|use the app in/,
+      /your interests|what you are looking at|use the app in/,
     );
   });
 });

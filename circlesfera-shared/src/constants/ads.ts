@@ -280,8 +280,11 @@ export interface AdReasons {
   country: string | null;
   /** The topics it is aimed at that the person chose as an interest. */
   interests: string[];
-  /** All it is aimed at, when they are watching something about one of them. */
-  context: string[];
+  /**
+   * Whether it is for what they are watching, when it is for no interest of
+   * theirs. Not which topic it is about: the topic of a post is told to nobody.
+   */
+  context: boolean;
 }
 
 /** What comes with a post that is shown as an ad. */

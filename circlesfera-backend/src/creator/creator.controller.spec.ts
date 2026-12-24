@@ -484,7 +484,7 @@ describe('CreatorController', () => {
       7,
       ['ES', 'MX'],
       ['es', 'en'],
-      undefined,
+      { userId: 'user-1' },
     );
 
     // With the post, it is asked as the buyer's own.

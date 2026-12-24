@@ -175,7 +175,7 @@ describe('Ads of campaigns (e2e)', () => {
       ad: {
         id: ad.id,
         advertiser: 'Acme SL',
-        reasons: { language: 'es', country, interests: [], context: [] },
+        reasons: { language: 'es', country, interests: [], context: false },
       },
     });
     // Read again, it is given once.

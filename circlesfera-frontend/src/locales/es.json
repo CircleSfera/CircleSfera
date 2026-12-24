@@ -1655,7 +1655,7 @@
       "why_language": "Se dirige a quienes usan la app en {{language}}.",
       "why_country": "Se dirige a personas de {{country}}, el país que elegiste en ajustes o desde el que te registraste.",
       "why_interests": "Elegiste estos temas en tus intereses: {{list}}.",
-      "why_context": "Se muestra junto a publicaciones sobre estos temas: {{list}}.",
+      "why_context": "Va con el tema de lo que estás viendo ahora.",
       "why_everyone": "Se muestra a personas de 18 años o más, sin elegirlas por nada más.",
       "why_limits": "El mismo anuncio se te muestra como mucho tres veces al día, y quien se anuncia no sabe a quién se lo enseñamos.",
       "why_settings": "Cambiar cómo se eligen tus anuncios"

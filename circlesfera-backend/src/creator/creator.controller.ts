@@ -177,9 +177,7 @@ export class CreatorController {
       query.durationDays,
       query.countries,
       query.languages,
-      query.postId
-        ? { postId: query.postId, userId: req.user.userId }
-        : undefined,
+      { postId: query.postId, userId: req.user.userId },
     );
   }
 

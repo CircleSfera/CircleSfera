@@ -69,10 +69,10 @@ export class EstimatePromotionReachQuery {
     dailyBudget: number,
     durationDays: number,
     countries: string[] = [],
-    languages: readonly AdLanguage[] = AD_LANGUAGES,
-    promoted?: { postId: string; userId: string },
+    languages?: readonly AdLanguage[],
+    promoted?: { postId?: string; userId: string },
   ): Promise<PromotionReach> {
-    const post = promoted
+    const post = promoted?.postId
       ? await this.prisma.post.findFirst({
           where: {
             id: promoted.postId,
@@ -89,13 +89,14 @@ export class EstimatePromotionReachQuery {
           select: PROMOTABLE_POST_SELECT,
         })
       : null;
-    const notPromotable = promoted ? whyNotPromotable(post) : null;
+    const notPromotable = promoted?.postId ? whyNotPromotable(post) : null;
     const maxShows = promotionMaxShows(eurosToCents(dailyBudget), durationDays);
     const byCountry = await this.audienceByCountry(
       post?.contentRating === 'MATURE',
     );
+    const spoken = languages ?? (await this.languagesOf(promoted?.userId));
     const inThem = (people: PeopleByLanguage = {}) =>
-      languages.reduce((sum, one) => sum + (people[one] ?? 0), 0);
+      spoken.reduce((sum, one) => sum + (people[one] ?? 0), 0);
     const counts =
       countries.length === 0
         ? [Object.values(byCountry).reduce((sum, n) => sum + inThem(n), 0)]
@@ -114,6 +115,20 @@ export class EstimatePromotionReachQuery {
       maxShows,
       notPromotable,
     };
+  }
+
+  // With no language chosen, the one the buyer uses the app in: the one the
+  // promotion is bought with.
+  private async languagesOf(
+    userId: string | undefined,
+  ): Promise<readonly AdLanguage[]> {
+    const buyer = userId
+      ? await this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { locale: true },
+        })
+      : null;
+    return buyer ? [buyer.locale] : AD_LANGUAGES;
   }
 
   /**

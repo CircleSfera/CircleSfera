@@ -601,7 +601,7 @@ describe('FrameItem', () => {
         advertiser: 'Acme SL',
         payer: null,
         destinationUrl: null,
-        reasons: { country: null, interests: [], context: [] },
+        reasons: { country: null, interests: [], context: false },
       } as const;
       const adFrame = () => frame({ isPromoted: true, ad } as never);
 
