@@ -55,7 +55,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
       <div
-        className="flex items-center justify-between px-4 sm:px-6 max-w-7xl mx-auto"
+        className="flex items-center justify-between mx-auto max-w-6xl px-4 sm:px-6 xl:px-0"
         style={{ height: 'var(--nav-top-height, 52px)' }}
       >
         <Link

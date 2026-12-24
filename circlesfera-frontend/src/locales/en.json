@@ -6522,8 +6522,8 @@
       "pick": "Pick an example",
       "examples": {
         "friend": "Following",
-        "discovery": "Recommended",
-        "promotion": "Promoted"
+        "discovery": "Suggested",
+        "promotion": "Paid"
       },
       "tag_1": "mountains",
       "tag_2": "travel"
@@ -6548,7 +6548,9 @@
           "name": "Following",
           "desc": "Want to see the people you follow? Switch tabs."
         }
-      }
+      },
+      "word_1": "football",
+      "word_2": "spoilers"
     },
     "app": {
       "title": "Everything in one account.",
@@ -6573,7 +6575,8 @@
       "leave": {
         "title": "Responsible Data Handling",
         "desc": "Download your data and delete your account in Settings."
-      }
+      },
+      "all": "See all five principles"
     }
   },
   "backoffice": {

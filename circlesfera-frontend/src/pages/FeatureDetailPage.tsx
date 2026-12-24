@@ -9,12 +9,15 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import {
   AppCapture,
+  FEATURE_ICONS,
   FEATURE_POINTS,
   FEATURE_SCREENS,
   LandingCta,
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
+import { SECTION_TITLE } from '../components/marketing/titles';
+import { IconTile } from '../components/ui/IconTile';
 import { useAuthStore } from '../stores/authStore';
 
 const AUTH_REDIRECT: Record<FeatureSlug, string> = {
@@ -91,18 +94,19 @@ export default function FeatureDetailPage() {
         >
           <h2
             id="features-more-heading"
-            className="mb-4 text-center text-3xl font-black tracking-tight text-white sm:text-4xl"
+            className={`mb-4 text-center ${SECTION_TITLE}`}
           >
             {t('explore.features.common.more_title')}
           </h2>
-          <ul className="divide-y divide-white/10">
+          <ul className="mx-auto max-w-lg divide-y divide-white/10">
             {others.map((key) => (
               <li key={key}>
                 <Link
                   to={`/features/${key}`}
                   className="group flex min-h-16 items-center gap-4 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 >
-                  <span className="grid flex-1 gap-1 ">
+                  <IconTile icon={FEATURE_ICONS[key]} size="sm" />
+                  <span className="grid flex-1 gap-0.5">
                     <span className="text-lg font-bold tracking-tight text-white">
                       {t(`landing.chapters.items.${key}.title`)}
                     </span>

@@ -12,7 +12,8 @@ interface MarketingPageProps {
   navLinks?: boolean;
 }
 
-// Guest page shell — TopNav-parity chrome. Skips guest nav when authenticated.
+// The shell of a public page: the bar on top and the foot are for whoever has
+// no session; the app has its own.
 export function MarketingPage({
   children,
   className,
@@ -36,12 +37,12 @@ export function MarketingPage({
           'flex-1 flex flex-col w-full relative z-10',
           showGuestNav &&
             'pt-[calc(var(--nav-top-height,52px)+env(safe-area-inset-top,0px))]',
-          isAuthenticated && withNav && 'pt-2 md:pt-4',
+          isAuthenticated && withNav && 'pt-2 pb-10 md:pt-4',
         )}
       >
         {children}
       </div>
-      {withFooter && <GuestFooter />}
+      {withFooter && !isAuthenticated && <GuestFooter />}
     </div>
   );
 }

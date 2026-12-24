@@ -1,5 +1,6 @@
 export { AppCapture } from './AppCapture';
 export {
+  FEATURE_ICONS,
   FEATURE_KEYS,
   FEATURE_POINTS,
   FEATURE_SCREENS,

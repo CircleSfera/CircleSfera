@@ -59,7 +59,7 @@ export function GuestFooter() {
 
   return (
     <footer className="mt-auto border-t border-white/8 pb-[env(safe-area-inset-bottom)] bg-surface-elevated/80">
-      <div className="mx-auto max-w-6xl px-4 sm:px-5 py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-6 xl:px-0 py-8 sm:py-10">
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
           <div className="lg:max-w-xs shrink-0">
             <BrandName className="mb-3" />

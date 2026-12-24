@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Loader2 } from 'lucide-react';
+import {
+  Check,
+  CreditCard,
+  LifeBuoy,
+  Loader2,
+  type LucideIcon,
+  Receipt,
+  Settings,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -12,12 +20,14 @@ import {
   MarketingPageHeader,
   SignupCTA,
 } from '../../components/marketing';
+import { SECTION_TITLE } from '../../components/marketing/titles';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
 } from '../../components/payments/WithdrawalConsent';
 import { ArticleLinks } from '../../components/support/ArticleLinks';
 import { BUTTON_FIT } from '../../components/ui/buttonWidth';
+import { IconTile } from '../../components/ui/IconTile';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { helpCentreApi } from '../../services/helpCentre.service';
@@ -119,6 +129,12 @@ function yearlySavingsPercent(monthlyCents: number, yearlyCents: number) {
 const MANAGE_PLAN_PATH = '/accounts/billing';
 
 const ASSURANCES = ['secure', 'upfront', 'manage', 'support'] as const;
+const ASSURANCE_ICONS: Record<(typeof ASSURANCES)[number], LucideIcon> = {
+  secure: CreditCard,
+  upfront: Receipt,
+  manage: Settings,
+  support: LifeBuoy,
+};
 
 export default function Pricing() {
   const { t, i18n } = useTranslation();
@@ -512,10 +528,7 @@ export default function Pricing() {
             aria-labelledby="pricing-add-on"
             data-testid="pricing-add-on"
           >
-            <h2
-              id="pricing-add-on"
-              className="text-3xl font-black tracking-tight text-white sm:text-4xl"
-            >
+            <h2 id="pricing-add-on" className={SECTION_TITLE}>
               {t('pricingPage.add_on.heading')}
             </h2>
             <p className="mx-auto mt-3 max-w-md text-balance text-base leading-relaxed text-white/60">
@@ -624,7 +637,8 @@ export default function Pricing() {
         <dl className="mx-auto mt-16 grid max-w-3xl gap-10 text-center sm:mt-24 md:grid-cols-2 md:gap-x-16">
           {ASSURANCES.map((key) => (
             <div key={key}>
-              <dt className="text-lg font-bold tracking-tight text-white">
+              <dt className="flex flex-col items-center gap-3 text-lg font-bold tracking-tight text-white">
+                <IconTile icon={ASSURANCE_ICONS[key]} size="sm" />
                 {t(`pricingPage.assurances.${key}_title`)}
               </dt>
               <dd className="mt-1 text-balance text-base leading-relaxed text-white/60">
@@ -635,7 +649,7 @@ export default function Pricing() {
         </dl>
 
         <section className="mx-auto mt-16 max-w-lg sm:mt-24">
-          <h2 className="text-balance text-center text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
+          <h2 className={`text-center ${SECTION_TITLE}`}>
             {t('landing.faq.title')}
           </h2>
           <PricingQuestions />

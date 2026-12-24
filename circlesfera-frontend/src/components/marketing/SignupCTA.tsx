@@ -4,9 +4,10 @@ import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { MarketingCTA } from './MarketingCTA';
 
 /**
- * The way in of the public pages: to create an account, or to the Waitlist, at
- * the top of the front page, while no account can be created. It keeps its
- * place, unseen, until it is known which.
+ * The way in of the public pages: to create an account or, while none can be
+ * created, to the Waitlist at the top of the front page. The front page itself
+ * has the form in the place of this button. It keeps its place, unseen, until
+ * it is known which.
  */
 export function SignupCTA({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -15,8 +16,6 @@ export function SignupCTA({ children }: { children: ReactNode }) {
   return (
     <MarketingCTA
       to={open === false ? '/' : '/accounts/signup'}
-      // Already on the front page, the link alone would move nothing.
-      onClick={open === false ? () => window.scrollTo(0, 0) : undefined}
       variant="primary"
       className={open === undefined ? 'invisible' : undefined}
     >

@@ -11,6 +11,8 @@ import AdminGuard from './components/auth/AdminGuard';
 import AuthGuard from './components/auth/AuthGuard';
 import CreatorStudioGuard from './components/auth/CreatorStudioGuard';
 import GuestGuard from './components/auth/GuestGuard';
+import GuestOnly from './components/auth/GuestOnly';
+import WaitlistRedirect from './components/auth/WaitlistRedirect';
 import ScrollToTop from './components/common/ScrollToTop';
 import {
   LegacyConversationRedirect,
@@ -281,7 +283,7 @@ function App() {
           }
         />
         {/* The Waitlist is on the front page. */}
-        <Route path="/waitlist" element={<Navigate to="/" replace />} />
+        <Route path="/waitlist" element={<WaitlistRedirect />} />
         <Route
           path="/accounts/emailsignup"
           element={<SignupLegacyRedirect />}
@@ -571,9 +573,23 @@ function App() {
             </AuthGuard>
           }
         />
-        <Route path="/features" element={<FeaturesPage />} />
+        <Route
+          path="/features"
+          element={
+            <GuestOnly>
+              <FeaturesPage />
+            </GuestOnly>
+          }
+        />
         <Route path="/features/:slug" element={<FeatureDetailPage />} />
-        <Route path="/principles" element={<PrinciplesPage />} />
+        <Route
+          path="/principles"
+          element={
+            <GuestOnly>
+              <PrinciplesPage />
+            </GuestOnly>
+          }
+        />
         <Route path="/help" element={<HelpCentre />} />
         <Route path="/help/:slug" element={<HelpArticle />} />
         {/* The questions that lived here are articles of the help centre */}

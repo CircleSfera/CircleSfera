@@ -1,3 +1,4 @@
+import { Mail, UserCheck } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -7,9 +8,11 @@ import {
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
+import { ITEM_TITLE } from '../components/marketing/titles';
 import { GuestSupportForm } from '../components/support/GuestSupportForm';
 import { MyRequests } from '../components/support/MyRequests';
 import { SuggestedArticles } from '../components/support/SuggestedArticles';
+import { IconTile } from '../components/ui/IconTile';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { Textarea } from '../components/ui/Textarea';
@@ -18,6 +21,7 @@ import { useAuthStore } from '../stores/authStore';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
 
 const STEPS = ['s2', 's3'] as const;
+const STEP_ICONS = { s2: UserCheck, s3: Mail } as const;
 
 export const Support = () => {
   const { t } = useTranslation();
@@ -167,18 +171,19 @@ export const Support = () => {
           </div>
 
           <section className="mx-auto w-76 max-w-full lg:w-full">
-            <h2 className="text-2xl font-bold tracking-tight text-white">
-              {t('supportPage.steps_title')}
-            </h2>
+            <h2 className={ITEM_TITLE}>{t('supportPage.steps_title')}</h2>
             <ol className="mt-4 space-y-5">
               {STEPS.map((step) => (
-                <li key={step}>
-                  <h3 className="text-lg font-bold tracking-tight text-white">
-                    {t(`supportPage.steps.${step}_title`)}
-                  </h3>
-                  <p className="mt-1 text-base leading-relaxed text-white/60">
-                    {t(`supportPage.steps.${step}_desc`)}
-                  </p>
+                <li key={step} className="flex gap-4">
+                  <IconTile icon={STEP_ICONS[step]} size="sm" />
+                  <div>
+                    <h3 className="text-lg font-bold tracking-tight text-white">
+                      {t(`supportPage.steps.${step}_title`)}
+                    </h3>
+                    <p className="mt-1 text-base leading-relaxed text-white/60">
+                      {t(`supportPage.steps.${step}_desc`)}
+                    </p>
+                  </div>
                 </li>
               ))}
             </ol>

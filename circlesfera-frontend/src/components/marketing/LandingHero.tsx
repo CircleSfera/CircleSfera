@@ -4,6 +4,7 @@ import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { RETURN_PARAM, withReturnPath } from '../../utils/returnPath';
 import { WaitlistForm } from '../waitlist/WaitlistForm';
 import { MarketingCTA } from './MarketingCTA';
+import { HERO_TITLE } from './titles';
 import { WhyDemo } from './WhyDemo';
 
 /**
@@ -20,12 +21,10 @@ export function LandingHero() {
   const [searchParams] = useSearchParams();
 
   return (
-    <section className="px-6 pb-16 pt-10 sm:pt-16 lg:pb-24 lg:pt-20">
-      <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+    <section className="px-6 pb-14 pt-10 sm:pt-16 lg:pb-20">
+      <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1fr_28rem] lg:gap-16">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
-          <h1 className="text-balance text-5xl font-black leading-[0.98] tracking-tighter text-white sm:text-7xl lg:text-[5.25rem]">
-            {t('landing.hero.title')}
-          </h1>
+          <h1 className={HERO_TITLE}>{t('landing.hero.title')}</h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-balance text-white/80 sm:text-xl">
             {t('landing.hero.subtitle')}
           </p>

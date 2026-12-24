@@ -1,17 +1,32 @@
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import {
+  CircleHelp,
+  CreditCard,
+  Flag,
+  type LucideIcon,
+  Search,
+  User,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SEO from '../components/common/SEO';
 import { MarketingPage, MarketingPageHeader } from '../components/marketing';
+import { ITEM_TITLE } from '../components/marketing/titles';
 import { ArticleLinks } from '../components/support/ArticleLinks';
 import { HelpContact } from '../components/support/HelpContact';
+import { IconTile } from '../components/ui/IconTile';
 import { Input } from '../components/ui/Input';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { type HelpTopic, helpCentreApi } from '../services/helpCentre.service';
 import { helpTopicLabel } from '../utils/helpTopic';
 
 const TOPICS: HelpTopic[] = ['ACCOUNT', 'PAYMENTS', 'CONTENT', 'OTHER'];
+const TOPIC_ICONS: Record<HelpTopic, LucideIcon> = {
+  ACCOUNT: User,
+  PAYMENTS: CreditCard,
+  CONTENT: Flag,
+  OTHER: CircleHelp,
+};
 // A search of fewer characters finds nothing.
 const MIN_SEARCH = 2;
 
@@ -100,8 +115,9 @@ export default function HelpCentre() {
                   <section key={topic} aria-labelledby={`help-${topic}`}>
                     <h2
                       id={`help-${topic}`}
-                      className="mb-3 text-2xl font-bold tracking-tight text-white"
+                      className={`mb-3 flex items-center gap-3 ${ITEM_TITLE}`}
                     >
+                      <IconTile icon={TOPIC_ICONS[topic]} size="sm" />
                       {helpTopicLabel(t, topic)}
                     </h2>
                     <ArticleLinks articles={ofTopic} />

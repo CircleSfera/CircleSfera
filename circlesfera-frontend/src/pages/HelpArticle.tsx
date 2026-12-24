@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import { MarketingPage } from '../components/marketing';
+import { SECTION_TITLE } from '../components/marketing/titles';
 import { ArticleBody } from '../components/support/ArticleBody';
 import { ArticleFeedback } from '../components/support/ArticleFeedback';
 import { HelpContact } from '../components/support/HelpContact';
@@ -57,9 +58,7 @@ export default function HelpArticle() {
             <p className="mt-6 text-sm font-semibold text-brand-primary-text">
               {helpTopicLabel(t, article.topic)}
             </p>
-            <h1 className="mt-2 mb-6 text-balance text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
-              {article.title}
-            </h1>
+            <h1 className={`mt-2 mb-6 ${SECTION_TITLE}`}>{article.title}</h1>
             <ArticleBody body={article.body} />
             <ArticleFeedback key={article.slug} slug={article.slug} />
           </>

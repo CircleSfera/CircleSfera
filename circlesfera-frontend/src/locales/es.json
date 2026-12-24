@@ -6522,8 +6522,8 @@
       "pick": "Elige un ejemplo",
       "examples": {
         "friend": "Sigues",
-        "discovery": "Recomendada",
-        "promotion": "Promocionada"
+        "discovery": "Sugerida",
+        "promotion": "Pagada"
       },
       "tag_1": "montaña",
       "tag_2": "viajes"
@@ -6548,7 +6548,9 @@
           "name": "Siguiendo",
           "desc": "¿Quieres ver a la gente que sigues? Cambia de pestaña."
         }
-      }
+      },
+      "word_1": "fútbol",
+      "word_2": "spoilers"
     },
     "app": {
       "title": "Todo en una cuenta.",
@@ -6573,7 +6575,8 @@
       "leave": {
         "title": "Datos tratados con responsabilidad",
         "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
-      }
+      },
+      "all": "Ver los cinco principios"
     }
   },
   "backoffice": {
