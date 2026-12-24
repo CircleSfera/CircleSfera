@@ -9,26 +9,15 @@ export const SYSTEM_SETTING_KEYS = {
   PAYMENTS_ENABLED: 'payments_enabled',
   PROMOTIONS_ON_SALE: 'promotions_on_sale',
   ADS_ON_SALE: 'ads_on_sale',
-  MAX_CONCURRENT_LIVES: 'max_concurrent_lives',
-  MAX_CONCURRENT_RECORDINGS: 'max_concurrent_recordings',
 } as const;
 
 export type SystemSettingKey =
   (typeof SYSTEM_SETTING_KEYS)[keyof typeof SYSTEM_SETTING_KEYS];
 
-/** The whole numbers a setting that is a count may hold. */
-export interface SystemSettingRange {
-  min: number;
-  max: number;
-}
-
 export interface SystemSettingDefault {
   key: SystemSettingKey;
   value: string;
   description: string;
-  // A count: a whole number within these bounds. Without it, a switch:
-  // 'true' or 'false'.
-  range?: SystemSettingRange;
 }
 
 export const SYSTEM_SETTING_DEFAULTS: readonly SystemSettingDefault[] = [
@@ -87,38 +76,11 @@ export const SYSTEM_SETTING_DEFAULTS: readonly SystemSettingDefault[] = [
     description:
       'Open the Ads Manager to Business Profiles with a verified company. Keep it off until the advertising terms are approved: while off nobody can create or change a campaign.',
   },
-  {
-    // Lives run on CircleSfera's own live server, which takes so
-    // many at once. Set from measured load.
-    key: SYSTEM_SETTING_KEYS.MAX_CONCURRENT_LIVES,
-    value: '10',
-    description:
-      'Most lives on air at once. A host who would pass it is told lives are full and does not go live.',
-    range: { min: 1, max: 500 },
-  },
-  {
-    // Each recording is encoded by the recorder on the same server.
-    key: SYSTEM_SETTING_KEYS.MAX_CONCURRENT_RECORDINGS,
-    value: '2',
-    description:
-      'Most lives recorded at once. A live past it goes on unrecorded, and its host is told before going live.',
-    range: { min: 1, max: 50 },
-  },
 ] as const;
 
-const WHOLE_NUMBER = /^\d{1,9}$/;
-
-/**
- * Whether a value fits the setting: a whole number within its range for a
- * count, 'true' or 'false' for a switch (and for a key outside the catalog).
- */
-export function isValidSettingValue(key: string, value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  const range = SYSTEM_SETTING_DEFAULTS.find((s) => s.key === key)?.range;
-  if (!range) return value === 'true' || value === 'false';
-  if (!WHOLE_NUMBER.test(value)) return false;
-  const n = Number(value);
-  return n >= range.min && n <= range.max;
+/** Whether a value fits a setting: every setting is a switch. */
+export function isValidSettingValue(value: unknown): value is string {
+  return value === 'true' || value === 'false';
 }
 
 export const SYSTEM_SETTING_CACHE_TTL_MS = 30_000;

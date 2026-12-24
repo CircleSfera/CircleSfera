@@ -617,47 +617,30 @@ function LivesBody({ data }: { data: OperationsLives }) {
   const count = (n: number) => formatNumber(n, i18n.language);
   const { lives, recordings } = data;
   return (
-    <>
-      <div className="grid grid-cols-2 divide-x divide-white/5">
-        <Metric
-          label={t('admin.operations.lives_on_air')}
-          value={t('admin.operations.lives_of_limit', {
-            value: count(lives.onAir),
-            limit: count(lives.limit),
-          })}
-          tone={lives.onAir >= lives.limit ? 'danger' : 'default'}
-          hint={
-            !lives.roomsRead
-              ? t('admin.operations.lives_rooms_unread')
-              : lives.withoutRoom > 0
-                ? t('admin.operations.lives_without_room', {
-                    count: lives.withoutRoom,
-                  })
-                : undefined
-          }
-        />
-        <Metric
-          label={t('admin.operations.lives_recorded')}
-          value={t('admin.operations.lives_of_limit', {
-            value: count(recordings.running),
-            limit: count(recordings.limit),
-          })}
-          tone={
-            recordings.enabled && recordings.running >= recordings.limit
-              ? 'danger'
-              : 'default'
-          }
-          hint={
-            recordings.enabled
-              ? undefined
-              : t('admin.operations.lives_recording_off')
-          }
-        />
-      </div>
-      <p className="px-3 py-3 text-xs text-white/60 border-t border-white/5">
-        {t('admin.operations.lives_limits_hint')}
-      </p>
-    </>
+    <div className="grid grid-cols-2 divide-x divide-white/5">
+      <Metric
+        label={t('admin.operations.lives_on_air')}
+        value={count(lives.onAir)}
+        hint={
+          !lives.roomsRead
+            ? t('admin.operations.lives_rooms_unread')
+            : lives.withoutRoom > 0
+              ? t('admin.operations.lives_without_room', {
+                  count: lives.withoutRoom,
+                })
+              : undefined
+        }
+      />
+      <Metric
+        label={t('admin.operations.lives_recorded')}
+        value={count(recordings.running)}
+        hint={
+          recordings.enabled
+            ? undefined
+            : t('admin.operations.lives_recording_off')
+        }
+      />
+    </div>
   );
 }
 

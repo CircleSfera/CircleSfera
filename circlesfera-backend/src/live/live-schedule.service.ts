@@ -4,9 +4,7 @@ import {
   LIVE_REMINDER_LEAD_MINUTES,
   LIVE_SCHEDULE_AUDIENCES,
   LIVE_SCHEDULE_GRACE_MINUTES,
-  LIVE_SCHEDULE_MAX_DAYS,
   LIVE_SCHEDULE_MIN_MINUTES,
-  LIVE_SCHEDULED_MAX,
   type LiveAudience,
   type LiveScheduleAudience,
 } from '@circlesfera/shared';
@@ -23,7 +21,6 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { HOST_SHOWN_SELECT, hostShown } from './live-audience.js';
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 // Reminders are read and told a page at a time.
 const PAGE = 500;
 
@@ -132,7 +129,7 @@ export class LiveScheduleService {
     return friend !== null;
   }
 
-  /** Schedules a live of the host's: between the earliest and furthest time, within the limit. */
+  /** Schedules a live of the host's, as far ahead as they like. */
   async schedule(
     hostProfileId: string,
     input: { title: string; audience?: LiveAudience; startsAt: string },
@@ -153,36 +150,18 @@ export class LiveScheduleService {
     }
     const startsAt = new Date(input.startsAt);
     const earliest = now.getTime() + LIVE_SCHEDULE_MIN_MINUTES * MINUTE_MS;
-    const furthest = now.getTime() + LIVE_SCHEDULE_MAX_DAYS * DAY_MS;
     const at = startsAt.getTime();
-    if (Number.isNaN(at) || at < earliest || at > furthest) {
+    if (Number.isNaN(at) || at < earliest) {
       throw AppException.BadRequest(
         ErrorCode.LIVE_SCHEDULE_TIME_INVALID,
-        'A live starts too soon or too far ahead',
-        {
-          minMinutes: LIVE_SCHEDULE_MIN_MINUTES,
-          maxDays: LIVE_SCHEDULE_MAX_DAYS,
-        },
+        'A live starts too soon',
+        { minMinutes: LIVE_SCHEDULE_MIN_MINUTES },
       );
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      // Two schedules of one host at once are counted one after the other.
-      await tx.$queryRaw`SELECT id FROM profiles WHERE id = ${hostProfileId} FOR UPDATE`;
-      const upcoming = await tx.scheduledLive.count({
-        where: { hostId: hostProfileId, status: 'SCHEDULED' },
-      });
-      if (upcoming >= LIVE_SCHEDULED_MAX) {
-        throw AppException.Conflict(
-          ErrorCode.LIVE_SCHEDULED_LIMIT,
-          'Too many upcoming lives',
-          { max: LIVE_SCHEDULED_MAX },
-        );
-      }
-      return tx.scheduledLive.create({
-        data: { hostId: hostProfileId, title: input.title, audience, startsAt },
-        select: SCHEDULED_SELECT,
-      });
+    const created = await this.prisma.scheduledLive.create({
+      data: { hostId: hostProfileId, title: input.title, audience, startsAt },
+      select: SCHEDULED_SELECT,
     });
     return this.view(created, false, 0);
   }
@@ -263,7 +242,6 @@ export class LiveScheduleService {
         },
       },
       orderBy: { startsAt: 'asc' },
-      take: LIVE_SCHEDULED_MAX,
     });
     return rows.map((row) =>
       this.view(

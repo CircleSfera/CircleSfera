@@ -2,9 +2,7 @@ import {
   ErrorCode,
   LIVE_REMINDER_LEAD_MINUTES,
   LIVE_SCHEDULE_GRACE_MINUTES,
-  LIVE_SCHEDULE_MAX_DAYS,
   LIVE_SCHEDULE_MIN_MINUTES,
-  LIVE_SCHEDULED_MAX,
 } from '@circlesfera/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../common/errors/app.exception.js';
@@ -210,10 +208,11 @@ describe('LiveScheduleService', () => {
       expect(prisma.scheduledLive.create).not.toHaveBeenCalled();
     });
 
-    it('accepts the earliest and the furthest time allowed', async () => {
+    it('accepts the earliest time allowed, and any later one', async () => {
       for (const minutes of [
         LIVE_SCHEDULE_MIN_MINUTES,
-        LIVE_SCHEDULE_MAX_DAYS * 24 * 60,
+        // Two years ahead.
+        2 * 365 * 24 * 60,
       ]) {
         await expect(
           service.schedule(
@@ -228,8 +227,7 @@ describe('LiveScheduleService', () => {
     it.each([
       ['in the past', -5],
       ['sooner than the earliest', LIVE_SCHEDULE_MIN_MINUTES - 1],
-      ['further than the furthest', LIVE_SCHEDULE_MAX_DAYS * 24 * 60 + 1],
-    ])('refuses a time %s, with the range', async (_name, minutes) => {
+    ])('refuses a time %s, with the earliest', async (_name, minutes) => {
       expect(
         await codeOf(
           service.schedule(
@@ -241,10 +239,7 @@ describe('LiveScheduleService', () => {
       ).toEqual({
         code: ErrorCode.LIVE_SCHEDULE_TIME_INVALID,
         status: 400,
-        details: {
-          minMinutes: LIVE_SCHEDULE_MIN_MINUTES,
-          maxDays: LIVE_SCHEDULE_MAX_DAYS,
-        },
+        details: { minMinutes: LIVE_SCHEDULE_MIN_MINUTES },
       });
       expect(prisma.scheduledLive.create).not.toHaveBeenCalled();
     });
@@ -257,27 +252,13 @@ describe('LiveScheduleService', () => {
       ).toMatchObject({ code: ErrorCode.LIVE_SCHEDULE_TIME_INVALID });
     });
 
-    it('allows one less than the limit of upcoming lives, holding the host while it counts', async () => {
-      prisma.scheduledLive.count.mockResolvedValue(LIVE_SCHEDULED_MAX - 1);
+    it('schedules one more however many the host has', async () => {
+      prisma.scheduledLive.count.mockResolvedValue(50);
 
-      await service.schedule('host-1', input, NOW);
-
-      expect(prisma.$queryRaw).toHaveBeenCalled();
-      expect(prisma.scheduledLive.count).toHaveBeenCalledWith({
-        where: { hostId: 'host-1', status: 'SCHEDULED' },
-      });
+      await expect(
+        service.schedule('host-1', input, NOW),
+      ).resolves.toBeDefined();
       expect(prisma.scheduledLive.create).toHaveBeenCalled();
-    });
-
-    it('refuses past the limit of upcoming lives', async () => {
-      prisma.scheduledLive.count.mockResolvedValue(LIVE_SCHEDULED_MAX);
-
-      expect(await codeOf(service.schedule('host-1', input, NOW))).toEqual({
-        code: ErrorCode.LIVE_SCHEDULED_LIMIT,
-        status: 409,
-        details: { max: LIVE_SCHEDULED_MAX },
-      });
-      expect(prisma.scheduledLive.create).not.toHaveBeenCalled();
     });
 
     it('takes the time now when none is given', async () => {
@@ -333,7 +314,8 @@ describe('LiveScheduleService', () => {
         audience: { in: ['EVERYONE', 'CLOSE_FRIENDS'] },
       });
       expect(args.orderBy).toEqual({ startsAt: 'asc' });
-      expect(args.take).toBe(LIVE_SCHEDULED_MAX);
+      // Every one of them: none is left out.
+      expect(args.take).toBeUndefined();
       expect(lives).toEqual([
         {
           id: 'sl-1',

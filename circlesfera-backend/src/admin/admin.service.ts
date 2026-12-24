@@ -138,16 +138,14 @@ export class AdminService {
     if (!updates || !Array.isArray(updates)) return { count: 0 };
 
     // Every value of the catalog fits its setting before anything is
-    // written: a limit of 0 lives, or "ten", would stop every live.
+    // written.
     for (const setting of updates) {
       const known = SYSTEM_SETTING_DEFAULTS.find((s) => s.key === setting?.key);
-      if (known && !isValidSettingValue(known.key, setting.value)) {
+      if (known && !isValidSettingValue(setting.value)) {
         throw AppException.BadRequest(
           ErrorCode.INVALID_INPUT,
-          known.range
-            ? `${known.key} must be a whole number from ${known.range.min} to ${known.range.max}`
-            : `${known.key} must be true or false`,
-          { key: known.key, ...(known.range ?? {}) },
+          `${known.key} must be true or false`,
+          { key: known.key },
         );
       }
     }

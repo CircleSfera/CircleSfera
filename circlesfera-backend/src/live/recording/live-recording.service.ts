@@ -20,8 +20,6 @@ import {
   VideoCodec,
 } from 'livekit-server-sdk';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { SYSTEM_SETTING_KEYS } from '../../system-settings/system-settings.constants.js';
-import { SystemSettingsService } from '../../system-settings/system-settings.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import {
   canEnterStreamRoom,
@@ -35,17 +33,14 @@ import {
   hostFileName,
   RECORDER_FOLDER,
   RECORDING_ENCODING,
-  RECORDING_MAX_MS,
+  RECORDING_FREE_DISK_SHARE,
   recordingsFolder,
 } from './live-recording.constants.js';
 
-// The lock that lets one server at a time count the running recordings and
-// take a place among them.
-const RECORDING_PLACES_LOCK = 7_340_001;
 // A part whose job the recorder never answered for after this long.
 const START_LOST_MS = 2 * 60 * 1000;
 // A part the recorder no longer knows, after the broadcast ended this long
-// ago (or ran past its longest), is given up.
+// ago, is given up.
 const UNKNOWN_GIVEN_UP_MS = 60 * 60 * 1000;
 const POLL_PAGE = 50;
 // How long the live service is given to list its rooms.
@@ -63,23 +58,22 @@ export const REMOVAL_AGAIN_MS = [2_000, 10_000];
 // room: long past the tries above, and as long as the tokens the live service
 // hands to those connected.
 export const RECENT_BLOCK_MS = 10 * 60 * 1000;
-// A broadcast that holds a recording place: on air, its recording running.
+// A broadcast being recorded: on air, its recording running.
 // One that ended is over for the recorder, even while the minute check has
 // not settled its files yet.
-const RECORDING_PLACE_HELD = {
+const BEING_RECORDED = {
   recordingStatus: 'RECORDING',
   status: 'LIVE',
 } as const;
 
 /**
  * What became of a broadcast's recording when it went live: not recorded
- * where the environment has no recorder of its own (OFF), recorded,
- * unrecorded as the recorder already records as many as it may
- * (SKIPPED_LIMIT), or failed.
+ * where the environment has no recorder of its own (OFF), recorded, or not
+ * recorded because it could not be (FAILED).
  */
-export type RecordingStart = 'OFF' | 'RECORDING' | 'SKIPPED_LIMIT' | 'FAILED';
+export type RecordingStart = 'OFF' | 'RECORDING' | 'FAILED';
 
-/** A place taken for a recording, with its host's part to begin. */
+/** A recording opened, with its host's part to begin. */
 export interface RecordingPlace {
   status: RecordingStart;
   partId?: string;
@@ -128,7 +122,6 @@ interface RunningStream {
   id: string;
   status: string;
   endedAt: Date | null;
-  recordingStartedAt: Date | null;
   recordingParts: Part[];
 }
 
@@ -154,7 +147,6 @@ export class LiveRecordingService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly uploads: UploadsService,
-    private readonly systemSettings: SystemSettingsService,
   ) {}
 
   /**
@@ -172,18 +164,25 @@ export class LiveRecordingService {
   }
 
   /**
-   * How many broadcasts are recorded at once: the setting staff change from
-   * the Backoffice (max_concurrent_recordings).
+   * Whether the disk the recordings are written to is nearly full. One that
+   * cannot be read counts as having room: a reading that fails does not leave
+   * broadcasts unrecorded.
    */
-  recordingsAtOnce(): Promise<number> {
-    return this.systemSettings.getNumber(
-      SYSTEM_SETTING_KEYS.MAX_CONCURRENT_RECORDINGS,
-    );
+  async diskNearlyFull(): Promise<boolean> {
+    try {
+      const { bavail, blocks } = await fs.promises.statfs(recordingsFolder());
+      return blocks > 0 && bavail / blocks < RECORDING_FREE_DISK_SHARE;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `The disk of the recordings could not be read: ${errorText(error)}`,
+      );
+      return false;
+    }
   }
 
   /** The broadcasts being recorded now: on air, with a recording running. */
   recordingsRunning(): Promise<number> {
-    return this.prisma.liveStream.count({ where: RECORDING_PLACE_HELD });
+    return this.prisma.liveStream.count({ where: BEING_RECORDED });
   }
 
   /**
@@ -364,45 +363,38 @@ export class LiveRecordingService {
   }
 
   /**
-   * Takes a recorder's place for a broadcast that has just begun, to record
-   * its host's camera and microphone, when recording is on and one is free
-   * (marking it not recorded for the limit otherwise): quick, so the host is
-   * told at once whether the broadcast is recorded. begin() then asks the
-   * recorder. Never throws.
+   * Opens the recording of a broadcast that has just begun, of its host's
+   * camera and microphone, when recording is on: quick, so the host is told at
+   * once whether the broadcast is recorded. However many are being recorded,
+   * it is too, unless the disk is nearly full. begin() then asks the recorder.
+   * Never throws.
    */
   async place(streamId: string): Promise<RecordingPlace> {
     if (!this.isEnabled()) return { status: 'OFF' };
     try {
-      const atOnce = await this.recordingsAtOnce();
-      // Counted and taken under one lock: two broadcasts starting at the
-      // same moment on two servers cannot both take the last place.
-      const part = await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${RECORDING_PLACES_LOCK})`;
-        // Only broadcasts still on air take a place: one that ended is
-        // over for the recorder, even while the minute check has not
-        // settled its files yet. A broadcast started and ended at once (the
-        // deploy's check, a host who leaves) would otherwise keep the next
-        // one unrecorded until then.
-        const running = await tx.liveStream.count({
-          where: RECORDING_PLACE_HELD,
+      if (await this.diskNearlyFull()) {
+        this.logger.error(
+          `Broadcast ${streamId} not recorded: the disk is nearly full`,
+        );
+        await this.prisma.liveStream.update({
+          where: { id: streamId },
+          data: { recordingStatus: 'FAILED' },
         });
-        const free = running < atOnce;
+        return { status: 'FAILED' };
+      }
+      const part = await this.prisma.$transaction(async (tx) => {
         await tx.liveStream.update({
           where: { id: streamId },
-          data: free
-            ? { recordingStatus: 'RECORDING', recordingStartedAt: new Date() }
-            : { recordingStatus: 'SKIPPED_LIMIT' },
+          data: {
+            recordingStatus: 'RECORDING',
+            recordingStartedAt: new Date(),
+          },
         });
-        if (!free) return null;
         return tx.liveRecordingPart.create({
           data: { streamId, role: 'HOST', file: hostFileName(streamId) },
           select: { id: true },
         });
       });
-      if (!part) {
-        this.logger.log(`Broadcast ${streamId} not recorded: recorder full`);
-        return { status: 'SKIPPED_LIMIT' };
-      }
       return { status: 'RECORDING', partId: part.id };
     } catch (error: unknown) {
       this.logger.error(
@@ -413,7 +405,7 @@ export class LiveRecordingService {
   }
 
   /**
-   * Asks the recorder to record the host of a broadcast that took a place,
+   * Asks the recorder to record the host of a broadcast place() opened,
    * marking the part and the recording failed when it cannot. Never throws.
    */
   async begin(
@@ -763,8 +755,9 @@ export class LiveRecordingService {
 
   /**
    * Every minute, asks the recorder about each part of each running
-   * recording: stops the parts of a broadcast that ended or reached its
-   * longest (and a co-host's once the host's is over), takes the file of a
+   * recording: stops the parts of a broadcast that ended, or of every one
+   * when the disk is nearly full (and a co-host's once the host's is over),
+   * takes the file of a
    * part that finished, and gives up a part that failed or was lost. A
    * recording whose parts are all over is made into its replay, when the
    * host's part holds a file. A recording still waiting for its replay with
@@ -778,31 +771,13 @@ export class LiveRecordingService {
     this.checking = true;
     let finished = 0;
     try {
-      const running = await this.prisma.liveStream.findMany({
-        where: { recordingStatus: 'RECORDING' },
-        select: {
-          id: true,
-          status: true,
-          endedAt: true,
-          recordingStartedAt: true,
-          recordingParts: {
-            select: {
-              id: true,
-              role: true,
-              egressId: true,
-              file: true,
-              status: true,
-              startedAt: true,
-            },
-            orderBy: { startedAt: 'asc' },
-          },
-        },
-        orderBy: { recordingStartedAt: 'asc' },
-        take: POLL_PAGE,
-      });
-      for (const stream of running) {
+      const diskNearlyFull = await this.diskNearlyFull();
+      if (diskNearlyFull) {
+        this.logger.error('The disk is nearly full: recordings are stopped');
+      }
+      for await (const stream of this.runningRecordings()) {
         try {
-          if (await this.checkOne(stream, now)) finished++;
+          if (await this.checkOne(stream, now, diskNearlyFull)) finished++;
         } catch (error: unknown) {
           this.logger.warn(
             `The recording of broadcast ${stream.id} could not be checked: ${errorText(error)}`,
@@ -832,11 +807,47 @@ export class LiveRecordingService {
     return finished;
   }
 
-  private async checkOne(stream: RunningStream, now: Date): Promise<boolean> {
-    const startedAt = stream.recordingStartedAt?.getTime() ?? 0;
-    const over =
-      stream.status === 'ENDED' ||
-      now.getTime() - startedAt >= RECORDING_MAX_MS;
+  // Every running recording, read a page at a time: however many there are,
+  // each is checked every minute.
+  private async *runningRecordings(): AsyncGenerator<RunningStream> {
+    let after: string | undefined;
+    for (;;) {
+      const page: RunningStream[] = await this.prisma.liveStream.findMany({
+        where: {
+          recordingStatus: 'RECORDING',
+          ...(after ? { id: { gt: after } } : {}),
+        },
+        select: {
+          id: true,
+          status: true,
+          endedAt: true,
+          recordingParts: {
+            select: {
+              id: true,
+              role: true,
+              egressId: true,
+              file: true,
+              status: true,
+              startedAt: true,
+            },
+            orderBy: { startedAt: 'asc' },
+          },
+        },
+        orderBy: { id: 'asc' },
+        take: POLL_PAGE,
+      });
+      yield* page;
+      if (page.length < POLL_PAGE) return;
+      after = page[page.length - 1]?.id;
+    }
+  }
+
+  private async checkOne(
+    stream: RunningStream,
+    now: Date,
+    diskNearlyFull: boolean,
+  ): Promise<boolean> {
+    const over = stream.status === 'ENDED' || diskNearlyFull;
     // The host's part first: a co-host's is stopped once the host's is over.
     const host = stream.recordingParts.find((part) => part.role === 'HOST');
     let hostStatus = host?.status ?? 'FAILED';
@@ -874,10 +885,8 @@ export class LiveRecordingService {
     }
     const [info] = await this.egress().listEgress({ egressId: part.egressId });
     if (!info) {
-      const since =
-        stream.endedAt?.getTime() ??
-        (stream.recordingStartedAt?.getTime() ?? 0) + RECORDING_MAX_MS;
-      if (now.getTime() - since > UNKNOWN_GIVEN_UP_MS) {
+      const endedAt = stream.endedAt?.getTime();
+      if (endedAt && now.getTime() - endedAt > UNKNOWN_GIVEN_UP_MS) {
         await this.failPart(part.id, { egressId: part.egressId });
         return 'FAILED';
       }

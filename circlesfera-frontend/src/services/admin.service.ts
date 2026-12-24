@@ -147,15 +147,14 @@ export interface OperationsLives {
   generatedAt: string;
   lives: {
     onAir: number;
-    limit: number;
-    // Marked on air with no room at the live service: they hold no place.
+    // Marked on air with no room at the live service: they do not count.
     // 0 when the rooms could not be read.
     withoutRoom: number;
     // False when the live service could not be asked: the lives marked on
     // air in the last 6 hours were counted.
     roomsRead: boolean;
   };
-  recordings: { running: number; limit: number; enabled: boolean };
+  recordings: { running: number; enabled: boolean };
 }
 
 export interface OperationsOrphanFiles {

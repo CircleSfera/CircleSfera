@@ -52,13 +52,13 @@ export class SystemSettingsService {
     });
   }
 
-  // A value that does not fit its setting (see isValidSettingValue) reads as
-  // the setting's default.
+  // A value that is neither 'true' nor 'false' reads as the setting's
+  // default.
   async getValue(key: SystemSettingKey): Promise<string> {
     const cacheKey = this.cacheKey(key);
     const cached = await this.cache.get<string>(cacheKey);
-    if (isValidSettingValue(key, cached)) {
-      return cached as string;
+    if (isValidSettingValue(cached)) {
+      return cached;
     }
 
     await this.ensureDefaultsOnce();
@@ -67,9 +67,7 @@ export class SystemSettingsService {
     });
     const fallback =
       SYSTEM_SETTING_DEFAULTS.find((s) => s.key === key)?.value ?? 'false';
-    const value = isValidSettingValue(key, row?.value)
-      ? (row?.value as string)
-      : fallback;
+    const value = isValidSettingValue(row?.value) ? row.value : fallback;
 
     await this.cache.set(cacheKey, value, SYSTEM_SETTING_CACHE_TTL_MS);
     return value;
@@ -77,11 +75,6 @@ export class SystemSettingsService {
 
   async isEnabled(key: SystemSettingKey): Promise<boolean> {
     return (await this.getValue(key)) === 'true';
-  }
-
-  /** A setting that is a count, as a whole number within its range. */
-  async getNumber(key: SystemSettingKey): Promise<number> {
-    return Number(await this.getValue(key));
   }
 
   async invalidateAll(): Promise<void> {

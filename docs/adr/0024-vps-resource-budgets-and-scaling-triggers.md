@@ -109,6 +109,8 @@ see (each container's usage, Docker's disk use).
 
 ## Update (2026-11-25, PD-092): lives and recordings
 
+> Superseded by the update of 2026-12-24 below: the two limits were removed.
+
 Lives and their recordings run on CircleSfera's own LiveKit server and recorder (egress), on the
 same VPS, so they get a budget of their own: a count of what runs at once, not a percentage.
 
@@ -143,3 +145,21 @@ same VPS, so they get a budget of their own: a count of what runs at once, not a
 - **Signal:** the Operations page shows lives on air and recordings running against their
   limits, and the lives marked on air without a room. There is no alert on these: reaching the
   limit is the designed behaviour, not an incident.
+
+## Update (2026-12-24, PD-131): no limit on lives
+
+The owner removed every limit on lives: how many are on air and recorded at once, how long a
+recording is, how many a host schedules and how far ahead. `max_concurrent_lives` and
+`max_concurrent_recordings` no longer exist, nor `GET /live/capacity`.
+
+- **What keeps the rest of the app running:** the live service and the recorder run in containers
+  with their own ceiling (`docker-compose.prod.yml`: 2 CPUs and 1 GB, 4 CPUs and 4 GB). Under more
+  load than they take, lives and recordings get worse, and a recording may fail; the containers
+  do not take more of the server.
+- **What still stops a recording:** the disk. With under 5% free nothing more is recorded and the
+  recordings running are stopped, their lives going on, because a full disk stops the database.
+  The host is told the live is not being recorded.
+- **What is not known:** how many lives those ceilings take. It was never measured. The network of
+  the server is shared and has no ceiling of its own.
+- **Signal:** the Operations page counts lives on air and recordings running. The disk alert
+  (90% used) reaches staff before recordings stop (95%).

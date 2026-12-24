@@ -225,7 +225,9 @@ describe('AdminSystemController settings permission', () => {
       guards: [{ guard: AdminJwtAuthGuard, mode: 'admin' }],
       admin,
     });
-  const limit = { updates: [{ key: 'max_concurrent_lives', value: '20' }] };
+  const change = {
+    updates: [{ key: 'live_streams_enabled', value: 'false' }],
+  };
 
   let withSystem: INestApplication;
   let withoutSystem: INestApplication;
@@ -242,15 +244,15 @@ describe('AdminSystemController settings permission', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it('lets staff with the system permission change a limit', async () => {
+  it('lets staff with the system permission change a setting', async () => {
     await request(withSystem.getHttpServer())
       .patch('/api/v1/admin/settings')
       .set(ADMIN_BEARER)
-      .send(limit)
+      .send(change)
       .expect(200);
     expect(service.updateSystemSettings).toHaveBeenCalledWith(
       'staff-1',
-      limit.updates,
+      change.updates,
     );
   });
 
@@ -258,12 +260,12 @@ describe('AdminSystemController settings permission', () => {
     await request(withoutSystem.getHttpServer())
       .patch('/api/v1/admin/settings')
       .set(ADMIN_BEARER)
-      .send(limit)
+      .send(change)
       .expect(403);
     await request(withSystem.getHttpServer())
       .patch('/api/v1/admin/settings')
       .set(BEARER)
-      .send(limit)
+      .send(change)
       .expect(401);
     expect(service.updateSystemSettings).not.toHaveBeenCalled();
   });

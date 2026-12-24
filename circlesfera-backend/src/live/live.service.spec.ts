@@ -5,7 +5,6 @@ import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppGateway } from '../socket/app.gateway.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
-import { LiveCapacityService } from './capacity/live-capacity.service.js';
 import { LiveService } from './live.service.js';
 import { listedForViewer } from './live-audience.js';
 import { LiveKitTokenService } from './live-kit-token.service.js';
@@ -211,12 +210,6 @@ describe('LiveService', () => {
     stopPublishing: vi.fn(async () => undefined),
   };
 
-  // The lives' limit is proven in live-capacity.spec.ts: here, always room.
-  const mockCapacity = {
-    placeCheck: vi.fn(async () => ({ where: { status: 'LIVE' }, limit: 10 })),
-    takePlace: vi.fn(async () => undefined),
-  };
-
   const mockConfigService = {
     get: vi.fn((key: string) => {
       if (key === 'LIVEKIT_API_KEY') return 'test_key';
@@ -238,7 +231,6 @@ describe('LiveService', () => {
           useValue: { isEnabled: vi.fn(async () => true) },
         },
         { provide: LiveRecordingService, useValue: mockRecording },
-        { provide: LiveCapacityService, useValue: mockCapacity },
         {
           provide: LiveKitTokenService,
           useValue: new LiveKitTokenService(
@@ -401,13 +393,13 @@ describe('LiveService', () => {
       }
     });
 
-    it('tells the host when the recorder is full, and asks the recorder for nothing', async () => {
+    it('tells the host when the live could not be recorded, and asks the recorder for nothing', async () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-full' });
-      mockRecording.place.mockResolvedValueOnce({ status: 'SKIPPED_LIMIT' });
+      mockRecording.place.mockResolvedValueOnce({ status: 'FAILED' });
 
       const result = await service.startStream('host-1', 'x');
 
-      expect(result.recording).toBe('SKIPPED_LIMIT');
+      expect(result.recording).toBe('FAILED');
       expect(mockRecording.begin).not.toHaveBeenCalled();
     });
 

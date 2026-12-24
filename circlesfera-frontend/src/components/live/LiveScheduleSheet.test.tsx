@@ -1,7 +1,4 @@
-import {
-  LIVE_SCHEDULE_MAX_DAYS,
-  LIVE_SCHEDULE_MIN_MINUTES,
-} from '@circlesfera/shared';
+import { LIVE_SCHEDULE_MIN_MINUTES } from '@circlesfera/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
@@ -43,31 +40,25 @@ const picker = (t: (key: string) => string) =>
 describe('LiveScheduleSheet', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('limits the picker to the earliest and the furthest time allowed', () => {
+  it('opens the picker at the earliest time allowed, with no furthest', () => {
     const before = Date.now();
     const { t } = open();
     const input = picker(t);
     const min = fromLocalInputValue(input.min)!.getTime();
-    const max = fromLocalInputValue(input.max)!.getTime();
+    expect(input.max).toBe('');
     expect(min).toBeGreaterThanOrEqual(
       before + LIVE_SCHEDULE_MIN_MINUTES * MINUTE - MINUTE,
     );
     expect(min).toBeLessThanOrEqual(
       Date.now() + (LIVE_SCHEDULE_MIN_MINUTES + 1) * MINUTE,
     );
-    expect(max).toBeLessThanOrEqual(Date.now() + LIVE_SCHEDULE_MAX_DAYS * DAY);
-    expect(max).toBeGreaterThan(
-      before + LIVE_SCHEDULE_MAX_DAYS * DAY - 2 * MINUTE,
-    );
-    // A time is offered, within the limits.
+    // The time offered is one of those allowed.
     const offered = fromLocalInputValue(input.value)!.getTime();
     expect(offered).toBeGreaterThanOrEqual(min);
-    expect(offered).toBeLessThanOrEqual(max);
     expect(
       screen.getByText(
         t('live.schedule.limits_hint', {
           min: LIVE_SCHEDULE_MIN_MINUTES,
-          days: LIVE_SCHEDULE_MAX_DAYS,
         }),
       ),
     ).toBeInTheDocument();
@@ -101,7 +92,7 @@ describe('LiveScheduleSheet', () => {
     });
   });
 
-  it('says a time too soon or too far is not allowed, without asking the server', () => {
+  it('says a time too soon is not allowed, without asking the server', () => {
     const { t } = open();
     fireEvent.change(picker(t), {
       target: { value: toLocalInputValue(new Date(Date.now() + MINUTE)) },
@@ -114,36 +105,20 @@ describe('LiveScheduleSheet', () => {
         min: LIVE_SCHEDULE_MIN_MINUTES,
       }),
     );
-
-    fireEvent.change(picker(t), {
-      target: {
-        value: toLocalInputValue(
-          new Date(Date.now() + (LIVE_SCHEDULE_MAX_DAYS + 1) * DAY),
-        ),
-      },
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: t('live.schedule.submit') }),
-    );
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      t('live.schedule.error_too_far', {
-        days: LIVE_SCHEDULE_MAX_DAYS,
-      }),
-    );
     expect(api.schedule).not.toHaveBeenCalled();
   });
 
   it("says what the server refused, in the reader's language", async () => {
     api.schedule.mockRejectedValue({
-      status: 409,
-      data: { errorCode: 'LIVE_SCHEDULED_LIMIT' },
+      status: 400,
+      data: { errorCode: 'LIVE_SCHEDULE_TIME_INVALID' },
     });
     const { t, onScheduled } = open({}, 'es');
     fireEvent.click(
       screen.getByRole('button', { name: t('live.schedule.submit') }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      t('errors.codes.LIVE_SCHEDULED_LIMIT'),
+      t('errors.codes.LIVE_SCHEDULE_TIME_INVALID'),
     );
     expect(onScheduled).not.toHaveBeenCalled();
   });
