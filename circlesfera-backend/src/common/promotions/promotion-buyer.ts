@@ -3,16 +3,22 @@ import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
  * The Profile that is told about a promotion: of those of the person who
- * bought it, the one whose post it promotes, or when that post is gone their
- * first that can open its promotions, or their first of all. None once the
- * account is erased.
+ * bought it, the one whose post it promotes, or, when that post is gone or that
+ * Profile is banned or suspended and cannot be opened, their first that can
+ * open its promotions. None once the account is erased.
  */
 export async function promotionBuyerProfile(
   prisma: Pick<PrismaService, 'post' | 'profile'>,
   { userId, targetId }: { userId: string; targetId: string },
+  now = new Date(),
 ): Promise<string | null> {
+  // Nobody reads the notices of a Profile that cannot be opened.
+  const open = {
+    isAccountBanned: false,
+    OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+  } satisfies Prisma.ProfileWhereInput;
   const post = await prisma.post.findFirst({
-    where: { id: targetId, profile: { userId } },
+    where: { id: targetId, profile: { userId, ...open } },
     select: { profileId: true },
   });
   if (post) return post.profileId;
@@ -23,6 +29,8 @@ export async function promotionBuyerProfile(
       orderBy: { createdAt: 'asc' },
     });
   const profile =
-    (await first({ accountType: { not: 'PERSONAL' } })) ?? (await first({}));
+    (await first({ ...open, accountType: { not: 'PERSONAL' } })) ??
+    (await first(open)) ??
+    (await first({}));
   return profile?.id ?? null;
 }

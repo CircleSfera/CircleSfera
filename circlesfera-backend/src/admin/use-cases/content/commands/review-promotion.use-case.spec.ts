@@ -103,7 +103,10 @@ describe('ReviewPromotionUseCase', () => {
     prisma.post.findFirst.mockResolvedValue({ profileId: 'profile-shop' });
     await reject();
     expect(prisma.post.findFirst).toHaveBeenCalledWith({
-      where: { id: 'post-1', profile: { userId: 'owner' } },
+      where: {
+        id: 'post-1',
+        profile: expect.objectContaining({ userId: 'owner' }),
+      },
       select: { profileId: true },
     });
     expect(notifications.create).toHaveBeenCalledWith(

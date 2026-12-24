@@ -14,6 +14,7 @@ import {
 } from '../../../../common/promotions/promotion-not-shown.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { REFUND_CLAIM_MS } from './refund-promotion.use-case.js';
 
 // A post is checked again each time it is edited, most often in minutes: its
 // buyer is told only when that takes longer.
@@ -152,12 +153,13 @@ export class TellPromotionsNotShownUseCase {
     ) {
       return;
     }
-    await this.tell(promotion, reason);
+    await this.tell(promotion, reason, now);
   }
 
   private async tell(
     { id, userId, targetId, status, notShownTold }: Running,
     reason: NotShownNotice,
+    now: Date,
   ): Promise<void> {
     // Taken before it is told, by one run only, and not once its buyer ended
     // it since it was read, nor while they do: its refund comes first.
@@ -168,16 +170,28 @@ export class TellPromotionsNotShownUseCase {
         notShownTold,
         ...(reason === PAID_ONCE_ENDED
           ? {}
-          : { refundClaimedAt: null, refundedAt: null }),
+          : {
+              refundedAt: null,
+              OR: [
+                { refundClaimedAt: null },
+                // Left by a try that stopped half-way.
+                {
+                  refundClaimedAt: {
+                    lt: new Date(now.getTime() - REFUND_CLAIM_MS),
+                  },
+                },
+              ],
+            }),
       },
       data: { notShownTold: reason },
     });
     // Nobody to tell once the account is erased.
     if (count === 0 || !userId) return;
-    const recipientId = await promotionBuyerProfile(this.prisma, {
-      userId,
-      targetId,
-    });
+    const recipientId = await promotionBuyerProfile(
+      this.prisma,
+      { userId, targetId },
+      now,
+    );
     if (!recipientId) return;
     const told = await this.notifications.create({
       recipientId,

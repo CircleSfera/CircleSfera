@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PromotionStatus } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
+import { PAID_ONCE_ENDED } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { StripeService } from '../../../../stripe/stripe.service.js';
 import { refundOfEnded } from '../own-promotion.js';
@@ -223,6 +224,14 @@ export class ManagePromotionUseCase {
       },
     });
     const updated = await this.requireOwnedPromotion(userId, promotionId);
+    // Paid while it was being cancelled: the job that refunds those gives it
+    // all back, and its buyer is told so.
+    if (!promo.chargedAt && updated.chargedAt) {
+      await this.prisma.promotion.updateMany({
+        where: { id: promotionId },
+        data: { notShownReason: PAID_ONCE_ENDED },
+      });
+    }
 
     return { ...updated, refund: refundResult };
   }

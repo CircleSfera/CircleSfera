@@ -63,6 +63,27 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     );
   });
 
+  it.each([
+    [new Date(), true],
+    [null, false],
+  ])(
+    'has its buyer told of a payment that came while it was cancelled: %s',
+    async (chargedAt, told) => {
+      const pending = { status: PromotionStatus.PENDING, chargedAt: null };
+      mockPrismaService.promotion.findFirst
+        .mockResolvedValueOnce(basePromo(pending))
+        .mockResolvedValue(basePromo({ status: 'CANCELLED', chargedAt }));
+      mockStripeService.expireCheckoutSession.mockResolvedValue({});
+
+      await useCase.cancelPromotion('user-1', 'promo-1');
+
+      const marks = mockPrismaService.promotion.updateMany.mock.calls.filter(
+        ([{ data }]) => data.notShownReason === 'PAID_ONCE_ENDED',
+      );
+      expect(marks).toHaveLength(told ? 1 : 0);
+    },
+  );
+
   it('delegates the refund to RefundPromotionUseCase and records the resulting Transaction', async () => {
     // Ledger consistency: the refund goes through RefundPromotionUseCase,
     // never Stripe directly, so a Transaction row is always written.

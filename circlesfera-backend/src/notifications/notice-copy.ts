@@ -53,7 +53,7 @@ const NOT_SHOWN = {
     CONTENT_UNDER_REVIEW:
       'we are reviewing the post. It will be shown again if it passes before the campaign ends.',
     PAYMENT_DISPUTED:
-      'the bank is disputing its payment. If the payment stands, it will be shown again or, once the campaign has ended, the budget it did not use goes back to you.',
+      'the bank is disputing its payment. If the payment stands, the campaign can go on or, if it has ended by then, the budget it did not use goes back to you.',
     PAID_ONCE_ENDED:
       'we had rejected it, or you had cancelled it, when your payment arrived. What you paid goes back to you.',
   },
@@ -65,7 +65,7 @@ const NOT_SHOWN = {
     CONTENT_UNDER_REVIEW:
       'estamos revisando la publicación. Volverá a mostrarse si pasa la revisión antes de que acabe la campaña.',
     PAYMENT_DISPUTED:
-      'el banco tiene su pago en disputa. Si el pago se mantiene, volverá a mostrarse o, si la campaña ya ha acabado, te devolvemos el presupuesto que no se ha usado.',
+      'el banco tiene su pago en disputa. Si el pago se mantiene, la campaña podrá seguir o, si para entonces ya ha acabado, te devolvemos el presupuesto que no se ha usado.',
     PAID_ONCE_ENDED:
       'la habíamos rechazado, o la habías cancelado, cuando nos llegó tu pago. Te devolvemos lo que has pagado.',
   },

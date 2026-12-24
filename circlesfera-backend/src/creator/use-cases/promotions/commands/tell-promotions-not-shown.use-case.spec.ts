@@ -64,9 +64,13 @@ describe('TellPromotionsNotShownUseCase', () => {
       Object.assign(row, data);
     });
     prisma.promotion.updateMany.mockImplementation(async ({ where, data }) => {
-      const same = Object.entries(where).every(
-        ([field, value]) => row[field] === value,
-      );
+      const { OR, ...fields } = where;
+      const claimed = row.refundClaimedAt as Date | null;
+      const same =
+        Object.entries(fields).every(
+          ([field, value]) => row[field] === value,
+        ) &&
+        (!OR || !claimed || claimed < OR[1].refundClaimedAt.lt);
       if (same) Object.assign(row, data);
       return { count: same ? 1 : 0 };
     });
@@ -199,6 +203,15 @@ describe('TellPromotionsNotShownUseCase', () => {
       expect(notifications.create).not.toHaveBeenCalled();
     },
   );
+
+  it('goes on telling one whose cancelling stopped half-way', async () => {
+    post = null;
+    row.refundClaimedAt = NOW;
+    await useCase.execute(later(10 * MINUTE));
+    expect(notifications.create).not.toHaveBeenCalled();
+    await useCase.execute(later(20 * MINUTE));
+    expect(reasons()).toEqual(['POST_NOT_FOUND']);
+  });
 
   it('tells the first Profile of the buyer once the post is erased', async () => {
     post = null;
