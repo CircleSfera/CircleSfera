@@ -1,12 +1,11 @@
+import { Menu } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import aurora from '../../../assets/marketing/scenes/aurora.svg';
-import sunset from '../../../assets/marketing/scenes/sunset.svg';
 import { formatNumber } from '../../../utils/format';
-import { BrandName } from '../../ui/BrandName';
-import { PhoneStatusBar } from '../LandingPhone';
+import { chartDay } from '../../creator/creatorWords';
 import { useScene } from '../useMotion';
 import { PhoneNav } from './PhoneNav';
+import { PhoneTopBar } from './PhoneTopBar';
 
 const FIGURES = [
   { key: 'followers', value: 18400, decimals: 0, unit: '' },
@@ -14,17 +13,51 @@ const FIGURES = [
   { key: 'interaction', value: 6.4, decimals: 1, unit: ' %' },
 ] as const;
 
-// The views of fourteen days, out of a hundred, drawn from left to right.
-const DAYS = [22, 30, 26, 38, 34, 47, 42, 55, 50, 63, 58, 74, 70, 88];
-const LINE = DAYS.map(
-  (value, index) =>
-    `${index ? 'L' : 'M'}${(index * 320) / (DAYS.length - 1)} ${112 - value}`,
-).join(' ');
+// The views of fourteen days, drawn from left to right over a scale that goes
+// up to the first of these marks.
+const MARKS = [3000, 2250, 1500, 750, 0];
+const VIEWS = [
+  900, 1160, 1420, 1680, 1460, 1720, 1980, 2240, 2020, 2280, 2540, 2800, 2580,
+  2840,
+];
+const DAY_MS = 86_400_000;
+// One date in every two and a half: seven of them fit under the line.
+const DATES = [13, 11, 9, 7, 5, 3, 0];
+// Where the chart of the app puts things, in points: its card is 292 wide
+// inside, and the plot leaves room for the marks and the dates.
+const PLOT = { left: 44, top: 8, width: 240, height: 170 };
+const STEP = PLOT.width / (VIEWS.length - 1);
+const across = (day: number) => PLOT.left + day * STEP;
+const down = (views: number) => PLOT.top + PLOT.height * (1 - views / MARKS[0]);
+const HEIGHTS = VIEWS.map(down);
 
-const POSTS = [
-  { key: 'p1', picture: sunset, views: 8400, likes: 1280 },
-  { key: 'p2', picture: aurora, views: 6300, likes: 970 },
-] as const;
+// How steep the line is on each day, so that it has no corners and never goes
+// over a point.
+const rise = (day: number) => HEIGHTS[day + 1] - HEIGHTS[day];
+const inside = HEIGHTS.map((_, day) => {
+  if (day === 0 || day === HEIGHTS.length - 1) return 0;
+  const [before, after] = [rise(day - 1), rise(day)];
+  const least = Math.min(
+    Math.abs(before),
+    Math.abs(after),
+    Math.abs(before + after) / 4,
+  );
+  return (Math.sign(before) + Math.sign(after)) * least;
+});
+const last = HEIGHTS.length - 1;
+const SLOPES = inside.map((slope, day) => {
+  if (day === 0) return (3 * rise(0) - inside[1]) / 2;
+  if (day === last) return (3 * rise(last - 1) - inside[last - 1]) / 2;
+  return slope;
+});
+const LINE = HEIGHTS.map((y, day) => {
+  if (day === 0) return `M${across(0)} ${y}`;
+  return [
+    `C${across(day - 1) + STEP / 3} ${HEIGHTS[day - 1] + SLOPES[day - 1] / 3}`,
+    `${across(day) - STEP / 3} ${y - SLOPES[day] / 3}`,
+    `${across(day)} ${y}`,
+  ].join(' ');
+}).join(' ');
 
 function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
   for (const figure of root.querySelectorAll<HTMLElement>('[data-value]')) {
@@ -48,22 +81,10 @@ function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
     .fromTo(
       '[data-m=line]',
       { strokeDashoffset: 1 },
-      { strokeDashoffset: 0, duration: 2, ease: 'power1.inOut' },
+      { strokeDashoffset: 0, duration: 2.2, ease: 'power1.inOut' },
       0.4,
     )
     .fromTo('[data-m=area]', { opacity: 0 }, { opacity: 1, duration: 0.8 }, 1.8)
-    .fromTo(
-      '[data-m=point]',
-      { scale: 0, transformOrigin: 'center' },
-      { scale: 1, duration: 0.5, ease: 'back.out(3)' },
-      2.3,
-    )
-    .fromTo(
-      '[data-m=post]',
-      { autoAlpha: 0, y: 18 },
-      { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.2, ease: 'power2.out' },
-      1.4,
-    )
     // Time to read it before it starts again.
     .to({}, { duration: 3.5 });
 }
@@ -74,21 +95,25 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useScene(root, playing, scene);
   const language = i18n.language;
-  const number = (value: number) => formatNumber(value, language);
 
   return (
     <div ref={root} className="absolute inset-0 flex flex-col bg-surface-base">
-      <PhoneStatusBar />
-      <div className="flex h-12 shrink-0 items-center px-4">
-        <BrandName />
-      </div>
+      <PhoneTopBar />
+      <div className="px-8 pt-2 text-white">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/80">
+            <Menu className="h-5 w-5" />
+          </span>
+          <span className="text-xl font-semibold tracking-tight">
+            {t('creator.nav.overview')}
+          </span>
+        </div>
 
-      <div className="grid gap-5 px-4 pt-3 text-white">
         <div className="grid grid-cols-2 gap-3">
           {FIGURES.map(({ key, value, decimals, unit }) => (
             <div
               key={key}
-              className={`glass-panel rounded-2xl p-4 ${key === 'followers' ? 'col-span-2' : ''}`}
+              className="rounded-xl border border-white/8 phone-panel p-4"
             >
               <p className="text-xs text-white/60">
                 {t(`creator.overview.${key}`)}
@@ -98,102 +123,97 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
                 data-decimals={decimals}
                 data-unit={unit}
                 data-language={language}
-                className={`mt-1 font-semibold tabular-nums tracking-tight ${key === 'followers' ? 'text-4xl' : 'text-2xl'}`}
+                className="mt-1 text-2xl font-semibold tabular-nums tracking-tight"
               >
-                {number(value)}
-                {unit}
+                {`${formatNumber(value, language)}${unit}`}
               </p>
-              {key === 'followers' && (
-                <p className="mt-1 text-xs text-white/60">
-                  {t('creator.overview.followers_change', { value: '+12' })}
-                </p>
-              )}
+              <p className="mt-1 text-xs leading-snug text-white/60">
+                {key === 'followers'
+                  ? t('creator.overview.followers_change', { value: '+12' })
+                  : t(`creator.overview.${key}_hint`)}
+              </p>
             </div>
           ))}
         </div>
 
-        <div>
-          <p className="mb-3 text-base font-semibold tracking-tight">
-            {t('creator.overview.views_title')}
-          </p>
-          <div className="glass-panel rounded-2xl p-4">
-            <svg
-              viewBox="0 0 330 120"
-              className="block w-full overflow-visible"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="landing-views" x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="0"
-                    stopColor="var(--brand-primary)"
-                    stopOpacity="0.45"
-                  />
-                  <stop
-                    offset="1"
-                    stopColor="var(--brand-primary)"
-                    stopOpacity="0"
-                  />
-                </linearGradient>
-              </defs>
-              <path
-                data-m="area"
-                d={`${LINE} L320 120 L0 120 Z`}
-                fill="url(#landing-views)"
-              />
-              <path
-                data-m="line"
-                d={LINE}
-                pathLength={1}
-                strokeDasharray="1"
-                fill="none"
-                stroke="var(--brand-primary)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle
-                data-m="point"
-                cx="320"
-                cy={112 - DAYS[DAYS.length - 1]}
-                r="6"
-                fill="#fff"
-              />
-            </svg>
-          </div>
-        </div>
-
-        <div>
-          <p className="mb-3 text-base font-semibold tracking-tight">
-            {t('creator.overview.latest_posts')}
-          </p>
-          <div className="grid gap-2">
-            {POSTS.map(({ key, picture, views, likes }) => (
-              <div
-                key={key}
-                data-m="post"
-                className="glass-panel flex items-center gap-3 rounded-2xl p-3"
-              >
-                <img
-                  src={picture}
-                  alt=""
-                  className="h-14 w-11 rounded-lg object-cover"
+        <p className="mb-3 mt-8 flex h-11 items-center text-base font-semibold tracking-tight">
+          {t('creator.overview.views_title')}
+        </p>
+        <div className="rounded-xl border border-white/8 phone-panel p-4">
+          <svg
+            viewBox="0 0 292 208"
+            className="block w-full"
+            fontSize="11"
+            fill="#fff"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="landing-views" x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="5%"
+                  stopColor="var(--brand-primary)"
+                  stopOpacity="0.3"
                 />
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">
-                    {t(`landing.screens.creator.${key}`)}
-                  </span>
-                  <span className="text-xs text-white/60">
-                    {t('landing.screens.creator.figures', {
-                      views: number(views),
-                      likes: number(likes),
-                    })}
-                  </span>
-                </span>
-              </div>
+                <stop
+                  offset="95%"
+                  stopColor="var(--brand-primary)"
+                  stopOpacity="0"
+                />
+              </linearGradient>
+            </defs>
+            {MARKS.map((mark) => (
+              <g key={mark}>
+                <path
+                  d={`M${PLOT.left} ${down(mark)}h${PLOT.width}`}
+                  stroke="#fff"
+                  strokeOpacity="0.05"
+                  strokeDasharray="3 3"
+                />
+                <text
+                  x={PLOT.left - 8}
+                  y={down(mark)}
+                  dy="0.355em"
+                  textAnchor="end"
+                >
+                  {mark}
+                </text>
+              </g>
             ))}
-          </div>
+            {DATES.map((ago) => (
+              <text
+                key={ago}
+                // The last date ends where the chart does.
+                x={ago === 0 ? 292 : across(last - ago)}
+                y={PLOT.top + PLOT.height + 16}
+                dy="0.71em"
+                textAnchor={ago === 0 ? 'end' : 'middle'}
+              >
+                {chartDay(
+                  new Date(Date.now() - ago * DAY_MS).toISOString(),
+                  false,
+                  language,
+                )}
+              </text>
+            ))}
+            <path
+              data-m="area"
+              d={`${LINE}V${down(0)}H${PLOT.left}Z`}
+              fill="url(#landing-views)"
+            />
+            <path
+              data-m="line"
+              d={LINE}
+              pathLength={1}
+              strokeDasharray="1"
+              fill="none"
+              stroke="var(--brand-primary)"
+              strokeWidth="2"
+            />
+          </svg>
         </div>
+        <p className="mt-8 flex h-11 items-center text-base font-semibold tracking-tight">
+          {t('creator.overview.latest_posts')}
+        </p>
       </div>
       <PhoneNav />
     </div>

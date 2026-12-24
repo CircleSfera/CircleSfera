@@ -5,11 +5,12 @@ import type { CSSProperties, ReactNode } from 'react';
  * A phone with a screen of the app drawn inside. Everything in it is measured
  * against the phone, so the drawing keeps its proportions at any width.
  * `measure` is the width, in points, of the phone it stands for: a smaller one
- * shows the same screen larger.
+ * shows the same screen larger. By default the screen is the 390 points of a
+ * phone, plus its edges.
  */
 export function LandingPhone({
   children,
-  measure = 390,
+  measure = 406,
   className = '',
 }: {
   children: ReactNode;

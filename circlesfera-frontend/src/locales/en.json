@@ -6565,8 +6565,7 @@
       "frames": {
         "hills": "A day in the hills",
         "city": "The city as night falls",
-        "dunes": "Walking to the last dune",
-        "sound": "{{username}} · Original audio"
+        "dunes": "Walking to the last dune"
       },
       "chat": {
         "m1": "Shall we meet on Saturday?",
@@ -6581,10 +6580,10 @@
         "c3": "I love this one",
         "c4": "Hello from Cádiz"
       },
-      "creator": {
-        "p1": "The last light of the day",
-        "p2": "A day in the hills",
-        "figures": "{{views}} views · {{likes}} likes"
+      "feed": {
+        "marta": "The last light of the day",
+        "norte": "Apple pie today",
+        "sara": "A day in the hills"
       }
     }
   },

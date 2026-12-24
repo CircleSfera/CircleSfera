@@ -20,9 +20,8 @@ describe('WhyDemo', () => {
       ]),
     ).toEqual([
       ['@marta', false],
-      ['@cafe.norte', true],
+      ['@norte', true],
       ['@sara', false],
-      ['@marta', false],
     ]);
 
     // The drawing of the phone is left out of what is read aloud: the answer
@@ -31,7 +30,7 @@ describe('WhyDemo', () => {
     const next = screen.getByRole('button', { name: 'Next post' });
     expect(answer()).toContain('You follow @marta.');
     await user.click(next);
-    expect(answer()).toContain('@cafe.norte');
+    expect(answer()).toContain('@norte');
     await user.click(next);
     expect(answer()).toContain('mountain');
     await user.click(next);

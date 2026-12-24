@@ -6565,8 +6565,7 @@
       "frames": {
         "hills": "Un día en la sierra",
         "city": "La ciudad cuando anochece",
-        "dunes": "Caminar hasta la última duna",
-        "sound": "{{username}} · Audio original"
+        "dunes": "Caminar hasta la última duna"
       },
       "chat": {
         "m1": "¿Quedamos el sábado?",
@@ -6581,10 +6580,10 @@
         "c3": "Esta me encanta",
         "c4": "Saludos desde Cádiz"
       },
-      "creator": {
-        "p1": "La última luz del día",
-        "p2": "Un día en la sierra",
-        "figures": "{{views}} vistas · {{likes}} me gusta"
+      "feed": {
+        "marta": "La última luz del día",
+        "norte": "Hoy, tarta de manzana",
+        "sara": "Un día en la sierra"
       }
     }
   },

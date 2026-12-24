@@ -21,7 +21,7 @@ export function LandingHero() {
   const [searchParams] = useSearchParams();
 
   return (
-    <section className="px-6 pb-14 pt-10 sm:pt-16 lg:pb-20">
+    <section className="px-6 pb-14 pt-10 sm:pt-16 lg:pb-20 lg:pt-8">
       <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1fr_28rem] lg:gap-16">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <h1 className={HERO_TITLE}>{t('landing.hero.title')}</h1>

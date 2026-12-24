@@ -1,8 +1,8 @@
-import { Eye, Heart, X } from 'lucide-react';
+import { CircleQuestionMark, Heart, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import stage from '../../../assets/marketing/scenes/stage.svg';
-import { LiveCommentLine, LiveHost } from '../../live/LivePieces';
+import { LiveCommentLine, LiveHost, LiveStatus } from '../../live/LivePieces';
 import { PhoneStatusBar } from '../LandingPhone';
 import { useScene } from '../useMotion';
 
@@ -23,7 +23,7 @@ function scene(
   root: HTMLElement,
   gsap: typeof import('gsap').gsap,
 ) {
-  const viewers = root.querySelector('[data-m=viewers]');
+  const viewers = root.querySelector('[data-m=viewers] .tabular-nums');
   const seen = { count: VIEWERS.from };
   timeline
     .fromTo(
@@ -89,31 +89,35 @@ export function LandingLiveScreen({ playing }: { playing: boolean }) {
 
   return (
     <div ref={root} className="absolute inset-0 overflow-hidden bg-black">
-      <img
-        src={stage}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-      />
-      {['left-[8%]', 'left-[38%]', 'left-[66%]'].map((place) => (
-        <span
-          key={place}
-          data-m="light"
-          className={`absolute top-0 h-3/5 w-1/4 origin-top bg-linear-to-b from-brand-primary to-transparent opacity-15 blur-2xl ${place}`}
+      {/* Upright and whole, as the camera takes it, with black around it. */}
+      <div className="absolute inset-x-0 top-1/2 aspect-9/16 -translate-y-1/2 overflow-hidden">
+        <img
+          src={stage}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
         />
-      ))}
-      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black/80 to-transparent" />
+        {['left-[8%]', 'left-[38%]', 'left-[66%]'].map((place) => (
+          <span
+            key={place}
+            data-m="light"
+            className={`absolute top-0 h-3/5 w-1/4 origin-top bg-linear-to-b from-brand-primary to-transparent opacity-15 blur-2xl ${place}`}
+          />
+        ))}
+        <div className="absolute inset-x-0 top-0 h-36 bg-linear-to-b from-black/55 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-[45%] bg-linear-to-t from-black/75 via-black/30 to-transparent" />
+      </div>
       <PhoneStatusBar />
 
-      <div className="relative flex items-center gap-2 px-4 pt-1">
-        <LiveHost username="pedro" title={t('landing.screens.live.title')} />
-        <span className="ml-1 flex h-6 items-center rounded-sm bg-red-600 px-1.5 text-xs font-bold uppercase tracking-wide text-white">
-          {t('live.now')}
+      <div className="absolute inset-x-3 top-14 flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2 pt-1.5">
+          <LiveHost username="pedro" title={t('landing.screens.live.title')} />
+          <span data-m="viewers">
+            <LiveStatus viewers={VIEWERS.to} />
+          </span>
+        </div>
+        <span className="live-icon flex h-11 w-11 shrink-0 items-center justify-center text-white">
+          <X className="h-7 w-7" />
         </span>
-        <span className="flex h-6 items-center gap-1 rounded-sm bg-black/45 px-1.5 text-xs font-bold tabular-nums text-white">
-          <Eye className="h-3.5 w-3.5" />
-          <span data-m="viewers">{VIEWERS.to}</span>
-        </span>
-        <X className="ml-auto h-7 w-7 text-white" />
       </div>
 
       <div className="absolute bottom-44 right-6 h-9 w-9">
@@ -132,10 +136,10 @@ export function LandingLiveScreen({ playing }: { playing: boolean }) {
         ))}
       </div>
 
-      <div className="absolute inset-x-4 bottom-7 grid gap-3">
-        <div className="grid max-w-[80%] gap-2.5">
+      <div className="absolute inset-x-0 bottom-0 px-3 pb-3">
+        <div className="mb-2">
           {COMMENTS.map(({ key, name }) => (
-            <div key={key} data-m="comment">
+            <div key={key} data-m="comment" className="max-w-[85%] p-1">
               <LiveCommentLine
                 username={name}
                 message={t(`landing.screens.live.${key}`)}
@@ -143,14 +147,27 @@ export function LandingLiveScreen({ playing }: { playing: boolean }) {
             </div>
           ))}
         </div>
-        <div className="flex gap-4 text-2xl">
+        <div className="mb-2 flex items-center gap-2 text-2xl">
           {REACTIONS.map((emoji) => (
-            <span key={emoji}>{emoji}</span>
+            <span
+              key={emoji}
+              className="live-icon flex h-11 w-11 items-center justify-center"
+            >
+              <span>{emoji}</span>
+            </span>
           ))}
         </div>
-        <span className="live-field flex h-12 items-center rounded-full px-4 text-base text-white/80">
-          {t('live.chat_placeholder')}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            data-field
+            className="live-field flex h-12 flex-1 items-center rounded-full px-4 text-base text-white/75"
+          >
+            {t('live.chat_placeholder')}
+          </span>
+          <span className="live-icon flex h-11 w-11 items-center justify-center text-white">
+            <CircleQuestionMark className="h-6 w-6" />
+          </span>
+        </div>
       </div>
     </div>
   );

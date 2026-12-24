@@ -325,7 +325,7 @@ export default memo(function MessageBubble({
               bubble and push the next message down, so they never lie over
               another one. From tablet width there is room beside the bubble. */}
           <div
-            className={`flex items-center gap-2 z-10 transition-all duration-200 max-md:h-0 max-md:overflow-hidden max-md:opacity-0 max-md:group-hover/msg:h-12 max-md:group-hover/msg:mt-1 max-md:group-hover/msg:overflow-visible max-md:group-hover/msg:opacity-100 max-md:group-focus-within/msg:h-12 max-md:group-focus-within/msg:mt-1 max-md:group-focus-within/msg:overflow-visible max-md:group-focus-within/msg:opacity-100 md:absolute md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:pointer-events-none md:group-hover/msg:opacity-100 md:group-hover/msg:pointer-events-auto md:group-focus-within/msg:opacity-100 md:group-focus-within/msg:pointer-events-auto ${
+            className={`flex items-center gap-2 z-10 transition-all duration-200 max-md:w-0 max-md:min-w-full max-md:h-0 max-md:overflow-hidden max-md:opacity-0 max-md:group-hover/msg:h-12 max-md:group-hover/msg:mt-1 max-md:group-hover/msg:overflow-visible max-md:group-hover/msg:opacity-100 max-md:group-focus-within/msg:h-12 max-md:group-focus-within/msg:mt-1 max-md:group-focus-within/msg:overflow-visible max-md:group-focus-within/msg:opacity-100 md:absolute md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:pointer-events-none md:group-hover/msg:opacity-100 md:group-hover/msg:pointer-events-auto md:group-focus-within/msg:opacity-100 md:group-focus-within/msg:pointer-events-auto ${
               isMe
                 ? 'max-md:justify-end md:right-[calc(100%+0.5rem)] md:flex-row-reverse'
                 : 'max-md:justify-start md:left-[calc(100%+0.5rem)]'

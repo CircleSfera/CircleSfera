@@ -484,11 +484,12 @@ video {
   --text-xs: calc(12 * var(--phone-unit));
   --text-sm: calc(14 * var(--phone-unit));
   --text-base: calc(16 * var(--phone-unit));
+  --text-xl: calc(20 * var(--phone-unit));
   --text-2xl: calc(24 * var(--phone-unit));
   --text-3xl: calc(30 * var(--phone-unit));
-  --text-4xl: calc(36 * var(--phone-unit));
   --radius-sm: calc(8 * var(--phone-unit));
   --radius-lg: calc(16 * var(--phone-unit));
+  --radius-xl: calc(20 * var(--phone-unit));
   --radius-2xl: calc(24 * var(--phone-unit));
   position: absolute;
   inset: 0;
@@ -510,6 +511,11 @@ video {
   background: var(--surface-base);
   color: #fff;
   text-align: left;
+}
+
+/* What the app's panels are filled with on a phone. */
+.phone-panel {
+  background: rgb(20, 16, 28);
 }
 
 /* The violet tile that holds the icon of a card or a list row. */

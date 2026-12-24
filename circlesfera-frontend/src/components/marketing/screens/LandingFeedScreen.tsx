@@ -1,29 +1,30 @@
-import {
-  Bell,
-  Bookmark,
-  Heart,
-  MessageCircle,
-  MoreHorizontal,
-  Send,
-  X,
-} from 'lucide-react';
+import { Heart, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import city from '../../../assets/marketing/scenes/city.svg';
 import dunes from '../../../assets/marketing/scenes/dunes.svg';
-import sunset from '../../../assets/marketing/scenes/sunset.svg';
 import UserAvatar from '../../UserAvatar';
-import { BrandName } from '../../ui/BrandName';
 import { PhoneStatusBar } from '../LandingPhone';
 import { useScene } from '../useMotion';
-import { PhoneNav } from './PhoneNav';
+import { PhoneHome } from './PhoneHome';
 
-const STORIES = ['marta', 'ana', 'sara', 'pedro', 'pablo'];
 // Where the picture of the first story is: the story opens from there.
-const FIRST_STORY = '13% 16%';
+const FIRST_STORY = '37% 26%';
 
 function scene(timeline: gsap.core.Timeline) {
   timeline
+    // Down to the post, and back up to the stories.
+    .fromTo(
+      '[data-m=page]',
+      { yPercent: 0 },
+      { yPercent: -9, duration: 0.7, ease: 'power2.inOut' },
+      0.2,
+    )
+    .to(
+      '[data-m=page]',
+      { yPercent: 0, duration: 0.6, ease: 'power2.inOut' },
+      1.8,
+    )
     .fromTo(
       '[data-m=pop]',
       { scale: 0, autoAlpha: 1 },
@@ -99,60 +100,16 @@ export function LandingFeedScreen({ playing }: { playing: boolean }) {
 
   return (
     <div ref={root} className="absolute inset-0 flex flex-col bg-surface-base">
-      <PhoneStatusBar />
-      <div className="flex h-12 shrink-0 items-center justify-between px-4">
-        <BrandName />
-        <span className="flex gap-5 text-white">
-          <Bell className="h-6 w-6" />
-          <MessageCircle className="h-6 w-6" />
-        </span>
-      </div>
-
-      <div className="flex shrink-0 gap-4 px-4 pb-3 pt-2">
-        {STORIES.map((name, index) => (
+      <PhoneHome
+        overPicture={
           <span
-            key={name}
-            data-m={index === 0 ? 'first' : undefined}
-            className="flex shrink-0 flex-col items-center gap-1.5 text-xs text-white/80"
+            data-m="pop"
+            className="invisible absolute inset-0 flex items-center justify-center"
           >
-            <UserAvatar alt="" name={name} size="lg" hasStory />
-            {name}
+            <Heart className="h-24 w-24 fill-brand-secondary text-brand-secondary drop-shadow-2xl" />
           </span>
-        ))}
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5">
-        <UserAvatar alt="" name="marta" />
-        <span className="grid flex-1">
-          <span className="text-sm font-bold leading-tight text-white">
-            Marta
-          </span>
-          <span className="text-xs text-white/60">@marta · 2h</span>
-        </span>
-        <MoreHorizontal className="h-5 w-5 text-white/60" />
-      </div>
-      <div className="relative">
-        <img src={sunset} alt="" className="aspect-4/5 w-full object-cover" />
-        <span
-          data-m="pop"
-          className="invisible absolute inset-0 flex items-center justify-center"
-        >
-          <Heart className="h-24 w-24 fill-brand-secondary text-brand-secondary drop-shadow-2xl" />
-        </span>
-      </div>
-      <div className="flex items-center gap-5 px-4 py-3 text-white">
-        <span data-m="like" className="relative">
-          <Heart className="h-6 w-6" />
-          <Heart
-            data-m="liked"
-            className="absolute inset-0 h-6 w-6 fill-brand-secondary text-brand-secondary opacity-0"
-          />
-        </span>
-        <MessageCircle className="h-6 w-6" />
-        <Send className="h-6 w-6" />
-        <Bookmark className="ml-auto h-6 w-6" />
-      </div>
-      <PhoneNav current="home" />
+        }
+      />
 
       <div
         data-m="story"
