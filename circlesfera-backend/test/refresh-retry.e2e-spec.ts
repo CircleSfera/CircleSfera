@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -41,7 +42,17 @@ describe('Refresh retried after a lost answer (e2e)', () => {
     return { token: refreshToken, familyId: family.familyId as string };
   }
 
-  const renew = (refreshToken: string) => auth.refreshToken({ refreshToken });
+  const renew = (refreshToken: string, renewalId?: string) =>
+    auth.refreshToken({ refreshToken }, {}, renewalId);
+
+  // The session's renewals so far, done long before now.
+  const longAgo = (familyId: string) =>
+    prisma.refreshToken.updateMany({
+      where: { userId, familyId, isRevoked: true },
+      data: {
+        revokedAt: new Date(Date.now() - REFRESH_RETRY_GRACE_MS - 60_000),
+      },
+    });
 
   const change = async (refreshToken: string, sessionId: string) => {
     const { id: profileId } = await prisma.profile.findFirstOrThrow({
@@ -133,6 +144,70 @@ describe('Refresh retried after a lost answer (e2e)', () => {
     const next = await renew(arrived);
     expect(next.refreshToken).toBeTruthy();
     expect(await liveTokens(familyId)).toBe(1);
+  });
+
+  it('renews again however late when the app says it is the same renewal', async () => {
+    const { token: first, familyId } = await openSession();
+    const id = randomUUID();
+    await renew(first, id); // its answer is lost
+    await longAgo(familyId);
+
+    const { refreshToken: arrived } = await renew(first, id);
+    expect(await liveTokens(familyId)).toBe(2);
+    await renew(arrived, randomUUID());
+    expect(await liveTokens(familyId)).toBe(1);
+  });
+
+  // The first try waited in a stalled connection and reaches the server once
+  // the session went on with the answer to the second.
+  it('leaves the session as it is when a renewal arrives late', async () => {
+    const { token: first, familyId } = await openSession();
+    const id = randomUUID();
+    const { refreshToken: second } = await renew(first, id);
+    const { refreshToken: third } = await change(second, familyId);
+    await longAgo(familyId);
+    await expect(renew(first, id)).rejects.toThrow(
+      'The session was already renewed',
+    );
+    const { refreshToken: last } = await renew(third, randomUUID());
+    await longAgo(familyId);
+    await expect(renew(first, id)).rejects.toThrow(
+      'The session was already renewed',
+    );
+
+    expect(await liveTokens(familyId)).toBe(1);
+    await expect(renew(last, randomUUID())).resolves.toHaveProperty(
+      'refreshToken',
+    );
+  });
+
+  // Whoever copied the token went on with the session while the answer was
+  // lost. The person's renewal is refused, and their next one has a new id.
+  it('ends a session that someone else went on with at the next renewal', async () => {
+    const { token: first, familyId } = await openSession();
+    const id = randomUUID();
+    await renew(first, id);
+    const { refreshToken: stolen } = await renew(first);
+    await renew(stolen);
+
+    await expect(renew(first, id)).rejects.toThrow(
+      'The session was already renewed',
+    );
+    await expect(renew(first, randomUUID())).rejects.toThrow(
+      'Refresh token reuse detected',
+    );
+    expect(await liveTokens(familyId)).toBe(0);
+  });
+
+  it('ends the session for a replaced token that comes with another id', async () => {
+    const { token: first, familyId } = await openSession();
+    await renew(first, randomUUID());
+    await longAgo(familyId);
+
+    await expect(renew(first, randomUUID())).rejects.toThrow(
+      'Refresh token reuse detected',
+    );
+    expect(await liveTokens(familyId)).toBe(0);
   });
 
   // The person and a thief both got a token in place of the same one: the

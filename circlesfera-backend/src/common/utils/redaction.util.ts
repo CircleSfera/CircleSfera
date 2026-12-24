@@ -41,6 +41,7 @@ const RAW_SENSITIVE_KEYS: readonly string[] = [
   'stripe_signature',
   'stripesignature',
   'x-helpdesk-signature',
+  'x-renewal-id',
   // The address of a stored file the proxy asks about: it may carry a grant
   // to read the file in its path.
   'x-original-uri',
@@ -100,6 +101,8 @@ export const SENTRY_DENIED_FIELDS = [
   // The address of a stored file the proxy asks about, which may carry a
   // grant to read the file.
   'original-uri',
+  // What tells a renewal sent again from a stolen session.
+  'renewal-id',
 ];
 
 export const SENSITIVE_KEY_NAMES: ReadonlySet<string> = new Set([
@@ -284,6 +287,8 @@ export function createPinoRedactPaths(): string[] {
     'req.headers["x-auth-token"]',
     'req.headers["x-access-token"]',
     'req.headers["x-refresh-token"]',
+    // What tells a renewal sent again from a stolen session.
+    'req.headers["x-renewal-id"]',
     'req.headers["set-cookie"]',
     // The smoke check's Turnstile bypass: a secret, never written to a log.
     'req.headers["x-turnstile-bypass"]',

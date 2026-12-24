@@ -11,10 +11,12 @@ import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
 import { isLeftBehind } from '../utils/sharedSession';
+import { sendRenewal } from './renewalRequest';
 import {
   isSessionOver,
   markSessionRenewed,
   type RenewalPath,
+  unansweredRenewal,
 } from './sessionFreshness';
 
 declare module 'axios' {
@@ -88,7 +90,7 @@ export function renewSession(
       if (renewals.get(path) === entry) renewals.delete(path);
       return;
     }
-    await axios.post(`${API_URL}${path}`, {}, { withCredentials: true });
+    await sendRenewal(API_URL, path);
     markSessionRenewed(path);
     forgetCsrfToken();
   };
@@ -131,23 +133,30 @@ async function betweenRenewals<T>(
 
 // Sends what gives the session another token (a change of Profile). Refused
 // for a session to be renewed first, it is renewed here and sent once more:
-// the client's own renewal would wait for the turn this request holds.
+// the client's own renewal would wait for the turn this request holds. So it
+// is when a renewal has no answer yet: that one may still be on its way, and
+// done after the change it would withdraw what the change gives.
 export async function changeSession<T>(
   path: RenewalPath,
   send: (config: AxiosRequestConfig) => Promise<T>,
 ): Promise<T> {
   const change = () => betweenRenewals(path, () => send({ _retry: true }));
+  const renew = async (onlyIf?: () => boolean) => {
+    try {
+      await renewSession(path, { onlyIf });
+    } catch (error) {
+      if (isSessionOver(error)) signInAgain();
+      throw error;
+    }
+  };
+  const unanswered = () => unansweredRenewal(path) !== null;
+  if (unanswered()) await renew(unanswered);
   try {
     return await change();
   } catch (error) {
     if (apiErrorStatus(error) !== 401) throw error;
   }
-  try {
-    await renewSession(path);
-  } catch (error) {
-    if (isSessionOver(error)) signInAgain();
-    throw error;
-  }
+  await renew();
   return change();
 }
 

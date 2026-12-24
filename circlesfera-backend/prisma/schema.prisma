@@ -183,6 +183,9 @@ model RefreshToken {
   // The token a renewal took to issue this one. Several share it when the
   // renewal was retried: none of the answers was known to have arrived
   replacesId String?
+  // The renewal that replaced it (a hash of the id the app gave it): the same
+  // one sent again, however late, is not a stolen token
+  renewalId  String?
   isRevoked  Boolean   @default(false)
   revokedAt  DateTime?
   userAgent  String?
