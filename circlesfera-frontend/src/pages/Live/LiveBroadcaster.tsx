@@ -92,11 +92,12 @@ export default function LiveBroadcaster() {
   const [isEnded, setIsEnded] = useState(false);
   // Whether the live on air was told to be recorded.
   const [isRecorded, setIsRecorded] = useState(false);
-  // It can stop being recorded and go on: the host is told on air.
-  useRecordingLost(isRecorded && !isEnded ? streamId : null, () =>
+  const [isEnding, setIsEnding] = useState(false);
+  // It can stop being recorded and go on: the host is told on air. Ending
+  // the live ends its recording too, which is no loss.
+  useRecordingLost(isRecorded && !isEnding && !isEnded ? streamId : null, () =>
     toast(t('live.recording.not_recording')),
   );
-  const [isEnding, setIsEnding] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const profile = useAuthStore((state) => state.profile);
   // The host sees themself before going live; the broadcast takes the

@@ -109,6 +109,10 @@ async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
 
 const nsToMs = (ns: bigint): number => Number(ns / 1_000_000n);
 
+// The longest time the database keeps for a recording, over 24 days. A longer
+// one is saved whole, as lasting this.
+const DURATION_MAX_MS = 2 ** 31 - 1;
+
 interface Part {
   id: string;
   role: LiveRecordingRole;
@@ -950,7 +954,7 @@ export class LiveRecordingService {
       where: { id: part.id, status: 'RECORDING', egressId },
       data: {
         status: 'DONE',
-        durationMs: nsToMs(result.duration),
+        durationMs: Math.min(nsToMs(result.duration), DURATION_MAX_MS),
         sizeBytes: result.size,
         ...(result.startedAt > 0n
           ? { startedAt: new Date(nsToMs(result.startedAt)) }

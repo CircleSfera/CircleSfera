@@ -1192,6 +1192,26 @@ describe('LiveRecordingService', () => {
       expect(prisma.liveRecordingPart.updateMany).not.toHaveBeenCalled();
     });
 
+    it('saves a recording longer than the time the database can keep', async () => {
+      const days = 25n * 24n * 3600n * 1_000_000_000n;
+      prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
+      jobs({
+        EG_1: {
+          status: EgressStatus.EGRESS_COMPLETE,
+          fileResults: [fileOf({ duration: days })],
+        },
+      });
+      await service.check(NOW);
+      expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'DONE',
+            durationMs: 2_147_483_647,
+          }),
+        }),
+      );
+    });
+
     it.each([EgressStatus.EGRESS_COMPLETE, EgressStatus.EGRESS_LIMIT_REACHED])(
       "takes the host's file and makes the recording into its replay (status %s)",
       async (status) => {

@@ -152,6 +152,11 @@ export class AdminService {
 
     let count = 0;
     for (const setting of updates) {
+      // A setting the app no longer has, sent by a page opened before it was
+      // retired, is left out: saving it would bring it back.
+      if (!SYSTEM_SETTING_DEFAULTS.some((s) => s.key === setting?.key)) {
+        continue;
+      }
       await this.prisma.systemSetting.upsert({
         where: { key: setting.key },
         update: { value: setting.value, updatedBy: adminId },

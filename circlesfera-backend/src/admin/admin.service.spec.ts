@@ -130,6 +130,19 @@ describe('AdminService', () => {
       },
     );
 
+    it('leaves out a setting the app no longer has, and saves the others', async () => {
+      await expect(
+        admin().updateSystemSettings('staff-1', [
+          { key: 'max_concurrent_lives', value: '20' },
+          { key: 'registration_open', value: 'true' },
+        ]),
+      ).resolves.toEqual({ count: 1 });
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { key: 'registration_open' } }),
+      );
+    });
+
     it('says which setting it refuses', async () => {
       await expect(
         admin().updateSystemSettings('staff-1', [

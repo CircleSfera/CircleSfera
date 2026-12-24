@@ -504,6 +504,7 @@ describe('LiveRecordingsService', () => {
 
     it.each([
       ['RECORDING', 3, true],
+      ['RECORDING', 31, true],
       ['PROCESSING', 3, true],
       ['PROCESSING', 31, false],
       ['FAILED', 3, false],

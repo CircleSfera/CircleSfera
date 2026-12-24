@@ -377,8 +377,9 @@ export class LiveRecordingsService {
   }
 
   // The recorder's files older than 48 hours, except those still needed: by a
-  // broadcast that goes on, or by a replay not made yet. Past the longest a
-  // recording is kept they go too, and the replay is marked failed.
+  // broadcast that goes on, or by a replay not made yet. One
+  // waiting for its replay longer than a recording is kept goes too, and the
+  // replay is marked failed.
   private async eraseOldRecorderFiles(now: Date): Promise<void> {
     const folder = recordingsFolder();
     const names = await fs.promises.readdir(folder).catch(() => []);
@@ -391,17 +392,16 @@ export class LiveRecordingsService {
       // The rows first, then the file: both can be repeated, and one file
       // that fails does not stop the others.
       try {
-        if (age < RECORDING_KEPT_DAYS * DAY_MS) {
-          const stream = await this.prisma.liveStream.findUnique({
-            where: { id: name.slice(RAW_ID_AT, RAW_ID_AT + RAW_ID_LENGTH) },
-            select: { recordingStatus: true },
-          });
-          if (
-            stream?.recordingStatus === 'RECORDING' ||
-            stream?.recordingStatus === 'PROCESSING'
-          ) {
-            continue;
-          }
+        const stream = await this.prisma.liveStream.findUnique({
+          where: { id: name.slice(RAW_ID_AT, RAW_ID_AT + RAW_ID_LENGTH) },
+          select: { recordingStatus: true },
+        });
+        if (
+          stream?.recordingStatus === 'RECORDING' ||
+          (stream?.recordingStatus === 'PROCESSING' &&
+            age < RECORDING_KEPT_DAYS * DAY_MS)
+        ) {
+          continue;
         }
         await this.prisma.liveStream.updateMany({
           where: { recordingFile: name, recordingStatus: 'PROCESSING' },

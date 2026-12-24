@@ -12,6 +12,7 @@ import {
 } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRecordingLost } from '../../hooks/useRecordingLost';
 import { apiClient } from '../../services/api';
 import { renderWithProviders } from '../../test/test-utils';
 import LiveBroadcaster from './LiveBroadcaster';
@@ -101,6 +102,7 @@ vi.mock('react-hot-toast', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock('../../services/api', () => ({ apiClient: { post: vi.fn() } }));
+vi.mock('../../hooks/useRecordingLost', () => ({ useRecordingLost: vi.fn() }));
 vi.mock('../../stores/socketStore', () => ({
   useSocketStore: {
     getState: () => ({ socket: live.hasSocket ? live.socket : null }),
@@ -133,7 +135,13 @@ async function goLive(title = '') {
   vi.mocked(apiClient.post).mockImplementation((url: string) =>
     Promise.resolve(
       url === '/live/start'
-        ? { data: { token: 'lk-token', stream: { id: 'stream-1' } } }
+        ? {
+            data: {
+              token: 'lk-token',
+              stream: { id: 'stream-1' },
+              recording: 'RECORDING',
+            },
+          }
         : { data: {} },
     ),
   );
@@ -574,6 +582,26 @@ describe('LiveBroadcaster on the live connection', () => {
 
       unmount();
       expect(ended()).toHaveLength(1);
+    });
+
+    it('watches its recording on air, and no longer once it is ending', async () => {
+      const watched = () => vi.mocked(useRecordingLost).mock.lastCall?.[0];
+      await goLive();
+      expect(watched()).toBe('stream-1');
+      const answerOthers = vi.mocked(apiClient.post).getMockImplementation();
+      let atEnd: string | null | undefined;
+      vi.mocked(apiClient.post).mockImplementation(async (url: string) => {
+        if (url === '/live/end') {
+          await waitFor(() => expect(watched()).toBeNull());
+          atEnd = watched();
+        }
+        return answerOthers?.(url) as never;
+      });
+
+      await endLive();
+
+      expect(atEnd).toBeNull();
+      expect(watched()).toBeNull();
     });
 
     // The server closes the video room before it answers.
