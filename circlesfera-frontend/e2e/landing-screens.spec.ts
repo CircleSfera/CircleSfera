@@ -415,6 +415,16 @@ test('home', async ({ page }) => {
         });
       await page.waitForTimeout(300);
     }
+    // The drawing shows one post at a time, with nothing of the others.
+    await page.evaluate((name) => {
+      for (const card of document.querySelectorAll<HTMLElement>(
+        '.glass-panel-post',
+      ))
+        card.style.visibility = card.textContent?.includes(name)
+          ? ''
+          : 'hidden';
+    }, PEOPLE[who].fullName);
+    await page.waitForTimeout(300);
     const app = await pieces(page, 'body', CLOCK, true);
     expect
       .soft(differences(app, await drawn(page, '/', 0, index)), who)

@@ -120,6 +120,22 @@ for (const [label, viewport] of [
             }, post),
           )
           .toBeLessThanOrEqual(0);
+        // And no piece of the next post shows under it.
+        await expect
+          .poll(() =>
+            page
+              .locator('.landing-phone')
+              .first()
+              .locator('ol > li')
+              .evaluateAll((all) =>
+                all.flatMap((one, index) =>
+                  one.checkVisibility({ visibilityProperty: true })
+                    ? [index]
+                    : [],
+                ),
+              ),
+          )
+          .toEqual([post]);
       }
     });
   }

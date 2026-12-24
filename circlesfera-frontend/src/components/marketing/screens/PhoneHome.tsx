@@ -48,7 +48,8 @@ const NEXT_POST = 639;
 /**
  * Home, drawn with the measures of the app: which feed, the stories and the
  * posts. `shown` is the post the page has been moved to; the first one is seen
- * without moving it.
+ * without moving it. Only that post is seen: no piece of the next one shows
+ * under it.
  */
 export function PhoneHome({
   shown = 0,
@@ -125,6 +126,7 @@ export function PhoneHome({
             <PhonePost
               key={post.username}
               post={post}
+              seen={index === shown}
               overPicture={index === 0 && overPicture}
             />
           ))}
@@ -137,16 +139,20 @@ export function PhoneHome({
 
 function PhonePost({
   post,
+  seen,
   overPicture,
 }: {
   post: HomePost;
+  seen: boolean;
   overPicture?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const written = new Date(Date.now() - post.hours * 3_600_000);
 
   return (
-    <li className="phone-panel overflow-hidden rounded-lg border border-white/6">
+    <li
+      className={`phone-panel overflow-hidden rounded-lg border border-white/6 transition-[opacity,visibility] duration-700 motion-reduce:transition-none ${seen ? '' : 'invisible opacity-0'}`}
+    >
       <div className="flex items-center gap-2 border-b border-white/5 px-2.5 py-1.5">
         <span className="relative">
           <span className="absolute -inset-0.5 rounded-full bg-linear-to-br from-brand-secondary to-brand-primary opacity-55 blur-[1.5px]" />
