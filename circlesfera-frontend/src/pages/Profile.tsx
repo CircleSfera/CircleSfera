@@ -403,14 +403,15 @@ export default function Profile() {
 
     return (
       <div>
-        <div className="flex justify-center gap-1.5 mb-6 p-1 bg-black/40 backdrop-blur-xl rounded-lg border border-white/5 w-fit mx-auto">
+        <div className="flex justify-center gap-1.5 mb-6 p-1 bg-black/40 backdrop-blur-xl rounded-2xl border border-white/5 w-fit mx-auto">
           <button
             type="button"
+            aria-pressed={savedTab === 'all'}
             onClick={() => {
               setSavedTab('all');
               setSelectedCollection(null);
             }}
-            className={`px-3 md:px-5 py-1.5 md:py-2 rounded-xl text-xs font-black tracking-wide transition-all ${
+            className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-all ${
               savedTab === 'all'
                 ? 'text-white bg-white/10 border border-white/10'
                 : 'text-zinc-400 hover:text-zinc-300'
@@ -420,11 +421,12 @@ export default function Profile() {
           </button>
           <button
             type="button"
+            aria-pressed={savedTab === 'collections'}
             onClick={() => {
               setSavedTab('collections');
               setSelectedCollection(null);
             }}
-            className={`px-3 md:px-5 py-1.5 md:py-2 rounded-xl text-xs font-black tracking-wide transition-all ${
+            className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-all ${
               savedTab === 'collections'
                 ? 'text-white bg-white/10 border border-white/10'
                 : 'text-zinc-400 hover:text-zinc-300'

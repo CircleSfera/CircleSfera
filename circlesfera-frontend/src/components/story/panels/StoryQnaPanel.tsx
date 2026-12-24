@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { HelpCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import {
   QNA_PROMPT_MAX,
   QNA_SUGGESTION_KEYS,
@@ -90,7 +91,7 @@ export default function StoryQnaPanel({
         type="button"
         onClick={onAddQna}
         disabled={!qnaPrompt.trim()}
-        className={`button-alone ${CREATE_PRIMARY}`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_qna')}
       </button>

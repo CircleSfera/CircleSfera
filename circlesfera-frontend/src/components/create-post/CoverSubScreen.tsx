@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import type { MediaFile } from '../../hooks/useCreatePost';
 import FrameCoverImageCrop from '../frames/FrameCoverImageCrop';
 import FrameCoverPicker from '../frames/FrameCoverPicker';
+import { buttonLook } from '../ui/buttonLook';
 import { SUBSCREEN_BODY, SUBSCREEN_SHELL } from './ComposerChrome';
-import { CREATE_SECONDARY } from './createStyles';
+
 import SubScreenHeader from './SubScreenHeader';
 
 interface CoverSubScreenProps {
@@ -119,7 +120,7 @@ export default function CoverSubScreen({
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            className={`${CREATE_SECONDARY} mt-4 w-full`}
+            className={`button-alone ${buttonLook('secondary')} mt-4`}
           >
             <ImagePlus size={18} aria-hidden />
             {t('frames.cover.image_add')}

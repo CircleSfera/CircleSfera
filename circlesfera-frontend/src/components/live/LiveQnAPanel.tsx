@@ -2,6 +2,7 @@ import { HelpCircle, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
+import { Button } from '../ui';
 import { LiveSheet } from './LivePieces';
 
 export interface LiveQuestion {
@@ -112,13 +113,13 @@ export default function LiveQnAPanel({
 
               {isHost && onHighlightQuestion && (
                 <div className="flex justify-end gap-2 mt-1">
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     onClick={() => onHighlightQuestion(q)}
-                    className="min-h-11 text-xs font-bold text-brand-primary-text bg-brand-primary/10 px-4 rounded-full hover:bg-brand-primary/20 transition-colors"
                   >
                     {t('live.qna.project')}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

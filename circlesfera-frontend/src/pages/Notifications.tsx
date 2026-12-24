@@ -22,6 +22,7 @@ import { EmptyState, ErrorState } from '../components/ErrorEmptyStates';
 import { LoadingSpinner } from '../components/LoadingStates';
 import PendingFollowRequests from '../components/notifications/PendingFollowRequests';
 import UserAvatar from '../components/UserAvatar';
+import { buttonLook } from '../components/ui/buttonLook';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { notificationsApi } from '../services';
 import type { NotificationKind } from '../services/notifications.service';
@@ -665,7 +666,7 @@ export default function Notifications() {
                 {notif.type === 'COLLAB_INVITE' && (
                   <Link
                     to="/accounts/collaborations"
-                    className="inline-flex mt-2 min-h-11 items-center rounded-full border border-white/15 bg-white/5 px-3 text-xs font-semibold text-white/85 hover:bg-white/10 transition-colors"
+                    className={`${buttonLook('secondary')} mt-2`}
                   >
                     {t('notifications.collab_invitations_cta')}
                   </Link>
@@ -673,7 +674,7 @@ export default function Notifications() {
                 {offersAppeal(notif) && (
                   <Link
                     to={moderationAppealPath(notif)}
-                    className="inline-flex mt-2 min-h-11 items-center rounded-full border border-orange-400/30 bg-orange-500/10 px-3 text-xs font-semibold text-orange-200 hover:bg-orange-500/20 transition-colors"
+                    className={`${buttonLook('warning')} mt-2`}
                   >
                     {isRemovalNotice(notif)
                       ? t('notifications.removal_appeal_cta')

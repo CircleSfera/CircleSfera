@@ -3,6 +3,7 @@ import { CheckCircle, Loader2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { buttonLook } from '../components/ui/buttonLook';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
@@ -114,11 +115,8 @@ export default function VerifyEmail() {
                   <p className="text-gray-300 text-sm mb-6">
                     {t('auth.verify.success_desc')}
                   </p>
-                  <Link
-                    to="/accounts/login"
-                    className="w-full block bg-white text-black py-4 rounded-lg font-black text-[15px] tracking-wide uppercase hover:bg-zinc-200 active:scale-[0.98] transition-all shadow-[0_8px_30px_rgb(255,255,255,0.1)]"
-                  >
-                    Enter CircleSfera
+                  <Link to="/accounts/login" className={buttonLook('primary')}>
+                    {t('auth.verify.enter')}
                   </Link>
                 </div>
               </motion.div>
@@ -147,11 +145,8 @@ export default function VerifyEmail() {
                     </p>
                   </div>
 
-                  <Link
-                    to="/accounts/signup"
-                    className="w-full block bg-white text-black py-4 rounded-lg font-black text-[15px] tracking-wide uppercase hover:bg-zinc-200 active:scale-[0.98] transition-all shadow-[0_8px_30px_rgb(255,255,255,0.1)]"
-                  >
-                    Return to Registration
+                  <Link to="/accounts/signup" className={buttonLook('primary')}>
+                    {t('auth.verify.back_to_signup')}
                   </Link>
                 </div>
               </motion.div>

@@ -2,8 +2,8 @@ import { Timer } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
 import { useNow } from '../../interactive/CountdownClock';
+import { buttonLook } from '../../ui/buttonLook';
 import {
   buildCountdownElement,
   COUNTDOWN_TITLE_MAX,
@@ -87,7 +87,7 @@ export default function StoryCountdownPanel({
           const el = buildCountdownElement({ title, endsAt });
           if (el) onAdd(el);
         }}
-        className={`button-alone ${CREATE_PRIMARY} disabled:opacity-50`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_countdown')}
       </button>

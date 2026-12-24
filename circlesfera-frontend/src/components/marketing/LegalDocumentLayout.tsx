@@ -192,12 +192,7 @@ function LegalBody({
           <p className="mt-2 max-w-prose text-base leading-relaxed text-white/70">
             {t('legal.help_desc')}
           </p>
-          <MarketingCTA
-            to="/support"
-            variant="secondary"
-            size="lg"
-            className="mt-5 px-8"
-          >
+          <MarketingCTA to="/support" variant="secondary" className="mt-5">
             {t('common.footer.support')}
           </MarketingCTA>
         </section>

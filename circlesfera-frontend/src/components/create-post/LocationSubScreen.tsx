@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useAuthStore } from '../../stores/authStore';
 import { toAppLocale } from '../../utils/appLocale';
+import { Button } from '../ui';
 import { SUBSCREEN_SHELL } from './ComposerChrome';
 import {
   loadPlaceSelection,
@@ -258,11 +259,12 @@ export default function LocationSubScreen({
 
               {suggestions.length === 0 && !query && (
                 <div className="flex-1 flex flex-col gap-3">
-                  <button
+                  <Button
+                    variant="secondary"
                     type="button"
                     disabled={isGeoLoading}
                     onClick={handleUseCurrent}
-                    className="button-alone min-h-12 h-12 flex items-center justify-center gap-2 px-4 rounded-full bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary-text border border-brand-primary/20 transition-all outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 disabled:opacity-50 shadow-sm shrink-0"
+                    className="button-alone"
                   >
                     {isGeoLoading ? (
                       <Loader2 size={16} className="animate-spin" />
@@ -274,7 +276,7 @@ export default function LocationSubScreen({
                         ? t('createPost.location.geo_loading')
                         : t('createPost.location.use_current')}
                     </span>
-                  </button>
+                  </Button>
 
                   {currentLocation && onClear && (
                     <button

@@ -59,7 +59,7 @@ describe('UploadStep density', () => {
     const selectVideo = screen.getByRole('button', {
       name: 'Seleccionar video',
     });
-    expect(selectVideo.className).toMatch(/min-h-12/);
+    expect(selectVideo.className).toMatch(/\bh-12\b/);
 
     const frameTab = screen.getByRole('tab', { name: /Frame/i });
     expect(frameTab.className).toMatch(/min-h-11/);

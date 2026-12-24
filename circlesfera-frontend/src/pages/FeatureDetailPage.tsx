@@ -67,11 +67,7 @@ export default function FeatureDetailPage() {
             title={t(`landing.chapters.items.${slug}.headline`)}
             description={t(`landing.chapters.items.${slug}.desc`)}
             actions={
-              <MarketingCTA
-                to="/accounts/signup"
-                variant="primary"
-                className="px-8"
-              >
+              <MarketingCTA to="/accounts/signup" variant="primary">
                 {t('landing.hero.get_started')}
               </MarketingCTA>
             }

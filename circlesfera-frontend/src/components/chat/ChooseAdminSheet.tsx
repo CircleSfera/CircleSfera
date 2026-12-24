@@ -2,8 +2,9 @@ import { Check, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Participant } from '../../types';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from '../create-post/createStyles';
 import UserAvatar from '../UserAvatar';
+import { buttonLook } from '../ui/buttonLook';
+import { BUTTON_STACK } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import { personName } from './unavailable';
 
@@ -96,12 +97,12 @@ export default function ChooseAdminSheet({
         })}
       </ul>
 
-      <div className="mt-5 flex flex-col gap-2">
+      <div className={`${BUTTON_STACK} mx-auto mt-5`}>
         <button
           type="button"
           disabled={!chosen || isLoading}
           onClick={() => chosen && onLeave(chosen)}
-          className={`w-full ${CREATE_PRIMARY}`}
+          className={`w-full ${buttonLook('primary')}`}
         >
           {t('chat.choose_admin.make_admin_and_leave')}
         </button>
@@ -109,7 +110,7 @@ export default function ChooseAdminSheet({
           type="button"
           disabled={isLoading}
           onClick={() => onLeave()}
-          className={`w-full ${CREATE_SECONDARY} text-brand-secondary!`}
+          className={`w-full ${buttonLook('danger')}`}
         >
           <LogOut size={18} aria-hidden="true" />
           {t('chat.choose_admin.leave_and_group_chooses')}

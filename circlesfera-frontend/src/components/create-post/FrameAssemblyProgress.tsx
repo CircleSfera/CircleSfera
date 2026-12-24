@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { CREATE_FULL_SCREEN, CREATE_SECONDARY } from './createStyles';
+import { buttonLook } from '../ui/buttonLook';
+import { CREATE_FULL_SCREEN } from './createStyles';
 import type { FrameAssemblyStep } from './frameAssembly';
 
 /**
@@ -35,7 +36,7 @@ export default function FrameAssemblyProgress({
       <button
         type="button"
         onClick={onCancel}
-        className={`${CREATE_SECONDARY} relative`}
+        className={`${buttonLook('secondary')} relative`}
       >
         {t('common.cancel')}
       </button>

@@ -3,6 +3,7 @@ import { Eye, Image as ImageIcon, SunDim } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CREATE_THUMB, createThumbRatio } from '../../create-post/createStyles';
+import { Button } from '../../ui';
 import SliderControl from '../SliderControl';
 import { GRADIENTS } from '../storyComposer.constants';
 
@@ -45,13 +46,9 @@ export default function StoryBackgroundPanel({
         <span className="text-xs font-bold text-white/40 uppercase tracking-[0.14em]">
           {t('createPost.storyComposer.backgrounds')}
         </span>
-        <button
-          type="button"
-          onClick={onUploadBackground}
-          className="min-h-11 text-sm bg-white/8 hover:bg-white/12 px-4 rounded-full border border-white/10 flex items-center gap-1.5 transition-all font-semibold text-white/70 hover:text-white"
-        >
+        <Button variant="secondary" type="button" onClick={onUploadBackground}>
           <ImageIcon size={14} /> {t('createPost.storyComposer.upload')}
-        </button>
+        </Button>
       </div>
       <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
         {GRADIENTS.map((grad, index) => (

@@ -2,7 +2,8 @@ import { Link } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../../types';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
+import { buttonLook } from '../../ui/buttonLook';
+
 import {
   buildLinkElement,
   cleanLink,
@@ -73,7 +74,7 @@ export default function StoryLinkPanel({
           const el = buildLinkElement({ url: address, label });
           if (el) onAdd(el);
         }}
-        className={`button-alone ${CREATE_PRIMARY} disabled:opacity-50`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_link')}
       </button>

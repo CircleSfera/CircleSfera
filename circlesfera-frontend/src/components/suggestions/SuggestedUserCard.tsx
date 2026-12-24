@@ -7,6 +7,7 @@ import { followsApi } from '../../services';
 import type { SuggestedUser } from '../../types';
 import { tellFollowError } from '../../utils/followError';
 import { logger } from '../../utils/logger';
+import { Button } from '../ui';
 import VerificationBadge, {
   type VerificationLevel,
 } from '../VerificationBadge';
@@ -93,14 +94,15 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
             </span>
           </div>
         </Link>
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={handleFollow}
           disabled={loading}
-          className="min-h-11 shrink-0 rounded-xl px-3 -mr-3 text-sm font-semibold text-brand-primary-text hover:bg-white/5 transition-colors disabled:opacity-50"
+          className="shrink-0"
         >
           {loading ? '...' : t('suggestions.follow')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -146,14 +148,15 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
           {user.fullName || t('suggestions.suggested')}
         </span>
       </Link>
-      <button
+      <Button
+        variant="secondary"
         type="button"
         onClick={handleFollow}
         disabled={loading}
-        className="min-h-11 w-full rounded-xl border border-brand-primary/20 bg-brand-primary/10 px-4 text-sm font-semibold text-brand-primary-text transition-all hover:border-transparent hover:bg-brand-primary hover:text-white active:scale-95 disabled:opacity-50"
+        className="shrink-0"
       >
         {loading ? '...' : t('suggestions.follow')}
-      </button>
+      </Button>
     </div>
   );
 };

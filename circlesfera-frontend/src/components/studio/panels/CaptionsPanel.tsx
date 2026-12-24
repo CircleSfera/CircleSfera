@@ -14,6 +14,7 @@ import {
   STUDIO_DEFAULT_FONT_FAMILY,
 } from '../../../utils/studioExportHelpers';
 import { isRemoteMediaUrl } from '../../../utils/studioProject';
+import { Button } from '../../ui';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -176,13 +177,14 @@ export default function CaptionsPanel() {
         </p>
       </div>
 
-      <button
+      <Button
+        variant="secondary"
         type="button"
         onClick={addManualCue}
-        className="button-alone button-alone-wide bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold px-4 rounded-full transition-all text-sm min-h-11"
+        className="button-alone button-alone-wide"
       >
         {t('studio.captions.add_manual')}
-      </button>
+      </Button>
 
       {aiAllowed ? (
         <>
@@ -192,23 +194,25 @@ export default function CaptionsPanel() {
             </p>
           )}
           {isGenerating ? (
-            <button
+            <Button
+              variant="outline"
               type="button"
               onClick={cancelGeneration}
-              className="button-alone button-alone-wide border border-white/15 hover:bg-white/5 text-white font-semibold px-4 rounded-full transition-all text-sm min-h-11"
+              className="button-alone button-alone-wide"
             >
               {t('studio.captions.cancel')}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="primary"
               type="button"
               onClick={() => generateMutation.mutate()}
               disabled={!canGenerateAi || generateMutation.isPending}
-              className="button-alone button-alone-wide bg-linear-to-r from-brand-primary to-brand-blue text-white font-bold px-4 min-h-12 rounded-full shadow-lg shadow-brand-primary/20 transition-all flex items-center justify-center gap-2 text-xs min-h-11 disabled:opacity-50"
+              className="button-alone button-alone-wide"
             >
               <Sparkles size={16} />
               <span>{t('studio.captions.generate')}</span>
-            </button>
+            </Button>
           )}
           {isGenerating && (
             <p className="text-xs text-white/50">
