@@ -596,6 +596,7 @@ describe('FrameItem', () => {
     describe('of an ad', () => {
       const ad = {
         id: 'ad-1',
+        placement: 'FRAMES',
         objective: 'REACH',
         advertiser: 'Acme SL',
         payer: null,
@@ -628,7 +629,7 @@ describe('FrameItem', () => {
           onScreen(0);
         }
         expect(seen).toHaveBeenCalledTimes(1);
-        expect(seen).toHaveBeenCalledWith('ad-1');
+        expect(seen).toHaveBeenCalledWith('ad-1', 'FRAMES');
         vi.useRealTimers();
       });
 
@@ -640,7 +641,7 @@ describe('FrameItem', () => {
         fireEvent.click(screen.getByText('share'));
         expect(opened).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText('comments'));
-        expect(opened).toHaveBeenCalledWith('ad-1');
+        expect(opened).toHaveBeenCalledWith('ad-1', 'FRAMES');
       });
 
       it('can have its advertiser hidden from the menu, and no other Frame can', async () => {

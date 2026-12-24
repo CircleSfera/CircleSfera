@@ -250,10 +250,17 @@ describe('usePostInteractions', () => {
 
     it('tells an ad was opened as an ad, once, and not as a promotion', () => {
       vi.mocked(placementsApi.opened).mockResolvedValue({} as never);
-      const ad = setup(post({ isPromoted: true, ad: { id: 'ad-1' } } as never));
+      const ad = setup(
+        post({
+          isPromoted: true,
+          ad: { id: 'ad-1', placement: 'FEED' },
+        } as never),
+      );
       act(() => ad.on().recordOpened());
       act(() => ad.on().recordOpened());
-      expect(vi.mocked(placementsApi.opened).mock.calls).toEqual([['ad-1']]);
+      expect(vi.mocked(placementsApi.opened).mock.calls).toEqual([
+        ['ad-1', 'FEED'],
+      ]);
       expect(creatorApi.recordPromotionClick).not.toHaveBeenCalled();
     });
 
