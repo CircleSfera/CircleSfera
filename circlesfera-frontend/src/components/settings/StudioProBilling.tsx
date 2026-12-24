@@ -183,7 +183,7 @@ export default function StudioProBilling({
               })}
             </p>
             <Button
-              variant="white"
+              variant="primary"
               onClick={() => resume.mutate()}
               isLoading={resume.isPending}
               className="button-alone"

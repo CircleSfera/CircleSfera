@@ -14,7 +14,7 @@ export function ErrorState({ title, message, onRetry }: ErrorStateProps) {
 
   return (
     <motion.div
-      className="flex flex-col items-center justify-center py-10 px-6 text-center mx-auto max-w-sm rounded-2xl"
+      className="flex flex-col items-center justify-center py-10 px-6 text-center mx-auto w-fit max-w-sm rounded-2xl"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 28 }}
@@ -118,7 +118,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <motion.div
-      className="flex flex-col items-center justify-center py-10 px-6 text-center mx-auto max-w-sm rounded-2xl"
+      className="flex flex-col items-center justify-center py-10 px-6 text-center mx-auto w-fit max-w-sm rounded-2xl"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 28 }}

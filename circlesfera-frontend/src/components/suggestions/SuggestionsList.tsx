@@ -47,7 +47,7 @@ export const SuggestionsList: React.FC<{
     return (
       <div className="py-6 px-4 bg-black/40 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl w-full">
         <div className="flex flex-col gap-1 mb-4 px-1">
-          <span className="font-black text-zinc-400 text-xs uppercase tracking-wider">
+          <span className="text-sm font-semibold text-white">
             {t('suggestions.title')}
           </span>
           <span className="text-xs text-zinc-400">
@@ -80,12 +80,12 @@ export const SuggestionsList: React.FC<{
   return (
     <div className="py-6 my-2">
       <div className="flex justify-between items-center px-4 mb-1">
-        <span className="font-black text-zinc-400 text-xs uppercase tracking-wide">
+        <span className="text-sm font-semibold text-white">
           {t('suggestions.title')}
         </span>
         <Link
           to="/explore/people"
-          className="inline-flex items-center min-h-11 px-2 -mr-2 text-xs font-black uppercase tracking-wider text-brand-primary-text hover:text-brand-secondary transition-colors"
+          className="inline-flex items-center min-h-11 px-2 -mr-2 text-sm font-semibold text-brand-primary-text hover:text-brand-secondary transition-colors"
         >
           {t('suggestions.see_all')}
         </Link>

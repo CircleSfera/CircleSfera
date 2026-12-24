@@ -100,12 +100,12 @@ export default function PlacesPeekList({
                         {place.name}
                       </p>
                       {meta ? (
-                        <p className="text-[11px] text-white/45 truncate mt-0.5">
+                        <p className="text-xs text-white/45 truncate mt-0.5">
                           {meta}
                         </p>
                       ) : null}
                     </div>
-                    <span className="text-[11px] font-semibold text-white/55 tabular-nums shrink-0 pl-1">
+                    <span className="text-xs font-semibold text-white/55 tabular-nums shrink-0 pl-1">
                       {postsLabel(place.postCount)}
                     </span>
                   </button>

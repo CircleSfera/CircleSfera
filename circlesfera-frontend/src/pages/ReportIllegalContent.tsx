@@ -188,7 +188,7 @@ export default function ReportIllegalContent() {
         title={t('illegalNotice.seo_title')}
         description={t('illegalNotice.intro')}
       />
-      <div className="mx-auto w-full max-w-2xl px-4 pb-14 pt-6 sm:px-6 sm:pb-20 sm:pt-10">
+      <div className="mx-auto w-full max-w-2xl px-6 pb-14 pt-6 sm:pb-20 sm:pt-10">
         {form}
       </div>
     </MarketingPage>

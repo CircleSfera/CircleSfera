@@ -14,7 +14,10 @@ type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
 
 // What is left before an ad whose appeal was won is shown: staff check it, or
 // its campaign, whose payment was given back, is paid again.
-export type AdAfterAppeal = 'REVIEW' | 'PAY_AGAIN';
+// The last two are of a promotion, which ended when it was rejected: with money
+// to give back, and with none.
+export type AdAfterAppeal =
+  'REVIEW' | 'PAY_AGAIN' | 'PROMOTE_REFUNDED' | 'PROMOTE_AGAIN';
 
 export const AD_NEXT = {
   en: {
@@ -22,12 +25,20 @@ export const AD_NEXT = {
       'We still have to check your ad before it is shown. We will tell you when that is done.',
     PAY_AGAIN:
       'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
+    PROMOTE_AGAIN:
+      'Your promotion is not shown again by itself. You can promote the post once more.',
+    PROMOTE_REFUNDED:
+      'What your promotion did not spend goes back to you, so it is not shown again. You can promote the post once more.',
   },
   es: {
     REVIEW:
       'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
     PAY_AGAIN:
       'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
+    PROMOTE_AGAIN:
+      'Tu promoción no vuelve a mostrarse por sí sola. Puedes promocionar la publicación otra vez.',
+    PROMOTE_REFUNDED:
+      'Te devolvemos lo que tu promoción no gastó, así que no vuelve a mostrarse. Puedes promocionar la publicación otra vez.',
   },
 } as const satisfies Record<string, Record<AdAfterAppeal, string>>;
 
@@ -69,8 +80,9 @@ export type Notice =
   | { key: 'promotion_approved' }
   | {
       key: 'promotion_rejected';
-      note?: string;
-      // Refunded now; or, another try holding the refund, under way.
+      rule: AdRejectionRule;
+      reason: string;
+      // Refunded now; or, not made yet, under way.
       refunded?: boolean;
       refundUnderWay?: boolean;
     }
@@ -485,7 +497,7 @@ function renderEn(n: Notice): string {
     case 'promotion_approved':
       return 'Your promotion was approved and is now running.';
     case 'promotion_rejected':
-      return `${endSentence(withNote('Your promotion request was rejected.', 'Reason', n.note))}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
+      return `${endSentence(`We rejected the ad of your post: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
     case 'profile_warning':
       return `Warning: this profile broke the community guidelines (${rule('en', n.rule)}). There is no penalty this time. It expires on ${day('en', n.expires)}. ${APPEAL.en}`;
     case 'profile_strike': {
@@ -635,11 +647,7 @@ function renderEs(n: Notice): string {
       return 'Tu promoción ha sido aprobada y ya está en marcha.';
     case 'promotion_rejected':
       return `${endSentence(
-        withNote(
-          'Tu solicitud de promoción ha sido rechazada.',
-          'Motivo',
-          n.note,
-        ),
+        `Hemos rechazado el anuncio de tu publicación: ${AD_RULE.es[n.rule]}. ${n.reason}`,
       )}${
         n.refunded
           ? ' Te devolvemos lo que no se haya gastado.'

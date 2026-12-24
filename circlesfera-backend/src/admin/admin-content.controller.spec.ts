@@ -420,26 +420,42 @@ describe('AdminContentController', () => {
     await request(app.getHttpServer())
       .patch('/api/v1/admin/promotions/promo-1')
       .set(ADMIN_BEARER)
-      .send({ status: 'REJECTED', note: '  Misleading claims ' })
+      .send({
+        status: 'REJECTED',
+        rule: 'MISLEADING',
+        reason: '  Misleading claims ',
+      })
       .expect(200);
 
     expect(getPromotions.execute).toHaveBeenCalledWith(1, 10, 'ACTIVE', 'ad');
     expect(reviewPromotion.execute).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       'promo-1',
-      'REJECTED',
-      'Misleading claims',
+      { rule: 'MISLEADING', reason: 'Misleading claims' },
     );
   });
 
+  const REJECTION = {
+    status: 'REJECTED',
+    rule: 'MISLEADING',
+    reason: 'There is no such discount',
+  };
   it.each([
-    ['a rejection with no reason', { status: 'REJECTED' }],
-    ['a rejection with an empty reason', { status: 'REJECTED', note: '' }],
-    ['a status staff do not set', { status: 'PAUSED', note: 'slow' }],
-    ['no status', { note: 'x' }],
-    ['a reason too long', { status: 'REJECTED', note: 'x'.repeat(501) }],
-    ['a reason of spaces only', { status: 'REJECTED', note: '   ' }],
-    ['a note that is not text', { status: 'ACTIVE', note: 42 }],
+    ['no reason', { ...REJECTION, reason: undefined }],
+    ['an empty reason', { ...REJECTION, reason: '' }],
+    ['a reason too short', { ...REJECTION, reason: 'Bad' }],
+    ['a reason of spaces only', { ...REJECTION, reason: ' '.repeat(20) }],
+    ['a reason too long', { ...REJECTION, reason: 'x'.repeat(501) }],
+    ['a reason that is not text', { ...REJECTION, reason: 42 }],
+    ['no rule', { ...REJECTION, rule: undefined }],
+    ['a rule that is not one', { ...REJECTION, rule: 'UGLY' }],
+    [
+      'the rule on who pays, which a promotion has not',
+      { ...REJECTION, rule: 'PAYER' },
+    ],
+    ['a status staff do not set', { ...REJECTION, status: 'PAUSED' }],
+    ['no status', { ...REJECTION, status: undefined }],
+    ['an approval: it is shown once paid', { ...REJECTION, status: 'ACTIVE' }],
   ])('refuses a promotion review with %s', async (_what, body) => {
     reviewPromotion.execute.mockClear();
 
@@ -450,21 +466,6 @@ describe('AdminContentController', () => {
       .expect(400);
 
     expect(reviewPromotion.execute).not.toHaveBeenCalled();
-  });
-
-  it('approves without a reason', async () => {
-    reviewPromotion.execute.mockClear();
-    await request(app.getHttpServer())
-      .patch('/api/v1/admin/promotions/promo-1')
-      .set(ADMIN_BEARER)
-      .send({ status: 'ACTIVE' })
-      .expect(200);
-    expect(reviewPromotion.execute).toHaveBeenCalledWith(
-      TEST_ADMIN.adminId,
-      'promo-1',
-      'ACTIVE',
-      undefined,
-    );
   });
 
   it('lists the moderation queue and updates status as adminId', async () => {

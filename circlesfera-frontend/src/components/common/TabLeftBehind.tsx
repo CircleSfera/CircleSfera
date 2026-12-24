@@ -138,7 +138,7 @@ export default function TabLeftBehind() {
               ? reloadAsNewProfile()
               : leaveSignedOut(undefined, signInPathFor(window.location))
           }
-          variant="white"
+          variant="primary"
           className={`self-center ${BUTTON_FIT}`}
         >
           {texts.action}

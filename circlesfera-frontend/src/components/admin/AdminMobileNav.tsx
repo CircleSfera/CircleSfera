@@ -190,7 +190,7 @@ export function AdminMobileDrawer({
 
             return (
               <div key={group.labelKey} className="space-y-1.5">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-white/50 px-1 mb-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-white/50 px-1 mb-2">
                   {t(group.labelKey)}
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -226,7 +226,7 @@ export function AdminMobileDrawer({
                           </span>
                         </div>
                         {badge && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 shrink-0">
+                          <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 shrink-0">
                             {badge}
                           </span>
                         )}

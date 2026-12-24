@@ -10,7 +10,8 @@ interface CreatorEmptyProps {
   children?: ReactNode;
 }
 
-// Quiet empty state matching Settings cards (glass, sentence case, no glow).
+// Quiet empty state matching Settings cards (glass, sentence case, no glow):
+// as wide as its words, in the middle.
 export default function CreatorEmpty({
   icon: Icon,
   title,
@@ -19,7 +20,10 @@ export default function CreatorEmpty({
   children,
 }: CreatorEmptyProps) {
   return (
-    <Card variant="glass" className="px-6 py-10 text-center">
+    <Card
+      variant="glass"
+      className="mx-auto w-fit max-w-full px-6 py-8 text-center"
+    >
       {Icon ? (
         <Icon
           size={28}

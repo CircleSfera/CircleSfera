@@ -30,7 +30,7 @@ export default function ExploreLanding() {
         description={t('explore.landing.desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-5 pb-10 sm:pb-12">
+      <div className="mx-auto w-full max-w-6xl px-6 sm:px-5 pb-10 sm:pb-12">
         <MarketingPageHeader
           className="pt-12 sm:pt-20 pb-10 sm:pb-14"
           align="center"

@@ -261,7 +261,7 @@ export default function AdminPanelLogin() {
           <img src={logoSrc} alt="CircleSfera" className="h-10 w-auto mb-3" />
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-primary/15 border border-brand-primary/25 mb-3">
             <ShieldCheck size={12} className="text-brand-primary-text" />
-            <span className="text-[10px] font-bold uppercase tracking-widest text-brand-primary-text">
+            <span className="text-xs font-bold uppercase tracking-widest text-brand-primary-text">
               {t(isBackofficeHost() ? 'backoffice.title' : 'adminPanel.title')}
             </span>
           </div>
@@ -325,7 +325,7 @@ export default function AdminPanelLogin() {
             <div className="pt-2">
               <Button
                 type="submit"
-                variant="white"
+                variant="primary"
                 isLoading={loginMutation.isPending}
                 disabled={loginMutation.isPending || !email || !password}
                 className="button-alone"
@@ -482,7 +482,7 @@ export default function AdminPanelLogin() {
             <div className="pt-2">
               <Button
                 type="submit"
-                variant="white"
+                variant="primary"
                 isLoading={accessMutation.isPending}
                 disabled={accessMutation.isPending || !canSetUpAccess}
                 className="button-alone"
@@ -546,7 +546,7 @@ export default function AdminPanelLogin() {
 
             <Button
               type="submit"
-              variant="white"
+              variant="primary"
               isLoading={enrolMutation.isPending}
               disabled={enrolMutation.isPending || proof.trim().length < 8}
               className="button-alone"
@@ -590,7 +590,7 @@ export default function AdminPanelLogin() {
                 )}
                 {secret && (
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500 text-center">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-500 text-center">
                       {t('adminPanel.login.manual_secret')}
                     </p>
                     <div className="flex items-center gap-2">
@@ -643,7 +643,7 @@ export default function AdminPanelLogin() {
 
             <Button
               type="submit"
-              variant="white"
+              variant="primary"
               isLoading={mfaMutation.isPending}
               disabled={mfaMutation.isPending || code.trim().length < 6}
               className="button-alone"

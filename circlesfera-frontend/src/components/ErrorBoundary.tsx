@@ -3,6 +3,8 @@ import { AlertTriangle } from 'lucide-react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Component } from 'react';
 import i18n from '../i18n';
+import { Button } from './ui';
+import { BUTTON_GROUP } from './ui/buttonWidth';
 
 interface Props {
   children: ReactNode;
@@ -80,21 +82,16 @@ export default class ErrorBoundary extends Component<Props, State> {
                 {this.state.error.message}
               </pre>
             )}
-            <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-              <button
-                type="button"
-                onClick={this.handleReset}
-                className="min-h-12 px-6 rounded-full bg-linear-to-r from-brand-primary to-brand-blue text-white text-sm font-bold shadow-lg shadow-brand-primary/25"
-              >
+            <div className={`${BUTTON_GROUP} pt-2`}>
+              <Button onClick={this.handleReset}>
                 {i18n.t('common.try_again')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => window.location.reload()}
-                className="min-h-12 px-6 rounded-full bg-white/8 border border-white/10 hover:bg-white/12 transition-colors text-sm font-semibold"
               >
                 {i18n.t('common.reload_page')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

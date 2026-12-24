@@ -568,7 +568,7 @@ export default function RolesTab({ onToast }: Props) {
                     subtitle={op.email}
                     badge={<StatusBadge status={op.status.toLowerCase()} />}
                     meta={
-                      <span className="text-[11px] text-white/50 truncate">
+                      <span className="text-xs text-white/50 truncate">
                         {op.roles
                           .map((r) =>
                             t(`admin.operators.role_names.${r.name}`, {
@@ -773,7 +773,7 @@ export default function RolesTab({ onToast }: Props) {
                     </div>
                     {issuedCode?.id === selected.id && (
                       <div className="space-y-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/10 p-3">
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-white/70">
+                        <p className="text-xs font-bold uppercase tracking-wide text-white/70">
                           {t('admin.operators.code_title')}
                         </p>
                         <div className="flex items-center gap-2">

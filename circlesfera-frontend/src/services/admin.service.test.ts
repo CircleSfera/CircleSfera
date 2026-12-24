@@ -328,10 +328,13 @@ const cases: Case[] = [
     ],
   ],
   [
-    'updatePromotion',
-    () => adminApi.updatePromotion('p1', 'REJECTED', 'misleading'),
+    'rejectPromotion',
+    () => adminApi.rejectPromotion('p1', 'MISLEADING', 'No such discount'),
     'patch',
-    ['/admin/promotions/p1', { status: 'REJECTED', note: 'misleading' }],
+    [
+      '/admin/promotions/p1',
+      { status: 'REJECTED', rule: 'MISLEADING', reason: 'No such discount' },
+    ],
   ],
   [
     'getDisputes',

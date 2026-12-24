@@ -102,7 +102,7 @@ export default function ProfileSuspensions({
 
   return (
     <section className="space-y-2" data-testid="user-profiles">
-      <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
+      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide flex items-center gap-1.5">
         <UserX size={12} />
         {t('admin.profile_suspension.title')}
       </h4>

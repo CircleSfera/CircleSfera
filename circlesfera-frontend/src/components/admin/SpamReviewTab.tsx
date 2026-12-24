@@ -116,7 +116,7 @@ export default function SpamReviewTab() {
 
       {stats ? (
         <div
-          className="grid grid-cols-3 gap-2 sm:gap-3"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3"
           data-testid="spam-review-stats"
         >
           <StatCard

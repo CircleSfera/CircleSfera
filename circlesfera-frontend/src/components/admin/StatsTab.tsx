@@ -206,7 +206,7 @@ export default function StatsTab() {
                       t('admin.stats.chart_date', { date: String(v) })
                     }
                   />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Area
                     type="monotone"
                     dataKey="posts"

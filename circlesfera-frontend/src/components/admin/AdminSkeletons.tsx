@@ -1,7 +1,7 @@
 // Shared loading skeleton for admin SplitView list panes.
 export function AdminListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="space-y-2 p-1">
+    <div className="space-y-2 p-1" data-skeleton>
       {Array.from({ length: rows }, (_, i) => `sk-${i}`).map((id) => (
         <div
           key={id}

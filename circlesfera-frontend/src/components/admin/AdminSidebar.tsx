@@ -135,12 +135,12 @@ export default function AdminSidebar({ activeTab, onTabChange }: Props) {
                     // The group of the open section cannot be folded away.
                     disabled={holdsOpenSection}
                     onClick={() => toggleGroup(group.labelKey, !isOpen)}
-                    className="w-full min-h-11 px-2.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider text-white/50 flex items-center gap-1.5 text-left enabled:hover:bg-white/5 enabled:hover:text-white/70"
+                    className="w-full min-h-11 px-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-1.5 text-left enabled:hover:bg-white/5 enabled:hover:text-white/70"
                   >
                     {heading}
                     <span className="ml-auto flex items-center gap-1.5">
                       {!isOpen && waiting > 0 && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30">
+                        <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30">
                           {waiting}
                         </span>
                       )}
@@ -154,7 +154,7 @@ export default function AdminSidebar({ activeTab, onTabChange }: Props) {
                   </button>
                 </h3>
               ) : (
-                <h3 className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white/50 flex items-center gap-1.5 mb-1.5">
+                <h3 className="px-2.5 text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-1.5 mb-1.5">
                   {heading}
                 </h3>
               )}
@@ -190,7 +190,7 @@ export default function AdminSidebar({ activeTab, onTabChange }: Props) {
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {badge && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30">
+                          <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30">
                             {badge}
                           </span>
                         )}

@@ -152,7 +152,7 @@ export default function BillingSettings() {
                 hasActiveSubscription ? handleBillingPortal : handleUpgrade
               }
               isLoading={isProcessingPortal}
-              variant="white"
+              variant="primary"
               className="shrink-0"
             >
               {hasActiveSubscription
@@ -224,7 +224,7 @@ export default function BillingSettings() {
                 })}
               </p>
               <Button
-                variant="white"
+                variant="primary"
                 onClick={() => resumePlan.mutate()}
                 isLoading={resumePlan.isPending}
                 className="button-alone"

@@ -46,7 +46,7 @@ function MetricCell({
           : 'text-white';
   return (
     <div className="min-w-0 px-3 py-2.5">
-      <p className="text-[10px] sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight line-clamp-2">
+      <p className="text-xs sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight line-clamp-2">
         {label}
       </p>
       <p
@@ -188,7 +188,7 @@ export default function SystemHealthTab() {
         })}
         actions={
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-400 text-[11px] font-semibold uppercase tracking-wide">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-400 text-xs font-semibold uppercase tracking-wide">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               {t('admin.health.live_badge')}
               {secondsAgo !== null && (
@@ -223,7 +223,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.database_title')}
               </h3>
-              <p className="text-[11px] text-white/50">
+              <p className="text-xs text-white/50">
                 {t('admin.health.database_subtitle')}
               </p>
             </div>
@@ -264,7 +264,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.ai_queue_title')}
               </h3>
-              <p className="text-[11px] text-white/50">
+              <p className="text-xs text-white/50">
                 {t('admin.health.ai_queue_subtitle')}
               </p>
             </div>
@@ -307,7 +307,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.analytics_queue_title')}
               </h3>
-              <p className="text-[11px] text-white/50">
+              <p className="text-xs text-white/50">
                 {t('admin.health.analytics_queue_subtitle')}
               </p>
             </div>
@@ -343,7 +343,7 @@ export default function SystemHealthTab() {
               <h3 className="text-sm font-semibold text-white">
                 {t('admin.health.stripe_webhooks_title')}
               </h3>
-              <p className="text-[11px] text-white/50">
+              <p className="text-xs text-white/50">
                 {t('admin.health.stripe_webhooks_subtitle')}
               </p>
             </div>
@@ -360,7 +360,7 @@ export default function SystemHealthTab() {
               tone="danger"
             />
             <div className="px-3 py-2.5">
-              <p className="text-[10px] sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight">
+              <p className="text-xs sm:text-xs font-semibold text-white/50 uppercase tracking-wider leading-tight">
                 {t('admin.health.success_rate')}
               </p>
               <p className="text-lg sm:text-xl font-bold text-white tabular-nums tracking-tight leading-tight mt-0.5">

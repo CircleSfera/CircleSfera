@@ -137,9 +137,9 @@ export default function OverviewTab() {
     queryFn: () => adminApi.getSupportTickets(1, 1, 'ESCALATED').then(totalOf),
     enabled: support,
   });
-  const { data: pendingPromotions } = useQuery({
-    queryKey: ['admin', 'overview', 'promotions', 'PENDING'],
-    queryFn: () => adminApi.getPromotions(1, 1, 'PENDING').then(totalOf),
+  const { data: activePromotions } = useQuery({
+    queryKey: ['admin', 'overview', 'promotions', 'ACTIVE'],
+    queryFn: () => adminApi.getPromotions(1, 1, 'ACTIVE').then(totalOf),
     enabled: promotions,
   });
 
@@ -196,16 +196,16 @@ export default function OverviewTab() {
       ),
     },
     promotions && {
-      waits: !!pendingPromotions && pendingPromotions > 0,
+      // Shown once paid: none waits for anyone.
+      waits: false,
       figure: (
         <Figure
           key="promotions"
           to="promotions"
           week={week.promotions}
           icon={Megaphone}
-          label={t('backoffice.overview.pending_promotions')}
-          value={count(pendingPromotions)}
-          attention={!!pendingPromotions && pendingPromotions > 0}
+          label={t('backoffice.overview.active_promotions')}
+          value={count(activePromotions)}
         />
       ),
     },

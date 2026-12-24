@@ -41,7 +41,7 @@ export function Table({
                 <th
                   key={typeof h === 'string' ? h : idx}
                   className={clsx(
-                    'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-white/50 whitespace-nowrap',
+                    'px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-white/50 whitespace-nowrap',
                     columnWidths?.[idx],
                   )}
                 >

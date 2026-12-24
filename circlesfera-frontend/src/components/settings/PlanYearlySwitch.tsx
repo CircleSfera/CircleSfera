@@ -82,7 +82,7 @@ export default function PlanYearlySwitch({
           : t('settings.billing.yearly.hint', { yearly, monthly })}
       </p>
       <Button
-        variant="white"
+        variant="primary"
         onClick={() => setConfirming(true)}
         className="button-alone"
       >

@@ -17,7 +17,7 @@ export default function PostDetailPanel({ post }: Props) {
   return (
     <div className="space-y-2.5 sm:space-y-3 pb-4 sm:pb-6 px-0.5">
       <div>
-        <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-3">
+        <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
           {t('admin.posts.preview_drawer_title')}
         </p>
         <div className="flex items-center gap-3 min-w-0">
@@ -85,7 +85,7 @@ export default function PostDetailPanel({ post }: Props) {
             <p className="text-lg font-semibold text-white tabular-nums leading-none">
               {post._count.likes}
             </p>
-            <p className="mt-1 text-[11px] font-medium text-white/50 uppercase tracking-wide">
+            <p className="mt-1 text-xs font-medium text-white/50 uppercase tracking-wide">
               {t('admin.posts.stat_likes')}
             </p>
           </div>
@@ -93,7 +93,7 @@ export default function PostDetailPanel({ post }: Props) {
             <p className="text-lg font-semibold text-white tabular-nums leading-none">
               {post._count.comments}
             </p>
-            <p className="mt-1 text-[11px] font-medium text-white/50 uppercase tracking-wide">
+            <p className="mt-1 text-xs font-medium text-white/50 uppercase tracking-wide">
               {t('admin.posts.stat_comments')}
             </p>
           </div>

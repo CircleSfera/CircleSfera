@@ -1,5 +1,5 @@
-// No text in the content editor is smaller than 12 px, the caption size of
-// the design tokens. Fails on a Tailwind size written by hand below it
+// No text of the app is smaller than 12 px, the caption size of the design
+// tokens. Fails on a Tailwind size written by hand below it
 // (`text-[11px]`, `text-[0.6rem]`) and on an inline `fontSize` below it.
 // Runs with `npm run lint`; kept out of the test suite so it does not count
 // towards coverage.
@@ -13,18 +13,9 @@ const src = path.resolve(
   '../src',
 );
 
-// The editor: the post, frame and story composer, the photo editor and the
-// edits studio.
-const roots = [
-  'components/ContentComposerPage.tsx',
-  'components/PhotoEditor.tsx',
-  'components/CanvasOverlay.tsx',
-  'components/create-post',
-  'components/photo-editor',
-  'components/story',
-  'components/studio',
-  'pages/EditsStudio.tsx',
-].map((p) => path.join(src, p));
+// Drawings of a phone in the public pages: a picture of the app, not text to
+// read.
+const PICTURES = /Landing(Phone|[A-Za-z]*Screen)[^/\\]*\.tsx$/;
 
 function sourceFiles(p) {
   if (!existsSync(p)) return [];
@@ -41,7 +32,7 @@ function sourceFiles(p) {
 const toPx = (value, unit) =>
   unit === 'px' ? Number(value) : Number(value) * 16;
 
-const files = roots.flatMap(sourceFiles);
+const files = sourceFiles(src).filter((file) => !PICTURES.test(file));
 const small = [];
 for (const file of files) {
   const lines = readFileSync(file, 'utf8').split('\n');
@@ -59,11 +50,9 @@ for (const file of files) {
 }
 
 if (small.length) {
-  console.error(
-    `Text under ${MIN_PX} px in the editor:\n  ${small.join('\n  ')}`,
-  );
+  console.error(`Text under ${MIN_PX} px:\n  ${small.join('\n  ')}`);
   process.exit(1);
 }
 console.log(
-  `editor text size: ${files.length} files checked, nothing under ${MIN_PX} px.`,
+  `text size: ${files.length} files checked, nothing under ${MIN_PX} px.`,
 );

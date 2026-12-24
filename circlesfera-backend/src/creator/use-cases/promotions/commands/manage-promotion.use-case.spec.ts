@@ -28,7 +28,6 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
   const mockPrismaService = {
     promotion: {
       findFirst: vi.fn(),
-      update: vi.fn(),
       updateMany: vi.fn(),
     },
   };
@@ -73,9 +72,6 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       amount: 10,
       currency: 'EUR',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
@@ -89,7 +85,7 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       currency: 'EUR',
       status: 'succeeded',
     });
-    expect(mockPrismaService.promotion.update).toHaveBeenCalledWith(
+    expect(mockPrismaService.promotion.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           status: PromotionStatus.CANCELLED,
@@ -105,9 +101,6 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       refunded: false,
       reason: 'skipped_unpaid',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
@@ -120,9 +113,6 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       refunded: false,
       reason: 'no_remaining_budget',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
@@ -135,15 +125,12 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       refunded: false,
       reason: 'refunded_outside',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
     expect(result.refund).toMatchObject({ status: 'none', amount: 0 });
-    expect(mockPrismaService.promotion.update).toHaveBeenCalledWith({
-      where: { id: 'promo-1' },
+    expect(mockPrismaService.promotion.updateMany).toHaveBeenCalledWith({
+      where: { id: 'promo-1', status: { not: PromotionStatus.REJECTED } },
       data: { status: PromotionStatus.CANCELLED, endDate: expect.any(Date) },
     });
   });
@@ -155,17 +142,14 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       refunded: false,
       reason: 'in_progress',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
     expect(result.refund.status).toBe('in_progress');
     // Not marked refunded: the try that holds it, or the end-date job,
     // marks it.
-    expect(mockPrismaService.promotion.update).toHaveBeenCalledWith({
-      where: { id: 'promo-1' },
+    expect(mockPrismaService.promotion.updateMany).toHaveBeenCalledWith({
+      where: { id: 'promo-1', status: { not: PromotionStatus.REJECTED } },
       data: { status: PromotionStatus.CANCELLED, endDate: expect.any(Date) },
     });
   });
@@ -202,7 +186,7 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     await expect(useCase.cancelPromotion('user-1', 'promo-1')).rejects.toThrow(
       BadRequestException,
     );
-    expect(mockPrismaService.promotion.update).not.toHaveBeenCalled();
+    expect(mockPrismaService.promotion.updateMany).not.toHaveBeenCalled();
   });
 
   it('never calls RefundPromotionUseCase for a never-charged PENDING promotion, expiring the checkout instead', async () => {
@@ -212,9 +196,6 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
         chargedAt: null,
       }),
     );
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
 
@@ -223,6 +204,23 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     );
     expect(mockRefundPromotionUseCase.execute).not.toHaveBeenCalled();
     expect(result.refund.status).toBe('none');
+  });
+
+  it('leaves a rejection made while it was being cancelled as staff decided it', async () => {
+    mockPrismaService.promotion.findFirst
+      .mockResolvedValueOnce(basePromo())
+      .mockResolvedValueOnce(basePromo({ status: PromotionStatus.REJECTED }));
+    mockRefundPromotionUseCase.execute.mockResolvedValue({
+      refunded: false,
+      reason: 'in_progress',
+    });
+
+    const result = await useCase.cancelPromotion('user-1', 'promo-1');
+
+    expect(result.status).toBe('REJECTED');
+    expect(
+      mockPrismaService.promotion.updateMany.mock.calls[0][0].where,
+    ).toEqual({ id: 'promo-1', status: { not: 'REJECTED' } });
   });
 
   const soon = new Date(Date.now() + 86_400_000);
@@ -265,13 +263,10 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
       refunded: false,
       reason: 'disputed',
     });
-    mockPrismaService.promotion.update.mockResolvedValue(
-      basePromo({ status: PromotionStatus.CANCELLED }),
-    );
 
     const result = await useCase.cancelPromotion('user-1', 'promo-1');
     expect(result.refund).toMatchObject({ status: 'none', amount: 0 });
-    expect(mockPrismaService.promotion.update).toHaveBeenCalled();
+    expect(mockPrismaService.promotion.updateMany).toHaveBeenCalled();
 
     mockPrismaService.promotion.findFirst.mockResolvedValue(
       basePromo({

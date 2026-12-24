@@ -177,7 +177,7 @@ export default function GroupDetailsModal({
                       <div className="font-medium text-white flex items-center gap-2 truncate">
                         {personName(p.profile, t, '')}
                         {p.isAdmin && (
-                          <span className="flex items-center gap-1 text-[10px] uppercase font-bold text-brand-primary-text bg-brand-primary/10 px-1.5 py-0.5 rounded shrink-0">
+                          <span className="flex items-center gap-1 text-xs uppercase font-bold text-brand-primary-text bg-brand-primary/10 px-1.5 py-0.5 rounded shrink-0">
                             <Shield size={10} aria-hidden />
                             {t('chat.group_details.admin_badge')}
                           </span>
