@@ -6509,7 +6509,8 @@
     "why": {
       "next": "Next post",
       "tag_1": "mountains",
-      "tag_2": "travel"
+      "tag_2": "travel",
+      "post_by": "Post by @{{username}}"
     },
     "controls": {
       "title": "Don’t like it? Gone.",
@@ -6585,6 +6586,10 @@
         "norte": "Apple pie today",
         "sara": "A day in the hills"
       }
+    },
+    "motion": {
+      "pause": "Pause the animations",
+      "play": "Resume the animations"
     }
   },
   "backoffice": {

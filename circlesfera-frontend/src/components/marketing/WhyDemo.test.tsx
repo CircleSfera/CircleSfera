@@ -24,8 +24,8 @@ describe('WhyDemo', () => {
       ['@sara', false],
     ]);
 
-    // The drawing of the phone is left out of what is read aloud: the answer
-    // names who each post is of.
+    // The drawing of the phone is left out of what is read aloud: whose post
+    // it is comes with the answer.
     const answer = () => screen.getByRole('list').textContent;
     const next = screen.getByRole('button', { name: 'Next post' });
     expect(answer()).toContain('You follow @marta.');
@@ -33,6 +33,7 @@ describe('WhyDemo', () => {
     expect(answer()).toContain('@norte');
     await user.click(next);
     expect(answer()).toContain('mountain');
+    expect(screen.getByText('Post by @sara')).toBeInTheDocument();
     await user.click(next);
     expect(answer()).toContain('You follow @marta.');
   });

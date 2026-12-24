@@ -9,6 +9,7 @@ import {
   LandingScreen,
   MarketingPage,
   MarketingPageHeader,
+  MotionToggle,
 } from '../components/marketing';
 import { ITEM_TITLE } from '../components/marketing/titles';
 import { IconTile } from '../components/ui/IconTile';
@@ -29,10 +30,11 @@ export default function FeaturesPage() {
 
       <div className="mx-auto w-full max-w-4xl px-6">
         <MarketingPageHeader
-          className="pt-12 pb-10 sm:pt-20 sm:pb-14"
+          className="pt-12 pb-4 sm:pt-20 sm:pb-6"
           title={t('landing.features.title')}
           description={t('landing.features.subtitle')}
         />
+        <MotionToggle className="mb-4 flex justify-center" />
         <ul className="space-y-16 sm:space-y-24">
           {FEATURE_KEYS.map((key) => (
             <li

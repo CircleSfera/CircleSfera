@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useScene } from './useMotion';
+import { useMotionPause } from './MotionToggle';
+import { useMotion, useScene } from './useMotion';
 
 const scene = vi.hoisted(() => ({
   play: vi.fn(),
@@ -21,6 +22,12 @@ function Scene({ playing }: { playing: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useScene(root, playing, steps);
   return <div ref={root}>A drawn screen</div>;
+}
+
+function Moved() {
+  const root = useRef<HTMLDivElement>(null);
+  useMotion(root, steps);
+  return <div ref={root}>A drawn part</div>;
 }
 
 function askForLessMotion(less: boolean) {
@@ -48,6 +55,27 @@ describe('useScene', () => {
     expect(screen.getByText('A drawn screen')).toBeInTheDocument();
     expect(gsap.context).not.toHaveBeenCalled();
     expect(steps).not.toHaveBeenCalled();
+  });
+
+  it('stops when the animations are paused, and goes on after', async () => {
+    askForLessMotion(false);
+    render(<Scene playing />);
+    await waitFor(() => expect(scene.play).toHaveBeenCalledOnce());
+
+    act(() => useMotionPause.getState().toggle());
+    expect(scene.pause).toHaveBeenCalled();
+    act(() => useMotionPause.getState().toggle());
+    expect(scene.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves nothing else until someone moves in the page', async () => {
+    askForLessMotion(false);
+    render(<Moved />);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(steps).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => expect(steps).toHaveBeenCalledOnce());
   });
 
   it('prepares nothing until it is looked at', async () => {

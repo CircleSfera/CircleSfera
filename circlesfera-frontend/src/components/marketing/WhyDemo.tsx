@@ -20,16 +20,8 @@ const REASONS: Record<
   sara: (tags) => [{ code: 'liked_similar_tags', tags }, { code: 'popular' }],
 };
 
-// The answer floats a little over the phone, and both part as the page goes
-// up.
-function float({ gsap }: Motion, root: HTMLElement) {
-  gsap.to('[data-m=answer-float]', {
-    y: -8,
-    duration: 2.4,
-    ease: 'sine.inOut',
-    repeat: -1,
-    yoyo: true,
-  });
+// The answer and the phone part as the page goes up.
+function part({ gsap }: Motion, root: HTMLElement) {
   gsap.to('[data-m=answer]', {
     y: -48,
     ease: 'none',
@@ -55,7 +47,7 @@ export function WhyDemo() {
   const motion = useRef<Motion | null>(null);
   const prepare = useRef((loaded: Motion, scope: HTMLElement) => {
     motion.current = loaded;
-    float(loaded, scope);
+    part(loaded, scope);
   });
   useMotion(root, prepare.current);
 
@@ -89,7 +81,7 @@ export function WhyDemo() {
     >
       <div className="relative w-76 max-w-full sm:w-full">
         <LandingPhone className="sm:ml-auto sm:w-76">
-          <PhoneHome shown={shown} />
+          <PhoneHome shown={shown} glides />
         </LandingPhone>
 
         <div
@@ -97,10 +89,15 @@ export function WhyDemo() {
           className="absolute inset-x-8 bottom-28 z-10 sm:inset-x-auto sm:bottom-32 sm:left-0 sm:w-68"
         >
           <div
-            data-m="answer-float"
             aria-live="polite"
             className="rounded-2xl border border-white/10 bg-surface-raised p-4 text-left text-sm leading-relaxed text-white/80 shadow-2xl shadow-black/60"
           >
+            {/* The phone is a drawing: whose post it is has to be said. */}
+            <p className="sr-only">
+              {t('landing.why.post_by', {
+                username: HOME_POSTS[shown].username,
+              })}
+            </p>
             <p className="mb-3 text-base font-bold tracking-tight text-white">
               {t('post.why_seeing.title')}
             </p>

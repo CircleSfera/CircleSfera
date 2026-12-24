@@ -21,8 +21,11 @@ const VIEWS = [
   2840,
 ];
 const DAY_MS = 86_400_000;
-// One date in every two and a half: seven of them fit under the line.
+// How many days ago each date under the line is. The names of some months
+// leave no room for one every two days.
 const DATES = [13, 11, 9, 7, 5, 3, 0];
+const FEWER_DATES = [13, 10, 7, 4, 0];
+const isWide = (date: string) => date.length > 6 || /m/i.test(date);
 // Where the chart of the app puts things, in points: its card is 292 wide
 // inside, and the plot leaves room for the marks and the dates.
 const PLOT = { left: 44, top: 8, width: 240, height: 170 };
@@ -95,6 +98,19 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useScene(root, playing, scene);
   const language = i18n.language;
+  const dates = (days: number[]) =>
+    days.map((ago) => ({
+      ago,
+      date: chartDay(
+        new Date(Date.now() - ago * DAY_MS).toISOString(),
+        false,
+        language,
+      ),
+    }));
+  const often = dates(DATES);
+  const shownDates = often.some(({ date }) => isWide(date))
+    ? dates(FEWER_DATES)
+    : often;
 
   return (
     <div ref={root} className="absolute inset-0 flex flex-col bg-surface-base">
@@ -179,7 +195,7 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
                 </text>
               </g>
             ))}
-            {DATES.map((ago) => (
+            {shownDates.map(({ ago, date }) => (
               <text
                 key={ago}
                 // The last date ends where the chart does.
@@ -188,11 +204,7 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
                 dy="0.71em"
                 textAnchor={ago === 0 ? 'end' : 'middle'}
               >
-                {chartDay(
-                  new Date(Date.now() - ago * DAY_MS).toISOString(),
-                  false,
-                  language,
-                )}
+                {date}
               </text>
             ))}
             <path

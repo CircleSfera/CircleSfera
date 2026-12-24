@@ -51,6 +51,7 @@ export default function FrameActionRail({
             <UserAvatar
               src={post.profile.avatar}
               alt={t('frames.audio_disc')}
+              name={post.profile.username}
               size="sm"
               className="w-full h-full"
             />

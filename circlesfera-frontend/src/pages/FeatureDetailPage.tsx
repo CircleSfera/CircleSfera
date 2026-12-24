@@ -14,6 +14,7 @@ import {
   LandingScreen,
   MarketingPage,
   MarketingPageHeader,
+  MotionToggle,
 } from '../components/marketing';
 import { SECTION_TITLE } from '../components/marketing/titles';
 import { IconTile } from '../components/ui/IconTile';
@@ -69,7 +70,10 @@ export default function FeatureDetailPage() {
             description={t(`landing.app.items.${slug}`)}
           />
           <div className="mx-auto mt-12 grid w-fit items-center gap-12 md:grid-cols-[16rem_22rem] md:gap-16">
-            <LandingScreen feature={slug} className="mx-auto w-64" />
+            <div className="mx-auto w-64">
+              <LandingScreen feature={slug} />
+              <MotionToggle className="mt-4 flex justify-center" />
+            </div>
             <ul className="mx-auto max-w-76 space-y-8 md:mx-0 md:max-w-none">
               {FEATURE_POINTS.map((point) => (
                 <li key={point}>

@@ -7,8 +7,9 @@ import { IconTile } from '../ui/IconTile';
 import { FEATURE_ICONS, FEATURE_KEYS, type FeatureKey } from './features';
 import { LandingPhone } from './LandingPhone';
 import { LandingScreen, SCREENS } from './LandingScreen';
+import { MotionToggle } from './MotionToggle';
 import { ITEM_TITLE, SECTION_TITLE } from './titles';
-import { type Motion, useMotion, useOnScreen } from './useMotion';
+import { type Motion, useMotion, useNear, useOnScreen } from './useMotion';
 
 /**
  * Everything the app has, seen in use. On a desktop one phone stays in place
@@ -24,7 +25,14 @@ export function LandingApp() {
       <h2 className={`px-6 text-center ${SECTION_TITLE}`}>
         {t('landing.app.title')}
       </h2>
-      {wide ? <PartsBesideOnePhone /> : <PartsToPass />}
+      {wide ? (
+        <PartsBesideOnePhone />
+      ) : (
+        <>
+          <PartsToPass />
+          <MotionToggle className="mt-4 flex justify-center" />
+        </>
+      )}
     </section>
   );
 }
@@ -83,6 +91,7 @@ function PartsBesideOnePhone() {
   const phone = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<FeatureKey>(FEATURE_KEYS[0]);
   const seen = useOnScreen(phone);
+  const near = useNear(root);
   useMotion(root, followScroll);
 
   // The part being read is the one that crosses the middle of the screen.
@@ -118,7 +127,7 @@ function PartsBesideOnePhone() {
             <li
               key={key}
               data-part={key}
-              className={`flex min-h-[64dvh] flex-col items-start justify-center transition-opacity duration-500 ${key === current ? '' : 'opacity-35'}`}
+              className={`flex min-h-[64dvh] flex-col items-start justify-center transition-opacity duration-500 ${key === current ? '' : 'opacity-60'}`}
             >
               <IconTile icon={FEATURE_ICONS[key]} />
               <h3 className={`mt-5 ${SECTION_TITLE}`}>
@@ -145,7 +154,7 @@ function PartsBesideOnePhone() {
           <div ref={phone} className="w-full">
             <div data-m="turn">
               <LandingPhone>
-                {FEATURE_KEYS.map((key) => {
+                {(near ? FEATURE_KEYS : []).map((key) => {
                   const Screen = SCREENS[key];
                   const shown = key === current;
                   return (
@@ -160,6 +169,7 @@ function PartsBesideOnePhone() {
               </LandingPhone>
             </div>
           </div>
+          <MotionToggle className="absolute left-full ml-4" />
         </div>
       </div>
     </div>

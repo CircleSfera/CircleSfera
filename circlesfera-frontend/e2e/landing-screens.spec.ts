@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { showScene } from './helpers/live';
@@ -17,6 +17,16 @@ import {
  * changes too.
  */
 
+// The drawn scenes, and the first name each gives inside its file: what tells
+// one from another once it is written into the page.
+const SCENES_DIR = path.join('src', 'assets', 'marketing', 'scenes');
+const SCENES = readdirSync(SCENES_DIR).map((file) => ({
+  name: path.basename(file, '.svg'),
+  mark:
+    /id="[^"]+"/.exec(readFileSync(path.join(SCENES_DIR, file), 'utf8'))?.[0] ??
+    file,
+}));
+
 // The inside of the drawn phone, and the line of its clock, which a browser
 // does not draw.
 const PHONE = { width: 390, height: 838 };
@@ -31,8 +41,26 @@ const ME = {
   role: 'user',
 } as const;
 
+// The same moment on both sides, far from midnight: the dates written on the
+// screens do not depend on when this runs.
+const NOW = new Date('2026-12-24T12:00:00Z');
+/** The day and the hour of a page, with its timers and frames left alone. */
+async function tellTime(page: Page) {
+  await page.addInitScript((now) => {
+    const ahead = now - Date.now();
+    const RealDate = Date;
+    window.Date = class extends RealDate {
+      constructor(moment: number | string | Date = RealDate.now() + ahead) {
+        super(moment);
+      }
+      static now() {
+        return RealDate.now() + ahead;
+      }
+    } as DateConstructor;
+  }, NOW.getTime());
+}
 const ago = (minutes: number) =>
-  new Date(Date.now() - minutes * 60_000).toISOString();
+  new Date(NOW.getTime() - minutes * 60_000).toISOString();
 const person = (username: string, fullName: string) => ({
   ...testProfile(),
   id: `profile-${username}`,
@@ -57,6 +85,7 @@ async function openApp(
   page: Page,
   accountType: 'PERSONAL' | 'CREATOR' = 'PERSONAL',
 ) {
+  await tellTime(page);
   await prepareAuthenticatedSession(page, {
     user: { ...ME, accountType },
     accountType,
@@ -97,7 +126,7 @@ async function pieces(
   fromWindow = false,
 ): Promise<Piece[]> {
   return page.evaluate(
-    ({ root, down, phone, fromWindow }) => {
+    ({ root, down, phone, fromWindow, scenes }) => {
       const frame = document.querySelector(root) as HTMLElement;
       const origin = fromWindow
         ? { x: 0, y: 0 }
@@ -129,6 +158,21 @@ async function pieces(
             height: box.height,
             look,
           });
+      };
+      // A drawn scene by its name, and someone's picture by its initials.
+      const pictureOf = (picture: Element) => {
+        const source = decodeURIComponent(
+          picture.getAttribute('src') || picture.getAttribute('poster') || '',
+        );
+        return (
+          /<text[^>]*>([^<]+)</.exec(source)?.[1].trim() ??
+          scenes.find(
+            ({ name, mark }) =>
+              source.includes(`${name}.svg`) ||
+              source.replaceAll("'", '"').includes(mark),
+          )?.name ??
+          'unknown'
+        );
       };
       const shown = (element: Element) =>
         element.checkVisibility({
@@ -174,11 +218,17 @@ async function pieces(
             ? `icon ${picture.querySelector('path')?.getAttribute('d')?.slice(0, 12)}`
             : undefined);
         if (picture.tagName === 'svg' && !name) continue;
-        add(name ?? 'picture', picture.getBoundingClientRect(), '');
+        add(
+          name ?? 'picture',
+          picture.getBoundingClientRect(),
+          name
+            ? `${getComputedStyle(picture).color} ${getComputedStyle(picture).fill}`
+            : pictureOf(picture),
+        );
       }
       return found.sort((a, b) => a.y - b.y || a.x - b.x);
     },
-    { root, down, phone: PHONE, fromWindow },
+    { root, down, phone: PHONE, fromWindow, scenes: SCENES },
   );
 }
 
@@ -250,6 +300,7 @@ async function drawn(
     viewport: { width: 1280, height: 1000 },
   });
   const guest = await context.newPage();
+  await tellTime(guest);
   await prepareGuestSession(guest);
   await guest.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
   await guest.goto(url);
@@ -264,6 +315,7 @@ async function drawn(
     content: '#measured { width: 406px !important; }',
   });
   await phone.scrollIntoViewIfNeeded();
+  await phone.locator('.landing-phone-screen > *').first().waitFor();
   await guest.evaluate(() => document.fonts.ready);
   await guest.waitForTimeout(300);
   const found = await pieces(guest, '#measured .landing-phone-screen');
@@ -397,7 +449,7 @@ test('direct', async ({ page }) => {
   // The times are written in the zone of the browser.
   const at = (time: string) => {
     const [hours, minutes] = time.split(':').map(Number);
-    const moment = new Date();
+    const moment = new Date(NOW);
     moment.setHours(hours, minutes, 0, 0);
     return moment.toISOString();
   };

@@ -19,5 +19,6 @@ export {
 export { MarketingCTA } from './MarketingCTA';
 export { MarketingPage } from './MarketingPage';
 export { MarketingPageHeader } from './MarketingPageHeader';
+export { MotionToggle } from './MotionToggle';
 export { ProductPrinciplesList } from './ProductPrinciplesList';
 export { SignupCTA } from './SignupCTA';

@@ -14,8 +14,18 @@ vi.mock('gsap', () => {
   throw new Error('not loaded');
 });
 
-type Report = (entries: Partial<IntersectionObserverEntry>[]) => void;
+type Report = (
+  entries: Partial<IntersectionObserverEntry>[],
+  observer?: unknown,
+) => void;
 let watched: { element: Element; report: Report }[] = [];
+// Everything but the parts, which are told one by one, comes into sight.
+const comeNear = () =>
+  act(() => {
+    for (const { element, report } of [...watched])
+      if (!element.hasAttribute('data-part'))
+        report([{ isIntersecting: true, target: element }]);
+  });
 
 describe('the parts of the app on the front page', () => {
   beforeEach(() => {
@@ -25,7 +35,7 @@ describe('the parts of the app on the front page', () => {
       class {
         report: Report;
         constructor(report: Report) {
-          this.report = report;
+          this.report = (entries) => report(entries, this);
         }
         observe(element: Element) {
           watched.push({ element, report: this.report });
@@ -41,12 +51,20 @@ describe('the parts of the app on the front page', () => {
     const { container } = renderWithProviders(<LandingApp />);
     expect(container.querySelectorAll('.landing-phone')).toHaveLength(5);
     expect(screen.getAllByRole('link')).toHaveLength(5);
+
+    // Nothing is drawn in them until they are about to be seen.
+    const drawn = () =>
+      container.querySelectorAll('.landing-phone-screen > *').length;
+    expect(drawn()).toBe(0);
+    comeNear();
+    expect(drawn()).toBe(5);
   });
 
   it('changes the screen of its one phone with the part being read', () => {
     view.wide = true;
     const { container } = renderWithProviders(<LandingApp />);
     expect(container.querySelectorAll('.landing-phone')).toHaveLength(1);
+    comeNear();
     const layers = [
       ...container.querySelectorAll('.landing-phone-screen > div'),
     ];
@@ -67,7 +85,9 @@ describe('the parts of the app on the front page', () => {
       const { container } = renderWithProviders(
         <LandingScreen feature={feature} />,
       );
+      comeNear();
       const phone = container.querySelector<HTMLElement>('.landing-phone');
+      expect(phone?.querySelector('.landing-phone-screen > *')).not.toBeNull();
       expect(phone).toHaveAttribute('aria-hidden');
       expect(phone).not.toHaveTextContent(/landing\.|creator\.|nav\./);
       expect(

@@ -52,9 +52,12 @@ const NEXT_POST = 639;
  */
 export function PhoneHome({
   shown = 0,
+  glides = false,
   overPicture,
 }: {
   shown?: number;
+  /** Goes from one post to the next by itself. Not where a scene moves it. */
+  glides?: boolean;
   /** Something laid over the picture of the first post. */
   overPicture?: ReactNode;
 }) {
@@ -66,7 +69,9 @@ export function PhoneHome({
       <PhoneTopBar />
       <div
         data-m="page"
-        className="transition-transform duration-700 ease-out"
+        className={
+          glides ? 'transition-transform duration-700 ease-out' : undefined
+        }
         style={
           {
             transform: `translateY(calc(-${moved} * var(--phone-unit)))`,
@@ -166,7 +171,7 @@ function PhonePost({
             )}
           </span>
         </span>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center text-white/60">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center text-white/80">
           <MoreHorizontal className="h-4.5 w-4.5" />
         </span>
       </div>

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useMotionPause } from './MotionToggle';
 
 type Gsap = typeof import('gsap').gsap;
 type ScrollTrigger = typeof import('gsap/ScrollTrigger').ScrollTrigger;
@@ -23,9 +24,39 @@ function loadMotion(): Promise<Motion> {
 const wantsStillness = () =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const pageLoaded = () =>
+  new Promise<void>((resolve) => {
+    if (document.readyState === 'complete') resolve();
+    else window.addEventListener('load', () => resolve(), { once: true });
+  });
+
+let moved: Promise<void> | undefined;
+
+/** The first time the page is scrolled, pressed or typed on. */
+function firstMove(): Promise<void> {
+  moved ??= new Promise((resolve) => {
+    if (window.scrollY > 0) {
+      resolve();
+      return;
+    }
+    const heard = new AbortController();
+    for (const type of ['scroll', 'pointerdown', 'keydown'])
+      window.addEventListener(
+        type,
+        () => {
+          heard.abort();
+          resolve();
+        },
+        { signal: heard.signal, passive: true },
+      );
+  });
+  return moved;
+}
+
 /**
  * Moves what is inside `scope` with GSAP. The library is asked for once the
- * page has loaded, so it never delays it, and every page reads the same
+ * page has loaded and someone moves in it, or as soon as it has loaded if it
+ * is wanted `atOnce`, so it never delays it. Every page reads the same
  * without it: with less motion asked for, or if it cannot be loaded, things
  * stay where they are drawn. `build` must be a function that does not change
  * between renders. Nothing is prepared until `wanted`.
@@ -34,6 +65,7 @@ export function useMotion(
   scope: RefObject<HTMLElement | null>,
   build: (motion: Motion, root: HTMLElement) => void,
   wanted = true,
+  atOnce = false,
 ) {
   useEffect(() => {
     if (!wanted || wantsStillness()) return;
@@ -42,7 +74,13 @@ export function useMotion(
 
     const start = async () => {
       try {
+        await pageLoaded();
+        if (!atOnce) await firstMove();
+        if (gone) return;
         const motion = await loadMotion();
+        // Each one is prepared in a turn of its own, so that together they
+        // do not hold the page.
+        await new Promise((resolve) => setTimeout(resolve));
         const root = scope.current;
         if (gone || !root) return;
         context = motion.gsap.context(() => build(motion, root), root);
@@ -50,15 +88,13 @@ export function useMotion(
         loading = undefined;
       }
     };
-    if (document.readyState === 'complete') void start();
-    else window.addEventListener('load', start, { once: true });
+    void start();
 
     return () => {
       gone = true;
-      window.removeEventListener('load', start);
       context?.revert();
     };
-  }, [scope, build, wanted]);
+  }, [scope, build, wanted, atOnce]);
 }
 
 /** Whether most of an element is on the screen. */
@@ -76,6 +112,25 @@ export function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
   return onScreen;
 }
 
+/** Whether an element has come within a screen of being seen. */
+export function useNear(ref: RefObject<HTMLElement | null>): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver(
+      ([entry], self) => {
+        if (!entry.isIntersecting) return;
+        setNear(true);
+        self.disconnect();
+      },
+      { rootMargin: '100%' },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return near;
+}
+
 /**
  * A scene that repeats while it is being looked at and waits while it is not.
  * `build` adds the steps of the scene to the timeline it is given. It is
@@ -84,9 +139,11 @@ export function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
  */
 export function useScene(
   scope: RefObject<HTMLElement | null>,
-  playing: boolean,
+  shown: boolean,
   build: (timeline: gsap.core.Timeline, root: HTMLElement, gsap: Gsap) => void,
 ) {
+  const paused = useMotionPause((state) => state.paused);
+  const playing = shown && !paused;
   const timeline = useRef<gsap.core.Timeline | null>(null);
   const isPlaying = useRef(playing);
   const [reached, setReached] = useState(playing);
@@ -98,7 +155,7 @@ export function useScene(
     timeline.current = scene;
     if (isPlaying.current) scene.play();
   });
-  useMotion(scope, prepare.current, reached);
+  useMotion(scope, prepare.current, reached, true);
 
   useEffect(() => {
     isPlaying.current = playing;

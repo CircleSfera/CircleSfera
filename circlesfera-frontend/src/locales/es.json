@@ -6509,7 +6509,8 @@
     "why": {
       "next": "Siguiente publicación",
       "tag_1": "montaña",
-      "tag_2": "viajes"
+      "tag_2": "viajes",
+      "post_by": "Publicación de @{{username}}"
     },
     "controls": {
       "title": "¿No te gusta? Fuera.",
@@ -6585,6 +6586,10 @@
         "norte": "Hoy, tarta de manzana",
         "sara": "Un día en la sierra"
       }
+    },
+    "motion": {
+      "pause": "Pausar las animaciones",
+      "play": "Reanudar las animaciones"
     }
   },
   "backoffice": {
