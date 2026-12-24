@@ -1592,6 +1592,8 @@ describe('paying a campaign', () => {
       const prisma = db.prisma();
       await prisma.$transaction(async (tx: any) => {
         await endAdCampaignsOf(tx, 'ana');
+        // Already on nobody's account when the erasure starts.
+        expect(paymentRow()).toMatchObject({ campaignId: null, userId: null });
         await tx.adCampaign.deleteMany({ where: { profileId: 'shop' } });
       });
       await refunds.refundWhatIsDue();
