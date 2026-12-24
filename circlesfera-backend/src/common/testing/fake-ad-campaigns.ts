@@ -167,7 +167,7 @@ export class FakeAdCampaigns {
   staffAlone = false;
 
   private made = 0;
-  private readonly held = new Map<string, Promise<void>>();
+  readonly held = new Map<string, Promise<void>>();
 
   // An id and a moment of its own for each row, later than the one before.
   stamp() {

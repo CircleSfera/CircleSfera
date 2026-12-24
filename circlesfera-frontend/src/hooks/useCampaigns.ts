@@ -53,6 +53,8 @@ export function useAdvertisablePosts() {
 export function useCampaignsShown(): {
   isLoading: boolean;
   shown: boolean;
+  /** Not known whether it has any: they could not be loaded. */
+  failed: boolean;
   access: AdsAccess | undefined;
 } {
   const access = useQuery({
@@ -68,6 +70,7 @@ export function useCampaignsShown(): {
     isLoading:
       access.isLoading || (list.isLoading && list.errorUpdateCount === 0),
     shown: offered || list.campaigns.length > 0,
+    failed: list.errorUpdateCount > 0 && !list.data,
     access: access.data,
   };
 }

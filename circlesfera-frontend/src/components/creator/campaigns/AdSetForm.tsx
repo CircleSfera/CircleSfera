@@ -179,7 +179,11 @@ export default function AdSetForm({
                     id={id}
                     type="date"
                     value={startsOn}
-                    min={universalDay()}
+                    // The one a draft was saved with may have passed: the
+                    // rest of it can still be changed.
+                    min={
+                      startsOn === adSet?.startsOn ? undefined : universalDay()
+                    }
                     max={universalDay(AD_SET_START_DAYS_AHEAD_MAX)}
                     onChange={(e) => setStartsOn(e.target.value)}
                   />

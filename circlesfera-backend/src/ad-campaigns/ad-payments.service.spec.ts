@@ -313,7 +313,45 @@ describe('paying a campaign', () => {
     ]);
   });
 
+  // Asks while somebody else holds the campaign, and is let through once
+  // another day has begun.
+  const waitedInto = async (
+    day: string,
+    campaign: { id: string },
+    ask: () => Promise<unknown>,
+  ) => {
+    let letGo = () => {};
+    db.held.set(
+      campaign.id,
+      new Promise((resolve) => {
+        letGo = resolve;
+      }),
+    );
+    // Whoever finds it held asks for what it has to wait for.
+    const waiting = vi.spyOn(db.held, 'get');
+    const asked = ask();
+    asked.catch(() => undefined);
+    while (waiting.mock.calls.length === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    vi.setSystemTime(new Date(`${day}T00:01Z`));
+    db.held.delete(campaign.id);
+    letGo();
+    return asked;
+  };
+
   describe('the page to pay on', () => {
+    it('is not made for a draft whose first day passed while it waited', async () => {
+      const campaign = ready();
+      await expect(
+        waitedInto('2026-03-11', campaign, () =>
+          payments.pay(owner, campaign.id, input),
+        ),
+      ).rejects.toEqual(failsWith('AD_CAMPAIGN_NOT_READY'));
+      expect(db.payments).toEqual([]);
+      expect(provider.sessions).toEqual([]);
+    });
+
     it('charges what the server works out, VAT apart, with an invoice to the company', async () => {
       const campaign = ready();
       const checkout = await payments.pay(owner, campaign.id, input);
@@ -1932,6 +1970,14 @@ describe('paying a campaign', () => {
       expect(campaign.spentCents).toBe(2000);
       expect(db.ads[0].reviewStatus).toBe('APPROVED');
       expect(db.transactions.map((one) => one.amount)).toEqual([6050, 1815]);
+    });
+
+    it('charges the days left once the wait for the campaign is over', async () => {
+      const { campaign } = await running();
+      await waitedInto('2026-03-16', campaign, () =>
+        payments.raiseBudget(owner, campaign.id, wants(campaign, 800)),
+      );
+      expect(lastPage().params.line_items[0].price_data.unit_amount).toBe(1200);
     });
 
     it('always costs what was paid, however often it grows', async () => {

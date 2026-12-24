@@ -91,6 +91,17 @@ export default function CreativeForm({
     }
   };
 
+  const removal = onRemove ? (
+    <Button
+      type="button"
+      variant="ghost"
+      className="button-alone"
+      onClick={onRemove}
+    >
+      {t('creator.campaigns.creative_form.remove')}
+    </Button>
+  ) : null;
+
   if (!post) {
     return (
       <Dialog
@@ -99,7 +110,11 @@ export default function CreativeForm({
         title={t('creator.campaigns.creative_form.choose_title')}
         className="max-h-[90vh]"
       >
-        <PostChooser onChoose={choose} titleOf={titleOf} />
+        <div className="space-y-5">
+          <PostChooser onChoose={choose} titleOf={titleOf} />
+          {/* One whose post is gone can be removed without another post. */}
+          {removal}
+        </div>
       </Dialog>
     );
   }
@@ -253,16 +268,7 @@ export default function CreativeForm({
           ready={ready}
           isSaving={save.isPending}
         />
-        {onRemove ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="button-alone"
-            onClick={onRemove}
-          >
-            {t('creator.campaigns.creative_form.remove')}
-          </Button>
-        ) : null}
+        {removal}
       </form>
     </Dialog>
   );

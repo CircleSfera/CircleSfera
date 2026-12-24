@@ -106,6 +106,9 @@ type ToPay = {
   budgetCents: number;
   // Only when it makes the budget of a paid campaign larger.
   budgetRaises?: AdBudgetRaise[];
+  // When it was worked out: only once the campaign is held, which may take
+  // long enough for another day to begin.
+  now: Date;
 };
 
 // The payment of a campaign, in advance and for its whole budget plus VAT,
@@ -138,8 +141,8 @@ export class AdPaymentsService {
     campaignId: string,
     input: PayAdCampaignInput,
   ): Promise<AdCheckout> {
-    return this.openPage(who, campaignId, input, (tx, now) =>
-      this.wholeCampaign(tx, who, campaignId, now),
+    return this.openPage(who, campaignId, input, (tx) =>
+      this.wholeCampaign(tx, who, campaignId),
     );
   }
 
@@ -150,8 +153,8 @@ export class AdPaymentsService {
     campaignId: string,
     input: RaiseAdBudgetInput,
   ): Promise<AdCheckout> {
-    return this.openPage(who, campaignId, input, (tx, now) =>
-      this.largerBudget(tx, who, campaignId, input.adSets, now),
+    return this.openPage(who, campaignId, input, (tx) =>
+      this.largerBudget(tx, who, campaignId, input.adSets),
     );
   }
 
@@ -159,7 +162,7 @@ export class AdPaymentsService {
     who: Advertiser,
     campaignId: string,
     input: PayAdCampaignInput,
-    toPay: (tx: Prisma.TransactionClient, now: Date) => Promise<ToPay>,
+    toPay: (tx: Prisma.TransactionClient) => Promise<ToPay>,
   ): Promise<AdCheckout> {
     await this.access.assertMayWrite(who);
     if (input.termsVersion !== AD_TERMS_VERSION) {
@@ -466,10 +469,10 @@ export class AdPaymentsService {
     tx: Prisma.TransactionClient,
     who: Advertiser,
     campaignId: string,
-    now: Date,
   ): Promise<ToPay> {
     await holdDraft(tx, who, campaignId);
     const campaign = await this.readHeld(tx, who, campaignId);
+    const now = new Date();
     const problems = problemsOf(
       campaign,
       await advertisablePosts(tx, who.profileId, [campaign]),
@@ -482,7 +485,11 @@ export class AdPaymentsService {
         { problems },
       );
     }
-    return { campaign, budgetCents: campaignCostCents(campaign.adSets) };
+    return {
+      campaign,
+      budgetCents: campaignCostCents(campaign.adSets),
+      now,
+    };
   }
 
   private async largerBudget(
@@ -490,10 +497,10 @@ export class AdPaymentsService {
     who: Advertiser,
     campaignId: string,
     wanted: AdSetLargerBudget[],
-    now: Date,
   ): Promise<ToPay> {
     await holdRunning(tx, who, campaignId);
     const campaign = await this.readHeld(tx, who, campaignId);
+    const now = new Date();
     if (campaign.disputedAt) throw paymentDisputed();
     const raises = wanted.map(({ id, budgetCents }) => {
       const adSet = campaign.adSets.find((one) => one.id === id);
@@ -515,6 +522,7 @@ export class AdPaymentsService {
       campaign,
       budgetCents,
       budgetRaises: raises.map(({ costCents: _, ...raise }) => raise),
+      now,
     };
   }
 
@@ -547,11 +555,10 @@ export class AdPaymentsService {
   private startPayment(
     who: Advertiser,
     address: ReturnType<typeof billingAddress>,
-    toPay: (tx: Prisma.TransactionClient, now: Date) => Promise<ToPay>,
+    toPay: (tx: Prisma.TransactionClient) => Promise<ToPay>,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const { campaign, budgetCents, budgetRaises } = await toPay(tx, now);
+      const { campaign, budgetCents, budgetRaises, now } = await toPay(tx);
       const payment = await tx.adCampaignPayment.create({
         data: {
           campaignId: campaign.id,

@@ -21,7 +21,7 @@ export default function CreatorAdsTab({
 }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const { shown, isLoading, access } = useCampaignsShown();
+  const { shown, failed, isLoading, access } = useCampaignsShown();
   const id = params.get('id');
   // Back from the page of the payment provider.
   const returned = params.get('campaign');
@@ -55,7 +55,8 @@ export default function CreatorAdsTab({
       </div>
     );
   }
-  const view = shown ? asked : 'promotions';
+  // Asked for by their address, they say that they could not be loaded.
+  const view = shown || failed ? asked : 'promotions';
   if (view === 'campaigns' && id) {
     return (
       <CampaignPage

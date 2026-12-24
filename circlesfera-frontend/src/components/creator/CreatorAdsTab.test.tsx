@@ -161,6 +161,22 @@ describe('CreatorAdsTab', () => {
       expect(await screen.findByText('Winter')).toBeInTheDocument();
     });
 
+    it('says so too while the Ads Manager is closed, and leaves once there are none', async () => {
+      api.access.mockResolvedValue({
+        open: false,
+        allowed: true,
+        reason: null,
+      });
+      api.list.mockRejectedValue(new Error('down'));
+      show();
+      expect(
+        await screen.findByText('We could not load your campaigns.'),
+      ).toBeInTheDocument();
+      api.list.mockResolvedValue({ data: [] });
+      fireEvent.click(screen.getByRole('button', { name: /again/i }));
+      expect(await screen.findByText('the promotions')).toBeInTheDocument();
+    });
+
     it('only the promotions while the Ads Manager is closed', async () => {
       api.access.mockResolvedValue({
         open: false,
@@ -314,6 +330,26 @@ describe('CreatorAdsTab', () => {
           political: false,
         }),
       );
+    });
+
+    it('keeps a first day that has passed, and takes no other from the past', async () => {
+      await showCampaign();
+      press('Edit Cities');
+      expect(screen.getByLabelText('First day')).toBeValid();
+      write('First day', universalDay(-1));
+      expect(screen.getByLabelText('First day')).toBeInvalid();
+    });
+
+    it('removes an ad whose post is gone without choosing another', async () => {
+      await showCampaign({
+        adSets: [adSet({ ads: [ad({ postId: null, post: null })] })],
+      });
+      press('Edit the ad Coats');
+      fireEvent.click(
+        await dialog().findByRole('button', { name: 'Remove the ad' }),
+      );
+      press('Remove');
+      await waitFor(() => expect(api.removeCreative).toHaveBeenCalled());
     });
 
     it('names the ad after the words of its post, in one line', async () => {
