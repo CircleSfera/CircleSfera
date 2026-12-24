@@ -182,11 +182,54 @@ describe('Ads of campaigns (e2e)', () => {
     expect(answers.filter(({ success }) => success)).toHaveLength(10);
     expect(
       await prisma.adSet.findUniqueOrThrow({ where: { id: adSet.id } }),
-    ).toMatchObject({ viewCount: 10, spentCents: 5, spentTodayCents: 5 });
+    ).toMatchObject({
+      viewCount: 10,
+      spentCents: 5,
+      spentTodayCents: 5,
+      // Being seen is no edit of the advertiser's.
+      updatedAt: adSet.updatedAt,
+    });
     expect(
       await prisma.adCampaign.findUniqueOrThrow({ where: { id: campaign.id } }),
-    ).toMatchObject({ spentCents: 5, peopleReached: 10 });
+    ).toMatchObject({
+      spentCents: 5,
+      peopleReached: 10,
+      updatedAt: campaign.updatedAt,
+    });
+    expect(
+      await prisma.ad.findUniqueOrThrow({ where: { id: ad.id } }),
+    ).toMatchObject({ peopleReached: 10, updatedAt: ad.updatedAt });
   }, 60_000);
+
+  it('charges nothing for one whose post is gone, and counts one given yesterday', async () => {
+    const { ad, postId, campaign } = await advertise();
+    await prisma.adImpression.create({
+      data: {
+        adId: ad.id,
+        userId: viewer.userId,
+        day: new Date(today.getTime() - DAY_MS),
+        placement: 'FEED',
+      },
+    });
+    const removed = (deletedAt: Date | null) =>
+      prisma.post.update({ where: { id: postId }, data: { deletedAt } });
+    await removed(new Date());
+    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
+      false,
+    );
+    await removed(null);
+    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
+      true,
+    );
+    expect(
+      await prisma.adImpression.findMany({
+        where: { adId: ad.id },
+        orderBy: { day: 'asc' },
+        select: { views: true },
+      }),
+    ).toEqual([{ views: 0 }, { views: 1 }]);
+    await prisma.adCampaign.delete({ where: { id: campaign.id } });
+  });
 
   it('erases who saw an ad once its campaign is over', async () => {
     const { ad, campaign } = await advertise();
