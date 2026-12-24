@@ -12,11 +12,17 @@ export function useAdEvents(
 ) {
   const seen = useRef<string | null>(null);
   const opened = useRef<string | null>(null);
-  const tellSeen = useCallback((adId: string) => {
-    tellOnceADay(seen, adId, placementsApi.seen);
-  }, []);
+  const placement = ad?.placement;
+  const tellSeen = useCallback(
+    (adId: string) => {
+      if (!placement) return;
+      tellOnceADay(seen, adId, (id) => placementsApi.seen(id, placement));
+    },
+    [placement],
+  );
   useAdSeen(element, ad?.id, tellSeen);
   return useCallback(() => {
-    if (ad) tellOnceADay(opened, ad.id, placementsApi.opened);
+    if (!ad) return;
+    tellOnceADay(opened, ad.id, (id) => placementsApi.opened(id, ad.placement));
   }, [ad]);
 }

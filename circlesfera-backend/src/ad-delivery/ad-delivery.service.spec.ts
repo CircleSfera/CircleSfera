@@ -138,7 +138,7 @@ describe('AdDeliveryService', () => {
   const give = (adId: string, userId = 'eva', now = NOON) =>
     service.keepGiven([adId], userId, 'FEED', now);
   const see = (adId: string, userId = 'eva', now = NOON) =>
-    service.recordView(adId, userId, now);
+    service.recordView(adId, userId, 'FEED', now);
   // As many people as asked see an ad, one after another.
   const seenByPeople = async (adId: string, people: number, now = NOON) => {
     let counted = 0;
@@ -181,6 +181,7 @@ describe('AdDeliveryService', () => {
           advertiserId: 'shop-1',
           ad: {
             id: ad.id,
+            placement: 'FEED',
             objective: 'LINK_CLICKS',
             advertiser: 'Company shop-1',
             payer: 'Acme Group',
@@ -528,7 +529,7 @@ describe('AdDeliveryService', () => {
         } as never,
         { decrypt: (text: string) => text } as never,
       );
-      expect((await waits.recordView(ad.id, 'eva')).success).toBe(true);
+      expect((await waits.recordView(ad.id, 'eva', 'FEED')).success).toBe(true);
       // The spend of the new day goes on, not from zero.
       expect(adSet).toMatchObject({
         spendDay: day('2026-03-11'),
@@ -547,7 +548,8 @@ describe('AdDeliveryService', () => {
         { ...prisma, $transaction: transaction } as never,
         { decrypt: (text: string) => text } as never,
       );
-      for (let i = 0; i < 3; i++) await counted.recordView(ad.id, 'eva', NOON);
+      for (let i = 0; i < 3; i++)
+        await counted.recordView(ad.id, 'eva', 'FEED', NOON);
       expect(transaction).toHaveBeenCalledTimes(1);
       expect(db.impressions).toMatchObject([{ views: 3 }]);
     });
@@ -573,17 +575,17 @@ describe('AdDeliveryService', () => {
       const { ad, adSet, campaign } = onTheAir();
       await give(ad.id);
       await see(ad.id);
-      expect(await service.recordClick(ad.id, 'eva', NOON)).toEqual({
+      expect(await service.recordClick(ad.id, 'eva', 'FEED', NOON)).toEqual({
         success: true,
       });
-      expect(await service.recordClick(ad.id, 'eva', NOON)).toEqual({
+      expect(await service.recordClick(ad.id, 'eva', 'FEED', NOON)).toEqual({
         success: false,
       });
       // The campaign may end between the view and the click.
       campaign.status = 'COMPLETED';
       await give(ad.id, 'other', NOON);
       db.users.push({ id: 'other', dateOfBirth: day('1990-01-01') });
-      await service.recordClick(ad.id, 'other', NOON);
+      await service.recordClick(ad.id, 'other', 'FEED', NOON);
       expect(db.dayStats).toMatchObject([{ views: 1, clicks: 2 }]);
       expect(adSet.spentCents).toBe(0);
     });
@@ -594,7 +596,7 @@ describe('AdDeliveryService', () => {
     ])('does nothing from a person %s', async (_, userId, isGiven) => {
       const { ad } = onTheAir();
       if (isGiven) await give(ad.id, userId);
-      expect(await service.recordClick(ad.id, userId, NOON)).toEqual({
+      expect(await service.recordClick(ad.id, userId, 'FEED', NOON)).toEqual({
         success: false,
       });
       expect(db.dayStats).toEqual([]);
@@ -603,24 +605,40 @@ describe('AdDeliveryService', () => {
 
   it('does nothing with an ad that is not there', async () => {
     expect(await see('gone')).toEqual({ success: false });
-    expect(await service.recordClick('gone', 'eva')).toEqual({
+    expect(await service.recordClick('gone', 'eva', 'FEED')).toEqual({
       success: false,
     });
   });
 
-  it('keeps where an ad was last given, once for each person and day', async () => {
-    const { ad } = onTheAir();
+  it('is kept as given once for each person and day, and counts where it was seen', async () => {
+    const { ad } = onTheAir({
+      adSet: { placements: ['FEED', 'STORIES', 'FRAMES'] },
+    });
     await service.keepGiven([], 'eva', 'FEED', NOON);
     await give(ad.id);
-    await give(ad.id);
+    // Given again between the stories, which were closed before it came.
     await service.keepGiven([ad.id], 'eva', 'STORIES', NOON);
     expect(db.impressions).toMatchObject([
-      { adId: ad.id, userId: 'eva', placement: 'STORIES', views: 0 },
+      { adId: ad.id, userId: 'eva', placement: 'FEED', views: 0 },
     ]);
-    await see(ad.id);
-    // Seen there already: that is where it counted.
+    await service.recordView(ad.id, 'eva', 'FRAMES', NOON);
+    await service.recordView(ad.id, 'eva', 'FEED', NOON);
+    expect(db.impressions).toMatchObject([{ placement: 'FRAMES', views: 2 }]);
+    await service.recordClick(ad.id, 'eva', 'FEED', NOON);
+    expect(db.dayStats).toMatchObject([
+      { placement: 'FRAMES', views: 1, clicks: 0 },
+      { placement: 'FEED', views: 0, clicks: 1 },
+    ]);
+  });
+
+  it('counts where it was given when it was not bought for where it says it was seen', async () => {
+    const { ad } = onTheAir({ adSet: { placements: ['FEED'] } });
     await give(ad.id);
-    expect(db.impressions).toMatchObject([{ placement: 'STORIES', views: 1 }]);
+    await service.recordView(ad.id, 'eva', 'STORIES', NOON);
+    await service.recordClick(ad.id, 'eva', 'STORIES', NOON);
+    expect(db.dayStats).toMatchObject([
+      { placement: 'FEED', views: 1, clicks: 1 },
+    ]);
   });
 
   it('keeps who saw one in draft or rejected, which may run again: nobody is counted twice', async () => {

@@ -229,16 +229,27 @@ export default function StoryViewer({
   }, [opened, initialIndex, places]);
 
   // Of an ad the video keeps its own sound, unless a track plays over it. A
-  // phone that does not let it start with sound starts it without.
+  // phone that does not let it start with sound starts it without, and what
+  // comes after the ad has its sound again unless the person chose otherwise.
+  const mutedForAd = useRef(false);
+  const toggleSound = () => {
+    mutedForAd.current = false;
+    setIsMuted(!isMuted);
+  };
   useEffect(() => {
     if (!adPost) return;
     const video = videos.current.get(currentStory.id);
     video?.play().catch((error) => {
       if (error?.name !== 'NotAllowedError') return;
+      mutedForAd.current = true;
       setIsMuted(true);
       video.muted = true;
       video.play().catch((e) => logger.error('Story playback failed', e));
     });
+    return () => {
+      if (mutedForAd.current) setIsMuted(false);
+      mutedForAd.current = false;
+    };
   }, [adPost, currentStory, setIsMuted]);
   // The bars and the count are of the person whose story shows.
   const person = storiesOfPerson(stories, currentIndex);
@@ -710,7 +721,7 @@ export default function StoryViewer({
                                 : null,
                           }}
                           muted={isMuted}
-                          onToggleSound={() => setIsMuted(!isMuted)}
+                          onToggleSound={toggleSound}
                         />
                       </PlacedSticker>
                     ) : sticker.kind === 'LINK' && sticker.settings.url ? (
@@ -874,7 +885,7 @@ export default function StoryViewer({
                   )}
                   <button
                     type="button"
-                    onClick={() => setIsMuted(!isMuted)}
+                    onClick={toggleSound}
                     aria-label={isMuted ? t('common.unmute') : t('common.mute')}
                     className="text-white/80 bg-black/30 hover:bg-black/50 w-11 h-11 flex items-center justify-center rounded-full backdrop-blur-md transition-colors shadow-lg"
                   >

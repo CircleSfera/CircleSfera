@@ -1,5 +1,6 @@
 import type { HiddenAdvertiser } from '@circlesfera/shared';
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -17,6 +18,7 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AdDeliveryService } from './ad-delivery.service.js';
+import { ShownInDto } from './dto/shown-in.dto.js';
 import { HiddenAdvertisersService } from './hidden-advertisers.service.js';
 
 // What the app tells of the ads it shows, and the advertisers the person of
@@ -60,8 +62,9 @@ export class PlacementsController {
   seen(
     @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() { placement }: ShownInDto,
   ): Promise<{ success: boolean }> {
-    return this.delivery.recordView(id, user.userId);
+    return this.delivery.recordView(id, user.userId, placement);
   }
 
   @Post(':id/opened')
@@ -69,7 +72,8 @@ export class PlacementsController {
   opened(
     @CurrentUser() user: CurrentUserData,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() { placement }: ShownInDto,
   ): Promise<{ success: boolean }> {
-    return this.delivery.recordClick(id, user.userId);
+    return this.delivery.recordClick(id, user.userId, placement);
   }
 }

@@ -142,9 +142,9 @@ describe('Ads of campaigns (e2e)', () => {
     await advertise({ topics: ['travel'] });
     const { ad, postId, campaign } = await advertise();
 
-    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
-      false,
-    );
+    expect(
+      (await delivery.recordView(ad.id, viewer.userId, 'FEED')).success,
+    ).toBe(false);
     const shown = await shownIn();
     expect(shown).toHaveLength(1);
     expect(shown[0]).toMatchObject({
@@ -161,12 +161,12 @@ describe('Ads of campaigns (e2e)', () => {
     expect(await prisma.adImpression.count({ where: { adId: ad.id } })).toBe(1);
 
     for (const success of [true, true, true, false]) {
-      expect(await delivery.recordView(ad.id, viewer.userId)).toEqual({
+      expect(await delivery.recordView(ad.id, viewer.userId, 'FEED')).toEqual({
         success,
       });
     }
     for (const success of [true, false]) {
-      expect(await delivery.recordClick(ad.id, viewer.userId)).toEqual({
+      expect(await delivery.recordClick(ad.id, viewer.userId, 'FEED')).toEqual({
         success,
       });
     }
@@ -200,7 +200,7 @@ describe('Ads of campaigns (e2e)', () => {
     expect(await amongFrames()).toMatchObject([
       { id: postId, isPromoted: true, ad: { id: ad.id } },
     ]);
-    expect(await delivery.recordView(ad.id, viewer.userId)).toEqual({
+    expect(await delivery.recordView(ad.id, viewer.userId, 'FEED')).toEqual({
       success: true,
     });
     expect(
@@ -217,7 +217,7 @@ describe('Ads of campaigns (e2e)', () => {
       await delivery.keepGiven([ad.id], userId, 'FEED');
     }
     const answers = await Promise.all(
-      people.map((userId) => delivery.recordView(ad.id, userId)),
+      people.map((userId) => delivery.recordView(ad.id, userId, 'FEED')),
     );
     expect(answers.filter(({ success }) => success)).toHaveLength(10);
     expect(
@@ -254,13 +254,13 @@ describe('Ads of campaigns (e2e)', () => {
     const removed = (deletedAt: Date | null) =>
       prisma.post.update({ where: { id: postId }, data: { deletedAt } });
     await removed(new Date());
-    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
-      false,
-    );
+    expect(
+      (await delivery.recordView(ad.id, viewer.userId, 'FEED')).success,
+    ).toBe(false);
     await removed(null);
-    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
-      true,
-    );
+    expect(
+      (await delivery.recordView(ad.id, viewer.userId, 'FEED')).success,
+    ).toBe(true);
     expect(
       await prisma.adImpression.findMany({
         where: { adId: ad.id },
@@ -282,9 +282,9 @@ describe('Ads of campaigns (e2e)', () => {
       { profileId: shop.profileId },
     ]);
     expect(await shownIn()).toEqual([]);
-    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
-      false,
-    );
+    expect(
+      (await delivery.recordView(ad.id, viewer.userId, 'FEED')).success,
+    ).toBe(false);
 
     await hidden.show(viewer.userId, shop.profileId);
     expect(await shownIn()).toHaveLength(1);

@@ -239,6 +239,8 @@ export interface AdReasons {
 /** What comes with a post that is shown as an ad. */
 export interface ShownAd {
   id: string;
+  /** Where it is shown: said again when it is seen or opened. */
+  placement: AdPlacement;
   objective: AdObjective;
   /** The legal name of the verified company it is shown for. */
   advertiser: string;

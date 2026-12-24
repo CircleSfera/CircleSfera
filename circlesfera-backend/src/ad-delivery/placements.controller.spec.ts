@@ -43,24 +43,37 @@ describe('PlacementsController', () => {
 
   it('needs a session and the CSRF token, and a real id', async () => {
     await tell(`${TEST_UUID}/seen`).expect(401);
-    await tell('not-an-id/seen').set(BEARER).expect(400);
+    const body = { placement: 'FEED' };
+    await tell('not-an-id/seen').set(BEARER).send(body).expect(400);
     expect(isCsrfExempt(`/api/v1/placements/${TEST_UUID}/seen`)).toBe(false);
     expect(delivery.recordView).not.toHaveBeenCalled();
   });
 
   it('counts for the person of the session, whatever the request says', async () => {
-    const body = { userId: 'somebody-else' };
+    const body = { placement: 'FRAMES' };
+    const forged = { ...body, userId: 'somebody-else' };
+    await tell(`${TEST_UUID}/seen`).set(BEARER).send(forged).expect(400);
     await tell(`${TEST_UUID}/seen`).set(BEARER).send(body).expect(201);
     await tell(`${TEST_UUID}/opened`).set(BEARER).send(body).expect(201);
-    expect(delivery.recordView).toHaveBeenCalledWith(
-      TEST_UUID,
-      TEST_USER.userId,
-    );
-    expect(delivery.recordClick).toHaveBeenCalledWith(
-      TEST_UUID,
-      TEST_USER.userId,
-    );
+    expect(vi.mocked(delivery.recordView).mock.calls).toEqual([
+      [TEST_UUID, TEST_USER.userId, 'FRAMES'],
+    ]);
+    expect(vi.mocked(delivery.recordClick).mock.calls).toEqual([
+      [TEST_UUID, TEST_USER.userId, 'FRAMES'],
+    ]);
   });
+
+  it.each([[{}], [{ placement: 'CHAT' }]])(
+    'refuses one that does not say where: %j',
+    async (body) => {
+      vi.clearAllMocks();
+      for (const what of ['seen', 'opened']) {
+        await tell(`${TEST_UUID}/${what}`).set(BEARER).send(body).expect(400);
+      }
+      expect(delivery.recordView).not.toHaveBeenCalled();
+      expect(delivery.recordClick).not.toHaveBeenCalled();
+    },
+  );
 
   it('hides and shows again an advertiser for the person of the session', async () => {
     const ask = (method: 'get' | 'put' | 'delete', path: string) =>

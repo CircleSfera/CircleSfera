@@ -44,6 +44,7 @@ describe('an ad among Frames', () => {
         isPromoted: true,
         ad: {
           id: 'ad-1',
+          placement: 'FRAMES',
           objective: 'LINK_CLICKS',
           advertiser: 'Acme SL',
           payer: 'Acme Group',
