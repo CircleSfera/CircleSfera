@@ -2199,6 +2199,9 @@ model AdCampaignPayment {
   // Integer cents. The budget is worked out by the server, before VAT; the
   // VAT and the total are what the payment provider charged.
   budgetCents Int
+  // Only of a payment that makes the budget of a paid campaign larger: which
+  // ad sets, from which budget to which one (common/ads/ad-budget-raise.ts).
+  budgetRaises Json?
   vatCents    Int?
   totalCents  Int?
   // The wording of the advertising terms accepted, and when.
@@ -2263,6 +2266,9 @@ model AdSet {
   // As the advertiser gave it, for a day or for all of them: integer cents
   // of euro, VAT not included.
   budgetCents Int
+  // Of a daily budget made larger once paid, what was not charged: the days
+  // already gone. What it costs is its budget for its days less this.
+  notChargedCents Int       @default(0)
   // The first and the last day it runs, both included, in universal time.
   startsOn    DateTime      @db.Date
   endsOn      DateTime      @db.Date

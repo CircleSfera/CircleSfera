@@ -799,6 +799,84 @@ describe('the Ads Manager', () => {
       });
     });
 
+    it('carry the picture of their post, the cover of its video, or nothing', async () => {
+      const { c } = oneOfEach();
+      const pictured = async (...media: object[]) => {
+        Object.assign(db.posts[0], { media });
+        return (await campaigns.get(owner, c)).adSets[0].ads[0].post;
+      };
+      const image = { type: 'image', url: 'https://m/1.jpg', media: null };
+      expect(await pictured(image)).toEqual({
+        type: 'POST',
+        caption: null,
+        thumbnailUrl: 'https://m/1.jpg',
+      });
+      const video = { type: 'video', url: 'https://m/1.mp4', media: null };
+      expect((await pictured(video))?.thumbnailUrl).toBeNull();
+      const covered = { ...video, thumbnailUrl: 'https://m/cover.jpg' };
+      expect((await pictured(covered))?.thumbnailUrl).toBe(
+        'https://m/cover.jpg',
+      );
+      expect((await pictured())?.thumbnailUrl).toBeNull();
+      db.ads[0].postId = null;
+      expect((await campaigns.get(owner, c)).adSets[0].ads[0].post).toBeNull();
+    });
+
+    it.each([
+      ['removed by moderation', { moderationStatus: 'REMOVED' }],
+      ['deleted by its author', { deletedAt: new Date() }],
+      ['archived by its author', { archivedAt: new Date() }],
+    ])('show nothing of a post %s, to its owner either', async (_, gone) => {
+      const { c } = oneOfEach();
+      Object.assign(db.posts[0], { caption: 'Seen' }, gone);
+      const [ad] = (await campaigns.get(owner, c)).adSets[0].ads;
+      expect(ad).toMatchObject({ postId: 'post-1', post: null });
+    });
+
+    it('choose among the posts that may be advertised, newest first, a page at a time', async () => {
+      const [checked] = db.posts;
+      db.posts = [
+        checked,
+        post({ id: 'theirs', profileId: 'rival' }),
+        post({ id: 'other-profile', profileId: 'other-of-ana' }),
+        post({ id: 'friends', visibility: 'FOLLOWERS' }),
+        post({ id: 'scheduled', scheduledStatus: 'PENDING' }),
+        post({ id: 'waiting', moderationPassedAt: null }),
+        post({ id: 'flagged', moderationStatus: 'FLAGGED' }),
+        post({ id: 'deleted', deletedAt: new Date() }),
+        post({ id: 'archived', archivedAt: new Date() }),
+      ];
+      const image = { type: 'image', url: 'https://m/1.jpg', media: null };
+      Object.assign(checked, { caption: 'Coats', media: [image] });
+      expect((await ads.posts(owner)).data).toEqual([
+        {
+          id: 'post-1',
+          type: 'POST',
+          caption: 'Coats',
+          thumbnailUrl: 'https://m/1.jpg',
+        },
+      ]);
+
+      db.posts = Array.from({ length: 45 }, (_, i) =>
+        Object.assign(post({ id: `p${i}` }), {
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+        }),
+      );
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await ads.posts(owner, cursor);
+        expect(page.data.length).toBeLessThanOrEqual(20);
+        seen.push(...page.data.map(({ id }) => id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual(Array.from({ length: 45 }, (_, i) => `p${44 - i}`));
+
+      const [shop] = db.profiles.filter((one) => one.id === 'shop');
+      shop.privacyLevel = 'PRIVATE';
+      expect((await ads.posts(owner)).data).toEqual([]);
+    });
+
     it('renew when it was given only as the political answer changes', async () => {
       const { a } = oneOfEach();
       await ads.update(owner, a, { name: 'New', political: false });

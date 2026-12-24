@@ -40,15 +40,18 @@ const payment = {
   address: { line1: 'Calle Mayor 1', city: 'Madrid', postalCode: '28001' },
 };
 
+const raise = { ...payment, adSets: [{ id: TEST_UUID, budgetCents: 800 }] };
+
 describe('AdCampaignsController', () => {
   let app: INestApplication;
   const access = { access: vi.fn() };
   const crud = () => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() });
   const campaigns = { ...crud(), list: vi.fn(), get: vi.fn() };
   const adSets = crud();
-  const ads = crud();
+  const ads = { ...crud(), posts: vi.fn() };
   const payments = {
     pay: vi.fn(),
+    raiseBudget: vi.fn(),
     giveUp: vi.fn(),
     cancel: vi.fn(),
     creditNote: vi.fn(),
@@ -97,6 +100,8 @@ describe('AdCampaignsController', () => {
     const id = TEST_UUID;
     await call('get', '/access').expect(200, { ok: 1 });
     await call('get', '?cursor=abc&limit=5').expect(200);
+    await call('get', '/posts?cursor=abc').expect(200);
+    expect(ads.posts).toHaveBeenCalledWith(expect.anything(), 'abc');
     await call('get', `/${id}`).expect(200);
     await call('post', '', { name: ' Spring ', objective: 'REACH' }).expect(
       201,
@@ -110,6 +115,7 @@ describe('AdCampaignsController', () => {
     await call('patch', `/creatives/${id}`, { political: true }).expect(200);
     await call('delete', `/creatives/${id}`).expect(200);
     await call('post', `/${id}/payment`, payment).expect(201);
+    await call('post', `/${id}/budget`, raise).expect(201);
     await call('delete', `/${id}/payment`).expect(200);
     await call('get', `/${id}/payments/${id}/invoice`).expect(200);
     await call('get', `/${id}/payments/${id}/credit-note`).expect(200);
@@ -133,6 +139,7 @@ describe('AdCampaignsController', () => {
     expect(ads.update).toHaveBeenCalledWith(TEST_USER, id, { political: true });
     expect(ads.remove).toHaveBeenCalledWith(TEST_USER, id);
     expect(payments.pay).toHaveBeenCalledWith(TEST_USER, id, payment);
+    expect(payments.raiseBudget).toHaveBeenCalledWith(TEST_USER, id, raise);
     expect(payments.giveUp).toHaveBeenCalledWith(TEST_USER, id);
     expect(payments.invoice).toHaveBeenCalledWith(TEST_USER, id, id);
     expect(payments.creditNote).toHaveBeenCalledWith(TEST_USER, id, id);
@@ -153,7 +160,7 @@ describe('AdCampaignsController', () => {
     );
 
   it('has no path an ad blocker would cut', () => {
-    expect(routes).toHaveLength(17);
+    expect(routes).toHaveLength(19);
     const base = Reflect.getMetadata(PATH_METADATA, AdCampaignsController);
     for (const { handler } of routes) {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, handler)}`;
@@ -167,7 +174,7 @@ describe('AdCampaignsController', () => {
     const writes = routes.filter(
       ({ handler }) => Reflect.getMetadata(METHOD_METADATA, handler) !== 0,
     );
-    expect(writes).toHaveLength(12);
+    expect(writes).toHaveLength(13);
     for (const { name, handler } of writes) {
       expect(
         Reflect.getMetadata('THROTTLER:LIMITshort', handler),
@@ -313,6 +320,26 @@ describe('AdCampaignsController', () => {
       ...change,
     }).expect(400);
     expect(payments.pay).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no terms accepted', { termsVersion: undefined }],
+    ['what it costs', { amountCents: 1 }],
+    ['no ad set', { adSets: [] }],
+    ['the same ad set twice', { adSets: [...raise.adSets, ...raise.adSets] }],
+    ['a null ad set', { adSets: [null] }],
+    ['an ad set that is not an id', { adSets: [{ id: 'x', budgetCents: 1 }] }],
+    ['part of a cent', { adSets: [{ id: TEST_UUID, budgetCents: 800.5 }] }],
+    [
+      'other days, which do not change',
+      { adSets: [{ ...raise.adSets[0], endsOn: '2027-01-01' }] },
+    ],
+  ])('refuses a larger budget with %s', async (_case, change) => {
+    await call('post', `/${TEST_UUID}/budget`, {
+      ...raise,
+      ...change,
+    }).expect(400);
+    expect(payments.raiseBudget).not.toHaveBeenCalled();
   });
 
   it('empties the destination and the payer of an ad with a null', async () => {

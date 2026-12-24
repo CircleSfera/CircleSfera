@@ -51,12 +51,14 @@ const ad = (over: Partial<AdReviewItem> = {}): AdReviewItem => ({
     status: 'IN_REVIEW',
   },
   advertiser: { profileId: 'p1', username: 'shop', companyName: 'Shop SL' },
-  payment: {
-    country: 'ES',
-    postalCode: '28001',
-    vatCents: 2100,
-    totalCents: 12100,
-  },
+  payments: [
+    {
+      country: 'ES',
+      postalCode: '28001',
+      vatCents: 2100,
+      totalCents: 12100,
+    },
+  ],
   addressToCheck: false,
   blockers: [],
   ...over,
@@ -142,7 +144,7 @@ describe('CreativesTab', () => {
     const { box } = await opened(
       ad({
         post: null,
-        payment: null,
+        payments: [],
         destinationUrl: null,
         payerName: 'Another company',
         adSet: { ...ad().adSet, countries: [], topics: [] },
@@ -182,7 +184,19 @@ describe('CreativesTab', () => {
   });
 
   it('approves a company charged no VAT only once its address was checked', async () => {
-    const { panel, button } = await opened(ad({ addressToCheck: true }));
+    const noVat = { country: 'ES', vatCents: 0, totalCents: 5000 };
+    const { panel, button } = await opened(
+      ad({
+        addressToCheck: true,
+        payments: [
+          { ...noVat, postalCode: '35001' },
+          { ...noVat, postalCode: '51001' },
+        ],
+      }),
+    );
+    // Every address to check is there to be read.
+    expect(panel.getByText(/35001/)).toBeInTheDocument();
+    expect(panel.getByText(/51001/)).toBeInTheDocument();
     expect(button('Approve')).toBeDisabled();
     fireEvent.click(panel.getByRole('checkbox'));
     fireEvent.click(button('Approve')!);

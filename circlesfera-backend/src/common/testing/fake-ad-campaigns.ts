@@ -33,6 +33,7 @@ export type FakePayment = {
   status: string;
   currency: string;
   budgetCents: number;
+  budgetRaises?: unknown;
   vatCents: number | null;
   totalCents: number | null;
   termsVersion: string;
@@ -60,6 +61,7 @@ export type FakeAdSet = {
   name: string;
   budgetType: AdBudgetType;
   budgetCents: number;
+  notChargedCents?: number;
   startsOn: Date;
   endsOn: Date;
   countries: string[];
@@ -165,7 +167,7 @@ export class FakeAdCampaigns {
   staffAlone = false;
 
   private made = 0;
-  private readonly held = new Map<string, Promise<void>>();
+  readonly held = new Map<string, Promise<void>>();
 
   // An id and a moment of its own for each row, later than the one before.
   stamp() {
@@ -331,7 +333,12 @@ export class FakeAdCampaigns {
         const row = rows().find((one) => one.id === where.id);
         if (!row) throw new Error('Record to update not found');
         for (const [key, value] of Object.entries(data)) {
-          if (value !== undefined) Object.assign(row, { [key]: value });
+          if (value === undefined) continue;
+          const { increment } = (value ?? {}) as { increment?: number };
+          const before = (row as Record<string, unknown>)[key] ?? 0;
+          Object.assign(row, {
+            [key]: increment === undefined ? value : Number(before) + increment,
+          });
         }
         return hydrate(row);
       },
@@ -343,8 +350,11 @@ export class FakeAdCampaigns {
   }
 
   private withAds = (adSet: FakeAdSet) => ({
+    notChargedCents: 0,
     ...adSet,
-    ads: this.ads.filter((ad) => ad.adSetId === adSet.id),
+    ads: this.ads
+      .filter((ad) => ad.adSetId === adSet.id)
+      .map((ad) => ({ ...ad, post: this.withMedia(ad.postId) })),
   });
 
   private withAdSets = (campaign: FakeCampaign) => ({
@@ -404,7 +414,7 @@ export class FakeAdCampaigns {
       },
       post: this.table(
         () => this.posts,
-        (row) => ({ ...row }),
+        (row) => ({ createdAt: new Date(0), ...this.withMedia(row.id) }),
       ),
       adCampaign: this.table(
         () => this.campaigns,

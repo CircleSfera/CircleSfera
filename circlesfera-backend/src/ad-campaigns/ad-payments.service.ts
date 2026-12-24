@@ -1,17 +1,21 @@
 import {
+  AD_BUDGET_RAISE_MIN_CENTS,
   AD_TERMS_VERSION,
   type AdCampaignView,
   type AdCheckout,
   type AdInvoiceLink,
   type AdPaymentStatus,
+  type AdSetLargerBudget,
   ErrorCode,
   type PayAdCampaignInput,
+  type RaiseAdBudgetInput,
 } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
+import type { AdBudgetRaise } from '../common/ads/ad-budget-raise.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { assertPayerOfAge } from '../common/policies/payer-age.policy.js';
 import { assertRealMoneyAllowed } from '../common/policies/test-account.policy.js';
@@ -40,12 +44,20 @@ import {
 } from './ad-campaign-view.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
 import {
+  adSetNotFound,
   campaignNotFound,
   campaignsOf,
   cancelOwn,
   holdDraft,
+  holdRunning,
 } from './ad-drafts.js';
 import { AdRefundsService } from './ad-refunds.service.js';
+import {
+  assertAdSetBudget,
+  assertCampaignCost,
+  dayOf,
+  raiseOf,
+} from './ad-schedule.js';
 import { AdsAccessService, type Advertiser } from './ads-access.service.js';
 
 const MINUTE_MS = 60_000;
@@ -82,9 +94,28 @@ type OpenPayment = Prisma.AdCampaignPaymentGetPayload<{
   select: typeof OPEN_PAYMENT_SELECT;
 }>;
 
-// The payment of a campaign, in advance and for its whole budget plus VAT.
-// The server works the amount out from what is stored; the person only says
-// where the company is and which terms they accept. A campaign has one
+const paymentDisputed = () =>
+  AppException.Forbidden(
+    ErrorCode.AD_PAYMENT_DISPUTED,
+    'An earlier advertising payment is disputed',
+  );
+
+// What a payment is for: the campaign, held, and what of it is paid now.
+type ToPay = {
+  campaign: AdCampaignRow;
+  budgetCents: number;
+  // Only when it makes the budget of a paid campaign larger.
+  budgetRaises?: AdBudgetRaise[];
+  // When it was worked out: only once the campaign is held, which may take
+  // long enough for another day to begin.
+  now: Date;
+};
+
+// The payment of a campaign, in advance and for its whole budget plus VAT,
+// and the one that makes the budget of a paid campaign larger. The server
+// works the amount out from what is stored; the person only says where the
+// company is, which terms they accept and, for the second, the budgets
+// they want. A campaign has one
 // payment page open at most: asking again closes the one before, and only
 // once the provider says nobody can pay it any more. What happens once it is
 // paid is in payments/ad-campaign-checkout.ts.
@@ -105,10 +136,33 @@ export class AdPaymentsService {
     private readonly paymentEvents: PaymentEventsService,
   ) {}
 
-  async pay(
+  pay(
     who: Advertiser,
     campaignId: string,
     input: PayAdCampaignInput,
+  ): Promise<AdCheckout> {
+    return this.openPage(who, campaignId, input, (tx) =>
+      this.wholeCampaign(tx, who, campaignId),
+    );
+  }
+
+  // Only the budget of a paid campaign grows, never its days, and nothing of
+  // it changes until this is paid.
+  raiseBudget(
+    who: Advertiser,
+    campaignId: string,
+    input: RaiseAdBudgetInput,
+  ): Promise<AdCheckout> {
+    return this.openPage(who, campaignId, input, (tx) =>
+      this.largerBudget(tx, who, campaignId, input.adSets),
+    );
+  }
+
+  private async openPage(
+    who: Advertiser,
+    campaignId: string,
+    input: PayAdCampaignInput,
+    toPay: (tx: Prisma.TransactionClient) => Promise<ToPay>,
   ): Promise<AdCheckout> {
     await this.access.assertMayWrite(who);
     if (input.termsVersion !== AD_TERMS_VERSION) {
@@ -121,10 +175,7 @@ export class AdPaymentsService {
     await assertRealMoneyAllowed(this.prisma, who.userId);
     await assertPayerOfAge(this.prisma, who.userId);
     if (await hasUnsettledAdDispute(this.prisma, who.userId)) {
-      throw AppException.Forbidden(
-        ErrorCode.AD_PAYMENT_DISPUTED,
-        'An earlier advertising payment is disputed',
-      );
+      throw paymentDisputed();
     }
     await this.stripe.assertPaymentsEnabled();
     await this.assertOwn(who, campaignId);
@@ -145,10 +196,10 @@ export class AdPaymentsService {
         'An earlier payment was taken but does not match the campaign',
       );
     }
-    const { payment, campaign } = await this.startPayment(
+    const { payment, campaign, budgetRaises } = await this.startPayment(
       who,
-      campaignId,
       address,
+      toPay,
     );
     // The page is made once this is true, unless the provider refuses it.
     let asked = false;
@@ -168,6 +219,7 @@ export class AdPaymentsService {
         company,
         invoiceTaxMention(address),
         customerId,
+        !!budgetRaises,
       );
       sessionId = session.id;
       const { count } = await this.prisma.adCampaignPayment.updateMany({
@@ -223,6 +275,15 @@ export class AdPaymentsService {
   // longer advertise is left paying.
   async cancel(who: Advertiser, campaignId: string): Promise<AdCampaignView> {
     await this.prisma.$transaction((tx) => cancelOwn(tx, who, campaignId));
+    // A larger budget may be being paid: nobody pays for what is over. One
+    // paid already is given back with the rest, as its campaign did not take
+    // it; a page that cannot be closed now expires by itself.
+    await this.closeOpenPayment(campaignId).catch((error) =>
+      this.logger.warn(
+        `The open payment of campaign ${campaignId} was not closed`,
+        error,
+      ),
+    );
     await this.refunds.refundCampaign(campaignId);
     return this.campaigns.get(who, campaignId);
   }
@@ -404,38 +465,106 @@ export class AdPaymentsService {
     });
   }
 
-  // Writes the payment down with the amount the campaign costs now. From
-  // here on, and until it is closed, the draft does not change.
-  private startPayment(
+  private async wholeCampaign(
+    tx: Prisma.TransactionClient,
     who: Advertiser,
     campaignId: string,
-    address: ReturnType<typeof billingAddress>,
-  ) {
-    return this.prisma.$transaction(async (tx) => {
-      await holdDraft(tx, who, campaignId);
-      const campaign = await tx.adCampaign.findFirst({
-        where: { id: campaignId, ...campaignsOf(who) },
-        select: AD_CAMPAIGN_SELECT,
-      });
-      if (!campaign) throw campaignNotFound();
-      const now = new Date();
-      const problems = problemsOf(
-        campaign,
-        await advertisablePosts(tx, who.profileId, [campaign]),
-        now,
+  ): Promise<ToPay> {
+    await holdDraft(tx, who, campaignId);
+    const campaign = await this.readHeld(tx, who, campaignId);
+    const now = new Date();
+    const problems = problemsOf(
+      campaign,
+      await advertisablePosts(tx, who.profileId, [campaign]),
+      now,
+    );
+    if (problems.length > 0) {
+      throw AppException.Conflict(
+        ErrorCode.AD_CAMPAIGN_NOT_READY,
+        'The campaign is not ready to be paid',
+        { problems },
       );
-      if (problems.length > 0) {
+    }
+    return {
+      campaign,
+      budgetCents: campaignCostCents(campaign.adSets),
+      now,
+    };
+  }
+
+  private async largerBudget(
+    tx: Prisma.TransactionClient,
+    who: Advertiser,
+    campaignId: string,
+    wanted: AdSetLargerBudget[],
+  ): Promise<ToPay> {
+    await holdRunning(tx, who, campaignId);
+    const campaign = await this.readHeld(tx, who, campaignId);
+    const now = new Date();
+    if (campaign.disputedAt) throw paymentDisputed();
+    const raises = wanted.map(({ id, budgetCents }) => {
+      const adSet = campaign.adSets.find((one) => one.id === id);
+      if (!adSet) throw adSetNotFound();
+      if (adSet.endsOn < dayOf(now)) {
         throw AppException.Conflict(
-          ErrorCode.AD_CAMPAIGN_NOT_READY,
-          'The campaign is not ready to be paid',
-          { problems },
+          ErrorCode.AD_SET_ENDED,
+          'The last day of the ad set has passed',
         );
       }
+      if (budgetCents <= adSet.budgetCents) throw this.notRaised();
+      assertAdSetBudget({ ...adSet, budgetCents });
+      return raiseOf(adSet, budgetCents, now);
+    });
+    const budgetCents = raises.reduce((sum, one) => sum + one.costCents, 0);
+    if (budgetCents < AD_BUDGET_RAISE_MIN_CENTS) throw this.notRaised();
+    assertCampaignCost(campaignCostCents(campaign.adSets) + budgetCents);
+    return {
+      campaign,
+      budgetCents,
+      budgetRaises: raises.map(({ costCents: _, ...raise }) => raise),
+      now,
+    };
+  }
+
+  private notRaised() {
+    return AppException.BadRequest(
+      ErrorCode.AD_BUDGET_NOT_RAISED,
+      'The new budget is not larger, or not by enough',
+      {
+        minCents: AD_BUDGET_RAISE_MIN_CENTS,
+        minEuros: AD_BUDGET_RAISE_MIN_CENTS / 100,
+      },
+    );
+  }
+
+  private async readHeld(
+    tx: Prisma.TransactionClient,
+    who: Advertiser,
+    campaignId: string,
+  ): Promise<AdCampaignRow> {
+    const campaign = await tx.adCampaign.findFirst({
+      where: { id: campaignId, ...campaignsOf(who) },
+      select: AD_CAMPAIGN_SELECT,
+    });
+    if (!campaign) throw campaignNotFound();
+    return campaign;
+  }
+
+  // Writes the payment down with what it costs now. From here on, and until
+  // it is closed, a draft does not change, nor is another payment opened.
+  private startPayment(
+    who: Advertiser,
+    address: ReturnType<typeof billingAddress>,
+    toPay: (tx: Prisma.TransactionClient) => Promise<ToPay>,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const { campaign, budgetCents, budgetRaises, now } = await toPay(tx);
       const payment = await tx.adCampaignPayment.create({
         data: {
-          campaignId,
+          campaignId: campaign.id,
           userId: who.userId,
-          budgetCents: campaignCostCents(campaign.adSets),
+          budgetCents,
+          ...(budgetRaises && { budgetRaises }),
           billingCountry: address.country,
           billingPostalCode: address.postal_code || null,
           termsVersion: AD_TERMS_VERSION,
@@ -443,7 +572,7 @@ export class AdPaymentsService {
         },
         select: { id: true, budgetCents: true },
       });
-      return { payment, campaign };
+      return { payment, campaign, budgetRaises };
     });
   }
 
@@ -493,6 +622,7 @@ export class AdPaymentsService {
     company: BilledCompany,
     taxMention: string | null,
     customerId: string,
+    isRaise: boolean,
   ) {
     const days = campaign.adSets.flatMap(({ startsOn, endsOn }) => [
       startsOn.getTime(),
@@ -501,6 +631,9 @@ export class AdPaymentsService {
     const [first, last] = [Math.min(...days), Math.max(...days)].map((day) =>
       utcDay(new Date(day)),
     );
+    const what = `${campaign.name} (${first} – ${last})${
+      isRaise ? ' – Ampliación de presupuesto / Larger budget' : ''
+    }`;
     const metadata = {
       type: AD_CAMPAIGN_CHECKOUT,
       adPaymentId: payment.id,
@@ -524,7 +657,7 @@ export class AdPaymentsService {
               currency: 'eur',
               product_data: {
                 name: 'CircleSfera Ads',
-                description: `${campaign.name} (${first} – ${last})`,
+                description: what,
               },
               unit_amount: payment.budgetCents,
               tax_behavior: 'exclusive',
@@ -535,7 +668,7 @@ export class AdPaymentsService {
         invoice_creation: {
           enabled: true,
           invoice_data: {
-            description: `CircleSfera Ads: ${campaign.name} (${first} – ${last})`,
+            description: `CircleSfera Ads: ${what}`,
             metadata,
             rendering_options: { amount_tax_display: 'exclude_tax' },
             ...(company.invoiceField && {

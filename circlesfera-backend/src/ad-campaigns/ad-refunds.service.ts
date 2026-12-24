@@ -2,10 +2,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
-import { closeAdPayments, ENDED_AD_CAMPAIGN } from '../common/ads/ad-refund.js';
+import {
+  closeAdPayments,
+  LIVE_AD_PAYMENT,
+} from '../common/ads/ad-live-payments.js';
+import { ENDED_AD_CAMPAIGN } from '../common/ads/ad-refund.js';
 import {
   holdAdCampaign,
-  LIVE_AD_PAYMENT,
   RUNNING_AD_CAMPAIGN,
 } from '../common/ads/ad-review.js';
 import { bankSideOf } from '../common/payments/payment-disputes.js';

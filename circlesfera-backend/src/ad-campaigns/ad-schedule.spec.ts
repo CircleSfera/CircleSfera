@@ -73,11 +73,12 @@ describe('the budget of an ad set', () => {
   const tenDays = run('2026-01-25', '2026-02-03');
 
   it('costs its budget a day times its days, or its budget for all of them', () => {
+    const plan = { ...tenDays, notChargedCents: 0 };
     expect(
-      costCentsOf({ ...tenDays, budgetType: 'DAILY', budgetCents: 250 }),
+      costCentsOf({ ...plan, budgetType: 'DAILY', budgetCents: 250 }),
     ).toBe(2500);
     expect(
-      costCentsOf({ ...tenDays, budgetType: 'TOTAL', budgetCents: 2500 }),
+      costCentsOf({ ...plan, budgetType: 'TOTAL', budgetCents: 2500 }),
     ).toBe(2500);
   });
 

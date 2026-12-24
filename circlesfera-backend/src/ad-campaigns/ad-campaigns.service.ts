@@ -18,6 +18,7 @@ import {
   advertisablePosts,
   campaignSummary,
   campaignView,
+  disputesOf,
 } from './ad-campaign-view.js';
 import { usesDestination } from './ad-destination.js';
 import { campaignNotFound, campaignsOf, holdDraft } from './ad-drafts.js';
@@ -69,11 +70,11 @@ export class AdCampaignsService {
       select: AD_CAMPAIGN_SELECT,
     });
     if (!campaign) throw campaignNotFound();
-    return campaignView(
-      campaign,
-      await advertisablePosts(this.prisma, who.profileId, [campaign]),
-      new Date(),
-    );
+    const [advertisable, disputes] = await Promise.all([
+      advertisablePosts(this.prisma, who.profileId, [campaign]),
+      disputesOf(this.prisma, campaign),
+    ]);
+    return campaignView(campaign, advertisable, disputes, new Date());
   }
 
   async create(

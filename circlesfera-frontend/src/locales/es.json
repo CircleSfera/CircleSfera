@@ -3009,6 +3009,198 @@
     "pager": {
       "position": "Página {{page}} de {{total}}"
     },
+    "campaigns": {
+      "choose_view": "Promociones o campañas",
+      "view": {
+        "promotions": "Promociones",
+        "campaigns": "Campañas"
+      },
+      "view_hint": {
+        "promotions": "Una publicación tuya, a más gente: 5 € por cada mil visualizaciones, IVA incluido.",
+        "campaigns": "Anuncios de una empresa verificada, con factura: 5 € por cada mil visualizaciones, más IVA."
+      },
+      "about": "Campañas de anuncios",
+      "refusal": {
+        "NOT_OWNER": "Solo la persona titular del perfil puede crear, pagar y cancelar campañas.",
+        "PROFILE_RESTRICTED": "Este perfil no puede anunciarse mientras esté bloqueado o suspendido.",
+        "BUSINESS_PROFILE_REQUIRED": "Las campañas son para perfiles Business con la empresa verificada.",
+        "COMPANY_NOT_VERIFIED": "Para anunciarte, tu perfil debe mostrar «Empresa verificada»."
+      },
+      "verify_company": "Verificar mi empresa",
+      "see_plans": "Ver los planes",
+      "empty": "Aún no tienes campañas",
+      "new": "Nueva campaña",
+      "more": "Ver más",
+      "all": "Todas las campañas",
+      "creatives_one": "{{count}} anuncio",
+      "creatives_other": "{{count}} anuncios",
+      "payment_open": "Pago abierto",
+      "plus_vat": "{{amount}} + IVA",
+      "price": "Cada mil visualizaciones cuestan 5 €, IVA no incluido. Lo que no se gaste se te devuelve.",
+      "state": {
+        "DRAFT": "Borrador",
+        "IN_REVIEW": "En revisión",
+        "ACTIVE": "En marcha",
+        "PAUSED": "En pausa",
+        "COMPLETED": "Terminada",
+        "REJECTED": "Rechazada",
+        "CANCELLED": "Cancelada"
+      },
+      "stopped": "Sin mostrarse",
+      "objective_hint": {
+        "REACH": "Que te vea cuanta más gente, mejor.",
+        "PROFILE_VISITS": "Que la gente entre en tu perfil.",
+        "LINK_CLICKS": "Que la gente abra una página web. Cada anuncio lleva la suya.",
+        "MESSAGES": "Que la gente te escriba un mensaje."
+      },
+      "form": {
+        "new_title": "Nueva campaña",
+        "edit_title": "Cambiar la campaña",
+        "name": "Nombre",
+        "name_hint": "Para que lo reconozcas: quien vea el anuncio no lo lee.",
+        "objective": "¿Qué quieres conseguir?"
+      },
+      "set_form": {
+        "new_title": "Días, presupuesto y público",
+        "edit_title": "Cambiar el conjunto de anuncios",
+        "edit_named": "Cambiar {{name}}",
+        "default_name": "Conjunto {{n}}",
+        "budget": "Presupuesto",
+        "type": {
+          "DAILY": "Por día",
+          "TOTAL": "En total"
+        },
+        "amount": {
+          "DAILY": "Euros al día",
+          "TOTAL": "Euros en total"
+        },
+        "amount_hint": "De 1 € a 1.000 € al día de media, IVA no incluido.",
+        "starts": "Primer día",
+        "ends": "Último día",
+        "days_hint": "Hasta 90 días, los dos incluidos. Los días empiezan y acaban en hora universal (UTC).",
+        "topics": "Temas (opcional)",
+        "topics_add": "Añadir un tema",
+        "topics_any": "Cualquier tema",
+        "topics_hint": "El tema de lo que la persona está viendo, o de lo que ha elegido como interés.",
+        "cost_one": "{{count}} día",
+        "cost_other": "{{count}} días",
+        "views": "Hasta {{views}} visualizaciones",
+        "remove": "Quitar el conjunto",
+        "remove_message": "Se quitan «{{name}}» y sus anuncios. Tus publicaciones no cambian."
+      },
+      "creative_form": {
+        "choose_title": "¿Qué publicación quieres anunciar?",
+        "choose_hint": "Tiene que ser pública, y tu perfil también.",
+        "no_posts": "No tienes publicaciones que se puedan anunciar. Una nueva aparece aquí cuando pasa la comprobación automática.",
+        "posts_failed": "No hemos podido cargar tus publicaciones.",
+        "new_title": "Nuevo anuncio",
+        "edit_title": "Cambiar el anuncio",
+        "edit_named": "Cambiar el anuncio {{name}}",
+        "destination": "Página a la que lleva",
+        "destination_hint": "Una dirección pública que empiece por https://.",
+        "payer": "¿Quién paga el anuncio?",
+        "payer_us": "Mi empresa",
+        "payer_other": "Otra persona o empresa",
+        "payer_name": "Nombre de quien paga",
+        "payer_hint": "Se muestra en el anuncio.",
+        "political": "¿Es publicidad política?",
+        "political_hint": "Lo es si trata de partidos, elecciones, leyes o asuntos sociales. Guardamos tu respuesta, como pide la ley.",
+        "remove": "Quitar el anuncio",
+        "remove_message": "Se quita «{{name}}» de la campaña. Tu publicación no cambia."
+      },
+      "reviewed_again": "Si cambias lo que se muestra o a quién, el anuncio se revisa otra vez y mientras tanto no se muestra.",
+      "set_budget": {
+        "DAILY": "{{amount}} al día",
+        "TOTAL": "{{amount}} en total"
+      },
+      "set_days": "Del {{from}} al {{to}}",
+      "add_set": "Añadir días y presupuesto",
+      "add_other_set": "Añadir otro conjunto",
+      "add_creative": "Añadir un anuncio",
+      "cost": "La campaña cuesta",
+      "missing": "Antes de pagar",
+      "problems": {
+        "NO_AD_SETS": "Elige los días y el presupuesto.",
+        "AD_SET_WITHOUT_ADS": "Añade al menos un anuncio a cada conjunto.",
+        "START_DAY_PASSED": "El primer día de un conjunto ya ha pasado. Elige otro.",
+        "TOPIC_NOT_AVAILABLE": "Uno de los temas elegidos ya no se puede usar. Quítalo.",
+        "POST_NOT_AVAILABLE": "La publicación de un anuncio ya no se puede anunciar: se ha borrado, no es pública o no ha pasado la comprobación automática. Elige otra.",
+        "POLITICAL_AD": "CircleSfera no muestra publicidad política.",
+        "DESTINATION_MISSING": "Escribe la página a la que lleva cada anuncio.",
+        "COST_OVER_LIMIT": "Una campaña puede costar hasta 10.000 €, IVA no incluido."
+      },
+      "pay": "Pagar la campaña",
+      "pay_form": {
+        "title": "Pagar la campaña",
+        "address": "Dirección de la empresa",
+        "address_hint": "Sale en la factura. El país es el de tu empresa verificada.",
+        "line1": "Calle y número",
+        "line2": "Piso, puerta (opcional)",
+        "postalCode": "Código postal",
+        "city": "Ciudad",
+        "state": "Provincia o región (opcional)",
+        "total": "Pagas ahora",
+        "vat_hint": "El IVA se calcula con esta dirección. Ves el total en la página de pago, antes de pagar.",
+        "terms": "He leído y acepto las <terms>condiciones de publicidad</terms> en nombre de mi empresa.",
+        "continue": "Ir al pago"
+      },
+      "raise": {
+        "open": "Ampliar presupuesto",
+        "title": "Ampliar el presupuesto",
+        "hint": "Pagas solo la diferencia. Un presupuesto por día se cobra por los días que quedan, hoy incluido. Los días no cambian. Deja en blanco lo que no quieras ampliar.",
+        "new_budget": "Nuevo presupuesto",
+        "now": {
+          "DAILY": "Ahora: {{amount}} al día, IVA no incluido.",
+          "TOTAL": "Ahora: {{amount}} en total, IVA no incluido."
+        }
+      },
+      "being_paid": "Hay un pago abierto. Si ya has pagado, lo confirmamos en unos momentos. Si no, puedes cancelarlo y pagar más tarde.",
+      "give_up_payment": "Cancelar el pago",
+      "confirming_payment": "Estamos confirmando tu pago",
+      "unpaid": "No has pagado. Tu campaña sigue como estaba.",
+      "in_review": "Revisamos cada anuncio antes de mostrarlo, normalmente en 24 horas.",
+      "rejected": "No hemos aprobado ningún anuncio, así que la campaña no se muestra. Te devolvemos lo que no haya gastado. Puedes apelar cada rechazo.",
+      "disputed": "La campaña no se muestra porque el banco tiene en disputa un pago.",
+      "dispute_lost": "La campaña ha terminado porque el banco te devolvió un pago.",
+      "appeal": "Apelar",
+      "stop": "Cancelar la campaña",
+      "stop_yes": "Cancelarla",
+      "stop_message": "Deja de mostrarse para siempre. Te devolvemos lo que no haya gastado, con su IVA, en 14 días.",
+      "stop_disputed_message": "Deja de mostrarse para siempre. Lo que no se haya gastado de un pago en disputa espera a lo que decida el banco. Lo de los demás te lo devolvemos, con su IVA, en 14 días.",
+      "cancelled": "Campaña cancelada",
+      "delete": "Eliminar el borrador",
+      "delete_message": "Se eliminan sus conjuntos y sus anuncios. Tus publicaciones no cambian.",
+      "delete_paid_message": "Se eliminan sus conjuntos y sus anuncios. Tus publicaciones no cambian. Descarga antes sus facturas: dejarás de verlas aquí.",
+      "deleted": "Borrador eliminado",
+      "payments": {
+        "title": "Pagos",
+        "whole": "Pago de la campaña",
+        "raise": "Ampliación del presupuesto",
+        "vat": "{{amount}} de IVA",
+        "not_applied": "Este pago no se ha usado en la campaña.",
+        "dispute": {
+          "OPEN": "El banco tiene en disputa este pago. Mientras decide, no devolvemos nada de él.",
+          "LOST": "El banco te ha devuelto dinero de este pago."
+        },
+        "refund": {
+          "DUE": "Te estamos devolviendo {{amount}} de presupuesto, más su IVA.",
+          "MADE": "Te hemos devuelto {{amount}}.",
+          "BY_HAND": "No hemos podido devolver {{amount}} a tu tarjeta. Nuestro equipo lo hará por transferencia, con su IVA."
+        },
+        "invoice": "Factura",
+        "credit_note": "Factura rectificativa",
+        "paper_failed": "No hemos podido abrirla. Vuelve a intentarlo en unos minutos."
+      },
+      "save": "Guardar",
+      "saved": "Guardado",
+      "next": "Siguiente",
+      "cancel": "Cancelar",
+      "remove": "Quitar",
+      "go_back": "Volver",
+      "save_failed": "No se ha podido guardar. Vuelve a intentarlo.",
+      "load_failed": "No hemos podido cargar la campaña.",
+      "list_failed": "No hemos podido cargar tus campañas."
+    },
     "promote": {
       "title": "Promocionar una publicación",
       "choose_title": "¿Qué publicación quieres promocionar?",
@@ -6819,7 +7011,7 @@
       "AD_SET_NOT_FOUND": "No hemos encontrado ese conjunto de anuncios.",
       "AD_NOT_FOUND": "No hemos encontrado ese anuncio.",
       "AD_CAMPAIGN_NOT_DRAFT": "Solo se puede cambiar o eliminar un borrador.",
-      "AD_CAMPAIGN_NOT_RUNNING": "Esta campaña no está en marcha: no hay nada que cancelar.",
+      "AD_CAMPAIGN_NOT_RUNNING": "Esta campaña no está en marcha.",
       "AD_CAMPAIGN_DRAFTS_FULL": "Ya tienes {{max}} borradores. Elimina uno para crear otro.",
       "AD_SETS_FULL": "Una campaña puede tener hasta {{max}} conjuntos de anuncios.",
       "ADS_FULL": "Un conjunto puede tener hasta {{max}} anuncios.",
@@ -6973,7 +7165,9 @@
       "COMPANY_DOCUMENTS_FULL": "Puedes subir hasta 3 documentos.",
       "COMPANY_EMAIL_CODE_WAIT": "Espera un momento antes de pedir otro código. Se pueden pedir 5 al día.",
       "WITHDRAWAL_PERIOD_ENDED": "Los 14 días para desistir de este plan terminaron el {{deadline, datetime(dateStyle: long)}}. Aún puedes cancelarlo al final de su periodo.",
-      "AD_CAMPAIGN_ALREADY_PAID": "Los días y el presupuesto de una campaña pagada no se pueden cambiar.",
+      "AD_CAMPAIGN_ALREADY_PAID": "Los días de una campaña pagada no se pueden cambiar, y su presupuesto solo se puede ampliar, con otro pago.",
+      "AD_BUDGET_NOT_RAISED": "El presupuesto nuevo tiene que ser mayor que el actual, y la ampliación debe costar {{minEuros}} € como mínimo, IVA no incluido.",
+      "AD_SET_ENDED": "Este conjunto de anuncios ya ha terminado: su presupuesto no se puede ampliar.",
       "AD_CHANGED_SINCE_REVIEW": "El anunciante ha cambiado este anuncio mientras lo mirabas. Vuelve a mirarlo antes de decidir.",
       "AD_REVIEW_CLOSED": "Este anuncio ya no espera esta decisión.",
       "AD_NOT_APPROVABLE": "Ahora no se puede aprobar este anuncio.",
