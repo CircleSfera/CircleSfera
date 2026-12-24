@@ -6,6 +6,7 @@ import {
   getRegisterQueueOptions,
   QUEUE_NAMES,
 } from '../common/constants/queue-policy.constants.js';
+import { FeedModule } from '../feed/feed.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { StudioTemplatesModule } from '../studio-templates/studio-templates.module.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
@@ -29,6 +30,7 @@ import { PostDistributionService } from './services/post-distribution.service.js
     PrismaModule,
     AIModule,
     AnalyticsModule,
+    FeedModule,
     UploadsModule,
     StudioTemplatesModule,
   ],

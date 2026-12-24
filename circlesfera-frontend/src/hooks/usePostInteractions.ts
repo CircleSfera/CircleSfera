@@ -1,33 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { bookmarksApi, creatorApi, placementsApi, postsApi } from '../services';
+import { useEffect, useRef, useState } from 'react';
+import { bookmarksApi, creatorApi, postsApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
 import type { Post } from '../types';
 import { telemetry } from '../utils/telemetry';
-import { useAdSeen } from './useAdSeen';
+import { tellOnceADay } from '../utils/tellOnceADay';
+import { useAdEvents } from './useAdEvents';
 import { usePromotionsOnSale } from './usePromotionsOnSale';
-
-// Tells the server something of a promotion or an ad once a day, as it counts it. One
-// that did not reach the server is told again the next time.
-function tellOnceADay(
-  told: RefObject<string | null>,
-  id: string,
-  tell: (id: string) => Promise<unknown>,
-) {
-  const mark = `${id} ${new Date().toISOString().slice(0, 10)}`;
-  if (told.current === mark) return;
-  told.current = mark;
-  tell(id).catch((error) => {
-    if (told.current === mark) told.current = null;
-    console.error(error);
-  });
-}
 
 export function usePostInteractions(post: Post) {
   const queryClient = useQueryClient();
@@ -58,17 +37,15 @@ export function usePostInteractions(post: Post) {
   const [isDeleted, setIsDeleted] = useState(false);
 
   const postRef = useRef<HTMLDivElement>(null);
-  // The promotion or ad, and the day, whose view, and whose click, was told: another one
+  // The promotion, and the day, whose view, and whose click, was told: another one
   // shown in the same place is told anew.
   const viewRecorded = useRef<string | null>(null);
   const clickRecorded = useRef<string | null>(null);
+  const recordAdOpened = useAdEvents(postRef, post.ad);
   // Told as the person opens a promoted post, its author or a link of it; the
   // server counts one a day.
   const recordOpened = () => {
-    if (post.ad) {
-      tellOnceADay(clickRecorded, post.ad.id, placementsApi.opened);
-      return;
-    }
+    recordAdOpened();
     if (!post.isPromoted || !post.promotionId) return;
     tellOnceADay(
       clickRecorded,
@@ -76,10 +53,6 @@ export function usePostInteractions(post: Post) {
       creatorApi.recordPromotionClick,
     );
   };
-  const recordAdSeen = useCallback((adId: string) => {
-    tellOnceADay(viewRecorded, adId, placementsApi.seen);
-  }, []);
-  useAdSeen(postRef, post.ad?.id, recordAdSeen);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 

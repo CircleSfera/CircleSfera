@@ -106,6 +106,10 @@ export class AdDeliveryService {
         AND: [
           onTheAir(viewer.userId, now),
           { adSet: { placements: { has: placement }, ...within(viewer) } },
+          // Among Frames there are only Frames.
+          ...(placement === 'FRAMES'
+            ? [{ post: { type: 'FRAME' } } as const]
+            : []),
         ],
       },
       select: {

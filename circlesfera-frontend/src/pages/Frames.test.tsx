@@ -394,6 +394,23 @@ describe('Frames', () => {
       expect(scrolled.at(-1)?.index).toBe('2');
     });
 
+    it('brings the Frame itself, though an ad of it is on the page', async () => {
+      const ad = { isPromoted: true, ad: { id: 'ad-1' } } as never;
+      vi.mocked(postsApi.getFrames).mockResolvedValue(
+        page([frame('a'), frame('linked', ad)]),
+      );
+      vi.mocked(postsApi.getById).mockResolvedValue({
+        data: frame('linked'),
+      } as never);
+      open('/frames?post=linked');
+
+      await waitFor(() =>
+        expect(document.querySelectorAll('[data-index]')).toHaveLength(3),
+      );
+      expect(active()).toBe('linked');
+      expect(scrolled.at(-1)?.index ?? '0').toBe('0');
+    });
+
     it('does not add a post that is not a frame', async () => {
       vi.mocked(postsApi.getFrames).mockResolvedValue(page([frame('a')]));
       vi.mocked(postsApi.getById).mockResolvedValue({

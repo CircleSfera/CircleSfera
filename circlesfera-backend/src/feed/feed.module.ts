@@ -13,6 +13,7 @@ import { FeedService } from './feed.service.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesController } from './feed-preferences.controller.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
+import { PaidPostsService } from './paid-posts.service.js';
 import { FeedFanoutProcessor } from './processors/feed-fanout.processor.js';
 
 @Module({
@@ -29,7 +30,8 @@ import { FeedFanoutProcessor } from './processors/feed-fanout.processor.js';
     FeedInboxService,
     FeedFanoutProcessor,
     FeedPreferencesService,
+    PaidPostsService,
   ],
-  exports: [FeedService, FeedPreferencesService],
+  exports: [FeedService, FeedPreferencesService, PaidPostsService],
 })
 export class FeedModule {}

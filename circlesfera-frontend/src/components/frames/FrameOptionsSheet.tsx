@@ -16,6 +16,7 @@ import {
   Trash2,
   UserMinus,
   UsersRound,
+  UserX,
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +38,9 @@ export interface FrameMenuActions {
   onAddToStory?: () => void;
   // Why the Frame is shown to the viewer.
   onWhy?: () => void;
+  // Of an ad: stop seeing what this advertiser pays for.
+  onHideAdvertiser?: () => void;
+  advertiser?: string;
   // The author's: comments and the like count, off or on at any time.
   onToggleComments?: () => void;
   commentsOff?: boolean;
@@ -70,6 +74,8 @@ function OptionsBody({
   pinned = false,
   onAddToStory,
   onWhy,
+  onHideAdvertiser,
+  advertiser,
   onToggleComments,
   commentsOff = false,
   onToggleLikes,
@@ -198,6 +204,13 @@ function OptionsBody({
               onClick={() => run(onWhy)}
             />
           )}
+          {onHideAdvertiser && (
+            <OptionRow
+              icon={UserX}
+              label={t('post.menu.hide_advertiser', { username: advertiser })}
+              onClick={() => run(onHideAdvertiser)}
+            />
+          )}
           <OptionRow
             icon={Flag}
             label={t('post.menu.report')}
@@ -237,6 +250,8 @@ export default function FrameOptionsSheet({
   pinned,
   onAddToStory,
   onWhy,
+  onHideAdvertiser,
+  advertiser,
   onToggleComments,
   commentsOff,
   onToggleLikes,
@@ -276,6 +291,8 @@ export default function FrameOptionsSheet({
     pinned,
     onAddToStory,
     onWhy,
+    onHideAdvertiser,
+    advertiser,
     onToggleComments,
     commentsOff,
     onToggleLikes,

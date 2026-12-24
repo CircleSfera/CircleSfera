@@ -3,6 +3,7 @@ import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
 import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.service.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
+import { PaidPostsService } from '../src/feed/paid-posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createPost, createProfile } from './factories/index.js';
 import { createUser, generateTestSuffix } from './factories/user.factory.js';
@@ -14,6 +15,11 @@ const prisma = new PrismaService(process.env.DATABASE_URL as string);
 const delivery = new AdDeliveryService(prisma, {
   decrypt: (text: string) => text,
 } as never);
+const paidPosts = new PaidPostsService(
+  prisma,
+  new FeedPreferencesService(prisma),
+  delivery,
+);
 const feed = new FeedService(
   prisma,
   { get: async () => undefined, set: async () => undefined } as never,
@@ -21,7 +27,7 @@ const feed = new FeedService(
   { getInbox: async () => null } as never,
   new FeedPreferencesService(prisma),
   {} as never,
-  delivery,
+  paidPosts,
 );
 
 describe('Ads of campaigns (e2e)', () => {
@@ -167,6 +173,38 @@ describe('Ads of campaigns (e2e)', () => {
     expect(
       await prisma.adDayStat.findMany({ where: { adId: ad.id } }),
     ).toMatchObject([{ placement: 'FEED', views: 1, clicks: 1 }]);
+    await prisma.adCampaign.delete({ where: { id: campaign.id } });
+  });
+
+  it('puts among Frames only the ads of Frames that were bought for them', async () => {
+    const { ad, adSet, postId, campaign } = await advertise();
+    const page = Array.from({ length: 5 }, (_, at) => ({ id: `frame-${at}` }));
+    const amongFrames = async () =>
+      (
+        await paidPosts.among(page, viewer.profileId, 'FRAMES', (where) =>
+          prisma.post.findMany({ where, select: { id: true } }),
+        )
+      ).slice(page.length);
+    expect(await amongFrames()).toEqual([]);
+    await prisma.adSet.update({
+      where: { id: adSet.id },
+      data: { placements: ['FEED', 'FRAMES'] },
+    });
+    // Bought for them, and not a Frame.
+    expect(await amongFrames()).toEqual([]);
+    await prisma.post.update({
+      where: { id: postId },
+      data: { type: 'FRAME' },
+    });
+    expect(await amongFrames()).toMatchObject([
+      { id: postId, isPromoted: true, ad: { id: ad.id } },
+    ]);
+    expect(await delivery.recordView(ad.id, viewer.userId)).toEqual({
+      success: true,
+    });
+    expect(
+      await prisma.adDayStat.findMany({ where: { adId: ad.id } }),
+    ).toMatchObject([{ placement: 'FRAMES', views: 1 }]);
     await prisma.adCampaign.delete({ where: { id: campaign.id } });
   });
 

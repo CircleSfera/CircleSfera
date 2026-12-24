@@ -303,6 +303,22 @@ describe('AdDeliveryService', () => {
       expect(adSet.viewCount ?? 0).toBe(0);
     });
 
+    it('puts among Frames only Frames, of ad sets bought for them', async () => {
+      const both = { adSet: { placements: ['FEED', 'FRAMES'] } } as const;
+      onTheAir({ post: { type: 'FRAME' } as never });
+      onTheAir({ ...both, post: { type: 'POST' } as never } as never);
+      const { ad } = onTheAir({
+        ...both,
+        post: { type: 'FRAME' } as never,
+      } as never);
+      const among = async (placement: 'FEED' | 'FRAMES') =>
+        (await service.candidates(viewer(), placement, page, NOON)).map(
+          (one) => one.ad.id,
+        );
+      expect(await among('FRAMES')).toEqual([ad.id]);
+      expect(await among('FEED')).toHaveLength(3);
+    });
+
     it('leaves room for the others, however many ads one advertiser has', async () => {
       const { adSet } = onTheAir({ shop: 'large' });
       for (let i = 0; i < 60; i++) {

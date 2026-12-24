@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { FrameFollow } from '../../hooks/useFrameFollow';
 import type { Post } from '../../types';
+import AdStrip from '../post/AdStrip';
 import CollaboratorName from '../post/CollaboratorName';
 import RichText from '../RichText';
 import UserAvatar from '../UserAvatar';
@@ -12,6 +13,9 @@ interface FrameOverlayInfoProps {
   follow: FrameFollow;
   isCaptionExpanded: boolean;
   onCaptionExpandedChange: (expanded: boolean) => void;
+  // Of an ad: why it is shown, and that its button was pressed.
+  onWhy: () => void;
+  onAdOpen: () => void;
 }
 
 export default function FrameOverlayInfo({
@@ -19,6 +23,8 @@ export default function FrameOverlayInfo({
   follow,
   isCaptionExpanded,
   onCaptionExpandedChange,
+  onWhy,
+  onAdOpen,
 }: FrameOverlayInfoProps) {
   const { t } = useTranslation();
 
@@ -75,13 +81,24 @@ export default function FrameOverlayInfo({
             )}
           </div>
 
-          {post.isPromoted && (
-            <span className="text-xs font-bold text-amber-400 drop-shadow-lg -mt-2">
-              {t('post.header.promoted')}
-            </span>
+          {post.ad && (
+            <button
+              type="button"
+              onClick={onWhy}
+              aria-label={t('post.ad.why_open')}
+              className="min-h-11 -my-3.5 self-start text-xs font-semibold text-white drop-shadow-lg hover:underline"
+            >
+              {t('post.ad.label')}
+            </button>
           )}
         </div>
       </div>
+
+      {post.ad && (
+        <div className="mt-2">
+          <AdStrip post={post} ad={post.ad} onOpen={onAdOpen} overVideo />
+        </div>
+      )}
 
       {post.caption && (
         <div className="pointer-events-auto mb-1.5 pr-1">

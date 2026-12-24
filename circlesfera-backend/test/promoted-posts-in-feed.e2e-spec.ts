@@ -4,6 +4,7 @@ import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.
 import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
+import { PaidPostsService } from '../src/feed/paid-posts.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { createBlock, createPost, createProfile } from './factories/index.js';
 import { createUser, generateTestSuffix } from './factories/user.factory.js';
@@ -19,7 +20,11 @@ const feed = new FeedService(
   { getInbox: async () => null } as never,
   new FeedPreferencesService(prisma),
   {} as never,
-  new AdDeliveryService(prisma, {} as never),
+  new PaidPostsService(
+    prisma,
+    new FeedPreferencesService(prisma),
+    new AdDeliveryService(prisma, {} as never),
+  ),
 );
 
 describe('Promoted posts in the feed (e2e)', () => {

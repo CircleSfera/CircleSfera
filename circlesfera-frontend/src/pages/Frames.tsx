@@ -91,7 +91,9 @@ export default function Frames() {
   const displayFrames = useMemo(() => {
     const target = targetPostResponse?.data;
     if (target?.type !== 'FRAME') return frames;
-    if (frames.some((frame) => frame.id === target.id)) return frames;
+    if (frames.some((frame) => frame.id === target.id && !frame.ad)) {
+      return frames;
+    }
     return [target, ...frames];
   }, [frames, targetPostResponse]);
 
@@ -110,7 +112,9 @@ export default function Frames() {
       return;
     }
 
-    const index = displayFrames.findIndex((frame) => frame.id === targetPostId);
+    const index = displayFrames.findIndex(
+      (frame) => frame.id === targetPostId && !frame.ad,
+    );
     if (index < 0) return;
 
     setActiveFrameIndex(index);
@@ -303,7 +307,9 @@ export default function Frames() {
 
                 return (
                   <div
-                    key={frame.id}
+                    // A Frame may come again as an ad, and the same ad on
+                    // another page.
+                    key={frame.ad ? `${frame.ad.id}-${index}` : frame.id}
                     ref={(el) => {
                       itemRefs.current[index] = el;
                     }}
@@ -413,6 +419,8 @@ export default function Frames() {
                     pinned={frameProfilePin.pinned}
                     onAddToStory={menuActions.onAddToStory}
                     onWhy={menuActions.onWhy}
+                    onHideAdvertiser={menuActions.onHideAdvertiser}
+                    advertiser={menuActions.advertiser}
                     onToggleComments={
                       isFrameOwner
                         ? frameInteractionSettings.toggleComments
