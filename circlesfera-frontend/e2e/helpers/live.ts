@@ -14,7 +14,7 @@ export async function holdVideoConnection(page: Page) {
  */
 export async function showScene(page: Page) {
   const svg = readFileSync(
-    path.join('e2e', 'fixtures', 'marketing', 'stage.svg'),
+    path.join('src', 'assets', 'marketing', 'scenes', 'stage.svg'),
     'utf8',
   );
   const waiting = page.getByText(/^(Esperando transmisión|Waiting for)/);

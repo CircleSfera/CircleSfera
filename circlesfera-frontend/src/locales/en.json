@@ -6560,6 +6560,32 @@
         "desc": "Download your data and delete your account in Settings."
       },
       "all": "See all five principles"
+    },
+    "screens": {
+      "frames": {
+        "hills": "A day in the hills",
+        "city": "The city as night falls",
+        "dunes": "Walking to the last dune",
+        "sound": "{{username}} · Original audio"
+      },
+      "chat": {
+        "m1": "Shall we meet on Saturday?",
+        "m2": "Yes! At 12?",
+        "m3": "Look at this place",
+        "m4": "Perfect, I will bring the camera"
+      },
+      "live": {
+        "title": "Concert at home",
+        "c1": "It sounds so good",
+        "c2": "Will you play one more?",
+        "c3": "I love this one",
+        "c4": "Hello from Cádiz"
+      },
+      "creator": {
+        "p1": "The last light of the day",
+        "p2": "A day in the hills",
+        "figures": "{{views}} views · {{likes}} likes"
+      }
     }
   },
   "backoffice": {

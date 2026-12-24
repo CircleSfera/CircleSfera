@@ -8,11 +8,10 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import {
-  AppCapture,
   FEATURE_ICONS,
   FEATURE_POINTS,
-  FEATURE_SCREENS,
   LandingCta,
+  LandingScreen,
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
@@ -69,10 +68,8 @@ export default function FeatureDetailPage() {
             title={t(`landing.chapters.items.${slug}.title`)}
             description={t(`landing.app.items.${slug}`)}
           />
-          <div className="mx-auto mt-12 grid w-fit items-center gap-12 md:grid-cols-[15rem_22rem] md:gap-16">
-            <div className="mx-auto w-60 overflow-hidden rounded-2xl border border-white/10 bg-black">
-              <AppCapture screen={FEATURE_SCREENS[slug]} eager />
-            </div>
+          <div className="mx-auto mt-12 grid w-fit items-center gap-12 md:grid-cols-[16rem_22rem] md:gap-16">
+            <LandingScreen feature={slug} className="mx-auto w-64" />
             <ul className="mx-auto max-w-76 space-y-8 md:mx-0 md:max-w-none">
               {FEATURE_POINTS.map((point) => (
                 <li key={point}>

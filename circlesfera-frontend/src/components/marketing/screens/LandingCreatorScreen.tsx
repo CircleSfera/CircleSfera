@@ -1,0 +1,201 @@
+import { useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import aurora from '../../../assets/marketing/scenes/aurora.svg';
+import sunset from '../../../assets/marketing/scenes/sunset.svg';
+import { formatNumber } from '../../../utils/format';
+import { BrandName } from '../../ui/BrandName';
+import { PhoneStatusBar } from '../LandingPhone';
+import { useScene } from '../useMotion';
+import { PhoneNav } from './PhoneNav';
+
+const FIGURES = [
+  { key: 'followers', value: 18400, decimals: 0, unit: '' },
+  { key: 'reach', value: 142000, decimals: 0, unit: '' },
+  { key: 'interaction', value: 6.4, decimals: 1, unit: ' %' },
+] as const;
+
+// The views of fourteen days, out of a hundred, drawn from left to right.
+const DAYS = [22, 30, 26, 38, 34, 47, 42, 55, 50, 63, 58, 74, 70, 88];
+const LINE = DAYS.map(
+  (value, index) =>
+    `${index ? 'L' : 'M'}${(index * 320) / (DAYS.length - 1)} ${112 - value}`,
+).join(' ');
+
+const POSTS = [
+  { key: 'p1', picture: sunset, views: 8400, likes: 1280 },
+  { key: 'p2', picture: aurora, views: 6300, likes: 970 },
+] as const;
+
+function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
+  for (const figure of root.querySelectorAll<HTMLElement>('[data-value]')) {
+    const { value, decimals, unit, language } = figure.dataset;
+    const digits = Number(decimals);
+    const shown = { value: 0 };
+    timeline.to(
+      shown,
+      {
+        value: Number(value),
+        duration: 1.6,
+        ease: 'power2.out',
+        onUpdate: () => {
+          figure.textContent = `${formatNumber(Number(shown.value.toFixed(digits)), language ?? 'es')}${unit}`;
+        },
+      },
+      0.2,
+    );
+  }
+  timeline
+    .fromTo(
+      '[data-m=line]',
+      { strokeDashoffset: 1 },
+      { strokeDashoffset: 0, duration: 2, ease: 'power1.inOut' },
+      0.4,
+    )
+    .fromTo('[data-m=area]', { opacity: 0 }, { opacity: 1, duration: 0.8 }, 1.8)
+    .fromTo(
+      '[data-m=point]',
+      { scale: 0, transformOrigin: 'center' },
+      { scale: 1, duration: 0.5, ease: 'back.out(3)' },
+      2.3,
+    )
+    .fromTo(
+      '[data-m=post]',
+      { autoAlpha: 0, y: 18 },
+      { autoAlpha: 1, y: 0, duration: 0.5, stagger: 0.2, ease: 'power2.out' },
+      1.4,
+    )
+    // Time to read it before it starts again.
+    .to({}, { duration: 3.5 });
+}
+
+/** Creator Studio: the figures of a creator and how the views go. */
+export function LandingCreatorScreen({ playing }: { playing: boolean }) {
+  const { t, i18n } = useTranslation();
+  const root = useRef<HTMLDivElement>(null);
+  useScene(root, playing, scene);
+  const language = i18n.language;
+  const number = (value: number) => formatNumber(value, language);
+
+  return (
+    <div ref={root} className="absolute inset-0 flex flex-col bg-surface-base">
+      <PhoneStatusBar />
+      <div className="flex h-12 shrink-0 items-center px-4">
+        <BrandName />
+      </div>
+
+      <div className="grid gap-5 px-4 pt-3 text-white">
+        <div className="grid grid-cols-2 gap-3">
+          {FIGURES.map(({ key, value, decimals, unit }) => (
+            <div
+              key={key}
+              className={`glass-panel rounded-2xl p-4 ${key === 'followers' ? 'col-span-2' : ''}`}
+            >
+              <p className="text-xs text-white/60">
+                {t(`creator.overview.${key}`)}
+              </p>
+              <p
+                data-value={value}
+                data-decimals={decimals}
+                data-unit={unit}
+                data-language={language}
+                className={`mt-1 font-semibold tabular-nums tracking-tight ${key === 'followers' ? 'text-4xl' : 'text-2xl'}`}
+              >
+                {number(value)}
+                {unit}
+              </p>
+              {key === 'followers' && (
+                <p className="mt-1 text-xs text-white/60">
+                  {t('creator.overview.followers_change', { value: '+12' })}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <p className="mb-3 text-base font-semibold tracking-tight">
+            {t('creator.overview.views_title')}
+          </p>
+          <div className="glass-panel rounded-2xl p-4">
+            <svg
+              viewBox="0 0 330 120"
+              className="block w-full overflow-visible"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="landing-views" x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0"
+                    stopColor="var(--brand-primary)"
+                    stopOpacity="0.45"
+                  />
+                  <stop
+                    offset="1"
+                    stopColor="var(--brand-primary)"
+                    stopOpacity="0"
+                  />
+                </linearGradient>
+              </defs>
+              <path
+                data-m="area"
+                d={`${LINE} L320 120 L0 120 Z`}
+                fill="url(#landing-views)"
+              />
+              <path
+                data-m="line"
+                d={LINE}
+                pathLength={1}
+                strokeDasharray="1"
+                fill="none"
+                stroke="var(--brand-primary)"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle
+                data-m="point"
+                cx="320"
+                cy={112 - DAYS[DAYS.length - 1]}
+                r="6"
+                fill="#fff"
+              />
+            </svg>
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-3 text-base font-semibold tracking-tight">
+            {t('creator.overview.latest_posts')}
+          </p>
+          <div className="grid gap-2">
+            {POSTS.map(({ key, picture, views, likes }) => (
+              <div
+                key={key}
+                data-m="post"
+                className="glass-panel flex items-center gap-3 rounded-2xl p-3"
+              >
+                <img
+                  src={picture}
+                  alt=""
+                  className="h-14 w-11 rounded-lg object-cover"
+                />
+                <span className="grid gap-0.5">
+                  <span className="text-sm font-medium">
+                    {t(`landing.screens.creator.${key}`)}
+                  </span>
+                  <span className="text-xs text-white/60">
+                    {t('landing.screens.creator.figures', {
+                      views: number(views),
+                      likes: number(likes),
+                    })}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <PhoneNav />
+    </div>
+  );
+}

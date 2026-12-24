@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import {
-  AppCapture,
   FEATURE_ICONS,
   FEATURE_KEYS,
-  FEATURE_SCREENS,
   LandingCta,
+  LandingScreen,
   MarketingPage,
   MarketingPageHeader,
 } from '../components/marketing';
@@ -38,11 +37,12 @@ export default function FeaturesPage() {
           {FEATURE_KEYS.map((key) => (
             <li
               key={key}
-              className="mx-auto grid w-fit grid-cols-[7rem_minmax(0,11.5rem)] items-center gap-6 sm:grid-cols-[13rem_22rem] sm:gap-14"
+              className="group/part mx-auto grid w-fit max-w-full items-center gap-8 text-center sm:grid-cols-[15rem_22rem] sm:gap-14 sm:text-left sm:even:grid-cols-[22rem_15rem]"
             >
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
-                <AppCapture screen={FEATURE_SCREENS[key]} />
-              </div>
+              <LandingScreen
+                feature={key}
+                className="mx-auto w-60 sm:mx-0 sm:group-even/part:order-last"
+              />
               <div className="min-w-0">
                 <IconTile
                   icon={FEATURE_ICONS[key]}

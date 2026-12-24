@@ -6560,6 +6560,32 @@
         "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
       },
       "all": "Ver los cinco principios"
+    },
+    "screens": {
+      "frames": {
+        "hills": "Un día en la sierra",
+        "city": "La ciudad cuando anochece",
+        "dunes": "Caminar hasta la última duna",
+        "sound": "{{username}} · Audio original"
+      },
+      "chat": {
+        "m1": "¿Quedamos el sábado?",
+        "m2": "¡Sí! ¿A las 12?",
+        "m3": "Mira qué sitio",
+        "m4": "Perfecto, llevo la cámara"
+      },
+      "live": {
+        "title": "Concierto en casa",
+        "c1": "Qué bien suena",
+        "c2": "¿Tocas otra?",
+        "c3": "Esta me encanta",
+        "c4": "Saludos desde Cádiz"
+      },
+      "creator": {
+        "p1": "La última luz del día",
+        "p2": "Un día en la sierra",
+        "figures": "{{views}} vistas · {{likes}} me gusta"
+      }
     }
   },
   "backoffice": {
