@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { AdFiguresService } from './ad-figures.service.js';
+
+const owner = { userId: 'ana', profileId: 'shop' };
+const group = (views: number, most = views, clicks = 3) => ({
+  _sum: { views, clicks, spentCents: views / 2 },
+  _max: { views: most },
+});
+
+describe('the figures of a campaign', () => {
+  const findFirst = vi.fn();
+  const groupBy = vi.fn();
+  const service = new AdFiguresService({
+    adCampaign: { findFirst },
+    adDayStat: { groupBy },
+  } as unknown as PrismaService);
+  // What the days of the campaign add up to, by each of the three.
+  const kept = (groups: Record<string, object[]>) =>
+    groupBy.mockImplementation(async ({ by }: { by: string[] }) => {
+      return groups[by[0]] ?? [];
+    });
+  const campaign = (peopleReached: number, ads: Record<string, number> = {}) =>
+    findFirst.mockResolvedValue({
+      peopleReached,
+      adSets: [
+        {
+          ads: Object.entries(ads).map(([id, people]) => ({
+            id,
+            peopleReached: people,
+          })),
+        },
+      ],
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    kept({});
+  });
+
+  it('are of the owner of the campaign only', async () => {
+    findFirst.mockResolvedValue(null);
+    await expect(service.of(owner, 'c-1')).rejects.toMatchObject({
+      errorCode: 'AD_CAMPAIGN_NOT_FOUND',
+    });
+    expect(findFirst.mock.calls[0][0].where).toEqual({
+      id: 'c-1',
+      profileId: 'shop',
+      profile: { userId: 'ana' },
+    });
+    expect(groupBy).not.toHaveBeenCalled();
+  });
+
+  it('are the views, the people, the clicks and what they cost, by ad, place and day', async () => {
+    campaign(180, { a: 150, b: 120 });
+    kept({
+      adId: [
+        { adId: 'a', ...group(200, 150, 9) },
+        { adId: 'b', ...group(120, 120, 1) },
+      ],
+      placement: [{ placement: 'FEED', ...group(320, 150, 10) }],
+      day: [{ day: new Date('2026-05-02T00:00:00Z'), ...group(320, 150, 10) }],
+    });
+    const all = { views: 320, clicks: 10, spentCents: 160 };
+    expect(await service.of(owner, 'c-1')).toEqual({
+      ...all,
+      people: 180,
+      byAd: [
+        {
+          adId: 'a',
+          people: 150,
+          figures: { views: 200, clicks: 9, spentCents: 100 },
+        },
+        {
+          adId: 'b',
+          people: 120,
+          figures: { views: 120, clicks: 1, spentCents: 60 },
+        },
+      ],
+      byPlacement: [{ placement: 'FEED', figures: all }],
+      byDay: [{ day: '2026-05-02', figures: all }],
+    });
+  });
+
+  it('tell nothing of a group of under a hundred people but that it is one', async () => {
+    campaign(99, { a: 99 });
+    kept({
+      adId: [{ adId: 'a', ...group(240, 99) }],
+      // Many views of few people, on several days, do not make a crowd.
+      placement: [{ placement: 'FEED', ...group(240, 99) }],
+      day: [{ day: new Date('2026-05-02T00:00:00Z'), ...group(99) }],
+    });
+    expect(await service.of(owner, 'c-1')).toEqual({
+      views: 240,
+      spentCents: 120,
+      people: null,
+      clicks: null,
+      byAd: [{ adId: 'a', people: null, figures: null }],
+      byPlacement: [{ placement: 'FEED', figures: null }],
+      byDay: [{ day: '2026-05-02', figures: null }],
+    });
+  });
+
+  it('of the only place it showed in are those of everybody it reached', async () => {
+    campaign(300);
+    const FEED = { placement: 'FEED', ...group(400, 60) };
+    kept({ placement: [FEED] });
+    expect((await service.of(owner, 'c-1')).byPlacement).toMatchObject([
+      { figures: { views: 400 } },
+    ]);
+    kept({ placement: [FEED, { placement: 'FRAMES', ...group(10) }] });
+    expect((await service.of(owner, 'c-1')).byPlacement).toMatchObject([
+      { figures: null },
+      { figures: null },
+    ]);
+  });
+
+  it('are nothing before anybody has seen it', async () => {
+    campaign(0, { a: 0 });
+    expect(await service.of(owner, 'c-1')).toEqual({
+      views: 0,
+      spentCents: 0,
+      people: null,
+      clicks: null,
+      byAd: [],
+      byPlacement: [],
+      byDay: [],
+    });
+  });
+});

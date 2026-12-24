@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdFiguresService } from '../src/ad-campaigns/ad-figures.service.js';
 import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
 import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.service.js';
 import { FeedService } from '../src/feed/feed.service.js';
@@ -287,6 +288,57 @@ describe('Ads of campaigns (e2e)', () => {
 
     await hidden.show(viewer.userId, shop.profileId);
     expect(await shownIn()).toHaveLength(1);
+    await prisma.adCampaign.delete({ where: { id: campaign.id } });
+  });
+
+  it('tells its owner the figures of a campaign, by ad, place and day', async () => {
+    const { ad, campaign } = await advertise();
+    const yesterday = new Date(today.getTime() - DAY_MS);
+    const of = (day: Date, placement: 'FEED' | 'FRAMES', views: number) => ({
+      adId: ad.id,
+      day,
+      placement,
+      views,
+      clicks: 2,
+      spentCents: views / 2,
+    });
+    await prisma.adDayStat.createMany({
+      data: [
+        of(yesterday, 'FEED', 150),
+        of(today, 'FEED', 120),
+        of(today, 'FRAMES', 40),
+      ],
+    });
+    const people = { data: { peopleReached: 200 } };
+    await prisma.ad.update({ where: { id: ad.id }, ...people });
+    await prisma.adCampaign.update({ where: { id: campaign.id }, ...people });
+
+    const figures = await new AdFiguresService(prisma).of(shop, campaign.id);
+    const all = { views: 310, clicks: 6, spentCents: 155 };
+    expect(figures).toMatchObject({
+      ...all,
+      people: 200,
+      byAd: [{ adId: ad.id, people: 200, figures: all }],
+      byDay: [
+        {
+          day: today.toISOString().slice(0, 10),
+          figures: { views: 160, clicks: 4, spentCents: 80 },
+        },
+        {
+          day: yesterday.toISOString().slice(0, 10),
+          figures: { views: 150, clicks: 2, spentCents: 75 },
+        },
+      ],
+    });
+    expect(figures.byPlacement).toHaveLength(2);
+    expect(figures.byPlacement).toContainEqual({
+      placement: 'FEED',
+      figures: { views: 270, clicks: 4, spentCents: 135 },
+    });
+    expect(figures.byPlacement).toContainEqual({
+      placement: 'FRAMES',
+      figures: null,
+    });
     await prisma.adCampaign.delete({ where: { id: campaign.id } });
   });
 

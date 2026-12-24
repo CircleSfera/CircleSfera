@@ -3128,6 +3128,30 @@
         "CANCELLED": "Cancelada"
       },
       "stopped": "Sin mostrarse",
+      "figures": {
+        "title": "Resultados",
+        "load_failed": "No hemos podido cargar los resultados.",
+        "none": "Aún no lo ha visto nadie. Los resultados aparecerán aquí en cuanto empiece a mostrarse.",
+        "views": "Vistas",
+        "people": "Personas",
+        "clicks": "Clics",
+        "spent": "Gastado",
+        "few": "Muy poca gente para dar cifras",
+        "group": "Ver los resultados por",
+        "by": {
+          "ads": "Por anuncio",
+          "places": "Por lugar",
+          "days": "Por día"
+        },
+        "views_of_one": "{{formatted}} vista",
+        "views_of_other": "{{formatted}} vistas",
+        "people_of_one": "{{formatted}} persona",
+        "people_of_other": "{{formatted}} personas",
+        "clicks_of_one": "{{formatted}} clic",
+        "clicks_of_other": "{{formatted}} clics",
+        "all_days": "Ver todos los días",
+        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. Para proteger a la gente, no damos cifras de grupos de menos de 100 personas."
+      },
       "objective_hint": {
         "REACH": "Que te vea cuanta más gente, mejor.",
         "PROFILE_VISITS": "Que la gente entre en tu perfil.",
@@ -5644,7 +5668,7 @@
       "places": {
         "FEED": "Feed",
         "FRAMES": "Frames",
-        "STORIES": "Stories"
+        "STORIES": "Historias"
       },
       "paid": "Pagado",
       "paid_with_vat": "{{total}} ({{vat}} de IVA)",

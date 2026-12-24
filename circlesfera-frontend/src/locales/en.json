@@ -3128,6 +3128,30 @@
         "CANCELLED": "Cancelled"
       },
       "stopped": "Not shown",
+      "figures": {
+        "title": "Results",
+        "load_failed": "We could not load the results.",
+        "none": "Nobody has seen it yet. Its results will be here as soon as it starts to show.",
+        "views": "Views",
+        "people": "People",
+        "clicks": "Clicks",
+        "spent": "Spent",
+        "few": "Too few people to give figures",
+        "group": "See the results by",
+        "by": {
+          "ads": "By ad",
+          "places": "By place",
+          "days": "By day"
+        },
+        "views_of_one": "{{formatted}} view",
+        "views_of_other": "{{formatted}} views",
+        "people_of_one": "{{formatted}} person",
+        "people_of_other": "{{formatted}} people",
+        "clicks_of_one": "{{formatted}} click",
+        "clicks_of_other": "{{formatted}} clicks",
+        "all_days": "See every day",
+        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100."
+      },
       "objective_hint": {
         "REACH": "To be seen by as many people as possible.",
         "PROFILE_VISITS": "To bring people to your profile.",

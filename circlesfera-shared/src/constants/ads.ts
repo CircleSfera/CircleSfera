@@ -249,6 +249,32 @@ export interface ShownAd {
   reasons: AdReasons;
 }
 
+/** Of fewer people than these, an advertiser is told no figure. */
+export const AD_FIGURES_MIN_PEOPLE = 100;
+
+/** What a group of views adds up to. Money in integer cents of euro. */
+export interface AdFigures {
+  views: number;
+  clicks: number;
+  spentCents: number;
+}
+
+/**
+ * What a campaign got for its money. A figure is null when it is of fewer
+ * people than AD_FIGURES_MIN_PEOPLE; the views and their cost are always told.
+ */
+export interface AdCampaignFigures {
+  views: number;
+  spentCents: number;
+  /** How many people saw any of its ads. */
+  people: number | null;
+  clicks: number | null;
+  byAd: { adId: string; people: number | null; figures: AdFigures | null }[];
+  byPlacement: { placement: AdPlacement; figures: AdFigures | null }[];
+  /** The latest first; YYYY-MM-DD, in universal time. */
+  byDay: { day: string; figures: AdFigures | null }[];
+}
+
 /** One ad between stories each time this many people's have been watched. */
 export const PEOPLE_BETWEEN_STORY_ADS = 3;
 /** The most ads asked for at once to show between stories. */

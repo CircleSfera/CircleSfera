@@ -22,6 +22,7 @@ import { BUTTON_GROUP } from '../../ui/buttonWidth';
 import { CreatorBadge, CreatorRow, CreatorSection } from '../CreatorPieces';
 import { creatorToast } from '../creatorToast';
 import AdSetForm from './AdSetForm';
+import CampaignFigures from './CampaignFigures';
 import CampaignForm from './CampaignForm';
 import CampaignPayments from './CampaignPayments';
 import { ConfirmDialog, Hint, RowsLoading } from './CampaignPieces';
@@ -37,6 +38,9 @@ type Open =
   | { what: 'removeSet'; adSet: AdSetView }
   | { what: 'creative'; adSetId: string; ad?: AdView }
   | { what: 'removeCreative'; ad: AdView };
+
+// Those that people see, or have seen.
+const SHOWN_ONCE = ['ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'];
 
 interface Props {
   id: string;
@@ -163,6 +167,11 @@ function Campaign({
       ) : null}
       {campaign.status === 'REJECTED' ? (
         <Notice text={t('creator.campaigns.rejected')} />
+      ) : null}
+
+      {/* Not of one in review, which nobody has seen, unless it ran before. */}
+      {SHOWN_ONCE.includes(campaign.status) ? (
+        <CampaignFigures campaign={campaign} />
       ) : null}
 
       {campaign.adSets.map((adSet) => (
