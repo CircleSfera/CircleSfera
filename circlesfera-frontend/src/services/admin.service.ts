@@ -1,4 +1,9 @@
-import type { PromotionRejectionRule } from '@circlesfera/shared';
+import type {
+  HandRefundKind,
+  HandRefundReason,
+  HandRefundWay,
+  PromotionRejectionRule,
+} from '@circlesfera/shared';
 import type { PaginatedResponse } from '../types';
 import { apiClient } from './api';
 
@@ -577,6 +582,36 @@ export interface AdminDispute {
     type: string;
     sender: { id: string; email: string } | null;
   } | null;
+  // Lost, and the person cannot buy advertising until staff settle it.
+  stopsBuying: boolean;
+}
+
+// A refund the product could not make: staff make it by hand.
+export interface AdminHandRefund {
+  kind: HandRefundKind;
+  id: string;
+  // The most that is owed, VAT included.
+  amountCents: number;
+  currency: string;
+  // Already back with the person: refunded by the provider, or by the bank.
+  refundedCents: number;
+  // Sent by staff, when it was not all.
+  transferredCents: number;
+  takenBackCents: number;
+  reason: HandRefundReason;
+  // Not while the bank decides a dispute of the payment.
+  canSettle: boolean;
+  since: string;
+  payer: { id: string; email: string } | null;
+  stripePaymentIntentId: string | null;
+}
+
+export interface SettleRefund {
+  way: HandRefundWay;
+  amountCents?: number;
+  // What the list said was owed: with another figure it is refused.
+  owedCents: number;
+  note: string;
 }
 
 export interface AdminSubscription {
@@ -1653,7 +1688,15 @@ export const adminApi = {
       `admin/support/tickets/${id}/account`,
     ),
 
-  // Disputes mirrored from the payment provider. Read only.
+  // The refunds left to staff, and how each was settled.
+  getHandRefunds: (page?: number, limit?: number) =>
+    apiClient.get<PaginatedResponse<AdminHandRefund>>('admin/refunds', {
+      params: { page, limit },
+    }),
+  settleHandRefund: (kind: HandRefundKind, id: string, body: SettleRefund) =>
+    apiClient.post(`admin/refunds/${kind}/${id}/settle`, body),
+
+  // Disputes mirrored from the payment provider.
   getDisputes: (params: {
     page?: number;
     limit?: number;
@@ -1662,6 +1705,8 @@ export const adminApi = {
     apiClient.get<
       PaginatedResponse<AdminDispute> & { meta: { openCount: number } }
     >('admin/disputes', { params }),
+  settleDispute: (id: string, note: string) =>
+    apiClient.post(`admin/disputes/${id}/settle`, { note }),
 
   // Platform plan subscriptions. Read only.
   getSubscriptions: (params: {

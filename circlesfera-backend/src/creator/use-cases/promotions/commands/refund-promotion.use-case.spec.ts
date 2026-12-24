@@ -72,6 +72,19 @@ describe('RefundPromotionUseCase', () => {
     );
   });
 
+  it('does not say it was refunded when staff found nothing owed', async () => {
+    mockPrismaService.promotion.findUnique.mockResolvedValue(
+      basePromo({
+        refundedAt: new Date(),
+        refundSkippedReason: 'nothing_owed',
+      }),
+    );
+    expect(await useCase.execute('promo-1', 'admin-reject')).toEqual({
+      refunded: false,
+      reason: 'no_remaining_budget',
+    });
+  });
+
   it('reports already_refunded without calling Stripe', async () => {
     mockPrismaService.promotion.findUnique.mockResolvedValue(
       basePromo({ refundedAt: new Date() }),

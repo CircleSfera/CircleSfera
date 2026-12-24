@@ -8,6 +8,14 @@ export const RUNNING_AD_CAMPAIGN = [
   'PAUSED',
 ] as const satisfies AdCampaignStatus[];
 
+// A payment that still pays for its campaign: taken, and nobody has worked
+// out yet what is given back of it.
+export const LIVE_AD_PAYMENT = {
+  status: 'PAID',
+  refundBudgetCents: null,
+  closedAt: null,
+} as const satisfies Prisma.AdCampaignPaymentWhereInput;
+
 // Holds a campaign until the transaction ends, as every write to it, its ad
 // sets or its ads does.
 export async function holdAdCampaign(
@@ -120,13 +128,14 @@ export async function settleAdReview(
   return next;
 }
 
-// Whether a payment of the campaign was not given back.
+// Whether a payment still pays for the campaign: neither given back nor
+// about to be.
 async function isStillPaid(
   tx: Prisma.TransactionClient,
   campaignId: string,
 ): Promise<boolean> {
   const payments = await tx.adCampaignPayment.findMany({
-    where: { campaignId, status: 'PAID' },
+    where: { campaignId, ...LIVE_AD_PAYMENT },
     select: { id: true },
   });
   if (payments.length === 0) return false;

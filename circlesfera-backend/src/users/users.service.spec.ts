@@ -74,7 +74,10 @@ describe('UsersService', () => {
   // What the person paid for.
   const paymentModels = {
     promotion: { findMany: vi.fn().mockResolvedValue([]) },
-    adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
+    adCampaignPayment: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
@@ -272,7 +275,12 @@ describe('UsersService', () => {
         .mockResolvedValueOnce({ id: 'u1', deviceSignals: [], signIns: [] })
         .mockResolvedValueOnce({ profiles: [] });
       paymentModels.promotion.findMany.mockResolvedValueOnce([
-        { status: 'ACTIVE', budgetCents: 500 },
+        { status: 'ACTIVE', refundedAt: new Date(0) },
+        {
+          status: 'CANCELLED',
+          refundedAt: new Date(0),
+          refundSkippedReason: 'nothing_owed',
+        },
       ]);
       paymentModels.adCampaignPayment.findMany.mockResolvedValueOnce([
         { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
@@ -308,7 +316,11 @@ describe('UsersService', () => {
         },
       });
       expect(data.payments).toEqual({
-        promotions: [{ status: 'ACTIVE', budgetCents: 500 }],
+        promotions: [
+          { status: 'ACTIVE', refundedAt: new Date(0) },
+          // Nothing was given back of it.
+          { status: 'CANCELLED', refundedAt: null },
+        ],
         adPayments: [
           { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
         ],
@@ -835,12 +847,19 @@ describe('UsersService', () => {
     };
     const conversation = { findUnique: vi.fn() };
     const message = { create: vi.fn() };
+    const promotionWrites = {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    };
     beforeEach(() => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
+      heldModels.adCampaign.findMany.mockResolvedValue([]);
       message.create.mockImplementation(
         ({ data }: { data: { conversationId: string; senderId: string } }) =>
           Promise.resolve({ id: 'notice-1', ...data }),
       );
       (mockPrismaService as Record<string, unknown>).message = message;
+      Object.assign(paymentModels.promotion, promotionWrites);
       storedFile.findMany.mockResolvedValue([
         { key: '/uploads/own-1.jpg' },
         { key: '/uploads/own-2.mp4' },
@@ -910,7 +929,7 @@ describe('UsersService', () => {
       participant.findMany.mockResolvedValueOnce([
         { conversationId: 'group-1' },
       ]);
-      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
       mockEventEmitter.emit.mockClear();
 
       await expect(service.deleteScheduledUser('u_back')).resolves.toBe(false);
@@ -961,10 +980,37 @@ describe('UsersService', () => {
       expect(batches).toEqual([500, 500, 201]);
     });
 
-    it('queues no file when the account was restored meanwhile', async () => {
-      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 0 });
+    it('works out what its campaigns did not spend before they are gone, and ends its promotions, only once the account is held', async () => {
+      await service.deleteScheduledUser('u_sched');
+
+      const { updateMany, deleteMany } = mockPrismaService.user;
+      const { findMany } = heldModels.adCampaign;
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ profile: { userId: 'u_sched' } }),
+        }),
+      );
+      const [held, ended, letGo, promotionsEnded, deleted] = [
+        updateMany,
+        findMany,
+        paymentModels.adCampaignPayment.updateMany,
+        promotionWrites.updateMany,
+        deleteMany,
+      ].map((query) => query.mock.invocationCallOrder.at(-1) ?? 0);
+      expect(held).toBeLessThan(ended);
+      expect(ended).toBeLessThan(letGo);
+      expect(letGo).toBeLessThan(promotionsEnded);
+      expect(promotionsEnded).toBeLessThan(deleted);
+    });
+
+    it('erases nothing when the account was restored meanwhile', async () => {
+      mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.user.deleteMany.mockClear();
+      heldModels.adCampaign.findMany.mockClear();
       const res = await service.deleteScheduledUser('u_restored');
       expect(res).toBe(false);
+      expect(mockPrismaService.user.deleteMany).not.toHaveBeenCalled();
+      expect(heldModels.adCampaign.findMany).not.toHaveBeenCalled();
       expect(mockUploadsService.scheduleMediaDeletion).not.toHaveBeenCalled();
     });
   });

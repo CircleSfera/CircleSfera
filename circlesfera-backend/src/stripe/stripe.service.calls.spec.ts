@@ -19,6 +19,12 @@ const client = {
     },
   },
   refunds: { create: vi.fn(), list: vi.fn(), retrieve: vi.fn() },
+  creditNotes: {
+    create: vi.fn(),
+    preview: vi.fn(),
+    list: vi.fn(),
+    retrieve: vi.fn(),
+  },
   paymentIntents: { retrieve: vi.fn() },
   invoices: { list: vi.fn(), voidInvoice: vi.fn() },
   invoicePayments: { list: vi.fn() },
@@ -997,6 +1003,192 @@ describe('StripeService refund of a checkout', () => {
     );
     client.refunds.create.mockResolvedValue({ id: 're_new' });
     await expect(ask()).resolves.toEqual({ id: 're_new' });
+  });
+
+  describe('with the credit note that corrects its invoice', () => {
+    const listOf = (items: object[]) => ({
+      async *[Symbol.asyncIterator]() {
+        yield* items;
+      },
+    });
+    const note = {
+      id: 'cn_1',
+      status: 'issued',
+      metadata: { adPaymentId: 'pay-1' },
+      subtotal: 3800,
+      total: 4598,
+      total_excluding_tax: 3800,
+      currency: 'eur',
+      refunds: [{ refund: { id: 're_1', status: 'succeeded' } }],
+    };
+    const made = {
+      creditNoteId: 'cn_1',
+      refundId: 're_1',
+      status: 'succeeded',
+      isStopped: false,
+      totalCents: 4598,
+      vatCents: 798,
+      currency: 'eur',
+    };
+    const ask = () =>
+      serviceWith().service.refundWithCreditNote({
+        checkoutSessionId: 'cs_1',
+        amountBeforeTaxCents: 3800,
+        memo: 'Budget not spent',
+        idempotencyKey: 'ad-refund-pay-1',
+        metadata: { adPaymentId: 'pay-1' },
+        oncePer: 'adPaymentId',
+      });
+    const lines = [
+      { type: 'invoice_line_item', invoice_line_item: 'il_1', amount: 3800 },
+    ];
+
+    beforeEach(() => {
+      client.checkout.sessions.retrieve.mockResolvedValue({
+        payment_intent: 'pi_1',
+        amount_total: 6050,
+        invoice: { id: 'in_1', lines: { data: [{ id: 'il_1' }] } },
+      });
+      client.refunds.list.mockReturnValue(listOf([]));
+      client.creditNotes.list.mockReturnValue(listOf([]));
+      client.creditNotes.preview.mockResolvedValue({ total: 4598 });
+      client.creditNotes.create.mockReset().mockResolvedValue(note);
+    });
+
+    it('gives back the part asked for with its tax, in one call', async () => {
+      await expect(ask()).resolves.toEqual(made);
+
+      expect(client.creditNotes.preview).toHaveBeenCalledWith({
+        invoice: 'in_1',
+        lines,
+      });
+      expect(client.creditNotes.create).toHaveBeenCalledWith(
+        {
+          invoice: 'in_1',
+          lines,
+          refund_amount: 4598,
+          memo: 'Budget not spent',
+          metadata: { adPaymentId: 'pay-1' },
+          expand: ['refunds.refund'],
+        },
+        { idempotencyKey: 'ad-refund-pay-1' },
+      );
+      expect(client.refunds.create).not.toHaveBeenCalled();
+    });
+
+    it('answers with the one already made instead of a second', async () => {
+      client.creditNotes.list.mockReturnValue(
+        listOf([
+          { ...note, id: 'cn_void', status: 'void' },
+          { ...note, id: 'cn_other', metadata: { adPaymentId: 'pay-2' } },
+          note,
+        ]),
+      );
+      // Its own refund is on the payment too: it is not one made outside.
+      client.refunds.list.mockReturnValue(
+        listOf([{ id: 're_1', amount: 4598, status: 'succeeded' }]),
+      );
+      await expect(ask()).resolves.toEqual(made);
+      expect(client.creditNotes.create).not.toHaveBeenCalled();
+    });
+
+    describe('when the one made failed', () => {
+      const failed = (failure_reason: string) => ({
+        ...note,
+        refunds: [{ refund: { id: 're_1', status: 'failed', failure_reason } }],
+      });
+
+      it.each([
+        ['declined', false],
+        ['charge_for_pending_refund_disputed', true],
+      ])('says why: %s', async (reason, isStopped) => {
+        client.creditNotes.list.mockReturnValue(listOf([failed(reason)]));
+        client.refunds.list.mockReturnValue(
+          listOf([{ id: 're_1', amount: 4598, status: 'failed' }]),
+        );
+        await expect(ask()).resolves.toEqual({
+          ...made,
+          status: 'failed',
+          isStopped,
+        });
+        expect(client.creditNotes.create).not.toHaveBeenCalled();
+      });
+
+      it('tells of another that gave it all back since', async () => {
+        client.creditNotes.list.mockReturnValue(listOf([failed('declined')]));
+        client.refunds.list.mockReturnValue(
+          listOf([
+            { id: 're_1', amount: 4598, status: 'failed' },
+            { id: 're_2', amount: 6050, status: 'succeeded' },
+          ]),
+        );
+        await expect(ask()).rejects.toMatchObject({
+          refundId: 're_2',
+          inFull: true,
+        });
+      });
+    });
+
+    it.each([
+      ['a part of it', 3000, 'succeeded', false],
+      ['all of it', 6050, 'succeeded', true],
+      ['all of it, not yet sure', 6050, 'pending', false],
+    ])(
+      'gives nothing back when somebody gave back %s by hand',
+      async (_case, amount, status, inFull) => {
+        client.refunds.list.mockReturnValue(
+          listOf([
+            { id: 're_failed', amount: 6050, status: 'failed' },
+            { id: 're_by_hand', amount, status },
+          ]),
+        );
+        const error = await ask().catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(RefundedOutsideError);
+        expect(error).toMatchObject({ refundId: 're_by_hand', inFull });
+        expect(client.creditNotes.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['there is no invoice yet', { payment_intent: 'pi_1', invoice: null }],
+      [
+        'nothing was paid',
+        {
+          payment_intent: null,
+          invoice: { id: 'in_1', lines: { data: [{ id: 'il_1' }] } },
+        },
+      ],
+    ])('fails, to be tried again, when %s', async (_case, session) => {
+      client.checkout.sessions.retrieve.mockResolvedValue(session);
+      await expect(ask()).rejects.toThrow('has no invoice yet');
+      expect(client.creditNotes.create).not.toHaveBeenCalled();
+    });
+
+    it('fails when the credit note gave nothing back', async () => {
+      client.creditNotes.create.mockResolvedValue({ ...note, refunds: [] });
+      await expect(ask()).rejects.toThrow('has no refund');
+    });
+
+    it('reads what the provider answers in short', async () => {
+      client.checkout.sessions.retrieve.mockResolvedValue({
+        payment_intent: { id: 'pi_1' },
+        amount_total: null,
+        invoice: { id: 'in_1', lines: { data: [{ id: 'il_1' }] } },
+      });
+      client.creditNotes.create.mockResolvedValue({
+        ...note,
+        total_excluding_tax: null,
+        refunds: [{ refund: 're_1' }],
+      });
+      await expect(ask()).resolves.toEqual({ ...made, status: null });
+    });
+
+    it('gives its document', async () => {
+      client.creditNotes.retrieve.mockResolvedValue({ pdf: 'https://pdf' });
+      await expect(
+        serviceWith().service.getCreditNotePdf('cn_1'),
+      ).resolves.toBe('https://pdf');
+    });
   });
 
   it('never refunds more than was paid', async () => {

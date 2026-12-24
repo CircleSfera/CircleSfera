@@ -32,6 +32,8 @@ import { AdminPlansController } from './admin-plans.controller.js';
 import { AdminPlansService } from './admin-plans.service.js';
 import { AdminProfileSuspensionController } from './admin-profile-suspension.controller.js';
 import { AdminProfileSuspensionService } from './admin-profile-suspension.service.js';
+import { AdminRefundsController } from './admin-refunds.controller.js';
+import { AdminRefundsService } from './admin-refunds.service.js';
 import { AdminRiskCasesController } from './admin-risk-cases.controller.js';
 import { AdminRiskCasesService } from './admin-risk-cases.service.js';
 import { AdminStatsController } from './admin-stats.controller.js';
@@ -88,6 +90,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     AdminOpsController,
     AdminPlansController,
     AdminDisputesController,
+    AdminRefundsController,
     AdminSubscriptionsController,
     AdminOperatorsController,
     AdminStatsController,
@@ -102,6 +105,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     AdminOpsService,
     AdminPlansService,
     AdminDisputesService,
+    AdminRefundsService,
     AdminSubscriptionsService,
     AdminOperatorsService,
     AdminUsersService,

@@ -12,10 +12,12 @@
  *                       retention window expires.
  *  - OPERATIONAL      : Records that serve product features only. No retention obligation
  *                       beyond product necessity. Deleted via CASCADE when the owning
- *                       user is hard-deleted.
+ *                       user is hard-deleted, but for the promotions still owed.
  *  - SOCIAL_CONTENT   : User-generated content on Profile. Deleted on hard-deletion;
  *                       platform moderation logs may be retained separately.
  */
+
+import { SETTLED_PROMOTION_RETENTION_DAYS } from '../common/constants/data-retention.constants.js';
 
 export type RetentionClass =
   'FINANCIAL_AUDIT' | 'OPERATIONAL' | 'SOCIAL_CONTENT';
@@ -74,18 +76,19 @@ export const DATA_RETENTION_POLICY = {
   },
 
   /**
-   * Ad promotions (paid campaign metadata and budget ledger).
-   * Budget already settled in Stripe at campaign closure.
-   * Cascade-deleted: no independent audit obligation post-settlement.
+   * Promotions of a post. One never paid, or spent whole, goes with the
+   * account. One paid with budget left stays without its owner, for what it
+   * did not spend to be given back, and the maintenance job deletes it once
+   * that has been settled for as long as said here.
    */
   Promotion: {
     label: 'Advertising Promotion',
     model: 'Promotion',
     retentionClass: 'OPERATIONAL',
-    retentionDays: 0,
-    disposalMethod: 'CASCADE_DELETE',
+    retentionDays: SETTLED_PROMOTION_RETENTION_DAYS,
+    disposalMethod: 'SET_NULL_ON_USER_DELETE',
     rationale:
-      'Promotion budget settled via Stripe PaymentIntent. No independent retention obligation after settlement. Cascade-delete is acceptable.',
+      'What was not spent is owed to whoever paid, account or not. The payment itself is kept in the ledger.',
   },
 
   /**

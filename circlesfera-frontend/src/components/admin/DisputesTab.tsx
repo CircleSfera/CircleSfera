@@ -1,20 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, ShieldAlert } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AdminDispute, adminApi } from '../../services/admin.service';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatDay } from '../../utils/format';
 import { formatCents } from '../../utils/money';
+import { Button } from '../ui';
 import { AdminEmptyState } from './AdminEmptyState';
 import {
   ADMIN_PAGE_LIST_STATE,
   ADMIN_PAGE_ROW,
+  ADMIN_ROW_ACTIONS,
   AdminListRow,
 } from './AdminList';
 import { AdminPageHeader } from './AdminPageHeader';
 import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { Pagination } from './AdminTable';
+import { SettleDisputeDialog } from './SettleDisputeDialog';
+import { StripeLink } from './StripeLink';
+import { isStepUpCancelled, useAdminStepUp } from './useAdminStepUp';
 import { usePageInRange } from './usePageInRange';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,12 +39,20 @@ function statusColor(dispute: AdminDispute): string {
 }
 
 /**
- * Disputes opened at the payment provider. Read only: the row says what is
- * disputed, why, in what state and when the answer is due, and links to the
- * provider, where the dispute is answered.
+ * Disputes opened at the payment provider. The row says what is disputed, why,
+ * in what state and when the answer is due, and links to the provider, where
+ * the dispute is answered. One lost that keeps the person from buying is
+ * settled here.
  */
-export default function DisputesTab() {
+export default function DisputesTab({
+  onToast,
+}: {
+  onToast: (message: string, type: 'success' | 'error') => void;
+}) {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const stepUp = useAdminStepUp();
+  const [settling, setSettling] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [state, setState] = useState<'open' | 'closed' | 'all'>('open');
 
@@ -54,6 +68,23 @@ export default function DisputesTab() {
         .then((res) => res.data),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
+
+  const settle = useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) =>
+      stepUp.run(() => adminApi.settleDispute(id, note)),
+    onSuccess: (_, { id }) => {
+      // Only its own dialog: another may have been opened meanwhile.
+      setSettling((open) => (open === id ? null : open));
+      onToast(t('admin.disputes.settled'), 'success');
+    },
+    onError: (err) => {
+      if (isStepUpCancelled(err)) return;
+      onToast(apiErrorMessage(err, t, 'admin.disputes.settle_failed'), 'error');
+    },
+    // Read again also when it failed: somebody else may have settled it.
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'disputes'] }),
+  });
 
   const now = Date.now();
 
@@ -150,6 +181,11 @@ export default function DisputesTab() {
                           date: formatDay(dispute.openedAt, i18n.language),
                         })}
                       </span>
+                      {dispute.stopsBuying && (
+                        <span className="w-full text-white/80">
+                          {t('admin.disputes.stops_buying')}
+                        </span>
+                      )}
                       {left !== null && dispute.evidenceDueBy && (
                         <span
                           className={
@@ -178,19 +214,25 @@ export default function DisputesTab() {
                   }
                   actionBeside
                   primaryAction={
-                    <a
-                      href={`https://dashboard.stripe.com/disputes/${encodeURIComponent(dispute.stripeDisputeId)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="-ml-3 sm:ml-0 inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-xl sm:rounded-full sm:border sm:border-white/10 sm:bg-white/5 px-3 text-sm sm:text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30 whitespace-nowrap"
-                    >
-                      {t(
-                        dispute.closedAt
-                          ? 'admin.disputes.open_in_stripe'
-                          : 'admin.disputes.answer_in_stripe',
+                    <div className={ADMIN_ROW_ACTIONS}>
+                      <StripeLink
+                        page="disputes"
+                        id={dispute.stripeDisputeId}
+                        label={t(
+                          dispute.closedAt
+                            ? 'admin.disputes.open_in_stripe'
+                            : 'admin.disputes.answer_in_stripe',
+                        )}
+                      />
+                      {dispute.stopsBuying && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setSettling(dispute.id)}
+                        >
+                          {t('admin.disputes.settle')}
+                        </Button>
                       )}
-                      <ExternalLink size={14} aria-hidden="true" />
-                    </a>
+                    </div>
                   }
                 />
               );
@@ -202,6 +244,16 @@ export default function DisputesTab() {
       {data && data.data.length > 0 && (
         <Pagination meta={data.meta} onPageChange={setPage} />
       )}
+
+      {settling && (
+        <SettleDisputeDialog
+          key={settling}
+          saving={settle.isPending}
+          onClose={() => setSettling(null)}
+          onSettle={(note) => settle.mutate({ id: settling, note })}
+        />
+      )}
+      {stepUp.dialog}
     </div>
   );
 }

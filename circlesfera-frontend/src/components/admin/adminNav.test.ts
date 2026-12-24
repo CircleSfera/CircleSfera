@@ -51,6 +51,7 @@ describe('the two staff sites', () => {
       'company-verifications',
       'subscriptions',
       'disputes',
+      'refunds',
       'promotions',
       'creatives',
       'monetization',

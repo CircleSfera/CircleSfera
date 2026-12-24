@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import { NOTHING_WAS_OWED } from '../../../../common/payments/refund-errors.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import {
   RefundedOutsideError,
@@ -31,8 +32,8 @@ export type RefundPromotionResult =
     };
 
 // How long a claim to refund a promotion holds: one older was left by a try
-// that stopped half-way, and is taken over (the provider's key, the same
-// for every try, answers with the refund that try made, if it made one).
+// that stopped half-way, and is taken over (the provider is asked first for
+// the refund that try made, if it made one).
 const REFUND_CLAIM_MS = 10 * 60 * 1000;
 
 @Injectable()
@@ -47,8 +48,8 @@ export class RefundPromotionUseCase {
   // Refunds what a promotion did not spend, once, whoever asks (cancel,
   // staff reject, the end-date job): the promotion is claimed first, in one
   // conditional write, so two asking at the same moment never both refund,
-  // and the provider's key is the promotion's, whatever the reason, so a try
-  // that stopped half-way and is taken over gets the same refund back.
+  // and the provider is asked for the promotion's, whatever the reason, so a
+  // try that stopped half-way and is taken over gets the same refund back.
   async execute(
     promotionId: string,
     reason: string,
@@ -60,7 +61,13 @@ export class RefundPromotionUseCase {
       throw new NotFoundException('Promotion not found');
     }
     if (promo.refundedAt) {
-      return { refunded: false, reason: 'already_refunded' };
+      return {
+        refunded: false,
+        reason:
+          promo.refundSkippedReason === NOTHING_WAS_OWED
+            ? 'no_remaining_budget'
+            : 'already_refunded',
+      };
     }
     if (!promo.stripePaymentIntentId || !promo.chargedAt) {
       return { refunded: false, reason: 'not_charged' };
@@ -127,7 +134,11 @@ export class RefundPromotionUseCase {
       refund = await this.stripeService.createRefundFromCheckoutSession({
         checkoutSessionId: promo.stripePaymentIntentId,
         amountInCents,
-        idempotencyKey: `promotion-refund-${promotionId}`,
+        // The provider answers the same to the same key for a day, errors
+        // included: each failed try that is counted gives way to a new one.
+        idempotencyKey: promo.refundAttempts
+          ? `promotion-refund-${promotionId}-${promo.refundAttempts}`
+          : `promotion-refund-${promotionId}`,
         metadata: {
           promotionId,
           type: reason,

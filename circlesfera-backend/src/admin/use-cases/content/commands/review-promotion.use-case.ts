@@ -91,11 +91,14 @@ export class ReviewPromotionUseCase {
         .catch(() => undefined);
     }
 
-    const recipientProfile = await this.prisma.profile.findFirst({
-      where: { userId: rejected.userId },
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    // Nobody to tell once the account is erased.
+    const recipientProfile =
+      rejected.userId &&
+      (await this.prisma.profile.findFirst({
+        where: { userId: rejected.userId },
+        select: { id: true },
+        orderBy: { createdAt: 'asc' },
+      }));
     if (recipientProfile) {
       await this.notificationsService.create({
         recipientId: recipientProfile.id,

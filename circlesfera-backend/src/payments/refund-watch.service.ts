@@ -71,15 +71,16 @@ export class RefundWatchService {
           await this.paymentEvents.handleRefundFailed(refund, (paid) =>
             this.stripe.getRefundsOf(paid),
           );
-          continue;
         }
-        const ended = !refund || refund.status === 'succeeded';
+        const isWaiting =
+          refund?.status === 'pending' || refund?.status === 'requires_action';
         await this.prisma.promotion.updateMany({
           where: { id, ...waiting },
-          // One still pending only moves behind the others.
-          data: ended
-            ? { refundConfirmedAt: new Date() }
-            : { updatedAt: new Date() },
+          // One still pending only moves behind the others. One that failed is
+          // owed again and no longer here, or nothing of it is owed.
+          data: isWaiting
+            ? { updatedAt: new Date() }
+            : { refundConfirmedAt: new Date() },
         });
       } catch (error) {
         this.logger.warn(

@@ -287,5 +287,16 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
 
     expect(mockRefundPromotionUseCase.execute).not.toHaveBeenCalled();
     expect(result.refund.status).toBe('already_refunded');
+
+    // Closed by staff with nothing to give back.
+    mockPrismaService.promotion.findFirst.mockResolvedValue(
+      basePromo({
+        status: PromotionStatus.CANCELLED,
+        refundedAt: new Date(),
+        refundSkippedReason: 'nothing_owed',
+      }),
+    );
+    const again = await useCase.cancelPromotion('user-1', 'promo-1');
+    expect(again.refund.status).toBe('none');
   });
 });

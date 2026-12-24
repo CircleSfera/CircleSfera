@@ -30,8 +30,11 @@ import {
   announceAdminNotices,
   ensureGroupAdmin,
 } from '../chat/services/group-admin-succession.service.js';
+import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
+import { endPromotionsOf } from '../common/payments/ended-promotions.js';
+import { NOTHING_WAS_OWED } from '../common/payments/refund-errors.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
 import { CryptoService } from '../common/services/crypto.service.js';
@@ -478,6 +481,7 @@ export class UsersService {
           clicks: true,
           chargedAt: true,
           refundedAt: true,
+          refundSkippedReason: true,
           disputedAt: true,
           rejectionRule: true,
           rejectionReason: true,
@@ -499,6 +503,7 @@ export class UsersService {
           billingCountry: true,
           billingPostalCode: true,
           paidAt: true,
+          refundedCents: true,
           createdAt: true,
           campaign: { select: { name: true } },
         },
@@ -516,7 +521,18 @@ export class UsersService {
         },
       }),
     ]);
-    return { promotions, adPayments, disputes };
+    return {
+      promotions: promotions.map(({ refundSkippedReason, ...promotion }) => ({
+        ...promotion,
+        // Settled by staff with nothing to give back, there was no refund.
+        refundedAt:
+          refundSkippedReason === NOTHING_WAS_OWED
+            ? null
+            : promotion.refundedAt,
+      })),
+      adPayments,
+      disputes,
+    };
   }
 
   // The rest of what is kept about the person, for the export: warnings and
@@ -781,17 +797,26 @@ export class UsersService {
         },
         select: { conversationId: true },
       });
-      const result = await tx.user.deleteMany({
-        where: {
-          id: userId,
-          isActive: false,
-          OR: [
-            { scheduledDeletionAt: { not: null } },
-            { deletedAt: { not: null } },
-          ],
-        },
+      const due = {
+        id: userId,
+        isActive: false,
+        OR: [
+          { scheduledDeletionAt: { not: null } },
+          { deletedAt: { not: null } },
+        ],
+      } satisfies Prisma.UserWhereInput;
+      // Changes nothing, and holds the account: it cannot be restored from
+      // here on, so what follows is never done to one that stays.
+      const held = await tx.user.updateMany({
+        where: due,
+        data: { isActive: false },
       });
-      if (result.count === 0) return false;
+      if (held.count === 0) return false;
+      // Its payments outlive its campaigns: what those did not spend is
+      // worked out while it still can be, and given back later.
+      await endAdCampaignsOf(tx, userId);
+      await endPromotionsOf(tx, userId);
+      await tx.user.deleteMany({ where: due });
       for (const { conversationId } of administered) {
         const notice = await ensureGroupAdmin(tx, conversationId);
         if (notice) notices.push(notice);

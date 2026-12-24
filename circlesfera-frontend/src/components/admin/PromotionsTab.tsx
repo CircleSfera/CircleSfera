@@ -39,7 +39,7 @@ import { usePageInRange } from './usePageInRange';
 
 interface AdminPromotion {
   id: string;
-  userId: string;
+  userId: string | null;
   targetType: string;
   targetId: string;
   budgetCents: number;
@@ -52,13 +52,14 @@ interface AdminPromotion {
   createdAt: string;
   // The bank disputes its payment, or took it back.
   disputedAt?: string | null;
+  // Null once the account is erased.
   user: {
     email: string;
     profile: {
       username: string;
       avatar: string;
     };
-  };
+  } | null;
   target?: any;
 }
 
@@ -280,7 +281,8 @@ export default function PromotionsTab({ onToast }: Props) {
                         @{selectedPromo.user?.profile?.username || '—'}
                       </h3>
                       <p className="text-xs text-white/70">
-                        {selectedPromo.user.email}
+                        {selectedPromo.user?.email ??
+                          t('admin.refunds.no_account')}
                       </p>
                     </div>
                   </div>

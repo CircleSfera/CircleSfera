@@ -1988,7 +1988,7 @@ model OutboxEvent {
 
 model Promotion {
   id          String              @id @default(uuid())
-  userId      String
+  userId      String? // Null once the account is erased: what it is owed is not
   targetType  PromotionTargetType
   targetId    String
   budgetCents Int                 @default(0) // Remaining budget in cents
@@ -2031,6 +2031,8 @@ model Promotion {
   refundAttempts        Int?
   refundSkippedAt       DateTime?
   refundSkippedReason   String?
+  // Of what was left to staff, what they found was not owed, VAT included.
+  refundWaivedCents     Int?
   // Set while the bank disputes its payment, and kept if the bank gives the
   // money back: meanwhile it is not shown and nothing of it is refunded.
   disputedAt            DateTime?
@@ -2046,7 +2048,7 @@ model Promotion {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   views PromotionView[]
 
   @@index([userId])
@@ -2126,6 +2128,8 @@ model AdCampaign {
   // Set while the bank disputes a payment of it, and kept if the bank gives
   // the money back: a campaign with it is neither approved nor shown.
   disputedAt DateTime?
+  // What its views have cost, before VAT, since it was last paid as a draft.
+  spentCents Int             @default(0)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
@@ -2143,7 +2147,7 @@ model AdCampaign {
 // - PAID: paid, and the campaign took it.
 // - CANCELLED: never paid; the page expired or the advertiser gave it up.
 // - NOT_APPLIED: paid, but the campaign could not take it (it was erased
-//   meanwhile, for instance): staff refund it.
+//   meanwhile, for instance): it is refunded whole.
 enum AdPaymentStatus {
   PENDING
   PAID
@@ -2180,6 +2184,29 @@ model AdCampaignPayment {
   // The payment page at the provider, once it is made.
   checkoutSessionId String?   @unique
   paidAt            DateTime?
+  // What is given back of it, before VAT: worked out once, when its campaign
+  // is over or could not take it, and never changed. Null while it still
+  // pays for its campaign.
+  refundBudgetCents Int?
+  // Taken by whoever is refunding it, so two never do.
+  refundClaimedAt   DateTime?
+  // The tries that failed, and when and why it was left to staff to do it by
+  // hand. The reason is a code, never the provider's message.
+  refundAttempts      Int?
+  refundSkippedAt     DateTime?
+  refundSkippedReason String?
+  // Of what was left to staff, what they found was not owed, VAT included.
+  refundWaivedCents   Int?
+  // What the advertiser got back, VAT included, and the provider's credit
+  // note that corrects the invoice.
+  refundedCents     Int?
+  creditNoteId      String?
+  // The refund of that credit note at the provider: any other of the payment
+  // was made by hand.
+  refundId          String?
+  // Nothing more of it is owed: given back, spent whole, or taken back by
+  // the bank.
+  closedAt          DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -2190,6 +2217,8 @@ model AdCampaignPayment {
   // its migration.
   @@index([campaignId])
   @@index([userId])
+  // The refunds still due, the ones tried longest ago first.
+  @@index([closedAt, updatedAt])
   @@map("ad_campaign_payments")
 }
 
@@ -2372,6 +2401,9 @@ model PaymentDispute {
   evidenceDueBy DateTime?
   openedAt      DateTime
   closedAt      DateTime?
+  // One lost leaves what was already given unpaid: when staff settled it with
+  // the person, who may buy again from then on.
+  settledAt     DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -3332,6 +3364,9 @@ enum AdminAction {
   SUBSCRIPTION_CANCELLED
   PROMOTION_APPROVED
   PROMOTION_REJECTED
+  // Money staff gave back by hand, and a lost dispute settled with the person.
+  REFUND_SETTLED
+  DISPUTE_SETTLED
   AD_APPROVED
   AD_REJECTED
   CREATE_AUDIO

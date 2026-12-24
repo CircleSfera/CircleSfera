@@ -8,6 +8,7 @@ export * from './creator-profile.js';
 export * from './favorites.js';
 export * from './frame-look.js';
 export * from './gifs.js';
+export * from './hand-refunds.js';
 export * from './hidden-words.js';
 export * from './legal-texts.js';
 export * from './live-schedule.js';

@@ -31,6 +31,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Undo2,
   Users,
 } from 'lucide-react';
 import {
@@ -71,6 +72,7 @@ export type AdminTab =
   | 'plans'
   | 'subscriptions'
   | 'disputes'
+  | 'refunds'
   | 'roles'
   | 'trust'
   | 'live'
@@ -135,6 +137,7 @@ export const ADMIN_TAB_PERMISSIONS: Record<
   plans: 'plans',
   subscriptions: 'payments',
   disputes: 'payments',
+  refunds: 'payments',
   // The review area, read only: how the rules are enforced in the Admin
   // Panel, what is sold and who sells it in the Backoffice.
   'review-compliance': 'review',
@@ -335,6 +338,11 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: ShieldAlert,
       },
       {
+        id: 'refunds',
+        labelKey: 'admin.nav.refunds',
+        icon: Undo2,
+      },
+      {
         id: 'operations',
         labelKey: 'backoffice.nav.operations',
         icon: Server,
@@ -372,6 +380,7 @@ const BACKOFFICE_TABS: readonly AdminTab[] = [
   'company-verifications',
   'subscriptions',
   'disputes',
+  'refunds',
   'promotions',
   'creatives',
   'monetization',

@@ -5,7 +5,7 @@ import { renderWithProviders } from '../../test/test-utils';
 import DisputesTab from './DisputesTab';
 
 vi.mock('../../services/admin.service', () => ({
-  adminApi: { getDisputes: vi.fn() },
+  adminApi: { getDisputes: vi.fn(), settleDispute: vi.fn() },
 }));
 
 const inDays = (days: number) =>
@@ -20,6 +20,7 @@ const dispute = (overrides: Record<string, unknown> = {}) => ({
   evidenceDueBy: inDays(2),
   openedAt: '2026-10-01T00:00:00.000Z',
   closedAt: null,
+  stopsBuying: false,
   user: null,
   transaction: {
     id: 'tx-1',
@@ -28,6 +29,7 @@ const dispute = (overrides: Record<string, unknown> = {}) => ({
   },
   ...overrides,
 });
+const onToast = vi.fn();
 const list = (data: unknown[]) => ({
   data: {
     data,
@@ -48,7 +50,7 @@ describe('DisputesTab', () => {
 
   it('opens on the open disputes', async () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(list([]) as never);
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(await screen.findByText('No open disputes')).toBeInTheDocument();
     expect(adminApi.getDisputes).toHaveBeenCalledWith(
@@ -60,7 +62,7 @@ describe('DisputesTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(
       list([dispute()]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(await screen.findByText(/19[.,]99/)).toBeInTheDocument();
     expect(screen.getByText('ana@example.com')).toBeInTheDocument();
@@ -75,7 +77,7 @@ describe('DisputesTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(
       list([dispute(), dispute({ id: 'd-2' })]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     const amounts = await screen.findAllByText(/19[.,]99/);
     expect(amounts).toHaveLength(2);
@@ -89,7 +91,7 @@ describe('DisputesTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(
       list([dispute()]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     const link = await screen.findByRole('link', { name: /Answer in Stripe/ });
     expect(link).toHaveAttribute(
@@ -111,7 +113,7 @@ describe('DisputesTab', () => {
         }),
       ]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(await screen.findByText('Lost')).toBeInTheDocument();
     expect(screen.getByText('bank_cannot_process')).toBeInTheDocument();
@@ -129,7 +131,7 @@ describe('DisputesTab', () => {
         }),
       ]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(await screen.findByText('luz@example.com')).toBeInTheDocument();
     expect(screen.getByText('Payment of a plan')).toBeInTheDocument();
@@ -143,7 +145,7 @@ describe('DisputesTab', () => {
         }),
       ]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(await screen.findByText('Account not known')).toBeInTheDocument();
     expect(screen.queryByText('Payment of a plan')).not.toBeInTheDocument();
@@ -153,7 +155,7 @@ describe('DisputesTab', () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(
       list([dispute({ evidenceDueBy: inDays(-2) })]) as never,
     );
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(
       await screen.findByText(/The deadline ended on/),
@@ -162,7 +164,7 @@ describe('DisputesTab', () => {
 
   it('asks for every dispute when "All" is chosen', async () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(list([]) as never);
-    renderWithProviders(<DisputesTab />);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
     await screen.findByText('No open disputes');
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
@@ -172,5 +174,89 @@ describe('DisputesTab', () => {
         expect.objectContaining({ state: undefined, page: 1 }),
       ),
     );
+  });
+
+  it('settles a lost one that keeps the person from buying, with its note', async () => {
+    vi.mocked(adminApi.getDisputes).mockResolvedValue(
+      list([
+        dispute({
+          status: 'lost',
+          closedAt: '2026-11-01T00:00:00.000Z',
+          stopsBuying: true,
+        }),
+      ]) as never,
+    );
+    vi.mocked(adminApi.settleDispute).mockResolvedValue({} as never);
+    renderWithProviders(<DisputesTab onToast={onToast} />);
+
+    expect(
+      await screen.findByText(/cannot buy advertising until/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as settled' }));
+    const save = await screen.findByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('What was agreed'), {
+      target: { value: ' Paid by transfer ' },
+    });
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Dispute settled', 'success'),
+    );
+    expect(adminApi.settleDispute).toHaveBeenCalledWith(
+      'd-1',
+      'Paid by transfer',
+    );
+  });
+
+  it('leaves alone the form of another, opened while one was being saved', async () => {
+    const lost = {
+      status: 'lost',
+      closedAt: '2026-11-01T00:00:00.000Z',
+      stopsBuying: true,
+    };
+    vi.mocked(adminApi.getDisputes).mockResolvedValue(
+      list([dispute(lost), dispute({ ...lost, id: 'd-2' })]) as never,
+    );
+    let answer = (_: unknown) => {};
+    vi.mocked(adminApi.settleDispute).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    renderWithProviders(<DisputesTab onToast={onToast} />);
+    const write = async (index: number, note: string) => {
+      fireEvent.click(
+        (await screen.findAllByRole('button', { name: 'Mark as settled' }))[
+          index
+        ],
+      );
+      fireEvent.change(await screen.findByLabelText('What was agreed'), {
+        target: { value: note },
+      });
+    };
+    await write(0, 'Paid by transfer');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await write(1, 'The other one');
+    answer({});
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Dispute settled', 'success'),
+    );
+    expect(screen.getByLabelText('What was agreed')).toHaveValue(
+      'The other one',
+    );
+  });
+
+  it('offers nothing to settle on any other', async () => {
+    vi.mocked(adminApi.getDisputes).mockResolvedValue(
+      list([dispute()]) as never,
+    );
+    renderWithProviders(<DisputesTab onToast={onToast} />);
+    await screen.findByText('ana@example.com');
+    expect(
+      screen.queryByRole('button', { name: 'Mark as settled' }),
+    ).not.toBeInTheDocument();
   });
 });

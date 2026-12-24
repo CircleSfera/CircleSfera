@@ -47,7 +47,13 @@ describe('AdCampaignsController', () => {
   const campaigns = { ...crud(), list: vi.fn(), get: vi.fn() };
   const adSets = crud();
   const ads = crud();
-  const payments = { pay: vi.fn(), giveUp: vi.fn(), invoice: vi.fn() };
+  const payments = {
+    pay: vi.fn(),
+    giveUp: vi.fn(),
+    cancel: vi.fn(),
+    creditNote: vi.fn(),
+    invoice: vi.fn(),
+  };
 
   const call = (
     method: 'get' | 'post' | 'patch' | 'delete',
@@ -106,6 +112,8 @@ describe('AdCampaignsController', () => {
     await call('post', `/${id}/payment`, payment).expect(201);
     await call('delete', `/${id}/payment`).expect(200);
     await call('get', `/${id}/payments/${id}/invoice`).expect(200);
+    await call('get', `/${id}/payments/${id}/credit-note`).expect(200);
+    await call('post', `/${id}/cancellation`).expect(201);
 
     expect(access.access).toHaveBeenCalledWith(TEST_USER);
     expect(campaigns.list).toHaveBeenCalledWith(TEST_USER, 'abc', 5);
@@ -127,6 +135,8 @@ describe('AdCampaignsController', () => {
     expect(payments.pay).toHaveBeenCalledWith(TEST_USER, id, payment);
     expect(payments.giveUp).toHaveBeenCalledWith(TEST_USER, id);
     expect(payments.invoice).toHaveBeenCalledWith(TEST_USER, id, id);
+    expect(payments.creditNote).toHaveBeenCalledWith(TEST_USER, id, id);
+    expect(payments.cancel).toHaveBeenCalledWith(TEST_USER, id);
   });
 
   // The routes as declared: every method of the controller with a verb.
@@ -143,7 +153,7 @@ describe('AdCampaignsController', () => {
     );
 
   it('has no path an ad blocker would cut', () => {
-    expect(routes).toHaveLength(15);
+    expect(routes).toHaveLength(17);
     const base = Reflect.getMetadata(PATH_METADATA, AdCampaignsController);
     for (const { handler } of routes) {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, handler)}`;
@@ -157,7 +167,7 @@ describe('AdCampaignsController', () => {
     const writes = routes.filter(
       ({ handler }) => Reflect.getMetadata(METHOD_METADATA, handler) !== 0,
     );
-    expect(writes).toHaveLength(11);
+    expect(writes).toHaveLength(12);
     for (const { name, handler } of writes) {
       expect(
         Reflect.getMetadata('THROTTLER:LIMITshort', handler),
@@ -174,6 +184,8 @@ describe('AdCampaignsController', () => {
     ['post', '/not-an-id/payment'],
     ['delete', '/not-an-id/payment'],
     ['get', `/${TEST_UUID}/payments/not-an-id/invoice`],
+    ['get', `/${TEST_UUID}/payments/not-an-id/credit-note`],
+    ['post', '/not-an-id/cancellation'],
     ['patch', '/sets/not-an-id'],
     ['delete', '/sets/not-an-id'],
     ['post', '/sets/not-an-id/creatives'],

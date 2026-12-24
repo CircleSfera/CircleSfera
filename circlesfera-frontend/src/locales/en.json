@@ -3184,7 +3184,8 @@
       "review_compliance": "Rules enforcement",
       "review_business": "Payments",
       "company_verifications": "Company verification",
-      "creatives": "Ad review"
+      "creatives": "Ad review",
+      "refunds": "Refunds by hand"
     },
     "table": {
       "empty_title": "No data available",
@@ -3712,7 +3713,16 @@
       "empty_open_title": "No open disputes",
       "empty_title": "No disputes",
       "empty_description": "When a customer disputes a payment with their bank, it shows here with its deadline.",
-      "load_failed": "The disputes could not be loaded"
+      "load_failed": "The disputes could not be loaded",
+      "stops_buying": "This person cannot buy advertising until it is settled.",
+      "settle": "Mark as settled",
+      "settle_title": "Mark as settled",
+      "settle_hint": "The person has paid what the bank took back, or you have decided not to claim it. They will be able to buy advertising again.",
+      "settle_note": "What was agreed",
+      "settle_placeholder": "How they paid, or why it is not claimed. Do not write account numbers.",
+      "settle_confirm": "Save",
+      "settled": "Dispute settled",
+      "settle_failed": "Could not save it"
     },
     "subscriptions": {
       "title": "Subscriptions",
@@ -4036,7 +4046,9 @@
         "IGNORE": "Dismissed a case",
         "STRIKE": "Issued a strike",
         "AD_APPROVED": "Approved ad",
-        "AD_REJECTED": "Rejected ad"
+        "AD_REJECTED": "Rejected ad",
+        "REFUND_SETTLED": "Recorded a refund",
+        "DISPUTE_SETTLED": "Settled a dispute"
       },
       "targets": {
         "USER": "Account",
@@ -4063,7 +4075,9 @@
         "PROFILE_WARNING": "Profile warning",
         "ACCOUNT_BOT_LABEL": "Bot label",
         "AD": "Ad",
-        "AD_REJECTION": "Ad rejection"
+        "AD_REJECTION": "Ad rejection",
+        "AD_PAYMENT": "Advertising payment",
+        "DISPUTE": "Dispute"
       }
     },
     "stats": {
@@ -5424,6 +5438,47 @@
       "decide_failed": "The decision could not be saved",
       "changed": "The advertiser changed this ad after you opened it, so this version can no longer be decided.",
       "see_changes": "See the new version"
+    },
+    "refunds": {
+      "title": "Refunds by hand",
+      "subtitle": "What could not be refunded automatically. Write down here only bank transfers.",
+      "kinds": {
+        "PROMOTION": "Promotion",
+        "AD_CAMPAIGN": "Advertising campaign"
+      },
+      "reasons": {
+        "WAITING_BANK": "The bank is deciding a dispute of this payment. Give nothing back: answer the dispute in Stripe.",
+        "REFUNDED_OUTSIDE": "Part of it was already given back. Give back only what is left.",
+        "DISPUTED_IN_PART": "The bank took back only a part. Check whether anything is still to be given back.",
+        "FAILED": "The bank or Stripe could not make the refund. Ask the person for an account to receive the money."
+      },
+      "covered": "What was given back before already covers what was owed. Check it and close it; if it was for something else, refund what is missing from Stripe.",
+      "changed": "What is owed has changed: it is now {{amount}}. Before you save, check that this transfer is not written down already.",
+      "since": "Waiting since {{date}}",
+      "no_account": "Deleted account",
+      "open_in_stripe": "See the payment in Stripe",
+      "settle": "Record refund",
+      "settle_title": "Record refund",
+      "settle_hint": "At most {{amount}} is owed, VAT included. No money moves here: write down the transfer you have already made. If you send less, the rest stays pending. If the payment has an invoice, issue its credit note too.",
+      "way": "How it was settled",
+      "way_choose": "Choose an option",
+      "ways": {
+        "BANK_TRANSFER": "By bank transfer",
+        "NOTHING_OWED": "Nothing else to give back"
+      },
+      "amount": "Amount given back, in euros",
+      "amount_wrong": "Enter an amount of up to {{amount}}.",
+      "note": "What proves it",
+      "note_placeholder": "The reference of the transfer, or what you checked. Do not write account numbers.",
+      "settle_confirm": "Save",
+      "settled": "Refund recorded",
+      "settle_failed": "The refund could not be recorded",
+      "empty_title": "No refunds waiting",
+      "empty_description": "When a refund cannot be made automatically, it will appear here.",
+      "load_failed": "Could not load the refunds",
+      "refunded": "Refunded from Stripe: {{amount}}",
+      "transferred": "Sent by transfer: {{amount}}",
+      "taken_back": "Returned by the bank: {{amount}}"
     }
   },
   "collections": {
@@ -6560,7 +6615,9 @@
       "tickets_past_target_other": "{{count}} past target",
       "tickets_with_moderation_one": "{{count}} with moderation",
       "tickets_with_moderation_other": "{{count}} with moderation",
-      "active_promotions": "Promotions running"
+      "active_promotions": "Promotions running",
+      "hand_refunds": "Refunds by hand",
+      "hand_refunds_hint": "They could not be made automatically"
     },
     "home": {
       "title": "The business of CircleSfera",
@@ -6790,6 +6847,7 @@
       "AD_SET_NOT_FOUND": "We couldn't find that ad set.",
       "AD_NOT_FOUND": "We couldn't find that ad.",
       "AD_CAMPAIGN_NOT_DRAFT": "Only a draft can be changed or deleted.",
+      "AD_CAMPAIGN_NOT_RUNNING": "This campaign is not running, so there is nothing to cancel.",
       "AD_CAMPAIGN_DRAFTS_FULL": "You already have {{max}} drafts. Delete one to create another.",
       "AD_SETS_FULL": "A campaign can have up to {{max}} ad sets.",
       "ADS_FULL": "An ad set can have up to {{max}} ads.",
@@ -6950,7 +7008,12 @@
       "AD_REVIEW_CLOSED": "This ad no longer waits for this decision.",
       "AD_NOT_APPROVABLE": "This ad cannot be approved now.",
       "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now."
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now.",
+      "REFUND_ALREADY_SETTLED": "This refund was already settled.",
+      "REFUND_OWED_CHANGED": "Not saved: what is owed has changed. Check whether this transfer is already written down.",
+      "REFUND_WAITS_FOR_BANK": "The bank has not decided the dispute of this payment yet. Give nothing back for now.",
+      "REFUND_ABOVE_OWED": "The amount is more than what is owed.",
+      "DISPUTE_NOT_TO_SETTLE": "This dispute has nothing left to settle."
     },
     "generic": {
       "network": "You're offline or the connection failed. Check it and try again.",

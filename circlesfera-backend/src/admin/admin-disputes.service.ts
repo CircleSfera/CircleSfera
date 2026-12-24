@@ -1,9 +1,19 @@
+import { ErrorCode } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { AdminAction, type Prisma } from '@prisma/client';
+import { AppException } from '../common/errors/app.exception.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-// Disputes mirrored from the payment provider, for staff. Read only: a
-// dispute is answered in the provider.
+// A lost dispute of an advertising payment, which stops the person from
+// buying more until staff settle it with them.
+const STOPS_BUYING = {
+  status: 'lost',
+  settledAt: null,
+  transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: { not: null } },
+} satisfies Prisma.PaymentDisputeWhereInput;
+
+// Disputes mirrored from the payment provider, for staff. A dispute is
+// answered in the provider; only what comes after losing one is settled here.
 @Injectable()
 export class AdminDisputesService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -38,6 +48,7 @@ export class AdminDisputesService {
           evidenceDueBy: true,
           openedAt: true,
           closedAt: true,
+          settledAt: true,
           // Who paid, also for a plan invoice, which has no transaction.
           user: { select: { id: true, email: true } },
           transaction: {
@@ -54,7 +65,15 @@ export class AdminDisputesService {
     ]);
 
     return {
-      data: disputes,
+      data: disputes.map(({ settledAt, ...dispute }) => ({
+        ...dispute,
+        // Whether the person cannot buy advertising because of it.
+        stopsBuying:
+          dispute.status === STOPS_BUYING.status &&
+          settledAt === null &&
+          dispute.transaction?.type === STOPS_BUYING.transaction.type &&
+          !!dispute.transaction.sender,
+      })),
       meta: {
         total,
         page,
@@ -63,5 +82,36 @@ export class AdminDisputesService {
         openCount,
       },
     };
+  }
+
+  // The person paid what the bank took back, or CircleSfera lets it go: they
+  // may buy again. Written once, with who settled it and how.
+  async settleDispute(
+    adminId: string,
+    id: string,
+    note: string,
+  ): Promise<{ settled: true }> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.paymentDispute.updateMany({
+        where: { id, ...STOPS_BUYING },
+        data: { settledAt: new Date() },
+      });
+      if (count === 0) {
+        throw AppException.Conflict(
+          ErrorCode.DISPUTE_NOT_TO_SETTLE,
+          'This dispute has nothing left to settle',
+        );
+      }
+      await tx.adminAuditLog.create({
+        data: {
+          adminId,
+          action: AdminAction.DISPUTE_SETTLED,
+          targetType: 'DISPUTE',
+          targetId: id,
+          details: JSON.stringify({ note }),
+        },
+      });
+    });
+    return { settled: true };
   }
 }

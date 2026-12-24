@@ -14,6 +14,7 @@ import {
   type FakeAd,
   FakeAdCampaigns,
   type FakePayment,
+  NOT_GIVEN_BACK,
   NOT_REVIEWED,
 } from '../common/testing/fake-ad-campaigns.js';
 import {
@@ -98,6 +99,7 @@ describe('the review of ads', () => {
       customerId: 'cus_1',
       checkoutSessionId: 'cs_1',
       paidAt: PAID_AT,
+      ...NOT_GIVEN_BACK,
       ...payment,
     };
     db.payments.push(paid);
@@ -663,6 +665,14 @@ describe('the review of ads', () => {
       expect(campaign.status).toBe('ACTIVE');
     });
 
+    it('worked out what is given back, the campaign is a draft though the refund is not made yet', async () => {
+      const { ads: made, campaign, payment, appealedAt } = await rejected();
+      Object.assign(payment, { refundBudgetCents: 5000 });
+      expect(db.transactions[0].status).toBe('COMPLETED');
+      expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
+      expect(campaign.status).toBe('DRAFT');
+    });
+
     it('given back, the campaign is a draft to pay again, and runs once paid with no new review', async () => {
       const { ads: made, campaign, appealedAt } = await rejected();
       db.transactions[0].status = 'REFUNDED';
@@ -831,7 +841,7 @@ describe('the review of ads', () => {
       const { ads: made, campaign, payment, appealedAt } = await rejected();
       // The refund comes once the appeal approved the ad and before it reads
       // the ledger, which does not show the refund until that ends.
-      let refund: Promise<void> | undefined;
+      let refund: Promise<unknown> | undefined;
       let reviewStatus = made[0].reviewStatus;
       Object.defineProperty(made[0], 'reviewStatus', {
         enumerable: true,

@@ -135,6 +135,28 @@ export class AdCampaignsController {
     return this.payments.giveUp(user, id);
   }
 
+  // Ends a paid campaign for good: what it did not spend is given back.
+  @Post(':id/cancellation')
+  @Throttle({ short: { limit: 10, ttl: 60_000 } })
+  @ApiResponse({ status: 201 })
+  cancel(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AdCampaignView> {
+    return this.payments.cancel(user, id);
+  }
+
+  @Get(':id/payments/:paymentId/credit-note')
+  @Throttle({ short: { limit: 20, ttl: 60_000 } })
+  @ApiResponse({ status: 200 })
+  creditNote(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+  ): Promise<AdInvoiceLink> {
+    return this.payments.creditNote(user, id, paymentId);
+  }
+
   @Get(':id/payments/:paymentId/invoice')
   @Throttle({ short: { limit: 20, ttl: 60_000 } })
   @ApiResponse({ status: 200 })

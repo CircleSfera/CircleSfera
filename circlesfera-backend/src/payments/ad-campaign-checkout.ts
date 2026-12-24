@@ -1,6 +1,7 @@
 import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
+import { closeAdPayments, unspentWithVat } from '../common/ads/ad-refund.js';
 import {
   askForReview,
   hasAddressToCheck,
@@ -8,6 +9,16 @@ import {
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
+import {
+  owedByHand,
+  PAID_SELECT,
+  transferredFor,
+} from '../common/payments/hand-refunds.js';
+import { bankSideOf } from '../common/payments/payment-disputes.js';
+import {
+  refundFailedReason,
+  STOPPED_BY_DISPUTE,
+} from '../common/payments/refund-errors.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 // The metadata.type of the checkout of an advertising campaign.
@@ -15,7 +26,7 @@ export const AD_CAMPAIGN_CHECKOUT = 'AD_CAMPAIGN';
 
 // Disputes that no longer stop the person from buying: won, given back
 // before they counted, or only an inquiry of the bank. One lost leaves what
-// was shown unpaid.
+// was shown unpaid, until staff settle it with the person.
 const SETTLED_DISPUTES = [
   'won',
   'prevented',
@@ -33,6 +44,7 @@ export async function hasUnsettledAdDispute(
   const dispute = await db.paymentDispute.findFirst({
     where: {
       status: { notIn: SETTLED_DISPUTES },
+      settledAt: null,
       transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
     },
     select: { id: true },
@@ -52,7 +64,7 @@ const stripeId = (value: string | { id: string } | null | undefined) =>
 // money is recorded even when the campaign cannot take it (erased meanwhile,
 // no longer a draft, paid with another amount, or by a person whose other
 // payment the bank disputes since the page was opened): the payment is then
-// NOT_APPLIED, for staff to refund. What was refunded of it already is
+// NOT_APPLIED, and is refunded whole. What was refunded of it already is
 // written with it, so a payment given back never starts its campaign.
 // Answers what staff are to be told, kept with the payment until they are;
 // null for a notice that comes again, which changes nothing.
@@ -101,9 +113,16 @@ export function recordAdPayment(
       !(payment.userId && (await hasUnsettledAdDispute(tx, payment.userId)));
 
     if (payment) {
+      const paidBudgetCents = totalCents - vatCents;
       await tx.adCampaignPayment.update({
         where: { id: payment.id },
         data: {
+          ...(!applies && {
+            refundBudgetCents: paidBudgetCents,
+            ...((givenBack || paidBudgetCents <= 0) && {
+              closedAt: new Date(),
+            }),
+          }),
           status: applies ? 'PAID' : 'NOT_APPLIED',
           vatCents,
           totalCents,
@@ -122,6 +141,7 @@ export function recordAdPayment(
         data: {
           status: givenBack ? 'CANCELLED' : 'IN_REVIEW',
           disputedAt: null,
+          spentCents: 0,
         },
       });
       // An ad approved before, whose campaign is paid again, needs no new
@@ -147,8 +167,12 @@ export function recordAdPayment(
     const noVat = vatCents
       ? ''
       : `, without VAT (${payment?.billingCountry ?? 'country unknown'})`;
+    // One of no payment we know is refunded by nobody but staff.
+    let outcome = '';
+    if (!givenBack && !payment) outcome = TO_REFUND;
+    else if (!givenBack && !applies) outcome = ' not applied';
     const alert: PaymentAlert = {
-      eventType: `Ad Campaign Payment${applies || givenBack ? '' : TO_REFUND}`,
+      eventType: `Ad Campaign Payment${outcome}`,
       amount: totalCents,
       currency: currency.toLowerCase(),
       description: `Ad payment ID: ${paymentId}${noVat}`,
@@ -199,27 +223,32 @@ export async function expireAdPayment(
   });
 }
 
-// What the bank, or a full refund, does to the campaign a payment paid for:
+// What the bank, or a full refund, does to a payment and to the campaign it
+// paid for:
 // - disputed: it stops while the dispute is open.
 // - won: it goes on, with what staff decided of its ads meanwhile.
-// - lost, refunded: it is over. Lost, it stays marked as disputed.
-// Only its last payment does anything to it: one it did not take, or one given
+// - lost, refunded: it is over. Lost, it stays marked as disputed, and
+//   nothing of the payment is owed any more; when the bank took back only a
+//   part, staff work out the rest.
+// Only its last payment does anything to the campaign: one it did not take, or one given
 // back before it was paid again, no longer pays for it.
 export async function followAdPayment(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
   what: 'disputed' | 'won' | 'lost' | 'refunded',
-): Promise<void> {
+  lostInPart = false,
+): Promise<boolean> {
   // Held whatever happened, so an appeal decided at the same moment sees
   // what became of the payment, or is seen here.
   const campaignId = await holdCampaignOf(tx, adPaymentId);
-  if (!campaignId) return;
+  const toStaff = await settleRefundOf(tx, adPaymentId, what, lostInPart);
+  if (!campaignId) return toStaff;
   const last = await tx.adCampaignPayment.findFirst({
     where: { campaignId, status: 'PAID' },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true },
   });
-  if (last?.id !== adPaymentId) return;
+  if (last?.id !== adPaymentId) return toStaff;
 
   if (what === 'won') {
     await tx.adCampaign.update({
@@ -227,7 +256,7 @@ export async function followAdPayment(
       data: { disputedAt: null },
     });
     await settleAdReview(tx, campaignId);
-    return;
+    return toStaff;
   }
   if (what === 'disputed' || what === 'lost') {
     await tx.adCampaign.updateMany({
@@ -241,4 +270,153 @@ export async function followAdPayment(
       data: { status: 'CANCELLED' },
     });
   }
+  // What it had not spent is written down now that it is over: paid again, the
+  // campaign counts from zero, and nobody could tell what is owed if that
+  // refund fails later.
+  if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
+  if (!toStaff) return false;
+  // Taken back in part, staff are asked for the rest only if some of it is
+  // still owed.
+  await closeAdPayments(tx, campaignId);
+  return isOwedByHand(tx, adPaymentId);
+}
+
+// Whether something of what a payment left to staff did not spend has not
+// been given back, by a refund or by the bank.
+async function isOwedByHand(
+  tx: Prisma.TransactionClient,
+  adPaymentId: string,
+): Promise<boolean> {
+  const payment = await tx.adCampaignPayment.findUniqueOrThrow({
+    where: { id: adPaymentId },
+    select: {
+      budgetCents: true,
+      totalCents: true,
+      refundBudgetCents: true,
+      refundWaivedCents: true,
+    },
+  });
+  const paid = await tx.transaction.findFirst({
+    where: { adPaymentId, amount: { gt: 0 } },
+    select: PAID_SELECT,
+  });
+  const owed = owedByHand(
+    unspentWithVat(payment) - (payment.refundWaivedCents ?? 0),
+    await transferredFor(tx, { promotionId: null, adPaymentId }),
+    paid,
+    await bankSideOf(tx, paid?.stripePaymentIntentId),
+  );
+  return owed > 0;
+}
+
+// What a dispute leaves of the refund of a payment, also of one whose
+// campaign was erased. Answers whether staff have to be told to work out what
+// else to give back: once for each payment.
+async function settleRefundOf(
+  tx: Prisma.TransactionClient,
+  adPaymentId: string,
+  what: 'disputed' | 'won' | 'lost' | 'refunded',
+  lostInPart: boolean,
+): Promise<boolean> {
+  const owed = { id: adPaymentId, closedAt: null };
+  if (what === 'won') {
+    // Refused because of the dispute, it is due again.
+    await tx.adCampaignPayment.updateMany({
+      where: { ...owed, refundSkippedReason: STOPPED_BY_DISPUTE },
+      data: {
+        refundAttempts: null,
+        refundSkippedAt: null,
+        refundSkippedReason: null,
+      },
+    });
+  }
+  if (what === 'refunded') {
+    // Given back whole by hand, nothing more is owed. Our own refund closes
+    // its payment itself, with its credit note.
+    await tx.adCampaignPayment.updateMany({
+      where: {
+        ...owed,
+        OR: [{ refundBudgetCents: null }, { refundSkippedAt: { not: null } }],
+      },
+      data: { closedAt: new Date() },
+    });
+  }
+  if (what !== 'lost') return false;
+  if (!lostInPart) {
+    await tx.adCampaignPayment.updateMany({
+      where: owed,
+      data: { closedAt: new Date() },
+    });
+    return false;
+  }
+  const { count } = await tx.adCampaignPayment.updateMany({
+    where: {
+      ...owed,
+      OR: [
+        { refundSkippedAt: null },
+        // Stopped by the dispute, nobody has settled it.
+        { refundSkippedReason: STOPPED_BY_DISPUTE },
+      ],
+    },
+    data: {
+      refundSkippedAt: new Date(),
+      refundSkippedReason: 'disputed_in_part',
+    },
+  });
+  return count > 0;
+}
+
+// A refund of a payment that gave no money back: owed again, and left to staff
+// unless it is due at once. Its credit note stands, so a new try finds that it
+// failed and leaves it to staff too. Answers whether staff have to be told.
+export async function undoAdRefund(
+  tx: Prisma.TransactionClient,
+  adPaymentId: string,
+  {
+    refundId,
+    recorded,
+    isStopped,
+    isDue,
+  }: {
+    refundId: string;
+    recorded: boolean;
+    isStopped: boolean;
+    isDue: boolean;
+  },
+): Promise<boolean> {
+  const { count } = await tx.adCampaignPayment.updateMany({
+    where: {
+      id: adPaymentId,
+      ...(!recorded && { refundId, closedAt: null, refundSkippedAt: null }),
+    },
+    data: {
+      closedAt: null,
+      refundedCents: null,
+      refundClaimedAt: null,
+      refundAttempts: null,
+      refundSkippedAt: isDue ? null : new Date(),
+      refundSkippedReason: isDue ? null : refundFailedReason(isStopped),
+    },
+  });
+  if (count > 0) return !isDue;
+  const payment = await tx.adCampaignPayment.findUnique({
+    where: { id: adPaymentId },
+    select: {
+      refundId: true,
+      refundBudgetCents: true,
+      closedAt: true,
+      refundSkippedAt: true,
+    },
+  });
+  // Ours: told already, by the job that makes the refunds.
+  if (payment?.refundId === refundId) return false;
+  // Still to be given back, with no refund of ours known: the job finds how
+  // it ended, and gives back what one made by hand did not. Any other was
+  // made by hand, and nobody else would tell of it.
+  const isLeftToTheJob =
+    !!payment?.refundBudgetCents &&
+    !payment.refundId &&
+    !payment.closedAt &&
+    !payment.refundSkippedAt;
+  return !isLeftToTheJob;
 }

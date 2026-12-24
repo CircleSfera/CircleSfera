@@ -6,6 +6,7 @@ import {
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { ownPromotion } from '../own-promotion.js';
 
 @Injectable()
 export class GetPromotionsQuery {
@@ -113,7 +114,7 @@ export class GetPromotionsQuery {
         // `peopleReached` is the different people it reached;
         // `reach` counts a person once a day, as charged.
         return {
-          ...promo,
+          ...ownPromotion(promo),
           target,
           notShown,
         };
