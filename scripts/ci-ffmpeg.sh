@@ -11,7 +11,8 @@
 #
 # Usage: ci-ffmpeg.sh <folder>
 #   <folder>  Its full path. Its contents are replaced when nothing in it works.
-# Needs Ubuntu and sudo.
+# Needs Ubuntu and sudo. In a workflow, its output "new" is true when the copy
+# was made in this run, and so is worth keeping.
 set -euo pipefail
 
 folder=${1:?Usage: ci-ffmpeg.sh <folder>}
@@ -49,11 +50,29 @@ install_packages() {
   done
 }
 
+# Fails when a program would load a library from outside the folder: it starts
+# here, where the packages are installed, and would not on another machine.
+is_complete() {
+  local program outside
+  for program in "${programs[@]}"; do
+    outside=$(LD_LIBRARY_PATH="$folder/lib" ldd "$folder/programs/$program" |
+      awk -v own="$folder/lib/" '$2 == "=>" && index($3, own) != 1 { print $1 }' |
+      while read -r library; do
+        [ -n "${of_the_system["$library"]:-}" ] || echo "$library"
+      done)
+    if [ -n "$outside" ]; then
+      echo "Not in the copy of $program: ${outside//$'\n'/ }"
+      return 1
+    fi
+  done
+}
+
+# The C library belongs to the system: a copy of it only works with the
+# loader it came with.
+declare -A of_the_system=()
+
 copy_programs() {
   local program path library
-  # The C library belongs to the system: a copy of it only works with the
-  # loader it came with.
-  local -A of_the_system=()
   while read -r path; do
     of_the_system["${path##*/}"]=1
   done < <(dpkg -L "libc6:$(dpkg --print-architecture)")
@@ -87,10 +106,11 @@ else
   fi
   install_packages
   copy_programs
-  works || {
-    echo "::error::The copy of ffmpeg does not start."
+  if ! works || ! is_complete; then
+    echo "::error::The copy of ffmpeg does not work on its own."
     exit 1
-  }
+  fi
+  echo "new=true" >> "${GITHUB_OUTPUT:-/dev/null}"
 fi
 
 # Read to its end: a reader that leaves early would count as a failure.

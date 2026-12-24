@@ -94,24 +94,30 @@ jobs:
       # that do so could only be skipped. The copy is kept between runs, so
       # that they do not wait for the package mirror: a deploy waits for these
       # tests too. The one a run on main keeps is read by pull requests and by
-      # the merge queue. Another release of the system, or a change to the
-      # script, makes a new one.
+      # the merge queue. Another release of the system, a change to the script
+      # or a copy that does not work makes a new one, and the newest is read.
       - name: "Backend: Where FFmpeg Is Kept"
         id: ffmpeg
+        env:
+          SCRIPT: ${{ hashFiles('scripts/ci-ffmpeg.sh') }}
         run: |
           . /etc/os-release
-          echo "release=$ID-$VERSION_ID-$(dpkg --print-architecture)" >> "$GITHUB_OUTPUT"
+          echo "key=ffmpeg-$ID-$VERSION_ID-$(dpkg --print-architecture)-$SCRIPT" >> "$GITHUB_OUTPUT"
           echo "folder=$HOME/.cache/circlesfera-ffmpeg" >> "$GITHUB_OUTPUT"
 
       - name: "Backend: Read the Kept FFmpeg"
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        # Without it the program is installed: this is no reason to stop.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # Without it the program is installed: this is no reason to stop, nor
+        # to wait long.
+        timeout-minutes: 3
         continue-on-error: true
         with:
           path: ${{ steps.ffmpeg.outputs.folder }}
-          key: ffmpeg-${{ steps.ffmpeg.outputs.release }}-${{ hashFiles('scripts/ci-ffmpeg.sh') }}
+          key: ${{ steps.ffmpeg.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ffmpeg.outputs.key }}-
 
       - name: "Backend: Prepare FFmpeg"
+        id: prepared
         timeout-minutes: 14
         env:
           FOLDER: ${{ steps.ffmpeg.outputs.folder }}
@@ -131,6 +137,16 @@ jobs:
           npm run check:deps
           npm run check:queries
           npm run test:cov
+
+      # Only a new copy, and once the tests have made real videos with it.
+      - name: "Backend: Keep the New FFmpeg"
+        if: steps.prepared.outputs.new == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: ${{ steps.ffmpeg.outputs.folder }}
+          key: ${{ steps.ffmpeg.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: "Prisma: schema vs migrations"
         env:
