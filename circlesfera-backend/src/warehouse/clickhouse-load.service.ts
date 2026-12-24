@@ -18,6 +18,11 @@ export const RETIRED_PAYMENT_COLUMNS = [
   'liveStreamId',
 ] as const;
 
+/** Columns the export gained since the table was first made. */
+export const LATER_PAYMENT_COLUMNS = {
+  takenBackCents: 'Int32 DEFAULT 0',
+} as const;
+
 /** How long a read of the warehouse may take before it fails. */
 export const SELECT_TIMEOUT_MS = 5_000;
 
@@ -48,7 +53,7 @@ export class ClickHouseLoadService {
     for (const table of Object.keys(rowCounts) as ExportTableName[]) {
       if (rowCounts[table] === 0) continue;
       if (table === 'transactions') {
-        await this.dropRetiredPaymentColumns(baseUrl, database);
+        await this.alignPaymentColumns(baseUrl, database);
       }
       const csvPath = join(outputDir, `${table}.csv`);
       const csv = await readFile(csvPath, 'utf8');
@@ -89,10 +94,11 @@ export class ClickHouseLoadService {
     }
   }
 
-  // A table created before payments to creators were removed still has their
-  // columns. They are dropped before payments are loaded; once gone, the
-  // statement changes nothing.
-  private async dropRetiredPaymentColumns(
+  // A table created earlier lacks the columns the export gained since, whose
+  // figures the load would leave out without a word, and still has those of the
+  // payments to creators. They are added and dropped before payments are
+  // loaded; once done, the statement changes nothing.
+  private async alignPaymentColumns(
     baseUrl: string,
     database: string,
   ): Promise<void> {
@@ -100,11 +106,16 @@ export class ClickHouseLoadService {
     url.searchParams.set('database', database);
     url.searchParams.set(
       'query',
-      `ALTER TABLE transactions ${RETIRED_PAYMENT_COLUMNS.map(
-        (column) => `DROP COLUMN IF EXISTS ${column}`,
-      ).join(', ')}`,
+      `ALTER TABLE transactions ${[
+        ...Object.entries(LATER_PAYMENT_COLUMNS).map(
+          ([column, type]) => `ADD COLUMN IF NOT EXISTS ${column} ${type}`,
+        ),
+        ...RETIRED_PAYMENT_COLUMNS.map(
+          (column) => `DROP COLUMN IF EXISTS ${column}`,
+        ),
+      ].join(', ')}`,
     );
-    await this.post(url, 'text/plain', '', 'drop retired payment columns');
+    await this.post(url, 'text/plain', '', 'align payment columns');
   }
 
   private database(): string {

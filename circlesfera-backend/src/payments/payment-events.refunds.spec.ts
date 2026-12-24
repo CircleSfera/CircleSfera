@@ -690,6 +690,55 @@ describe('PaymentEventsService: refunds and disputes', () => {
         expect(written()).toEqual({ status: 'REFUNDED', takenBackCents: 1000 });
       });
 
+      it('and decided for us later, counts again whole', async () => {
+        await lost(400, {
+          status: 'COMPLETED',
+          takenBackCents: 400,
+        } as object);
+        prisma.paymentDispute.findMany.mockResolvedValue([
+          { stripeDisputeId: 'dp_1', status: 'won', amountCents: 400 },
+        ]);
+        await dispute('won');
+        expect(written()).toEqual({ status: 'COMPLETED', takenBackCents: 0 });
+      });
+
+      it.each([
+        ['is written down later', 0, 'REFUNDED', 1],
+        ['is left alone once refunded whole', 1000, 'REFUNDED', 0],
+      ])(
+        'before that was counted, %s',
+        async (_case, refundedCents, status, times) => {
+          await lost(400, { status, refundedCents } as object);
+          prisma.transaction.update.mockClear();
+          prisma.transaction.findMany.mockImplementation(async ({ where }) =>
+            where.takenBackCents === 0
+              ? [{ stripePaymentIntentId: 'pi_1', amount: 1000, refundedCents }]
+              : [],
+          );
+          prisma.paymentDispute.findMany.mockResolvedValue([
+            {
+              stripeDisputeId: 'dp_1',
+              stripePaymentIntentId: 'pi_1',
+              status: 'lost',
+              amountCents: 400,
+              currency: 'EUR',
+            },
+          ]);
+          prisma.promotion.findMany.mockResolvedValue([]);
+          prisma.adCampaignPayment.findMany.mockResolvedValue([]);
+
+          await service.applyMissedDisputes();
+
+          expect(prisma.transaction.update).toHaveBeenCalledTimes(times);
+          if (times) {
+            expect(written()).toEqual({
+              status: 'COMPLETED',
+              takenBackCents: 400,
+            });
+          }
+        },
+      );
+
       it('writes nothing again when it comes again', async () => {
         await lost(400, {
           status: 'COMPLETED',

@@ -396,7 +396,7 @@ describe('ClickHouseLoadService', () => {
       new URL(address).searchParams.get('query'),
     );
     expect(drop).toBe(
-      `ALTER TABLE transactions ${RETIRED_PAYMENT_COLUMNS.map((c) => `DROP COLUMN IF EXISTS ${c}`).join(', ')}`,
+      `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS takenBackCents Int32 DEFAULT 0, ${RETIRED_PAYMENT_COLUMNS.map((c) => `DROP COLUMN IF EXISTS ${c}`).join(', ')}`,
     );
     expect(drop).toContain('DROP COLUMN IF EXISTS receiverId');
     expect(insert).toBe('INSERT INTO transactions FORMAT CSVWithNames');

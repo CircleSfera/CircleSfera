@@ -817,6 +817,7 @@ export class PaymentEventsService {
   async applyMissedDisputes(): Promise<void> {
     const missed = [
       ...(await this.lostNotFollowed()),
+      ...(await this.lostNotCounted()),
       ...(await this.heldForNothing()),
     ];
     for (const { stripeDisputeId, stripePaymentIntentId, status } of missed) {
@@ -920,6 +921,45 @@ export class PaymentEventsService {
     });
   }
 
+  // One lost dispute of each payment whose line in the ledger does not say
+  // what the bank took back of it.
+  private async lostNotCounted(): Promise<MissedDispute[]> {
+    const lost = await this.prisma.paymentDispute.findMany({
+      where: {
+        status: 'lost',
+        stripePaymentIntentId: { not: null },
+        amountCents: { gt: 0 },
+      },
+      select: MISSED_DISPUTE_SELECT,
+    });
+    if (lost.length === 0) return [];
+    const payments = await this.prisma.transaction.findMany({
+      where: {
+        stripePaymentIntentId: {
+          in: lost.flatMap((dispute) => dispute.stripePaymentIntentId ?? []),
+        },
+        takenBackCents: 0,
+        status: { not: 'FAILED' },
+      },
+      select: {
+        stripePaymentIntentId: true,
+        amount: true,
+        refundedCents: true,
+      },
+    });
+    return payments.flatMap((payment) =>
+      // Of one refunded whole, nothing is left for the bank to have taken.
+      payment.refundedCents < payment.amount
+        ? lost
+            .filter(
+              (one) =>
+                one.stripePaymentIntentId === payment.stripePaymentIntentId,
+            )
+            .slice(0, 1)
+        : [],
+    );
+  }
+
   // One dispute of each payment still held though the bank has decided all of
   // them: nothing would ever let go of its money. Not when one ended before
   // it counted: that is usually with a refund, which only the provider tells.
@@ -1005,6 +1045,20 @@ export class PaymentEventsService {
     }
 
     if (released) {
+      if (tx.takenBackCents > 0) {
+        // Lost before, and decided for us since: it is all with us again, but
+        // for what was refunded.
+        await db.transaction.update({
+          where: { id: tx.id },
+          data: {
+            takenBackCents: 0,
+            ...(tx.refundedCents < tx.amount && {
+              status: 'COMPLETED' as const,
+            }),
+          },
+        });
+        return toRefund;
+      }
       await db.transaction.updateMany({
         where: { id: tx.id, status: 'DISPUTED' },
         data: { status: 'COMPLETED' },
