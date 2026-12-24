@@ -80,6 +80,7 @@ for (const [label, viewport] of [
       ['terms', '/terms'],
       ['privacy', '/privacy'],
       ['guidelines', '/guidelines'],
+      ['advertising terms', '/advertising-terms'],
     ] as const) {
       test(name, async ({ page }) => {
         await prepareGuestSession(page);

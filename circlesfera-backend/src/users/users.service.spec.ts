@@ -292,7 +292,7 @@ describe('UsersService', () => {
         },
       ]);
       paymentModels.adCampaignPayment.findMany.mockResolvedValueOnce([
-        { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
+        { status: 'PAID', totalCents: 6050, termsVersion: '2026-12-23' },
       ]);
       paymentModels.paymentDispute.findMany.mockResolvedValueOnce([
         { amountCents: 300, reason: 'fraudulent', status: 'won' },
@@ -331,7 +331,7 @@ describe('UsersService', () => {
           { status: 'CANCELLED', refundedAt: null },
         ],
         adPayments: [
-          { status: 'PAID', totalCents: 6050, termsVersion: 'draft-1' },
+          { status: 'PAID', totalCents: 6050, termsVersion: '2026-12-23' },
         ],
         disputes: [{ amountCents: 300, reason: 'fraudulent', status: 'won' }],
       });

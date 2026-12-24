@@ -1239,6 +1239,42 @@
         "s4_content": "El uso de CircleSfera se rige por los Términos, las Normas de la Comunidad y la Política de Privacidad."
       }
     },
+    "ad_terms": {
+      "title": "Condiciones de publicidad - CircleSfera",
+      "header_title": "Condiciones de publicidad",
+      "sections": {
+        "s1_title": "1. Quiénes somos y qué regulan",
+        "s1_content": "Estas condiciones regulan los anuncios que una empresa compra en el Administrador de anuncios de CircleSfera. Quién presta el servicio figura en el Aviso legal. Contacto: legal@circlesfera.com.\n\nTambién se aplican los Términos de Servicio y las Normas de la Comunidad. Si se contradicen en algo sobre anuncios, valen estas condiciones. Las promociones de publicaciones se rigen por el apartado 8 de los Términos, no por este texto.\n\nLas aceptas cada vez que pagas una campaña, en nombre de tu empresa, y declaras que puedes obligarla. Guardamos la versión que aceptaste y la fecha.",
+        "s2_title": "2. Quién puede anunciarse",
+        "s2_content": "Puede anunciarse un perfil Business que muestre la marca «Empresa verificada». Solo la persona titular del perfil puede crear, pagar y cancelar campañas; su equipo no.\n\nTe anuncias como empresa o profesional, no como consumidor. Si otra persona o empresa paga el anuncio, debes decirnos quién es, y su nombre se muestra en el anuncio.",
+        "s3_title": "3. Tus campañas",
+        "s3_content": "Cada anuncio muestra una publicación de tu perfil. Eliges el objetivo, los días, el presupuesto, dónde se muestra (feed, entre Frames o entre historias), los países y los temas.\n\nEres responsable de lo que anuncias, de a quién lo diriges y de la página a la que lleva. Declaras que es veraz y legal y que tienes derecho a usar todo su contenido.",
+        "s4_title": "4. Revisión",
+        "s4_content": "Una persona de nuestro equipo revisa cada anuncio antes de que se muestre, normalmente en 24 horas. Aprobarlo no significa que sea legal: de eso respondes tú.\n\nSi cambias la publicación, el destino, quién paga, el público o la declaración política, el anuncio se revisa otra vez y mientras tanto no se muestra ni gasta. También podemos revisar y retirar un anuncio ya aprobado.\n\nSi rechazamos un anuncio, te decimos qué norma incumple y por qué. Puedes corregirlo o apelar una vez cada rechazo; siempre que sea posible, decide una persona distinta. Si rechazamos todos los anuncios de una campaña, la campaña termina y te devolvemos lo que no haya gastado. Si después ganas la apelación, puedes volver a pagarla y mostrarla.",
+        "s5_title": "5. Qué no se puede anunciar",
+        "s5_content": "• Productos o servicios ilegales.\n• Armas, munición y explosivos.\n• Drogas, tabaco, cigarrillos electrónicos y productos relacionados.\n• Medicamentos y productos sanitarios.\n• Contenido o servicios sexuales.\n• Política, elecciones y asuntos sociales.\n• Juego y apuestas.\n• Bebidas alcohólicas.\n• Criptoactivos y productos financieros de alto riesgo.\n• Engaños: afirmaciones falsas, ofertas o urgencias falsas, y promesas de salud, de pérdida de peso o de ingresos.\n• Programas espía o dañinos.\n• Suplantaciones y marcas ajenas usadas sin derecho.\n• Productos o mensajes dirigidos a menores de 18 años.\n\nUn anuncio no puede decir ni insinuar que sabe algo sensible de quien lo ve: su salud, origen, religión, ideas políticas, sexualidad, afiliación sindical o situación económica. Tampoco puedes usar los temas o los países para deducirlo.\n\nAl crear cada anuncio declaras si es publicidad política según el Reglamento (UE) 2024/900. Si lo es, no lo mostramos. Guardamos tu declaración.",
+        "s6_title": "6. Dónde se ve y cómo se identifica",
+        "s6_content": "Los anuncios solo se muestran a personas de 18 años o más con fecha de nacimiento en su cuenta, y nunca a perfiles con Premium, Elite Creator o Business.\n\nCada anuncio lleva la etiqueta «Publicidad», el nombre del anunciante, quién paga si es otra persona, y una explicación de por qué se muestra y cómo cambiarlo.",
+        "s7_title": "7. Precio y presupuesto",
+        "s7_content": "Cada mil visualizaciones cuestan 5 €, IVA no incluido. Contamos una visualización cuando al menos la mitad del anuncio está en pantalla durante un segundo o más. El gasto se descuenta en céntimos enteros: un céntimo por cada dos visualizaciones.\n\nEliges un presupuesto diario o total, de entre 1 € y 1.000 € al día de media. Una campaña puede costar hasta 10.000 € y cada conjunto de anuncios puede durar hasta 90 días. Nunca gastamos más de lo que elegiste. Las fechas y el presupuesto de una campaña pagada no se cambian, salvo para aumentar el presupuesto con otro pago.\n\nNo cobramos las visualizaciones que detectemos como falsas, por ejemplo de programas automáticos. Si las detectamos después, vuelven a tu presupuesto o te las devolvemos.",
+        "s8_title": "8. Pago, facturas e impuestos",
+        "s8_content": "Pagas cada campaña por adelantado, con tarjeta, a través de Stripe. No hay saldo ni crédito.\n\nEmitimos una factura por cada pago, a nombre de la empresa verificada. Pagas el presupuesto más el IVA que corresponda:\n\n• Empresa en la península o en Baleares: con IVA español.\n• Empresa en Canarias, Ceuta o Melilla: sin IVA; declaras tú el impuesto de tu territorio (IGIC o IPSI).\n• Empresa de otro país de la Unión Europea con un NIF-IVA que podamos comprobar: sin IVA; lo declaras tú en tu país. Si no lo podemos comprobar, con IVA.\n• Empresa de fuera de la Unión Europea: sin IVA español.",
+        "s9_title": "9. Devoluciones",
+        "s9_content": "Cuando una campaña termina, la cancelas o la rechazamos, te devolvemos todo lo que no haya gastado, con el IVA que pagaste por esa parte. No tienes que pedirlo y no cobramos comisión.\n\nLo hacemos en 14 días, en la tarjeta con la que pagaste. Si ya no existe, por transferencia a una cuenta de la empresa verificada. Cada devolución lleva su factura rectificativa.",
+        "s10_title": "10. Pagos discutidos en el banco",
+        "s10_content": "Si tu banco discute o revierte un pago, la campaña se detiene y no devolvemos nada mientras el banco decide. Si el banco te devuelve el dinero, nos sigues debiendo las visualizaciones que ya se mostraron, y no puedes comprar en CircleSfera hasta que lo resolvamos contigo. Si crees que un cargo está mal, escríbenos antes: es más rápido.",
+        "s11_title": "11. Informes y reclamaciones",
+        "s11_content": "Tus informes cuentan lo que registramos: visualizaciones, alcance, clics y gasto. No son estimaciones. Son siempre totales: nunca te decimos quién vio tu anuncio, y no mostramos grupos de menos de 100 personas.\n\nSi no estás de acuerdo con un cargo, avísanos en 60 días y te responderemos con las cifras y los motivos. Este plazo no limita los que te dé la ley.",
+        "s12_title": "12. Suspensión y cierre",
+        "s12_content": "Podemos rechazar o detener anuncios, o retirarte el acceso a la publicidad, si incumples estas condiciones, si hay indicios de fraude, si un pago se revierte o si lo ordena una autoridad. Te decimos el motivo, salvo que la ley lo impida, y puedes apelar. Puedes dejar de anunciarte cuando quieras. En todos los casos te devolvemos lo no gastado, salvo que una autoridad ordene retenerlo.",
+        "s13_title": "13. Responsabilidad",
+        "s13_content": "No garantizamos ventas, clics ni un número de visualizaciones.\n\nNinguna de las partes responde ante la otra de daños indirectos ni de ganancias perdidas. La responsabilidad total de cada parte se limita a la mayor de estas dos cantidades: 100 € o lo que hayas pagado por anuncios en los 12 meses anteriores a la reclamación.\n\nSi alguien nos reclama por tus anuncios o por tu incumplimiento, asumes los costes, incluidos los gastos razonables de defensa, salvo la parte que hayamos causado nosotros. Te avisaremos pronto, y no aceptaremos un acuerdo que te obligue sin tu permiso.\n\nLos límites de este apartado no se aplican a las devoluciones, a esas reclamaciones, al dolo, a la culpa grave ni a lo que la ley no permita limitar.",
+        "s14_title": "14. Cambios",
+        "s14_content": "Te avisaremos de los cambios importantes por correo y en la app con 30 días de antelación, salvo que la ley exija aplicarlos antes. Un cambio de precio no afecta a las campañas ya pagadas. Si no estás de acuerdo, puedes cancelar y te devolvemos lo no gastado.",
+        "s15_title": "15. Ley y tribunales",
+        "s15_content": "Se aplica la ley española. Si tu domicilio está en España, son competentes los tribunales que diga la ley. Si está fuera, los de València.\n\nSi una parte de estas condiciones no es válida, el resto sigue en vigor. Si hay versiones en otros idiomas, vale la española."
+      }
+    },
     "community": {
       "title": "Normas de la Comunidad - CircleSfera",
       "header_title": "Normas de la Comunidad",
@@ -1329,7 +1365,8 @@
       "privacy": "Qué datos guardamos, para qué los usamos y cómo puedes controlarlos.",
       "terms": "Las condiciones para usar CircleSfera, escritas para que se entiendan.",
       "community": "Lo que se puede publicar en CircleSfera y cómo se aplican las normas.",
-      "notice": "Quién presta CircleSfera y cómo contactar."
+      "notice": "Quién presta CircleSfera y cómo contactar.",
+      "ad_terms": "Lo que acepta una empresa cuando paga una campaña de anuncios."
     },
     "help_title": "¿Tienes dudas sobre este documento?",
     "help_desc": "Escríbenos desde Soporte y una persona te responde."
@@ -3295,7 +3332,7 @@
       "total_hint_one": "Lo pagas ahora, una sola vez. La promoción termina cuando se gasta el presupuesto o al cabo de {{count}} día, lo que ocurra antes.",
       "total_hint_other": "Lo pagas ahora, una sola vez. La promoción termina cuando se gasta el presupuesto o al cabo de {{count}} días, lo que ocurra antes.",
       "pay": "Pagar {{total}} y promocionar",
-      "terms": "Al promocionar aceptas las condiciones de publicidad.",
+      "terms": "Al promocionar aceptas el <terms>apartado 8 de los Términos</terms>, sobre promociones.",
       "no_posts": "Todavía no tienes publicaciones que promocionar.",
       "days_one": "{{count}} día",
       "days_other": "{{count}} días"

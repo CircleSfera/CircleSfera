@@ -11,6 +11,7 @@ export const RESERVED_USERNAMES = [
   // Pages of the web app (circlesfera-frontend/src/App.tsx).
   'accounts',
   'admin',
+  'advertising-terms',
   'audio',
   'create',
   'creator',

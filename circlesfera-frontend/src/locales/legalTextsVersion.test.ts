@@ -1,4 +1,4 @@
-import { LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
+import { AD_TERMS_VERSION, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { describe, expect, it } from 'vitest';
 import en from './en.json';
 import es from './es.json';
@@ -22,6 +22,14 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   '2026-12-27': '390a2583',
 };
 
+// Each payment of an ad campaign records the version of the advertising
+// terms accepted with it (AD_TERMS_VERSION). A version names one text for
+// good: when the text changes, the version does too, and its fingerprint is
+// added here.
+const AD_TERMS_OF_VERSION: Record<string, string> = {
+  '2026-12-23': '80ca2316',
+};
+
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
 function fingerprint(text: string): string {
   let hash = 0x811c9dc5;
@@ -31,6 +39,19 @@ function fingerprint(text: string): string {
   }
   return hash.toString(16).padStart(8, '0');
 }
+
+describe('the version of the advertising terms', () => {
+  it('names the text the app shows, in Spanish and English', () => {
+    const shown = fingerprint(
+      JSON.stringify({
+        es: es.legal.ad_terms.sections,
+        en: en.legal.ad_terms.sections,
+      }),
+    );
+
+    expect(AD_TERMS_OF_VERSION[AD_TERMS_VERSION]).toBe(shown);
+  });
+});
 
 describe('the version of the legal texts', () => {
   it('names the Privacy Policy and the Terms the app shows, in Spanish and English', () => {

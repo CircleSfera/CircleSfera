@@ -78,11 +78,11 @@ export const AD_DESTINATION_URL_MAX_LENGTH = 2048;
 
 /**
  * The wording of the advertising terms accepted with each payment. It changes
- * with the text: a payment asked for with another version is refused, so the
- * app shows the new text first. A draft until the terms are approved; nothing
- * is sold meanwhile.
+ * with the text (legal.ad_terms in the app): a payment asked for with another
+ * version is refused, so the app shows the new text first. It is the day the
+ * text was approved.
  */
-export const AD_TERMS_VERSION = 'draft-1';
+export const AD_TERMS_VERSION = '2026-12-23';
 
 /** The longest parts of the billing address of a company. */
 export const AD_BILLING_LINE_MAX_LENGTH = 200;

@@ -61,6 +61,7 @@ export default function LayoutWrapper({
     '/pricing',
     '/explore',
     '/guidelines',
+    '/advertising-terms',
     '/report-illegal-content',
     '/legal-notice',
   ];
