@@ -39,6 +39,17 @@ describe('LandingHero', () => {
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument();
   });
 
+  it('lets whoever has an account go on to what they had opened', () => {
+    registration.open = false;
+    renderWithProviders(<LandingHero />, {
+      routerProps: { initialEntries: ['/?next=%2Fp%2Fpost-1'] },
+    });
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute(
+      'href',
+      '/accounts/login?next=%2Fp%2Fpost-1',
+    );
+  });
+
   it('stands on the flat page, with no wash of the brand colours behind the section', () => {
     const { container } = renderWithProviders(<LandingHero />);
 

@@ -7,7 +7,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
@@ -24,13 +24,22 @@ import {
   withReturnPath,
 } from '../utils/returnPath';
 import { getVisitorId } from '../utils/visitorId';
-import Waitlist from './Waitlist';
 
-/** Creates an account, or offers the waitlist while none can be created. */
+/**
+ * Creates an account. While none can be created it goes to the front page,
+ * where the Waitlist is joined.
+ */
 export default function Register() {
   const open = useRegistrationOpen();
+  const [searchParams] = useSearchParams();
   if (open === undefined) return null;
-  return open ? <RegisterForm /> : <Waitlist />;
+  if (open) return <RegisterForm />;
+  return (
+    <Navigate
+      to={withReturnPath('/', searchParams.get(RETURN_PARAM))}
+      replace
+    />
+  );
 }
 
 function RegisterForm() {

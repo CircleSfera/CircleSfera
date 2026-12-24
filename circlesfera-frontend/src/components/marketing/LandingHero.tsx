@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
+import { RETURN_PARAM, withReturnPath } from '../../utils/returnPath';
 import { BUTTON_STACK } from '../ui/buttonWidth';
 import { WaitlistForm } from '../waitlist/WaitlistForm';
 import { LandingPhone } from './LandingPhone';
@@ -13,12 +14,15 @@ const EASE = [0.16, 1, 0.3, 1] as const;
  * The top of the public landing: what CircleSfera is, the way in, and the
  * app itself beside it. One column on a phone, two from desktop width, so
  * the product shows without scrolling. While no account can be created, the
- * way in is the waitlist, joined right there.
+ * way in is the Waitlist, joined right there.
  */
 export function LandingHero() {
   const { t } = useTranslation();
   const open = useRegistrationOpen();
   const waiting = open === false;
+  // What someone sent here from the sign-up had opened: signing in goes on
+  // to it.
+  const [searchParams] = useSearchParams();
 
   return (
     <section className="relative w-full overflow-hidden text-white pt-12 sm:pt-16 lg:pt-24 pb-16 lg:pb-24">
@@ -104,7 +108,10 @@ export function LandingHero() {
           >
             {t('landing.hero.already')}{' '}
             <Link
-              to="/accounts/login"
+              to={withReturnPath(
+                '/accounts/login',
+                searchParams.get(RETURN_PARAM),
+              )}
               className="inline-flex min-h-11 min-w-11 items-center justify-center -my-3 font-bold text-white underline-offset-4 transition-colors hover:text-brand-primary-text hover:underline"
             >
               {t('landing.hero.log_in')}

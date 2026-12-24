@@ -50,9 +50,11 @@ export function GuestFooter() {
       title: t('landing.footer.account'),
       links: [
         { to: '/accounts/login', label: t('common.footer.login') },
-        registrationOpen === false
-          ? { to: '/waitlist', label: t('waitlist.cta') }
-          : { to: '/accounts/signup', label: t('common.footer.signup') },
+        // While no account can be created, the button of the footer leads to
+        // the Waitlist.
+        ...(registrationOpen === false
+          ? []
+          : [{ to: '/accounts/signup', label: t('common.footer.signup') }]),
       ],
     },
   ] as const;

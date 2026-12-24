@@ -174,7 +174,7 @@ const SITE = 'https://circlesfera.com';
 
 // The pages search engines may list, with how often they change:
 // the landing, pricing, features, principles, the help centre, the legal
-// pages, where to sign in or up, and the Waitlist.
+// pages, and where to sign in or up.
 const STATIC_PAGES = [
   { path: '/', changefreq: 'daily', priority: '1.0' },
   { path: '/pricing', changefreq: 'weekly', priority: '0.8' },
@@ -186,7 +186,6 @@ const STATIC_PAGES = [
   { path: '/guidelines', changefreq: 'monthly', priority: '0.4' },
   { path: '/accounts/login', changefreq: 'monthly', priority: '0.5' },
   { path: '/accounts/signup', changefreq: 'monthly', priority: '0.5' },
-  { path: '/waitlist', changefreq: 'monthly', priority: '0.5' },
 ];
 
 // The address without its query, its fragment or trailing slashes. The

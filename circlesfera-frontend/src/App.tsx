@@ -33,7 +33,6 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import { Support } from './pages/Support';
 import { SupportRequest } from './pages/SupportRequest';
-import Waitlist from './pages/Waitlist';
 import { useAdminAuthStore } from './stores/adminAuthStore';
 import { useAuthStore } from './stores/authStore';
 import { useExperimentStore } from './stores/useExperimentStore';
@@ -282,14 +281,8 @@ function App() {
             </GuestGuard>
           }
         />
-        <Route
-          path="/waitlist"
-          element={
-            <GuestGuard>
-              <Waitlist />
-            </GuestGuard>
-          }
-        />
+        {/* The Waitlist is on the front page. */}
+        <Route path="/waitlist" element={<Navigate to="/" replace />} />
         <Route
           path="/accounts/emailsignup"
           element={<SignupLegacyRedirect />}

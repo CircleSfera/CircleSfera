@@ -65,7 +65,6 @@ for (const [label, viewport] of [
     for (const [name, url] of [
       ['sign-in', '/accounts/login'],
       ['sign-up', '/accounts/signup'],
-      ['waitlist', '/waitlist'],
       ['forgot password', '/forgot-password'],
       ['reset password', '/reset-password?token=abc'],
       ['verify email', '/verify-email?token=abc'],
@@ -87,5 +86,29 @@ for (const [label, viewport] of [
         await expectInOrder(page);
       });
     }
+
+    test('landing while no account can be created', async ({ page }) => {
+      await prepareGuestSession(page);
+      await page.route('**/api/v1/auth/registration', (route) =>
+        route.fulfill({ json: { open: false } }),
+      );
+      // The old address of the Waitlist, and the sign-up, lead to it.
+      await page.goto('/waitlist');
+      await expect(page).toHaveURL('/');
+      await page.goto('/accounts/signup');
+      await expect(page).toHaveURL('/');
+      await expect(
+        page.getByRole('heading', { name: 'Únete a la Waitlist.' }),
+      ).toBeVisible();
+      await expectInOrder(page);
+
+      // From the end of the page, its button goes back up to the form.
+      const email = page.getByRole('textbox', { name: 'Tu email' });
+      await page
+        .getByRole('link', { name: 'Únete a la Waitlist' })
+        .last()
+        .click();
+      await expect(email).toBeInViewport();
+    });
   });
 }

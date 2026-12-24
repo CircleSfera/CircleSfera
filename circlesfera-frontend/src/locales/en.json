@@ -7201,7 +7201,6 @@
     "done_body": "We will write to {{email}} when you can create your account.",
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
-    "seo_description": "Join the Waitlist of CircleSfera, a new social network that tells you why you see every post.",
     "email_invalid": "Enter a valid email, such as ana@example.com."
   }
 }
