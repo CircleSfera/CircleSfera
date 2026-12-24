@@ -4,7 +4,7 @@ import {
   type AdFigures,
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { AdDayStat, Prisma } from '@prisma/client';
 import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -27,6 +27,8 @@ interface Group {
   _max: { views: number | null };
 }
 
+type Row = Pick<AdDayStat, 'adId' | 'placement' | 'day' | 'views'>;
+
 // What a campaign got for its money, for its owner: totals, never a person,
 // and nothing of a group of people so small that it could point at one.
 @Injectable()
@@ -48,37 +50,31 @@ export class AdFiguresService {
     const where = {
       ad: { adSet: { campaignId: id } },
     } satisfies Prisma.AdDayStatWhereInput;
-    const [byAd, byPlacement, byDay, byAdAndPlacement, few] = await Promise.all(
-      [
-        this.prisma.adDayStat.groupBy({
-          by: ['adId'],
-          where,
-          _sum: OF_A_GROUP._sum,
-          _min: { day: true },
-          _max: { views: true, day: true },
-        }),
-        this.prisma.adDayStat.groupBy({
-          by: ['placement'],
-          where,
-          ...OF_A_GROUP,
-        }),
-        this.prisma.adDayStat.groupBy({
-          by: ['day'],
-          where,
-          ...OF_A_GROUP,
-          orderBy: { day: 'desc' },
-        }),
-        this.prisma.adDayStat.groupBy({
-          by: ['adId', 'placement'],
-          where,
-          _max: { views: true },
-        }),
-        // The days of an ad in a place that too few people saw.
-        this.prisma.adDayStat.count({
-          where: { ...where, views: { gt: 0, lt: AD_FIGURES_MIN_PEOPLE } },
-        }),
-      ],
-    );
+    const [byAd, byPlacement, byDay, rows] = await Promise.all([
+      this.prisma.adDayStat.groupBy({
+        by: ['adId'],
+        where,
+        _sum: OF_A_GROUP._sum,
+        _min: { day: true },
+        _max: { views: true, day: true },
+      }),
+      this.prisma.adDayStat.groupBy({
+        by: ['placement'],
+        where,
+        ...OF_A_GROUP,
+      }),
+      this.prisma.adDayStat.groupBy({
+        by: ['day'],
+        where,
+        ...OF_A_GROUP,
+        orderBy: { day: 'desc' },
+      }),
+      // Each ad in each place each day: the smallest groups there are.
+      this.prisma.adDayStat.findMany({
+        where: { ...where, OR: [{ views: { gt: 0 } }, { clicks: { gt: 0 } }] },
+        select: { adId: true, placement: true, day: true, views: true },
+      }),
+    ]);
 
     const reached = new Map(
       campaign.adSets.flatMap(({ ads }) =>
@@ -113,24 +109,20 @@ export class AdFiguresService {
     );
     // Whoever bought them knows where and when each ad ran, and could take
     // one figure away from another. So the places of several ads are told only
-    // when each ad is seen by a crowd in each place, and the days beside the
-    // ads and the places only when that holds for every day.
+    // when each ad is seen by a crowd in each place, and beside the ads and the
+    // places only the days that keep it so.
     const isOneAd = byAd.length === 1;
     const placements = isOneAd
       ? shownOf(byPlacement, (group) =>
           // The only place is where everybody saw it.
           byPlacement.length === 1 ? atLeast : atLeastIn(group),
         )
-      : new Set(
-          byAdAndPlacement.every(({ _max }) => isCrowd(_max.views ?? 0))
-            ? byPlacement
-            : [],
-        );
+      : new Set(isEachCrowd(rows) ? byPlacement : []);
     const isOnlyByDay =
       isOneAd && (byPlacement.length === 1 || placements.size === 0);
     const days = isOnlyByDay
       ? shownOf(byDay, atLeastIn)
-      : new Set(few === 0 ? byDay : []);
+      : daysBeside(rows, byDay);
     return {
       // What was paid for is always told.
       views: total.views,
@@ -192,4 +184,52 @@ function shownOf<T extends Group>(
     shown.pop();
   }
   return new Set(shown);
+}
+
+// What one ad got in one place.
+const cellOf = ({ adId, placement }: Row): string => `${adId} ${placement}`;
+
+// Whether each ad is seen by a crowd in each place it was seen in.
+function isEachCrowd(rows: Row[]): boolean {
+  return thinCells(rows).size === 0;
+}
+
+function thinCells(rows: Row[]): Set<string> {
+  const most = new Map<string, number>();
+  for (const row of rows) {
+    const cell = cellOf(row);
+    most.set(cell, Math.max(most.get(cell) ?? 0, row.views));
+  }
+  return new Set(
+    [...most].flatMap(([cell, views]) => (isCrowd(views) ? [] : [cell])),
+  );
+}
+
+// The days that can be told beside the ads and the places: those in which
+// each ad is seen by a crowd in each place. The rest of the total is what the
+// other days got together, so days are kept back, the smallest first, until
+// that is of crowds too.
+function daysBeside<T extends Group & { day: Date }>(
+  rows: Row[],
+  days: T[],
+): Set<T> {
+  const rowsOf = new Map<number, Row[]>();
+  for (const row of rows) {
+    const at = row.day.getTime();
+    rowsOf.set(at, [...(rowsOf.get(at) ?? []), row]);
+  }
+  const of = (day: T) => rowsOf.get(day.day.getTime()) ?? [];
+  const shown = days
+    .filter((day) => isEachCrowd(of(day)))
+    .sort((one, other) => totalsOf(one).views - totalsOf(other).views);
+  const hidden = days.filter((day) => !shown.includes(day)).flatMap(of);
+  for (;;) {
+    const thin = thinCells(hidden);
+    if (thin.size === 0) return new Set(shown);
+    const next = shown.findIndex((day) =>
+      of(day).some((row) => thin.has(cellOf(row))),
+    );
+    if (next < 0) return new Set();
+    hidden.push(...shown.splice(next, 1).flatMap(of));
+  }
 }

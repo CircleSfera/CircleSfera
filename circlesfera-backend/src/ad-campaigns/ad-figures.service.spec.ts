@@ -12,17 +12,27 @@ const group = (views: number, most = views, clicks = 3) => ({
 describe('the figures of a campaign', () => {
   const findFirst = vi.fn();
   const groupBy = vi.fn();
-  const count = vi.fn();
+  const findMany = vi.fn();
   const service = new AdFiguresService({
     adCampaign: { findFirst },
-    adDayStat: { groupBy, count },
+    adDayStat: { groupBy, findMany },
   } as unknown as PrismaService);
-  // What the days of the campaign add up to, by each of the three and by ad
-  // and place, and how many days of an ad in a place few people saw.
-  const kept = (groups: Record<string, object[]>, few = 0) => {
-    count.mockResolvedValue(few);
+  // What the days of the campaign add up to, by each of the three, and each
+  // ad in each place each day.
+  const kept = (
+    groups: Record<string, object[]>,
+    rows: [ad: string, place: string, day: string, views: number][] = [],
+  ) => {
+    findMany.mockResolvedValue(
+      rows.map(([adId, placement, day, views]) => ({
+        adId,
+        placement,
+        day: new Date(day),
+        views,
+      })),
+    );
     groupBy.mockImplementation(async ({ by }: { by: string[] }) => {
-      return groups[by.join()] ?? [];
+      return groups[by[0]] ?? [];
     });
   };
   const campaign = (peopleReached: number, ads: Record<string, number> = {}) =>
@@ -138,16 +148,10 @@ describe('the figures of a campaign', () => {
       { placement: 'FEED', ...group(450, 250) },
       { placement: 'STORIES', ...group(320, 300) },
     ];
-    const cells = [{ adId: 'c', placement: 'FEED', ...group(20) }];
-    kept(
-      {
-        adId,
-        placement,
-        day: [{ day, ...group(770, 300) }],
-        'adId,placement': cells,
-      },
-      1,
-    );
+    kept({ adId, placement, day: [{ day, ...group(770, 300) }] }, [
+      ['a', 'FEED', '2026-05-02', 200],
+      ['c', 'FEED', '2026-05-02', 20],
+    ]);
     const told = await service.of(owner, 'c-1');
     expect(told.views).toBe(770);
     expect(told.byAd.filter(({ figures }) => figures)).toHaveLength(2);
@@ -175,56 +179,84 @@ describe('the figures of a campaign', () => {
 
   it('of the places of several ads are told only when each ad has a crowd in each', async () => {
     campaign(251, { a: 100, b: 151 });
-    const day = [{ day: new Date('2026-05-02T00:00:00Z'), ...group(251) }];
-    const adId = [
-      { adId: 'a', ...group(100) },
-      { adId: 'b', ...group(151) },
-    ];
-    const placement = [
-      { placement: 'FRAMES', ...group(150) },
-      { placement: 'FEED', ...group(101) },
-    ];
+    const groups = {
+      adId: [
+        { adId: 'a', ...group(100) },
+        { adId: 'b', ...group(151) },
+      ],
+      placement: [
+        { placement: 'FRAMES', ...group(150) },
+        { placement: 'FEED', ...group(101) },
+      ],
+      day: [{ day: new Date('2026-05-02'), ...group(251) }],
+    };
     // The feed without the first ad would be one person of the second.
-    const cells = [
-      { adId: 'a', placement: 'FEED', ...group(100) },
-      { adId: 'b', placement: 'FRAMES', ...group(150) },
-      { adId: 'b', placement: 'FEED', ...group(1) },
-    ];
-    const groups = { adId, placement, day };
-    kept({ ...groups, 'adId,placement': cells }, 1);
+    kept(groups, [
+      ['a', 'FEED', '2026-05-02', 100],
+      ['b', 'FRAMES', '2026-05-02', 150],
+      ['b', 'FEED', '2026-05-02', 1],
+    ]);
     const told = await service.of(owner, 'c-1');
     expect(told.byAd.every(({ figures }) => figures)).toBe(true);
     expect(told.byPlacement.some(({ figures }) => figures)).toBe(false);
     expect(told.byDay.some(({ figures }) => figures)).toBe(false);
 
-    kept({ ...groups, 'adId,placement': cells.slice(0, 2) });
+    kept(groups, [
+      ['a', 'FEED', '2026-05-02', 100],
+      ['b', 'FRAMES', '2026-05-02', 150],
+    ]);
     const whole = await service.of(owner, 'c-1');
     expect(whole.byPlacement.every(({ figures }) => figures)).toBe(true);
     expect(whole.byDay.every(({ figures }) => figures)).toBe(true);
-    expect(count.mock.lastCall?.[0].where.views).toEqual({ gt: 0, lt: 100 });
   });
 
-  it('of the days of one ad are not told beside its places, unless each day has a crowd in each', async () => {
-    campaign(400, { a: 400 });
+  it('of the days are told beside the ads and the places but for the small ones, and another that hides them', async () => {
+    campaign(4000, { a: 4000 });
+    const days = ['2026-05-04', '2026-05-03', '2026-05-02', '2026-05-01'];
+    const views = [40, 4000, 3000, 5000];
     const groups = {
-      adId: [{ adId: 'a', ...group(400) }],
+      adId: [{ adId: 'a', ...group(12040, 2500) }],
       placement: [
-        { placement: 'FEED', ...group(250) },
-        { placement: 'FRAMES', ...group(150) },
+        { placement: 'FEED', ...group(6040, 2500) },
+        { placement: 'FRAMES', ...group(6000, 2500) },
       ],
-      day: [
-        { day: new Date('2026-05-02T00:00:00Z'), ...group(201) },
-        { day: new Date('2026-05-01T00:00:00Z'), ...group(199) },
-      ],
+      day: days.map((day, at) => ({
+        day: new Date(day),
+        ...group(views[at], views[at] / 2),
+      })),
     };
-    kept(groups, 1);
-    const told = await service.of(owner, 'c-1');
-    expect(told.byPlacement.every(({ figures }) => figures)).toBe(true);
-    expect(told.byDay.some(({ figures }) => figures)).toBe(false);
-    kept(groups);
-    expect(
-      (await service.of(owner, 'c-1')).byDay.every(({ figures }) => figures),
-    ).toBe(true);
+    const whole = days
+      .slice(1)
+      .flatMap((day, at) =>
+        ['FEED', 'FRAMES'].map(
+          (place) =>
+            ['a', place, day, views[at + 1] / 2] as [
+              string,
+              string,
+              string,
+              number,
+            ],
+        ),
+      );
+    const told = async () =>
+      (await service.of(owner, 'c-1')).byDay.map(
+        ({ figures }) => figures?.views,
+      );
+    // A day that has only begun: the smallest of the rest goes with it.
+    kept(groups, [['a', 'FEED', '2026-05-04', 40], ...whole]);
+    expect(await told()).toEqual([undefined, 4000, undefined, 5000]);
+
+    // Somebody who pressed one day without a view that counted.
+    kept(groups, [['a', 'FRAMES', '2026-05-04', 0], ...whole]);
+    expect(await told()).toEqual([undefined, 4000, undefined, 5000]);
+    expect(findMany.mock.lastCall?.[0].where.OR).toEqual([
+      { views: { gt: 0 } },
+      { clicks: { gt: 0 } },
+    ]);
+
+    // A place it was only in for one day: no other day hides it.
+    kept(groups, [['a', 'STORIES', '2026-05-04', 40], ...whole]);
+    expect(await told()).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('do not count the people of an ad deleted since as of those left', async () => {
@@ -250,18 +282,20 @@ describe('the figures of a campaign', () => {
       day: new Date(`${date}T00:00:00Z`),
       ...group(views),
     });
-    kept({
-      adId: [
-        { adId: 'a', ...group(50) },
-        { adId: 'b', ...group(50) },
+    kept(
+      {
+        adId: [
+          { adId: 'a', ...group(50) },
+          { adId: 'b', ...group(50) },
+        ],
+        placement: [{ placement: 'FEED', ...group(100, 50) }],
+        day: [day('2026-07-30', 50), day('2026-05-01', 50)],
+      },
+      [
+        ['a', 'FEED', '2026-05-01', 50],
+        ['b', 'FEED', '2026-07-30', 50],
       ],
-      placement: [{ placement: 'FEED', ...group(100, 50) }],
-      day: [day('2026-07-30', 50), day('2026-05-01', 50)],
-      'adId,placement': [
-        { adId: 'a', placement: 'FEED', ...group(50) },
-        { adId: 'b', placement: 'FEED', ...group(50) },
-      ],
-    });
+    );
     expect(await service.of(owner, 'c-1')).toMatchObject({
       views: 100,
       people: null,
