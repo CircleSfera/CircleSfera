@@ -37,6 +37,7 @@ const POST = {
     privacyLevel: 'PUBLIC',
     isAccountBanned: false,
     user: { isActive: true },
+    adsHiddenBy: [] as object[],
   },
 };
 
@@ -254,6 +255,10 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     [
       'of a closed or banned account',
       { ...POST, profile: { ...POST.profile, user: { isActive: false } } },
+    ],
+    [
+      'of an advertiser the person hid',
+      { ...POST, profile: { ...POST.profile, adsHiddenBy: [{}] } },
     ],
   ])('charges nothing once its post is %s', async (_, post) => {
     tx.post.findUnique.mockResolvedValue(post);
