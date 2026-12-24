@@ -91,30 +91,39 @@ jobs:
           npm run check:deps
 
       # The server makes and reads real videos with it. Without it the tests
-      # that do so could only be skipped.
-      - name: "Backend: Install FFmpeg"
-        timeout-minutes: 14
-        # Tried again when the package mirror does not answer, or stops
-        # answering halfway: a deploy waits for these tests too. Each try has
-        # its own limit, so that one that hangs leaves time for the next.
+      # that do so could only be skipped. The copy is kept between runs, so
+      # that they do not wait for the package mirror: a deploy waits for these
+      # tests too. The one a run on main keeps is read by pull requests and by
+      # the merge queue. Another release of the system, a change to the script
+      # or a copy that does not work makes a new one, and the newest is read.
+      - name: "Backend: Where FFmpeg Is Kept"
+        id: ffmpeg
+        env:
+          SCRIPT: ${{ hashFiles('scripts/ci-ffmpeg.sh') }}
         run: |
-          apt() {
-            sudo timeout --kill-after=10 "$1" apt-get -qq \
-              -o DPkg::Lock::Timeout=30 \
-              -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "${@:2}" || {
-              local code=$?
-              echo "apt-get $2 ended with $code (124 or 137: it hung)."
-              return "$code"
-            }
-          }
-          for try in 1 2 3; do
-            apt 75 update && apt 120 install -y --fix-broken --no-install-recommends ffmpeg && break
-            [ "$try" = 3 ] && exit 1
-            sleep $((try * 10))
-            # One cut short may leave packages half set up.
-            sudo timeout --kill-after=10 30 dpkg --configure -a || true
-          done
-          ffmpeg -version | head -1
+          . /etc/os-release
+          echo "key=ffmpeg-$ID-$VERSION_ID-$(dpkg --print-architecture)-$SCRIPT" >> "$GITHUB_OUTPUT"
+          echo "folder=$HOME/.cache/circlesfera-ffmpeg" >> "$GITHUB_OUTPUT"
+
+      - name: "Backend: Read the Kept FFmpeg"
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # Without it the program is installed: this is no reason to stop, nor
+        # to wait long.
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: ${{ steps.ffmpeg.outputs.folder }}
+          key: ${{ steps.ffmpeg.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.ffmpeg.outputs.key }}-
+
+      - name: "Backend: Prepare FFmpeg"
+        id: prepared
+        timeout-minutes: 14
+        env:
+          FOLDER: ${{ steps.ffmpeg.outputs.folder }}
+        run: |
+          bash scripts/ci-ffmpeg.sh "$FOLDER"
+          echo "$FOLDER/bin" >> "$GITHUB_PATH"
 
       - name: "Backend: Install, Build, Lint and Test (Enforce Coverage Thresholds)"
         run: |
@@ -128,6 +137,16 @@ jobs:
           npm run check:deps
           npm run check:queries
           npm run test:cov
+
+      # Only a new copy, and once the tests have made real videos with it.
+      - name: "Backend: Keep the New FFmpeg"
+        if: steps.prepared.outputs.new == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          path: ${{ steps.ffmpeg.outputs.folder }}
+          key: ${{ steps.ffmpeg.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: "Prisma: schema vs migrations"
         env:
