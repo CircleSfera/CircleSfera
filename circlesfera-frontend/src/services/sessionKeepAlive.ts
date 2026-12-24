@@ -7,10 +7,9 @@ import { msUntilRenewalDue, renewalStorageKey } from './sessionFreshness';
 export const RETRY_AFTER_FAILURE_MS = 60_000;
 
 // The first tries after a renewal with no answer come sooner. The server may
-// have renewed the session and the answer been lost: it takes the token it
-// replaced again only for half a minute, and later as a stolen one. Nothing
-// tells which of the tries it was, so they come soon again after each longer
-// wait, and when the connection or the person comes back.
+// have renewed the session and the answer been lost: each one that repeats it
+// gets another answer. They come soon again after each longer wait, and when
+// the connection or the person comes back.
 export const RETRY_LOST_ANSWER_MS = [5_000, 10_000];
 
 // Never two renewals closer than this from the timer, whatever the record

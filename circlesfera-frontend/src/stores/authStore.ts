@@ -50,9 +50,8 @@ interface AuthState {
 const ASK_AGAIN_MS = 10_000;
 const LONGEST_ASK_AGAIN_MS = 60_000;
 // How long the app waits for the server before it opens with the Profile it
-// remembers. The question itself may take longer: renewing the session on the
-// way has no time limit, as the server may have renewed it with the answer
-// lost, and takes sending the old session over and over as a stolen one.
+// remembers. The question itself may take longer, as the session may have to
+// be renewed on the way.
 const OPEN_WITHIN_MS = 10_000;
 const STORAGE_KEY = 'auth-storage';
 // Goes up when the session becomes someone else's or ends: what was asked

@@ -284,6 +284,8 @@ export function createPinoRedactPaths(): string[] {
     'req.headers["x-auth-token"]',
     'req.headers["x-access-token"]',
     'req.headers["x-refresh-token"]',
+    // What tells a renewal sent again from a stolen session.
+    'req.headers["x-renewal-id"]',
     'req.headers["set-cookie"]',
     // The smoke check's Turnstile bypass: a secret, never written to a log.
     'req.headers["x-turnstile-bypass"]',

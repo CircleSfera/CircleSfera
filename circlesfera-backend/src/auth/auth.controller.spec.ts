@@ -254,6 +254,7 @@ describe('AuthController', () => {
       .post('/api/v1/auth/refresh')
       .set(ABUSE_HEADERS)
       .set('Cookie', 'refresh_token=cookie-refresh')
+      .set('x-renewal-id', 'renewal-1')
       .send({ refreshToken: 'body-refresh' })
       .expect(200);
 
@@ -263,6 +264,7 @@ describe('AuthController', () => {
     expect(mockService.refreshToken).toHaveBeenCalledWith(
       { refreshToken: 'cookie-refresh' },
       expectedAbuseMeta,
+      'renewal-1',
     );
   });
 
@@ -278,6 +280,7 @@ describe('AuthController', () => {
     expect(mockService.refreshToken).toHaveBeenCalledWith(
       { refreshToken: 'body-refresh' },
       expectedAbuseMeta,
+      undefined,
     );
   });
 

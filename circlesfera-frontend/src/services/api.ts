@@ -16,6 +16,7 @@ import {
   isSessionOver,
   markSessionRenewed,
   type RenewalPath,
+  unansweredRenewal,
 } from './sessionFreshness';
 
 declare module 'axios' {
@@ -58,8 +59,7 @@ interface Renewal {
   forced: boolean;
 }
 const renewals = new Map<RenewalPath, Renewal>();
-// What uses the session's token in this tab, a renewal apart: a change of what
-// the session is, or a renewal answered while another is on its way.
+// A change of what the session is, under way in this tab.
 const changes = new Map<RenewalPath, Promise<unknown>>();
 
 // A connection that is dead is given up on, and the token asked for again.
@@ -85,46 +85,25 @@ export function renewSession(
   }
 
   const entry: Renewal = { promise: Promise.resolve(), forced: !onlyIf };
+  const renew = async () => {
+    if (!entry.forced && onlyIf && !onlyIf()) {
+      if (renewals.get(path) === entry) renewals.delete(path);
+      return;
+    }
+    await sendRenewal(API_URL, path);
+    markSessionRenewed(path);
+    forgetCsrfToken();
+  };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   renewals.set(path, entry);
   const change = changes.get(path);
-  entry.promise = new Promise<void>((resolve, reject) => {
-    // Whoever asked goes on with the first answer; the turn is held until
-    // nothing sent is on its way.
-    const renew = async () => {
-      if (!entry.forced && onlyIf && !onlyIf()) {
-        if (renewals.get(path) === entry) renewals.delete(path);
-        resolve();
-        return;
-      }
-      const { rest } = await sendRenewal(API_URL, path);
-      markSessionRenewed(path);
-      forgetCsrfToken();
-      if (rest) keepUntilSettled(path, rest);
-      resolve();
-      await rest;
-    };
-    const turn = locks?.request
-      ? locks.request(`circlesfera:renew${path}`, renew)
-      : change
-        ? change.then(renew)
-        : renew();
-    turn.catch(reject);
-  }).finally(() => {
+  const inTurn = () => (change ? change.then(renew) : renew());
+  entry.promise = (
+    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : inTurn()
+  ).finally(() => {
     if (renewals.get(path) === entry) renewals.delete(path);
   });
   return entry.promise;
-}
-
-// Until it ends, what comes next in this tab waits for it.
-function keepUntilSettled(path: RenewalPath, work: Promise<unknown>) {
-  const settled = work
-    .catch(() => {})
-    .then(() => {
-      if (changes.get(path) === settled) changes.delete(path);
-    });
-  changes.set(path, settled);
-  return settled;
 }
 
 // Runs `change` with no renewal of the session under way in any tab: the
@@ -139,7 +118,12 @@ async function betweenRenewals<T>(
   await renewals.get(path)?.promise.catch(() => {});
   const before = changes.get(path);
   const changing = before ? before.then(change) : change();
-  const settled = keepUntilSettled(path, changing);
+  const settled = changing
+    .catch(() => {})
+    .then(() => {
+      if (changes.get(path) === settled) changes.delete(path);
+    });
+  changes.set(path, settled);
   try {
     return await changing;
   } finally {
@@ -149,23 +133,30 @@ async function betweenRenewals<T>(
 
 // Sends what gives the session another token (a change of Profile). Refused
 // for a session to be renewed first, it is renewed here and sent once more:
-// the client's own renewal would wait for the turn this request holds.
+// the client's own renewal would wait for the turn this request holds. So it
+// is when a renewal has no answer yet: that one may still be on its way, and
+// done after the change it would withdraw what the change gives.
 export async function changeSession<T>(
   path: RenewalPath,
   send: (config: AxiosRequestConfig) => Promise<T>,
 ): Promise<T> {
   const change = () => betweenRenewals(path, () => send({ _retry: true }));
+  const renew = async (onlyIf?: () => boolean) => {
+    try {
+      await renewSession(path, { onlyIf });
+    } catch (error) {
+      if (isSessionOver(error)) signInAgain();
+      throw error;
+    }
+  };
+  const unanswered = () => unansweredRenewal(path) !== null;
+  if (unanswered()) await renew(unanswered);
   try {
     return await change();
   } catch (error) {
     if (apiErrorStatus(error) !== 401) throw error;
   }
-  try {
-    await renewSession(path);
-  } catch (error) {
-    if (isSessionOver(error)) signInAgain();
-    throw error;
-  }
+  await renew();
   return change();
 }
 

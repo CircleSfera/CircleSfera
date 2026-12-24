@@ -1,58 +1,50 @@
-import axios from 'axios';
-import { isSessionOver, type RenewalPath } from './sessionFreshness';
+import axios, { AxiosError } from 'axios';
+import {
+  endRenewal,
+  isSessionOver,
+  type RenewalPath,
+  startRenewal,
+} from './sessionFreshness';
 
-// With no answer by then, the renewal is asked for once more. The server
-// takes the token it replaced again only for half a minute, so waiting for
-// the first one to fail would be too late.
-export const SECOND_TRY_MS = 10_000;
-
-// A renewal with no answer is given up on, as the server's own proxy does.
-export const RENEWAL_LIMIT_MS = 60_000;
-
-// A session of staff takes each of its tokens once: sent again, it ends.
-const TAKES_IT_AGAIN: Record<RenewalPath, boolean> = {
-  '/auth/refresh': true,
-  '/admin-auth/refresh': false,
+// How long an answer is waited for. A renewal of a participant is known by
+// its id and can be asked for again at any time. One of staff cannot: its
+// token is good once, so it is waited for as long as the server's proxy does.
+export const RENEWAL_LIMIT_MS: Record<RenewalPath, number> = {
+  '/auth/refresh': 30_000,
+  '/admin-auth/refresh': 60_000,
 };
 
-// Asks for a renewal, and for a second one beside it when the first gets no
-// answer. The first is not left: on a connection that is only slow its answer
-// comes, and any of the two is good. Ends with the first answer that renews
-// the session or says it is over. The other one may still be on its way
-// (`rest`): until it ends nothing else may use the session's token, or the
-// server would take the late one as stolen.
-export function sendRenewal(
+// Asks the server to renew the session. With no answer it fails, and the next
+// one repeats it with the same id.
+export async function sendRenewal(
   apiUrl: string,
   path: RenewalPath,
-): Promise<{ rest?: Promise<unknown> }> {
-  return new Promise((resolve, reject) => {
-    const onItsWay = new Set<Promise<void>>();
-    let secondTry: ReturnType<typeof setTimeout> | undefined;
-    const send = (timeout: number) => {
-      const request: Promise<void> = axios
-        .post(`${apiUrl}${path}`, {}, { withCredentials: true, timeout })
-        .then(
-          () => {
-            onItsWay.delete(request);
-            clearTimeout(secondTry);
-            resolve(onItsWay.size > 0 ? { rest: Promise.all(onItsWay) } : {});
-          },
-          (error) => {
-            onItsWay.delete(request);
-            // Another may still renew it.
-            if (onItsWay.size > 0 && !isSessionOver(error)) return;
-            clearTimeout(secondTry);
-            reject(error);
-          },
-        );
-      onItsWay.add(request);
-    };
-    if (TAKES_IT_AGAIN[path]) {
-      secondTry = setTimeout(
-        () => send(RENEWAL_LIMIT_MS - SECOND_TRY_MS),
-        SECOND_TRY_MS,
-      );
-    }
-    send(RENEWAL_LIMIT_MS);
+): Promise<void> {
+  const headers =
+    path === '/auth/refresh' ? { 'x-renewal-id': startRenewal(path) } : {};
+  const request = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The apps' own requests take neither a time limit nor an end: the wait
+  // ends here whatever they do.
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new AxiosError('No answer to the renewal', AxiosError.ETIMEDOUT));
+      request.abort();
+    }, RENEWAL_LIMIT_MS[path]);
   });
+  try {
+    await Promise.race([
+      axios.post(
+        `${apiUrl}${path}`,
+        {},
+        { withCredentials: true, headers, signal: request.signal },
+      ),
+      limit,
+    ]);
+  } catch (error) {
+    if (isSessionOver(error)) endRenewal(path);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }

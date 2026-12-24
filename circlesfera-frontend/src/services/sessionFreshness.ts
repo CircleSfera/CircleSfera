@@ -1,13 +1,16 @@
 import { apiErrorStatus } from '../utils/apiErrorMessage';
 
 /**
- * Whether a renewal, or a check of the session, failed because the session is over. One that could not be
- * asked for (no connection, a server that is down, too many tries) says
+ * Whether a renewal, or a check of the session, failed because the session is
+ * over. One that could not be asked for (no connection, a server that is down,
+ * too many tries), or that came late to a session already renewed, says
  * nothing about the session, and nobody is signed out for it.
  */
 export function isSessionOver(error: unknown): boolean {
   const status = apiErrorStatus(error);
-  if (!status || status === 408 || status === 429) return false;
+  if (!status || status === 408 || status === 409 || status === 429) {
+    return false;
+  }
   return status < 500;
 }
 
@@ -43,7 +46,46 @@ function storage(): Storage | undefined {
   }
 }
 
+// The id of the renewal that has no answer yet. The server may have done it:
+// sent again with the same id, by any tab and however late, it is known as
+// the same one and not taken for a stolen session. It is of no use without
+// the session's cookie, which no script can read.
+const unanswered = new Map<RenewalPath, string>();
+const renewalIdKey = (path: RenewalPath) =>
+  `circlesfera:session-renewal-id${path}`;
+
+export function unansweredRenewal(path: RenewalPath): string | null {
+  try {
+    const kept = storage();
+    if (kept) return kept.getItem(renewalIdKey(path));
+  } catch {
+    // Only this tab knows, then.
+  }
+  return unanswered.get(path) ?? null;
+}
+
+export function startRenewal(path: RenewalPath): string {
+  const id = unansweredRenewal(path) ?? crypto.randomUUID();
+  unanswered.set(path, id);
+  try {
+    storage()?.setItem(renewalIdKey(path), id);
+  } catch {
+    // Only this tab knows, then.
+  }
+  return id;
+}
+
+export function endRenewal(path: RenewalPath): void {
+  unanswered.delete(path);
+  try {
+    storage()?.removeItem(renewalIdKey(path));
+  } catch {
+    // Nothing kept to forget.
+  }
+}
+
 export function markSessionRenewed(path: RenewalPath, at = Date.now()): void {
+  endRenewal(path);
   renewedAt.set(path, at);
   try {
     storage()?.setItem(renewalStorageKey(path), String(at));
@@ -55,6 +97,7 @@ export function markSessionRenewed(path: RenewalPath, at = Date.now()): void {
 export function forgetSessionRenewals(): void {
   for (const path of Object.keys(ACCESS_LIFETIME_MS) as RenewalPath[]) {
     renewedAt.delete(path);
+    endRenewal(path);
     try {
       storage()?.removeItem(renewalStorageKey(path));
     } catch {

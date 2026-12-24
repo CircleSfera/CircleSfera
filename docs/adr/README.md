@@ -35,6 +35,7 @@ ADRs live here and sit at priority tier 4 in `AGENTS.md` (after schema, code, an
 | [0033](./0033-agent-framework-claude-code.md) | Agents carry a backlog item to production through Claude Code commands, agents and a guard hook; supersedes 0011 | Accepted |
 | [0034](./0034-help-desk-own-package.md) | Help Desk — a product of its own in the package `circlesfera-helpdesk/`, its own database, sign-in and deploy, CircleSfera its first customer over HTTP; amends 0027 | Accepted (amended by 0035) |
 | [0035](./0035-help-desk-host-contracts-no-shared-package.md) | The Help Desk and its hosts share no package for the host contracts; each side keeps its own signature code and types, held together by a fixed test vector; amends 0034 | Accepted |
-| [0036](./0036-refresh-retried-more-than-once.md) | A renewal may be retried more than once within the 30 seconds; the first token used withdraws every other of the session, and a change of Profile takes the token held; amends 0032 | Accepted |
+| [0036](./0036-refresh-retried-more-than-once.md) | A renewal may be retried more than once within the 30 seconds; the first token used withdraws every other of the session, and a change of Profile takes the token held; amends 0032 | Accepted (amended by 0037) |
+| [0037](./0037-renewal-known-by-its-id.md) | Each renewal of a session has an id: the same one repeated, however late, is never taken as a stolen token; amends 0036 | Accepted |
 
 When adding a durable architectural choice, create `NNNN-slug.md`, link it from this table and add it as a row of Notion → Governance → Decision Register (domain Architecture). A change that is structural and also chooses a tool is one ADR only; a change that only swaps a tool is a technology decision (TD) in Notion, not an ADR (AD-004).

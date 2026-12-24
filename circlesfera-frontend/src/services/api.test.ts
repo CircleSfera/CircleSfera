@@ -223,7 +223,7 @@ describe('apiClient', () => {
     expect(post).toHaveBeenCalledWith(
       expect.stringMatching(/\/auth\/refresh$/),
       {},
-      { withCredentials: true, timeout: 60_000 },
+      expect.objectContaining({ withCredentials: true }),
     );
     expect(res.data).toEqual({ me: 1 });
     expect(sent).toHaveLength(2);
@@ -593,7 +593,7 @@ describe('apiClient', () => {
     expect(post).toHaveBeenCalledWith(
       expect.stringMatching(/\/auth\/refresh$/),
       {},
-      { withCredentials: true, timeout: 60_000 },
+      expect.objectContaining({ withCredentials: true }),
     );
     expect(res.data).toEqual({ message: 'Password changed' });
     expect(sent).toHaveLength(2);
@@ -714,7 +714,7 @@ describe('apiClient', () => {
     expect(post).toHaveBeenCalledWith(
       expect.stringMatching(/\/admin-auth\/refresh$/),
       {},
-      { withCredentials: true, timeout: 60_000 },
+      expect.objectContaining({ withCredentials: true }),
     );
     expect(events).toEqual(['auth:admin_unauthorized']);
     expect(location.href).toBe('/login');

@@ -1,6 +1,6 @@
 # ADR-0036: A renewal may be retried more than once, and the first token used withdraws every other of the session
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR-0037](./0037-renewal-known-by-its-id.md))
 - **Date:** 2026-12-23
 - **Deciders:** CircleSfera engineering (taken by the agent, ED-015; the owner can reverse it)
 - **Scope:** backend | frontend | trust & safety

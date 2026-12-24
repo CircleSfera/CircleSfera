@@ -25,7 +25,7 @@ import {
   refreshTokenCookieOptions,
 } from '../common/config/cookie.config.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
-import { AuthService } from './auth.service.js';
+import { AuthService, RENEWAL_ID_HEADER } from './auth.service.js';
 import {
   CurrentUser,
   type CurrentUserData,
@@ -149,6 +149,7 @@ export class AuthController {
     const tokens = await this.authService.refreshToken(
       { refreshToken },
       this.abuseMeta(req),
+      req.get(RENEWAL_ID_HEADER),
     );
     res.cookie(
       ACCESS_TOKEN_COOKIE,

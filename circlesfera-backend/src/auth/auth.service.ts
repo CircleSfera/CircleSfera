@@ -103,6 +103,13 @@ export const PASSWORD_RESET_REQUESTED =
 // retry, not as a stolen token.
 export const REFRESH_RETRY_GRACE_MS = 30_000;
 
+// The id the app gives each renewal, a random one it keeps until it has the
+// answer. Only the app knows it: a replaced token that comes with the id of
+// the renewal that replaced it is that renewal, whenever it arrives.
+export const RENEWAL_ID_HEADER = 'x-renewal-id';
+const RENEWAL_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -1036,19 +1043,35 @@ export class AuthService {
     );
   }
 
-  // Whether a revoked refresh token comes back as the retry of the renewal
-  // that revoked it: within REFRESH_RETRY_GRACE_MS of that renewal, no later
-  // renewal in its family, and no live token but those issued in its place.
-  // Read inside the transaction that locks the family's live tokens.
-  private async isRetryOfLastRotation(
+  // Whether a revoked refresh token comes with the id of the renewal that
+  // revoked it. Only a token stored with its own family qualifies.
+  private isSameRenewal(
+    token: {
+      familyId: string | null;
+      revokedAt: Date | null;
+      renewalId: string | null;
+    },
+    renewalId: string | null,
+  ): boolean {
+    return (
+      renewalId !== null &&
+      Boolean(token.familyId) &&
+      token.revokedAt instanceof Date &&
+      token.renewalId === renewalId
+    );
+  }
+
+  // Whether nothing happened in the session since the renewal that revoked
+  // this token: no later renewal in its family, and no live token but those
+  // issued in its place. Read inside the transaction that locks the family's
+  // live tokens.
+  private async isLastRotation(
     db: Pick<PrismaService, 'refreshToken'>,
     userId: string,
     token: { id: string; familyId: string | null; revokedAt: Date | null },
   ): Promise<boolean> {
-    if (!this.withinRetryWindow(token)) {
-      return false;
-    }
     const { familyId, revokedAt } = token;
+    if (!familyId || !revokedAt) return false;
     const [renewedSince, live] = await Promise.all([
       db.refreshToken.count({
         where: {
@@ -1096,11 +1119,16 @@ export class AuthService {
   async refreshToken(
     dto: RefreshTokenDto,
     meta: AbuseRequestMeta = {},
+    sentRenewalId?: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     if (!dto.refreshToken) {
       throw new UnauthorizedException('Refresh token required');
     }
     const refreshToken = dto.refreshToken;
+    const renewalId =
+      sentRenewalId && RENEWAL_ID.test(sentRenewalId)
+        ? this.hashRefreshToken(sentRenewalId)
+        : null;
 
     let payload: {
       sub: string;
@@ -1144,9 +1172,14 @@ export class AuthService {
     }
 
     // Token family reuse / replay attack detection (RFC 6819). A revoked
-    // token can only be the retry of a renewal whose answer never arrived
-    // within a short window, decided below with the family locked.
-    if (storedToken.isRevoked && !this.withinRetryWindow(storedToken)) {
+    // token can only be the retry of a renewal whose answer never arrived,
+    // within a short window or told by its id, decided below with the family
+    // locked.
+    if (
+      storedToken.isRevoked &&
+      !this.withinRetryWindow(storedToken) &&
+      !this.isSameRenewal(storedToken, renewalId)
+    ) {
       await this.endFamilyForReuse(this.prisma, storedToken, payload.familyId);
       throw new UnauthorizedException('Refresh token reuse detected');
     }
@@ -1199,7 +1232,7 @@ export class AuthService {
     // live tokens of its family locked, it is read again, revoked, and the new
     // token written, so the next renewal of the session sees all of it.
     type Renewal =
-      | { outcome: 'closed' | 'reused' }
+      | { outcome: 'closed' | 'reused' | 'late' }
       | {
           outcome: 'renewed' | 'retried';
           tokens: { accessToken: string; refreshToken: string };
@@ -1224,7 +1257,7 @@ export class AuthService {
         if (!current.isRevoked) {
           await tx.refreshToken.update({
             where: { id: current.id },
-            data: revoked,
+            data: { ...revoked, renewalId },
           });
           // The person holds this one: any other of the session, whose answer
           // was lost or left behind by a change of Profile, is good for
@@ -1242,7 +1275,9 @@ export class AuthService {
         } else if (
           // Revoked: by a renewal whose answer never arrived, or by another
           // renewal with the same token just before this one.
-          await this.isRetryOfLastRotation(tx, current.userId, current)
+          (this.withinRetryWindow(current) ||
+            this.isSameRenewal(current, renewalId)) &&
+          (await this.isLastRotation(tx, current.userId, current))
         ) {
           // Another is issued beside those of before, as any of the answers
           // may be the one that arrives, in whatever order. The first token
@@ -1257,6 +1292,11 @@ export class AuthService {
             data: { replacesId: current.id },
           });
           outcome = 'retried';
+        } else if (this.isSameRenewal(current, renewalId)) {
+          // It was given up on and repeated, and the session went on with the
+          // other answer: refused as out of date, not as a session that is
+          // over, and the session stays as it is.
+          return { outcome: 'late' };
         } else {
           await this.endFamilyForReuse(tx, current, payload.familyId);
           return { outcome: 'reused' };
@@ -1277,6 +1317,9 @@ export class AuthService {
       }),
     );
 
+    if (renewal.outcome === 'late') {
+      throw new ConflictException('The session was already renewed');
+    }
     if (!('tokens' in renewal)) {
       throw new UnauthorizedException(
         renewal.outcome === 'closed'
@@ -1286,7 +1329,7 @@ export class AuthService {
     }
     if (renewal.outcome === 'retried') {
       this.logger.log(
-        `Refresh retried within the grace window for user ${storedToken.userId}, family ${currentFamilyId}`,
+        `Refresh retried after a lost answer for user ${storedToken.userId}, family ${currentFamilyId}`,
       );
     }
     return renewal.tokens;
