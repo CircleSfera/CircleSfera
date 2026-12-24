@@ -8,16 +8,14 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import {
-  FeatureVisual,
+  AppCapture,
+  FEATURE_POINTS,
+  FEATURE_SCREENS,
   LandingCta,
   MarketingPage,
   MarketingPageHeader,
-  SignupCTA,
 } from '../components/marketing';
-import { BRAND_SMALL_TEXT, EYEBROW } from '../components/marketing/eyebrow';
 import { useAuthStore } from '../stores/authStore';
-
-const POINT_KEYS = ['p1', 'p2', 'p3'] as const;
 
 const AUTH_REDIRECT: Record<FeatureSlug, string> = {
   feed: '/',
@@ -27,8 +25,11 @@ const AUTH_REDIRECT: Record<FeatureSlug, string> = {
   creator: '/pricing',
 };
 
-// Guest deep-dive under /features/:slug — copy, then product mock.
-// Authenticated users are sent to the real product surface.
+/**
+ * One part of the app: what it is, the three things to know about it beside
+ * its real screen, and the other parts. Whoever has a session is sent to the
+ * part itself.
+ */
 export default function FeatureDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { t } = useTranslation();
@@ -51,78 +52,70 @@ export default function FeatureDetailPage() {
         description={t(`explore.features.${slug}.seo_desc`)}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 sm:px-6 pb-14 sm:pb-20">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-16 sm:pb-24">
         <Link
           to="/features"
-          className="inline-flex items-center gap-2 min-h-11 text-sm font-semibold text-white/60 hover:text-white mt-5 sm:mt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 rounded-full"
+          className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full text-sm font-semibold text-white/60 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 sm:mt-6"
         >
-          <ArrowLeft className="w-4 h-4" aria-hidden />
+          <ArrowLeft className="h-4 w-4" aria-hidden />
           {t('explore.features.common.back')}
         </Link>
 
-        <div className="grid items-center gap-10 pt-6 sm:pt-10 md:grid-cols-2 md:gap-16">
-          <MarketingPageHeader
-            className="text-center md:text-left"
-            eyebrow={t(`explore.features.${slug}.title`)}
-            title={t(`landing.chapters.items.${slug}.headline`)}
-            description={t(`landing.chapters.items.${slug}.desc`)}
-            actions={<SignupCTA>{t('landing.hero.get_started')}</SignupCTA>}
-          />
-          <FeatureVisual feature={slug} />
+        <div className="grid gap-10 pt-6 sm:pt-10 md:grid-cols-[1fr_18rem] md:items-center md:gap-16 lg:gap-24">
+          <div>
+            <MarketingPageHeader
+              title={t(`landing.chapters.items.${slug}.title`)}
+              description={t(`landing.app.items.${slug}`)}
+            />
+            <ul className="mt-10 divide-y divide-white/10 border-y border-white/10">
+              {FEATURE_POINTS.map((point) => (
+                <li key={point} className="py-5">
+                  <h2 className="text-xl font-bold tracking-tight text-white">
+                    {t(`explore.features.${slug}.points.${point}.title`)}
+                  </h2>
+                  <p className="mt-1 text-base leading-relaxed text-white/60">
+                    {t(`explore.features.${slug}.points.${point}.body`)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mx-auto w-full max-w-72 overflow-hidden rounded-2xl border border-white/10 bg-black">
+            <AppCapture screen={FEATURE_SCREENS[slug]} eager />
+          </div>
         </div>
 
-        <ol className="mt-14 grid grid-cols-1 gap-4 sm:mt-20 md:grid-cols-3">
-          {POINT_KEYS.map((point, index) => (
-            <li key={point} className="rounded-2xl glass-panel p-6">
-              <p
-                className={`mb-3 text-xs font-bold tabular-nums ${BRAND_SMALL_TEXT}`}
-              >
-                {String(index + 1).padStart(2, '0')}
-              </p>
-              <h2 className="mb-2 text-lg font-bold tracking-tight text-white sm:text-xl">
-                {t(`explore.features.${slug}.points.${point}.title`)}
-              </h2>
-              <p className="text-sm leading-relaxed text-white/60 sm:text-base">
-                {t(`explore.features.${slug}.points.${point}.body`)}
-              </p>
-            </li>
-          ))}
-        </ol>
-
-        <section
-          aria-labelledby="features-more-heading"
-          className="mt-14 sm:mt-20"
-        >
+        <nav aria-labelledby="features-more-heading" className="mt-16 sm:mt-24">
           <h2
             id="features-more-heading"
-            className="mb-4 text-2xl font-bold tracking-tight text-white sm:text-3xl"
+            className="mb-4 text-3xl font-black tracking-tight text-white sm:text-4xl"
           >
             {t('explore.features.common.more_title')}
           </h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="divide-y divide-white/10 border-y border-white/10">
             {others.map((key) => (
               <li key={key}>
                 <Link
                   to={`/features/${key}`}
-                  className="group flex min-h-16 items-center justify-between gap-4 rounded-2xl glass-panel px-6 py-4 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+                  className="group flex min-h-16 items-center gap-4 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 >
-                  <span>
-                    <span className={`block ${EYEBROW}`}>
+                  <span className="grid flex-1 gap-1 sm:grid-cols-[16rem_1fr] sm:gap-6">
+                    <span className="text-lg font-bold tracking-tight text-white">
                       {t(`landing.chapters.items.${key}.title`)}
                     </span>
-                    <span className="mt-1 block text-base font-semibold text-white/80 group-hover:text-white">
-                      {t(`landing.chapters.items.${key}.headline`)}
+                    <span className="text-base leading-relaxed text-white/60">
+                      {t(`landing.app.items.${key}`)}
                     </span>
                   </span>
                   <ArrowRight
-                    className="h-5 w-5 shrink-0 text-white/30 transition-colors group-hover:text-brand-primary-text"
+                    className="h-5 w-5 shrink-0 text-white/60 transition-colors group-hover:text-white"
                     aria-hidden
                   />
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
+        </nav>
       </div>
       <LandingCta />
     </MarketingPage>
@@ -135,5 +128,5 @@ export function ExploreFeatureRedirect() {
   if (feature && isFeatureSlug(feature)) {
     return <Navigate to={`/features/${feature}`} replace />;
   }
-  return <Navigate to="/explore" replace />;
+  return <Navigate to="/features" replace />;
 }

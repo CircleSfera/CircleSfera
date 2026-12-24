@@ -61,10 +61,6 @@ export default function VerifyEmail() {
           {/* Brand Accent Line */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-[#ff5757] to-[#8c52ff] opacity-90" />
 
-          {/* Decorative glow */}
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-brand-primary/20 rounded-full blur-3xl group-hover:bg-brand-primary/30 transition-colors duration-700 pointer-events-none"></div>
-          <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-brand-secondary/20 rounded-full blur-3xl group-hover:bg-brand-secondary/30 transition-colors duration-700 pointer-events-none"></div>
-
           <div className="relative z-10 flex flex-col items-center">
             {status === 'loading' && (
               <motion.div

@@ -26,11 +26,7 @@ export const hasLegalNotice = () =>
 export const LEGAL_BACK_FALLBACK = '/';
 
 /** The way between the legal pages: one chip each, as wide as its name. */
-export function LegalDocumentChips({
-  centered = false,
-}: {
-  centered?: boolean;
-}) {
+export function LegalDocumentChips() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const documents = hasLegalNotice()
@@ -39,7 +35,7 @@ export function LegalDocumentChips({
   return (
     <nav
       aria-label={t('landing.footer.legal')}
-      className={`flex flex-wrap gap-2 ${centered ? 'justify-center' : ''}`}
+      className={'flex flex-wrap gap-2'}
     >
       {documents.map(({ to, label }) => {
         const current = pathname === to;

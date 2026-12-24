@@ -73,7 +73,6 @@ for (const [label, viewport] of [
       ['feature detail', '/features/feed'],
       ['principles', '/principles'],
       ['help centre', '/help'],
-      ['guest explore', '/explore'],
       ['support', '/support'],
       ['pricing', '/pricing'],
       ['terms', '/terms'],
@@ -102,7 +101,7 @@ for (const [label, viewport] of [
       ).toBeVisible();
       await expectInOrder(page);
 
-      // The button at the end of any other page leads to the form at the top.
+      // The button of any other page leads to the form at the top.
       const email = page.getByRole('textbox', { name: 'Tu email' }).first();
       await page.goto('/principles');
       await page

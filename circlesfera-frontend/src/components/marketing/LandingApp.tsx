@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { AppCapture } from './AppCapture';
-import { FEATURE_KEYS, FEATURE_SCREENS } from './FeatureShowcase';
+import { FEATURE_KEYS, FEATURE_SCREENS } from './features';
 
 /**
  * Everything the app has, seen at once: one real screen per part, each

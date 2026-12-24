@@ -84,11 +84,12 @@ describe('the promise of CircleSfera', () => {
   });
 
   it('the feed page of Explore says the promise', () => {
+    // Said with the words of the menu it is asked from.
     expect(es.explore.features.feed.points.p3.title).toBe(
-      'Siempre sabes por qué lo ves',
+      es.post.why_seeing.title,
     );
     expect(en.explore.features.feed.points.p3.title).toBe(
-      'You always know why you see it',
+      en.post.why_seeing.title,
     );
     expect(es.explore.features.feed.seo_desc).toContain(
       'Siempre sabes por qué lo ves.',
@@ -98,9 +99,21 @@ describe('the promise of CircleSfera', () => {
     );
   });
 
-  it('the principles page opens with knowing why you see it', () => {
-    expect(es.landing.principles.title).toMatch(/^Sabes por qué lo ves\./);
-    expect(en.landing.principles.title).toMatch(/^You know why you see it\./);
+  it('the principles page names the places of the app as the app does', () => {
+    for (const texts of [es, en]) {
+      const { items } = texts.landing.principles;
+      const settings =
+        texts.landing.principles.items.data.where.split(' › ')[0];
+      const { tabs } = texts.settings;
+      expect(settings).toBe(texts.settings.title);
+      expect(items.control.where).toBe(`${settings} › ${tabs.privacy.label}`);
+      expect(items.moderation.where).toBe(
+        `${settings} › ${tabs.appeals.label}`,
+      );
+      expect(items.data.where).toBe(`${settings} › ${tabs.account.label}`);
+      expect(items.no_suppression.where).toBe(texts.nav.notifications);
+      expect(items.transparency.where).toContain(texts.post.why_seeing.title);
+    }
   });
 });
 

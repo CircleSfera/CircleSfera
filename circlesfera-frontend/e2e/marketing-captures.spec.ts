@@ -152,24 +152,6 @@ for (const lang of ['es', 'en'] as const) {
   const text = TEXT[lang];
 
   test.describe(lang, () => {
-    test('home', async ({ page }) => {
-      await prepare(page, lang);
-      const posts = [
-        post(0, 'marta', {
-          caption: text.caption,
-          location: text.place,
-          likesCount: 1280,
-          commentsCount: 42,
-          _count: { likes: 1280, comments: 42 },
-        }),
-      ];
-      await page.route('**/api/v1/feed/**', (route) =>
-        route.fulfill({ status: 200, json: page1(posts) }),
-      );
-      await page.goto('/');
-      await save(page, 'home', lang);
-    });
-
     test('story', async ({ page }) => {
       await prepare(page, lang);
       await page.route('**/api/v1/feed/**', (route) =>
@@ -382,18 +364,6 @@ for (const lang of ['es', 'en'] as const) {
         window.scrollTo(0, top - 76);
       });
       await save(page, 'creator', lang);
-    });
-
-    test('explore', async ({ page }) => {
-      await prepare(page, lang);
-      const posts = Array.from({ length: 12 }, (_, index) =>
-        post(index, 'ana'),
-      );
-      await page.route('**/api/v1/feed/foryou**', (route) =>
-        route.fulfill({ status: 200, json: page1(posts) }),
-      );
-      await page.goto('/explore');
-      await save(page, 'explore', lang);
     });
   });
 }

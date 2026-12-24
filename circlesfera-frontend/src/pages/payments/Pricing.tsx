@@ -1,12 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Check,
-  Eye,
-  LifeBuoy,
-  Loader2,
-  Settings,
-  ShieldCheck,
-} from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
@@ -17,13 +10,16 @@ import {
   MarketingCTA,
   MarketingPage,
   MarketingPageHeader,
+  SignupCTA,
 } from '../../components/marketing';
 import {
   useWithdrawalConsent,
   type WithdrawalConsentGiven,
 } from '../../components/payments/WithdrawalConsent';
 import { ArticleLinks } from '../../components/support/ArticleLinks';
+import { BUTTON_FIT } from '../../components/ui/buttonWidth';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { helpCentreApi } from '../../services/helpCentre.service';
 import { paymentsApi } from '../../services/payments.service';
 import { usersApi } from '../../services/users.service';
@@ -91,6 +87,27 @@ function sellsYearly(plan: PlatformPlanDto): boolean {
   return (plan.yearlyPriceCents ?? 0) > 0;
 }
 
+// The largest plan whose features this one has and adds to, and what it adds:
+// a list that repeats what the plan before it says hides the difference.
+function planBeyond(plan: PlatformPlanDto, plans: PlatformPlanDto[]) {
+  const own = plan.features ?? [];
+  const below = plans
+    .filter((other) => {
+      const has = other.features ?? [];
+      return (
+        has.length > 0 &&
+        has.length < own.length &&
+        has.every((feature) => own.includes(feature))
+      );
+    })
+    .sort((a, b) => (b.features ?? []).length - (a.features ?? []).length)[0];
+  const already = below?.features ?? [];
+  return {
+    below,
+    features: own.filter((feature) => !already.includes(feature)),
+  };
+}
+
 // How much less a year costs than twelve months, in whole percent.
 function yearlySavingsPercent(monthlyCents: number, yearlyCents: number) {
   return monthlyCents > 0 && yearlyCents > 0
@@ -101,12 +118,7 @@ function yearlySavingsPercent(monthlyCents: number, yearlyCents: number) {
 // Where a plan held is managed: Settings → Subscription.
 const MANAGE_PLAN_PATH = '/accounts/billing';
 
-const ASSURANCES = [
-  { key: 'secure', icon: ShieldCheck },
-  { key: 'upfront', icon: Eye },
-  { key: 'manage', icon: Settings },
-  { key: 'support', icon: LifeBuoy },
-] as const;
+const ASSURANCES = ['secure', 'upfront', 'manage', 'support'] as const;
 
 export default function Pricing() {
   const { t, i18n } = useTranslation();
@@ -253,6 +265,10 @@ export default function Pricing() {
       ? yearlySavingsPercent(addOn.priceCents ?? 0, addOn.yearlyPriceCents ?? 0)
       : 0;
 
+  // While no account can be created a visitor has nothing to choose yet: one
+  // way to the Waitlist stands for the button of every plan.
+  const waiting = useRegistrationOpen() === false && !isAuthenticated;
+
   const hasYearlyPlans = plans?.some(sellsYearly) ?? false;
 
   return (
@@ -260,22 +276,13 @@ export default function Pricing() {
       {consent.dialog}
       <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
-          align="center"
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
-          eyebrow={t('pricingPage.badge')}
-          title={
-            <>
-              <span className="block">{t('pricingPage.heading')}</span>{' '}
-              <span className="block bg-linear-to-r from-brand-secondary via-brand-primary to-brand-blue bg-clip-text text-transparent">
-                {t('pricingPage.heading_highlight')}
-              </span>
-            </>
-          }
+          title={t('pricingPage.heading')}
           description={t('pricingPage.subtitle')}
         />
 
         {hasYearlyPlans && !isLoading && !isError && (
-          <div className="mb-8 flex justify-center">
+          <div className="mb-8 flex">
             <SegmentedControl
               id="billingCyclePill"
               label={t('pricingPage.billing_cycle_label')}
@@ -305,7 +312,10 @@ export default function Pricing() {
             message={t('pricingPage.subtitle')}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
+          <div
+            // Signed in, the menu at the side leaves less room for the four.
+            className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${isAuthenticated ? '2xl:grid-cols-4' : 'lg:grid-cols-4'}`}
+          >
             {tierPlans.map((plan, index) => {
               const isPopular =
                 plan.name.toLowerCase().includes('elite') ||
@@ -351,6 +361,9 @@ export default function Pricing() {
                 addOnState === 'held' &&
                 (plan.features ?? []).includes('studio_pro');
 
+              // What the plan below it already has is said in one line.
+              const { below, features } = planBeyond(plan, tierPlans);
+
               return (
                 <article
                   key={plan.id}
@@ -376,7 +389,7 @@ export default function Pricing() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-2 min-h-12 text-sm leading-relaxed text-white/60">
+                  <p className="mt-2 text-sm leading-relaxed text-white/60 md:min-h-12">
                     {description}
                   </p>
                   <p className="mt-5 flex flex-wrap items-baseline gap-x-1.5 gap-y-2">
@@ -405,7 +418,12 @@ export default function Pricing() {
                   </p>
 
                   <ul className="mt-6 grow space-y-3 border-t border-white/8 pt-6">
-                    {(plan.features || []).map((feature) => (
+                    {below && (
+                      <li className="text-sm font-semibold text-white">
+                        {t('pricingPage.everything_in', { plan: below.name })}
+                      </li>
+                    )}
+                    {features.map((feature) => (
                       <li key={feature} className="flex items-start gap-3">
                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-primary/20">
                           <Check className="h-3 w-3 text-brand-primary-text" />
@@ -418,14 +436,14 @@ export default function Pricing() {
                   </ul>
 
                   {/* Plans are bought on the web only: not in the apps. */}
-                  {!sellsInApp() ? (
+                  {waiting ? null : !sellsInApp() ? (
                     <p className="mt-6 text-center text-sm text-white/60">
                       {t('pricingPage.not_in_app')}
                     </p>
                   ) : (
                     <MarketingCTA
                       variant={isPopular ? 'primary' : 'secondary'}
-                      className="mt-6"
+                      className={`mt-6 self-center ${BUTTON_FIT}`}
                       disabled={
                         loadingPlanId !== null ||
                         notForThisProfile ||
@@ -477,6 +495,15 @@ export default function Pricing() {
           >
             {t('vat.final_price')}
           </p>
+        )}
+
+        {waiting && !!tierPlans?.length && (
+          <div className="mt-10 text-center">
+            <p className="mb-4 text-base text-white/60">
+              {t('pricingPage.waiting')}
+            </p>
+            <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
+          </div>
         )}
 
         {addOn && !isLoading && !isError && (
@@ -569,7 +596,7 @@ export default function Pricing() {
                   >
                     {t('pricingPage.add_on.included')}
                   </p>
-                ) : !sellsInApp() ? (
+                ) : waiting ? null : !sellsInApp() ? (
                   <p className="text-sm text-white/60">
                     {t('pricingPage.not_in_app')}
                   </p>
@@ -594,33 +621,28 @@ export default function Pricing() {
         )}
 
         {/* What holds for every plan */}
-        <ul className="mt-10 grid gap-4 sm:mt-14 md:grid-cols-2">
-          {ASSURANCES.map(({ key, icon: Icon }) => (
-            <li
+        <dl className="mt-16 divide-y divide-white/10 border-y border-white/10 sm:mt-24">
+          {ASSURANCES.map((key) => (
+            <div
               key={key}
-              className="flex items-start gap-4 rounded-2xl glass-panel p-6"
+              className="grid gap-1 py-5 md:grid-cols-[20rem_1fr] md:gap-6"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
-                <Icon size={22} strokeWidth={1.75} aria-hidden />
-              </span>
-              <span>
-                <span className="block text-lg font-bold tracking-tight text-white">
-                  {t(`pricingPage.assurances.${key}_title`)}
-                </span>
-                <span className="mt-1 block text-sm leading-relaxed text-white/60">
-                  {t(`pricingPage.assurances.${key}_desc`)}
-                </span>
-              </span>
-            </li>
+              <dt className="text-lg font-bold tracking-tight text-white">
+                {t(`pricingPage.assurances.${key}_title`)}
+              </dt>
+              <dd className="text-base leading-relaxed text-white/60">
+                {t(`pricingPage.assurances.${key}_desc`)}
+              </dd>
+            </div>
           ))}
-        </ul>
+        </dl>
 
-        <section className="mx-auto mt-10 max-w-3xl sm:mt-14">
-          <h2 className="text-center text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-4xl">
+        <section className="mt-16 sm:mt-24">
+          <h2 className="text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
             {t('landing.faq.title')}
           </h2>
           <PricingQuestions />
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex">
             <MarketingCTA to="/help" variant="secondary">
               {t('pricingPage.all_questions')}
             </MarketingCTA>

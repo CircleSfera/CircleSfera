@@ -5,12 +5,12 @@ import type { HelpArticleLine } from '../../services/helpCentre.service';
 /** Articles of the help centre, as a list of links to each one. */
 export function ArticleLinks({ articles }: { articles: HelpArticleLine[] }) {
   return (
-    <ul className="glass-panel divide-y divide-white/8 overflow-hidden rounded-2xl">
+    <ul className="divide-y divide-white/10 border-y border-white/10">
       {articles.map((article) => (
         <li key={article.slug}>
           <Link
             to={`/help/${article.slug}`}
-            className="flex min-h-14 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/50 sm:px-5"
+            className="flex min-h-14 items-center gap-3 py-3 text-left transition-colors hover:bg-white/4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
           >
             <span className="min-w-0 flex-1 text-base font-semibold text-white/80">
               {article.title}

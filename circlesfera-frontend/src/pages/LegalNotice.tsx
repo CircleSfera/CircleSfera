@@ -21,7 +21,6 @@ export default function LegalNotice() {
     <LegalDocumentLayout
       seoTitle={t('legal.notice.title')}
       headerTitle={t('legal.notice.header_title')}
-      badgeKey="legal.badges.notice_hub"
       quoteKey="legal.quotes.notice"
       // It names a person: open to whoever comes, not found by their name.
       noIndex

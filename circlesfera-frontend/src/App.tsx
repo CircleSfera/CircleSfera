@@ -23,7 +23,6 @@ import { usePushNotifications } from './hooks/usePushNotifications';
 import { useSessionKeepAlive } from './hooks/useSessionKeepAlive';
 import AppShell from './layouts/AppShell';
 // Page routes
-import ExploreLanding from './pages/ExploreLanding';
 import FeatureDetailPage, {
   ExploreFeatureRedirect,
 } from './pages/FeatureDetailPage';
@@ -325,13 +324,9 @@ function App() {
         <Route
           path="/explore"
           element={
-            isAuthenticated ? (
-              <AuthGuard>
-                <Explore />
-              </AuthGuard>
-            ) : (
-              <ExploreLanding />
-            )
+            <AuthGuard>
+              <Explore />
+            </AuthGuard>
           }
         />
 

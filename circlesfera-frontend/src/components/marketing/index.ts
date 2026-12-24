@@ -1,10 +1,10 @@
+export { AppCapture } from './AppCapture';
 export {
-  ExploreVisual,
   FEATURE_KEYS,
+  FEATURE_POINTS,
+  FEATURE_SCREENS,
   type FeatureKey,
-  FeatureShowcase,
-  FeatureVisual,
-} from './FeatureShowcase';
+} from './features';
 export { GuestAppChrome } from './GuestAppChrome';
 export { GuestFooter } from './GuestFooter';
 export { LandingApp } from './LandingApp';
@@ -19,6 +19,5 @@ export {
 export { MarketingCTA } from './MarketingCTA';
 export { MarketingPage } from './MarketingPage';
 export { MarketingPageHeader } from './MarketingPageHeader';
-export { MarketingSection } from './MarketingSection';
 export { ProductPrinciplesList } from './ProductPrinciplesList';
 export { SignupCTA } from './SignupCTA';

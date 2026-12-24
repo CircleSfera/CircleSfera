@@ -71,7 +71,6 @@ export default function TermsOfService() {
     <LegalDocumentLayout
       seoTitle={t('legal.terms.title')}
       headerTitle={t('legal.terms.header_title')}
-      badgeKey="legal.badges.terms_hub"
       quoteKey="legal.quotes.terms"
       sections={SECTIONS.map(({ id, icon }, index) => ({
         id,

@@ -3,12 +3,9 @@ import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SEO from '../components/common/SEO';
-import {
-  MarketingCTA,
-  MarketingPage,
-  MarketingPageHeader,
-} from '../components/marketing';
+import { MarketingPage, MarketingPageHeader } from '../components/marketing';
 import { ArticleLinks } from '../components/support/ArticleLinks';
+import { HelpContact } from '../components/support/HelpContact';
 import { Input } from '../components/ui/Input';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { type HelpTopic, helpCentreApi } from '../services/helpCentre.service';
@@ -42,15 +39,14 @@ export default function HelpCentre() {
         description={t('helpCentre.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-2xl px-6 pb-10 sm:pb-12">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-16 sm:pb-24">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
-          eyebrow={t('helpCentre.badge')}
           title={t('helpCentre.title')}
           description={t('helpCentre.subtitle')}
         />
 
-        <search>
+        <search className="block max-w-2xl">
           <Input
             id="help-search"
             type="search"
@@ -63,7 +59,7 @@ export default function HelpCentre() {
           />
         </search>
 
-        <div className="mt-8" aria-live="polite">
+        <div className="mt-10" aria-live="polite">
           {isError ? (
             <p className="text-base text-white/60" role="alert">
               {t('helpCentre.load_error')}
@@ -89,7 +85,7 @@ export default function HelpCentre() {
           ) : articles.length === 0 ? (
             <p className="text-base text-white/60">{t('helpCentre.empty')}</p>
           ) : (
-            <div className="space-y-8">
+            <div className="grid gap-x-16 gap-y-10 lg:grid-cols-2">
               {TOPICS.map((topic) => {
                 const ofTopic = articles.filter((one) => one.topic === topic);
                 if (ofTopic.length === 0) return null;
@@ -97,7 +93,7 @@ export default function HelpCentre() {
                   <section key={topic} aria-labelledby={`help-${topic}`}>
                     <h2
                       id={`help-${topic}`}
-                      className="mb-3 text-xl font-bold tracking-tight text-white"
+                      className="mb-3 text-2xl font-bold tracking-tight text-white"
                     >
                       {helpTopicLabel(t, topic)}
                     </h2>
@@ -109,19 +105,7 @@ export default function HelpCentre() {
           )}
         </div>
 
-        <section className="mx-auto mt-10 w-fit max-w-full rounded-2xl glass-panel p-6 text-center sm:mt-14">
-          <h2 className="text-xl font-bold tracking-tight text-white">
-            {t('helpCentre.contact_title')}
-          </h2>
-          <p className="mt-2 text-base leading-relaxed text-white/60">
-            {t('helpCentre.contact_desc')}
-          </p>
-          <div className="mt-5 flex justify-center">
-            <MarketingCTA to="/support" variant="secondary">
-              {t('helpCentre.contact_cta')}
-            </MarketingCTA>
-          </div>
-        </section>
+        <HelpContact />
       </div>
     </MarketingPage>
   );

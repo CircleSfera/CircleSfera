@@ -5,6 +5,3 @@
  * one purple for labels.
  */
 export const BRAND_SMALL_TEXT = 'text-brand-primary-text';
-
-/** The small uppercase label above a heading. */
-export const EYEBROW = `text-xs font-bold uppercase tracking-[0.14em] ${BRAND_SMALL_TEXT}`;

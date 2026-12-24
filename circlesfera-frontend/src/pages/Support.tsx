@@ -1,4 +1,3 @@
-import { ArrowRight, Fingerprint, HelpCircle, Scale } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -18,13 +17,7 @@ import { apiClient } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
 
-const SHORTCUTS = [
-  { key: 'help', to: '/help', icon: HelpCircle },
-  { key: 'rules', to: '/guidelines', icon: Scale },
-  { key: 'privacy', to: '/privacy', icon: Fingerprint },
-] as const;
-
-const STEPS = ['s1', 's2', 's3'] as const;
+const STEPS = ['s2', 's3'] as const;
 
 export const Support = () => {
   const { t } = useTranslation();
@@ -73,73 +66,16 @@ export const Support = () => {
       <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-12"
-          align="center"
-          eyebrow={t('supportPage.badge')}
           title={t('supportPage.title')}
           description={t('supportPage.description')}
         />
 
-        {/* The answer may already be written down */}
-        <ul className="grid gap-4 md:grid-cols-3">
-          {SHORTCUTS.map(({ key, to, icon: Icon }) => (
-            <li key={key}>
-              <Link
-                to={to}
-                className="group flex h-full items-start gap-4 rounded-2xl glass-panel p-6 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
-                  <Icon size={22} strokeWidth={1.75} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg font-bold tracking-tight text-white">
-                    {t(`supportPage.help.${key}_title`)}
-                  </span>
-                  <span className="mt-1 block text-sm leading-relaxed text-white/60">
-                    {t(`supportPage.help.${key}_desc`)}
-                  </span>
-                </span>
-                <ArrowRight
-                  size={18}
-                  className="mt-1 shrink-0 text-white/30 transition-colors group-hover:text-brand-primary-text"
-                  aria-hidden
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
-
         {/* What they already wrote, before the form to write again */}
         {userEmail && <MyRequests />}
 
-        <div className="mt-10 grid gap-8 sm:mt-14 lg:grid-cols-[1fr_1.2fr] lg:gap-12">
-          <section>
-            <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-4xl">
-              {t('supportPage.steps_title')}
-            </h2>
-            <ol className="mt-8 space-y-6">
-              {STEPS.map((step, index) => (
-                <li key={step} className="flex gap-4">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-sm font-bold text-brand-primary-text">
-                    {index + 1}
-                  </span>
-                  <div>
-                    <h3 className="text-lg font-bold tracking-tight text-white">
-                      {t(`supportPage.steps.${step}_title`)}
-                    </h3>
-                    <p className="mt-1 text-base leading-relaxed text-white/60">
-                      {t(`supportPage.steps.${step}_desc`)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-
+        <div className="grid gap-12 lg:grid-cols-[1.2fr_1fr] lg:gap-20">
           <div className="rounded-2xl glass-panel p-5 sm:p-8">
-            <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-              {t('supportPage.write_title')}
-            </h2>
-            <p className="mt-2 mb-6 text-base leading-relaxed text-white/60">
+            <p className="mb-6 text-base leading-relaxed text-white/60">
               {userEmail
                 ? t('supportPage.write_desc')
                 : t('supportPage.guest.write_desc')}
@@ -228,6 +164,34 @@ export const Support = () => {
               </form>
             )}
           </div>
+
+          <section>
+            <h2 className="text-2xl font-bold tracking-tight text-white">
+              {t('supportPage.steps_title')}
+            </h2>
+            <ol className="mt-4 divide-y divide-white/10 border-y border-white/10">
+              {STEPS.map((step) => (
+                <li key={step} className="py-5">
+                  <h3 className="text-lg font-bold tracking-tight text-white">
+                    {t(`supportPage.steps.${step}_title`)}
+                  </h3>
+                  <p className="mt-1 text-base leading-relaxed text-white/60">
+                    {t(`supportPage.steps.${step}_desc`)}
+                  </p>
+                </li>
+              ))}
+            </ol>
+            {/* The answer may already be written down */}
+            <p className="mt-6 text-base leading-relaxed text-white/60">
+              {t('supportPage.maybe_answered')}{' '}
+              <Link
+                to="/help"
+                className="-my-3 inline-flex min-h-11 items-center font-bold text-white underline-offset-4 transition-colors hover:text-brand-primary-text hover:underline"
+              >
+                {t('supportPage.help.help_title')}
+              </Link>
+            </p>
+          </section>
         </div>
       </div>
     </MarketingPage>

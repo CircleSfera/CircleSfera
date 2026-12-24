@@ -74,7 +74,6 @@ export default function PrivacyPolicy() {
     <LegalDocumentLayout
       seoTitle={t('legal.privacy.title')}
       headerTitle={t('legal.privacy.header_title')}
-      badgeKey="legal.badges.privacy_hub"
       quoteKey="legal.quotes.privacy"
       sections={sections}
     />

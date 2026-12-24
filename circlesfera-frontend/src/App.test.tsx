@@ -2,13 +2,14 @@ import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import {
-  FeatureShowcase,
   GuestAppChrome,
   LandingApp,
   LandingCta,
   LandingHero,
   LandingPrinciples,
 } from './components/marketing';
+import FeaturesPage from './pages/FeaturesPage';
+import PrinciplesPage from './pages/PrinciplesPage';
 import { useAuthStore } from './stores/authStore';
 import { renderWithProviders } from './test/test-utils';
 
@@ -123,10 +124,11 @@ describe('Landing product surface', () => {
     ]);
   });
 
-  it('shows one block per feature, each linking to its page', () => {
-    renderWithProviders(<FeatureShowcase />);
+  it('the features page says of each part what can be done, and links to it', () => {
+    const { i18n } = renderWithProviders(<FeaturesPage />);
+    const learnMore = i18n!.t('landing.chapters.learn_more');
     const links = screen
-      .getAllByRole('link')
+      .getAllByRole('link', { name: new RegExp(`^${learnMore}: `) })
       .map((link) => link.getAttribute('href'));
     expect(links).toEqual([
       '/features/feed',
@@ -135,6 +137,26 @@ describe('Landing product surface', () => {
       '/features/live',
       '/features/creator',
     ]);
+  });
+
+  it('the principles page says where in the app each promise is seen', () => {
+    const { i18n } = renderWithProviders(<PrinciplesPage />);
+    for (const key of [
+      'control',
+      'transparency',
+      'no_suppression',
+      'moderation',
+      'data',
+    ]) {
+      expect(
+        screen.getByRole('heading', {
+          name: i18n!.t(`landing.principles.items.${key}.title`),
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(i18n!.t(`landing.principles.items.${key}.where`)),
+      ).toBeInTheDocument();
+    }
   });
 
   it('closing block links to signup', () => {

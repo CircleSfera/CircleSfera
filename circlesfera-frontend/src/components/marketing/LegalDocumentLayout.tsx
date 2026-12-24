@@ -22,7 +22,6 @@ export interface LegalSection {
 interface LegalDocumentLayoutProps {
   seoTitle: string;
   headerTitle: string;
-  badgeKey: string;
   quoteKey: string;
   sections: LegalSection[];
   // Not listed by the search engines.
@@ -46,7 +45,6 @@ const number = (index: number) => String(index + 1).padStart(2, '0');
 export function LegalDocumentLayout({
   seoTitle,
   headerTitle,
-  badgeKey,
   quoteKey,
   sections,
   noIndex = false,
@@ -72,15 +70,11 @@ export function LegalDocumentLayout({
       <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
-          align="center"
-          eyebrow={t(badgeKey)}
           title={headerTitle}
           description={t(quoteKey)}
         />
 
-        <div className="flex justify-center">
-          <LegalDocumentChips centered />
-        </div>
+        <LegalDocumentChips />
 
         <div className="mt-10 sm:mt-14">
           <LegalBody sections={sections} wide />

@@ -6,13 +6,11 @@ import { useTranslation } from 'react-i18next';
  * both languages, so what the public pages show is the product itself.
  */
 export const CAPTURED_SCREENS = [
-  'home',
   'story',
   'frames',
   'chat',
   'live',
   'creator',
-  'explore',
 ] as const;
 
 export type CapturedScreen = (typeof CAPTURED_SCREENS)[number];
