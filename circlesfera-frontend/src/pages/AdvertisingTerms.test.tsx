@@ -8,6 +8,8 @@ import {
 } from '@circlesfera/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GuestFooter } from '../components/marketing';
+import { LegalDocumentChips } from '../components/marketing/LegalSubscreen';
 import en from '../locales/en.json';
 import es from '../locales/es.json';
 import { renderWithProviders } from '../test/test-utils';
@@ -80,13 +82,19 @@ describe('AdvertisingTerms', () => {
     });
   });
 
-  it('asks the search engines not to list it', async () => {
-    renderWithProviders(<AdvertisingTerms />);
-    await waitFor(() =>
-      expect(
-        document.querySelector('meta[name="robots"]')?.getAttribute('content'),
-      ).toBe('noindex, nofollow'),
+  it('is linked from the footer and from the other legal pages', () => {
+    renderWithProviders(
+      <>
+        <GuestFooter />
+        <LegalDocumentChips />
+      </>,
+      { lng: 'es' },
     );
+    const links = screen.getAllByRole('link', { name: 'Publicidad' });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/advertising-terms');
+    }
   });
 
   it('goes to the section the address names', async () => {

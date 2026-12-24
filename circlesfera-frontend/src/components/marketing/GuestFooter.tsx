@@ -35,6 +35,7 @@ export function GuestFooter() {
         { to: '/privacy', label: t('common.footer.privacy') },
         { to: '/terms', label: t('common.footer.terms') },
         { to: '/guidelines', label: t('common.footer.guidelines') },
+        { to: '/advertising-terms', label: t('common.footer.ad_terms') },
         {
           to: '/report-illegal-content',
           label: t('common.footer.report_illegal'),

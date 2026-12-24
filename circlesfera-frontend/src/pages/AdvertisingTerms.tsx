@@ -38,7 +38,6 @@ const SECTIONS = [
 
 /**
  * What a company accepts with each payment of a campaign (AD_TERMS_VERSION).
- * Reached from that payment, and not listed by the search engines.
  */
 export default function AdvertisingTerms() {
   const { t } = useTranslation();
@@ -48,7 +47,6 @@ export default function AdvertisingTerms() {
       seoTitle={t('legal.ad_terms.title')}
       headerTitle={t('legal.ad_terms.header_title')}
       quoteKey="legal.quotes.ad_terms"
-      noIndex
       sections={SECTIONS.map(({ id, icon }, index) => ({
         id,
         icon,

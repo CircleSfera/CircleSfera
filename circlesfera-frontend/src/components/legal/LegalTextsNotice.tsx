@@ -1,4 +1,5 @@
 import {
+  LEGAL_NOTICE_PREVIOUS,
   LEGAL_NOTICE_SEEN,
   LEGAL_TEXTS_IN_FORCE_FROM,
   LEGAL_TEXTS_PREVIOUS_VERSION,
@@ -20,18 +21,19 @@ import {
   onCookieConsentChange,
 } from '../../utils/cookieConsent';
 import { Button } from '../ui';
-import { BUTTON_FIT } from '../ui/buttonWidth';
+import { BUTTON_ALONE } from '../ui/buttonWidth';
 import { legalTextsDay, legalTextsInForce } from './legalTextsDate';
 
 /**
  * The Privacy Policy and the Terms promise to tell people in the app when
  * they change. Shown once to each signed-in person whose last seen version
- * differs from the current version, with the way to both texts and their
- * date; before that version is in force, it says the day both texts change,
- * and to a person not yet told of the version in force, that one as well,
- * so recording the current version as seen never skips a change.
+ * differs from the current version, with what the change is about, the way to
+ * each text and their date; before that version is in force, it says the day
+ * the texts change, and to a person not yet told of the version in force,
+ * that one as well, so recording the current version as seen never skips a
+ * change.
  * It blocks nothing: a card above the bottom bar, gone at "Got it" or
- * at either link, both of which record the version as seen. It waits for the
+ * at any link, all of which record the version as seen. It waits for the
  * cookie banner, which sits in the same place, and is not drawn over the
  * legal pages. A session acting as a team member's Profile carries no
  * account, so it shows nothing: the person sees it in their own.
@@ -109,7 +111,7 @@ export default function LegalTextsNotice() {
               ? t('legalNotice.title', {
                   date: legalTextsDay(LEGAL_TEXTS_VERSION, i18n.language),
                 })
-              : recorded === LEGAL_TEXTS_PREVIOUS_VERSION ||
+              : recorded === LEGAL_NOTICE_PREVIOUS ||
                   seenEarlierNoticeOfVersion(recorded)
                 ? t('legalNotice.title_upcoming', {
                     date: legalTextsDay(
@@ -129,6 +131,9 @@ export default function LegalTextsNotice() {
                   })}
           </h2>
         </div>
+        <p className="mt-1 pl-8 text-sm leading-5 text-white/70">
+          {t('legalNotice.about')}
+        </p>
         <div className="mt-2 flex flex-wrap gap-1 pl-5">
           <Link to="/privacy" className={linkClass} onClick={dismiss}>
             {t('legalNotice.privacy')}
@@ -136,10 +141,13 @@ export default function LegalTextsNotice() {
           <Link to="/terms" className={linkClass} onClick={dismiss}>
             {t('legalNotice.terms')}
           </Link>
+          <Link to="/guidelines" className={linkClass} onClick={dismiss}>
+            {t('legalNotice.guidelines')}
+          </Link>
         </div>
         <Button
           type="button"
-          className={`mx-auto mt-3 flex ${BUTTON_FIT}`}
+          className={`mt-3 ${BUTTON_ALONE}`}
           onClick={dismiss}
         >
           {t('legalNotice.ok')}

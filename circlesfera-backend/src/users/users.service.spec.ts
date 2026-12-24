@@ -1374,7 +1374,7 @@ describe('UsersService', () => {
     // they would show the notice at every launch), and the whole value in
     // legalNoticeSeen, which the current app compares.
     it('stores the notice of the legal texts in force whole, and answers its version and the whole value', async () => {
-      expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
+      expect(LEGAL_NOTICE_SEEN).toBe('2027-01-20');
       mockPrismaService.user.findUnique.mockResolvedValue({
         legalNoticeSeenVersion: LEGAL_NOTICE_SEEN,
       });
@@ -1382,8 +1382,8 @@ describe('UsersService', () => {
       await expect(
         service.markLegalNoticeSeen('u_legal', LEGAL_NOTICE_SEEN),
       ).resolves.toEqual({
-        legalNoticeSeenVersion: '2026-12-27',
-        legalNoticeSeen: '2026-12-27#2',
+        legalNoticeSeenVersion: '2027-01-20',
+        legalNoticeSeen: '2027-01-20',
       });
       expect(mockPrismaService.user.updateMany).toHaveBeenLastCalledWith({
         where: {
@@ -1418,7 +1418,9 @@ describe('UsersService', () => {
             id: 'u_legal',
             OR: [
               { legalNoticeSeenVersion: null },
-              { legalNoticeSeenVersion: { notIn: ['2027-06-01'] } },
+              {
+                legalNoticeSeenVersion: { notIn: ['2027-01-20', '2027-06-01'] },
+              },
             ],
           },
           data: { legalNoticeSeenVersion: '2026-12-27#2' },
@@ -1432,7 +1434,7 @@ describe('UsersService', () => {
     // updated could neither sign anyone up nor close its card. A new notice
     // is added to this list, never put in place of another.
     it('knows every notice ever named, the one of the texts in force last', () => {
-      expect(LEGAL_NOTICES).toEqual(['2026-12-27#2']);
+      expect(LEGAL_NOTICES).toEqual(['2026-12-27#2', '2027-01-20']);
       expect(LEGAL_NOTICES.at(-1)).toBe(LEGAL_NOTICE_SEEN);
       expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
@@ -1443,12 +1445,7 @@ describe('UsersService', () => {
     it.each([
       ['never told', null, null, null],
       ['told of earlier texts', '2026-12-05', '2026-12-05', '2026-12-05'],
-      [
-        'told of the texts in force',
-        '2026-12-27#2',
-        '2026-12-27',
-        '2026-12-27#2',
-      ],
+      ['told of a revision', '2026-12-27#2', '2026-12-27', '2026-12-27#2'],
     ])(
       'records nothing when the app does not say which notice it showed (%s)',
       async (_who, kept, version, whole) => {

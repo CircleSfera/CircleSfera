@@ -275,6 +275,7 @@ describe('SeoService', () => {
         'https://circlesfera.com/terms',
         'https://circlesfera.com/privacy',
         'https://circlesfera.com/guidelines',
+        'https://circlesfera.com/advertising-terms',
         'https://circlesfera.com/accounts/login',
         'https://circlesfera.com/accounts/signup',
       ]);
@@ -765,6 +766,7 @@ describe('SeoService', () => {
       '/terms',
       '/privacy',
       '/guidelines',
+      '/advertising-terms',
       '/accounts/login',
       '/accounts/signup',
       '/pricing/',

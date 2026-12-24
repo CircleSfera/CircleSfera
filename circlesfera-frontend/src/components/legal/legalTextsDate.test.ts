@@ -18,24 +18,24 @@ describe('inForceFrom', () => {
 });
 
 describe('legalTextsInForce', () => {
-  it('the texts of 27 December 2026 are in force from that day', () => {
-    expect(LEGAL_TEXTS_IN_FORCE_FROM).toBe('2026-12-27');
+  it('the texts of 20 January 2027 are in force from that day', () => {
+    expect(LEGAL_TEXTS_IN_FORCE_FROM).toBe('2027-01-20');
   });
 
   it('is not in force at the last minute of the day before, in UTC', () => {
-    expect(legalTextsInForce(new Date('2026-12-26T23:59:59.999Z'))).toBe(false);
-    expect(legalTextsInForce(new Date('2026-12-12T10:00:00Z'))).toBe(false);
+    expect(legalTextsInForce(new Date('2027-01-19T23:59:59.999Z'))).toBe(false);
+    expect(legalTextsInForce(new Date('2027-01-05T10:00:00Z'))).toBe(false);
   });
 
   it('is in force from 00:00 UTC of the day on', () => {
-    expect(legalTextsInForce(new Date('2026-12-27T00:00:00Z'))).toBe(true);
+    expect(legalTextsInForce(new Date('2027-01-20T00:00:00Z'))).toBe(true);
     expect(legalTextsInForce(new Date('2027-03-01T12:00:00Z'))).toBe(true);
   });
 
-  // 26 December 23:30 in UTC-5 is already 27 December 04:30 in UTC.
+  // 19 January 23:30 in UTC-5 is already 20 January 04:30 in UTC.
   it('goes by UTC, not by the local time of the person', () => {
-    expect(legalTextsInForce(new Date('2026-12-26T23:30:00-05:00'))).toBe(true);
-    expect(legalTextsInForce(new Date('2026-12-27T00:30:00+01:00'))).toBe(
+    expect(legalTextsInForce(new Date('2027-01-19T23:30:00-05:00'))).toBe(true);
+    expect(legalTextsInForce(new Date('2027-01-20T00:30:00+01:00'))).toBe(
       false,
     );
   });

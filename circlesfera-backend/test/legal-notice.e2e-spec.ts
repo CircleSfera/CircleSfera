@@ -96,11 +96,11 @@ describe('Legal texts notice (e2e)', () => {
         })
       ).legalNoticeSeenVersion;
     const inForce = {
-      legalNoticeSeenVersion: '2026-12-27',
-      legalNoticeSeen: '2026-12-27#2',
+      legalNoticeSeenVersion: '2027-01-20',
+      legalNoticeSeen: '2027-01-20',
     };
 
-    expect(LEGAL_NOTICE_SEEN).toBe('2026-12-27#2');
+    expect(LEGAL_NOTICE_SEEN).toBe('2027-01-20');
     expect(await recorded()).toBe(LEGAL_NOTICE_SEEN);
     expect(await seenNotice()).toEqual(inForce);
 
