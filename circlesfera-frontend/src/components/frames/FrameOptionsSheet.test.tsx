@@ -65,6 +65,18 @@ describe('FrameOptionsSheet', () => {
     expect(options()).toEqual(['Report', 'Save']);
   });
 
+  it('offers to hide the advertiser of an ad, and only of an ad', () => {
+    const ad = show({
+      onHideAdvertiser: vi.fn(() => order.push('hide')),
+      advertiser: 'acme',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide ads from acme' }));
+    expect(order).toEqual(['close', 'hide']);
+    ad.unmount();
+    show({ advertiser: 'acme' });
+    expect(screen.queryByText(/Hide ads/)).toBeNull();
+  });
+
   it('offers a viewer to see why the Frame is shown, closing first, and never to its owner', () => {
     const viewer = show({ onWhy: vi.fn(() => order.push('why')) });
     expect(options()).toEqual(['Why am I seeing this?', 'Report', 'Save']);

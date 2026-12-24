@@ -13,7 +13,9 @@ import {
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { useAdEvents } from '../hooks/useAdEvents';
 import { useFrameFollow } from '../hooks/useFrameFollow';
+import { useHideAdvertiser } from '../hooks/useHideAdvertiser';
 import { usePromotionsOnSale } from '../hooks/usePromotionsOnSale';
 import { useSyncedLibraryAudio } from '../hooks/useSyncedLibraryAudio';
 import { archiveApi, bookmarksApi, likesApi, postsApi } from '../services';
@@ -33,6 +35,7 @@ import FrameOverlayInfo from './frames/FrameOverlayInfo';
 import ConfirmModal from './modals/ConfirmModal';
 import ReportModal from './modals/ReportModal';
 import EditCaptionDialog from './post/EditCaptionDialog';
+import WhyAdDialog from './post/WhyAdDialog';
 import WhySeeingDialog from './post/WhySeeingDialog';
 import { buildPostElement } from './story/storyComposer.append';
 import { storyStartRoute } from './story/storyStart';
@@ -203,6 +206,14 @@ export default function FrameItem({
       .catch(() => toast.error(t('post.menu.template_error')));
   }, [ownTemplate, templateOffered, t, queryClient, post.id]);
 
+  // An ad: seen as the Frame is, opened as anything of it is.
+  const frameRef = useRef<HTMLDivElement>(null);
+  const recordAdOpened = useAdEvents(frameRef, post.ad);
+  const { hideAdvertiser } = useHideAdvertiser();
+  const isAd = Boolean(post.ad);
+  const { profileId: authorId } = post;
+  const authorName = post.profile.username ?? '';
+
   useEffect(() => {
     if (!isActive || !onRegisterMenuActions) return;
 
@@ -215,6 +226,10 @@ export default function FrameItem({
       onDelete: () => setShowDeleteModal(true),
       onReport: () => setShowReportModal(true),
       onWhy: () => setShowWhy(true),
+      onHideAdvertiser: isAd
+        ? () => hideAdvertiser({ profileId: authorId, username: authorName })
+        : undefined,
+      advertiser: authorName,
       onSave: () => onSaveOpenRef.current?.(),
       onPromote: canPromote ? () => setShowPromoteModal(true) : undefined,
       onArchive: () => archiveFrame(),
@@ -230,6 +245,10 @@ export default function FrameItem({
     isActive,
     onRegisterMenuActions,
     canPromote,
+    isAd,
+    hideAdvertiser,
+    authorId,
+    authorName,
     archiveFrame,
     canShareToStory,
     ownTemplate,
@@ -296,32 +315,6 @@ export default function FrameItem({
       timers.clear();
     };
   }, []);
-
-  const viewRecorded = useRef(false);
-  useEffect(() => {
-    if (!post.isPromoted || !post.promotionId || viewRecorded.current) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (entry.isIntersecting && !viewRecorded.current) {
-          viewRecorded.current = true;
-          creatorApi
-            .recordPromotionView(post.promotionId!)
-            .catch(console.error);
-        }
-      },
-      { threshold: 0.5 },
-    );
-
-    if (videoRef.current) {
-      observer.observe(videoRef.current);
-    }
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [post.isPromoted, post.promotionId]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -471,7 +464,17 @@ export default function FrameItem({
     (videoMedia as { coverTimeMs?: number | null }).coverTimeMs ?? null;
 
   return (
-    <div className="w-full h-full bg-black relative flex items-center justify-center snap-start rounded-[20px] overflow-hidden group">
+    <div
+      ref={frameRef}
+      // Before the link answers: its author, a mention, the page of an ad.
+      onClickCapture={(e) => {
+        const target = e.target as HTMLElement;
+        if (e.currentTarget.contains(target) && target.closest('a[href]')) {
+          recordAdOpened();
+        }
+      }}
+      className="w-full h-full bg-black relative flex items-center justify-center snap-start rounded-[20px] overflow-hidden group"
+    >
       <button
         type="button"
         className="absolute inset-0 w-full h-full border-none p-0 z-10 focus:outline-none bg-transparent"
@@ -533,13 +536,18 @@ export default function FrameItem({
         </button>
       </div>
 
-      <div className="absolute bottom-0 left-0 right-0 h-2/5 bg-linear-to-t from-black/80 via-black/40 to-transparent pointer-events-none z-10" />
+      {/* An ad has more written over it. */}
+      <div
+        className={`absolute bottom-0 left-0 right-0 ${post.ad ? 'h-3/5' : 'h-2/5'} bg-linear-to-t from-black/80 via-black/40 to-transparent pointer-events-none z-10`}
+      />
 
       <FrameOverlayInfo
         post={post}
         follow={follow}
         isCaptionExpanded={isCaptionExpanded}
         onCaptionExpandedChange={setIsCaptionExpanded}
+        onWhy={() => setShowWhy(true)}
+        onAdOpen={recordAdOpened}
       />
 
       <FrameActionRail
@@ -549,7 +557,10 @@ export default function FrameItem({
         onLikeToggle={(newLiked) => {
           setLikesCount((prev) => (newLiked ? prev + 1 : prev - 1));
         }}
-        onCommentsOpen={() => onCommentsOpen?.()}
+        onCommentsOpen={() => {
+          recordAdOpened();
+          onCommentsOpen?.();
+        }}
         onShareOpen={() => onShareOpen?.()}
         onBookmarkOpen={() => onSaveOpen?.()}
         onMenuToggle={() => onMenuOpen?.()}
@@ -576,7 +587,14 @@ export default function FrameItem({
         </div>
       </div>
 
-      {showWhy && (
+      {post.ad && (
+        <WhyAdDialog
+          ad={post.ad}
+          isOpen={showWhy}
+          onClose={() => setShowWhy(false)}
+        />
+      )}
+      {showWhy && !post.ad && (
         <WhySeeingDialog
           postId={post.id}
           isOpen={showWhy}

@@ -54,6 +54,7 @@ import {
   resolveMediaFields,
 } from '../common/utils/media-lifecycle.util.js';
 import { resolvePlaceAttachment } from '../common/utils/place.util.js';
+import { PaidPostsService } from '../feed/paid-posts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StudioTemplatesService } from '../studio-templates/studio-templates.service.js';
 import {
@@ -99,6 +100,7 @@ export class PostsService {
     @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
     @Inject(StudioTemplatesService)
     private readonly studioTemplates: StudioTemplatesService,
+    @Inject(PaidPostsService) private readonly paidPosts: PaidPostsService,
   ) {}
 
   // Create a new post with media, caption, hashtags, and mentions.
@@ -544,6 +546,22 @@ export class PostsService {
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
 
+    const include = {
+      profile: { select: PUBLIC_PROFILE_SELECT },
+      media: { include: { media: true } },
+      audio: true,
+      place: true,
+      ...TEMPLATE_INCLUDE,
+      _count: { select: { likes: true, comments: SHOWN_COMMENTS_COUNT } },
+      likes: { where: { profileId: currentProfileId }, take: 1 },
+    } satisfies Prisma.PostInclude;
+    type Frame = Prisma.PostGetPayload<{ include: typeof include }>;
+    // A like count the author hid is shown to the author only.
+    const asShown = async (frames: Frame[]) =>
+      (await withTemplateInfo(this.prisma, frames, currentProfileId)).map(
+        (frame) => this.injectIsLiked(frame, currentProfileId, content),
+      );
+
     // Frames are usually randomized or trending, for now we will just show latest frames globally
     const [posts, total] = await Promise.all([
       this.prisma.post.findMany({
@@ -555,20 +573,7 @@ export class PostsService {
         take: limit,
         ...(cursor && { cursor: { id: cursor } }),
         orderBy: { createdAt: 'desc' },
-        include: {
-          profile: { select: PUBLIC_PROFILE_SELECT },
-          media: { include: { media: true } },
-          audio: true,
-          place: true,
-          ...TEMPLATE_INCLUDE,
-          _count: {
-            select: {
-              likes: true,
-              comments: SHOWN_COMMENTS_COUNT,
-            },
-          },
-          likes: { where: { profileId: currentProfileId }, take: 1 },
-        },
+        include,
       }),
       this.prisma.post.count({
         where: {
@@ -577,14 +582,16 @@ export class PostsService {
         },
       }),
     ]);
-
-    // A like count the author hid is shown to the author only.
-    const formattedPosts = (
-      await withTemplateInfo(this.prisma, posts, currentProfileId)
-    ).map((post) => this.injectIsLiked(post, currentProfileId, content));
+    const frames = await this.paidPosts.among(
+      await asShown(posts),
+      currentProfileId,
+      'FRAMES',
+      async (where) =>
+        asShown(await this.prisma.post.findMany({ where, include })),
+    );
 
     return createPaginatedResult(
-      await withFollowStatus(this.prisma, formattedPosts, currentProfileId),
+      await withFollowStatus(this.prisma, frames, currentProfileId),
       total,
       page,
       limit,
