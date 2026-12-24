@@ -1,10 +1,14 @@
 import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
-import { PromotionStatus } from '@prisma/client';
+import { type Prisma, PromotionStatus } from '@prisma/client';
 import {
   PROMOTION_VIEWS_PER_PERSON_PER_DAY,
   promotionViewCostCents,
 } from '../../../../common/constants/promotion.constants.js';
+import {
+  PROMOTABLE_POST_SELECT,
+  whyNotPromotable,
+} from '../../../../common/promotions/promotable-post.js';
 import {
   dailyBudgetReached,
   spentOn,
@@ -23,8 +27,8 @@ export class RecordPromotionInteractionUseCase {
   // than the budget per day, nor more than what is left. A person under
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
-  // the feed did not show it to, or of a promotion already ended or whose
-  // payment the bank disputes.
+  // the feed did not show it to, or of a promotion already ended, whose
+  // payment the bank disputes or whose post is no longer shown.
   async recordView(promotionId: string, viewerId: string) {
     if (
       !viewerId ||
@@ -40,6 +44,7 @@ export class RecordPromotionInteractionUseCase {
           id: string;
           budgetCents: number;
           userId: string;
+          targetId: string;
           status: string;
           endDate: Date;
           disputedAt: Date | null;
@@ -49,7 +54,7 @@ export class RecordPromotionInteractionUseCase {
           reach: number;
         }>
       >`
-        SELECT id, "budgetCents", "userId", status::text AS status, "endDate",
+        SELECT id, "budgetCents", "userId", "targetId", status::text AS status, "endDate",
                "disputedAt",
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
                "spentTodayCents", "reach"
@@ -67,6 +72,10 @@ export class RecordPromotionInteractionUseCase {
         return { success: false };
       }
       if (promo.userId === viewerId) {
+        return { success: false };
+      }
+      // A page opened before it was removed is still on somebody's screen.
+      if (!(await this.isStillShown(tx, promo.targetId))) {
         return { success: false };
       }
       if (promo.budgetCents <= 0) {
@@ -187,6 +196,25 @@ export class RecordPromotionInteractionUseCase {
   private yesterday(): Date {
     const day = utcDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
     return new Date(`${day}T00:00:00.000Z`);
+  }
+
+  // Whether the feed still shows the post: one that may be promoted, of an
+  // account that is not closed or banned.
+  private async isStillShown(
+    tx: Prisma.TransactionClient,
+    postId: string,
+  ): Promise<boolean> {
+    const { profile } = PROMOTABLE_POST_SELECT;
+    const post = await tx.post.findUnique({
+      where: { id: postId },
+      select: {
+        ...PROMOTABLE_POST_SELECT,
+        profile: {
+          select: { ...profile.select, user: { select: { isActive: true } } },
+        },
+      },
+    });
+    return !whyNotPromotable(post) && !!post?.profile.user.isActive;
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and

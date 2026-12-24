@@ -156,7 +156,7 @@ describe('Promoted posts in the feed (e2e)', () => {
   });
 
   it('counts the view of the person it was shown to, and of no one else', async () => {
-    const { promotionId } = await promote(advertiser);
+    const { postId, promotionId } = await promote(advertiser);
     const views = new RecordPromotionInteractionUseCase(prisma);
     const stranger = await person();
 
@@ -165,6 +165,31 @@ describe('Promoted posts in the feed (e2e)', () => {
       success: false,
     });
     expect(await promotedIn()).toEqual([...shown, promotionId].sort());
+    // Its post deleted, or its author's account closed, while this person
+    // still has it on screen: not counted, so not charged either.
+    const refused = async () => {
+      expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+        success: false,
+      });
+      const { reach } = await prisma.promotion.findUniqueOrThrow({
+        where: { id: promotionId },
+        select: { reach: true },
+      });
+      expect(reach).toBe(0);
+    };
+    const deleted = (deletedAt: Date | null) =>
+      prisma.post.update({ where: { id: postId }, data: { deletedAt } });
+    const open = (isActive: boolean) =>
+      prisma.user.update({
+        where: { id: advertiser.userId },
+        data: { isActive },
+      });
+    await deleted(new Date());
+    await refused();
+    await deleted(null);
+    await open(false);
+    await refused();
+    await open(true);
     expect(await views.recordView(promotionId, viewerUserId)).toEqual({
       success: true,
     });
