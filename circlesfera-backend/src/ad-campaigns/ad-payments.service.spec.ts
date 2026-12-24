@@ -1851,6 +1851,20 @@ describe('paying a campaign', () => {
       );
     });
 
+    it.each([
+      [6050, { status: 'REFUNDED', takenBackCents: 6050 }],
+      [1000, { status: 'COMPLETED', takenBackCents: 1000 }],
+    ])(
+      'lost by %i, leaves in the ledger what the bank did not take, and ends the campaign',
+      async (cents, line) => {
+        const { campaign, session } = await paid();
+        await dispute(session, 'needs_response', 'dp_1', cents);
+        await dispute(session, 'lost', 'dp_1', cents);
+        expect(db.transactions[0]).toMatchObject(line);
+        expect(campaign.status).toBe('CANCELLED');
+      },
+    );
+
     it('lost and settled by staff, lets the person buy again', async () => {
       const { session } = await paid();
       await dispute(session, 'lost');

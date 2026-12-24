@@ -61,6 +61,21 @@ export function leftOfPayment(
   return Math.max(0, payment.amount - payment.refundedCents - taken);
 }
 
+// What the ledger says of a payment the bank took money back of, whose
+// `lost` disputes are over: how much, and REFUNDED only when nothing of it is
+// left. With some left it counts again, unless another dispute still holds it.
+export function ledgerOfLost(
+  { lost, isOpen }: Pick<BankSide, 'lost' | 'isOpen'>,
+  payment: { amount: number; refundedCents: number; currency: string },
+): { status: 'REFUNDED' | 'DISPUTED' | 'COMPLETED'; takenBackCents: number } {
+  // Lost without a word of how much is lost whole.
+  const left = lost.length > 0 ? leftOfPayment(lost, payment) : 0;
+  return {
+    status: left === 0 ? 'REFUNDED' : isOpen ? 'DISPUTED' : 'COMPLETED',
+    takenBackCents: Math.max(0, payment.amount - payment.refundedCents - left),
+  };
+}
+
 // Whether the bank took back less than what was left of a payment.
 export function takenBackInPart(
   lost: BankSide['lost'],

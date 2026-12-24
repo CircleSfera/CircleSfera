@@ -39,7 +39,8 @@ Connect read-only to ClickHouse Cloud. P0 dashboards:
 - Payments: daily sum `amount` by `type` from `transactions` (plans and promotions; each row names the
   person who paid, `senderId`, and the promotion, `promotionId`). A payment is loaded again each time it
   changes (a refund, a dispute), so take its latest row per `id` (`argMax(…, updatedAt)`);
-  what a payment kept is `amount - refundedCents`, and `vatCents` is the VAT inside `amount`.
+  what a payment kept is `amount - refundedCents - takenBackCents` (by refunds, and by the bank in a
+  dispute), and `vatCents` is the VAT inside `amount`.
 - Experiments: `feature_flags` snapshot + join with product metrics later
 
 ---

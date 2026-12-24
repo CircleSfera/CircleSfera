@@ -67,8 +67,8 @@ export_csv "support_tickets" "
 "
 
 export_csv "transactions" "
-  SELECT id, type, amount, \"vatCents\", \"refundedCents\", currency, status,
-         \"senderId\", \"promotionId\", \"createdAt\", \"updatedAt\"
+  SELECT id, type, amount, \"vatCents\", \"refundedCents\",
+         \"takenBackCents\", currency, status, \"senderId\", \"promotionId\", \"createdAt\", \"updatedAt\"
   FROM transactions
   WHERE \"createdAt\" >= ${SINCE} OR \"updatedAt\" >= ${SINCE}
 "

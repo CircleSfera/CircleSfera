@@ -107,6 +107,7 @@ describe('the review of ads', () => {
       ...db.stamp(),
       adPaymentId: paid.id,
       status: 'COMPLETED',
+      takenBackCents: 0,
     });
     return { campaign, adSet, ads: made, payment: paid };
   };
@@ -742,6 +743,7 @@ describe('the review of ads', () => {
         ...db.stamp(),
         adPaymentId: raise.id,
         status: 'COMPLETED',
+        takenBackCents: 0,
       });
       payment.closedAt = new Date();
       expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
@@ -777,10 +779,18 @@ describe('the review of ads', () => {
         ...db.stamp(),
         adPaymentId: raise.id,
         status: 'COMPLETED',
+        takenBackCents: 0,
       });
       await win(made[0], appealedAt);
       expect(campaign.status).toBe('ACTIVE');
       expect(adSet).toMatchObject({ notChargedCents: 1500 });
+    });
+
+    it('taken back in part by the bank, its payment no longer pays for the campaign', async () => {
+      const { ads: made, campaign, appealedAt } = await rejected();
+      db.transactions[0].takenBackCents = 1000;
+      expect(await win(made[0], appealedAt)).toBe('PAY_AGAIN');
+      expect(campaign.status).toBe('DRAFT');
     });
 
     it('given back, the campaign is a draft to pay again, and runs once paid with no new review', async () => {

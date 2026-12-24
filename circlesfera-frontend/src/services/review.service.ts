@@ -13,6 +13,8 @@ export interface ReviewSummary {
     count: number;
     amountCents: number;
     refundedCents: number;
+    // What the bank took back in disputes.
+    takenBackCents: number;
   }>;
   disputes: Record<string, number>;
   reports: Record<string, number>;

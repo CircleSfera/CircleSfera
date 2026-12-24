@@ -25,8 +25,8 @@ function moneyOf(summary: ReviewSummary) {
   return {
     count: completed.reduce((sum, p) => sum + p.count, 0),
     amountCents: completed.reduce((sum, p) => sum + p.amountCents, 0),
-    refundedCents: summary.payments.reduce(
-      (sum, p) => sum + p.refundedCents,
+    returnedCents: summary.payments.reduce(
+      (sum, p) => sum + p.refundedCents + p.takenBackCents,
       0,
     ),
   };
@@ -66,7 +66,7 @@ export default function ReviewBusinessTab() {
             <ReviewFigure
               icon={RotateCcw}
               label={t('admin.review.figure.refunds_disputes')}
-              value={euros(money.refundedCents)}
+              value={euros(money.returnedCents)}
               hint={t('admin.review.figure.disputes_hint', {
                 count: total(s.disputes),
               })}
@@ -143,6 +143,13 @@ function Payments({
                 <span className="text-white/60">
                   {t('admin.review.refunded', {
                     amount: formatCents(row.refundedCents, i18n.language),
+                  })}
+                </span>
+              )}
+              {row.takenBackCents > 0 && (
+                <span className="text-white/60">
+                  {t('admin.review.taken_back', {
+                    amount: formatCents(row.takenBackCents, i18n.language),
                   })}
                 </span>
               )}

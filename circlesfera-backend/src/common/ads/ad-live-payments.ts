@@ -40,6 +40,9 @@ export async function isStillPaid(
       where: {
         adPaymentId: { in: ids },
         status: { notIn: ['REFUNDED', 'FAILED'] },
+        // One the bank took back in part keeps the rest, and pays for no
+        // campaign.
+        takenBackCents: 0,
       },
       select: { adPaymentId: true },
     }),

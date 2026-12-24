@@ -338,6 +338,26 @@ export default function MonetizationTab() {
                 meta={
                   <>
                     <span>{formatDay(tx.createdAt, i18n.language)}</span>
+                    {tx.refundedCents > 0 && (
+                      <span>
+                        {t('admin.review.refunded', {
+                          amount: formatAmount({
+                            ...tx,
+                            amount: tx.refundedCents,
+                          }),
+                        })}
+                      </span>
+                    )}
+                    {tx.takenBackCents > 0 && (
+                      <span>
+                        {t('admin.review.taken_back', {
+                          amount: formatAmount({
+                            ...tx,
+                            amount: tx.takenBackCents,
+                          }),
+                        })}
+                      </span>
+                    )}
                     {tx.description && <span>{tx.description}</span>}
                   </>
                 }

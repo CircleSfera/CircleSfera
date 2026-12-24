@@ -838,6 +838,10 @@ export interface AdminTransaction {
   amount: number;
   currency: string;
   status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED' | 'DISPUTED';
+  // Of amount, what went back to the buyer by refunds, and what the bank took
+  // back in disputes.
+  refundedCents: number;
+  takenBackCents: number;
   description: string | null;
   createdAt: string;
   sender?: {

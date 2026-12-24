@@ -8,7 +8,9 @@ import type Stripe from 'stripe';
 import { AppException } from '../common/errors/app.exception.js';
 import { followHandRefund } from '../common/payments/hand-refunds.js';
 import {
+  type BankSide,
   bankSideOf,
+  ledgerOfLost,
   RELEASED_DISPUTE_STATUSES,
   takenBackInPart,
 } from '../common/payments/payment-disputes.js';
@@ -563,8 +565,8 @@ export class PaymentEventsService {
   }
 
   // The payment counts again what the refund had taken off it: answers how
-  // much it counted before. One the bank took back in a dispute stays refunded,
-  // and one it still disputes is held.
+  // much it counted before. Of one the bank took back in a dispute, only what
+  // it left counts, and one it still disputes is held.
   private async lowerRefunded(
     db: Prisma.TransactionClient,
     paymentIntentId: string,
@@ -573,15 +575,24 @@ export class PaymentEventsService {
     const payment = await this.paymentOf(paymentIntentId, db);
     const beforeCents = payment?.refundedCents ?? 0;
     if (!payment || beforeCents <= refundedCents) return beforeCents;
-    const { state } = await bankSideOf(db, paymentIntentId);
+    const bank = await bankSideOf(db, paymentIntentId);
+    const { status, takenBackCents } =
+      bank.state === 'LOST'
+        ? ledgerOfLost(bank, { ...payment, refundedCents })
+        : {
+            status:
+              bank.state === 'OPEN'
+                ? ('DISPUTED' as const)
+                : ('COMPLETED' as const),
+            takenBackCents: 0,
+          };
     await db.transaction.update({
       where: { id: payment.id },
       data: {
         refundedCents,
         ...(payment.status === 'REFUNDED' &&
-          state !== 'LOST' && {
-            status: state === 'OPEN' ? 'DISPUTED' : 'COMPLETED',
-          }),
+          status !== 'REFUNDED' && { status }),
+        ...(payment.takenBackCents !== takenBackCents && { takenBackCents }),
       },
     });
     return beforeCents;
@@ -614,11 +625,23 @@ export class PaymentEventsService {
     // The provider's figure is the total refunded so far, and its notices
     // can arrive out of order: an older, lower total never lowers it.
     const full = refunded >= (charge.amount ?? tx.amount);
-    const refundedCents = full ? tx.amount : refunded;
-    const becomesRefunded = full && tx.status !== 'REFUNDED';
+    const refundedCents = Math.max(
+      full ? tx.amount : refunded,
+      tx.refundedCents ?? 0,
+    );
+    // Of one the bank took back in part, the refund may give back the rest.
+    const takenBackCents = Math.min(
+      tx.takenBackCents,
+      tx.amount - refundedCents,
+    );
+    const isGone =
+      full ||
+      (takenBackCents > 0 && refundedCents + takenBackCents >= tx.amount);
     const data = {
-      ...(becomesRefunded && { status: 'REFUNDED' as const }),
+      ...(isGone &&
+        tx.status !== 'REFUNDED' && { status: 'REFUNDED' as const }),
       ...(refundedCents > (tx.refundedCents ?? 0) && { refundedCents }),
+      ...(takenBackCents < tx.takenBackCents && { takenBackCents }),
     };
     if (Object.keys(data).length > 0) {
       await db.transaction.update({ where: { id: tx.id }, data });
@@ -650,15 +673,20 @@ export class PaymentEventsService {
   }
 
   // Where a payment stands with the bank, whose disputes can be several: one
-  // lost weighs more than one open, and one open more than one released. And
-  // whether the bank took back less than what was left of it.
+  // lost weighs more than one open, and one open more than one released.
+  // Whether the bank took back less than what was left of it, and what its
+  // line in the ledger says once one is lost.
   private async disputesOf(
     db: Prisma.TransactionClient,
     stripePaymentIntentId: string,
     payment: { amount: number; refundedCents: number; currency: string },
     stripeDisputeId: string,
     own: string,
-  ): Promise<{ status: string; lostInPart: boolean }> {
+  ): Promise<{
+    status: string;
+    lostInPart: boolean;
+    ledger: ReturnType<typeof ledgerOfLost>;
+  }> {
     const mirrored = await db.paymentDispute.findMany({
       where: { stripePaymentIntentId },
       select: {
@@ -668,7 +696,9 @@ export class PaymentEventsService {
         currency: true,
       },
     });
-    const lost = mirrored.filter((dispute) => dispute.status === 'lost');
+    const lost: BankSide['lost'] = mirrored.filter(
+      (dispute) => dispute.status === 'lost',
+    );
     const statuses = [
       own,
       ...mirrored
@@ -679,12 +709,13 @@ export class PaymentEventsService {
         )
         .map((dispute) => dispute.status),
     ];
+    const open = statuses.find(
+      (status) => status !== 'lost' && !RELEASED_DISPUTE_STATUSES.has(status),
+    );
     return {
-      status:
-        statuses.find((status) => status === 'lost') ??
-        statuses.find((status) => !RELEASED_DISPUTE_STATUSES.has(status)) ??
-        own,
+      status: statuses.find((status) => status === 'lost') ?? open ?? own,
       lostInPart: takenBackInPart(lost, payment),
+      ledger: ledgerOfLost({ lost, isOpen: open !== undefined }, payment),
     };
   }
 
@@ -750,7 +781,7 @@ export class PaymentEventsService {
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
   // the payment is held: it counts nowhere. Released, it counts again. Lost, it
-  // is REFUNDED. An inquiry, which the bank opens before any dispute,
+  // is REFUNDED, or keeps what the bank left of it. An inquiry, which the bank opens before any dispute,
   // changes nothing. The mirrored row holds the latest state, so a notice
   // arriving late never reopens a closed dispute.
   async applyDisputeToPayment(dispute: StripeDisputePayload): Promise<void> {
@@ -941,7 +972,7 @@ export class PaymentEventsService {
       data: { transactionId: tx.id },
     });
 
-    const { status, lostInPart } = await this.disputesOf(
+    const { status, lostInPart, ledger } = await this.disputesOf(
       db,
       paymentIntentId,
       tx,
@@ -982,11 +1013,11 @@ export class PaymentEventsService {
     }
 
     if (status === 'lost') {
-      if (tx.status !== 'REFUNDED' && tx.status !== 'FAILED') {
-        await db.transaction.update({
-          where: { id: tx.id },
-          data: { status: 'REFUNDED' },
-        });
+      const isWritten =
+        tx.status === ledger.status &&
+        tx.takenBackCents === ledger.takenBackCents;
+      if (tx.status !== 'FAILED' && !isWritten) {
+        await db.transaction.update({ where: { id: tx.id }, data: ledger });
       }
       return toRefund;
     }
@@ -1106,6 +1137,7 @@ export class PaymentEventsService {
         amount: true,
         currency: true,
         refundedCents: true,
+        takenBackCents: true,
         adPaymentId: true,
         promotionId: true,
       },

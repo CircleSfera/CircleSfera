@@ -265,8 +265,8 @@ export class PaymentsService {
     // Sold worldwide, the tax inside a payment is the buyer country's, not
     // always a VAT: the column says Tax.
     const header = userId
-      ? 'ID,Date,Type,Direction,Amount,Tax,Refunded,Currency,Status,Description\n'
-      : 'ID,Date,Type,Amount,Tax,Refunded,Currency,Status,Sender,Description\n';
+      ? 'ID,Date,Type,Direction,Amount,Tax,Refunded,Returned by bank,Currency,Status,Description\n'
+      : 'ID,Date,Type,Amount,Tax,Refunded,Returned by bank,Currency,Status,Sender,Description\n';
     const rows = transactions
       .map((tx) => {
         const parties = tx as typeof tx & {
@@ -274,11 +274,13 @@ export class PaymentsService {
         };
         const common = [tx.id, tx.createdAt.toISOString(), tx.type];
         // The amount is what was paid; the tax is the part of it that is tax,
-        // and refunded what the buyer got back of it.
+        // refunded what the buyer got back of it, and returned by the bank what
+        // it gave them back in a dispute.
         const money = [
           centsToEuros(tx.amount),
           centsToEuros(tx.vatCents),
           centsToEuros(tx.refundedCents),
+          centsToEuros(tx.takenBackCents),
           tx.currency,
           tx.status,
         ];

@@ -344,6 +344,7 @@ describe('PaymentEventsService', () => {
         status: 'COMPLETED',
         amount: 1000,
         refundedCents: 0,
+        takenBackCents: 0,
       };
 
       it('is tied to the payment and applied once the payment is recorded', async () => {
@@ -374,7 +375,7 @@ describe('PaymentEventsService', () => {
         // Lost: the payment is refunded.
         expect(prisma.transaction.update).toHaveBeenCalledWith({
           where: { id: 'tx-new' },
-          data: { status: 'REFUNDED' },
+          data: { status: 'REFUNDED', takenBackCents: 1000 },
         });
       });
 

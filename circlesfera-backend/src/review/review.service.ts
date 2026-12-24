@@ -52,7 +52,7 @@ export class ReviewService {
           by: ['type', 'status'],
           where: { createdAt: { gte: since } },
           _count: { _all: true },
-          _sum: { amount: true, refundedCents: true },
+          _sum: { amount: true, refundedCents: true, takenBackCents: true },
         }),
         this.prisma.paymentDispute.groupBy({
           by: ['status'],
@@ -89,6 +89,7 @@ export class ReviewService {
         count: row._count._all,
         amountCents: row._sum.amount ?? 0,
         refundedCents: row._sum.refundedCents ?? 0,
+        takenBackCents: row._sum.takenBackCents ?? 0,
       })),
       disputes: countsBy(disputes, 'status'),
       reports: countsBy(reports, 'status'),

@@ -218,6 +218,7 @@ describe('PaymentsService', () => {
       // 5 € plus 21% VAT.
       vatCents: 105,
       refundedCents: 0,
+      takenBackCents: 0,
       ...over,
     });
 
@@ -230,6 +231,7 @@ describe('PaymentsService', () => {
           amount: 1999,
           vatCents: 0,
           refundedCents: 999,
+          takenBackCents: 400,
           description: null,
         }),
         tx({
@@ -248,10 +250,10 @@ describe('PaymentsService', () => {
         orderBy: { createdAt: 'desc' },
       });
       expect(csv.split('\n')).toEqual([
-        'ID,Date,Type,Direction,Amount,Tax,Refunded,Currency,Status,Description',
-        '"tx_1","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","SENT","5.00","1.05","0.00","EUR","COMPLETED","A ""special"" promotion"',
-        '"tx_2","2026-01-01T00:00:00.000Z","STRIPE_SUBSCRIPTION","SENT","19.99","0.00","9.99","EUR","COMPLETED",""',
-        '"tx_3","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","REFUND","-5.00","0.00","0.00","EUR","REFUNDED",""',
+        'ID,Date,Type,Direction,Amount,Tax,Refunded,Returned by bank,Currency,Status,Description',
+        '"tx_1","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","SENT","5.00","1.05","0.00","0.00","EUR","COMPLETED","A ""special"" promotion"',
+        '"tx_2","2026-01-01T00:00:00.000Z","STRIPE_SUBSCRIPTION","SENT","19.99","0.00","9.99","4.00","EUR","COMPLETED",""',
+        '"tx_3","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","REFUND","-5.00","0.00","0.00","0.00","EUR","REFUNDED",""',
       ]);
     });
 
@@ -289,9 +291,9 @@ describe('PaymentsService', () => {
         },
       });
       expect(csv.split('\n')).toEqual([
-        'ID,Date,Type,Amount,Tax,Refunded,Currency,Status,Sender,Description',
-        '"tx_1","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","5.00","1.05","0.00","EUR","COMPLETED","sender@test.com","A ""special"" promotion"',
-        '"tx_2","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","10.00","0.00","0.00","EUR","COMPLETED","SYSTEM",""',
+        'ID,Date,Type,Amount,Tax,Refunded,Returned by bank,Currency,Status,Sender,Description',
+        '"tx_1","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","5.00","1.05","0.00","0.00","EUR","COMPLETED","sender@test.com","A ""special"" promotion"',
+        '"tx_2","2026-01-01T00:00:00.000Z","PROMOTION_PAYMENT","10.00","0.00","0.00","0.00","EUR","COMPLETED","SYSTEM",""',
       ]);
     });
 

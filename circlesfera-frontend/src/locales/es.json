@@ -5392,7 +5392,7 @@
         "payments": "Pagos realizados",
         "payments_hint_one": "{{count}} pago",
         "payments_hint_other": "{{count}} pagos",
-        "refunds_disputes": "Reembolsado",
+        "refunds_disputes": "Devuelto",
         "disputes_hint_one": "{{count}} disputa",
         "disputes_hint_other": "{{count}} disputas"
       },
@@ -5477,6 +5477,7 @@
       "payments_count_one": "{{count}} pago",
       "payments_count_other": "{{count}} pagos",
       "refunded": "{{amount}} reembolsado",
+      "taken_back": "{{amount}} devuelto por el banco",
       "closed_on": "Cerrada el {{date}}"
     },
     "company_verifications": {
