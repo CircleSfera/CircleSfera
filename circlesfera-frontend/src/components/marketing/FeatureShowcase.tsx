@@ -90,7 +90,7 @@ export function FeatureShowcase() {
             <h3 className="text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-4xl">
               {t(`landing.chapters.items.${key}.headline`)}
             </h3>
-            <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/65 sm:text-lg md:mx-0">
+            <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/60 sm:text-lg md:mx-0">
               {t(`landing.chapters.items.${key}.desc`)}
             </p>
             <Link

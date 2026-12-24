@@ -84,7 +84,7 @@ export default function QuickFilterRow({
               </div>
               <span
                 className={`text-xs font-medium leading-none ${
-                  isSelected ? 'text-white' : 'text-white/55'
+                  isSelected ? 'text-white' : 'text-white/60'
                 }`}
               >
                 {filter.name}

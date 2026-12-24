@@ -330,7 +330,7 @@ describe('StatCard', () => {
   it.each([
     [12, '+12%', 'text-emerald-400'],
     [-3, '-3%', 'text-rose-400'],
-    [0, '0%', 'text-white/50'],
+    [0, '0%', 'text-white/60'],
   ])('shows a change of %s as %s', (growth, text, tone) => {
     renderWithProviders(
       <StatCard
@@ -455,7 +455,7 @@ describe('the pieces of a staff table', () => {
     ['BANNED', 'Banned', 'text-red-400'],
     ['Resolved', 'Resolved', 'text-green-400'],
     ['valid', 'Valid', 'text-brand-blue'],
-    ['DISMISSED', 'Dismissed', 'text-white/50'],
+    ['DISMISSED', 'Dismissed', 'text-white/60'],
     // A state with no text of its own is shown as stored.
     ['something else', 'something else', 'text-yellow-400'],
   ])('paints the status "%s" and says it in words', (status, words, tone) => {

@@ -176,7 +176,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         <div className="flex items-center px-4 py-3 pr-14 border-b border-white/5">
           <Search
             size={20}
-            className="text-white/70 mr-3 shrink-0"
+            className="text-white/80 mr-3 shrink-0"
             aria-hidden
           />
           <input
@@ -204,7 +204,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           className="max-h-[60vh] overflow-y-auto p-2"
         >
           {query.length > 0 && results.length === 0 ? (
-            <div className="p-4 text-center text-white/50 text-sm">
+            <div className="p-4 text-center text-white/60 text-sm">
               {t('admin.cmd.no_results', {
                 query,
               })}
@@ -221,7 +221,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                   onClick={result.action}
                   onMouseEnter={() => setActiveIndex(index)}
                   className={clsx(
-                    'w-full flex items-center px-3 py-3 rounded-lg text-white/70 text-left min-h-11',
+                    'w-full flex items-center px-3 py-3 rounded-lg text-white/80 text-left min-h-11',
                     index === activeIndex
                       ? 'bg-brand-primary/15 text-brand-primary-text'
                       : 'hover:bg-white/5',

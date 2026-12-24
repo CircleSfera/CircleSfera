@@ -44,7 +44,7 @@ export default function ForgotPassword() {
           <h1 className="text-2xl font-bold mb-4">
             {t('auth.forgot_password.success_title')}
           </h1>
-          <p className="text-gray-300 mb-5">
+          <p className="text-white/80 mb-5">
             {t('auth.forgot_password.success_desc1')} <strong>{email}</strong>
             {t('auth.forgot_password.success_desc2')}
           </p>
@@ -68,15 +68,15 @@ export default function ForgotPassword() {
       >
         <Link
           to="/accounts/login"
-          className="text-gray-400 hover:text-white mb-6 inline-flex items-center min-h-11 justify-center gap-2 text-xs font-semibold tracking-wide transition-colors"
+          className="text-white/60 hover:text-white mb-6 inline-flex items-center min-h-11 justify-center gap-2 text-xs font-semibold tracking-wide transition-colors"
         >
           <ArrowLeft size={16} /> {t('auth.forgot_password.back')}
         </Link>
 
-        <h1 className="text-xl font-black mb-2 tracking-tight text-white">
+        <h1 className="text-xl font-bold mb-2 tracking-tight text-white">
           {t('auth.forgot_password.title')}
         </h1>
-        <p className="text-gray-400 mb-5 text-xs leading-relaxed">
+        <p className="text-white/60 mb-5 text-xs leading-relaxed">
           {t('auth.forgot_password.subtitle')}
         </p>
 
@@ -84,13 +84,13 @@ export default function ForgotPassword() {
           <div className="space-y-2">
             <label
               htmlFor="email"
-              className="block text-xs font-bold text-gray-500 uppercase tracking-widest px-1"
+              className="block text-xs font-bold text-white/60 px-1"
             >
               {t('auth.forgot_password.email_label')}
             </label>
             <div className="relative flex items-center">
               <Mail
-                className="absolute left-3.5 text-gray-500 pointer-events-none z-10"
+                className="absolute left-3.5 text-white/60 pointer-events-none z-10"
                 size={18}
               />
               <input
@@ -100,7 +100,7 @@ export default function ForgotPassword() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t('auth.forgot_password.email_placeholder')}
-                className="input-glass w-full pl-10 pr-4 text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full pl-10 pr-4 text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 autoComplete="email"
               />

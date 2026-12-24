@@ -45,7 +45,7 @@ export default function ProfilesSettings() {
             {t('settings.profiles.create')}
           </Button>
           {atLimit ? (
-            <p className="text-xs text-white/50 text-center">
+            <p className="text-xs text-white/60 text-center">
               {t('settings.profiles.limit_reached', {
                 max,
               })}

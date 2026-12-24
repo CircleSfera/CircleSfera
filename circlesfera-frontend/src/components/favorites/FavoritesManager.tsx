@@ -48,9 +48,9 @@ export default function FavoritesManager() {
           {t('favorites.count', { count: favorites.length, max })}
         </p>
         {isLoading ? (
-          <p className="text-sm text-white/50 py-4">{t('favorites.loading')}</p>
+          <p className="text-sm text-white/60 py-4">{t('favorites.loading')}</p>
         ) : favorites.length === 0 ? (
-          <p className="text-sm text-white/50 py-4">{t('favorites.empty')}</p>
+          <p className="text-sm text-white/60 py-4">{t('favorites.empty')}</p>
         ) : (
           <ul className="space-y-0.5">{favorites.map(row)}</ul>
         )}
@@ -61,7 +61,7 @@ export default function FavoritesManager() {
           {t('favorites.following')}
         </p>
         {following.isLoading ? (
-          <p className="text-sm text-white/50 py-4">{t('favorites.loading')}</p>
+          <p className="text-sm text-white/60 py-4">{t('favorites.loading')}</p>
         ) : (
           <ul className="space-y-0.5">{others.map(row)}</ul>
         )}
@@ -109,7 +109,7 @@ function FavoriteRow({
             {profile.username}
           </p>
           {profile.fullName ? (
-            <p className="text-xs text-white/50 truncate">{profile.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{profile.fullName}</p>
           ) : null}
         </div>
       </div>
@@ -129,7 +129,7 @@ function FavoriteRow({
           size={20}
           aria-hidden
           className={
-            chosen ? 'text-brand-secondary fill-current' : 'text-white/50'
+            chosen ? 'text-brand-secondary fill-current' : 'text-white/60'
           }
         />
       </button>

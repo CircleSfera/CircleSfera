@@ -228,11 +228,11 @@ export default function ExploreMapPage() {
   if (!mapboxToken) {
     return (
       <div className="h-full min-h-0 flex flex-col items-center justify-center gap-4 px-6 text-center bg-black">
-        <MapPin className="text-white/40" size={40} />
+        <MapPin className="text-white/60" size={40} />
         <p className="text-white font-semibold">
           {t('explore.map.token_missing')}
         </p>
-        <p className="text-sm text-white/55 max-w-sm">
+        <p className="text-sm text-white/60 max-w-sm">
           {t('explore.map.token_missing_hint')}
         </p>
         <Button variant="secondary" onClick={() => navigate('/explore')}>
@@ -255,11 +255,11 @@ export default function ExploreMapPage() {
 
       {mapError ? (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 px-6 text-center bg-black/85">
-          <MapPin className="text-white/40" size={36} />
+          <MapPin className="text-white/60" size={36} />
           <p className="text-white font-semibold">
             {t('explore.map.render_error')}
           </p>
-          <p className="text-sm text-white/55 max-w-sm">{mapError}</p>
+          <p className="text-sm text-white/60 max-w-sm">{mapError}</p>
           <Button
             variant="secondary"
             onClick={() => {

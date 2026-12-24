@@ -148,7 +148,7 @@ export default function FeedPreferencesSettings() {
   });
 
   if (keywords.isLoading || authors.isLoading || posts.isLoading) {
-    return <p className="text-white/50 text-sm">{t('common.loading')}</p>;
+    return <p className="text-white/60 text-sm">{t('common.loading')}</p>;
   }
 
   return (
@@ -179,9 +179,9 @@ export default function FeedPreferencesSettings() {
             control={
               <div className="flex items-center gap-2">
                 {blurSensitiveContent ? (
-                  <EyeOff size={16} className="text-white/40" aria-hidden />
+                  <EyeOff size={16} className="text-white/60" aria-hidden />
                 ) : (
-                  <Eye size={16} className="text-white/40" aria-hidden />
+                  <Eye size={16} className="text-white/60" aria-hidden />
                 )}
                 <Switch
                   checked={blurSensitiveContent}
@@ -236,7 +236,7 @@ export default function FeedPreferencesSettings() {
               <button
                 type="button"
                 onClick={() => unmuteKeyword.mutate(k.keyword)}
-                className="p-2 min-h-11 min-w-11 flex items-center justify-center text-white/40 hover:text-white"
+                className="p-2 min-h-11 min-w-11 flex items-center justify-center text-white/60 hover:text-white"
                 aria-label={t('feedPrefs.unmute')}
               >
                 <X size={16} />
@@ -247,7 +247,7 @@ export default function FeedPreferencesSettings() {
             <ErrorState onRetry={() => void keywords.refetch()} />
           ) : (
             keywords.items.length === 0 && (
-              <p className="text-white/40 text-sm">
+              <p className="text-white/60 text-sm">
                 {t('feedPrefs.no_keywords')}
               </p>
             )
@@ -285,7 +285,7 @@ export default function FeedPreferencesSettings() {
             <ErrorState onRetry={() => void authors.refetch()} />
           ) : (
             authors.items.length === 0 && (
-              <p className="text-white/40 text-sm">
+              <p className="text-white/60 text-sm">
                 {t('feedPrefs.no_authors')}
               </p>
             )
@@ -320,7 +320,7 @@ export default function FeedPreferencesSettings() {
                       @{p.authorUsername}
                     </p>
                   ) : null}
-                  <p className="text-white/50 text-xs line-clamp-2">
+                  <p className="text-white/60 text-xs line-clamp-2">
                     {p.caption?.trim() || t('feedPrefs.hidden_post_fallback')}
                   </p>
                 </div>
@@ -338,7 +338,7 @@ export default function FeedPreferencesSettings() {
             <ErrorState onRetry={() => void posts.refetch()} />
           ) : (
             posts.items.length === 0 && (
-              <p className="text-white/40 text-sm">{t('feedPrefs.no_posts')}</p>
+              <p className="text-white/60 text-sm">{t('feedPrefs.no_posts')}</p>
             )
           )}
         </ul>

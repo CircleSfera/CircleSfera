@@ -10,7 +10,7 @@ import { Button } from '../ui';
  */
 
 const box =
-  'flex flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm font-medium text-white/50';
+  'flex flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm font-medium text-white/60';
 
 export function SearchMessage({
   children,
@@ -41,7 +41,7 @@ export function SearchError({
 
   return (
     <div role="alert" className={box}>
-      <p className="text-white/70">{message}</p>
+      <p className="text-white/80">{message}</p>
       <Button variant="secondary" type="button" onClick={onRetry}>
         <RotateCw size={16} aria-hidden />
         {t('common.try_again')}

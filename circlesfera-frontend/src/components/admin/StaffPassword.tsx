@@ -110,7 +110,7 @@ export function StaffPasswordDialog({
           void save();
         }}
       >
-        <p className="text-sm text-white/70">
+        <p className="text-sm text-white/80">
           {t(
             firstTime
               ? 'adminPanel.password.set_hint'
@@ -157,7 +157,7 @@ export function StaffPasswordDialog({
             aria-describedby={`${id}-rule`}
             className={fieldClass}
           />
-          <p id={`${id}-rule`} className="text-xs text-white/50 mt-1 px-1">
+          <p id={`${id}-rule`} className="text-xs text-white/60 mt-1 px-1">
             {t('adminPanel.login.new_password_rule', {
               min: STAFF_PASSWORD_MIN_LENGTH,
             })}

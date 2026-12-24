@@ -171,7 +171,7 @@ what risk remains open. Never claim a check you did not run.
 ## Frontend (mobile-first)
 
 Design and check at **390×844 px** first. On desktop, add parallel columns; never scale components or
-type proportionally. Buttons 44–48px, inputs 48–52px, avatars 32/40/56. Spacing scale
+type proportionally. Buttons and one-line boxes 48px (icon-only 44px), avatars 32/40/56. Spacing scale
 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Canonical tokens: `circlesfera-frontend/src/index.css`.
 
 ## Response style

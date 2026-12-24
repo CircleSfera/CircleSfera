@@ -493,6 +493,12 @@ video {
    runs from one edge of the screen to the other, on a phone or a desktop.
    Buttons one under another share a wider floor so they line up. */
 
+/* The video library brings its own typeface for whatever is inside a room.
+   The attribute is written twice so this wins whichever sheet loads last. */
+[data-lk-theme="default"][data-lk-theme] {
+  --lk-font-family: var(--font-sans);
+}
+
 .button-alone {
   display: flex;
   align-items: center;

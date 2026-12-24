@@ -66,7 +66,12 @@ export default function CaptionSuggestions({
                 onClick={() => onPick(person.username)}
                 className={row}
               >
-                <UserAvatar src={person.avatar ?? undefined} alt="" size="md" />
+                <UserAvatar
+                  src={person.avatar ?? undefined}
+                  alt=""
+                  name={person.username}
+                  size="md"
+                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex min-w-0 items-center gap-1">
                     <span className="truncate text-sm font-semibold text-white">
@@ -80,7 +85,7 @@ export default function CaptionSuggestions({
                     />
                   </span>
                   {person.fullName ? (
-                    <span className="truncate text-sm text-white/55">
+                    <span className="truncate text-sm text-white/60">
                       {person.fullName}
                     </span>
                   ) : null}
@@ -104,7 +109,7 @@ export default function CaptionSuggestions({
                     #{tag.tag}
                   </span>
                   {tag.postCount !== undefined ? (
-                    <span className="truncate text-sm text-white/55">
+                    <span className="truncate text-sm text-white/60">
                       {t('createPost.caption.tag_posts', {
                         count: tag.postCount,
                       })}

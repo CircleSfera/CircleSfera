@@ -45,7 +45,7 @@ export default function PhotoAdjustmentSelector({
                   ? 'text-white bg-white/10'
                   : isModified
                     ? 'text-brand-primary-text/90 hover:text-brand-primary-text'
-                    : 'text-white/35 hover:text-white/55'
+                    : 'text-white/60 hover:text-white/80'
               }`}
             >
               {t(`createPost.edit.adjust.${adj.labelKey}`)}

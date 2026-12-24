@@ -56,7 +56,7 @@ export default function VerifyEmail() {
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-          className="modal-glass p-10 rounded-4xl w-full max-w-md relative overflow-hidden group shadow-2xl"
+          className="modal-glass p-10 rounded-2xl w-full max-w-md relative overflow-hidden group shadow-2xl"
         >
           {/* Brand Accent Line */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-[#ff5757] to-[#8c52ff] opacity-90" />
@@ -80,10 +80,10 @@ export default function VerifyEmail() {
                   />
                 </div>
                 <div className="text-center">
-                  <h1 className="text-2xl font-black mb-2 tracking-tighter text-white">
+                  <h1 className="text-2xl font-bold mb-2 tracking-tighter text-white">
                     {t('auth.verify.loading_title')}
                   </h1>
-                  <p className="text-gray-300 text-sm font-medium">
+                  <p className="text-white/80 text-sm font-medium">
                     {t('auth.verify.loading_desc')}
                   </p>
                 </div>
@@ -104,7 +104,7 @@ export default function VerifyEmail() {
                   />
                 </div>
                 <div className="text-center w-full">
-                  <h1 className="text-2xl font-black mb-2 tracking-tighter text-white">
+                  <h1 className="text-2xl font-bold mb-2 tracking-tighter text-white">
                     {t('auth.verify.success_title')}
                   </h1>
                   <div className="p-4 bg-green-500/10 border border-green-500/20 rounded-lg mb-6">
@@ -112,7 +112,7 @@ export default function VerifyEmail() {
                       {message}
                     </p>
                   </div>
-                  <p className="text-gray-300 text-sm mb-6">
+                  <p className="text-white/80 text-sm mb-6">
                     {t('auth.verify.success_desc')}
                   </p>
                   <Link to="/accounts/login" className={buttonLook('primary')}>
@@ -136,7 +136,7 @@ export default function VerifyEmail() {
                   />
                 </div>
                 <div className="text-center w-full">
-                  <h1 className="text-2xl font-black mb-2 tracking-tighter text-white">
+                  <h1 className="text-2xl font-bold mb-2 tracking-tighter text-white">
                     {t('auth.verify.error_title')}
                   </h1>
                   <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg mb-8">

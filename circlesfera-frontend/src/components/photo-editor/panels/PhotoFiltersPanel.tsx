@@ -46,7 +46,7 @@ export default function PhotoFiltersPanel({
             className={`text-xs font-medium leading-none ${
               selectedFilter.name === filter.name
                 ? 'text-white'
-                : 'text-white/40'
+                : 'text-white/60'
             }`}
           >
             {filter.name}

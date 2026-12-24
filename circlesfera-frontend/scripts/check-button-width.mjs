@@ -65,6 +65,7 @@ const DRAWN_BY_HAND = new Map([
     [1, 'the stickers to choose from'],
   ],
   ['components/studio/editor/EditorToolbar.tsx', [1, 'a tool of the rail']],
+  ['components/navigation/Sidebar.tsx', [1, 'navigation, to the plans']],
   ['pages/FeaturesPage.tsx', [1, 'links to the sections of the page']],
 ]);
 const OWN_SURFACE = /(^|[\s`'"])(bg-|border(?=[\s`'"-]|$))/;
@@ -140,7 +141,7 @@ for (const file of files) {
       const tag = openingTag(text, m.index);
       const classes = tag.match(/className=(\{[\s\S]*\}|"[^"]*")/)?.[1] ?? '';
       if (
-        OWN_SURFACE.test(classes) &&
+        (OWN_SURFACE.test(classes) || /\bbackground:/.test(tag)) &&
         OWN_PADDING.test(classes) &&
         !NOT_AN_ACTION.test(classes) &&
         !LIST_ROW.test(classes) &&

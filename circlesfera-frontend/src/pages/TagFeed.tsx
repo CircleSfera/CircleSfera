@@ -53,10 +53,10 @@ export default function TagFeed() {
   return (
     <div className="pt-24 pb-20 px-4 md:px-5 lg:px-6 min-h-dvh max-w-6xl mx-auto">
       <div className="mb-8 text-center">
-        <h1 className="text-2xl font-black mb-2 text-transparent bg-clip-text bg-linear-to-r from-blue-400 to-purple-400">
+        <h1 className="text-2xl font-bold mb-2 text-transparent bg-clip-text bg-linear-to-r from-blue-400 to-purple-400">
           #{tag}
         </h1>
-        <p className="text-gray-300">{t('post.tag_feed.discover')}</p>
+        <p className="text-white/80">{t('post.tag_feed.discover')}</p>
       </div>
 
       {isLoading ? (

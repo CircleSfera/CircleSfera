@@ -40,7 +40,7 @@ export default function LiveStreamDetailPanel({
                 user: stream.host?.profile?.username || '—',
               })}
           </h3>
-          <p className="text-sm text-white/50">
+          <p className="text-sm text-white/60">
             {formatDateTime(stream.startedAt, i18n.language)}
           </p>
         </div>
@@ -50,7 +50,7 @@ export default function LiveStreamDetailPanel({
             {t('admin.live.badge_live')}
           </span>
         ) : (
-          <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/10 text-white/50 text-xs font-bold tracking-wider">
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/10 text-white/60 text-xs font-bold tracking-wider">
             {t('admin.live.badge_ended')}
           </span>
         )}
@@ -69,7 +69,7 @@ export default function LiveStreamDetailPanel({
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 text-white/50 text-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 text-white/60 text-sm">
               <Play className="w-10 h-10 mb-2 opacity-20" />
               <p>{t('admin.lives.no_video_source')}</p>
             </div>
@@ -85,7 +85,7 @@ export default function LiveStreamDetailPanel({
         <div className="space-y-4 min-w-0">
           <dl className="text-sm border-t border-white/5">
             <div className="flex items-center justify-between gap-3 py-2.5 border-b border-white/5">
-              <dt className="text-xs font-medium text-white/50">
+              <dt className="text-xs font-medium text-white/60">
                 {t('admin.live.viewers')}
               </dt>
               <dd className="text-white font-semibold tabular-nums">
@@ -95,7 +95,7 @@ export default function LiveStreamDetailPanel({
           </dl>
 
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white/50 mb-1">
+            <h4 className="text-xs font-bold text-white/60 mb-1">
               {t('admin.live.participants')}
             </h4>
             <ul className="divide-y divide-white/5">
@@ -110,7 +110,7 @@ export default function LiveStreamDetailPanel({
                     <p className="text-sm font-semibold text-white truncate">
                       @{who?.profile?.username}
                     </p>
-                    <p className="text-xs text-white/50">{role}</p>
+                    <p className="text-xs text-white/60">{role}</p>
                   </div>
                 </li>
               ))}
@@ -119,10 +119,10 @@ export default function LiveStreamDetailPanel({
 
           {isLive && (
             <div className="pt-4 border-t border-white/5 space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
+              <h4 className="text-xs font-bold text-white/60">
                 {t('admin.live.moderation_actions')}
               </h4>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('admin.live.force_end_description')}
               </p>
               {/* The warning comes first: it is the step before ending. */}

@@ -52,11 +52,11 @@ const VisibilityIcon = ({ post }: { post: Post }) => {
   // Visibility may be on the base Post from shared; access safely
   const v = (post as any).visibility as string | undefined;
   if (!v || v === 'PUBLIC')
-    return <Globe size={12} className="text-gray-400" aria-hidden="true" />;
+    return <Globe size={12} className="text-white/60" aria-hidden="true" />;
   if (v === 'FOLLOWERS')
-    return <Users size={12} className="text-gray-400" aria-hidden="true" />;
+    return <Users size={12} className="text-white/60" aria-hidden="true" />;
   if (v === 'PRIVATE')
-    return <Lock size={12} className="text-gray-400" aria-hidden="true" />;
+    return <Lock size={12} className="text-white/60" aria-hidden="true" />;
   return null;
 };
 
@@ -91,7 +91,7 @@ export default function PostHeader({
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="w-11 h-11 -ml-2 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-all shrink-0 active:scale-95 cursor-pointer"
+          className="w-11 h-11 -ml-2 flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded-full transition-all shrink-0 active:scale-95 cursor-pointer"
           aria-label={t('common.back')}
         >
           <ArrowLeft size={20} />
@@ -154,15 +154,15 @@ export default function PostHeader({
             onClick={handleProfileClick}
             tabIndex={-1}
           >
-            <span className="text-xs font-medium text-gray-400 truncate leading-tight">
+            <span className="text-xs font-medium text-white/60 truncate leading-tight">
               @{post.profile.username}
             </span>
             {timeAgo && (
               <>
-                <span className="text-xs text-gray-400" aria-hidden>
+                <span className="text-xs text-white/60" aria-hidden>
                   ·
                 </span>
-                <span className="text-xs text-gray-400 shrink-0">
+                <span className="text-xs text-white/60 shrink-0">
                   {timeAgo}
                 </span>
               </>
@@ -171,14 +171,14 @@ export default function PostHeader({
           </Link>
           {post.isPromoted && (
             <>
-              <span className="text-xs text-gray-400" aria-hidden>
+              <span className="text-xs text-white/60" aria-hidden>
                 ·
               </span>
               <button
                 type="button"
                 onClick={() => setWhyOpen(true)}
                 aria-label={t('post.why.open')}
-                className="inline-flex items-center min-h-11 -my-3.5 px-1 -mx-1 text-brand-primary-text font-black uppercase shrink-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+                className="inline-flex items-center min-h-11 -my-3.5 px-1 -mx-1 text-brand-primary-text font-semibold shrink-0 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 style={{
                   fontSize: 'var(--text-badge, 11px)',
                   letterSpacing: '0.06em',
@@ -197,7 +197,7 @@ export default function PostHeader({
         onClick={onMenuToggle}
         variant="ghost"
         size="icon"
-        className="text-gray-400 hover:text-white hover:bg-white/8 rounded-full shrink-0 w-11 h-11"
+        className="text-white/60 hover:text-white hover:bg-white/8 rounded-full shrink-0 w-11 h-11"
         aria-label={t('post.header.more_options')}
       >
         <MoreHorizontal size={18} />

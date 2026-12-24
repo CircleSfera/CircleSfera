@@ -8,7 +8,7 @@ branch you are given. Read AGENTS.md first and follow it, the Frontend
 (mobile-first) section above all.
 
 - Design and check at 390×844 first; on desktop add parallel columns, never
-  scale components or type. Buttons 44–48px, inputs 48–52px, avatars
+  scale components or type. Buttons and one-line boxes 48px (icon-only 44px), avatars
   32/40/56, spacing 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Tokens:
   `src/index.css`.
 - Text the person reads goes through i18n (`src/i18n`), in every language the

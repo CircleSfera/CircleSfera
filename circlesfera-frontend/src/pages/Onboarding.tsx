@@ -152,7 +152,7 @@ export default function Onboarding() {
             className="h-8 w-auto object-contain drop-shadow-[0_0_12px_rgba(var(--brand-primary-rgb),0.4)]"
             aria-hidden
           />
-          <span className="brand-wordmark text-2xl font-black tracking-tight">
+          <span className="brand-wordmark text-2xl font-bold tracking-tight">
             CircleSfera
           </span>
         </div>
@@ -181,7 +181,7 @@ export default function Onboarding() {
                   className={`relative px-4 min-h-11 text-xs font-bold rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 ${
                     step === tab
                       ? 'text-white bg-white/15 border border-white/20'
-                      : 'text-white/50 hover:text-white'
+                      : 'text-white/60 hover:text-white'
                   }`}
                 >
                   {tab === 1
@@ -195,13 +195,13 @@ export default function Onboarding() {
           {step === 1 ? (
             <div>
               <div className="text-center mb-5">
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mb-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white mb-1.5">
                   {t('onboarding.welcome', {
                     username: displayName,
                     defaultValue: `Welcome, ${displayName}!`,
                   })}
                 </h1>
-                <p className="text-white/50 text-sm font-medium">
+                <p className="text-white/60 text-sm font-medium">
                   {t(
                     'onboarding.step1_subtitle',
                     'Set up your profile so people know who you are.',
@@ -259,7 +259,7 @@ export default function Onboarding() {
               <div className="mb-5">
                 <label
                   htmlFor="bio-input"
-                  className="block text-xs font-bold text-white/45 uppercase tracking-widest mb-1 px-1"
+                  className="block text-xs font-bold text-white/60 mb-1 px-1"
                 >
                   {t('onboarding.bio_label', 'Bio')}
                 </label>
@@ -274,7 +274,7 @@ export default function Onboarding() {
                   maxLength={160}
                   className=" resize-none"
                 />
-                <div className="text-right text-xs text-white/40 font-medium mt-1">
+                <div className="text-right text-xs text-white/60 font-medium mt-1">
                   {bio.length}/160
                 </div>
               </div>
@@ -294,10 +294,10 @@ export default function Onboarding() {
           ) : (
             <div>
               <div className="text-center mb-5">
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white mb-1.5">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white mb-1.5">
                   {t('onboarding.find_circle', 'Find your circle')}
                 </h1>
-                <p className="text-white/50 text-sm font-medium">
+                <p className="text-white/60 text-sm font-medium">
                   {!isLoadingSuggestions &&
                   !isSuggestionsError &&
                   !suggestions?.length
@@ -319,7 +319,7 @@ export default function Onboarding() {
                     aria-busy="true"
                   >
                     <LoadingSpinner size="sm" />
-                    <span className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                    <span className="text-xs font-semibold text-white/60">
                       {t('onboarding.curating', 'Finding creators...')}
                     </span>
                   </div>
@@ -365,7 +365,7 @@ export default function Onboarding() {
                                   size={12}
                                 />
                               </div>
-                              <div className="text-xs text-white/45 truncate">
+                              <div className="text-xs text-white/60 truncate">
                                 {t(`suggestions.reasons.${user.reason}`, {
                                   defaultValue: t(
                                     'onboarding.followers_count',

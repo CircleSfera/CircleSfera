@@ -105,7 +105,7 @@ export default function LiveQnAPanel({
                   alt={q.username}
                   className="w-8 h-8 rounded-full object-cover"
                 />
-                <span className="text-xs font-bold text-white/70">
+                <span className="text-xs font-bold text-white/80">
                   {q.username}
                 </span>
               </div>

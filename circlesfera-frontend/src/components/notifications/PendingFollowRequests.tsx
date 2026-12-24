@@ -52,7 +52,7 @@ export default function PendingFollowRequests() {
             <h3 className="text-white font-bold text-sm">
               {t('settings.requests.title')}
             </h3>
-            <p className="text-zinc-400 text-xs">
+            <p className="text-white/60 text-xs">
               {t('notifications.pending_requests', {
                 count: pendingUsers.length,
               })}
@@ -60,9 +60,9 @@ export default function PendingFollowRequests() {
           </div>
         </div>
         {isExpanded ? (
-          <ChevronUp className="text-zinc-400 w-5 h-5" />
+          <ChevronUp className="text-white/60 w-5 h-5" />
         ) : (
-          <ChevronDown className="text-zinc-400 w-5 h-5" />
+          <ChevronDown className="text-white/60 w-5 h-5" />
         )}
       </button>
 
@@ -90,7 +90,7 @@ export default function PendingFollowRequests() {
                       <p className="text-white text-sm font-bold">
                         {user.fullName || user.username}
                       </p>
-                      <p className="text-zinc-400 text-xs">@{user.username}</p>
+                      <p className="text-white/60 text-xs">@{user.username}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

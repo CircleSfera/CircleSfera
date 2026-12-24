@@ -70,14 +70,14 @@ export default function ConfirmModal({
             <h2 className="text-xl font-semibold text-white tracking-tight">
               {title}
             </h2>
-            <p className="text-gray-300 text-sm leading-relaxed px-2">
+            <p className="text-white/80 text-sm leading-relaxed px-2">
               {message}
             </p>
           </div>
 
           {showInput && (
             <label className={`text-left ${FIELD_COLUMN}`}>
-              <span className="text-xs font-semibold text-gray-400">
+              <span className="text-xs font-semibold text-white/60">
                 {inputLabel ?? t('common.reason')}
               </span>
               <textarea
@@ -86,7 +86,7 @@ export default function ConfirmModal({
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={inputPlaceholder}
                 rows={3}
-                className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-brand-primary min-h-24"
+                className="w-full rounded-xl bg-black/40 border border-white/10 px-3 py-2.5 text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-brand-primary min-h-24"
               />
             </label>
           )}

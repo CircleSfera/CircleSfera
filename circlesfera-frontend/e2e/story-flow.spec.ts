@@ -171,7 +171,7 @@ test('choosing music opens over the editor and keeps what is on the story', asyn
     .getByRole('button', { name: 'Añadir música', exact: true })
     .click();
   await page.getByRole('button', { name: 'Usar' }).first().click();
-  await page.getByRole('button', { name: 'Usar este clip' }).click();
+  await page.getByRole('button', { name: 'Usar clip' }).click();
 
   await expect(page.getByTestId('story-element')).toHaveCount(1);
   await expect(

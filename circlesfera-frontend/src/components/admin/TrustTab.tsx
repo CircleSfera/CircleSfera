@@ -77,7 +77,7 @@ function TrustSection({
         <div className="flex flex-wrap items-center gap-x-2 min-h-11">
           <Icon size={16} className="text-brand-primary-text shrink-0" />
           <h3 className="text-sm font-semibold text-white">{title}</h3>
-          <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 tabular-nums">
+          <span className="text-xs font-bold px-1.5 py-0.5 rounded-sm bg-brand-primary/20 text-brand-primary-text border border-brand-primary/30 tabular-nums">
             {count}
           </span>
           <Link
@@ -89,7 +89,7 @@ function TrustSection({
           </Link>
         </div>
         {mttr && (
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             {mttr.resolvedCount === 0 || mttr.medianMs == null
               ? t('admin.trust.mttr_empty', { days: mttr.windowDays })
               : t('admin.trust.mttr_median', {

@@ -179,7 +179,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
           ) : (
             <>
               <div className="space-y-2">
-                <p className="text-sm text-white/70">
+                <p className="text-sm text-white/80">
                   {t('creator.promote.daily_budget')}
                 </p>
                 <CreatorViewChoice
@@ -195,7 +195,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
               </div>
 
               <div className="space-y-2">
-                <p className="text-sm text-white/70">
+                <p className="text-sm text-white/80">
                   {t('creator.promote.duration')}
                 </p>
                 <CreatorViewChoice
@@ -213,7 +213,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
               <div className="space-y-2">
                 <label
                   htmlFor="promote-countries"
-                  className="text-sm text-white/70"
+                  className="text-sm text-white/80"
                 >
                   {t('creator.promote.countries')}
                 </label>
@@ -225,7 +225,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                 />
                 <p
                   id="promote-countries-hint"
-                  className="text-xs text-white/50 leading-relaxed"
+                  className="text-xs text-white/60 leading-relaxed"
                 >
                   {t('creator.promote.countries_hint')}
                 </p>
@@ -236,7 +236,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   className="flex items-baseline justify-between gap-3"
                   aria-live="polite"
                 >
-                  <span className="text-sm text-white/70">
+                  <span className="text-sm text-white/80">
                     {t('creator.promote.audience')}
                   </span>
                   {/* A range is read whole, so it keeps to one line and the label
@@ -266,7 +266,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   className="flex items-baseline justify-between gap-3"
                   aria-live="polite"
                 >
-                  <span className="text-sm text-white/70">
+                  <span className="text-sm text-white/80">
                     {t('creator.promote.max_shows')}
                   </span>
                   <span className="text-base font-semibold text-white tabular-nums text-right">
@@ -280,26 +280,26 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                         : '…'}
                   </span>
                 </div>
-                <p className="text-xs text-white/50 leading-relaxed">
+                <p className="text-xs text-white/60 leading-relaxed">
                   {t('creator.promote.audience_hint')}
                 </p>
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm text-white/70">
+                  <span className="text-sm text-white/80">
                     {t('creator.promote.total')}
                   </span>
                   <span className="flex flex-col items-end">
                     <span className="text-2xl font-semibold text-white tabular-nums tracking-tight">
                       {total}
                     </span>
-                    <span className="text-xs text-white/50">
+                    <span className="text-xs text-white/60">
                       {t('vat.included')}
                     </span>
                   </span>
                 </div>
-                <p className="text-xs text-white/50 leading-relaxed">
+                <p className="text-xs text-white/60 leading-relaxed">
                   {t('creator.promote.total_hint', { count: durationDays })}
                 </p>
-                <p className="text-xs text-white/50 leading-relaxed">
+                <p className="text-xs text-white/60 leading-relaxed">
                   {t('vat.final_price')}
                 </p>
                 <WithdrawalConsentBox
@@ -317,7 +317,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                 >
                   {t('creator.promote.pay', { total })}
                 </Button>
-                <p className="text-center text-xs text-white/50">
+                <p className="text-center text-xs text-white/60">
                   {t('creator.promote.terms')}
                 </p>
               </div>

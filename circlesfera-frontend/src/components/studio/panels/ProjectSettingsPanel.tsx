@@ -62,7 +62,7 @@ export default function ProjectSettingsPanel() {
         onChange={(e) => setProjectName(e.target.value)}
       />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-white/50">
+        <legend className="mb-2 text-xs font-bold text-white/60">
           {t('studio.settings.format')}
         </legend>
         <div className="flex flex-wrap gap-2">
@@ -83,7 +83,7 @@ export default function ProjectSettingsPanel() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           {t('studio.settings.format_hint')}
         </p>
       </fieldset>
@@ -92,7 +92,7 @@ export default function ProjectSettingsPanel() {
           <span className="block text-sm font-semibold text-white">
             {t('studio.settings.duck')}
           </span>
-          <span className="block text-xs text-white/50">
+          <span className="block text-xs text-white/60">
             {t('studio.settings.duck_hint')}
           </span>
         </span>
@@ -106,7 +106,7 @@ export default function ProjectSettingsPanel() {
         />
       </label>
       <div className="flex flex-col items-start gap-2 border-t border-white/10 pt-4">
-        <p className="text-xs text-white/50">
+        <p className="text-xs text-white/60">
           {t('studio.templates.save_hint')}
         </p>
         {templateName === null ? (

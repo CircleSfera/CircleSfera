@@ -11,7 +11,7 @@ import {
 import { EmptyState, ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 const tagsKey = (status: PostTagStatus) => ['postTags', status] as const;
@@ -63,7 +63,7 @@ export default function TagsSettings() {
       />
     ) : (
       <span className="w-12 h-12 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
-        <ImageOff size={18} className="text-white/40" aria-hidden />
+        <ImageOff size={18} className="text-white/60" aria-hidden />
       </span>
     );
     return (
@@ -78,11 +78,11 @@ export default function TagsSettings() {
           >
             {picture}
             <span className="min-w-0">
-              <span className="block text-sm font-semibold text-white truncate">
+              <span className="text-sm font-semibold text-white line-clamp-2 break-words">
                 {t('settings.tags.by', { username: author })}
               </span>
               {post.caption ? (
-                <span className="block text-xs text-white/50 truncate">
+                <span className="block text-xs text-white/60 truncate">
                   {post.caption}
                 </span>
               ) : null}
@@ -92,12 +92,12 @@ export default function TagsSettings() {
           // A post it cannot open: only taking itself off it.
           <div className="flex items-center gap-3 min-w-0 flex-1">
             {picture}
-            <span className="block text-sm font-semibold text-white/70">
+            <span className="block text-sm font-semibold text-white/80">
               {t('settings.tags.unavailable')}
             </span>
           </div>
         )}
-        <div className={`${BUTTON_PAIR} shrink-0`}>
+        <div className={BUTTON_PAIR_END}>
           {tag.status === 'PENDING' && tag.canOpen ? (
             <Button
               onClick={() => approve.mutate(post.id)}

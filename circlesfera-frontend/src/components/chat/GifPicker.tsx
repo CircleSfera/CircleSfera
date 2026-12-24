@@ -55,7 +55,7 @@ export function GifPicker({ isOpen, onClose, onPick }: GifPickerProps) {
         <span className="sr-only">{t('chat.gif_search')}</span>
         <Search
           aria-hidden="true"
-          className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
+          className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60"
         />
         <input
           type="search"
@@ -115,7 +115,7 @@ export function GifPicker({ isOpen, onClose, onPick }: GifPickerProps) {
       </div>
 
       {/* GIPHY's terms ask for its name wherever its GIFs are picked. */}
-      <p className="mt-3 text-xs text-white/50 text-right">
+      <p className="mt-3 text-xs text-white/60 text-right">
         {t('chat.gif_powered')}
       </p>
     </Dialog>

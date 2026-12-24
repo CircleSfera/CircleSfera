@@ -50,7 +50,7 @@ export const SuggestionsList: React.FC<{
           <span className="text-sm font-semibold text-white">
             {t('suggestions.title')}
           </span>
-          <span className="text-xs text-zinc-400">
+          <span className="text-xs text-white/60">
             {t('suggestions.how_chosen')}
           </span>
         </div>
@@ -90,7 +90,7 @@ export const SuggestionsList: React.FC<{
           {t('suggestions.see_all')}
         </Link>
       </div>
-      <p className="px-4 mb-4 text-xs text-zinc-400">
+      <p className="px-4 mb-4 text-xs text-white/60">
         {t('suggestions.how_chosen')}
       </p>
       <div className="flex space-x-4 overflow-x-auto px-4 pb-4 no-scrollbar scroll-smooth">

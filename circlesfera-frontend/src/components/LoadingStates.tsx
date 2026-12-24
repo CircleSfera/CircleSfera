@@ -105,7 +105,7 @@ export function Skeleton({ className = '', variant = 'rect' }: SkeletonProps) {
   const variantClasses = {
     rect: 'rounded-xl',
     circle: 'rounded-full',
-    text: 'rounded-md h-4',
+    text: 'rounded-sm h-4',
   };
 
   return (

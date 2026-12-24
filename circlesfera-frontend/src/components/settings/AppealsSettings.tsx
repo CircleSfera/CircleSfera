@@ -183,10 +183,10 @@ export default function AppealsSettings() {
               onChange={(e) => setTargetId(e.target.value)}
               readOnly={targetIdLocked}
               placeholder={t('settings.appeals.target_id_placeholder')}
-              className="w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 read-only:opacity-70"
+              className="w-full min-h-12 rounded-xl border border-white/10 bg-white/5 px-4 text-sm text-white placeholder:text-white/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 read-only:opacity-70"
             />
             {targetIdLocked ? (
-              <p className="mt-1.5 text-xs text-white/40">
+              <p className="mt-1.5 text-xs text-white/60">
                 {t('settings.appeals.target_id_from_notification')}
               </p>
             ) : null}
@@ -201,7 +201,7 @@ export default function AppealsSettings() {
                 {t('settings.appeals.reason')}
               </label>
               <span
-                className={`text-xs ${reason.length >= 450 ? 'text-brand-secondary' : 'text-white/40'}`}
+                className={`text-xs ${reason.length >= 450 ? 'text-brand-secondary' : 'text-white/60'}`}
               >
                 {reason.length}/500
               </span>
@@ -241,7 +241,7 @@ export default function AppealsSettings() {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-white/50 text-center py-8 rounded-xl border border-white/5 bg-white/[0.02]">
+          <p className="text-sm text-white/60 text-center py-8 rounded-xl border border-white/5 bg-white/[0.02]">
             {t('settings.appeals.empty')}
           </p>
         )}
@@ -295,7 +295,7 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
         <div className="min-w-0">
           <p className="text-sm font-medium text-white">{typeLabel}</p>
           {appeal.targetId ? (
-            <p className="text-xs text-white/40 font-mono mt-0.5">
+            <p className="text-xs text-white/60 font-mono mt-0.5">
               #{appeal.targetId.slice(0, 8)}
             </p>
           ) : null}
@@ -307,7 +307,7 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
           {statusLabel}
         </span>
       </div>
-      <p className="text-sm text-white/70 leading-relaxed line-clamp-3">
+      <p className="text-sm text-white/80 leading-relaxed line-clamp-3">
         {appeal.reason}
       </p>
       {appeal.status === 'WITHDRAWN' ? (
@@ -323,7 +323,7 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
           <p className="text-xs text-white/60">{appeal.adminNotes}</p>
         </div>
       ) : null}
-      <p className="text-xs text-white/40">
+      <p className="text-xs text-white/60">
         {formatDate(appeal.createdAt, i18n.language)}
       </p>
     </li>

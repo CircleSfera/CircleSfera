@@ -46,7 +46,7 @@ export function ReviewFigure({
 }) {
   return (
     <div className="glass-panel flex min-h-20 flex-col justify-between gap-1.5 rounded-lg p-3">
-      <span className="flex min-w-0 items-start gap-2 text-sm font-medium text-white/70">
+      <span className="flex min-w-0 items-start gap-2 text-sm font-medium text-white/80">
         <Icon
           size={16}
           className="mt-0.5 shrink-0 text-brand-primary-text"
@@ -57,7 +57,7 @@ export function ReviewFigure({
       <span className="block text-xl font-bold tabular-nums leading-tight text-white">
         {value}
       </span>
-      {hint && <span className="text-xs text-white/50">{hint}</span>}
+      {hint && <span className="text-xs text-white/60">{hint}</span>}
     </div>
   );
 }
@@ -73,7 +73,7 @@ export function ReviewIntro() {
   return (
     <section
       aria-label={t('admin.review.intro_label')}
-      className="glass-panel space-y-2 rounded-lg p-3 text-sm text-white/70"
+      className="glass-panel space-y-2 rounded-lg p-3 text-sm text-white/80"
     >
       <p className="flex items-start gap-2">
         <Eye

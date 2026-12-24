@@ -96,14 +96,14 @@ export function TwoFactorSettings() {
           {is2FAEnabled ? (
             <ShieldCheck size={20} className="text-green-400" />
           ) : (
-            <ShieldAlert size={20} className="text-gray-300" />
+            <ShieldAlert size={20} className="text-white/80" />
           )}
         </div>
         <div>
           <h3 className="font-bold text-white text-lg tracking-tight">
             {t('settings.security.2fa.title')}
           </h3>
-          <p className="text-xs text-gray-300">
+          <p className="text-xs text-white/80">
             {is2FAEnabled
               ? t('settings.security.2fa.status_enabled')
               : t('settings.security.2fa.status_disabled')}
@@ -130,7 +130,7 @@ export function TwoFactorSettings() {
 
       {qrCodeDataUrl && !is2FAEnabled && (
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 space-y-4">
-          <p className="text-sm text-gray-300 font-medium">
+          <p className="text-sm text-white/80 font-medium">
             {t('settings.security.2fa.instructions')}
           </p>
           <div className="bg-white inline-block p-4 rounded-xl">
@@ -153,7 +153,7 @@ export function TwoFactorSettings() {
               }
               placeholder="000000"
               aria-label={t('settings.security.2fa.code_label')}
-              className="flex-1 min-w-0 min-h-12 bg-zinc-900/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
+              className="flex-1 min-w-0 min-h-12 bg-surface-elevated/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
             />
             <Button
               variant="primary"
@@ -184,7 +184,7 @@ export function TwoFactorSettings() {
 
       {is2FAEnabled && isDisabling && (
         <div className="bg-white/5 border border-white/10 rounded-lg p-4 space-y-4">
-          <p className="text-sm text-gray-300 font-medium">
+          <p className="text-sm text-white/80 font-medium">
             {t('settings.security.2fa.confirm_disable')}{' '}
             {t('settings.security.2fa.disable_instructions')}
           </p>
@@ -200,7 +200,7 @@ export function TwoFactorSettings() {
               }
               placeholder="000000"
               aria-label={t('settings.security.2fa.code_label')}
-              className="flex-1 min-w-0 min-h-12 bg-zinc-900/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
+              className="flex-1 min-w-0 min-h-12 bg-surface-elevated/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
             />
             <Button
               variant="danger"
@@ -218,7 +218,7 @@ export function TwoFactorSettings() {
               setIsDisabling(false);
               setDisableCode('');
             }}
-            className="min-h-11 px-4 text-sm font-semibold text-gray-300 hover:text-white rounded-full"
+            className="min-h-11 px-4 text-sm font-semibold text-white/80 hover:text-white rounded-full"
           >
             {t('common.cancel')}
           </button>

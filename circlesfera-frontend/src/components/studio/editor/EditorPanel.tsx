@@ -112,7 +112,7 @@ export default function EditorPanel({ variant, ...actions }: EditorPanelProps) {
   if (!panel) {
     if (variant === 'sheet') return null;
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-white/40">
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-white/60">
         <MousePointerClick size={24} aria-hidden />
         <p className="text-sm">{t('studio.panel_hint')}</p>
       </div>

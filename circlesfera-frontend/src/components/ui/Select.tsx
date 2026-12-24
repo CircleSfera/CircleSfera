@@ -17,7 +17,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         {label && (
           <label
             htmlFor={selectId}
-            className="block text-xs font-bold text-gray-400/80 uppercase tracking-widest mb-1 px-0.5"
+            className="block text-xs font-bold text-white/60 mb-1 px-0.5"
           >
             {label}
           </label>
@@ -35,7 +35,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           >
             {children}
           </select>
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
+          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-white/60">
             <ChevronDown size={18} />
           </div>
         </div>

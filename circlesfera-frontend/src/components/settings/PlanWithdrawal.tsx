@@ -52,7 +52,7 @@ export default function PlanWithdrawal({
 
   return (
     <div className="space-y-3" data-testid="plan-withdrawal">
-      <p className="text-sm text-white/70">
+      <p className="text-sm text-white/80">
         {t('settings.billing.withdrawal.hint', { date: lastDay })}
       </p>
       <Button

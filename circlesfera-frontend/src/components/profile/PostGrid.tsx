@@ -116,7 +116,7 @@ export default function PostGrid({
                   {showPins && post.pinnedToProfileAt && (
                     <Pin
                       size={isFramesGrid || isExploreGrid ? 12 : 16}
-                      className="text-white drop-shadow-md"
+                      className="text-white drop-shadow-lg"
                       fill="white"
                       role="img"
                       aria-label={t('post.menu.pinned_mark')}
@@ -125,7 +125,7 @@ export default function PostGrid({
                   {post.type === 'FRAME' && (
                     <Clapperboard
                       size={isFramesGrid || isExploreGrid ? 12 : 16}
-                      className="text-white drop-shadow-md"
+                      className="text-white drop-shadow-lg"
                     />
                   )}
                 </div>

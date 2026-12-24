@@ -25,7 +25,7 @@ export default function NewsletterUnsubscribe() {
   return (
     <LayoutWrapper showNavigation={false}>
       <div className="min-h-dvh flex items-center justify-center p-4 relative z-10">
-        <div className="modal-glass w-full max-w-md rounded-4xl p-8 text-center">
+        <div className="modal-glass w-full max-w-md rounded-2xl p-8 text-center">
           {unsubscribe.isSuccess ? (
             <>
               <CheckCircle
@@ -33,10 +33,10 @@ export default function NewsletterUnsubscribe() {
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mb-2 text-2xl font-black tracking-tight text-white">
+              <h1 className="mb-2 text-2xl font-bold tracking-tight text-white">
                 {t('newsletter.unsubscribe.done_title')}
               </h1>
-              <p className="text-sm text-gray-300">
+              <p className="text-sm text-white/80">
                 {t('newsletter.unsubscribe.done_body')}
               </p>
             </>
@@ -47,10 +47,10 @@ export default function NewsletterUnsubscribe() {
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mb-2 text-2xl font-black tracking-tight text-white">
+              <h1 className="mb-2 text-2xl font-bold tracking-tight text-white">
                 {t('newsletter.unsubscribe.title')}
               </h1>
-              <p className="text-sm text-gray-300" role="alert">
+              <p className="text-sm text-white/80" role="alert">
                 {t('newsletter.unsubscribe.error')}
               </p>
             </>
@@ -61,10 +61,10 @@ export default function NewsletterUnsubscribe() {
                 strokeWidth={1.5}
                 aria-hidden
               />
-              <h1 className="mb-2 text-2xl font-black tracking-tight text-white">
+              <h1 className="mb-2 text-2xl font-bold tracking-tight text-white">
                 {t('newsletter.unsubscribe.title')}
               </h1>
-              <p className="mb-6 text-sm text-gray-300">
+              <p className="mb-6 text-sm text-white/80">
                 {t('newsletter.unsubscribe.body')}
               </p>
               <div className={BUTTON_ROW}>

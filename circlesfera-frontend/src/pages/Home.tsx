@@ -126,7 +126,7 @@ export default function Home() {
                   alt="CircleSfera"
                   className="h-8 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-[0_0_12px_rgba(136,76,255,0.4)]"
                 />
-                <span className="brand-wordmark text-2xl sm:text-3xl font-black tracking-tight">
+                <span className="brand-wordmark text-2xl sm:text-3xl font-bold tracking-tight">
                   CircleSfera
                 </span>
               </Link>

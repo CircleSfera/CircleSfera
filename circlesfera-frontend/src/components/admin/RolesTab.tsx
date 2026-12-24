@@ -428,7 +428,7 @@ export default function RolesTab({ onToast }: Props) {
 
       {pendingAction && (
         <div className="glass-panel rounded-lg p-2.5 sm:p-3 space-y-2.5">
-          <p className="text-sm text-white/70">
+          <p className="text-sm text-white/80">
             {t('admin.operators.step_up_hint')}
           </p>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -568,7 +568,7 @@ export default function RolesTab({ onToast }: Props) {
                     subtitle={op.email}
                     badge={<StatusBadge status={op.status.toLowerCase()} />}
                     meta={
-                      <span className="text-xs text-white/50 truncate">
+                      <span className="text-xs text-white/60 truncate">
                         {op.roles
                           .map((r) =>
                             t(`admin.operators.role_names.${r.name}`, {
@@ -600,8 +600,8 @@ export default function RolesTab({ onToast }: Props) {
                       <h3 className="text-lg font-bold text-white">
                         {selected.displayName}
                       </h3>
-                      <p className="text-sm text-white/50">{selected.email}</p>
-                      <p className="text-xs text-white/50">
+                      <p className="text-sm text-white/60">{selected.email}</p>
+                      <p className="text-xs text-white/60">
                         {t('admin.operators.reference', {
                           reference: selected.id.slice(0, 8),
                         })}
@@ -610,12 +610,12 @@ export default function RolesTab({ onToast }: Props) {
                     <StatusBadge status={selected.status.toLowerCase()} />
                   </div>
                   {selected.externalReviewer && (
-                    <p className="text-xs text-white/50 flex items-center gap-1.5">
+                    <p className="text-xs text-white/60 flex items-center gap-1.5">
                       <Eye size={14} className="text-brand-primary-text" />
                       {t('admin.operators.reviewer_read_only')}
                     </p>
                   )}
-                  <p className="text-xs text-white/50 flex items-center gap-1.5">
+                  <p className="text-xs text-white/60 flex items-center gap-1.5">
                     {selected.totpEnabled ? (
                       <>
                         <ShieldCheck size={14} className="text-emerald-400" />
@@ -629,7 +629,7 @@ export default function RolesTab({ onToast }: Props) {
                     )}
                   </p>
                   {selected.ownPassword === false && (
-                    <p className="text-xs text-white/50 flex items-center gap-1.5">
+                    <p className="text-xs text-white/60 flex items-center gap-1.5">
                       <KeyRound size={14} className="text-amber-400" />
                       {t('admin.operators.no_own_password')}
                     </p>
@@ -637,7 +637,7 @@ export default function RolesTab({ onToast }: Props) {
                 </div>
 
                 <div className="py-4 space-y-2.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
+                  <h4 className="text-xs font-bold text-white/60">
                     {t('admin.operators.roles')}
                   </h4>
                   <RoleChecklist
@@ -648,7 +648,7 @@ export default function RolesTab({ onToast }: Props) {
                 </div>
 
                 <section className="py-4 space-y-2.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
+                  <h4 className="text-xs font-bold text-white/60">
                     {t('admin.operators.access_title')}
                   </h4>
                   <p className="text-xs text-white/60 leading-relaxed">
@@ -694,7 +694,7 @@ export default function RolesTab({ onToast }: Props) {
                 </section>
 
                 <div className="py-4 space-y-2.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
+                  <h4 className="text-xs font-bold text-white/60">
                     {t('admin.operators.actions')}
                   </h4>
                   <div className={BUTTON_GROUP}>
@@ -737,7 +737,7 @@ export default function RolesTab({ onToast }: Props) {
                     external reviewer as for anyone. */}
                 {selected.status === 'ACTIVE' && !selected.totpEnabled && (
                   <section className="py-4 space-y-2.5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-white/50">
+                    <h4 className="text-xs font-bold text-white/60">
                       {t('admin.operators.enrolment_title')}
                     </h4>
                     <p className="text-xs text-white/60 leading-relaxed">
@@ -773,7 +773,7 @@ export default function RolesTab({ onToast }: Props) {
                     </div>
                     {issuedCode?.id === selected.id && (
                       <div className="space-y-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/10 p-3">
-                        <p className="text-xs font-bold uppercase tracking-wide text-white/70">
+                        <p className="text-xs font-bold text-white/80">
                           {t('admin.operators.code_title')}
                         </p>
                         <div className="flex items-center gap-2">
@@ -783,7 +783,7 @@ export default function RolesTab({ onToast }: Props) {
                           <button
                             type="button"
                             onClick={() => void copyIssuedCode()}
-                            className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white/70 hover:text-white shrink-0"
+                            className="w-11 h-11 flex items-center justify-center rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white shrink-0"
                             aria-label={t('admin.operators.copy_code')}
                           >
                             <Copy size={16} />
@@ -832,7 +832,7 @@ function RoleChecklist({
             className={`px-3 min-h-11 rounded-lg text-xs font-semibold border transition-colors ${
               active
                 ? 'bg-brand-primary/15 text-white border-brand-primary/30'
-                : 'bg-white/5 text-white/50 border-white/10 hover:text-white'
+                : 'bg-white/5 text-white/60 border-white/10 hover:text-white'
             }`}
           >
             {t(`admin.operators.role_names.${role.name}`, {

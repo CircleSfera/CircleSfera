@@ -92,7 +92,7 @@ function AdsConsentSettings() {
           {t('adsConsent.settings.title')}
         </h2>
         {data.personalisationAllowed ? (
-          <p className="text-sm text-white/65 leading-relaxed max-w-xl">
+          <p className="text-sm text-white/60 leading-relaxed max-w-xl">
             {t('adsConsent.text')}
           </p>
         ) : null}
@@ -112,7 +112,7 @@ function AdsConsentSettings() {
                   })}
                 </p>
                 {data.decidedAt ? (
-                  <p className="mt-1 text-white/55">
+                  <p className="mt-1 text-white/60">
                     {t('adsConsent.settings.since', {
                       date: new Date(data.decidedAt).toLocaleDateString(
                         language,
@@ -121,12 +121,12 @@ function AdsConsentSettings() {
                     })}
                   </p>
                 ) : null}
-                <p className="mt-1 text-white/55">
+                <p className="mt-1 text-white/60">
                   {t('adsConsent.settings.change_hint')}
                 </p>
               </>
             ) : (
-              <p className="text-white/75">{t('adsConsent.settings.none')}</p>
+              <p className="text-white/80">{t('adsConsent.settings.none')}</p>
             )}
           </div>
           <AdsConsentChoices
@@ -141,7 +141,7 @@ function AdsConsentSettings() {
         // Not known to be 18: the account has no date of birth. Verifying the
         // identity (Settings → Account) reads it from the document.
         <div
-          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/75 space-y-2"
+          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/80 space-y-2"
           data-testid="ads-consent-no-birth-date"
         >
           <p>{t('adsConsent.settings.no_birth_date')}</p>
@@ -154,7 +154,7 @@ function AdsConsentSettings() {
         </div>
       ) : (
         <p
-          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/75"
+          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-white/80"
           data-testid="ads-consent-minor"
         >
           {t('adsConsent.settings.minor')}

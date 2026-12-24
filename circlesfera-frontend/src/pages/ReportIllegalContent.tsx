@@ -62,11 +62,11 @@ export default function ReportIllegalContent() {
     <>
       {/* Signed in, the bar above already names the page. */}
       {!isAuthenticated && (
-        <h1 className="mb-2 text-2xl font-black leading-tight tracking-tight text-white sm:text-3xl">
+        <h1 className="mb-2 text-2xl font-bold leading-tight tracking-tight text-white sm:text-3xl">
           {t('illegalNotice.title')}
         </h1>
       )}
-      <p className="text-base text-white/70">{t('illegalNotice.intro')}</p>
+      <p className="text-base text-white/80">{t('illegalNotice.intro')}</p>
 
       {send.isSuccess ? (
         <div className="mt-6 rounded-2xl border border-white/10 bg-white/5 p-4">
@@ -75,7 +75,7 @@ export default function ReportIllegalContent() {
               reference: send.data.data.reference,
             })}
           </p>
-          <p className="mt-2 text-sm text-white/70">
+          <p className="mt-2 text-sm text-white/80">
             {notifierEmail.trim()
               ? t('illegalNotice.sent_email')
               : t('illegalNotice.sent_no_email')}
@@ -102,7 +102,7 @@ export default function ReportIllegalContent() {
             onChange={(e) => setExplanation(e.target.value)}
             placeholder={t('illegalNotice.explanation_placeholder')}
           />
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-gray-200">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-white/80">
             <input
               type="checkbox"
               checked={childAbuse}
@@ -134,7 +134,7 @@ export default function ReportIllegalContent() {
             value={notifierEmail}
             onChange={(e) => setNotifierEmail(e.target.value)}
           />
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-gray-200">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-white/80">
             <input
               type="checkbox"
               checked={goodFaith}

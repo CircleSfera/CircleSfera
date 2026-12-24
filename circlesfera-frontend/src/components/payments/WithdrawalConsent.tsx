@@ -30,7 +30,7 @@ export function WithdrawalConsentBox({
 }) {
   const { t } = useTranslation();
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-gray-200">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm text-white/80">
       <input
         type="checkbox"
         required
@@ -86,7 +86,7 @@ export function useWithdrawalConsent(wording: ConsentWording = 'content') {
         onChange={setChecked}
         wording={wording}
       />
-      <p className="mt-2 text-xs text-gray-400">
+      <p className="mt-2 text-xs text-white/60">
         {t('payments.withdrawal.required')}
       </p>
       <div className={`${BUTTON_ROW} mt-4`}>

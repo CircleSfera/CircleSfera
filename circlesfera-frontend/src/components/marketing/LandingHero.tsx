@@ -44,7 +44,7 @@ export function LandingHero() {
             <p className="text-xl font-bold text-white sm:text-2xl">
               {t('landing.hero.lead')}
             </p>
-            <p className="mt-3 text-base leading-relaxed text-white/65 sm:text-lg">
+            <p className="mt-3 text-base leading-relaxed text-white/60 sm:text-lg">
               {t('landing.hero.subtitle')}
             </p>
           </motion.div>
@@ -63,7 +63,7 @@ export function LandingHero() {
             </MarketingCTA>
           </motion.div>
 
-          <p className="mt-8 text-sm text-white/50">
+          <p className="mt-8 text-sm text-white/60">
             {t('landing.hero.already')}{' '}
             <Link
               to="/accounts/login"

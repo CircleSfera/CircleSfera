@@ -92,7 +92,7 @@ export default function FrameTrimOverlay({
         }
       />
 
-      <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-zinc-950 md:bg-transparent min-h-0">
+      <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-surface-elevated md:bg-transparent min-h-0">
         <video
           ref={videoRef}
           src={url}

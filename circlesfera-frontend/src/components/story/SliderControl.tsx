@@ -40,12 +40,12 @@ export default function SliderControl({
     <div className="space-y-1 py-1 min-w-0">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <Icon size={14} className="text-white/50 shrink-0" aria-hidden />
-          <span className="text-xs font-semibold text-white/75 whitespace-nowrap">
+          <Icon size={14} className="text-white/60 shrink-0" aria-hidden />
+          <span className="text-xs font-semibold text-white/80 whitespace-nowrap">
             {label}
           </span>
         </div>
-        <span className="shrink-0 min-w-11 text-center px-2 py-0.5 rounded-full bg-white/8 border border-white/12 text-xs font-mono font-bold tabular-nums text-white/85">
+        <span className="shrink-0 min-w-11 text-center px-2 py-0.5 rounded-full bg-white/8 border border-white/12 text-xs font-mono font-bold tabular-nums text-white/80">
           {display}
         </span>
       </div>

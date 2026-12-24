@@ -56,7 +56,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
           to={`/${user.username}`}
           className="flex items-center gap-3 min-w-0"
         >
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-900 shrink-0 border border-white/10 group-hover/row:border-brand-primary transition-colors">
+          <div className="w-10 h-10 rounded-full overflow-hidden bg-surface-elevated shrink-0 border border-white/10 group-hover/row:border-brand-primary transition-colors">
             {user.avatar ? (
               <img
                 src={user.avatar}
@@ -64,7 +64,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-zinc-600">
+              <div className="w-full h-full flex items-center justify-center text-white/60">
                 <svg
                   aria-hidden="true"
                   xmlns="http://www.w3.org/2000/svg"
@@ -89,7 +89,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
                 size={10}
               />
             </span>
-            <span className="text-xs text-zinc-400 truncate">
+            <span className="text-xs text-white/60 truncate">
               {user.fullName || t('suggestions.suggested')}
             </span>
           </div>
@@ -111,7 +111,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
     <div className="flex flex-col items-center min-w-35 p-5 glass-panel rounded-lg group/card hover:bg-white/5 transition-all duration-300">
       <Link to={`/${user.username}`} className="flex flex-col items-center">
         <div className="w-14 h-14 rounded-full p-0.5 bg-linear-to-r from-[#ff5757] to-[#884cff] mb-2.5 group-hover/card:shadow-[0_0_15px_rgba(136,76,255,0.3)] transition-all duration-300">
-          <div className="w-full h-full rounded-full border-2 border-black overflow-hidden bg-zinc-900">
+          <div className="w-full h-full rounded-full border-2 border-black overflow-hidden bg-surface-elevated">
             {user.avatar ? (
               <img
                 src={user.avatar}
@@ -119,7 +119,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
                 className="w-full h-full object-cover group-hover/card:scale-110 transition-transform duration-500"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-zinc-600">
+              <div className="w-full h-full flex items-center justify-center text-white/60">
                 <svg
                   aria-hidden="true"
                   xmlns="http://www.w3.org/2000/svg"
@@ -144,7 +144,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
             size={12}
           />
         </span>
-        <span className="text-xs text-zinc-400 truncate w-full text-center mb-4">
+        <span className="text-xs text-white/60 truncate w-full text-center mb-4">
           {user.fullName || t('suggestions.suggested')}
         </span>
       </Link>

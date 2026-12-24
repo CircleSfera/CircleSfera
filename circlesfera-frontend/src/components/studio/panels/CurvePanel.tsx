@@ -111,7 +111,7 @@ export default function CurvePanel() {
     <div className="flex flex-col gap-4">
       <p className="text-xs text-white/60">{t('studio.curves.hint')}</p>
       {!pro ? (
-        <p className="text-xs text-white/70" data-testid="curves-pro-note">
+        <p className="text-xs text-white/80" data-testid="curves-pro-note">
           {t('studio.curves.pro_note')}
         </p>
       ) : null}
@@ -151,7 +151,7 @@ export default function CurvePanel() {
           ) : null}
         </div>
         <div
-          className={`flex items-start gap-4 ${isBezier(current ?? undefined) ? 'text-white' : 'text-white/50'}`}
+          className={`flex items-start gap-4 ${isBezier(current ?? undefined) ? 'text-white' : 'text-white/60'}`}
         >
           <CurvePath curve={ownCurve} size={96} />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -169,7 +169,7 @@ export default function CurvePanel() {
                   onChange={(e) => setPoint(index, Number(e.target.value))}
                   className="h-11 min-w-0 flex-1 accent-brand-primary disabled:opacity-50"
                 />
-                <span className="w-10 text-right tabular-nums text-white/70">
+                <span className="w-10 text-right tabular-nums text-white/80">
                   {value.toFixed(2)}
                 </span>
               </label>

@@ -83,19 +83,22 @@ export const QNA_SUGGESTION_KEYS = [
 ] as const;
 
 export type StoryTemplate = {
-  name: string;
+  id: 'quote' | 'announce' | 'minimal' | 'gradient' | 'neon';
   bg: string;
   elements: Omit<StoryElement, 'id'>[];
 };
 
+// The words of a template are the key of their text, under
+// `createPost.storyComposer.template_texts`; the panel puts them in the
+// person's language.
 export const TEMPLATES: StoryTemplate[] = [
   {
-    name: 'Quote',
+    id: 'quote',
     bg: 'linear-gradient(135deg, #0c0c1d 0%, #1a1a3e 50%, #2d1b69 100%)',
     elements: [
       {
         type: 'text',
-        content: '"Your quote here"',
+        content: 'quote',
         fontSize: 32,
         fontFamily: 'Playfair Display',
         textStyle: 'classic',
@@ -110,7 +113,7 @@ export const TEMPLATES: StoryTemplate[] = [
       },
       {
         type: 'text',
-        content: '— Author',
+        content: 'author',
         fontSize: 16,
         fontFamily: 'Inter',
         textStyle: 'classic',
@@ -126,7 +129,7 @@ export const TEMPLATES: StoryTemplate[] = [
     ],
   },
   {
-    name: 'Announce',
+    id: 'announce',
     bg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
     elements: [
       {
@@ -140,7 +143,7 @@ export const TEMPLATES: StoryTemplate[] = [
       },
       {
         type: 'text',
-        content: 'ANNOUNCEMENT',
+        content: 'announcement',
         fontSize: 28,
         fontFamily: 'Bebas Neue',
         textStyle: 'box',
@@ -155,7 +158,7 @@ export const TEMPLATES: StoryTemplate[] = [
       },
       {
         type: 'text',
-        content: 'Tap to add details...',
+        content: 'details',
         fontSize: 16,
         fontFamily: 'Inter',
         textStyle: 'classic',
@@ -171,12 +174,12 @@ export const TEMPLATES: StoryTemplate[] = [
     ],
   },
   {
-    name: 'Minimal',
+    id: 'minimal',
     bg: '#000000',
     elements: [
       {
         type: 'text',
-        content: 'Your text',
+        content: 'your_text',
         fontSize: 48,
         fontFamily: 'Outfit',
         textStyle: 'classic',
@@ -192,12 +195,12 @@ export const TEMPLATES: StoryTemplate[] = [
     ],
   },
   {
-    name: 'Gradient',
+    id: 'gradient',
     bg: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
     elements: [
       {
         type: 'text',
-        content: 'HELLO',
+        content: 'hello',
         fontSize: 64,
         fontFamily: 'Bebas Neue',
         textStyle: 'classic',
@@ -213,12 +216,12 @@ export const TEMPLATES: StoryTemplate[] = [
     ],
   },
   {
-    name: 'Neon',
+    id: 'neon',
     bg: 'linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)',
     elements: [
       {
         type: 'text',
-        content: 'GLOW',
+        content: 'glow',
         fontSize: 56,
         fontFamily: 'Permanent Marker',
         textStyle: 'neon',

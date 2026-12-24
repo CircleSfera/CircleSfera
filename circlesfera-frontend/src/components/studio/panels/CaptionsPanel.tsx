@@ -172,7 +172,7 @@ export default function CaptionsPanel() {
         <h3 className="text-sm font-bold text-white">
           {t('studio.captions.title')}
         </h3>
-        <p className="text-xs text-white/50 mt-1">
+        <p className="text-xs text-white/60 mt-1">
           {t('studio.captions.description')}
         </p>
       </div>
@@ -189,7 +189,7 @@ export default function CaptionsPanel() {
       {aiAllowed ? (
         <>
           {prerequisiteHint && !isGenerating && (
-            <p className="text-xs text-white/40 text-left px-1">
+            <p className="text-xs text-white/60 text-left px-1">
               {prerequisiteHint}
             </p>
           )}
@@ -215,13 +215,13 @@ export default function CaptionsPanel() {
             </Button>
           )}
           {isGenerating && (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('studio.captions.generating')}
             </p>
           )}
         </>
       ) : (
-        <p className="text-xs text-white/40">{t('studio.captions.disabled')}</p>
+        <p className="text-xs text-white/60">{t('studio.captions.disabled')}</p>
       )}
     </div>
   );

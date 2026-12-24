@@ -270,7 +270,7 @@ export default function EditorToolbar({
                   ? 'bg-brand-primary/15 text-brand-primary-text'
                   : tool.destructive
                     ? 'text-brand-secondary hover:bg-brand-secondary/10'
-                    : 'text-white/70 hover:text-white hover:bg-white/5'
+                    : 'text-white/80 hover:text-white hover:bg-white/5'
               }`}
             >
               <Icon size={20} aria-hidden />

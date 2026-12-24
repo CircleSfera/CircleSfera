@@ -9,7 +9,7 @@ export type ThumbShape = 'POST' | 'FRAME' | 'STORY' | 'LIVE' | 'SQUARE';
  * corners. The border's colour is the caller's (a chosen one stands out).
  */
 export const MEDIA_THUMB =
-  'h-14 w-auto min-w-11 shrink-0 rounded-md overflow-hidden border-2';
+  'h-14 w-auto min-w-11 shrink-0 rounded-sm overflow-hidden border-2';
 
 /** The width to height of a thumbnail of the given shape. */
 export function thumbRatio(shape: ThumbShape): string {
@@ -45,7 +45,7 @@ export default function MediaThumb({
 }: MediaThumbProps) {
   return (
     <span
-      className={`${MEDIA_THUMB} flex items-center justify-center bg-surface-raised text-white/50 ${className}`}
+      className={`${MEDIA_THUMB} flex items-center justify-center bg-surface-raised text-white/60 ${className}`}
       style={{ aspectRatio: thumbRatio(shape) }}
     >
       {src ? (

@@ -58,7 +58,7 @@ export default function MyReportsSettings() {
             <LoadingSpinner size="sm" />
           </div>
         ) : !data?.length ? (
-          <p className="text-sm text-white/50 text-center py-8 rounded-xl border border-white/5 bg-white/[0.02]">
+          <p className="text-sm text-white/60 text-center py-8 rounded-xl border border-white/5 bg-white/[0.02]">
             {t('settings.reports.empty')}
           </p>
         ) : (
@@ -80,11 +80,11 @@ export default function MyReportsSettings() {
                   </span>
                 </div>
                 {report.details ? (
-                  <p className="text-xs text-white/50 line-clamp-2">
+                  <p className="text-xs text-white/60 line-clamp-2">
                     {report.details}
                   </p>
                 ) : null}
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-white/60">
                   {new Date(report.createdAt).toLocaleString(i18n.language)}
                 </p>
               </li>

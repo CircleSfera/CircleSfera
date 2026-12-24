@@ -170,7 +170,7 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
         ) : (
           <div className="space-y-3">
             {replies.length === 0 && (
-              <p className="text-sm text-white/70">
+              <p className="text-sm text-white/80">
                 {t('admin.support.saved_replies.empty')}
               </p>
             )}
@@ -192,7 +192,7 @@ export function SavedReplies({ leadsTeam, onInsert, onToast }: Props) {
                       )}
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-white/70 whitespace-pre-wrap wrap-break-word">
+                  <p className="mt-1 line-clamp-2 text-xs text-white/80 whitespace-pre-wrap wrap-break-word">
                     {reply.body}
                   </p>
                   {mayChange(reply) && (

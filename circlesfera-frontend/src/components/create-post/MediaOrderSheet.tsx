@@ -130,7 +130,7 @@ export default function MediaOrderSheet({
                   setDrag(null);
                 }}
                 onPointerCancel={() => setDrag(null)}
-                className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-white/70 active:cursor-grabbing"
+                className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-white/80 active:cursor-grabbing"
               >
                 <GripVertical size={20} aria-hidden />
               </button>

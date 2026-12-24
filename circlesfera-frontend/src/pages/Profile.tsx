@@ -351,7 +351,7 @@ export default function Profile() {
           <h2 className="text-2xl font-bold text-white">
             {t('profile.blocked.title')}
           </h2>
-          <p className="text-gray-300 mt-2">{t('profile.blocked.subtitle')}</p>
+          <p className="text-white/80 mt-2">{t('profile.blocked.subtitle')}</p>
         </div>
       </div>
     );
@@ -392,7 +392,7 @@ export default function Profile() {
             items={savedPosts}
             emptyMessage={t('profile.saved.no_posts_yet')}
             emptySubtext={t('profile.saved.save_to_see')}
-            icon={<Bookmark size={32} className="text-white/40" />}
+            icon={<Bookmark size={32} className="text-white/60" />}
             onLoadMore={() => fetchNextSaved()}
             hasMore={!!hasNextSaved}
             isLoadingMore={isFetchingNextSaved}
@@ -414,7 +414,7 @@ export default function Profile() {
             className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-all ${
               savedTab === 'all'
                 ? 'text-white bg-white/10 border border-white/10'
-                : 'text-zinc-400 hover:text-zinc-300'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             {t('profile.saved.all_posts')}
@@ -429,7 +429,7 @@ export default function Profile() {
             className={`min-h-11 rounded-xl px-4 text-sm font-semibold transition-all ${
               savedTab === 'collections'
                 ? 'text-white bg-white/10 border border-white/10'
-                : 'text-zinc-400 hover:text-zinc-300'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             {t('profile.saved.collections')}
@@ -441,7 +441,7 @@ export default function Profile() {
             items={savedPosts}
             emptyMessage={t('profile.saved.save')}
             emptySubtext={t('profile.saved.save_desc')}
-            icon={<Bookmark size={32} className="text-white/40" />}
+            icon={<Bookmark size={32} className="text-white/60" />}
             onLoadMore={() => fetchNextSaved()}
             hasMore={!!hasNextSaved}
             isLoadingMore={isFetchingNextSaved}
@@ -623,7 +623,7 @@ export default function Profile() {
                   icon={
                     <svg
                       aria-hidden="true"
-                      className="w-10 h-10 text-white/40"
+                      className="w-10 h-10 text-white/60"
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -654,7 +654,7 @@ export default function Profile() {
                   items={frames}
                   emptyMessage={t('profile.empty.frames')}
                   emptySubtext={t('profile.empty.frames_desc')}
-                  icon={<Clapperboard size={32} className="text-white/40" />}
+                  icon={<Clapperboard size={32} className="text-white/60" />}
                   aspectRatio="3/4"
                   variant="frames"
                   onLoadMore={() => fetchNextFrames()}
@@ -685,7 +685,7 @@ export default function Profile() {
                       ? t('profile.empty.tagged_desc_you')
                       : t('profile.empty.tagged_desc_them')
                   }
-                  icon={<UserSquare2 size={32} className="text-white/40" />}
+                  icon={<UserSquare2 size={32} className="text-white/60" />}
                   onLoadMore={() => fetchNextTagged()}
                   hasMore={!!hasNextTagged}
                   isLoadingMore={isFetchingNextTagged}

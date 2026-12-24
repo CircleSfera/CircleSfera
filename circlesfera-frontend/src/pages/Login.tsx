@@ -232,10 +232,10 @@ export default function Login() {
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-brand-primary/20 rounded-full blur-3xl group-hover:bg-brand-primary/30 transition-colors duration-700"></div>
           <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-brand-secondary/20 rounded-full blur-3xl group-hover:bg-brand-secondary/30 transition-colors duration-700"></div>
 
-          <h1 className="brand-wordmark text-xl md:text-2xl font-black text-center mb-2 tracking-tighter">
+          <h1 className="brand-wordmark text-xl md:text-2xl font-bold text-center mb-2 tracking-tighter">
             {t('auth.login.title')}
           </h1>
-          <p className="text-gray-400 text-center font-bold mb-6 tracking-wide uppercase text-xs">
+          <p className="text-white/60 text-center font-bold mb-6 text-xs">
             {t('auth.login.welcome')}
           </p>
 
@@ -243,7 +243,7 @@ export default function Login() {
             <div>
               <label
                 htmlFor="identifier"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('auth.login.identifier_label')}
               </label>
@@ -253,7 +253,7 @@ export default function Login() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 required
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('auth.login.identifier_placeholder')}
                 autoComplete="username"
@@ -264,7 +264,7 @@ export default function Login() {
             <div>
               <label
                 htmlFor="password"
-                className="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-1 px-1"
+                className="block text-xs font-bold text-white/60 mb-1 px-1"
               >
                 {t('auth.login.password_label')}
               </label>
@@ -274,7 +274,7 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="input-glass w-full px-4 rounded-xl text-white placeholder-gray-600 text-sm"
+                className="input-glass w-full px-4 rounded-xl text-white placeholder:text-white/50 text-sm"
                 style={{ height: 'var(--input-height-standard, 48px)' }}
                 placeholder={t('auth.login.password_placeholder')}
                 autoComplete="current-password"
@@ -285,7 +285,7 @@ export default function Login() {
               <Link
                 to="/forgot-password"
                 title={t('auth.login.forgot_password')}
-                className="inline-flex min-h-11 min-w-11 items-center -my-3.5 text-xs font-semibold text-gray-400 hover:text-white transition-colors"
+                className="inline-flex min-h-11 min-w-11 items-center -my-3.5 text-xs font-semibold text-white/60 hover:text-white transition-colors"
               >
                 {t('auth.login.forgot_password')}
               </Link>
@@ -328,12 +328,12 @@ export default function Login() {
                     })}
                   </p>
                   {banReason && (
-                    <p className="mt-1 text-white/70 font-normal">
+                    <p className="mt-1 text-white/80 font-normal">
                       {t('auth.login.banned_reason_label')}: {banReason}
                     </p>
                   )}
                   {errorDetails?.cause === 'COMPROMISED' && (
-                    <p className="mt-1 text-white/70 font-normal">
+                    <p className="mt-1 text-white/80 font-normal">
                       {t('auth.login.suspended_compromised')}
                     </p>
                   )}
@@ -365,7 +365,7 @@ export default function Login() {
                 <div>
                   <label
                     htmlFor="appealReason"
-                    className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-1 px-1"
+                    className="block text-xs font-bold text-white/60 mb-1 px-1"
                   >
                     {t('auth.login.appeal_reason_label')}
                   </label>
@@ -375,7 +375,7 @@ export default function Login() {
                     onChange={(e) => setAppealReason(e.target.value)}
                     required
                     rows={4}
-                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-sm shadow-[0_0_15px_rgba(255,255,255,0.02)] resize-none"
+                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-sm resize-none"
                     placeholder={t('auth.login.appeal_reason_placeholder')}
                   />
                 </div>
@@ -412,7 +412,7 @@ export default function Login() {
                 <div>
                   <label
                     htmlFor="twoFactorCode"
-                    className="block text-xs font-bold text-gray-400 uppercase tracking-wide mb-1 px-1"
+                    className="block text-xs font-bold text-white/60 mb-1 px-1"
                   >
                     {t('auth.login.2fa_code')}
                   </label>
@@ -430,11 +430,11 @@ export default function Login() {
                         });
                       }
                     }}
-                    className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder-gray-600 outline-none text-base tracking-[0.5em] font-mono text-center shadow-[0_0_15px_rgba(255,255,255,0.02)]"
+                    className="min-h-12 w-full px-2 bg-white/5 border border-white/10 rounded-xl focus:bg-white/10 focus:border-brand-primary/50 transition-all text-white placeholder:text-white/50 outline-none text-base tracking-[0.5em] font-mono text-center"
                     placeholder="000000"
                     autoComplete="one-time-code"
                   />
-                  <p className="text-xs text-gray-400 mt-2 text-center">
+                  <p className="text-xs text-white/60 mt-2 text-center">
                     {t('auth.login.2fa_hint')}
                   </p>
                 </div>
@@ -465,7 +465,7 @@ export default function Login() {
 
                 <div className="relative flex items-center gap-4 py-2">
                   <div className="flex-1 h-px bg-white/5"></div>
-                  <span className="text-xs font-black text-gray-400 uppercase tracking-wide">
+                  <span className="text-xs font-semibold text-white/60 ">
                     {t('auth.login.or')}
                   </span>
                   <div className="flex-1 h-px bg-white/5"></div>
@@ -490,7 +490,7 @@ export default function Login() {
             )}
           </form>
 
-          <p className="mt-10 text-center text-gray-400 text-sm font-medium">
+          <p className="mt-10 text-center text-white/60 text-sm font-medium">
             {t('auth.login.no_account')}{' '}
             <Link
               to={withReturnPath(
@@ -505,7 +505,7 @@ export default function Login() {
 
           {/* Locked out, suspended or the address forgotten: support takes a
               request without a session. */}
-          <p className="mt-4 text-center text-gray-400 text-sm font-medium">
+          <p className="mt-4 text-center text-white/60 text-sm font-medium">
             {t('auth.login.cant_sign_in')}{' '}
             <Link
               to="/support"

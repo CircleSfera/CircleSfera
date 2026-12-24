@@ -28,7 +28,7 @@ export default function CinematicStage({
 
   if (tracks.length === 0) {
     return (
-      <div className="absolute inset-0 bg-surface-elevated flex items-center justify-center text-white/50 text-sm">
+      <div className="absolute inset-0 bg-surface-elevated flex items-center justify-center text-white/60 text-sm">
         {isBroadcaster ? t('live.starting_camera') : t('live.waiting_stream')}
       </div>
     );
@@ -72,7 +72,7 @@ export default function CinematicStage({
             className="h-full w-full object-cover!"
           />
           <div
-            className={`absolute left-3 ${index < topRow ? 'bottom-3' : 'top-3'} flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1 text-xs font-bold text-white shadow-md backdrop-blur-md`}
+            className={`absolute left-3 ${index < topRow ? 'bottom-3' : 'top-3'} flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1 text-xs font-bold text-white shadow-lg backdrop-blur-md`}
           >
             <span className="h-2 w-2 shrink-0 rounded-full bg-brand-primary" />
             <span className="truncate">

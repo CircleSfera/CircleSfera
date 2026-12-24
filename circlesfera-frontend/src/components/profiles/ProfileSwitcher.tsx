@@ -46,7 +46,7 @@ export default function ProfileSwitcher({
             onClick={() => setOpen(false)}
             className="flex items-center gap-3 px-4 min-h-12 text-sm font-medium text-white/80 hover:bg-white/5 transition-colors"
           >
-            <Settings2 size={18} className="text-white/50" aria-hidden />
+            <Settings2 size={18} className="text-white/60" aria-hidden />
             {t('settings.profiles.manage')}
           </Link>
         </div>

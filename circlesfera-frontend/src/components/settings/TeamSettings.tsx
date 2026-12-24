@@ -14,7 +14,7 @@ import { apiErrorMessage, apiErrorStatus } from '../../utils/apiErrorMessage';
 import { sellsInApp } from '../../utils/sellsInApp';
 import UserAvatar from '../UserAvatar';
 import { Button, Input, Select } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 import TeamActivity from './TeamActivity';
 
@@ -110,14 +110,14 @@ export default function TeamSettings() {
           <p className="text-sm font-semibold text-white truncate">
             @{inv.profile.username}
           </p>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             {t('settings.team.invited_as', {
               role: t(`settings.team.role.${inv.role}`),
             })}
           </p>
         </div>
       </div>
-      <div className={`${BUTTON_PAIR} shrink-0`}>
+      <div className={BUTTON_PAIR_END}>
         <Button
           onClick={() => accept.mutate(inv.id)}
           isLoading={accept.isPending && accept.variables === inv.id}
@@ -153,7 +153,7 @@ export default function TeamSettings() {
           <p className="text-sm font-semibold text-white truncate">
             @{member.person?.username ?? t('settings.team.unknown')}
           </p>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             {t(`settings.team.role.${member.role}`)} ·{' '}
             {t(`settings.team.status.${member.status}`)}
           </p>
@@ -223,7 +223,7 @@ export default function TeamSettings() {
           </div>
         ) : data ? (
           <div className="space-y-4">
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('settings.team.seats', {
                 used: data.seats.used,
                 max: data.seats.max,
@@ -266,10 +266,10 @@ export default function TeamSettings() {
                   </option>
                 ))}
               </Select>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t(`settings.team.role_desc.${role}`)}
               </p>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-white/60">
                 {t('settings.team.two_factor_note')}
               </p>
               <Button

@@ -27,7 +27,7 @@ export default function OwnedProfileList() {
   if (isLoading) {
     return (
       <div className="flex justify-center py-6" aria-busy="true">
-        <Loader2 size={20} className="animate-spin text-white/40" aria-hidden />
+        <Loader2 size={20} className="animate-spin text-white/60" aria-hidden />
       </div>
     );
   }
@@ -90,6 +90,7 @@ function ProfileRow({
         thumbnailUrl={profile.thumbnailUrl}
         standardUrl={profile.standardUrl}
         alt=""
+        name={profile.username}
         size="md"
         className="w-10 h-10 rounded-full object-cover shrink-0"
       />
@@ -97,7 +98,7 @@ function ProfileRow({
         <span className="block text-sm font-semibold text-white truncate">
           @{profile.username}
         </span>
-        <span className="block text-xs text-white/50 truncate">
+        <span className="block text-xs text-white/60 truncate">
           {[
             profile.fullName,
             t(

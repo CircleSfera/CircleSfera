@@ -102,8 +102,8 @@ export default function PropertiesPanel() {
           aria-pressed={tab === 'transform'}
           className={`flex-1 min-h-11 md:min-h-0 md:py-1.5 rounded-full text-xs font-semibold leading-tight transition-all flex items-center justify-center gap-1 ${
             tab === 'transform'
-              ? 'bg-brand-primary text-white shadow-sm'
-              : 'text-white/50 hover:text-white'
+              ? 'bg-brand-primary text-white shadow-lg'
+              : 'text-white/60 hover:text-white'
           }`}
         >
           <Move size={12} />
@@ -117,8 +117,8 @@ export default function PropertiesPanel() {
             aria-pressed={tab === 'style'}
             className={`flex-1 min-h-11 md:min-h-0 md:py-1.5 rounded-full text-xs font-semibold leading-tight transition-all flex items-center justify-center gap-1 ${
               tab === 'style'
-                ? 'bg-brand-primary text-white shadow-sm'
-                : 'text-white/50 hover:text-white'
+                ? 'bg-brand-primary text-white shadow-lg'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             {isText ? <TypeIcon size={12} /> : <Sparkles size={12} />}
@@ -137,8 +137,8 @@ export default function PropertiesPanel() {
             aria-pressed={tab === 'audio'}
             className={`flex-1 min-h-11 md:min-h-0 md:py-1.5 rounded-full text-xs font-semibold leading-tight transition-all flex items-center justify-center gap-1 ${
               tab === 'audio'
-                ? 'bg-brand-primary text-white shadow-sm'
-                : 'text-white/50 hover:text-white'
+                ? 'bg-brand-primary text-white shadow-lg'
+                : 'text-white/60 hover:text-white'
             }`}
           >
             <Volume2 size={12} />
@@ -150,12 +150,12 @@ export default function PropertiesPanel() {
       {tab === 'transform' && (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-white/70">
+            <div className="flex justify-between text-xs text-white/80">
               <span className="flex items-center gap-1 font-medium">
                 <Maximize2 size={13} className="text-brand-primary-text" />{' '}
                 {t('studio.properties.scale')}
               </span>
-              <span className="font-mono text-xs text-white/40">
+              <span className="font-mono text-xs text-white/60">
                 {Math.round(transform.scale * 100)}%
               </span>
             </div>
@@ -175,12 +175,12 @@ export default function PropertiesPanel() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-white/70">
+            <div className="flex justify-between text-xs text-white/80">
               <span className="flex items-center gap-1 font-medium">
                 <RotateCw size={13} className="text-brand-primary-text" />{' '}
                 {t('studio.properties.rotation')}
               </span>
-              <span className="font-mono text-xs text-white/40">
+              <span className="font-mono text-xs text-white/60">
                 {transform.rotation}°
               </span>
             </div>
@@ -235,11 +235,11 @@ export default function PropertiesPanel() {
           {isMedia && (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-xs text-white/70">
+                <div className="flex justify-between text-xs text-white/80">
                   <span className="font-medium">
                     {t('studio.properties.opacity')}
                   </span>
-                  <span className="font-mono text-xs text-white/40">
+                  <span className="font-mono text-xs text-white/60">
                     {Math.round(
                       ((selectedClip as MediaClip).opacity ?? 1) * 100,
                     )}
@@ -264,7 +264,7 @@ export default function PropertiesPanel() {
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
-                <span className="text-xs text-white/70 font-medium">
+                <span className="text-xs text-white/80 font-medium">
                   {t('studio.properties.flip')}
                 </span>
                 <div className="flex items-center gap-1">
@@ -340,7 +340,7 @@ export default function PropertiesPanel() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-white/70 font-medium">
+                <span className="text-xs text-white/80 font-medium">
                   {t('studio.properties.align')}
                 </span>
                 <div className="flex items-center gap-1 bg-white/5 p-1 rounded-full border border-white/10">
@@ -386,7 +386,7 @@ export default function PropertiesPanel() {
                         className={`p-1.5 rounded-full transition-colors min-h-11 min-w-11 flex items-center justify-center ${
                           isActive
                             ? 'bg-brand-primary text-white'
-                            : 'text-white/40 hover:text-white'
+                            : 'text-white/60 hover:text-white'
                         }`}
                       >
                         <Icon size={14} />
@@ -397,9 +397,9 @@ export default function PropertiesPanel() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between text-xs text-white/70">
+                <div className="flex justify-between text-xs text-white/80">
                   <span>{t('studio.properties.font_size')}</span>
-                  <span className="font-mono text-white/40">
+                  <span className="font-mono text-white/60">
                     {(selectedClip as TextClip).style.fontSize}px
                   </span>
                 </div>
@@ -497,8 +497,8 @@ export default function PropertiesPanel() {
                     className={`px-2 py-2 text-xs font-semibold rounded-xl border transition-all min-h-11 ${
                       (selectedClip as MediaClip).filter === filter.value ||
                       (!filter.value && !(selectedClip as MediaClip).filter)
-                        ? 'bg-brand-primary border-brand-primary text-white shadow-md'
-                        : 'bg-white/5 border-white/5 text-white/70 hover:bg-white/10 hover:text-white'
+                        ? 'bg-brand-primary border-brand-primary text-white shadow-lg'
+                        : 'bg-white/5 border-white/5 text-white/80 hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     {t(`studio.filters.${filter.key}`)}
@@ -513,11 +513,11 @@ export default function PropertiesPanel() {
       {tab === 'audio' && hasAudioTab && (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between text-xs text-white/70">
+            <div className="flex justify-between text-xs text-white/80">
               <span className="font-medium">
                 {t('studio.properties.volume')}
               </span>
-              <span className="font-mono text-white/40">
+              <span className="font-mono text-white/60">
                 {Math.round(((selectedClip as MediaClip).volume ?? 1) * 100)}%
               </span>
             </div>

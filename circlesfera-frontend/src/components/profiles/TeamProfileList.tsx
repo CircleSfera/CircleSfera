@@ -26,7 +26,7 @@ export default function TeamProfileList() {
       className="border-t border-white/5"
       aria-label={t('settings.team.switcher_title')}
     >
-      <p className="px-4 pt-3 pb-1 text-xs font-medium text-white/50">
+      <p className="px-4 pt-3 pb-1 text-xs font-medium text-white/60">
         {t('settings.team.switcher_title')}
       </p>
       <ul className="divide-y divide-white/5">
@@ -37,6 +37,7 @@ export default function TeamProfileList() {
               <UserAvatar
                 src={profile.avatar || undefined}
                 alt=""
+                name={profile.username}
                 size="md"
                 className="w-10 h-10 rounded-full object-cover shrink-0"
               />
@@ -44,7 +45,7 @@ export default function TeamProfileList() {
                 <span className="block text-sm font-semibold text-white truncate">
                   @{profile.username}
                 </span>
-                <span className="block text-xs text-white/50 truncate">
+                <span className="block text-xs text-white/60 truncate">
                   {t(`settings.team.role.${profile.memberRole}`)}
                 </span>
               </span>

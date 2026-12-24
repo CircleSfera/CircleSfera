@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
+import { Button } from './ui';
 
 interface ErrorStateProps {
   title?: string;
@@ -56,26 +57,14 @@ export function ErrorState({ title, message, onRetry }: ErrorStateProps) {
       <h3 className="text-base font-bold text-white mb-1.5 tracking-tight">
         {resolvedTitle}
       </h3>
-      <p className="text-zinc-500 mb-6 text-sm leading-relaxed">
+      <p className="text-white/60 mb-6 text-sm leading-relaxed">
         {resolvedMessage}
       </p>
 
       {onRetry && (
-        <motion.button
-          type="button"
-          onClick={onRetry}
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          className="px-6 py-2.5 text-sm font-bold text-white rounded-xl transition-all"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(var(--brand-primary-rgb),0.25) 0%, rgba(64,93,230,0.15) 100%)',
-            border: '1px solid rgba(var(--brand-primary-rgb),0.3)',
-            boxShadow: '0 4px 16px rgba(var(--brand-primary-rgb),0.15)',
-          }}
-        >
+        <Button type="button" onClick={onRetry}>
           {t('common.try_again')}
-        </motion.button>
+        </Button>
       )}
     </motion.div>
   );
@@ -171,24 +160,12 @@ export function EmptyState({
         {title}
       </h3>
       {message && (
-        <p className="text-zinc-500 mb-6 text-sm leading-relaxed">{message}</p>
+        <p className="text-white/60 mb-6 text-sm leading-relaxed">{message}</p>
       )}
       {action && (
-        <motion.button
-          type="button"
-          onClick={action.onClick}
-          whileHover={{ scale: 1.03, y: -1 }}
-          whileTap={{ scale: 0.96 }}
-          className="px-6 py-2.5 text-sm font-bold text-white rounded-xl transition-all"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(var(--brand-primary-rgb),0.25) 0%, rgba(64,93,230,0.15) 100%)',
-            border: '1px solid rgba(var(--brand-primary-rgb),0.3)',
-            boxShadow: '0 4px 16px rgba(var(--brand-primary-rgb),0.15)',
-          }}
-        >
+        <Button type="button" onClick={action.onClick}>
           {action.label}
-        </motion.button>
+        </Button>
       )}
     </motion.div>
   );

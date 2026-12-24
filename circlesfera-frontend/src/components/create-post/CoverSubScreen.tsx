@@ -64,7 +64,7 @@ export default function CoverSubScreen({
           }}
         />
         {picked ? (
-          <div className="rounded-3xl border border-white/8 bg-white/2 p-4">
+          <div className="rounded-2xl border border-white/8 bg-white/2 p-4">
             <FrameCoverImageCrop
               file={picked}
               onCancel={() => setPicked(null)}
@@ -76,7 +76,7 @@ export default function CoverSubScreen({
             />
           </div>
         ) : coverImage ? (
-          <div className="rounded-3xl border border-white/8 bg-white/2 p-4 space-y-4">
+          <div className="rounded-2xl border border-white/8 bg-white/2 p-4 space-y-4">
             {imageUrl ? (
               <img
                 src={imageUrl}
@@ -96,7 +96,7 @@ export default function CoverSubScreen({
             </button>
           </div>
         ) : video ? (
-          <div className="rounded-3xl border border-white/8 bg-white/2 p-4 space-y-4">
+          <div className="rounded-2xl border border-white/8 bg-white/2 p-4 space-y-4">
             <FrameCoverPicker
               src={video.url}
               startSec={video.videoData?.startTime}

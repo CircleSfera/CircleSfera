@@ -76,7 +76,7 @@ export default function TextPanel() {
 
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-xs font-bold uppercase tracking-wider text-white/50">
+      <span className="text-xs font-bold text-white/60">
         {t('studio.text.templates')}
       </span>
       {PRESETS.map((preset) => (
@@ -97,9 +97,9 @@ export default function TextPanel() {
             <span className="text-xs font-semibold text-white">
               {t(`studio.text.preset_${preset.key}`)}
             </span>
-            <Plus size={14} className="text-white/40 shrink-0" aria-hidden />
+            <Plus size={14} className="text-white/60 shrink-0" aria-hidden />
           </div>
-          <span className="text-xs text-white/40 mt-1 block truncate">
+          <span className="text-xs text-white/60 mt-1 block truncate">
             “{t(`studio.text.preset_${preset.key}_content`)}”
           </span>
         </button>

@@ -51,11 +51,11 @@ export default function PlacesPeekList({
               />
             </div>
             <div className="space-y-1.5 max-w-xs">
-              <p className="text-sm font-semibold text-white/85">
+              <p className="text-sm font-semibold text-white/80">
                 {emptyLabel}
               </p>
               {emptyHint ? (
-                <p className="text-xs text-white/40 leading-relaxed">
+                <p className="text-xs text-white/60 leading-relaxed">
                   {emptyHint}
                 </p>
               ) : null}
@@ -90,7 +90,7 @@ export default function PlacesPeekList({
                       fallback={
                         <MapPin
                           size={18}
-                          className="text-white/35"
+                          className="text-white/60"
                           aria-hidden
                         />
                       }
@@ -100,12 +100,12 @@ export default function PlacesPeekList({
                         {place.name}
                       </p>
                       {meta ? (
-                        <p className="text-xs text-white/45 truncate mt-0.5">
+                        <p className="text-xs text-white/60 truncate mt-0.5">
                           {meta}
                         </p>
                       ) : null}
                     </div>
-                    <span className="text-xs font-semibold text-white/55 tabular-nums shrink-0 pl-1">
+                    <span className="text-xs font-semibold text-white/60 tabular-nums shrink-0 pl-1">
                       {postsLabel(place.postCount)}
                     </span>
                   </button>

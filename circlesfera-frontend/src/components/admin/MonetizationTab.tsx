@@ -200,7 +200,7 @@ export default function MonetizationTab() {
           <Button
             onClick={handleExportLedger}
             variant="outline"
-            className="text-white/70 hover:text-white border-white/10"
+            className="text-white/80 hover:text-white border-white/10"
             aria-label={t('admin.monetization.export_ledger_aria')}
           >
             <Download size={16} className="mr-2" />
@@ -239,7 +239,7 @@ export default function MonetizationTab() {
         <h3 className="text-sm font-semibold text-white">
           {t('admin.monetization.tier_distribution_title')}
         </h3>
-        <p className="text-white/50 text-xs">
+        <p className="text-white/60 text-xs">
           {t('admin.monetization.tier_distribution_subtitle')}
         </p>
         <div
@@ -269,7 +269,7 @@ export default function MonetizationTab() {
                 <span className="text-sm font-semibold text-white truncate">
                   {tier.label}
                 </span>
-                <span className="text-xs text-white/50 whitespace-nowrap">
+                <span className="text-xs text-white/60 whitespace-nowrap">
                   {t('admin.monetization.tier_members', { count: tier.count })}
                 </span>
               </span>
@@ -286,7 +286,7 @@ export default function MonetizationTab() {
           <h3 className="text-sm sm:text-base font-semibold text-white">
             {t('admin.monetization.transactions_title')}
           </h3>
-          <p className="text-xs text-white/50">
+          <p className="text-xs text-white/60">
             {t('admin.monetization.transactions_subtitle')}
           </p>
         </div>

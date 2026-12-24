@@ -21,7 +21,7 @@ export default function PhotoTrimPanel({
       className="w-full max-w-md mx-auto flex flex-col gap-2 px-3 py-0.5"
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-white/55 uppercase tracking-wider">
+        <span className="text-xs font-bold text-white/60 ">
           {t('createPost.edit.audio')}
         </span>
         <button
@@ -64,7 +64,7 @@ export default function PhotoTrimPanel({
         />
       ) : (
         <div className="flex flex-col gap-2">
-          <span className="text-xs font-bold text-white/55">
+          <span className="text-xs font-bold text-white/60">
             {t('createPost.edit.trim_label', {
               seconds: Math.max(
                 0,
@@ -73,7 +73,7 @@ export default function PhotoTrimPanel({
             })}
           </span>
           <div className="flex items-center gap-2">
-            <span className="text-xs w-8 tabular-nums text-white/50">
+            <span className="text-xs w-8 tabular-nums text-white/60">
               {videoData.startTime.toFixed(1)}s
             </span>
             <input
@@ -111,7 +111,7 @@ export default function PhotoTrimPanel({
               }}
               className="flex-1 appearance-none bg-transparent cursor-pointer outline-none h-11 [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:bg-white/10 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-brand-blue [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:-mt-2 [&::-moz-range-track]:h-1 [&::-moz-range-track]:bg-white/10 [&::-moz-range-track]:rounded-full [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:bg-brand-blue [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:rounded-full"
             />
-            <span className="text-xs w-8 text-right tabular-nums text-white/50">
+            <span className="text-xs w-8 text-right tabular-nums text-white/60">
               {videoData.endTime.toFixed(1)}s
             </span>
           </div>

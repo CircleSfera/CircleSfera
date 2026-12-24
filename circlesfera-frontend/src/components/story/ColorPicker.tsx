@@ -46,7 +46,7 @@ export default function ColorPicker({
             <div
               className={`
                 w-11 h-11 rounded-full transition-shadow duration-200
-                ${isSelected ? 'shadow-md' : ''}
+                ${isSelected ? 'shadow-lg' : ''}
                 ${isBlack ? 'border border-white/20' : ''}
               `}
               style={{ backgroundColor: color }}

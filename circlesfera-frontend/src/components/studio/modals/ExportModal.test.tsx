@@ -53,7 +53,7 @@ describe('ExportModal', () => {
     const { i18n } = renderModal();
 
     const note = screen.getByText(i18n!.t('studio.export_mobile_hint'));
-    expect(note).toHaveClass('text-white/70');
+    expect(note).toHaveClass('text-white/80');
     expect(note).not.toHaveClass('text-brand-accent');
   });
 

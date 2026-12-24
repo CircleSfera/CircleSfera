@@ -20,8 +20,7 @@ import { AdminPageHeader } from './AdminPageHeader';
 import { SearchInput } from './AdminTable';
 import { adminToast } from './adminToast';
 
-const LABEL =
-  'text-xs font-semibold uppercase tracking-wide text-white/50 ml-1';
+const LABEL = 'text-xs font-semibold text-white/60 ml-1';
 
 /**
  * The domains no link on a story may point to, nor their subdomains. Staff

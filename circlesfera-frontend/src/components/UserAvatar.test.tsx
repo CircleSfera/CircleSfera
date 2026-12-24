@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../test/test-utils';
+import { initialsAvatarUrl } from '../utils/initialsAvatar';
 import UserAvatar from './UserAvatar';
 
 const CLOUDINARY = 'https://res.cloudinary.com/demo/image/upload/v1/sample.jpg';
@@ -10,6 +11,16 @@ describe('UserAvatar', () => {
     renderWithProviders(<UserAvatar src="/uploads/alice.jpg" alt="alice" />);
 
     expect(screen.getByAltText('alice')).toBeInTheDocument();
+  });
+
+  it('draws the initials of the name when the picture is decorative', () => {
+    const { container } = renderWithProviders(
+      <UserAvatar alt="" name="ana.costa" />,
+    );
+
+    const image = container.querySelector('img');
+    expect(image).toHaveAttribute('alt', '');
+    expect(image?.getAttribute('src')).toBe(initialsAvatarUrl('ana.costa'));
   });
 
   it('keeps the Cloudinary blur placeholder decorative', () => {

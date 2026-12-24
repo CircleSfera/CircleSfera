@@ -85,7 +85,7 @@ export default function AudioPanel({
           <span className="sr-only">{t('studio.audio.search')}</span>
           <Search
             size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/40"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/60"
             aria-hidden
           />
           <input
@@ -93,7 +93,7 @@ export default function AudioPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('studio.audio.search')}
-            className="h-12 w-full rounded-full border border-white/10 bg-white/5 pl-9 pr-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+            className="h-12 w-full rounded-full border border-white/10 bg-white/5 pl-9 pr-4 text-sm text-white placeholder:text-white/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
           />
         </label>
         <Button
@@ -107,12 +107,12 @@ export default function AudioPanel({
         </Button>
       </div>
 
-      <h3 className="text-xs font-bold uppercase tracking-wider text-white/50">
+      <h3 className="text-xs font-bold text-white/60">
         {search ? t('studio.audio.results') : t('studio.audio.trending')}
       </h3>
 
       {isLoading && (
-        <p className="text-sm text-white/50">{t('common.loading')}</p>
+        <p className="text-sm text-white/60">{t('common.loading')}</p>
       )}
       {isError && (
         <p className="text-sm text-brand-secondary">
@@ -120,7 +120,7 @@ export default function AudioPanel({
         </p>
       )}
       {!isLoading && !isError && (data ?? []).length === 0 && (
-        <p className="text-sm text-white/50">{t('studio.audio.none')}</p>
+        <p className="text-sm text-white/60">{t('studio.audio.none')}</p>
       )}
 
       <ul className="flex flex-col gap-1">
@@ -159,7 +159,7 @@ export default function AudioPanel({
               <span className="block truncate text-sm font-semibold text-white">
                 {audio.title}
               </span>
-              <span className="block truncate text-xs text-white/50">
+              <span className="block truncate text-xs text-white/60">
                 {audio.artist} · {formatClock(audio.duration)}
               </span>
             </span>

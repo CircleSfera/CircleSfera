@@ -331,7 +331,7 @@ function CreativeMedia({
             />
           )}
           {media.length > 1 && (
-            <span className="absolute top-2 right-2 rounded-md bg-black/70 px-2 py-1 text-xs text-white">
+            <span className="absolute top-2 right-2 rounded-lg bg-black/70 px-2 py-1 text-xs text-white">
               {index + 1}/{media.length}
             </span>
           )}

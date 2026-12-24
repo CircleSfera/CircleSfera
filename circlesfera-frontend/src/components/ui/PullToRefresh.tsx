@@ -132,7 +132,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
         style={{ opacity: isRefreshing ? 1 : opacity }}
         className="absolute top-0 left-0 w-full flex justify-center items-start pt-4 z-0"
       >
-        <div className="bg-black/50 backdrop-blur-md rounded-full p-2 border border-white/10 shadow-[0_0_15px_rgba(255,255,255,0.1)]">
+        <div className="bg-black/50 backdrop-blur-md rounded-full p-2 border border-white/10">
           <Loader2
             className={`w-6 h-6 text-brand-primary-text ${isRefreshing ? 'animate-spin' : ''}`}
             style={{

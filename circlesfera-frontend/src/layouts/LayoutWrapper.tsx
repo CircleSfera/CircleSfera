@@ -130,6 +130,13 @@ export default function LayoutWrapper({
     };
   }, [isViewportLocked]);
 
+  // The room the side menu takes: a rail, or the whole menu when it fits.
+  const besideMenu = !showAppSidebar
+    ? ''
+    : isEditsRoute
+      ? 'md:pl-17'
+      : 'md:pl-17 xl:pl-65';
+
   return (
     <div
       className={`relative text-white selection:bg-purple-500/30 ${
@@ -161,7 +168,12 @@ export default function LayoutWrapper({
 
       {shouldShowNav && !isConversationRoute && !hideTopNavRoute && <TopNav />}
 
-      {shouldShowNav && <EmailVerificationBanner immersive={hideTopNavRoute} />}
+      {shouldShowNav && (
+        <EmailVerificationBanner
+          immersive={hideTopNavRoute}
+          besideMenu={besideMenu}
+        />
+      )}
 
       {shouldShowNav && (
         <>
@@ -172,13 +184,7 @@ export default function LayoutWrapper({
 
       <main
         id="main-content"
-        className={`flex-1 min-h-0 w-full flex flex-col ${
-          showAppSidebar
-            ? isEditsRoute
-              ? 'md:pl-17'
-              : 'md:pl-17 xl:pl-65'
-            : ''
-        } ${
+        className={`flex-1 min-h-0 w-full flex flex-col ${besideMenu} ${
           shouldShowNav &&
           !isConversationRoute &&
           (isFramesRoute || location.pathname.startsWith('/direct'))

@@ -160,10 +160,10 @@ export default function LiveStreamsTab() {
                     }
                     badge={
                       <span
-                        className={`px-2 py-0.5 rounded text-xs font-semibold uppercase tracking-wider ${
+                        className={`px-2 py-0.5 rounded-sm text-xs font-semibold ${
                           stream.status === 'LIVE'
                             ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                            : 'bg-white/5 text-white/50 border border-white/5'
+                            : 'bg-white/5 text-white/60 border border-white/5'
                         }`}
                       >
                         {t(`admin.lives.state.${stream.status}`, {

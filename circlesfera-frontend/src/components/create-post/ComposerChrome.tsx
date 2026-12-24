@@ -2,18 +2,18 @@ import type { ReactNode } from 'react';
 
 /** Shared stepped-path shell. Mobile full-bleed; desktop card. */
 export const COMPOSER_CARD_DEFAULT =
-  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-sm md:w-full md:h-[min(90dvh,720px)] md:rounded-3xl md:border md:shadow-[0_8px_32px_rgba(0,0,0,0.4)]';
+  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-sm md:w-full md:h-[min(90dvh,720px)] md:rounded-2xl md:border md:shadow-2xl';
 
 /** Caption / two-column desktop — compact card (not full 3xl); options stay readable. */
 export const COMPOSER_CARD_WIDE =
-  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-xl md:w-full md:h-[min(90dvh,720px)] md:rounded-3xl md:border md:shadow-[0_8px_32px_rgba(0,0,0,0.4)]';
+  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-xl md:w-full md:h-[min(90dvh,720px)] md:rounded-2xl md:border md:shadow-2xl';
 
 /**
  * Caption option SubScreens on desktop: height follows content (no tall empty shell).
  * Mobile remains full-bleed like default.
  */
 export const COMPOSER_CARD_FIT =
-  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-sm md:w-full md:h-auto md:max-h-[min(85dvh,560px)] md:rounded-3xl md:border md:shadow-[0_8px_32px_rgba(0,0,0,0.4)]';
+  'relative flex flex-col min-h-0 w-full bg-surface-elevated border-white/8 overflow-hidden max-md:h-full max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:shadow-none md:max-w-sm md:w-full md:h-auto md:max-h-[min(85dvh,560px)] md:rounded-2xl md:border md:shadow-2xl';
 
 /** @deprecated Use COMPOSER_CARD_DEFAULT */
 export const COMPOSER_CARD_CLASS = COMPOSER_CARD_DEFAULT;

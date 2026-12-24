@@ -121,7 +121,7 @@ export default function TagPeopleSubScreen({
       <div className="flex flex-col min-h-0 max-md:flex-1">
         <div className="bg-black flex flex-col items-center justify-center gap-2 px-4 pt-2 pb-2 shrink-0">
           {/* Above the photo, never over it: the hint must not hide what is being tagged. */}
-          <p className="text-white/70 text-xs font-medium text-center">
+          <p className="text-white/80 text-xs font-medium text-center">
             {t('createPost.tags.tap_photo')}
           </p>
 
@@ -145,7 +145,7 @@ export default function TagPeopleSubScreen({
               {/* Tap marker */}
               {activeTap && (
                 <div
-                  className="absolute w-3 h-3 rounded-full bg-brand-primary border-2 border-white shadow-md -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20"
+                  className="absolute w-3 h-3 rounded-full bg-brand-primary border-2 border-white shadow-lg -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20"
                   style={{
                     left: `${activeTap.x * 100}%`,
                     top: `${activeTap.y * 100}%`,
@@ -156,7 +156,7 @@ export default function TagPeopleSubScreen({
               {currentTags.map((tag) => (
                 <div
                   key={`${tag.username}-${tag.x}-${tag.y}`}
-                  className="absolute flex items-center gap-1.5 bg-black/80 backdrop-blur-md text-white text-xs font-bold px-2 py-1 rounded-md shadow-lg -translate-x-1/2 -translate-y-full -mt-1.5 cursor-pointer group border border-white/10"
+                  className="absolute flex items-center gap-1.5 bg-black/80 backdrop-blur-md text-white text-xs font-bold px-2 py-1 rounded-sm shadow-lg -translate-x-1/2 -translate-y-full -mt-1.5 cursor-pointer group border border-white/10"
                   style={{ left: `${tag.x * 100}%`, top: `${tag.y * 100}%` }}
                 >
                   {tag.username}
@@ -165,7 +165,7 @@ export default function TagPeopleSubScreen({
               ))}
             </div>
           ) : (
-            <div className="text-white/50 text-sm py-8">
+            <div className="text-white/60 text-sm py-8">
               {t('createPost.tags.unsupported')}
             </div>
           )}
@@ -181,7 +181,7 @@ export default function TagPeopleSubScreen({
               className="border-t border-white/8 bg-surface-elevated px-4 py-2.5 space-y-2 shrink-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-white/60">
                   {t('createPost.tags.search_user')}
                 </p>
                 <button
@@ -190,7 +190,7 @@ export default function TagPeopleSubScreen({
                     setActiveTap(null);
                     setSearchQuery('');
                   }}
-                  className="text-xs text-white/40 hover:text-white min-h-11 px-2"
+                  className="text-xs text-white/60 hover:text-white min-h-11 px-2"
                 >
                   {t('common.cancel')}
                 </button>
@@ -198,7 +198,7 @@ export default function TagPeopleSubScreen({
               <div className="relative">
                 <Search
                   size={13}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-white/60 pointer-events-none"
                 />
                 <input
                   ref={searchInputRef}
@@ -235,11 +235,11 @@ export default function TagPeopleSubScreen({
                         alt=""
                       />
                       <div className="min-w-0">
-                        <span className="block text-sm text-white/90 font-medium truncate">
+                        <span className="block text-sm text-white/80 font-medium truncate">
                           {user.username}
                         </span>
                         {user.fullName ? (
-                          <span className="block text-xs text-white/40 truncate">
+                          <span className="block text-xs text-white/60 truncate">
                             {user.fullName}
                           </span>
                         ) : null}
@@ -298,11 +298,11 @@ export default function TagPeopleSubScreen({
         )}
 
         <div className="border-t border-white/8 px-4 py-2.5 space-y-2 max-md:flex-1 max-md:overflow-y-auto pb-3">
-          <h3 className="text-xs font-semibold text-white/40 uppercase tracking-wider">
+          <h3 className="text-xs font-semibold text-white/60 ">
             {t('createPost.tags.tags_on_photo')}
           </h3>
           {currentTags.length === 0 ? (
-            <p className="text-xs text-white/35 leading-snug">
+            <p className="text-xs text-white/60 leading-snug">
               {t('createPost.tags.no_tags_yet')}
             </p>
           ) : (
@@ -312,13 +312,13 @@ export default function TagPeopleSubScreen({
                   key={`${tag.username}-${tag.x}-${tag.y}`}
                   className="flex items-center justify-between bg-white/5 rounded-lg px-2.5 py-2 border border-white/6"
                 >
-                  <span className="text-sm font-semibold text-white/90">
+                  <span className="text-sm font-semibold text-white/80">
                     @{tag.username}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeTag(idx)}
-                    className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-white/40 hover:text-red-400 hover:bg-white/8 transition-colors"
+                    className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-white/60 hover:text-red-400 hover:bg-white/8 transition-colors"
                     aria-label={t('createPost.tags.remove_user', {
                       username: tag.username,
                     })}

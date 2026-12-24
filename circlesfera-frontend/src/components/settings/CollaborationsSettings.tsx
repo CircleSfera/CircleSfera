@@ -10,7 +10,7 @@ import {
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { EmptyState } from '../ErrorEmptyStates';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 /**
@@ -135,17 +135,17 @@ function InvitationRow({
           )}
         </div>
         <div className="min-w-0">
-          <p className="text-sm text-white truncate">
+          <p className="text-sm text-white line-clamp-2 break-words">
             {t('settings.collaborations.invited_by', {
               username: post.profile.username,
             })}
           </p>
           {post.caption && (
-            <p className="text-xs text-white/50 truncate">{post.caption}</p>
+            <p className="text-xs text-white/60 truncate">{post.caption}</p>
           )}
         </div>
       </Link>
-      <div className={`${BUTTON_PAIR} shrink-0`}>
+      <div className={BUTTON_PAIR_END}>
         <Button
           onClick={onAccept}
           isLoading={accepting}

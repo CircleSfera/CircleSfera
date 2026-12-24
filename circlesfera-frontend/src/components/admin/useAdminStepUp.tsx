@@ -138,7 +138,7 @@ export function useAdminStepUp(): {
           void confirm();
         }}
       >
-        <label htmlFor={fieldId} className="block text-sm text-white/70">
+        <label htmlFor={fieldId} className="block text-sm text-white/80">
           {t('admin.operators.step_up_hint')}
         </label>
         <input

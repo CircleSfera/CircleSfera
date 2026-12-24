@@ -429,7 +429,7 @@ export default function LiveBroadcaster() {
       title={t('live.guests.sheet_title')}
       icon={<UserPlus size={20} className="shrink-0" aria-hidden />}
     >
-      <p className="mb-3 text-sm text-white/70">
+      <p className="mb-3 text-sm text-white/80">
         {t('live.guests.sheet_hint', { max: LIVE_GUESTS_MAX })}
       </p>
       <form onSubmit={handleInviteGuest} className="flex items-center gap-2">
@@ -623,7 +623,7 @@ export default function LiveBroadcaster() {
               </button>
             ))}
           </fieldset>
-          <p className="px-1 text-center text-xs text-white/70">
+          <p className="px-1 text-center text-xs text-white/80">
             {t(`live.audience.hint_${audience}`)} {t('live.setup_hint')}
           </p>
           {livesFull || notRecorded ? (
@@ -780,7 +780,7 @@ export default function LiveBroadcaster() {
           {/* The question the host put on the video */}
           {highlightedQuestion && (
             <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 w-[80%] max-w-sm pointer-events-none">
-              <div className="bg-white p-4 rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] border border-neutral-100 animate-in zoom-in duration-300">
+              <div className="bg-white p-4 rounded-2xl shadow-2xl animate-in zoom-in duration-300">
                 <div className="flex items-center gap-2 mb-2">
                   <img
                     src={
@@ -791,10 +791,10 @@ export default function LiveBroadcaster() {
                     className="w-8 h-8 rounded-full"
                   />
                   <div>
-                    <span className="block text-xs font-bold text-neutral-800">
+                    <span className="block text-xs font-bold text-black">
                       {highlightedQuestion.username}
                     </span>
-                    <span className="block text-xs text-brand-secondary font-bold uppercase tracking-widest">
+                    <span className="block text-xs text-brand-secondary font-bold ">
                       {t('live.qna.question')}
                     </span>
                   </div>

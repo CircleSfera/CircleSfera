@@ -47,7 +47,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
             {description && (
               <span
                 id={descriptionId}
-                className={`text-white/45 ${compact ? 'text-xs leading-snug' : 'text-xs text-gray-300'}`}
+                className={`text-white/60 ${compact ? 'text-xs leading-snug' : 'text-xs text-white/80'}`}
               >
                 {description}
               </span>
@@ -74,7 +74,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
               compact
                 ? 'w-9 h-5 after:top-[2px] after:left-[2px] after:h-4 after:w-4'
                 : 'w-11 h-6 after:top-0.5 after:left-0.5 after:h-5 after:w-5'
-            } bg-white/10 backdrop-blur-md peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brand-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:bg-white after:border-gray-300 after:border after:rounded-full after:transition-all peer-checked:bg-linear-to-r peer-checked:from-brand-primary peer-checked:to-brand-primary/80 border border-white/10 shadow-inner`}
+            } bg-white/10 backdrop-blur-md peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brand-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:bg-white after:border-white/30 after:border after:rounded-full after:transition-all peer-checked:bg-linear-to-r peer-checked:from-brand-primary peer-checked:to-brand-primary/80 border border-white/10 shadow-inner`}
           />
         </label>
       </div>

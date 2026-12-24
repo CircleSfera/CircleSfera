@@ -33,7 +33,7 @@ export default function BusinessDetails({
       {(category || place) && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs md:text-sm font-medium">
           {category && (
-            <span className="flex items-center gap-2 text-zinc-300">
+            <span className="flex items-center gap-2 text-white/80">
               <Briefcase
                 size={16}
                 className="text-brand-primary-text"
@@ -46,7 +46,7 @@ export default function BusinessDetails({
             <Link
               to={`/explore/places/${place.id}`}
               onClick={() => onTap?.('address')}
-              className="min-h-11 flex items-center gap-2 text-zinc-300 hover:text-white transition-colors"
+              className="min-h-11 flex items-center gap-2 text-white/80 hover:text-white transition-colors"
             >
               <MapPin
                 size={16}

@@ -82,7 +82,7 @@ export default function EditorHeader({
               {title}
             </h1>
             {subtitle ? (
-              <p className="text-white/45 text-xs leading-snug line-clamp-2">
+              <p className="text-white/60 text-xs leading-snug line-clamp-2">
                 {subtitle}
               </p>
             ) : null}

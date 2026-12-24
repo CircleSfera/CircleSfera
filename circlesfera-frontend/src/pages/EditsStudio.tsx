@@ -497,7 +497,7 @@ export default function EditsStudio() {
     return (
       <div className="flex h-full items-center justify-center bg-surface-base">
         <SEO title={t('studio.seo_title')} />
-        <p className="text-sm text-white/50">{t('common.loading')}</p>
+        <p className="text-sm text-white/60">{t('common.loading')}</p>
       </div>
     );
   }

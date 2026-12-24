@@ -49,7 +49,7 @@ export function ArticleFeedback({ slug }: { slug: string }) {
 
   if (state === 'done') {
     return (
-      <p className="mt-10 text-base text-white/70" role="status">
+      <p className="mt-10 text-base text-white/80" role="status">
         {t('helpCentre.feedback.thanks')}
         {useful === false && (
           <>

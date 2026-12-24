@@ -45,7 +45,7 @@ export default function CreatorAnalyticsTab() {
   if (isChartLoading || isStatsLoading) {
     return (
       <div className="space-y-3" data-testid="analytics-loading">
-        <div className="h-8 w-48 rounded-md bg-white/5 animate-pulse" />
+        <div className="h-8 w-48 rounded-sm bg-white/5 animate-pulse" />
         <div className="h-52 rounded-xl bg-white/5 animate-pulse border border-white/5" />
       </div>
     );

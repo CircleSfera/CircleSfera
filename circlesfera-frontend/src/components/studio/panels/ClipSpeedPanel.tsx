@@ -35,7 +35,7 @@ export default function ClipSpeedPanel() {
           </button>
         ))}
       </fieldset>
-      <p className="text-xs text-white/50">
+      <p className="text-xs text-white/60">
         {t('studio.speed.length', { seconds: clip.duration.toFixed(1) })}
       </p>
     </div>

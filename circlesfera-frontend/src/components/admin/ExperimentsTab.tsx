@@ -57,7 +57,7 @@ function FlagStatusBadge({
 
   if (!isEnabled) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-red-500/10 border border-red-500/20 text-xs font-semibold text-red-400">
         <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
         {t('admin.experiments.status_off')}
       </span>
@@ -66,7 +66,7 @@ function FlagStatusBadge({
 
   if (percentage === 100) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
         <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
         {t('admin.experiments.status_full_rollout')}
       </span>
@@ -75,7 +75,7 @@ function FlagStatusBadge({
 
   if (percentage === 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-yellow-500/10 border border-yellow-500/20 text-xs font-semibold text-yellow-400">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-yellow-500/10 border border-yellow-500/20 text-xs font-semibold text-yellow-400">
         <span className="w-1.5 h-1.5 rounded-full bg-yellow-400" />
         {t('admin.experiments.status_no_reach')}
       </span>
@@ -83,7 +83,7 @@ function FlagStatusBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded-sm bg-green-500/10 border border-green-500/20 text-xs font-semibold text-green-400">
       <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
       {t('admin.experiments.status_active')} · {percentage}%
     </span>
@@ -113,20 +113,23 @@ function PercentageSlider({
         max={100}
         value={value}
         onChange={(e) => onChange(clamp(Number(e.target.value)))}
-        className="flex-1 h-1.5 rounded-full appearance-none bg-white/10 accent-brand-primary cursor-pointer [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-brand-primary [&::-webkit-slider-thumb]:shadow-md"
+        className="min-w-0 flex-1 h-1.5 rounded-full appearance-none bg-white/10 accent-brand-primary cursor-pointer [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-brand-primary [&::-webkit-slider-thumb]:shadow-lg"
         aria-label={t('admin.experiments.percentage')}
       />
-      <Input
-        id={id}
-        type="number"
-        min={0}
-        max={100}
-        value={value}
-        onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
-        aria-label={id ? undefined : t('admin.experiments.percentage')}
-        className="w-20 text-center"
-      />
-      <span className="text-xs text-white/50 shrink-0">%</span>
+      {/* The box takes the width of this wrapper: three digits. */}
+      <div className="w-24 shrink-0">
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          max={100}
+          value={value}
+          onChange={(e) => onChange(clamp(Number(e.target.value) || 0))}
+          aria-label={id ? undefined : t('admin.experiments.percentage')}
+          className="text-center"
+        />
+      </div>
+      <span className="text-xs text-white/60 shrink-0">%</span>
     </div>
   );
 }
@@ -221,11 +224,11 @@ function UserAutocomplete({
       {isOpen && debouncedSearch.length >= 2 && (
         <div className="absolute z-50 top-full left-0 right-0 mt-1 rounded-xl border border-white/10 bg-[rgb(22,22,24)] shadow-2xl max-h-64 overflow-y-auto">
           {isLoading ? (
-            <div className="p-3 text-xs text-white/50">
+            <div className="p-3 text-xs text-white/60">
               {t('admin.experiments.searching_users')}
             </div>
           ) : users.length === 0 ? (
-            <div className="p-3 text-xs text-white/50">
+            <div className="p-3 text-xs text-white/60">
               {t('admin.experiments.no_users_found')}
             </div>
           ) : (
@@ -254,14 +257,14 @@ function UserAutocomplete({
                   />
                 ) : (
                   <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                    <User size={14} className="text-white/50" />
+                    <User size={14} className="text-white/60" />
                   </div>
                 )}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-white truncate">
                     @{user.profile?.username ?? '—'}
                   </p>
-                  <p className="text-xs text-white/50 truncate">
+                  <p className="text-xs text-white/60 truncate">
                     {user.email} · {user.id.slice(0, 8)}…
                   </p>
                 </div>
@@ -506,11 +509,11 @@ export default function ExperimentsTab() {
                               <p className="text-sm font-semibold text-white truncate">
                                 {flag.name}
                               </p>
-                              <p className="text-xs font-mono text-white/50 truncate">
+                              <p className="text-xs font-mono text-white/60 truncate">
                                 {flag.key}
                               </p>
                               {flag.description && (
-                                <p className="text-xs text-white/50 mt-1 line-clamp-2">
+                                <p className="text-xs text-white/60 mt-1 line-clamp-2">
                                   {flag.description}
                                 </p>
                               )}
@@ -521,7 +524,7 @@ export default function ExperimentsTab() {
                             />
                           </div>
 
-                          <div className="flex items-center gap-x-3 gap-y-1 text-xs text-white/50 flex-wrap">
+                          <div className="flex items-center gap-x-3 gap-y-1 text-xs text-white/60 flex-wrap">
                             <span className="inline-flex items-center gap-1">
                               <Clock size={12} />
                               {t('admin.experiments.created_at')}{' '}
@@ -584,6 +587,7 @@ export default function ExperimentsTab() {
                                 onClick={() => setSelectedFlagId(flag.id)}
                                 label={t('admin.experiments.edit_flag')}
                                 variant="ghost"
+                                iconOnly
                               />
                               <ActionButton
                                 icon={Trash2}
@@ -592,6 +596,7 @@ export default function ExperimentsTab() {
                                 }
                                 label={t('admin.experiments.delete_flag')}
                                 variant="ghost"
+                                iconOnly
                               />
                             </div>
                           </div>
@@ -721,7 +726,7 @@ export default function ExperimentsTab() {
                         subtitle={entry.experimentKey}
                         badge={
                           <span
-                            className={`px-2 py-1 rounded-md bg-white/5 border border-white/10 text-xs font-semibold ${variantColorClass(entry.variant)}`}
+                            className={`px-2 py-1 rounded-sm bg-white/5 border border-white/10 text-xs font-semibold ${variantColorClass(entry.variant)}`}
                           >
                             {entry.variant}
                           </span>
@@ -836,7 +841,7 @@ function FeatureFlagForm({
       <div>
         <label
           htmlFor="flagKey"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.flag_key')}
         </label>
@@ -856,7 +861,7 @@ function FeatureFlagForm({
       <div>
         <label
           htmlFor="flagName"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.flag_name')}
         </label>
@@ -870,7 +875,7 @@ function FeatureFlagForm({
       <div>
         <label
           htmlFor="flagDescription"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.flag_description')}
         </label>
@@ -884,7 +889,7 @@ function FeatureFlagForm({
       <div>
         <label
           htmlFor="flagPercentage"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.percentage')}
         </label>
@@ -904,7 +909,7 @@ function FeatureFlagForm({
           type="button"
           onClick={onCancel}
           variant="secondary"
-          className="bg-white/5 border-transparent text-white/70"
+          className="bg-white/5 border-transparent text-white/80"
         >
           {t('admin.shared.cancel')}
         </Button>
@@ -956,7 +961,7 @@ function ExperimentForm({
       <div>
         <label
           htmlFor="userId"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.form_user_id')}
         </label>
@@ -970,7 +975,7 @@ function ExperimentForm({
       <div>
         <label
           htmlFor="experimentKey"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.form_experiment_key')}
         </label>
@@ -986,7 +991,7 @@ function ExperimentForm({
       <div>
         <label
           htmlFor="variant"
-          className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-2 block"
+          className="text-xs font-semibold text-white/80 mb-2 block"
         >
           {t('admin.experiments.form_variant')}
         </label>
@@ -1011,7 +1016,7 @@ function ExperimentForm({
           type="button"
           onClick={onCancel}
           variant="secondary"
-          className="bg-white/5 border-transparent text-white/70"
+          className="bg-white/5 border-transparent text-white/80"
         >
           {t('admin.shared.cancel')}
         </Button>

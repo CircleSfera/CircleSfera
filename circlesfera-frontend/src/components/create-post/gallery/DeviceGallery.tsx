@@ -158,7 +158,7 @@ export default function DeviceGallery({
     <div className="relative flex-1 min-h-0 flex flex-col gap-2">
       <div className="h-[42dvh] shrink-0 flex justify-center">
         <div
-          className="relative h-full max-w-full overflow-hidden rounded-3xl border border-white/10 bg-black"
+          className="relative h-full max-w-full overflow-hidden rounded-2xl border border-white/10 bg-black"
           style={{ aspectRatio: ratio }}
         >
           {shown ? (
@@ -177,7 +177,7 @@ export default function DeviceGallery({
           {status === 'loading' ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <Loader2
-                className="animate-spin text-white/55"
+                className="animate-spin text-white/60"
                 size={28}
                 aria-hidden
               />
@@ -212,7 +212,7 @@ export default function DeviceGallery({
 
       {gallery.access === 'limited' ? (
         <div className="flex items-center gap-3 shrink-0 rounded-2xl bg-white/5 px-3 py-1">
-          <p className="flex-1 text-xs text-white/70">
+          <p className="flex-1 text-xs text-white/80">
             {t('createPost.upload.gallery_limited')}
           </p>
           <button
@@ -227,7 +227,7 @@ export default function DeviceGallery({
 
       <div className="flex-1 min-h-0 overflow-y-auto -mx-4">
         {status === 'ready' && items.length === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-white/55">
+          <p className="px-4 py-8 text-center text-sm text-white/60">
             {t('createPost.upload.gallery_empty')}
           </p>
         ) : null}

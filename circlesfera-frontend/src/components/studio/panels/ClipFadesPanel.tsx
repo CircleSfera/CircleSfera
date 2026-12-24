@@ -31,7 +31,7 @@ export default function ClipFadesPanel() {
 
   const row = (key: 'fadeIn' | 'fadeOut', label: string) => (
     <label className="flex items-center gap-3">
-      <span className="w-28 shrink-0 text-sm text-white/70">{label}</span>
+      <span className="w-28 shrink-0 text-sm text-white/80">{label}</span>
       <input
         type="range"
         min={0}

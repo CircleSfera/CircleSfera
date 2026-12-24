@@ -67,7 +67,10 @@ export default function ProfileUpcomingLives({
   };
 
   return (
-    <section aria-labelledby={headingId} className="mb-6 flex flex-col gap-3">
+    <section
+      aria-labelledby={headingId}
+      className="mx-auto mb-6 flex w-full max-w-xl flex-col gap-3"
+    >
       <h2 id={headingId} className="px-1 text-base font-semibold text-white">
         {t('profile.upcoming_lives.title')}
       </h2>
@@ -88,7 +91,7 @@ export default function ProfileUpcomingLives({
                 <p className="line-clamp-2 text-base font-semibold text-white">
                   {live.title}
                 </p>
-                <p className="mt-1 text-sm text-white/75">
+                <p className="mt-1 text-sm text-white/80">
                   <time dateTime={live.startsAt}>
                     {formatLiveStart(live.startsAt, i18n.language)}
                   </time>
@@ -97,7 +100,7 @@ export default function ProfileUpcomingLives({
                     : null}
                 </p>
                 {isMe && live.reminderCount !== undefined ? (
-                  <p className="mt-1 text-xs text-white/70">
+                  <p className="mt-1 text-xs text-white/80">
                     {t('live.schedule.reminders', {
                       count: live.reminderCount,
                     })}
@@ -109,7 +112,7 @@ export default function ProfileUpcomingLives({
               <button
                 type="button"
                 onClick={() => setToCancel(live)}
-                className={buttonLook('secondary')}
+                className={`self-center ${buttonLook('secondary')}`}
               >
                 {t('live.schedule.cancel')}
               </button>
@@ -118,7 +121,7 @@ export default function ProfileUpcomingLives({
                 type="button"
                 onClick={() => toggleReminder(live)}
                 disabled={reminder.isPending}
-                className={buttonLook(live.reminded ? 'secondary' : 'primary')}
+                className={`self-center ${buttonLook(live.reminded ? 'secondary' : 'primary')}`}
               >
                 {live.reminded ? (
                   <Check size={18} aria-hidden />

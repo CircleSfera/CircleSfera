@@ -38,7 +38,7 @@ function SearchEnginesParagraph() {
 
   if (inForceFrom(POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM)) {
     return (
-      <p className="mt-4 max-w-prose text-base leading-relaxed text-white/70">
+      <p className="mt-4 max-w-prose text-base leading-relaxed text-white/80">
         {text}
       </p>
     );
@@ -54,7 +54,7 @@ function SearchEnginesParagraph() {
           ),
         })}
       </p>
-      <p className="mt-2 text-base leading-relaxed text-white/70">{text}</p>
+      <p className="mt-2 text-base leading-relaxed text-white/80">{text}</p>
     </div>
   );
 }

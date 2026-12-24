@@ -328,7 +328,7 @@ export function QnaStickerPreview({
       </div>
       <p className={STICKER_TITLE}>{prompt}</p>
       <div
-        className={`${STICKER_ROW} flex items-center text-white/55 font-medium`}
+        className={`${STICKER_ROW} flex items-center text-white/60 font-medium`}
       >
         {hint}
       </div>
@@ -556,7 +556,7 @@ export function CountdownStickerPreview({
 
 /** The look of a pill: white, with the text in the brand's gradient. */
 export const PILL =
-  'inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.35)]';
+  'inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 shadow-lg';
 export const PILL_TEXT =
   'text-lg font-black tracking-tight text-transparent bg-clip-text bg-linear-to-r from-brand-primary to-brand-blue';
 

@@ -40,7 +40,7 @@ export default function BlockModal({
         <div className="p-4 rounded-full bg-red-500/10 text-red-500 ring-1 ring-white/10">
           <Ban size={28} strokeWidth={1.5} aria-hidden />
         </div>
-        <p className="text-gray-300 text-sm leading-relaxed">
+        <p className="text-white/80 text-sm leading-relaxed">
           {t('modals.block.message')}
         </p>
       </div>

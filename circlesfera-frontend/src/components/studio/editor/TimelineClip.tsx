@@ -268,7 +268,7 @@ export default function TimelineClip({
         ))}
         {(clip.type === 'video' || clip.type === 'audio') &&
           (clip as MediaClip).speed !== 1 && (
-            <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1 text-xs font-bold text-white pointer-events-none">
+            <span className="absolute bottom-1 right-1 rounded-sm bg-black/60 px-1 text-xs font-bold text-white pointer-events-none">
               {(clip as MediaClip).speed}×
             </span>
           )}

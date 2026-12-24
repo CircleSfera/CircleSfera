@@ -145,7 +145,7 @@ export function StaffPasskeysDialog({
         title={t('adminPanel.passkeys.title')}
       >
         <div className="space-y-4">
-          <p className="text-sm text-white/70">
+          <p className="text-sm text-white/80">
             {t('adminPanel.passkeys.hint')}
           </p>
           {isLoading ? (
@@ -162,7 +162,7 @@ export function StaffPasskeysDialog({
               onRetry={() => void refetch()}
             />
           ) : passkeys.length === 0 ? (
-            <p className="text-sm text-white/50">
+            <p className="text-sm text-white/60">
               {t('adminPanel.passkeys.none')}
             </p>
           ) : (
@@ -181,7 +181,7 @@ export function StaffPasskeysDialog({
                     <p className="text-sm font-semibold text-white truncate">
                       {passkey.name || t('adminPanel.passkeys.unnamed')}
                     </p>
-                    <p className="text-xs text-white/50">
+                    <p className="text-xs text-white/60">
                       {passkey.lastUsedAt
                         ? t('adminPanel.passkeys.used_on', {
                             date: date(passkey.lastUsedAt),
@@ -207,7 +207,7 @@ export function StaffPasskeysDialog({
             </ul>
           )}
           {isLoading || isError ? null : full ? (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-white/60">
               {t('adminPanel.passkeys.full', { max: STAFF_PASSKEYS_MAX })}
             </p>
           ) : (
@@ -247,7 +247,7 @@ export function StaffPasskeysDialog({
                 )}
               </Button>
               {ready && (
-                <p className="text-xs text-white/50 text-center" role="status">
+                <p className="text-xs text-white/60 text-center" role="status">
                   {t('adminPanel.passkeys.create_hint')}
                 </p>
               )}

@@ -155,7 +155,7 @@ export default function PlansTab({ onToast }: Props) {
                 >
                   {plan.name}
                 </h3>
-                <p className="mt-1 text-sm text-white/70">
+                <p className="mt-1 text-sm text-white/80">
                   {t('admin.plans.price_month', {
                     price: formatCents(
                       plan.priceCents,
@@ -172,7 +172,7 @@ export default function PlansTab({ onToast }: Props) {
                       ),
                     })}`}
                 </p>
-                <p className="mt-1 text-xs text-white/50">
+                <p className="mt-1 text-xs text-white/60">
                   {t('admin.plans.price_note')}
                 </p>
               </div>
@@ -189,7 +189,7 @@ export default function PlansTab({ onToast }: Props) {
                 <h4 className="text-sm font-medium text-white">
                   {t('admin.plans.includes')}
                 </h4>
-                <ul className="space-y-1 text-sm text-white/85">
+                <ul className="space-y-1 text-sm text-white/80">
                   {plan.features.map((key) => (
                     <li key={key}>{t(`pricingPage.features.${key}`, key)}</li>
                   ))}
@@ -198,7 +198,7 @@ export default function PlansTab({ onToast }: Props) {
 
               {confirming ? (
                 <div className="space-y-2">
-                  <p className="text-sm text-white/70">
+                  <p className="text-sm text-white/80">
                     {t('admin.operators.step_up_hint')}
                   </p>
                   <Input

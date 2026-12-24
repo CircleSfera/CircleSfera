@@ -246,7 +246,7 @@ describe('ProfileSettings', () => {
     await show();
 
     type('Bio', 'a'.repeat(279));
-    expect(screen.getByText('279/300')).toHaveClass('text-white/40');
+    expect(screen.getByText('279/300')).toHaveClass('text-white/60');
     type('Bio', 'a'.repeat(280));
     expect(screen.getByText('280/300')).toHaveClass('text-brand-secondary');
   });

@@ -354,7 +354,7 @@ export default function Pricing() {
               return (
                 <article
                   key={plan.id}
-                  className={`relative flex flex-col rounded-3xl border p-6 ${
+                  className={`relative flex flex-col rounded-2xl border p-6 ${
                     isPopular
                       ? 'border-brand-primary/60 bg-brand-primary/10 shadow-[0_0_48px_-12px_rgba(var(--brand-primary-rgb),0.6)]'
                       : 'glass-panel'
@@ -367,7 +367,7 @@ export default function Pricing() {
                   )}
 
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-xl font-black tracking-tight text-white">
+                    <h2 className="text-xl font-bold tracking-tight text-white">
                       {plan.name}
                     </h2>
                     {isActive && (
@@ -380,7 +380,7 @@ export default function Pricing() {
                     {description}
                   </p>
                   <p className="mt-5 flex flex-wrap items-baseline gap-x-1.5 gap-y-2">
-                    <span className="text-4xl font-black tracking-tight text-white">
+                    <span className="text-4xl font-bold tracking-tight text-white">
                       {formatCents(
                         displayCents,
                         i18n.language,
@@ -400,7 +400,7 @@ export default function Pricing() {
                   </p>
                   {/* The price is what is paid: the taxes of the buyer's
                       country, where there are any, are inside it. */}
-                  <p className="mt-2 text-xs text-white/50">
+                  <p className="mt-2 text-xs text-white/60">
                     {t('vat.included')}
                   </p>
 
@@ -410,7 +410,7 @@ export default function Pricing() {
                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-primary/20">
                           <Check className="h-3 w-3 text-brand-primary-text" />
                         </span>
-                        <span className="text-sm text-white/70">
+                        <span className="text-sm text-white/80">
                           {planFeatureLabel(feature, t)}
                         </span>
                       </li>
@@ -472,7 +472,7 @@ export default function Pricing() {
         )}
         {!isLoading && !isError && !!tierPlans?.length && (
           <p
-            className="mt-4 text-center text-xs leading-relaxed text-white/50"
+            className="mt-4 text-center text-xs leading-relaxed text-white/60"
             data-testid="pricing-final-price"
           >
             {t('vat.final_price')}
@@ -487,17 +487,17 @@ export default function Pricing() {
           >
             <h2
               id="pricing-add-on"
-              className="text-2xl font-black tracking-tight text-white"
+              className="text-2xl font-bold tracking-tight text-white"
             >
               {t('pricingPage.add_on.heading')}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               {t('pricingPage.add_on.subtitle')}
             </p>
-            <article className="mt-4 flex flex-col gap-6 rounded-3xl glass-panel border p-6 md:flex-row md:items-start md:justify-between">
+            <article className="mt-4 flex flex-col gap-6 rounded-2xl glass-panel border p-6 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-black tracking-tight text-white">
+                  <h3 className="text-xl font-bold tracking-tight text-white">
                     {addOn.name}
                   </h3>
                   {addOnState === 'held' && (
@@ -521,7 +521,7 @@ export default function Pricing() {
                       <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-primary/20">
                         <Check className="h-3 w-3 text-brand-primary-text" />
                       </span>
-                      <span className="text-sm text-white/70">
+                      <span className="text-sm text-white/80">
                         {t(`pricingPage.add_on.points.${point}`)}
                       </span>
                     </li>
@@ -530,7 +530,7 @@ export default function Pricing() {
               </div>
               <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-2 md:justify-end">
-                  <span className="text-4xl font-black tracking-tight text-white">
+                  <span className="text-4xl font-bold tracking-tight text-white">
                     {formatCents(
                       addOnYearly
                         ? (addOn.yearlyPriceCents ?? 0)
@@ -553,7 +553,7 @@ export default function Pricing() {
                     </span>
                   )}
                 </p>
-                <p className="text-xs text-white/50">{t('vat.included')}</p>
+                <p className="text-xs text-white/60">{t('vat.included')}</p>
                 {billingCycle === 'YEARLY' && !addOnYearly && (
                   <p
                     className="text-xs text-white/60"
@@ -564,7 +564,7 @@ export default function Pricing() {
                 )}
                 {addOnState === 'included' ? (
                   <p
-                    className="text-sm text-white/70"
+                    className="text-sm text-white/80"
                     data-testid="pricing-add-on-included"
                   >
                     {t('pricingPage.add_on.included')}
@@ -598,7 +598,7 @@ export default function Pricing() {
           {ASSURANCES.map(({ key, icon: Icon }) => (
             <li
               key={key}
-              className="flex items-start gap-4 rounded-3xl glass-panel p-6"
+              className="flex items-start gap-4 rounded-2xl glass-panel p-6"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
                 <Icon size={22} strokeWidth={1.75} aria-hidden />
@@ -616,7 +616,7 @@ export default function Pricing() {
         </ul>
 
         <section className="mx-auto mt-10 max-w-3xl sm:mt-14">
-          <h2 className="text-center text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-4xl">
+          <h2 className="text-center text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-4xl">
             {t('landing.faq.title')}
           </h2>
           <PricingQuestions />

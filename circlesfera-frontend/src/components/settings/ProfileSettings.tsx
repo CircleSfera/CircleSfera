@@ -428,6 +428,7 @@ export default function ProfileSettings() {
                 thumbnailUrl={profile?.thumbnailUrl}
                 standardUrl={profile?.standardUrl}
                 alt=""
+                name={profile?.username}
                 size="full"
                 className="w-full h-full object-cover"
               />
@@ -468,7 +469,7 @@ export default function ProfileSettings() {
           <p className="text-sm font-semibold text-white truncate">
             @{profile?.username}
           </p>
-          <p className="text-xs text-white/50 mt-0.5">
+          <p className="text-xs text-white/60 mt-0.5">
             {t('settings.profile.avatar_desc')}
           </p>
           <button
@@ -559,12 +560,12 @@ export default function ProfileSettings() {
             <div className="flex justify-between items-end">
               <label
                 htmlFor="bio"
-                className="block text-sm font-medium text-white/70"
+                className="block text-sm font-medium text-white/80"
               >
                 {t('settings.profile.bio')}
               </label>
               <span
-                className={`text-xs ${bio.length >= 280 ? 'text-brand-secondary' : 'text-white/40'}`}
+                className={`text-xs ${bio.length >= 280 ? 'text-brand-secondary' : 'text-white/60'}`}
               >
                 {bio.length}/300
               </span>
@@ -690,7 +691,7 @@ export default function ProfileSettings() {
                     <Icon
                       size={16}
                       className={
-                        selected ? 'text-brand-primary-text' : 'text-white/40'
+                        selected ? 'text-brand-primary-text' : 'text-white/60'
                       }
                       aria-hidden
                     />

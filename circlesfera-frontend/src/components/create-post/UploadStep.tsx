@@ -229,7 +229,7 @@ export default function UploadStep({
       {/* The place to drop or pick files: a large panel with the brand glow,
             so the screen is not an empty black page. */}
       <motion.div
-        className={`relative w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-6 text-center overflow-hidden rounded-3xl border border-dashed transition-colors duration-300 ${
+        className={`relative w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-6 text-center overflow-hidden rounded-2xl border border-dashed transition-colors duration-300 ${
           isDragging
             ? `${translatedConfig.borderAccent} bg-white/8`
             : 'border-white/15 bg-white/3'
@@ -241,7 +241,7 @@ export default function UploadStep({
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_40%_at_50%_42%,rgba(var(--brand-primary-rgb),0.22),transparent_70%)]"
           aria-hidden
         />
-        <div className="relative w-16 h-16 rounded-3xl flex items-center justify-center bg-linear-to-br from-brand-primary/30 to-brand-blue/20 border border-white/12 shadow-lg shadow-brand-primary/20 shrink-0">
+        <div className="relative w-16 h-16 rounded-2xl flex items-center justify-center bg-linear-to-br from-brand-primary/30 to-brand-blue/20 border border-white/12 shadow-lg shadow-brand-primary/20 shrink-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={isDragging ? 'drag' : mode}
@@ -445,7 +445,7 @@ export default function UploadStep({
                   />
                   <span
                     className={`relative z-10 text-xs font-bold tracking-wide ${
-                      isActive ? 'text-white' : 'text-white/35'
+                      isActive ? 'text-white' : 'text-white/60'
                     }`}
                   >
                     {t(`createPost.upload.${cfg.label.toLowerCase()}`)}

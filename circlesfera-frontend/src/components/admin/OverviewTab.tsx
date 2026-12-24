@@ -46,7 +46,7 @@ function Figure({
       to={adminTabPath(to)}
       className="glass-panel group flex min-h-20 flex-col justify-between gap-1.5 rounded-lg p-3 transition-colors hover:bg-white/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
     >
-      <span className="flex items-center justify-between gap-2 text-sm font-medium text-white/70">
+      <span className="flex items-center justify-between gap-2 text-sm font-medium text-white/80">
         <span className="flex min-w-0 items-start gap-2">
           <Icon
             size={16}
@@ -59,7 +59,7 @@ function Figure({
         <ChevronRight
           size={16}
           aria-hidden="true"
-          className="shrink-0 text-white/50 group-hover:text-white"
+          className="shrink-0 text-white/60 group-hover:text-white"
         />
       </span>
       <span>

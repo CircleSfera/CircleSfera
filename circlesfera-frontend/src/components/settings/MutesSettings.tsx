@@ -8,7 +8,7 @@ import { EmptyState } from '../ErrorEmptyStates';
 import MuteDurationModal from '../modals/MuteDurationModal';
 import UserAvatar from '../UserAvatar';
 import { Button } from '../ui';
-import { BUTTON_PAIR } from '../ui/buttonWidth';
+import { BUTTON_PAIR_END } from '../ui/buttonWidth';
 import SettingsSection from './SettingsSection';
 
 function formatMuteExpiry(
@@ -92,7 +92,7 @@ export default function MutesSettings() {
             {user.username || t('settings.mutes.unknown')}
           </p>
           {user.fullName ? (
-            <p className="text-xs text-white/50 truncate">{user.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{user.fullName}</p>
           ) : null}
         </div>
       </div>
@@ -130,7 +130,7 @@ export default function MutesSettings() {
             {user.username || t('settings.mutes.unknown')}
           </p>
           {user.fullName ? (
-            <p className="text-xs text-white/50 truncate">{user.fullName}</p>
+            <p className="text-xs text-white/60 truncate">{user.fullName}</p>
           ) : null}
         </div>
       </div>
@@ -156,9 +156,10 @@ export default function MutesSettings() {
     return (
       <li
         key={user.id}
-        className="flex items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/2 p-3"
+        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center rounded-xl border border-white/5 bg-white/2 p-3"
       >
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Never narrower than a name: the buttons go under it instead. */}
+        <div className="flex min-w-0 items-center gap-3 sm:min-w-56 sm:flex-1">
           <UserAvatar
             src={user.avatar || undefined}
             thumbnailUrl={user.thumbnailUrl}
@@ -171,7 +172,7 @@ export default function MutesSettings() {
             <p className="text-sm font-semibold text-white truncate">
               {user.username || t('settings.mutes.unknown')}
             </p>
-            <p className="text-xs text-white/50 truncate">
+            <p className="text-xs text-white/60 truncate">
               {formatMuteExpiry(
                 entry.expiresAt,
                 i18n.language,
@@ -181,7 +182,7 @@ export default function MutesSettings() {
             </p>
           </div>
         </div>
-        <div className={`${BUTTON_PAIR} shrink-0`}>
+        <div className={BUTTON_PAIR_END}>
           <Button
             onClick={() => user.username && setDurationUsername(user.username)}
             variant="outline"

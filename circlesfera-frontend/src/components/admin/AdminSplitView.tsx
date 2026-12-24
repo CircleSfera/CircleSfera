@@ -79,7 +79,7 @@ export function AdminSplitView({
               twoPanes ? 'px-3 py-2.5 border-b border-white/5' : 'px-1 pb-2'
             }`}
           >
-            <h3 className="text-xs font-semibold text-white/50 uppercase tracking-wide">
+            <h3 className="text-xs font-semibold text-white/60 ">
               {listTitle}
             </h3>
           </div>
@@ -109,7 +109,7 @@ export function AdminSplitView({
               type="button"
               variant="ghost"
               onClick={onBack}
-              className="gap-2 text-white/70 hover:text-white"
+              className="gap-2 text-white/80 hover:text-white"
             >
               <ArrowLeft size={18} />
               {t('common.back')}

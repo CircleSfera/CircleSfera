@@ -151,7 +151,7 @@ describe('LiveStreamsTab', () => {
     ).toBeInTheDocument();
 
     const ended = rowOf('Stream b');
-    expect(within(ended).getByText('Ended')).toHaveClass('text-white/50');
+    expect(within(ended).getByText('Ended')).toHaveClass('text-white/60');
     expect(within(ended).queryByText('7')).not.toBeInTheDocument();
     expect(
       within(ended).queryByRole('button', { name: 'More actions' }),

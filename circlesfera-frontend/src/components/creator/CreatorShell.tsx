@@ -34,7 +34,7 @@ export default function CreatorShell({
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="md:hidden flex items-center justify-center w-11 h-11 rounded-xl bg-white/5 border border-white/10 text-white/70 hover:text-white shrink-0"
+            className="md:hidden flex items-center justify-center w-11 h-11 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white shrink-0"
             aria-label={t('creator.open_nav')}
           >
             <Menu size={20} />

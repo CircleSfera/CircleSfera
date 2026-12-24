@@ -79,7 +79,7 @@ export default function ChooseAdminSheet({
                     {name}
                   </span>
                   {p.profile?.username && (
-                    <span className="block text-xs text-white/50 truncate">
+                    <span className="block text-xs text-white/60 truncate">
                       @{p.profile.username}
                     </span>
                   )}

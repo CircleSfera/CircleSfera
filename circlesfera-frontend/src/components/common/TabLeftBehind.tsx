@@ -131,7 +131,7 @@ export default function TabLeftBehind() {
     >
       <div ref={action} className="flex flex-col gap-4 p-2 text-center">
         <h2 className="text-xl font-semibold text-white">{texts.title}</h2>
-        <p className="text-sm leading-relaxed text-gray-300">{texts.message}</p>
+        <p className="text-sm leading-relaxed text-white/80">{texts.message}</p>
         <Button
           onClick={() =>
             signedIn

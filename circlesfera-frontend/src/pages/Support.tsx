@@ -85,7 +85,7 @@ export const Support = () => {
             <li key={key}>
               <Link
                 to={to}
-                className="group flex h-full items-start gap-4 rounded-3xl glass-panel p-6 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+                className="group flex h-full items-start gap-4 rounded-2xl glass-panel p-6 transition-colors hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
               >
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
                   <Icon size={22} strokeWidth={1.75} aria-hidden />
@@ -113,13 +113,13 @@ export const Support = () => {
 
         <div className="mt-10 grid gap-8 sm:mt-14 lg:grid-cols-[1fr_1.2fr] lg:gap-12">
           <section>
-            <h2 className="text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-4xl">
+            <h2 className="text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-4xl">
               {t('supportPage.steps_title')}
             </h2>
             <ol className="mt-8 space-y-6">
               {STEPS.map((step, index) => (
                 <li key={step} className="flex gap-4">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-sm font-black text-brand-primary-text">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-sm font-bold text-brand-primary-text">
                     {index + 1}
                   </span>
                   <div>
@@ -135,11 +135,11 @@ export const Support = () => {
             </ol>
           </section>
 
-          <div className="rounded-3xl glass-panel p-5 sm:p-8">
-            <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+          <div className="rounded-2xl glass-panel p-5 sm:p-8">
+            <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
               {t('supportPage.write_title')}
             </h2>
-            <p className="mt-2 mb-6 text-base leading-relaxed text-white/65">
+            <p className="mt-2 mb-6 text-base leading-relaxed text-white/60">
               {userEmail
                 ? t('supportPage.write_desc')
                 : t('supportPage.guest.write_desc')}
@@ -150,7 +150,7 @@ export const Support = () => {
               <GuestSupportForm />
             ) : status === 'success' ? (
               <div
-                className="rounded-xl border border-brand-primary/30 bg-brand-primary/10 p-4 text-sm text-white/85"
+                className="rounded-xl border border-brand-primary/30 bg-brand-primary/10 p-4 text-sm text-white/80"
                 role="status"
               >
                 <p className="font-semibold mb-1 text-white">

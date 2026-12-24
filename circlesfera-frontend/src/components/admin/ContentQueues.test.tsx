@@ -984,7 +984,7 @@ describe('StoriesTab', () => {
     expect(tableRow('teller_a')).toHaveTextContent('Active 30 4');
 
     for (const place of [card('Unknown'), tableRow('Unknown')]) {
-      expect(within(place).getByText('Hidden')).toHaveClass('text-white/50');
+      expect(within(place).getByText('Hidden')).toHaveClass('text-white/60');
       expect(within(place).getByText('Expired')).toBeInTheDocument();
       expect(place.querySelector('video')).toHaveAttribute(
         'src',

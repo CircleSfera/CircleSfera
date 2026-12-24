@@ -35,7 +35,7 @@ export function SuggestedArticles({ subject }: { subject: string }) {
     >
       <h3
         id="suggested-articles"
-        className="text-sm font-semibold text-white/85"
+        className="text-sm font-semibold text-white/80"
       >
         {t('helpCentre.suggested_title')}
       </h3>

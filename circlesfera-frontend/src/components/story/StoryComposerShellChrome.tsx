@@ -116,7 +116,7 @@ export default function StoryComposerShellChrome(
       data-share-row={place}
     >
       {p.panelOpen ? (
-        <div className="flex w-full flex-col rounded-t-2xl md:rounded-3xl border-t md:border border-white/10 bg-surface-elevated md:max-w-md">
+        <div className="flex w-full flex-col rounded-t-2xl md:rounded-2xl border-t md:border border-white/10 bg-surface-elevated md:max-w-md">
           <StoryPanelSheet open>
             <StoryDockContent
               frame={p.frame}

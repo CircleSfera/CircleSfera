@@ -67,9 +67,9 @@ const ACTION_COLORS: Record<string, string> = {
   DELETE_POST: 'text-red-400',
   DELETE_USER: 'text-red-500',
   PROMOTE_USER: 'text-yellow-400',
-  DEMOTE_USER: 'text-white/70',
+  DEMOTE_USER: 'text-white/80',
   REPORT_RESOLVED: 'text-green-400',
-  REPORT_DISMISSED: 'text-white/70',
+  REPORT_DISMISSED: 'text-white/80',
   DELETE_COMMENT: 'text-red-400',
   DELETE_STORY: 'text-red-400',
   CONTENT_REMOVED: 'text-red-400',
@@ -79,7 +79,7 @@ const ACTION_COLORS: Record<string, string> = {
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5 last:border-b-0">
-      <dt className="text-xs font-medium text-white/50 shrink-0">{label}</dt>
+      <dt className="text-xs font-medium text-white/60 shrink-0">{label}</dt>
       <dd className="text-sm text-white text-right min-w-0 break-all">
         {value}
       </dd>
@@ -191,7 +191,7 @@ export default function AuditLogTab() {
             variant="outline"
             onClick={handleExport}
             disabled={exporting}
-            className="text-white/70 hover:text-white border-white/10"
+            className="text-white/80 hover:text-white border-white/10"
           >
             <Download size={16} className="mr-2" />
             {t('admin.audit.export')}
@@ -273,7 +273,7 @@ export default function AuditLogTab() {
                     onClick={() => setSelectedId(log.id)}
                     title={
                       <span
-                        className={`inline-flex items-center gap-1.5 ${ACTION_COLORS[log.action] || 'text-white/70'}`}
+                        className={`inline-flex items-center gap-1.5 ${ACTION_COLORS[log.action] || 'text-white/80'}`}
                       >
                         <Activity size={14} />
                         {formatActionLabel(log.action)}
@@ -285,7 +285,7 @@ export default function AuditLogTab() {
                       </span>
                     }
                     badge={
-                      <span className="px-2 py-0.5 bg-white/5 rounded text-xs font-semibold uppercase tracking-wider text-white/70 border border-white/5">
+                      <span className="px-2 py-0.5 bg-white/5 rounded-sm text-xs font-semibold text-white/80 border border-white/5">
                         {t(
                           `admin.audit.targets.${log.targetType.toUpperCase()}`,
                           { defaultValue: log.targetType },
@@ -315,7 +315,7 @@ export default function AuditLogTab() {
                 >
                   {formatActionLabel(selected.action)}
                 </p>
-                <p className="text-xs text-white/50 mt-1">
+                <p className="text-xs text-white/60 mt-1">
                   {formatDateTime(selected.createdAt, i18n.language)}
                 </p>
               </div>
@@ -334,7 +334,7 @@ export default function AuditLogTab() {
                 <MetaRow
                   label={t('admin.audit.col_target')}
                   value={
-                    <span className="font-mono text-xs text-white/70">
+                    <span className="font-mono text-xs text-white/80">
                       {selected.targetId}
                     </span>
                   }
@@ -372,10 +372,10 @@ export default function AuditLogTab() {
               </div>
               {selected.details && (
                 <div>
-                  <p className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-2">
+                  <p className="text-xs font-semibold text-white/60 mb-2">
                     {t('admin.audit.col_details')}
                   </p>
-                  <pre className="text-xs text-white/70 whitespace-pre-wrap break-all bg-white/3 border border-white/5 rounded-lg p-3 font-mono leading-relaxed">
+                  <pre className="text-xs text-white/80 whitespace-pre-wrap break-all bg-white/3 border border-white/5 rounded-lg p-3 font-mono leading-relaxed">
                     {selected.details}
                   </pre>
                 </div>

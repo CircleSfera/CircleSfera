@@ -333,7 +333,7 @@ export default function ReportsTab({ onToast }: Props) {
           className={`px-4 min-h-11 sm:min-h-9 text-xs font-semibold rounded-full border whitespace-nowrap transition-all ${
             mineOnly
               ? 'bg-brand-primary/20 text-white border-brand-primary/40'
-              : 'bg-white/5 text-white/60 border-white/10 hover:text-white/80 hover:bg-white/10'
+              : 'bg-white/5 text-white/60 border-white/10 hover:text-white hover:bg-white/10'
           }`}
         >
           {t('admin.reports.filter_mine')}
@@ -390,7 +390,7 @@ export default function ReportsTab({ onToast }: Props) {
               <div className="p-3 border-b border-white/5 shrink-0 flex items-center gap-3">
                 <input
                   type="checkbox"
-                  className="rounded border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
+                  className="rounded-sm border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
                   checked={
                     selectedIds.size === reports.length && reports.length > 0
                   }
@@ -454,7 +454,7 @@ export default function ReportsTab({ onToast }: Props) {
                         </span>
                       }
                       badge={
-                        <span className="text-xs font-semibold uppercase tracking-wide text-red-400 bg-red-400/10 px-1.5 py-0.5 rounded">
+                        <span className="text-xs font-semibold text-red-400 bg-red-400/10 px-1.5 py-0.5 rounded-sm">
                           {t(`admin.reports.reasons.${report.reason}`, {
                             defaultValue: report.reason,
                           })}
@@ -466,7 +466,7 @@ export default function ReportsTab({ onToast }: Props) {
                             {formatWaiting(report.createdAt, i18n.language, t)}
                           </span>
                           {report.resolvedAt && (
-                            <span className="text-xs text-white/50">
+                            <span className="text-xs text-white/60">
                               {t('admin.reports.resolved_at', {
                                 date: formatDay(
                                   report.resolvedAt,
@@ -481,7 +481,7 @@ export default function ReportsTab({ onToast }: Props) {
                         <div className="flex items-start gap-2">
                           <input
                             type="checkbox"
-                            className="mt-1 rounded border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
+                            className="mt-1 rounded-sm border-white/20 bg-white/5 text-brand-primary-text focus:ring-brand-primary/50"
                             checked={selectedIds.has(report.id)}
                             onChange={(e) => toggleSelect(report.id, e)}
                             onClick={(e) => e.stopPropagation()}
@@ -794,7 +794,7 @@ export default function ReportsTab({ onToast }: Props) {
                           </div>
                         )}
                         <div className="text-center space-y-1">
-                          <p className="text-xs font-semibold text-white/50 uppercase tracking-wide">
+                          <p className="text-xs font-semibold text-white/60 ">
                             {selectedReport.targetType === 'USER'
                               ? t('admin.reports.target_user')
                               : t('admin.reports.target_message')}
@@ -806,7 +806,7 @@ export default function ReportsTab({ onToast }: Props) {
                           )}
                         </div>
                         {selectedReport.targetContent?.text && (
-                          <p className="text-sm text-white/70 whitespace-pre-wrap leading-relaxed">
+                          <p className="text-sm text-white/80 whitespace-pre-wrap leading-relaxed">
                             {selectedReport.targetContent.text}
                           </p>
                         )}
@@ -821,7 +821,7 @@ export default function ReportsTab({ onToast }: Props) {
                               alt={t('common.alt.reported')}
                             />
                           ) : (
-                            <div className="text-white/50 flex flex-col items-center">
+                            <div className="text-white/60 flex flex-col items-center">
                               <Ghost size={48} className="mb-4" />
                               <p className="text-sm font-semibold">
                                 {t('admin.reports.no_preview')}
@@ -830,7 +830,7 @@ export default function ReportsTab({ onToast }: Props) {
                           )}
                         </div>
                         {selectedReport.targetContent?.text && (
-                          <p className="text-sm text-white/70 italic whitespace-pre-wrap leading-relaxed">
+                          <p className="text-sm text-white/80 italic whitespace-pre-wrap leading-relaxed">
                             &ldquo;{selectedReport.targetContent.text}&rdquo;
                           </p>
                         )}
@@ -841,7 +841,7 @@ export default function ReportsTab({ onToast }: Props) {
                   <div className="w-full lg:w-1/2">
                     <dl className="text-sm">
                       <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-                        <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+                        <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
                           {t('admin.reports.reason_label')}
                         </dt>
                         <dd className="text-red-400 font-semibold text-right">
@@ -851,7 +851,7 @@ export default function ReportsTab({ onToast }: Props) {
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-                        <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+                        <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
                           {t('admin.reports.reported_by_label')}
                         </dt>
                         <dd className="text-white font-semibold text-right">
@@ -871,10 +871,10 @@ export default function ReportsTab({ onToast }: Props) {
                       </div>
                       {selectedReport.details && (
                         <div className="py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 mb-1.5">
+                          <dt className="text-xs font-medium text-white/60 mb-1.5">
                             {t('admin.reports.details_label')}
                           </dt>
-                          <dd className="text-sm text-white/70 whitespace-pre-wrap">
+                          <dd className="text-sm text-white/80 whitespace-pre-wrap">
                             {selectedReport.details.replace(
                               '[AI Automated Flag]: ',
                               '',
@@ -884,26 +884,26 @@ export default function ReportsTab({ onToast }: Props) {
                       )}
                       {selectedReport.rightsHolder && (
                         <div className="py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 mb-1.5">
+                          <dt className="text-xs font-medium text-white/60 mb-1.5">
                             {t('admin.reports.ip.rights_holder')}
                           </dt>
-                          <dd className="text-sm text-white/70 whitespace-pre-wrap">
+                          <dd className="text-sm text-white/80 whitespace-pre-wrap">
                             {selectedReport.rightsHolder}
                           </dd>
                         </div>
                       )}
                       {selectedReport.workConcerned && (
                         <div className="py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 mb-1.5">
+                          <dt className="text-xs font-medium text-white/60 mb-1.5">
                             {t('admin.reports.ip.work')}
                           </dt>
-                          <dd className="text-sm text-white/70 whitespace-pre-wrap">
+                          <dd className="text-sm text-white/80 whitespace-pre-wrap">
                             {selectedReport.workConcerned}
                           </dd>
                         </div>
                       )}
                       <div className="flex items-center justify-between gap-3 py-2.5 border-b border-white/5">
-                        <dt className="text-xs font-medium text-white/50">
+                        <dt className="text-xs font-medium text-white/60">
                           {t('admin.reports.status_label')}
                         </dt>
                         <dd>
@@ -926,7 +926,7 @@ export default function ReportsTab({ onToast }: Props) {
                         selectedReport.assignedAdmin?.email ||
                         selectedReport.assignedAdminId) && (
                         <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+                          <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
                             {t('admin.reports.assigned_label')}
                           </dt>
                           <dd className="text-white font-semibold text-right">
@@ -938,10 +938,10 @@ export default function ReportsTab({ onToast }: Props) {
                       )}
                       {selectedReport.resolvedAt && (
                         <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-                          <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+                          <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
                             {t('admin.reports.resolved_label')}
                           </dt>
-                          <dd className="text-white/70 text-right">
+                          <dd className="text-white/80 text-right">
                             {formatDateTime(
                               selectedReport.resolvedAt,
                               i18n.language,
@@ -950,7 +950,7 @@ export default function ReportsTab({ onToast }: Props) {
                         </div>
                       )}
                       <div className="flex items-start justify-between gap-3 py-2.5 border-b border-white/5">
-                        <dt className="text-xs font-medium text-white/50 shrink-0 pt-0.5">
+                        <dt className="text-xs font-medium text-white/60 shrink-0 pt-0.5">
                           {t('admin.reports.reference_label')}
                         </dt>
                         <dd className="text-xs text-white/60 text-right break-all">
@@ -958,7 +958,7 @@ export default function ReportsTab({ onToast }: Props) {
                         </dd>
                       </div>
                       <div className="py-2.5">
-                        <dt className="text-xs font-medium text-white/50 mb-1.5">
+                        <dt className="text-xs font-medium text-white/60 mb-1.5">
                           {t('admin.reports.internal_notes_label')}
                         </dt>
                         <dd>
