@@ -56,8 +56,8 @@ const ADVERTISER = { id: true, accountType: true, verificationLevel: true };
 
 // An ad on the air on a day: approved, of a post that may still be
 // advertised, of a paid campaign with no payment in dispute, and of a Profile
-// and an account in good standing. Never for the person who pays for it, whichever of their
-// Profiles they are on.
+// and an account in good standing. Never for the person who pays for it,
+// whichever of their Profiles they are on, nor for one who hid the advertiser.
 const onTheAir = (viewerUserId: string, now: Date) =>
   ({
     reviewStatus: 'APPROVED',
@@ -72,6 +72,7 @@ const onTheAir = (viewerUserId: string, now: Date) =>
           userId: { not: viewerUserId },
           user: { isActive: true },
           isAccountBanned: false,
+          adsHiddenBy: { none: { userId: viewerUserId } },
           OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
         },
       },

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
+import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.service.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -228,6 +229,26 @@ describe('Ads of campaigns (e2e)', () => {
         select: { views: true },
       }),
     ).toEqual([{ views: 0 }, { views: 1 }]);
+    await prisma.adCampaign.delete({ where: { id: campaign.id } });
+  });
+
+  it('shows nothing of an advertiser the person hid, until they show it again', async () => {
+    const hidden = new HiddenAdvertisersService(prisma);
+    const { ad, campaign } = await advertise();
+    expect(await shownIn()).toHaveLength(1);
+
+    await hidden.hide(viewer.userId, shop.profileId);
+    await hidden.hide(viewer.userId, shop.profileId);
+    expect(await hidden.list(viewer.userId)).toMatchObject([
+      { profileId: shop.profileId },
+    ]);
+    expect(await shownIn()).toEqual([]);
+    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
+      false,
+    );
+
+    await hidden.show(viewer.userId, shop.profileId);
+    expect(await shownIn()).toHaveLength(1);
     await prisma.adCampaign.delete({ where: { id: campaign.id } });
   });
 

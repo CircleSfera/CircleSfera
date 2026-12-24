@@ -1012,6 +1012,10 @@ export class FeedService {
         },
         blockedBy: { none: { blockerId: profileId } },
         blocking: { none: { blockedId: profileId } },
+        // Whoever hides an advertiser is shown nothing it pays for.
+        ...(viewerUserId && {
+          adsHiddenBy: { none: { userId: viewerUserId } },
+        }),
         // A mute that has ended no longer hides the author's promotions.
         mutedBy: {
           none: {

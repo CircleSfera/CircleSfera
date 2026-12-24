@@ -8,6 +8,7 @@ import {
   canHaveCollaborator,
   useCollaboration,
 } from '../../hooks/useCollaboration';
+import { useHideAdvertiser } from '../../hooks/useHideAdvertiser';
 import { usePostInteractionSettings } from '../../hooks/usePostInteractionSettings';
 import type { UsePostInteractionsReturn } from '../../hooks/usePostInteractions';
 import { useProfilePin } from '../../hooks/useProfilePin';
@@ -107,6 +108,10 @@ export default function PostOverlays({
       );
     },
   });
+
+  // Of an ad or a promoted post, what is hidden is what its author pays for.
+  const isPaid = Boolean(post.isPromoted);
+  const { hideAdvertiser } = useHideAdvertiser();
 
   const interactionSettings = usePostInteractionSettings(post);
   const profilePin = useProfilePin(post);
@@ -234,7 +239,19 @@ export default function PostOverlays({
             }
             onMute={!isOwner ? handleMute : undefined}
             onHidePost={!isOwner ? hidePost : undefined}
-            onHideAuthor={!isOwner ? hideAuthor : undefined}
+            onHideAuthor={!isOwner && !isPaid ? hideAuthor : undefined}
+            onHideAdvertiser={
+              !isOwner && isPaid
+                ? () => {
+                    setShowMenu(false);
+                    hideAdvertiser({
+                      profileId: post.profileId,
+                      username: post.profile.username,
+                    });
+                  }
+                : undefined
+            }
+            advertiser={post.profile?.username}
             onAddToStory={
               canOfferStoryShare(post)
                 ? () => {

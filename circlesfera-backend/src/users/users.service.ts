@@ -540,8 +540,9 @@ export class UsersService {
   // The rest of what is kept about the person, for the export: warnings and
   // strikes, spam review cases, searches, what they viewed and did, support
   // requests, plans, company verifications (never their documents),
-  // experiments, the notes staff wrote about them, their answers about ads
-  // and the advertising campaigns they wrote. Who on the staff wrote or
+  // experiments, the notes staff wrote about them, their answers about ads,
+  // the ads they were shown, the advertisers they hid and the advertising
+  // campaigns they wrote. Who on the staff wrote or
   // decided is not included.
   private async heldAboutTheAccount(userId: string) {
     const byProfile = { profile: { userId } };
@@ -561,6 +562,9 @@ export class UsersService {
       appPushDevices,
       adConsents,
       adContextObjection,
+      hiddenAdvertisers,
+      adsShown,
+      promotionsShown,
       adCampaigns,
     ] = await Promise.all([
       this.prisma.profileStrike.findMany({
@@ -716,6 +720,47 @@ export class UsersService {
         where: { userId },
         select: { createdAt: true },
       }),
+      // The advertisers they asked not to see.
+      this.prisma.hiddenAdvertiser.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true, profile: { select: { username: true } } },
+      }),
+      // The ads and the promoted posts they were given, how often they saw
+      // each on a day and whether they opened it: what is still kept.
+      this.prisma.adImpression.findMany({
+        where: { userId },
+        orderBy: [{ day: 'asc' }, { adId: 'asc' }],
+        select: {
+          adId: true,
+          day: true,
+          placement: true,
+          views: true,
+          clicked: true,
+          ad: {
+            select: {
+              adSet: {
+                select: {
+                  campaign: {
+                    select: { profile: { select: { username: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.promotionView.findMany({
+        where: { userId },
+        orderBy: [{ day: 'asc' }, { promotionId: 'asc' }],
+        select: {
+          promotionId: true,
+          day: true,
+          views: true,
+          clicked: true,
+          promotion: { select: { targetType: true, targetId: true } },
+        },
+      }),
       // The advertising campaigns of the person's Profiles, with everything
       // they wrote in them.
       this.prisma.adCampaign.findMany({
@@ -781,6 +826,18 @@ export class UsersService {
       pushDevices: { browsers: webPushDevices, apps: appPushDevices },
       adConsents,
       adContextObjection,
+      hiddenAdvertisers: hiddenAdvertisers.map(({ createdAt, profile }) => ({
+        advertiser: profile.username,
+        hiddenAt: createdAt,
+      })),
+      adsShown: adsShown.map(({ ad, ...shown }) => ({
+        ...shown,
+        advertiser: ad.adSet.campaign.profile.username,
+      })),
+      promotionsShown: promotionsShown.map(({ promotion, ...shown }) => ({
+        ...shown,
+        ...promotion,
+      })),
       adCampaigns,
     };
   }

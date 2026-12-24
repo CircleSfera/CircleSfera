@@ -1674,6 +1674,7 @@
       "save": "Guardar",
       "promote": "Impulsar publicación",
       "hide_author": "Ocultar autor",
+      "hide_advertiser": "Ocultar los anuncios de {{username}}",
       "mute": "Silenciar usuario",
       "not_interested": "No me interesa",
       "archive": "Archivar",
@@ -7345,6 +7346,17 @@
     "error": "No se pudieron cambiar tus Favoritos. Inténtalo de nuevo.",
     "following": "Personas que sigues",
     "load_more": "Ver más"
+  },
+  "hiddenAdvertisers": {
+    "title": "Anunciantes ocultos",
+    "description": "No te mostramos sus anuncios ni sus publicaciones promocionadas en ninguno de tus perfiles. Lo demás que publiquen no cambia.",
+    "none": "No has ocultado a ningún anunciante. Puedes hacerlo desde el menú de cualquier anuncio.",
+    "load_error": "No se han podido cargar los anunciantes que ocultaste.",
+    "hidden": "Ya no verás anuncios ni publicaciones promocionadas de {{username}}. Puedes cambiarlo en Ajustes > Anuncios.",
+    "show": "Mostrar",
+    "hide_error": "No se ha podido ocultar al anunciante. Inténtalo de nuevo.",
+    "shown": "Vuelves a ver los anuncios de {{username}}",
+    "show_error": "No se ha podido guardar el cambio. Inténtalo de nuevo."
   },
   "adsObjection": {
     "title": "Anuncios según lo que estás viendo",

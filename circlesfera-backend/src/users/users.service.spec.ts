@@ -68,6 +68,9 @@ describe('UsersService', () => {
     adContextObjection: { findUnique: vi.fn() },
     adConsentProof: { createMany: vi.fn() },
     adCampaign: { findMany: vi.fn() },
+    hiddenAdvertiser: { findMany: vi.fn().mockResolvedValue([]) },
+    adImpression: { findMany: vi.fn().mockResolvedValue([]) },
+    promotionView: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const mockCrypto = {
     decrypt: vi.fn((text: string) => text.replace(/^cipher_/, '')),
@@ -787,6 +790,56 @@ describe('UsersService', () => {
           createdAt: true,
         },
       });
+    });
+
+    it('holds the ads and promotions shown to the person, and the advertisers they hid', async () => {
+      mockPrismaService.user.findUnique
+        .mockResolvedValueOnce({ id: 'u_seen', deviceSignals: [], signIns: [] })
+        .mockResolvedValueOnce({
+          profiles: [],
+          settings: null,
+          appeals: [],
+          sentTransactions: [],
+        });
+      const at = new Date('2026-12-06T00:00:00Z');
+      const seen = { day: at, views: 2, clicked: true };
+      const profile = { username: 'acme' };
+      heldModels.hiddenAdvertiser.findMany.mockResolvedValueOnce([
+        { createdAt: at, profile },
+      ]);
+      heldModels.adImpression.findMany.mockResolvedValueOnce([
+        {
+          ...seen,
+          adId: 'ad',
+          placement: 'FEED',
+          ad: { adSet: { campaign: { profile } } },
+        },
+      ]);
+      const target = { targetType: 'POST', targetId: 'post' };
+      heldModels.promotionView.findMany.mockResolvedValueOnce([
+        { ...seen, promotionId: 'promo', promotion: target },
+      ]);
+
+      const res = (await service.exportUserData('u_seen')) as any;
+
+      expect(res.hiddenAdvertisers).toEqual([
+        { advertiser: 'acme', hiddenAt: at },
+      ]);
+      expect(res.adsShown).toEqual([
+        { ...seen, adId: 'ad', placement: 'FEED', advertiser: 'acme' },
+      ]);
+      expect(res.promotionsShown).toEqual([
+        { ...seen, promotionId: 'promo', ...target },
+      ]);
+      for (const model of [
+        heldModels.hiddenAdvertiser,
+        heldModels.adImpression,
+        heldModels.promotionView,
+      ]) {
+        expect(model.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { userId: 'u_seen' } }),
+        );
+      }
     });
 
     it('holds the advertising campaigns of the account’s Profiles, with their ad sets and ads', async () => {

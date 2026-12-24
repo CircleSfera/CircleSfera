@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UsePostInteractionsReturn } from '../../hooks/usePostInteractions';
 import { api, archiveApi } from '../../services';
+import { placementsApi } from '../../services/placements.service';
 import { renderWithProviders } from '../../test/test-utils';
 import type { Post } from '../../types';
 import PostOverlays from './PostOverlays';
@@ -12,9 +13,16 @@ vi.mock('../../services', () => ({
   api: { post: vi.fn() },
   archiveApi: { archive: vi.fn(), unarchive: vi.fn() },
 }));
-vi.mock('react-hot-toast', () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+vi.mock('../../services/placements.service', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../services/placements.service')
+  >()),
+  placementsApi: { hide: vi.fn() },
 }));
+vi.mock('react-hot-toast', () => {
+  const toast = { success: vi.fn(), error: vi.fn() };
+  return { default: toast, toast };
+});
 vi.mock('framer-motion', async () =>
   (await import('../../test/still-motion')).stillMotion(),
 );
@@ -35,6 +43,7 @@ vi.mock('./PostMenu', () => ({
         'onMute',
         'onHidePost',
         'onHideAuthor',
+        'onHideAdvertiser',
         'onAddToStory',
       ]
         .filter((name) => typeof props[name] === 'function')
@@ -323,6 +332,33 @@ describe('PostOverlays', () => {
       press('onHidePost');
       await waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith('Could not hide post'),
+      );
+    });
+
+    it('hides what the author pays for, of a post that is paid for', async () => {
+      vi.mocked(placementsApi.hide).mockResolvedValue({} as never);
+      const { interactions } = show({}, post({ isPromoted: true }));
+      expect(offered()).not.toContain('onHideAuthor');
+
+      press('onHideAdvertiser');
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          expect.stringContaining('will not see ads or promoted posts'),
+        ),
+      );
+      expect(placementsApi.hide).toHaveBeenCalledWith('profile-1');
+      expect(interactions.setShowMenu).toHaveBeenCalledWith(false);
+    });
+
+    it('says so when the advertiser could not be hidden', async () => {
+      vi.mocked(placementsApi.hide).mockRejectedValue(new Error('down'));
+      show({}, post({ isPromoted: true }));
+      press('onHideAdvertiser');
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'The advertiser could not be hidden. Try again.',
+        ),
       );
     });
 

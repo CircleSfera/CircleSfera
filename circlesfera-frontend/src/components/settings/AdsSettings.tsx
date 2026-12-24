@@ -12,13 +12,15 @@ import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import AdInterests from '../ads/AdInterests';
 import AdsConsentChoices from '../ads/AdsConsentChoices';
 import AdsObjection from '../ads/AdsObjection';
+import HiddenAdvertisers from '../ads/HiddenAdvertisers';
 import { ErrorState } from '../ErrorEmptyStates';
 
 /**
  * Settings → Ads: how ads are chosen, then the interests the person
- * chooses for them, then their objection to ads chosen by context. The first
- * two are offered while the ads flag is on; the objection always. Each part loads on its own: one that fails to load does
- * not hide the other.
+ * chooses for them, then their objection to ads chosen by context and the
+ * advertisers they hid. The first two are offered while the ads flag is on;
+ * the others always. Each part loads on its own: one that fails to load does
+ * not hide the others.
  */
 export default function AdsSettings() {
   return (
@@ -26,6 +28,7 @@ export default function AdsSettings() {
       <AdsConsentSettings />
       <AdInterests />
       <AdsObjection />
+      <HiddenAdvertisers />
     </div>
   );
 }

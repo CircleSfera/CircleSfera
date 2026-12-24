@@ -1674,6 +1674,7 @@
       "save": "Save",
       "promote": "Promote Post",
       "hide_author": "Hide author",
+      "hide_advertiser": "Hide ads from {{username}}",
       "mute": "Mute user",
       "not_interested": "Not interested",
       "archive": "Archive",
@@ -7345,6 +7346,17 @@
     "error": "Could not change your Favorites. Try again.",
     "following": "People you follow",
     "load_more": "Show more"
+  },
+  "hiddenAdvertisers": {
+    "title": "Hidden advertisers",
+    "description": "We show you none of their ads or promoted posts on any of your profiles. Everything else they post stays the same.",
+    "none": "You have not hidden any advertiser. You can do it from the menu of any ad.",
+    "load_error": "The advertisers you hid could not be loaded.",
+    "hidden": "You will not see ads or promoted posts from {{username}} any more. You can change this in Settings > Ads.",
+    "show": "Show",
+    "hide_error": "The advertiser could not be hidden. Try again.",
+    "shown": "You will see ads from {{username}} again",
+    "show_error": "Your change could not be saved. Try again."
   },
   "adsObjection": {
     "title": "Ads based on what you are watching",

@@ -107,6 +107,7 @@ model User {
   nativePushTokens      NativePushToken[]
   promotionViews        PromotionView[]
   adImpressions         AdImpression[]
+  hiddenAdvertisers     HiddenAdvertiser[]
   linkedAdminIdentities AdminIdentity[] // Correlation only, never auth
   staffNotes            StaffNote[]
   dataExportRequests    DataExportRequest[]
@@ -649,6 +650,7 @@ model Profile {
   platformSubscriptions  PlatformSubscription[]
   businessStatDays       BusinessStatDay[]
   adCampaigns            AdCampaign[]
+  adsHiddenBy            HiddenAdvertiser[]
 
   storedFiles StoredFile[]
 
@@ -2406,6 +2408,22 @@ model AdImpression {
   @@index([userId, day])
   @@index([day])
   @@map("ad_impressions")
+}
+
+// An advertiser a person asked not to see: none of its ads or promoted posts
+// reaches any of their Profiles while the row is here. Of the person (User),
+// in their data export, erased with the account.
+model HiddenAdvertiser {
+  userId    String
+  profileId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([userId, profileId])
+  @@index([profileId])
+  @@map("hidden_advertisers")
 }
 
 // The totals of an ad on one day (UTC) in one place, for the figures of its

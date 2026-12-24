@@ -1,3 +1,4 @@
+import type { HiddenAdvertiser } from '@circlesfera/shared';
 import { apiClient } from './api';
 
 // What the server is told of an ad shown to the person. It counts for the
@@ -10,4 +11,15 @@ export const placementsApi = {
   // They opened its post, its author or where it leads.
   opened: (id: string) =>
     apiClient.post<{ success: boolean }>(`/placements/${id}/opened`),
+  // The advertisers the person does not want to see, for all their Profiles.
+  hidden: () =>
+    apiClient
+      .get<HiddenAdvertiser[]>('/placements/hidden')
+      .then((response) => response.data),
+  hide: (profileId: string) =>
+    apiClient.put<{ success: boolean }>(`/placements/hidden/${profileId}`),
+  showAgain: (profileId: string) =>
+    apiClient.delete<{ success: boolean }>(`/placements/hidden/${profileId}`),
 };
+
+export const HIDDEN_ADVERTISERS_QUERY_KEY = ['hidden-advertisers'] as const;

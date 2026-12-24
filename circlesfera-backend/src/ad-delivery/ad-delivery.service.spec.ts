@@ -290,6 +290,19 @@ describe('AdDeliveryService', () => {
       ]);
     });
 
+    it('gives none of an advertiser the person hid, nor charges one already given', async () => {
+      const { ad, adSet } = onTheAir({ shop: 'acme' });
+      const other = onTheAir();
+      await give(ad.id);
+      db.hiddenAdvertisers.push(
+        { id: 'h1', userId: 'eva', profileId: 'acme' },
+        { id: 'h2', userId: 'somebody-else', profileId: 'shop-2' },
+      );
+      expect(await shownTo()).toEqual([other.ad.id]);
+      expect(await see(ad.id)).toEqual({ success: false });
+      expect(adSet.viewCount ?? 0).toBe(0);
+    });
+
     it('leaves room for the others, however many ads one advertiser has', async () => {
       const { adSet } = onTheAir({ shop: 'large' });
       for (let i = 0; i < 60; i++) {
