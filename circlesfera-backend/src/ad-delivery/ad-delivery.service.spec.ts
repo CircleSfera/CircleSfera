@@ -221,6 +221,7 @@ describe('AdDeliveryService', () => {
         'is of a suspended Profile',
         { profile: { suspendedUntil: day('2026-04-01') } },
       ],
+      ['is of a closed account', { profile: { user: { isActive: false } } }],
       [
         'is of a Profile without the plan',
         { profile: { verificationLevel: 'VERIFIED' } },
@@ -287,6 +288,38 @@ describe('AdDeliveryService', () => {
         'acme',
         'other',
       ]);
+    });
+
+    it('leaves room for the others, however many ads one advertiser has', async () => {
+      const { adSet } = onTheAir({ shop: 'large' });
+      for (let i = 0; i < 60; i++) {
+        const { ad } = onTheAir({ shop: 'large' });
+        // All in one set, so they share its budget.
+        ad.adSetId = adSet.id;
+      }
+      const { ad: small } = onTheAir({ shop: 'small' });
+      let first = 0;
+      for (let i = 0; i < 200; i++) {
+        const given = await service.candidates(
+          viewer(),
+          'FEED',
+          [`p-${i}`],
+          NOON,
+        );
+        const theirs = given.filter((one) => one.advertiserId === 'large');
+        expect(theirs).toHaveLength(3);
+        expect(given.map((one) => one.ad.id)).toContain(small.id);
+        if (given[0].ad.id === small.id) first++;
+      }
+      // The same budget left, so the first place as often.
+      expect(first / 200).toBeGreaterThan(0.35);
+      expect(first / 200).toBeLessThan(0.65);
+    });
+
+    it('gives no place of the page to ads of a company that lost its mark', async () => {
+      for (let i = 0; i < 40; i++) onTheAir({ company: null });
+      const { ad } = onTheAir({ adSet: { budgetCents: 1 } });
+      expect(await shownTo()).toEqual([ad.id]);
     });
 
     it('reads the companies of a page at once, however many there are', async () => {
@@ -390,6 +423,10 @@ describe('AdDeliveryService', () => {
       ['with no budget left', (m) => (m.adSet.spentCents = 4000)],
       ['whose post was removed', (m) => (postOfAd(m).deletedAt = NOON)],
       ['whose post was archived', (m) => (postOfAd(m).archivedAt = NOON)],
+      [
+        'whose account was closed',
+        (m) => (shopOf(m).user = { isActive: false }),
+      ],
       ['whose Profile was banned', (m) => (shopOf(m).isAccountBanned = true)],
       [
         'whose Profile was suspended',

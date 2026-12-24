@@ -18,7 +18,8 @@ export function inTurnByBudget<T extends { id: string; budgetLeft: number }>(
     .map((ad) => ({
       ad,
       wait:
-        -Math.log(drawnFrom(`${seed}:${ad.id}`)) / Math.max(1, ad.budgetLeft),
+        -Math.log(drawnFrom(`${seed}:${ad.id}`)) /
+        Math.max(0.01, ad.budgetLeft),
     }))
     .sort((a, b) => a.wait - b.wait)
     .map(({ ad }) => ad);

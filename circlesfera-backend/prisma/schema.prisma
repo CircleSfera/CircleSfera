@@ -2163,7 +2163,8 @@ model AdCampaign {
   disputedAt DateTime?
   // What its views have cost, before VAT, since it was last paid as a draft.
   spentCents Int             @default(0)
-  // How many people have seen any of its ads.
+  // How many people have seen any of its ads. Who they were is kept 90 days:
+  // somebody back after longer without seeing one counts anew.
   peopleReached Int          @default(0)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
@@ -2388,7 +2389,8 @@ model Ad {
 // given to them and they have not seen it. It caps how often they see it,
 // makes them count, and cost, once a day, and lets only a person it was given
 // to count at all. The advertiser never reads it: only the totals. Kept a few
-// days after the campaign is over, then purged.
+// days after the campaign is completed or cancelled, and 90 days at most, then
+// purged.
 model AdImpression {
   id        String      @id @default(uuid())
   adId      String
