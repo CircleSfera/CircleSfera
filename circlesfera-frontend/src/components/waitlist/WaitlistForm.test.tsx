@@ -57,6 +57,25 @@ describe('WaitlistForm', () => {
     });
   });
 
+  it('says the email that was sent, not one written while it was going', async () => {
+    let answer = (_: unknown) => {};
+    join.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    renderWithProviders(<WaitlistForm />);
+    type('Your email', 'ana@example.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+    await waitFor(() => expect(join).toHaveBeenCalled());
+    type('Your email', 'bea@example.com');
+    answer({});
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'ana@example.com',
+    );
+  });
+
   it('says what the email is for, from what age, and where to read more', () => {
     renderWithProviders(<WaitlistForm />);
 

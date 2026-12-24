@@ -1152,6 +1152,14 @@ export class AdminUsersService {
     id: string,
     data: UpdateWaitlistEntryDto,
   ) {
+    // Another entry may have the same email in capitals.
+    const taken =
+      data.email &&
+      (await this.prisma.waitlist.findFirst({
+        where: { ...emailEquals(data.email), id: { not: id } },
+        select: { id: true },
+      }));
+    if (taken) throw new BadRequestException('Email already on waitlist');
     const result = await this.prisma.waitlist.update({
       where: { id },
       data: {

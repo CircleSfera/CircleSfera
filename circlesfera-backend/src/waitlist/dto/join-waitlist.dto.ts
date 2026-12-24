@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { SUPPORTED_LOCALES } from '../../common/constants/locale.constants.js';
 import { normalizeEmail } from '../../common/utils/email.util.js';
@@ -27,9 +28,11 @@ export class JoinWaitlistDto {
   @MaxLength(254)
   email!: string;
 
-  // The language of the app when joining, for the emails of the list.
+  // The language of the app when joining, for the emails of the list. An
+  // empty one (null) is refused, not taken as absent: no email can be written
+  // in it, and the failure would tell who is not on the list yet.
   @ApiProperty({ required: false, enum: SUPPORTED_LOCALES })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsIn(SUPPORTED_LOCALES)
   locale?: Locale;
 

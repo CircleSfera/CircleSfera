@@ -51,6 +51,21 @@ describe('AdminUsersService: the Waitlist', () => {
     expect(prisma.waitlist.create).not.toHaveBeenCalled();
   });
 
+  it('does not give an entry the email of another, in whatever case', async () => {
+    prisma.waitlist.findFirst.mockResolvedValue({ id: 'w-0' });
+    await expect(
+      service.updateWaitlist('admin-1', 'w-1', { email: 'Ana@Example.com' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.waitlist.findFirst).toHaveBeenCalledWith({
+      where: {
+        email: { in: ['ana@example.com'], mode: 'insensitive' },
+        id: { not: 'w-1' },
+      },
+      select: { id: true },
+    });
+    expect(prisma.waitlist.update).not.toHaveBeenCalled();
+  });
+
   it('changes an entry, and the log says what changed without its content', async () => {
     await service.updateWaitlist('admin-1', 'w-1', {
       email: 'Eva@Example.com',

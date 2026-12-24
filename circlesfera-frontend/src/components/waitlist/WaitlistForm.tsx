@@ -31,9 +31,9 @@ export function WaitlistForm() {
   }, []);
 
   const join = useMutation({
-    mutationFn: () =>
+    mutationFn: (sent: string) =>
       waitlistApi.join({
-        email: email.trim(),
+        email: sent,
         locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
         captchaToken: captchaToken || undefined,
       }),
@@ -54,7 +54,7 @@ export function WaitlistForm() {
       toast.error(t('auth.captcha_required'));
       return;
     }
-    join.mutate();
+    join.mutate(email.trim());
   };
 
   if (join.isSuccess) {
@@ -69,7 +69,7 @@ export function WaitlistForm() {
           {t('waitlist.done_title')}
         </p>
         <p className="mt-2 break-words text-sm leading-relaxed text-white/80">
-          {t('waitlist.done_body', { email: email.trim() })}
+          {t('waitlist.done_body', { email: join.variables })}
         </p>
       </div>
     );
