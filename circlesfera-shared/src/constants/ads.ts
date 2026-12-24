@@ -140,6 +140,7 @@ export const AD_REJECTION_RULES = [
   'WEAPONS',
   'DRUGS',
   'TOBACCO',
+  'MEDICINES',
   'ALCOHOL',
   'GAMBLING',
   'SEXUAL',

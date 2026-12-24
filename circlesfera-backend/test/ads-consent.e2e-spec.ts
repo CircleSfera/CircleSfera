@@ -300,10 +300,15 @@ describe('Ads consent (e2e)', () => {
       orderBy: { answeredAt: 'asc' },
     });
     await prisma.adConsentProof.deleteMany({ where: { personKey } });
+    // Both answers, and the objection, which has no option.
     expect(proofs.map((proof) => proof.choice)).toEqual([
       'PERSONALISED',
       'GENERAL',
+      null,
     ]);
+    expect(proofs[2].answeredAt).toEqual(
+      exported.adContextObjection?.createdAt,
+    );
     // Nothing in it says who the person was.
     expect(JSON.stringify(proofs)).not.toContain(id);
     expect(JSON.stringify(proofs)).not.toContain(ofAge.email);
