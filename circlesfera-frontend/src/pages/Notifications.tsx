@@ -116,6 +116,10 @@ function targetPath(notif: {
   if (notif.targetType === 'live') {
     return `/live/${encodeURIComponent(notif.targetId)}`;
   }
+  // A promotion shown to nobody opens where it can be looked at and ended.
+  if (notif.targetType === 'promotion_not_shown') {
+    return '/creator/ads';
+  }
   // A tag waiting for the Profile's approval opens where it is approved.
   if (notif.targetType === 'tag_pending') {
     return '/accounts/tags';
@@ -141,7 +145,9 @@ const isOneLink = (notif: Notification): boolean =>
 const targetLabelKey = (notif: { targetType?: string | null }) =>
   isSupportNotice(notif)
     ? 'notifications.view_request'
-    : 'notifications.view_live';
+    : notif.targetType === 'promotion_not_shown'
+      ? 'notifications.view_promotions'
+      : 'notifications.view_live';
 
 /** How many people a grouped row of likes or followers stands for. */
 const othersOf = (notif: Notification) => notif.othersCount ?? 0;

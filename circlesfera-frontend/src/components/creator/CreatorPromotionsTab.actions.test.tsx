@@ -123,6 +123,40 @@ describe('CreatorPromotionsTab with campaigns', () => {
     expect(container.querySelectorAll('.animate-pulse')).toHaveLength(3);
   });
 
+  it.each([
+    [
+      { refundedAt: day(0) },
+      'The budget it did not use was given back to you.',
+    ],
+    [{}, 'The budget it did not use is being given back to you.'],
+    [{ chargedAt: null }, null],
+  ])(
+    'says why one was rejected, what happens with its money and how to appeal: %o',
+    async (over, money) => {
+      await show([
+        promo('a', {
+          status: 'REJECTED',
+          chargedAt: day(-2),
+          rejectionRule: 'MISLEADING',
+          rejectionReason: 'There is no such discount',
+          ...over,
+        }),
+      ]);
+
+      const detail = await open('Caption a');
+      expect(detail).toHaveTextContent('Rejected');
+      expect(detail).toHaveTextContent('There is no such discount');
+      expect(
+        within(detail).getByRole('link', { name: 'Appeal' }),
+      ).toHaveAttribute(
+        'href',
+        '/accounts/appeals?targetType=PROMOTION_REJECTION&targetId=a',
+      );
+      if (money) expect(detail).toHaveTextContent(money);
+      else expect(detail).not.toHaveTextContent(/given back/);
+    },
+  );
+
   it('lists every campaign with its state in words, running or not', async () => {
     await show([
       promo('a'),

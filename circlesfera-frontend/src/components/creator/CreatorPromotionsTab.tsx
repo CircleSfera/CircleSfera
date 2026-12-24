@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { usePromotionsSale } from '../../hooks/usePromotionsOnSale';
 import type {
   CancelPromotionResult,
@@ -224,6 +225,33 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
               {t('creator.promotions.ended_disputed')}
             </p>
           )}
+
+        {state === 'REJECTED' && (
+          <div className="space-y-2 text-sm text-white/80 leading-relaxed">
+            <p>
+              {[
+                promo.rejectionRule &&
+                  `${t(`admin.ad_rules.${promo.rejectionRule}`)}.`,
+                promo.rejectionReason,
+              ]
+                .filter(Boolean)
+                .join(' ')}{' '}
+              <Link
+                to={`/accounts/appeals?targetType=PROMOTION_REJECTION&targetId=${promo.id}`}
+                className="text-brand-primary-text underline hover:text-white"
+              >
+                {t('creator.campaigns.appeal')}
+              </Link>
+            </p>
+            {promo.refundedAt ? (
+              <p>{t('creator.promotions.rejected_refunded')}</p>
+            ) : promo.chargedAt &&
+              !promo.disputedAt &&
+              promo.budgetCents > 0 ? (
+              <p>{t('creator.promotions.rejected_refund_under_way')}</p>
+            ) : null}
+          </div>
+        )}
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
           {(

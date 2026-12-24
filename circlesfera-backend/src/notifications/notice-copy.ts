@@ -5,6 +5,7 @@ import type {
   ReportReason,
   SuspensionCause,
 } from '@prisma/client';
+import type { NotShownReason } from '../common/promotions/promotion-not-shown.js';
 
 // In-app notices and push texts, written in the recipient account's
 // language when the notice is created. Social notices hold only the action
@@ -42,6 +43,30 @@ export const AD_NEXT = {
   },
 } as const satisfies Record<string, Record<AdAfterAppeal, string>>;
 
+// Why a promotion that runs is shown to nobody, and what can be done.
+const NOT_SHOWN = {
+  en: {
+    POST_NOT_FOUND:
+      'the post is no longer available. If you cancel the campaign, the budget it did not use goes back to you.',
+    PROMOTION_CONTENT_NOT_PUBLIC:
+      'the post or the profile is not public. Make them public and it will be shown again, or cancel the campaign and the budget it did not use goes back to you.',
+    CONTENT_UNDER_REVIEW:
+      'we are reviewing the post. It will be shown again if it passes.',
+    PAYMENT_DISPUTED:
+      'the bank is disputing its payment. It will be shown again if the payment stands.',
+  },
+  es: {
+    POST_NOT_FOUND:
+      'la publicación ya no está disponible. Si cancelas la campaña, te devolvemos el presupuesto que no se ha usado.',
+    PROMOTION_CONTENT_NOT_PUBLIC:
+      'la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y te devolvemos el presupuesto que no se ha usado.',
+    CONTENT_UNDER_REVIEW:
+      'estamos revisando la publicación. Volverá a mostrarse si pasa la revisión.',
+    PAYMENT_DISPUTED:
+      'el banco tiene su pago en disputa. Volverá a mostrarse si el pago se mantiene.',
+  },
+} as const satisfies Record<string, Record<NotShownReason, string>>;
+
 export type Notice =
   | { key: 'post_liked' }
   | { key: 'comment_liked' }
@@ -78,6 +103,7 @@ export type Notice =
   | { key: 'live_host_warned'; reason: string }
   | { key: 'bot_labeled' }
   | { key: 'promotion_approved' }
+  | { key: 'promotion_not_shown'; reason: NotShownReason }
   | {
       key: 'promotion_rejected';
       rule: AdRejectionRule;
@@ -496,6 +522,8 @@ function renderEn(n: Notice): string {
       return `After a staff review, your account was labeled as possibly automated. ${APPEAL.en}`;
     case 'promotion_approved':
       return 'Your promotion was approved and is now running.';
+    case 'promotion_not_shown':
+      return `Your promotion is not being shown: ${NOT_SHOWN.en[n.reason]}`;
     case 'promotion_rejected':
       return `${endSentence(`We rejected the ad of your post: ${AD_RULE.en[n.rule]}. ${n.reason}`)}${n.refunded ? ' What was not spent is refunded.' : n.refundUnderWay ? ' What was not spent is being refunded.' : ''} ${APPEAL.en}`;
     case 'profile_warning':
@@ -645,6 +673,8 @@ function renderEs(n: Notice): string {
       return `Tras una revisión del equipo, tu cuenta se ha marcado como posiblemente automatizada. ${APPEAL.es}`;
     case 'promotion_approved':
       return 'Tu promoción ha sido aprobada y ya está en marcha.';
+    case 'promotion_not_shown':
+      return `Tu promoción no se está mostrando: ${NOT_SHOWN.es[n.reason]}`;
     case 'promotion_rejected':
       return `${endSentence(
         `Hemos rechazado el anuncio de tu publicación: ${AD_RULE.es[n.rule]}. ${n.reason}`,

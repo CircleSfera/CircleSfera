@@ -11,7 +11,11 @@ vi.mock('framer-motion', async () =>
   (await import('../test/still-motion')).stillMotion(),
 );
 vi.mock('../services/creator.service', () => ({
-  creatorApi: { getStats: vi.fn(), getActivityChart: vi.fn() },
+  creatorApi: {
+    getPromotionState: vi.fn(),
+    getStats: vi.fn(),
+    getActivityChart: vi.fn(),
+  },
 }));
 vi.mock('../components/creator/creatorToast', () => ({ creatorToast: toast }));
 vi.mock('../components/creator/CreatorShell', () => ({
@@ -122,6 +126,9 @@ describe('Creator', () => {
     vi.mocked(creatorApi.getActivityChart).mockResolvedValue({
       data: [{}, {}, {}],
     } as never);
+    vi.mocked(creatorApi.getPromotionState).mockResolvedValue({
+      data: { status: 'ACTIVE' },
+    } as never);
   });
 
   it('opens on the overview, with the figures and the activity of the creator', async () => {
@@ -224,6 +231,43 @@ describe('Creator', () => {
       expect(toast).toHaveBeenCalledWith(
         'Promotion payment received. The campaign will activate shortly.',
         'success',
+      );
+    });
+
+    it.each([
+      [
+        'REJECTED',
+        'We rejected this promotion and it will not be shown. What you paid goes back to you.',
+        'error',
+      ],
+      [
+        'CANCELLED',
+        'This promotion is cancelled and will not be shown. What you paid goes back to you.',
+        'info',
+      ],
+    ])(
+      'does not promise to show one that is %s',
+      async (status, message, kind) => {
+        vi.mocked(creatorApi.getPromotionState).mockResolvedValue({
+          data: { status },
+        } as never);
+        visit('/creator/ads?promotion=success&id=pr1');
+
+        await waitFor(() =>
+          expect(toast).toHaveBeenCalledExactlyOnceWith(message, kind),
+        );
+        expect(creatorApi.getPromotionState).toHaveBeenCalledWith('pr1');
+      },
+    );
+
+    it('says the payment was received when its state is not known', async () => {
+      vi.mocked(creatorApi.getPromotionState).mockRejectedValue(new Error('x'));
+      visit('/creator/ads?promotion=success&id=pr1');
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledExactlyOnceWith(
+          'Promotion payment received. The campaign will activate shortly.',
+          'success',
+        ),
       );
     });
 

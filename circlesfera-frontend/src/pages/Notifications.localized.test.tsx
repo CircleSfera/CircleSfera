@@ -269,6 +269,30 @@ describe('Notifications written for the reader', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('leads from a promotion that is not shown to the list of promotions', async () => {
+    const content =
+      'Tu promoción no se está mostrando: la publicación ya no está disponible.';
+    show([
+      notice({
+        type: 'PAYMENT',
+        senderId: null,
+        sender: null,
+        content,
+        targetType: 'promotion_not_shown',
+        targetId: 'promo-1',
+      }),
+    ]);
+
+    renderWithProviders(<Notifications />, { lng: 'es' });
+
+    expect(await screen.findByText(content)).toBeInTheDocument();
+    for (const link of screen.getAllByRole('link', {
+      name: 'Ver tus promociones',
+    })) {
+      expect(link).toHaveAttribute('href', '/creator/ads');
+    }
+  });
+
   it('shows an answer of support as coming from Support, with the way to the request', async () => {
     show([
       notice({

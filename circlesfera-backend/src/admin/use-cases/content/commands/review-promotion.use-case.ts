@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AdminAction, NotificationType, PromotionStatus } from '@prisma/client';
+import { promotionBuyerProfile } from '../../../../common/promotions/promotion-buyer.js';
 import { RefundPromotionUseCase } from '../../../../creator/use-cases/promotions/commands/refund-promotion.use-case.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -92,16 +93,15 @@ export class ReviewPromotionUseCase {
     }
 
     // Nobody to tell once the account is erased.
-    const recipientProfile =
+    const recipientId =
       rejected.userId &&
-      (await this.prisma.profile.findFirst({
-        where: { userId: rejected.userId },
-        select: { id: true },
-        orderBy: { createdAt: 'asc' },
+      (await promotionBuyerProfile(this.prisma, {
+        userId: rejected.userId,
+        targetId: rejected.targetId,
       }));
-    if (recipientProfile) {
+    if (recipientId) {
       await this.notificationsService.create({
-        recipientId: recipientProfile.id,
+        recipientId,
         type: NotificationType.MODERATION,
         notice: { key: 'promotion_rejected', rule, reason, ...refund },
         // About the promotion, not the post: a rejection is appealed as

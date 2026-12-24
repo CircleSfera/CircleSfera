@@ -1,10 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
 import {
-  type NotPromotable,
   PROMOTABLE_POST_SELECT,
-  whyNotPromotable,
+  type PromotablePost,
 } from '../../../../common/promotions/promotable-post.js';
+import { whyNotShown } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { ownPromotion } from '../own-promotion.js';
 
@@ -31,6 +31,7 @@ export class GetPromotionsQuery {
           PromotionStatus.COMPLETED,
           PromotionStatus.PENDING,
           PromotionStatus.CANCELLED,
+          PromotionStatus.REJECTED,
         ],
       },
     };
@@ -52,8 +53,7 @@ export class GetPromotionsQuery {
           thumbnail?: string | null;
           type?: string;
         } | null = null;
-        // Why one that is running is shown to nobody, if so.
-        let notShown: NotPromotable | 'PAYMENT_DISPUTED' | null = null;
+        let promoted: PromotablePost | null = null;
 
         if (promo.targetType === PromotionTargetType.POST) {
           const post = await this.prisma.post.findUnique({
@@ -65,9 +65,7 @@ export class GetPromotionsQuery {
               media: { take: 1, select: { url: true, type: true } },
             },
           });
-          if (promo.status === PromotionStatus.ACTIVE) {
-            notShown = whyNotPromotable(post);
-          }
+          promoted = post;
           if (post) {
             target = {
               caption: post.caption,
@@ -101,14 +99,15 @@ export class GetPromotionsQuery {
           }
         }
 
-        // Whatever its post is, or whether it is paused.
-        if (
-          promo.disputedAt &&
-          (promo.status === PromotionStatus.ACTIVE ||
-            promo.status === PromotionStatus.PAUSED)
-        ) {
-          notShown = 'PAYMENT_DISPUTED';
-        }
+        // Why one that is running is shown to nobody, if so. One that is
+        // paused says so only of its payment.
+        const reason = whyNotShown(promo, promoted);
+        const notShown =
+          promo.status === PromotionStatus.ACTIVE ||
+          (promo.status === PromotionStatus.PAUSED &&
+            reason === 'PAYMENT_DISPUTED')
+            ? reason
+            : null;
 
         // Wire money as integer cents (budgetCents / dailyBudgetCents).
         // `peopleReached` is the different people it reached;
@@ -125,5 +124,19 @@ export class GetPromotionsQuery {
       data: enriched,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
+  }
+
+  // How one of the person's own promotions stands, for whoever comes back
+  // from paying for it: staff may have rejected it meanwhile.
+  async state(
+    userId: string,
+    id: string,
+  ): Promise<{ status: PromotionStatus }> {
+    const promotion = await this.prisma.promotion.findFirst({
+      where: { id, userId },
+      select: { status: true },
+    });
+    if (!promotion) throw new NotFoundException('Promotion not found');
+    return promotion;
   }
 }

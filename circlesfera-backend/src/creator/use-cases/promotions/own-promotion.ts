@@ -9,6 +9,8 @@ const INTERNAL = [
   'refundSkippedAt',
   'refundSkippedReason',
   'refundWaivedCents',
+  'notShownSince',
+  'notShownToldAt',
 ] as const satisfies (keyof Promotion)[];
 
 type Internal = (typeof INTERNAL)[number];

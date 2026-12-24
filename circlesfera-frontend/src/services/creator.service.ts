@@ -96,6 +96,11 @@ export interface CreatorPromotion {
   refundedAt?: string | null;
   // The bank disputes its payment, or took it back.
   disputedAt?: string | null;
+  // When it was paid. One never paid has nothing to give back.
+  chargedAt?: string | null;
+  // The rule a rejected one breaks, and the facts.
+  rejectionRule?: string | null;
+  rejectionReason?: string | null;
   // Why it runs and is shown to nobody, if so.
   notShown?: NotShown | null;
   target?: {
@@ -141,6 +146,12 @@ export const creatorApi = {
       post: CreatorPost;
       chart: { date: string; views: number }[];
     }>(`analytics/post/${postId}/insights`),
+
+  // How one the person bought stands, once they come back from paying.
+  getPromotionState: (id: string) =>
+    apiClient.get<{ status: string }>(
+      `creator/promotions/${encodeURIComponent(id)}/state`,
+    ),
 
   // Whether promotions are on sale.
   getPromotionsOnSale: () =>
