@@ -1584,7 +1584,7 @@
       "message": "Send a message",
       "why_open": "Ad. Why am I seeing this ad?",
       "why_title": "Why am I seeing this ad?",
-      "why_language": "It is aimed at people who use the app in {{language}}, as you do.",
+      "why_language": "It is aimed at people who use the app in {{language}}.",
       "why_country": "It is aimed at people in {{country}}, the country you chose in settings or signed up from.",
       "why_interests": "You chose these topics in your interests: {{list}}.",
       "why_context": "You are looking at posts about these topics: {{list}}.",
@@ -1598,7 +1598,7 @@
       "paid_by": "@{{username}} paid to promote this post.",
       "countries": "It is shown to people in {{list}}.",
       "everywhere": "It is shown to people everywhere.",
-      "language": "Only people who use the app in {{language}} see it, as you do.",
+      "language": "Only people who use the app in {{language}} see it.",
       "nothing_else": "Promoted posts are not aimed by your interests or what you do in CircleSfera. The same promotion is shown to you at most three times a day.",
       "your_country": "Your country is the one you chose in settings, or the one you signed up from.",
       "change_country": "Change it"

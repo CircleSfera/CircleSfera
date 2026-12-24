@@ -598,6 +598,13 @@ describe('the review of ads', () => {
       expect(made[0].reviewStatus).toBe('APPROVED');
     });
 
+    it('of no language to every language, which is the same, changes nothing', async () => {
+      const { ads: made, adSet } = await approved();
+      adSet.languages = [];
+      await adSets.update(owner, adSet.id, { languages: ['es', 'en'] });
+      expect(made[0].reviewStatus).toBe('APPROVED');
+    });
+
     it('stops only the ad that changed; the campaign goes on with the others', async () => {
       const { ads: made, campaign } = await approved(2);
       await ads.update(owner, made[0].id, { postId: 'post-2' });

@@ -17,6 +17,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   PROMOTION_DAILY_BUDGETS_EUROS,
@@ -34,6 +35,9 @@ const upperCaseEach = ({ value }: { value: unknown }) =>
   Array.isArray(value)
     ? value.map((v) => (typeof v === 'string' ? v.toUpperCase() : v))
     : value;
+
+// A null is refused, not taken for nothing.
+const whenGiven = (_dto: unknown, value: unknown) => value !== undefined;
 
 export class CreatePromotionDto {
   @ApiProperty({ required: true, enum: PROMOTION_TARGETS })
@@ -98,7 +102,7 @@ export class CreatePromotionDto {
     uniqueItems: true,
     minItems: 1,
   })
-  @IsOptional()
+  @ValidateIf(whenGiven)
   @IsArray()
   @ArrayNotEmpty()
   @ArrayUnique()
@@ -136,7 +140,7 @@ export class UpdatePromotionDto {
     uniqueItems: true,
     minItems: 1,
   })
-  @IsOptional()
+  @ValidateIf(whenGiven)
   @IsArray()
   @ArrayNotEmpty()
   @ArrayUnique()

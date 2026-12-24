@@ -250,6 +250,7 @@ describe('CreatorController', () => {
     ['a country off the closed list', { countries: ['ES', 'XY'] }],
     ['a country twice', { countries: ['ES', 'es'] }],
     ['no language', { languages: [] }],
+    ['a null where there are languages', { languages: null }],
     ['a language the app is not in', { languages: ['fr'] }],
   ])('refuses a promotion with %s', async (_what, change) => {
     mockCreatePromotionUC.execute.mockClear();
@@ -338,6 +339,7 @@ describe('CreatorController', () => {
     ['countries as free text', { countries: 'Spain' }],
     ['a country off the closed list', { countries: ['ZZ'] }],
     ['no language', { languages: [] }],
+    ['a null where there are languages', { languages: null }],
     ['an end date that is not a date', { endDate: 'tomorrow' }],
     ['a budget per day off the choices', { dailyBudget: 7 }],
     ['an objective', { objective: 'REACH' }],
@@ -351,6 +353,20 @@ describe('CreatorController', () => {
       .expect(400);
 
     expect(mockManagePromotionUC.updatePromotion).not.toHaveBeenCalled();
+  });
+
+  it('takes the languages an edit names', async () => {
+    mockManagePromotionUC.updatePromotion.mockResolvedValue({ id: 'promo-1' });
+    await request(app.getHttpServer())
+      .patch('/api/v1/creator/promotions/promo-1')
+      .set(BEARER)
+      .send({ languages: ['en'] })
+      .expect(200);
+    expect(mockManagePromotionUC.updatePromotion).toHaveBeenLastCalledWith(
+      TEST_USER.userId,
+      'promo-1',
+      expect.objectContaining({ languages: ['en'] }),
+    );
   });
 
   it('records a promotion view as the session userId', async () => {

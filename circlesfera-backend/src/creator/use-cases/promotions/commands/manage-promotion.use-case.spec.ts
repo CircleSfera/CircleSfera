@@ -28,6 +28,7 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
   const mockPrismaService = {
     promotion: {
       findFirst: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
     },
   };
@@ -319,5 +320,17 @@ describe('ManagePromotionUseCase.cancelPromotion', () => {
     );
     const again = await useCase.cancelPromotion('user-1', 'promo-1');
     expect(again.refund.status).toBe('none');
+  });
+
+  it('writes the languages an edit names, and leaves them alone in any other', async () => {
+    mockPrismaService.promotion.findFirst.mockResolvedValue(basePromo());
+    mockPrismaService.promotion.update.mockResolvedValue(basePromo());
+    const written = () =>
+      mockPrismaService.promotion.update.mock.lastCall?.[0].data;
+
+    await useCase.updatePromotion('user-1', 'promo-1', { languages: ['en'] });
+    expect(written()).toEqual({ languages: ['en'] });
+    await useCase.updatePromotion('user-1', 'promo-1', { countries: ['ES'] });
+    expect(written()).toEqual({ countries: 'ES', languages: undefined });
   });
 });
