@@ -156,7 +156,7 @@ describe('Promoted posts in the feed (e2e)', () => {
   });
 
   it('counts the view of the person it was shown to, and of no one else', async () => {
-    const { promotionId } = await promote(advertiser);
+    const { postId, promotionId } = await promote(advertiser);
     const views = new RecordPromotionInteractionUseCase(prisma);
     const stranger = await person();
 
@@ -194,6 +194,22 @@ describe('Promoted posts in the feed (e2e)', () => {
         select: { clicks: true },
       }),
     ).toEqual({ clicks: 1 });
+
+    // Its post removed, for whoever still has it on screen: not charged.
+    await prisma.post.update({
+      where: { id: postId },
+      data: { deletedAt: new Date() },
+    });
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+    await prisma.post.update({
+      where: { id: postId },
+      data: { deletedAt: null },
+    });
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: true,
+    });
 
     // The next day, without being shown it again: not counted.
     await prisma.promotionView.updateMany({

@@ -11,6 +11,7 @@ function promo(over: Record<string, unknown> = {}) {
     id: 'promo-1',
     budgetCents: 3500,
     userId: 'owner',
+    targetId: 'post-1',
     status: 'ACTIVE',
     endDate: new Date('2026-10-20T00:00:00Z'),
     dailyBudgetCents: 500,
@@ -22,8 +23,26 @@ function promo(over: Record<string, unknown> = {}) {
   };
 }
 
+// A post that may be promoted, of an open account.
+const POST = {
+  id: 'post-1',
+  moderationStatus: 'VISIBLE',
+  moderationPassedAt: new Date('2026-10-01T00:00:00Z'),
+  deletedAt: null,
+  archivedAt: null,
+  scheduledStatus: 'PUBLISHED',
+  visibility: 'PUBLIC',
+  contentRating: 'GENERAL',
+  profile: {
+    privacyLevel: 'PUBLIC',
+    isAccountBanned: false,
+    user: { isActive: true },
+  },
+};
+
 describe('RecordPromotionInteractionUseCase.recordView', () => {
   let tx: {
+    post: { findUnique: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
     promotionView: { findFirst: ReturnType<typeof vi.fn> };
@@ -44,6 +63,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
     tx = {
       $queryRaw: vi.fn(),
+      post: { findUnique: vi.fn().mockResolvedValue(POST) },
       promotion: { update: vi.fn() },
       // Not seen on an earlier day, unless a test says so.
       promotionView: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -214,6 +234,36 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
       success: false,
     });
     expect(tx.promotion.update).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, object | null]>([
+    ['erased', null],
+    ['removed by staff', { ...POST, moderationStatus: 'REMOVED' }],
+    ['held by moderation', { ...POST, moderationPassedAt: null }],
+    ['deleted', { ...POST, deletedAt: new Date() }],
+    ['archived', { ...POST, archivedAt: new Date() }],
+    ['kept from everyone', { ...POST, visibility: 'FOLLOWERS' }],
+    [
+      'of a private Profile',
+      { ...POST, profile: { ...POST.profile, privacyLevel: 'PRIVATE' } },
+    ],
+    [
+      'of a banned Profile',
+      { ...POST, profile: { ...POST.profile, isAccountBanned: true } },
+    ],
+    [
+      'of a closed or banned account',
+      { ...POST, profile: { ...POST.profile, user: { isActive: false } } },
+    ],
+  ])('charges nothing once its post is %s', async (_, post) => {
+    tx.post.findUnique.mockResolvedValue(post);
+    answers(promo());
+    expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+      success: false,
+    });
+    expect(tx.promotion.update).not.toHaveBeenCalled();
+    // Nor does it use up one of the views of the day.
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('charges nothing once its end date has passed', async () => {
