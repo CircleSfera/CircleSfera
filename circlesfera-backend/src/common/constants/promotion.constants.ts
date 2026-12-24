@@ -23,3 +23,7 @@ export const PROMOTION_VIEWS_PER_PERSON_PER_DAY = 3;
 export function eurosToCents(euros: number): number {
   return Math.max(0, Math.round(euros * 100));
 }
+
+// Who saw which ad is kept these days at most, also while its campaign runs:
+// after them the same person counts as somebody else.
+export const AD_IMPRESSION_KEPT_DAYS = 90;

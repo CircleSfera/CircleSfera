@@ -5,10 +5,13 @@ import {
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { campaignNotFound, campaignsOf } from './ad-drafts.js';
 import type { Advertiser } from './ads-access.service.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const OF_A_GROUP = {
   _sum: { views: true, clicks: true, spentCents: true },
@@ -66,21 +69,37 @@ export class AdFiguresService {
       ),
     );
     const total = byAd.map(totalsOf).reduce(added, NOTHING);
-    const enough = isCrowd(campaign.peopleReached);
+    // Of a campaign longer than what is kept of who saw it, whoever came back
+    // was counted again: only how many there are at least is known.
+    const last = byDay[0]?.day.getTime() ?? 0;
+    const first = byDay.at(-1)?.day.getTime() ?? 0;
+    const isCounted = last - first < AD_IMPRESSION_KEPT_DAYS * DAY_MS;
+    const atLeast = isCounted
+      ? campaign.peopleReached
+      : Math.max(...byAd.map(atLeastIn));
+    const enough = isCrowd(atLeast);
     const ads = shownOf(byAd, ({ adId }) => reached.get(adId) ?? 0);
     // Whoever bought them knows where and when each ad ran: with one kept back,
     // the places and the days would tell it.
-    const isEveryAdShown = ads.size === byAd.length;
-    const placements = shownOf(isEveryAdShown ? byPlacement : [], (group) =>
+    // And with a place or a day kept back, what each of several ads got would.
+    const besideAds = <T extends Group>(
+      groups: T[],
+      peopleIn: (group: T) => number,
+    ): Set<T> => {
+      const shown = shownOf(groups, peopleIn);
+      const isWhole = shown.size === groups.length || byAd.length === 1;
+      return ads.size === byAd.length && isWhole ? shown : new Set();
+    };
+    const placements = besideAds(byPlacement, (group) =>
       // The only place is where everybody saw it.
-      byPlacement.length === 1 ? campaign.peopleReached : atLeastIn(group),
+      byPlacement.length === 1 ? atLeast : atLeastIn(group),
     );
-    const days = shownOf(isEveryAdShown ? byDay : [], atLeastIn);
+    const days = besideAds(byDay, atLeastIn);
     return {
       // What was paid for is always told.
       views: total.views,
       spentCents: total.spentCents,
-      people: enough ? campaign.peopleReached : null,
+      people: enough && isCounted ? campaign.peopleReached : null,
       clicks: enough ? total.clicks : null,
       byAd: byAd.map((group) => ({
         adId: group.adId,

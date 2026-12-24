@@ -17,7 +17,6 @@ import {
 } from '../common/testing/http-controller.js';
 import { FeedController } from './feed.controller.js';
 import { FeedService } from './feed.service.js';
-import { withoutPromotionsForMembers } from './paid-posts-for-members.js';
 
 describe('FeedController', () => {
   let app: INestApplication;
@@ -80,6 +79,12 @@ describe('FeedController', () => {
       await app.get(FeedController).getBetweenStories(member, { places: 2 }),
     ).toEqual({ data: [] });
     expect(mockService.betweenStories).not.toHaveBeenCalled();
+
+    const page = { page: 1, limit: 10 };
+    await app.get(FeedController).getForYou(member, page);
+    expect(mockService.getHybridFeed.mock.calls[0].at(-1)).toBe(false);
+    await app.get(FeedController).getFollowing(member, page);
+    expect(mockService.getFollowingFeed.mock.calls[0].at(-1)).toBe(false);
   });
 
   it('rejects the Favorites feed without a session', async () => {
@@ -117,6 +122,7 @@ describe('FeedController', () => {
       TEST_USER.profileId,
       expect.objectContaining({ page: 1, limit: 10 }),
       TEST_USER.userId,
+      true,
     );
   });
 
@@ -141,32 +147,7 @@ describe('FeedController', () => {
     expect(mockService.getFollowingFeed).toHaveBeenCalledWith(
       TEST_USER.profileId,
       expect.objectContaining({ page: 1, limit: 10 }),
+      true,
     );
-  });
-});
-
-describe('withoutPromotionsForMembers', () => {
-  const feed = {
-    data: [{ id: 'a' }, { id: 'promo', isPromoted: true }, { id: 'b' }],
-    meta: { total: 3, page: 1, limit: 10, totalPages: 1 },
-  };
-
-  it("takes promoted posts out of a team member's feed", () => {
-    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
-    expect(withoutPromotionsForMembers(member, feed)).toEqual({
-      data: [{ id: 'a' }, { id: 'b' }],
-      meta: feed.meta,
-    });
-  });
-
-  it("leaves the owner's own feed as it was built", () => {
-    expect(withoutPromotionsForMembers(TEST_USER, feed)).toBe(feed);
-    expect(withoutPromotionsForMembers(null, feed)).toBe(feed);
-  });
-
-  it('leaves a result without a page of posts unchanged', () => {
-    const member = { ...TEST_USER, memberRole: 'ADMINISTRATOR' as const };
-    const odd = { items: [] };
-    expect(withoutPromotionsForMembers(member, odd)).toBe(odd);
   });
 });

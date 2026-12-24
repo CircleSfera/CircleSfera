@@ -144,6 +144,23 @@ describe('whether ads make people leave', () => {
       });
     });
 
+    it.each([
+      [{ isEnabled: false, percentage: 10 }, { endedOn: null }],
+      [
+        { isEnabled: true, percentage: 20 },
+        { endedOn: null, percentage: { not: 20 } },
+      ],
+    ])('ends as soon as staff change its switch: %j', async (flag, others) => {
+      await service.endOthersThan(flag);
+      expect(table.deleteMany).toHaveBeenCalledWith({
+        where: { ...others, cameBack: null },
+      });
+      expect(table.updateMany).toHaveBeenCalledWith({
+        where: others,
+        data: { endedOn: expect.any(Date), userId: null },
+      });
+    });
+
     it('goes on counting while it is on for nobody new', async () => {
       turn(true, 0);
       await service.countDue();

@@ -88,8 +88,9 @@ export default function CampaignFigures({
       : rows?.[group];
 
   // One that waits for review or was rejected may have run before: nothing is
-  // said of it unless it did.
-  if (!SHOWN.includes(campaign.status) && !data?.views) return null;
+  // said of it once it is known that it did not.
+  const isUnseen = isLoading || data?.views === 0;
+  if (!SHOWN.includes(campaign.status) && isUnseen) return null;
 
   return (
     <CreatorSection title={t('creator.campaigns.figures.title')}>

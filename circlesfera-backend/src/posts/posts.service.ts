@@ -541,7 +541,12 @@ export class PostsService {
   // Retrieve a video-only feed (Frames/Reels) with pagination.
   // Param pagination: Page and limit parameters
   // Param currentProfileId: The viewer, for engagement flags
-  async getFramesFeed(pagination: PaginationDto, currentProfileId: string) {
+  // Param hasPaid: Whether ads go among them
+  async getFramesFeed(
+    pagination: PaginationDto,
+    currentProfileId: string,
+    hasPaid = true,
+  ) {
     const { page = 1, limit = 10, cursor } = pagination;
     const skip = cursor ? 1 : (page - 1) * limit;
     const content = await loadViewerContent(this.prisma, currentProfileId);
@@ -582,13 +587,16 @@ export class PostsService {
         },
       }),
     ]);
-    const frames = await this.paidPosts.among(
-      await asShown(posts),
-      currentProfileId,
-      'FRAMES',
-      async (where) =>
-        asShown(await this.prisma.post.findMany({ where, include })),
-    );
+    const own = await asShown(posts);
+    const frames = hasPaid
+      ? await this.paidPosts.among(
+          own,
+          currentProfileId,
+          'FRAMES',
+          async (where) =>
+            asShown(await this.prisma.post.findMany({ where, include })),
+        )
+      : own;
 
     return createPaginatedResult(
       await withFollowStatus(this.prisma, frames, currentProfileId),

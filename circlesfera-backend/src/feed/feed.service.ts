@@ -14,6 +14,7 @@ import {
   PaginationDto,
 } from '../common/dto/pagination.dto.js';
 import { getBlockedProfileIds } from '../common/policies/block.policy.js';
+import { withLikeCountAsSeenBy } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
   SHOWN_COMMENTS_COUNT,
@@ -133,6 +134,7 @@ export class FeedService {
     profileId: string,
     pagination: PaginationDto,
     accountUserId?: string | null,
+    hasPaid = true,
   ) {
     const { page = 1, limit = 10 } = pagination;
     const skip = (page - 1) * limit;
@@ -149,7 +151,7 @@ export class FeedService {
         accountUserId,
       );
       if (followingFirst) {
-        return this.getFollowingFeed(profileId, pagination);
+        return this.getFollowingFeed(profileId, pagination, hasPaid);
       }
     }
 
@@ -164,7 +166,7 @@ export class FeedService {
       ? `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
-    if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId);
+    if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
     // Build the hybrid feed
     try {
@@ -338,6 +340,7 @@ export class FeedService {
           skip,
           profileId,
           asOf,
+          hasPaid,
         );
         return { ...fallback, asOf: asOf.toISOString() };
       }
@@ -392,7 +395,7 @@ export class FeedService {
       const ttl = process.env.NODE_ENV === 'production' ? 180000 : 1000;
       await this.cacheManager.set(cacheKey, result, ttl);
 
-      return await this.withPaidPosts(result, profileId);
+      return await this.withPaidPosts(result, profileId, hasPaid);
     } catch (error) {
       console.error('Error generating Hybrid Feed:', error);
       const fallback = await this.getTrendingFeed(
@@ -401,6 +404,7 @@ export class FeedService {
         skip,
         profileId,
         asOf,
+        hasPaid,
       );
       return { ...fallback, asOf: asOf.toISOString() };
     }
@@ -409,7 +413,11 @@ export class FeedService {
   // Chronological feed from Followed users.
   // Sensitive (`MATURE`) posts are not hidden here: Following is who the
   // Viewer chose. Blur still applies. Discovery feeds filter separately.
-  async getFollowingFeed(profileId: string, pagination: PaginationDto) {
+  async getFollowingFeed(
+    profileId: string,
+    pagination: PaginationDto,
+    hasPaid = true,
+  ) {
     const { page = 1, limit = 10 } = pagination;
     const skip = (page - 1) * limit;
     const viewerSettings = await this.getViewerContentSettings(profileId);
@@ -612,6 +620,7 @@ export class FeedService {
     return this.withPaidPosts(
       createPaginatedResult(formattedPosts, total, page, limit),
       profileId,
+      hasPaid,
     );
   }
 
@@ -752,7 +761,8 @@ export class FeedService {
     limit: number,
     skip: number,
     currentProfileId: string,
-    asOf?: Date,
+    asOf: Date | undefined,
+    hasPaid: boolean,
   ) {
     const viewerSettings =
       await this.getViewerContentSettings(currentProfileId);
@@ -762,7 +772,9 @@ export class FeedService {
     const viewerKey = viewerCacheKey(viewerSettings);
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
-    if (cachedFeed) return this.withPaidPosts(cachedFeed, currentProfileId);
+    if (cachedFeed) {
+      return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
+    }
 
     const mutes = await this.prisma.mute.findMany({
       where: {
@@ -840,15 +852,18 @@ export class FeedService {
     const ttl = process.env.NODE_ENV === 'production' ? 300000 : 1000;
     await this.cacheManager.set(cacheKey, result, ttl);
 
-    return this.withPaidPosts(result, currentProfileId);
+    return this.withPaidPosts(result, currentProfileId, hasPaid);
   }
 
   // A page of posts with what is paid for in its places. It is chosen each
-  // time the page is read, never cached with it.
+  // time the page is read, never cached with it. A team member who browses as
+  // the Profile is given none, and none is chosen for its owner meanwhile.
   private async withPaidPosts<T extends { data: any[] }>(
     page: T,
     profileId: string,
+    hasPaid: boolean,
   ): Promise<T> {
+    if (!hasPaid) return page;
     const data = await this.paidPosts.among<any>(
       page.data,
       profileId,
@@ -859,7 +874,7 @@ export class FeedService {
   }
 
   // The ads to show between the stories of one person and the next. Not one
-  // that would show blurred: a story has nothing to uncover it with.
+  // of sensitive content, nor of words alone: a story is a picture.
   async betweenStories(profileId: string, places: number) {
     return this.paidPosts.choose(
       [],
@@ -868,7 +883,9 @@ export class FeedService {
       'STORIES',
       (where, content) =>
         this.loadPaidPosts(
-          { AND: [where, { contentRating: 'GENERAL' }] },
+          {
+            AND: [where, { contentRating: 'GENERAL' }, { media: { some: {} } }],
+          },
           content,
           profileId,
         ),
@@ -885,7 +902,7 @@ export class FeedService {
       include: { ...this.postHydrationInclude(profileId), audio: true },
     });
     return posts.map(({ likes, media, ...post }) => ({
-      ...post,
+      ...withLikeCountAsSeenBy(post, profileId),
       collaborator: shownCollaborator(post.collaborator),
       media: media.map(resolveMediaFields),
       isLiked: Array.isArray(likes) && likes.length > 0,

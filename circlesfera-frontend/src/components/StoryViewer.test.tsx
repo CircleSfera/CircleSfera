@@ -716,6 +716,15 @@ describe('StoryViewer', () => {
       await settle();
       expect(hide).toHaveBeenCalledWith('shop');
       expect(position()).toBe('Story 1 of 1 from dani');
+
+      // Nor is it met again going back, or forth after it.
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await settle();
+      expect(position()).toMatch(/^Story/);
+      expect(position()).not.toContain('dani');
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from dani');
     });
 
     it('waits while why it is shown is being read', async () => {

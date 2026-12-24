@@ -1,3 +1,4 @@
+import { AD_RETENTION_FLAG } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
@@ -8,6 +9,7 @@ import {
 import { AdminAction, type Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import type Stripe from 'stripe';
+import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
 import { withPrimaryProfile } from '../common/utils/user-profile-shape.util.js';
@@ -24,6 +26,8 @@ export class AdminOpsService {
     @Inject(AIService) private readonly aiService: AIService,
     @Inject(PaymentsService) private readonly paymentsService: PaymentsService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    @Inject(AdRetentionService)
+    private readonly adRetention: AdRetentionService,
   ) {}
 
   private async logAction(
@@ -255,6 +259,7 @@ export class AdminOpsService {
     });
 
     await this.cacheManager.del(`feature_flag:${key}`);
+    if (key === AD_RETENTION_FLAG) await this.adRetention.endOthersThan(flag);
     await this.logAction(
       adminId,
       AdminAction.MANUAL_OVERRIDE,
@@ -274,6 +279,9 @@ export class AdminOpsService {
 
     await this.prisma.featureFlag.delete({ where: { key } });
     await this.cacheManager.del(`feature_flag:${key}`);
+    if (key === AD_RETENTION_FLAG) {
+      await this.adRetention.endOthersThan({ isEnabled: false, percentage: 0 });
+    }
     await this.logAction(
       adminId,
       AdminAction.MANUAL_OVERRIDE,

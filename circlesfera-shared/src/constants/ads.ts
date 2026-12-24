@@ -284,7 +284,10 @@ export interface AdCampaignFigures {
  */
 export const AD_RETENTION_FLAG = 'ads_withheld';
 
-/** Whoever comes back between these days after the first counts. */
+/**
+ * Whoever comes back from the first of these days after they came in counts;
+ * it is looked at once the last one is over.
+ */
 export const AD_RETENTION_FROM_DAY = 30;
 export const AD_RETENTION_TO_DAY = 36;
 

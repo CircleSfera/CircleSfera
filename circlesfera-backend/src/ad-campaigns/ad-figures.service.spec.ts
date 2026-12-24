@@ -158,6 +158,73 @@ describe('the figures of a campaign', () => {
     ]);
   });
 
+  it('of places and days are not told with one kept back, as each ad of several would tell it', async () => {
+    campaign(400, { a: 100, b: 200, d: 100 });
+    // One only among Frames, one only in the feed, and one that a single
+    // person saw between stories.
+    const adId = [
+      { adId: 'a', ...group(100) },
+      { adId: 'b', ...group(200) },
+      { adId: 'd', ...group(100, 99) },
+    ];
+    const placement = [
+      { placement: 'FEED', ...group(299, 200) },
+      { placement: 'FRAMES', ...group(100) },
+      { placement: 'STORIES', ...group(1) },
+    ];
+    const byDay = [
+      { day: new Date('2026-05-03T00:00:00Z'), ...group(5) },
+      { day: new Date('2026-05-02T00:00:00Z'), ...group(195) },
+      { day: new Date('2026-05-01T00:00:00Z'), ...group(200) },
+    ];
+    kept({ adId, placement, day: byDay });
+    const told = await service.of(owner, 'c-1');
+    expect(told.byAd.every(({ figures }) => figures)).toBe(true);
+    expect(told.byPlacement.some(({ figures }) => figures)).toBe(false);
+    expect(told.byDay.some(({ figures }) => figures)).toBe(false);
+
+    // With one ad only there is nothing to take away from the total.
+    campaign(400, { d: 400 });
+    kept({ adId: [{ adId: 'd', ...group(400) }], placement, day: byDay });
+    expect(
+      (await service.of(owner, 'c-1')).byPlacement.map(
+        ({ figures }) => figures?.views,
+      ),
+    ).toEqual([299, undefined, undefined]);
+  });
+
+  it('of a campaign longer than what is kept of who saw it do not say how many people', async () => {
+    // Fifty people, counted again once who saw it was forgotten.
+    campaign(100, { a: 50, b: 50 });
+    const day = (date: string, views: number) => ({
+      day: new Date(`${date}T00:00:00Z`),
+      ...group(views),
+    });
+    kept({
+      adId: [
+        { adId: 'a', ...group(50) },
+        { adId: 'b', ...group(50) },
+      ],
+      placement: [{ placement: 'FEED', ...group(100, 50) }],
+      day: [day('2026-07-30', 50), day('2026-05-01', 50)],
+    });
+    expect(await service.of(owner, 'c-1')).toMatchObject({
+      views: 100,
+      people: null,
+      clicks: null,
+      byPlacement: [{ figures: null }],
+    });
+
+    kept({
+      adId: [{ adId: 'a', ...group(300, 150) }],
+      day: [day('2026-07-30', 150), day('2026-05-01', 150)],
+    });
+    expect(await service.of(owner, 'c-1')).toMatchObject({
+      people: null,
+      clicks: 3,
+    });
+  });
+
   it('are nothing before anybody has seen it', async () => {
     campaign(0, { a: 0 });
     expect(await service.of(owner, 'c-1')).toEqual({

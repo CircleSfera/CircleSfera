@@ -71,7 +71,8 @@ export class AdRetentionService {
   }
 
   // Counts whoever has had the time to come back, the same way in both groups:
-  // an account that was closed did not.
+  // an account that was closed did not. Only when each person was last here is
+  // kept, so it is asked once, on the day after the last one.
   @Cron(CronExpression.EVERY_DAY_AT_5AM)
   async countDue(): Promise<void> {
     const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
@@ -92,22 +93,7 @@ export class AdRetentionService {
             AND r."startedOn" < ${utcDay(before(AD_RETENTION_TO_DAY))}::date
         `;
       }
-      // One ends when it is turned off or its percentage changes. At nought it
-      // takes nobody and goes on counting.
-      if (!isEnabled || percentage > 0) {
-        const ends = {
-          endedOn: null,
-          ...(isEnabled ? { percentage: { not: percentage } } : {}),
-        };
-        // It says nothing of whoever had not had the time.
-        await this.prisma.adRetention.deleteMany({
-          where: { ...ends, cameBack: null },
-        });
-        await this.prisma.adRetention.updateMany({
-          where: ends,
-          data: { endedOn: before(0), userId: null },
-        });
-      }
+      await this.endOthersThan({ isEnabled, percentage });
       await this.prisma.adRetention.updateMany({
         where: {
           userId: { not: null },
@@ -121,6 +107,31 @@ export class AdRetentionService {
     } catch (error) {
       this.logger.error('Who came back was not counted', error);
     }
+  }
+
+  // One test ends when it is turned off or its percentage changes, as soon as
+  // staff do it: put back as it was, it is another. At nought it takes nobody
+  // and goes on counting.
+  async endOthersThan({
+    isEnabled,
+    percentage,
+  }: {
+    isEnabled: boolean;
+    percentage: number;
+  }): Promise<void> {
+    if (isEnabled && percentage === 0) return;
+    const ends = {
+      endedOn: null,
+      ...(isEnabled ? { percentage: { not: percentage } } : {}),
+    };
+    // It says nothing of whoever had not had the time.
+    await this.prisma.adRetention.deleteMany({
+      where: { ...ends, cameBack: null },
+    });
+    await this.prisma.adRetention.updateMany({
+      where: ends,
+      data: { endedOn: new Date(`${utcDay()}T00:00:00.000Z`), userId: null },
+    });
   }
 
   // Of the test that goes on, or of the last one: two together are made up of

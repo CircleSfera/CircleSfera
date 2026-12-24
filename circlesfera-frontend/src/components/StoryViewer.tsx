@@ -128,6 +128,9 @@ export default function StoryViewer({
   const [withThem, setWithThem] = useState<{ of: Story[]; all: Story[] }>();
   const stories = withThem?.of === opened ? withThem.all : opened;
   const [adPanel, setAdPanel] = useState<StoryAdPanel | null>(null);
+  // The ads whose advertiser was hidden: they are passed over both ways. One
+  // is never the first nor the last.
+  const passedOver = useRef(new Set<string>());
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [viewers, setViewers] = useState<UserWithProfile[]>([]);
@@ -193,11 +196,15 @@ export default function StoryViewer({
     },
     // Going on to another person starts at their first story not seen.
     getNextIndex: (index) => {
-      const next = index + 1;
+      const next = passedOver.current.has(stories[index + 1].id)
+        ? index + 2
+        : index + 1;
       if (stories[next].profileId === stories[index].profileId) return next;
       const { end } = storiesOfPerson(stories, next);
       return next + firstToSee(stories.slice(next, end));
     },
+    getPreviousIndex: (index) =>
+      passedOver.current.has(stories[index - 1].id) ? index - 2 : index - 1,
     isPausedOverride: isWaiting,
   });
 
@@ -1063,7 +1070,10 @@ export default function StoryViewer({
           ad={adPost.ad}
           panel={adPanel}
           onChange={setAdPanel}
-          onHidden={handleNext}
+          onHidden={() => {
+            passedOver.current.add(`ad-${adPost.ad?.id}`);
+            handleNext();
+          }}
         />
       )}
       {showDeleteConfirm && (

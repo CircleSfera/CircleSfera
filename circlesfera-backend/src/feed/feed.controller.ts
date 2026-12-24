@@ -9,7 +9,7 @@ import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
 import { BetweenStoriesDto } from './dto/between-stories.dto.js';
 import { FeedService } from './feed.service.js';
-import { withoutPromotionsForMembers } from './paid-posts-for-members.js';
+import { isShownPaid } from './paid-posts-for-members.js';
 
 @Controller('feed')
 export class FeedController {
@@ -24,13 +24,11 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return withoutPromotionsForMembers(
-      user,
-      await this.feedService.getHybridFeed(
-        user.profileId,
-        pagination,
-        user.userId,
-      ),
+    return this.feedService.getHybridFeed(
+      user.profileId,
+      pagination,
+      user.userId,
+      isShownPaid(user),
     );
   }
 
@@ -43,9 +41,10 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return withoutPromotionsForMembers(
-      user,
-      await this.feedService.getFollowingFeed(user.profileId, pagination),
+    return this.feedService.getFollowingFeed(
+      user.profileId,
+      pagination,
+      isShownPaid(user),
     );
   }
 
@@ -58,7 +57,7 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() { places }: BetweenStoriesDto,
   ) {
-    if (user.memberRole) return { data: [] };
+    if (!isShownPaid(user)) return { data: [] };
     return {
       data: await this.feedService.betweenStories(user.profileId, places),
     };

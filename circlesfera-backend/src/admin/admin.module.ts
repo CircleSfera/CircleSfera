@@ -1,5 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { AdDeliveryModule } from '../ad-delivery/ad-delivery.module.js';
 import { AdminAuthModule } from '../admin-auth/admin-auth.module.js';
 import { AIModule } from '../ai/ai.module.js';
 import { AudioModule } from '../audio/audio.module.js';
@@ -65,6 +66,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
 @Module({
   imports: [
     PrismaModule,
+    AdDeliveryModule,
     AdminAuthModule,
     AudioModule,
     AIModule,

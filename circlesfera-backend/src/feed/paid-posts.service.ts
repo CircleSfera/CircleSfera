@@ -297,7 +297,11 @@ export class PaidPostsService {
     // whole list fail, and the call alone does not check it.
     const where = {
       ...MODERATION_PASSED_POST,
-      ...matureWhere(content),
+      // Not one that would show blurred: it would be paid for unseen.
+      ...matureWhere({
+        ...content,
+        allowMature: content.allowMature && !content.blurSensitiveContent,
+      }),
       id: { notIn: hidden.hiddenPostIds },
       profileId: { notIn: hidden.hiddenAuthorIds },
       visibility: 'PUBLIC',

@@ -573,6 +573,18 @@ describe('CreatorAdsTab', () => {
       expect(result().queryByText('0')).not.toBeInTheDocument();
     });
 
+    it.each(['IN_REVIEW', 'REJECTED'] as const)(
+      'of one that ran before and is %s can be asked for again when they fail',
+      async (status) => {
+        api.figures.mockRejectedValueOnce(new Error('down'));
+        api.figures.mockResolvedValue(figures());
+        await showCampaign({ status });
+        await screen.findByRole('heading', { name: 'Results' });
+        fireEvent.click(result().getByRole('button', { name: /again/i }));
+        expect(await result().findByText('Views')).toBeInTheDocument();
+      },
+    );
+
     it('is nothing yet, or could not be loaded', async () => {
       api.figures.mockRejectedValueOnce(new Error('down'));
       api.figures.mockResolvedValue(figures({ views: 0 }));

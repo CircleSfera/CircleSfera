@@ -42,7 +42,7 @@ describe('FeedService', () => {
   let paidPosts: PaidPostsService;
   // A page of the feed with what is paid for in its places.
   const withPaidPosts = async (page: { id: string }[], viewer: string) =>
-    (await (service as any).withPaidPosts({ data: page }, viewer)).data;
+    (await (service as any).withPaidPosts({ data: page }, viewer, true)).data;
 
   beforeAll(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
@@ -1353,14 +1353,23 @@ describe('FeedService', () => {
             id: `post-of-${id}`,
             likes: [],
             media: [],
+            profileId: 'shop',
+            hideLikes: id === 'a',
+            _count: { likes: 7 },
           })),
         );
 
         const between = await service.betweenStories('viewer-prof', 2);
 
         expect(between).toMatchObject([
-          { id: 'post-of-a', isPromoted: true, ad: { id: 'a' } },
-          { id: 'post-of-b', isPromoted: true, ad: { id: 'b' } },
+          // The likes its author hides are hidden here too.
+          {
+            id: 'post-of-a',
+            isPromoted: true,
+            ad: { id: 'a' },
+            _count: { likes: null },
+          },
+          { id: 'post-of-b', ad: { id: 'b' }, _count: { likes: 7 } },
         ]);
         expect(mockAdDelivery.candidates).toHaveBeenCalledWith(
           expect.objectContaining({ userId: 'viewer-user' }),
@@ -1374,9 +1383,10 @@ describe('FeedService', () => {
         );
         // Promotions are of the feed only.
         expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
-        expect(
-          mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where.AND,
-        ).toContainEqual({ contentRating: 'GENERAL' });
+        const { AND } =
+          mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where ?? {};
+        expect(AND).toContainEqual({ contentRating: 'GENERAL' });
+        expect(AND).toContainEqual({ media: { some: {} } });
       });
 
       it('looks for none for someone under 18 or on a plan without them', async () => {
@@ -1453,6 +1463,25 @@ describe('FeedService', () => {
         }),
       );
     });
+
+    it.each([
+      [true, 'GENERAL'],
+      [false, undefined],
+    ])(
+      'gives nothing paid for that would show blurred: blurring is %s',
+      async (blurSensitiveContent, contentRating) => {
+        mockPrismaService.userSettings.findUnique.mockResolvedValue({
+          contentPreference: 'MATURE',
+          blurSensitiveContent,
+        });
+        await feedSeenBy('BASIC', true);
+        expect(
+          mockPrismaService.post.findMany.mock.lastCall?.[0].where
+            .contentRating,
+        ).toBe(contentRating);
+        mockPrismaService.userSettings.findUnique.mockReset();
+      },
+    );
 
     it('shows promoted posts to someone who turned 18 today', async () => {
       const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);

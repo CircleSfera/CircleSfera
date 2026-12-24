@@ -10,6 +10,7 @@ import type { Prisma } from '@prisma/client';
 import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
+import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { adAgeOf } from '../common/utils/ad-age.util.js';
 import { verifiedCompanyNames } from '../company-verification/company-mark.js';
@@ -33,9 +34,8 @@ const ADS_CONSIDERED = 30;
 const ADS_OF_ONE_ADVERTISER = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Who saw what is kept these days once the campaign is over, and never longer
-// than what the privacy policy states for activity.
+// than AD_IMPRESSION_KEPT_DAYS, what the privacy policy states for activity.
 const KEPT_DAYS_ONCE_OVER = 7;
-const KEPT_DAYS_AT_MOST = 90;
 
 // Who is looking, and at what. The caller has already made sure that they may
 // be shown ads at all: their age and their plan.
@@ -455,7 +455,7 @@ export class AdDeliveryService {
       await this.prisma.adImpression.deleteMany({
         where: {
           OR: [
-            { day: { lt: before(KEPT_DAYS_AT_MOST) } },
+            { day: { lt: before(AD_IMPRESSION_KEPT_DAYS) } },
             {
               day: { lt: before(KEPT_DAYS_ONCE_OVER) },
               ad: {
