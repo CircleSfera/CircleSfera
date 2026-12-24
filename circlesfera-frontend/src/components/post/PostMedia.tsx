@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { Post } from '../../types';
 import { libraryTrackUrl } from '../../utils/libraryAudio';
 import Carousel from '../Carousel';
+import SensitiveCover, { SENSITIVE_BLUR } from './SensitiveCover';
 
 interface PostMediaProps {
   post: Post;
@@ -20,7 +20,6 @@ export default function PostMedia({
   objectFit = 'cover',
   priority = false,
 }: PostMediaProps) {
-  const { t } = useTranslation();
   // The setting promises a blur "until you click": the person lifts it, for
   // this post, by pressing on it.
   const [revealed, setRevealed] = useState(false);
@@ -43,7 +42,7 @@ export default function PostMedia({
     >
       <div
         className={`w-full ${isFullHeight ? 'h-full' : ''} ${
-          isBlurred ? 'blur-xl brightness-75 select-none' : ''
+          isBlurred ? SENSITIVE_BLUR : ''
         }`}
       >
         <Carousel
@@ -61,20 +60,7 @@ export default function PostMedia({
           libraryAudioStartMs={post.audioStartMs ?? 0}
         />
       </div>
-      {isBlurred && (
-        <button
-          type="button"
-          onClick={() => setRevealed(true)}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 z-10"
-        >
-          <span className="text-xs font-bold uppercase tracking-wide text-white/90 px-3 py-2 rounded-lg bg-black/50 border border-white/10">
-            {t('post.media.sensitive')}
-          </span>
-          <span className="text-xs font-semibold text-white/80">
-            {t('post.media.sensitive_reveal')}
-          </span>
-        </button>
-      )}
+      {isBlurred && <SensitiveCover onReveal={() => setRevealed(true)} />}
     </div>
   );
 }
