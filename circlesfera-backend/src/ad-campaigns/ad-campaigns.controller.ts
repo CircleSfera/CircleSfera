@@ -3,6 +3,7 @@ import type {
   AdCampaignView,
   AdCheckout,
   AdInvoiceLink,
+  AdPostPage,
   AdSetView,
   AdsAccess,
   AdView,
@@ -36,7 +37,10 @@ import {
   CreateAdCampaignDto,
   UpdateAdCampaignDto,
 } from './dto/ad-campaign.dto.js';
-import { AdCampaignsQueryDto } from './dto/ad-campaigns-query.dto.js';
+import {
+  AdCampaignsQueryDto,
+  AdPostsQueryDto,
+} from './dto/ad-campaigns-query.dto.js';
 import { CreateAdSetDto, UpdateAdSetDto } from './dto/ad-set.dto.js';
 import { PayAdCampaignDto } from './dto/pay-ad-campaign.dto.js';
 import { RaiseAdBudgetDto } from './dto/raise-ad-budget.dto.js';
@@ -80,6 +84,16 @@ export class AdCampaignsController {
     @Body() body: CreateAdCampaignDto,
   ): Promise<AdCampaignView> {
     return this.campaigns.create(user, body);
+  }
+
+  // What an ad may show, to choose from.
+  @Get('posts')
+  @ApiResponse({ status: 200 })
+  posts(
+    @CurrentUser() user: CurrentUserData,
+    @Query() query: AdPostsQueryDto,
+  ): Promise<AdPostPage> {
+    return this.ads.posts(user, query.cursor);
   }
 
   @Get(':id')

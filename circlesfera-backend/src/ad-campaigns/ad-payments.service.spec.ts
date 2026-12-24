@@ -1765,6 +1765,26 @@ describe('paying a campaign', () => {
       expect(db.transactions[0].status).toBe('COMPLETED');
     });
 
+    it('is told of the payment it is about, also once it is lost', async () => {
+      const { campaign, session } = await paid();
+      const told = async () =>
+        (await campaigns.get(owner, campaign.id)).payments.map(
+          (payment) => payment.dispute,
+        );
+      expect(await told()).toEqual([null]);
+      // Only asked about: no dispute yet.
+      await dispute(session, 'warning_needs_response', 'dp_0');
+      expect(await told()).toEqual([null]);
+      await dispute(session, 'needs_response');
+      await dispute(session, 'needs_response', 'dp_2');
+      expect(await told()).toEqual(['OPEN']);
+      // One lost, the other still holds what is due.
+      await dispute(session, 'lost');
+      expect(await told()).toEqual(['OPEN']);
+      await dispute(session, 'won', 'dp_2');
+      expect(await told()).toEqual(['LOST']);
+    });
+
     it('lost, ends the campaign and still stops any other purchase', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'needs_response');

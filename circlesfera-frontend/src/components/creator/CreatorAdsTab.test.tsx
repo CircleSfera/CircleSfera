@@ -8,7 +8,6 @@ import { AD_TERMS_VERSION } from '@circlesfera/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { campaignsApi } from '../../services/campaigns.service';
-import { creatorApi } from '../../services/creator.service';
 import { renderWithProviders } from '../../test/test-utils';
 import { universalDay } from '../../utils/universalDay';
 import CreatorAdsTab from './CreatorAdsTab';
@@ -22,6 +21,7 @@ vi.mock('../../services/campaigns.service', () => ({
   campaignsApi: {
     access: vi.fn(),
     list: vi.fn(),
+    posts: vi.fn(),
     get: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -39,9 +39,6 @@ vi.mock('../../services/campaigns.service', () => ({
     invoice: vi.fn(),
     creditNote: vi.fn(),
   },
-}));
-vi.mock('../../services/creator.service', () => ({
-  creatorApi: { getPosts: vi.fn() },
 }));
 
 const api = vi.mocked(campaignsApi);
@@ -86,6 +83,7 @@ const payment = (over: Partial<AdPaymentView> = {}): AdPaymentView => ({
   vatCents: 1470,
   totalCents: 8470,
   paidAt: AT,
+  dispute: null,
   refund: null,
   createdAt: AT,
   ...over,
@@ -138,22 +136,31 @@ describe('CreatorAdsTab', () => {
     });
     api.access.mockResolvedValue({ open: true, allowed: true, reason: null });
     api.list.mockResolvedValue({ data: [campaign()] });
-    vi.mocked(creatorApi.getPosts).mockResolvedValue({
-      data: {
-        data: [
-          {
-            id: 'post-9',
-            type: 'POST',
-            caption: 'Umbrellas',
-            media: [{ url: 'https://m/9.jpg' }],
-          },
-        ],
-        meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
-      },
-    } as never);
+    api.posts.mockResolvedValue({
+      data: [
+        {
+          id: 'post-9',
+          type: 'POST',
+          caption: 'Umbrellas',
+          thumbnailUrl: 'https://m/9.jpg',
+        },
+      ],
+    });
   });
 
   describe('what is shown', () => {
+    it('a list that could not be loaded is not an empty one', async () => {
+      api.list.mockRejectedValue(new Error('down'));
+      show();
+      expect(
+        await screen.findByText('We could not load your campaigns.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No campaigns yet')).not.toBeInTheDocument();
+      api.list.mockResolvedValue({ data: [campaign()] });
+      fireEvent.click(screen.getByRole('button', { name: /again/i }));
+      expect(await screen.findByText('Winter')).toBeInTheDocument();
+    });
+
     it('only the promotions while the Ads Manager is closed', async () => {
       api.access.mockResolvedValue({
         open: false,
@@ -309,9 +316,51 @@ describe('CreatorAdsTab', () => {
       );
     });
 
+    it('names the ad after the words of its post, in one line', async () => {
+      const [umbrellas] = (await api.posts()).data;
+      api.posts.mockResolvedValue({
+        data: [{ ...umbrellas, caption: 'New\n\n  coats\tfor winter' }],
+      });
+      await showCampaign();
+      press('Add an ad');
+      fireEvent.click(await screen.findByText(/for winter/));
+      expect(screen.getByLabelText('Name')).toHaveValue('New coats for winter');
+    });
+
+    it('says when the posts could not be loaded, and tries again', async () => {
+      const posts = await api.posts();
+      api.posts.mockRejectedValue(new Error('down'));
+      await showCampaign();
+      press('Add an ad');
+      expect(
+        await screen.findByText('We could not load your posts.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/You have no posts/)).not.toBeInTheDocument();
+      api.posts.mockResolvedValue(posts);
+      fireEvent.click(dialog().getByRole('button', { name: /again/i }));
+      expect(await screen.findByText('Umbrellas')).toBeInTheDocument();
+    });
+
+    it('lets a draft leave the page of an ad for later, a paid one never', async () => {
+      api.updateCreative.mockResolvedValue(ad());
+      const adSets = [
+        adSet({ ads: [ad({ destinationUrl: 'https://shop.example.com' })] }),
+      ];
+      await showCampaign({ objective: 'LINK_CLICKS', adSets });
+      press('Edit the ad Coats');
+      write('Page it leads to', '');
+      press('Save');
+      await waitFor(() =>
+        expect(api.updateCreative).toHaveBeenCalledWith(
+          'ad-1',
+          expect.objectContaining({ destinationUrl: null }),
+        ),
+      );
+    });
+
     it('asks each ad for its page only when it is for clicks', async () => {
       api.updateCreative.mockResolvedValue(ad());
-      await showCampaign({ objective: 'LINK_CLICKS' });
+      await showCampaign({ objective: 'LINK_CLICKS', status: 'ACTIVE' });
       press('Edit the ad Coats');
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
       write('Page it leads to', 'https://shop.example.com');
@@ -372,6 +421,14 @@ describe('CreatorAdsTab', () => {
         await screen.findByRole('button', { name: 'New campaign' }),
       ).toBeInTheDocument();
       expect(api.remove).toHaveBeenCalledWith('c-1');
+    });
+
+    it('paid once, warns that its invoices go with it', async () => {
+      await showCampaign({ payments: [payment()] });
+      press('Delete the draft');
+      expect(
+        dialog().getByText(/Download its invoices first/),
+      ).toBeInTheDocument();
     });
 
     it.each([
@@ -487,8 +544,51 @@ describe('CreatorAdsTab', () => {
       ).not.toBeInTheDocument();
       press('Cancel the campaign');
       expect(
-        dialog().getByText(/We refund nothing while the bank decides/),
+        dialog().getByText(/waits for what the bank decides/),
       ).toBeInTheDocument();
+    });
+
+    it('tells of each payment what the bank does with it', async () => {
+      const due = {
+        status: 'DUE',
+        budgetCents: 1000,
+        totalCents: null,
+        hasCreditNote: false,
+      } as const;
+      await showCampaign({
+        status: 'CANCELLED',
+        disputed: true,
+        payments: [
+          payment({ dispute: 'OPEN', refund: due }),
+          payment({ id: 'pay-2', refund: { ...due, budgetCents: 500 } }),
+        ],
+      });
+      expect(
+        screen.getByText(/because the bank disputes a payment/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/The bank disputes this payment/),
+      ).toBeInTheDocument();
+      // Only the one the bank does not dispute is on its way back.
+      expect(screen.getAllByText(/We are refunding/)).toHaveLength(1);
+      expect(screen.getByText(/We are refunding €5\.00/)).toBeInTheDocument();
+    });
+
+    it('says that it ended once the bank gave a payment back', async () => {
+      await showCampaign({
+        status: 'CANCELLED',
+        disputed: true,
+        payments: [payment({ dispute: 'LOST' })],
+      });
+      expect(
+        screen.getByText(/ended because the bank gave you a payment back/),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/gave you money back from this payment/),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/the bank disputes a payment/),
+      ).not.toBeInTheDocument();
     });
 
     it('lists its payments with what was given back, and opens their papers', async () => {

@@ -5,6 +5,7 @@ import type {
   AdInvoiceLink,
   AdObjective,
   AdPlacement,
+  AdPostPage,
   AdSetView,
   AdsAccess,
   AdView,
@@ -50,6 +51,11 @@ export const campaignsApi = {
   access: () => dataOf<AdsAccess>(apiClient.get(`${CAMPAIGNS}/access`)),
   list: (cursor?: string) =>
     dataOf<AdCampaignPage>(apiClient.get(CAMPAIGNS, { params: { cursor } })),
+  /** The posts an ad may show. */
+  posts: (cursor?: string) =>
+    dataOf<AdPostPage>(
+      apiClient.get(`${CAMPAIGNS}/posts`, { params: { cursor } }),
+    ),
   get: (id: string) =>
     dataOf<AdCampaignView>(apiClient.get(`${CAMPAIGNS}/${id}`)),
   create: (input: CampaignInput) =>

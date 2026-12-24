@@ -3091,7 +3091,8 @@
       "creative_form": {
         "choose_title": "Which post do you want to advertise?",
         "choose_hint": "It has to be public, and so does your profile.",
-        "no_posts": "You have no posts to advertise yet.",
+        "no_posts": "You have no posts that can be advertised. A new one appears here once it passes the automatic check.",
+        "posts_failed": "We could not load your posts.",
         "new_title": "New ad",
         "edit_title": "Edit the ad",
         "edit_named": "Edit the ad {{name}}",
@@ -3160,21 +3161,27 @@
       "in_review": "We review every ad before it is shown, usually within 24 hours.",
       "rejected": "We approved none of its ads, so the campaign is not shown. We refund what it did not spend. You can appeal each rejection.",
       "disputed": "The campaign is not shown because the bank disputes a payment.",
+      "dispute_lost": "The campaign ended because the bank gave you a payment back.",
       "appeal": "Appeal",
       "stop": "Cancel the campaign",
       "stop_yes": "Cancel it",
       "stop_message": "It stops being shown for good. We refund what it did not spend, with its VAT, within 14 days.",
-      "stop_disputed_message": "It stops being shown for good. We refund nothing while the bank decides on the disputed payment.",
+      "stop_disputed_message": "It stops being shown for good. What a disputed payment did not spend waits for what the bank decides. We refund the rest, with its VAT, within 14 days.",
       "cancelled": "Campaign cancelled",
       "delete": "Delete the draft",
       "delete_message": "Its ad sets and its ads are deleted. Your posts do not change.",
+      "delete_paid_message": "Its ad sets and its ads are deleted. Your posts do not change. Download its invoices first: you will no longer see them here.",
       "deleted": "Draft deleted",
       "payments": {
         "title": "Payments",
         "whole": "Payment of the campaign",
         "raise": "Budget raise",
         "vat": "{{amount}} of VAT",
-        "not_applied": "This payment was not used for the campaign. We refund it in full.",
+        "not_applied": "This payment was not used for the campaign.",
+        "dispute": {
+          "OPEN": "The bank disputes this payment. While it decides, we refund nothing of it.",
+          "LOST": "The bank gave you money back from this payment."
+        },
         "refund": {
           "DUE": "We are refunding {{amount}} of budget, plus its VAT.",
           "MADE": "We refunded {{amount}}.",
@@ -3191,7 +3198,8 @@
       "remove": "Remove",
       "go_back": "Go back",
       "save_failed": "It could not be saved. Try again.",
-      "load_failed": "We could not load the campaign."
+      "load_failed": "We could not load the campaign.",
+      "list_failed": "We could not load your campaigns."
     },
     "promote": {
       "title": "Promote a post",
