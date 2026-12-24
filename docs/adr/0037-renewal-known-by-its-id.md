@@ -31,13 +31,16 @@ however late:
 
 - if nothing happened in the session since (the conditions of ADR-0036 but the 30 seconds), it is
   renewed again, with one more token beside those issued before;
-- if the session went on, it is refused with a 409 and nothing else changes. The app does not take
-  a 409 as a session that is over.
+- if the session went on, it is refused with a 409 and nothing else changes: it may be a try the
+  app gave up on, that nobody waits for. The app does not take a 409 as a session that is over, but
+  forgets the id, so its next renewal has another: if its token is still the replaced one, someone
+  else went on with the session, and it ends.
 
 A replaced token with another id or with none keeps the rules of before: 30 seconds, then theft.
 
-**The app waits 30 seconds for a renewal**, with its own timer, as the native apps' requests take no
-limit. A change of Profile with a renewal unanswered repeats that renewal first.
+**The app waits 30 seconds for a renewal**, with its own timer. In the native apps the device ends the
+request too (`CapacitorHttp` with its own limits): an ordinary one goes on after it is told to end,
+and a late answer would put back the cookies of before. A change of Profile with a renewal unanswered repeats that renewal first.
 
 Staff renewals do not change: their token is deleted when it is used, so there is nothing to
 repeat. They are waited for a minute, as long as the proxy waits for the server.
@@ -46,12 +49,15 @@ repeat. They are waited for a minute, as long as the proxy waits for the server.
 
 - A lost answer no longer ends a session, whenever the app comes back, while the refresh token
   itself has not expired.
-- Theft is still found: whoever copies the refresh token does not have the id, which never leaves
-  the app but in the renewal itself. Whoever can read both on the device already holds the session.
+- Theft is still found, one renewal later when the person's own answer was lost as well: whoever
+  copies the refresh token does not have the id, which never leaves the app but in the renewal
+  itself. Whoever reads a whole renewal on its way, or both on the device, can repeat it until the
+  session goes on, and not only for 30 seconds; whoever can do that already holds the session.
 - The id is readable by a script of the page and useless without the cookie, which is not.
 - It is not written to the logs, and only its hash is stored. It goes when the token's row does.
-- A version of the app or of the server before this one works as before: the header is ignored, or
-  is missing.
+- An app before this one works as before: it sends no id. This app with a server before it (tabs
+  left open when a deploy is taken back) is worse than before: the id is ignored and the app gives
+  up at 30 seconds, so an answer slower than that ends the session.
 - Left as it was: a browser that keeps nothing between visits forgets the id when it is closed, and
   then only the 30 seconds count.
 

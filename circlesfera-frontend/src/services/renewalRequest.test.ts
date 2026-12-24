@@ -1,3 +1,4 @@
+import { CapacitorHttp } from '@capacitor/core';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changeSession, renewSession } from './api';
@@ -7,6 +8,12 @@ import {
   msUntilRenewalDue,
   unansweredRenewal,
 } from './sessionFreshness';
+
+const device = vi.hoisted(() => ({ native: false }));
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => device.native },
+  CapacitorHttp: { request: vi.fn() },
+}));
 
 const PATH = '/auth/refresh';
 const STAFF = '/admin-auth/refresh';
@@ -38,8 +45,7 @@ describe('a renewal of the session that gets no answer', () => {
     vi.useFakeTimers();
     forgetSessionRenewals();
     sent = [];
-    // Never ends by itself, not even when it is told to: so do the apps' own
-    // requests.
+    // Never ends by itself, not even when it is told to.
     vi.spyOn(axios, 'post').mockImplementation(
       (_url, _body, config) =>
         new Promise((good, bad) =>
@@ -56,6 +62,7 @@ describe('a renewal of the session that gets no answer', () => {
     // None is left on its way for the next test.
     for (const { bad } of sent) bad('over');
     await wait(60_000);
+    device.native = false;
     vi.useRealTimers();
     vi.restoreAllMocks();
     forgetSessionRenewals();
@@ -95,6 +102,20 @@ describe('a renewal of the session that gets no answer', () => {
     expect(sent[4].id).not.toBe(sent[0].id);
   });
 
+  it('keeps its id with a storage that is full', async () => {
+    const full = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+    void renewSession(PATH).catch(() => {});
+    await wait(30_000);
+    expect(unansweredRenewal(PATH)).toBe(sent[0].id);
+    void renewSession(PATH).catch(() => {});
+    expect(sent[1].id).toBe(sent[0].id);
+    full.mockRestore();
+  });
+
   it('is a new one after the session was over', async () => {
     const over = outcome(renewSession(PATH));
     sent[0].bad(refused(401));
@@ -103,11 +124,52 @@ describe('a renewal of the session that gets no answer', () => {
     expect(unansweredRenewal(PATH)).toBeNull();
   });
 
-  it('is not the end of the session when it came late to one already renewed', async () => {
+  // The session may have gone on in the hands of someone else: only a new id
+  // lets the server find it out.
+  it('does not end the session, and is a new one, when it went on without it', async () => {
     const late = outcome(renewSession(PATH));
     sent[0].bad(refused(409));
     await wait(0);
     expect(isSessionOver(late.is)).toBe(false);
+    void renewSession(PATH).catch(() => {});
+    expect(sent[1].id).not.toBe(sent[0].id);
+  });
+
+  it('keeps its id when something before the server refused it', async () => {
+    void renewSession(PATH).catch(() => {});
+    sent[0].bad(refused(403));
+    await wait(0);
+    expect(unansweredRenewal(PATH)).toBe(sent[0].id);
+  });
+
+  it('is ended by the device in the apps', async () => {
+    device.native = true;
+    const request = vi.mocked(CapacitorHttp.request);
+    const answer = (status: number) =>
+      request.mockResolvedValueOnce({ status, data: {}, headers: {}, url: '' });
+
+    answer(200);
+    await expect(renewSession(PATH)).resolves.toBeUndefined();
+    expect(request).toHaveBeenCalledWith({
+      method: 'POST',
+      url: expect.stringMatching(/\/auth\/refresh$/),
+      headers: {
+        'Content-Type': 'application/json',
+        'x-renewal-id': expect.any(String),
+      },
+      data: {},
+      connectTimeout: 15_000,
+      readTimeout: 15_000,
+    });
+    expect(sent).toHaveLength(0);
+
+    answer(401);
+    const over = await renewSession(PATH).catch((error) => error);
+    expect(isSessionOver(over)).toBe(true);
+    answer(502);
+    const down = await renewSession(PATH).catch((error) => error);
+    expect(isSessionOver(down)).toBe(false);
+    expect(unansweredRenewal(PATH)).not.toBeNull();
   });
 
   it('is done before the session changes Profile', async () => {

@@ -568,6 +568,7 @@ describe('Security Regression Suite: P0/P1 Findings', () => {
         data: {
           isRevoked: true,
           revokedAt: expect.any(Date),
+          renewalId: null,
         },
       });
 

@@ -181,6 +181,24 @@ describe('Refresh retried after a lost answer (e2e)', () => {
     );
   });
 
+  // Whoever copied the token went on with the session while the answer was
+  // lost. The person's renewal is refused, and their next one has a new id.
+  it('ends a session that someone else went on with at the next renewal', async () => {
+    const { token: first, familyId } = await openSession();
+    const id = randomUUID();
+    await renew(first, id);
+    const { refreshToken: stolen } = await renew(first);
+    await renew(stolen);
+
+    await expect(renew(first, id)).rejects.toThrow(
+      'The session was already renewed',
+    );
+    await expect(renew(first, randomUUID())).rejects.toThrow(
+      'Refresh token reuse detected',
+    );
+    expect(await liveTokens(familyId)).toBe(0);
+  });
+
   it('ends the session for a replaced token that comes with another id', async () => {
     const { token: first, familyId } = await openSession();
     await renew(first, randomUUID());

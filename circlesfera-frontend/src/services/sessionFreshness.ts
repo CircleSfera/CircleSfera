@@ -55,13 +55,14 @@ const renewalIdKey = (path: RenewalPath) =>
   `circlesfera:session-renewal-id${path}`;
 
 export function unansweredRenewal(path: RenewalPath): string | null {
+  let kept: string | null | undefined;
   try {
-    const kept = storage();
-    if (kept) return kept.getItem(renewalIdKey(path));
+    kept = storage()?.getItem(renewalIdKey(path));
   } catch {
     // Only this tab knows, then.
   }
-  return unanswered.get(path) ?? null;
+  // What could not be written, with the storage full, is known here only.
+  return kept ?? unanswered.get(path) ?? null;
 }
 
 export function startRenewal(path: RenewalPath): string {

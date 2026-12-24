@@ -260,6 +260,16 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
       expect(scrubbed.data.url).toContain('token=%5BREDACTED%5D');
     });
 
+    it('keeps the id of a renewal out of what Sentry collects', () => {
+      expect(
+        SENTRY_DENIED_FIELDS.some((field) => 'x-renewal-id'.includes(field)),
+      ).toBe(true);
+      const scrubbed = scrubSentryEvent({
+        request: { headers: { 'x-renewal-id': 'the-id' } },
+      });
+      expect(JSON.stringify(scrubbed)).not.toContain('the-id');
+    });
+
     it('keeps the file address the proxy asks about out of what Sentry collects', () => {
       // Sentry matches the names as substrings of each header's name.
       expect(
