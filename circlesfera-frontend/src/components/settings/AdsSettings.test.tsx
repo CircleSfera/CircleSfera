@@ -29,6 +29,13 @@ vi.mock('../../services/adInterests.service', async (importOriginal) => ({
   adInterestsApi: { status: vi.fn(), choose: vi.fn() },
 }));
 
+vi.mock('../../services/placements.service', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../services/placements.service')
+  >()),
+  placementsApi: { hidden: vi.fn().mockResolvedValue([]) },
+}));
+
 const status = (over: Partial<AdConsentStatus> = {}): AdConsentStatus => ({
   choice: null,
   decidedAt: null,

@@ -1704,8 +1704,23 @@ describe('paying a campaign', () => {
 
     it('is counted from the last time it was paid', async () => {
       const campaign = ready({ spentCents: 3000 });
+      const adSet = db.adSets.find(
+        ({ campaignId }) => campaignId === campaign.id,
+      );
+      Object.assign(adSet ?? {}, {
+        viewCount: 6001,
+        spentCents: 3000,
+        spendDay: new Date('2026-03-10'),
+        spentTodayCents: 700,
+      });
       await payments.pay(owner, campaign.id, input);
       await payOn(provider.sessions[0]);
+      expect(adSet).toMatchObject({
+        viewCount: 0,
+        spentCents: 0,
+        spendDay: null,
+        spentTodayCents: 0,
+      });
       await payments.cancel(owner, campaign.id);
       expect(paymentRow().refundBudgetCents).toBe(5000);
     });

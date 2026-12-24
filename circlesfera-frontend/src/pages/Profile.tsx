@@ -5,9 +5,8 @@ import {
 } from '@tanstack/react-query';
 import { Bookmark, Clapperboard, Plus, UserSquare2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 import CollectionCard from '../components/collections/CollectionCard';
 import SEO from '../components/common/SEO';
@@ -21,9 +20,9 @@ import ProfileTabs, { type TabType } from '../components/profile/ProfileTabs';
 import ProfileUpcomingLives from '../components/profile/ProfileUpcomingLives';
 import { profileTabFromParam } from '../components/profile/profileTabUtils';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
+import { useStartChat } from '../hooks/useStartChat';
 import {
   bookmarksApi,
-  chatApi,
   followsApi,
   highlightsApi,
   postsApi,
@@ -34,7 +33,6 @@ import { useAuthStore } from '../stores/authStore';
 import { useStoryStore } from '../stores/storyStore';
 import { useUIStore } from '../stores/uiStore';
 import type { Collection, ProfileWithUser } from '../types';
-import { apiErrorCode } from '../utils/apiErrorMessage';
 import { asList } from '../utils/asList';
 import { profilePreviewImage } from '../utils/previewImage';
 import { profileColor, profileColorStyle } from '../utils/profileColors';
@@ -69,9 +67,8 @@ export default function Profile() {
 
   const [showBlockModal, setShowBlockModal] = useState(false);
   const [showCloseFriendsModal, setShowCloseFriendsModal] = useState(false);
-  const [isCreatingChat, setIsCreatingChat] = useState(false);
+  const { startChat, isStarting: isCreatingChat } = useStartChat();
   const openStories = useStoryStore((state) => state.openStories);
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const openCreateMenu = useUIStore((state) => state.openCreateMenu);
@@ -139,26 +136,7 @@ export default function Profile() {
   const isFollowing = followStatus?.data.following;
 
   const handleMessageClick = async () => {
-    if (!profile?.data?.id) return;
-    setIsCreatingChat(true);
-    try {
-      const res = await chatApi.createGroup({
-        participantIds: [profile.data.id],
-      });
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      navigate(`/direct/inbox/t/${res.data.id}`);
-    } catch (err) {
-      console.error(err);
-      // A reached message-request cap already shows its own notice.
-      const errorCode = apiErrorCode(err);
-      if (errorCode === 'MESSAGE_REQUESTS_OFF') {
-        toast.error(t('errors.codes.MESSAGE_REQUESTS_OFF'));
-      } else if (errorCode !== 'ACTION_LIMIT_REACHED') {
-        toast.error(t('profile.messages.chat_error'));
-      }
-    } finally {
-      setIsCreatingChat(false);
-    }
+    if (profile?.data?.id) await startChat(profile.data.id);
   };
 
   const status = followStatus?.data.status as string | undefined;

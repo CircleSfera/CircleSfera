@@ -14,6 +14,8 @@ export type FakeProfile = {
   privacyLevel: string;
   isAccountBanned: boolean;
   suspendedUntil: Date | null;
+  // Their account, when a test closes it.
+  user?: { isActive: boolean };
 };
 export type FakeCampaign = {
   id: string;
@@ -62,6 +64,10 @@ export type FakeAdSet = {
   budgetType: AdBudgetType;
   budgetCents: number;
   notChargedCents?: number;
+  viewCount?: number;
+  spentCents?: number;
+  spendDay?: Date | null;
+  spentTodayCents?: number;
   startsOn: Date;
   endsOn: Date;
   countries: string[];
@@ -90,6 +96,16 @@ export type FakeAd = {
   createdAt: Date;
   updatedAt: Date;
 };
+// What a filter looks for in another row.
+const RELATIONS = ['profile', 'campaign', 'adSet', 'ad', 'post', 'transaction'];
+// How an ad set starts: nobody has seen its ads.
+const NOTHING_SPENT = {
+  notChargedCents: 0,
+  viewCount: 0,
+  spentCents: 0,
+  spendDay: null,
+  spentTodayCents: 0,
+} satisfies Partial<FakeAdSet>;
 // How an ad starts: nobody has reviewed it.
 export const NOT_REVIEWED = {
   reviewStatus: 'PENDING',
@@ -113,6 +129,15 @@ export const NOT_GIVEN_BACK = {
   refundId: null,
   closedAt: null,
 } satisfies Partial<FakePayment>;
+export type FakeImpression = {
+  id: string;
+  adId: string;
+  userId: string;
+  day: Date;
+  placement: AdPlacement;
+  views: number;
+  clicked: boolean;
+};
 export type FakePost = {
   id: string;
   profileId: string;
@@ -161,6 +186,11 @@ export class FakeAdCampaigns {
   appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
+  hiddenAdvertisers: Array<{ id: string; userId: string; profileId: string }> =
+    [];
+  impressions: FakeImpression[] = [];
+  dayStats: Array<Record<string, unknown> & { id: string }> = [];
+
   // The permission each search for another member of staff asked for, and
   // whether there is one.
   staffAsked: string[] = [];
@@ -181,13 +211,20 @@ export class FakeAdCampaigns {
       profile: [this.profiles, row.profileId],
       campaign: [this.campaigns, row.campaignId],
       adSet: [this.adSets, row.adSetId],
+      ad: [this.ads, row.adId],
+      post: [this.posts, row.postId],
       transaction: [this.transactions, row.transactionId],
     }[name] as [Row[], unknown] | undefined;
     return from?.[0].find((other) => other.id === from[1]);
   }
 
-  // The rows a campaign has of another table.
+  // The rows a campaign, or a Profile, has of another table.
   private listed(row: Row, name: string): Row[] | undefined {
+    if (name === 'adsHiddenBy') {
+      return this.hiddenAdvertisers.filter(
+        ({ profileId }) => profileId === row.id,
+      );
+    }
     const from = { adSets: this.adSets, payments: this.payments }[name] as
       | Row[]
       | undefined;
@@ -204,7 +241,13 @@ export class FakeAdCampaigns {
         return (wanted as Where[]).every((one) => this.matches(row, one));
       }
       if (key === 'NOT') return !this.matches(row, wanted as Where);
-      if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
+      if (key === 'user') {
+        return this.matches(
+          (row.user ?? { isActive: true }) as Row,
+          wanted as Where,
+        );
+      }
+      if (RELATIONS.includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
       }
@@ -231,6 +274,10 @@ export class FakeAdCampaigns {
         if (operator === 'not') return value !== comparable(operand);
         if (operator === 'gt') {
           return (value as number) > (comparable(operand) as number);
+        }
+        if (operator === 'has') return (value as unknown[]).includes(operand);
+        if (operator === 'isEmpty') {
+          return ((value as unknown[]).length === 0) === operand;
         }
         if (operator === 'startsWith') {
           return String(value ?? '').startsWith(String(operand));
@@ -259,6 +306,16 @@ export class FakeAdCampaigns {
     // What the database fills in.
     defaults: object = {},
   ) {
+    const change = (row: T, data: object) => {
+      for (const [key, value] of Object.entries(data)) {
+        if (value === undefined) continue;
+        const { increment } = (value ?? {}) as { increment?: number };
+        const before = (row as Record<string, unknown>)[key] ?? 0;
+        Object.assign(row, {
+          [key]: increment === undefined ? value : Number(before) + increment,
+        });
+      }
+    };
     // Every query lets others run meanwhile, as one over the network does.
     const turn = () => new Promise((resolve) => setImmediate(resolve));
     const found = (where: Where = {}) =>
@@ -303,8 +360,17 @@ export class FakeAdCampaigns {
       updateMany: async ({ where, data }: { where: Where; data: object }) => {
         await turn();
         const rowsFound = found(where);
-        for (const row of rowsFound) Object.assign(row, data);
+        for (const row of rowsFound) change(row, data);
         return { count: rowsFound.length };
+      },
+      // The rows that are not there yet, as `skipDuplicates` does.
+      createMany: async ({ data }: { data: object[] }) => {
+        await turn();
+        for (const one of data) {
+          // The place is no part of what makes a row of its own.
+          if (found({ ...one, placement: undefined }).length > 0) continue;
+          rows().push({ ...this.stamp(), ...defaults, ...one } as unknown as T);
+        }
       },
       deleteMany: async ({ where }: { where: Where }) => {
         await turn();
@@ -332,14 +398,7 @@ export class FakeAdCampaigns {
         await turn();
         const row = rows().find((one) => one.id === where.id);
         if (!row) throw new Error('Record to update not found');
-        for (const [key, value] of Object.entries(data)) {
-          if (value === undefined) continue;
-          const { increment } = (value ?? {}) as { increment?: number };
-          const before = (row as Record<string, unknown>)[key] ?? 0;
-          Object.assign(row, {
-            [key]: increment === undefined ? value : Number(before) + increment,
-          });
-        }
+        change(row, data);
         return hydrate(row);
       },
       delete: async ({ where }: { where: { id: string } }) => {
@@ -350,7 +409,7 @@ export class FakeAdCampaigns {
   }
 
   private withAds = (adSet: FakeAdSet) => ({
-    notChargedCents: 0,
+    ...NOTHING_SPENT,
     ...adSet,
     ads: this.ads
       .filter((ad) => ad.adSetId === adSet.id)
@@ -372,6 +431,7 @@ export class FakeAdCampaigns {
   private withCampaign = (adSet: FakeAdSet | undefined) => {
     const campaign = this.campaigns.find((one) => one.id === adSet?.campaignId);
     return {
+      ...NOTHING_SPENT,
       ...adSet,
       campaign: campaign && {
         ...campaign,
@@ -411,6 +471,10 @@ export class FakeAdCampaigns {
           this.companies.find((row) =>
             this.matches(row as unknown as Row, where),
           ) ?? null,
+        findMany: async ({ where }: { where: Where }) =>
+          this.companies.filter((row) =>
+            this.matches(row as unknown as Row, where),
+          ),
       },
       post: this.table(
         () => this.posts,
@@ -507,6 +571,20 @@ export class FakeAdCampaigns {
           this.ads = this.ads.filter((row) => row.id !== id);
         },
         NOT_REVIEWED,
+      ),
+      adImpression: this.table(
+        () => this.impressions,
+        (row) => ({ ...row }),
+        (id) => {
+          this.impressions = this.impressions.filter((row) => row.id !== id);
+        },
+        { views: 0, clicked: false },
+      ),
+      adDayStat: this.table(
+        () => this.dayStats,
+        (row) => ({ ...row }),
+        undefined,
+        { views: 0, clicks: 0, spentCents: 0 },
       ),
     };
   }

@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -71,7 +72,6 @@ describe('FeedService', () => {
     promotion: {
       findMany: vi.fn().mockResolvedValue([]),
     },
-    adContextObjection: { count: vi.fn() },
     promotionView: {
       findMany: vi.fn().mockResolvedValue([]),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -106,6 +106,10 @@ describe('FeedService', () => {
     }),
   };
 
+  const mockAdDelivery = {
+    candidates: vi.fn().mockResolvedValue([]),
+    keepGiven: vi.fn().mockResolvedValue(undefined),
+  };
   const mockExperiments = {
     isFeatureEnabled: vi.fn().mockResolvedValue(false),
   };
@@ -120,6 +124,7 @@ describe('FeedService', () => {
         { provide: FeedInboxService, useValue: mockFeedInboxService },
         { provide: FeedPreferencesService, useValue: mockFeedPreferences },
         { provide: ExperimentsService, useValue: mockExperiments },
+        { provide: AdDeliveryService, useValue: mockAdDelivery },
       ],
     }).compile();
 
@@ -938,35 +943,57 @@ describe('FeedService', () => {
       })) as any;
       expect(res.data[0].id).toBe('trending-cached');
       expect(mockCache.get).toHaveBeenLastCalledWith(
-        expect.stringMatching(/^feed:trending:v3:user_viewer-prof:/),
+        expect.stringMatching(/^feed:trending:v4:user_viewer-prof:/),
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });
 
-    it('never serves whoever objects to ads chosen by context a feed cached before they did', async () => {
-      const keysOf = async (objections: number) => {
-        mockCache.get.mockReset();
-        mockCache.get.mockImplementation(async (key: string) =>
-          key.startsWith('feed:trending') ? { data: [] } : null,
-        );
-        mockPrismaService.adContextObjection.count.mockResolvedValue(
-          objections,
-        );
-        mockPrismaService.like.findMany.mockResolvedValueOnce([]);
-        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
-        await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
-        return mockCache.get.mock.calls.map(([key]) => key as string);
-      };
+    it('chooses what is paid for each time a page is read, and never caches it', async () => {
+      const posts = Array.from({ length: 5 }, (_, i) => ({ id: `post-${i}` }));
+      const inject = vi
+        .spyOn(service as any, 'injectPromotions')
+        .mockImplementation(async (page: any) => [...page, { id: 'paid' }]);
+      const ids = async () =>
+        (
+          (await service.getHybridFeed('viewer-prof', {
+            page: 1,
+            limit: 10,
+          })) as any
+        ).data.map((post: any) => post.id);
+      const all = [...posts.map((post) => post.id), 'paid'];
 
-      const before = await keysOf(0);
-      const after = await keysOf(1);
-      mockPrismaService.adContextObjection.count.mockResolvedValue(0);
+      // Nothing ranked: the trending feed, made and cached.
+      mockCache.get.mockReset().mockResolvedValue(null);
+      mockCache.set.mockClear();
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        posts.map((post) => ({ ...post, likes: [], media: [] })),
+      );
+      mockPrismaService.post.count.mockResolvedValueOnce(5);
+      expect(await ids()).toEqual(all);
+      expect(mockCache.set.mock.calls[0][1].data).toHaveLength(5);
 
-      expect(before).toHaveLength(2);
-      expect(after).toHaveLength(2);
-      expect(after[0]).toMatch(/^feed:hybrid:/);
-      expect(after[1]).toMatch(/^feed:trending:/);
-      expect(after.filter((key) => before.includes(key))).toEqual([]);
+      // Both feeds, read from what was cached.
+      mockCache.get.mockResolvedValueOnce({ data: posts });
+      expect(await ids()).toEqual(all);
+      mockCache.get
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ data: posts });
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      expect(await ids()).toEqual(all);
+
+      // And the posts alone when it fails.
+      const log = vi
+        .spyOn((service as any).logger, 'error')
+        .mockImplementation(() => undefined);
+      inject.mockRejectedValueOnce(new Error('down'));
+      mockCache.get.mockResolvedValueOnce({ data: posts });
+      expect(await ids()).toEqual(all.slice(0, 5));
+      expect(log).toHaveBeenCalled();
+      log.mockRestore();
+      inject.mockRestore();
     });
 
     // A feed of five posts, seen by a Profile on the given plan level.
@@ -1170,6 +1197,135 @@ describe('FeedService', () => {
       const promoted = shown.filter((p: any) => p.isPromoted);
       expect(promoted).toHaveLength(1);
       expect(promoted[0].id).toBe('promoted-p1');
+    });
+
+    describe('with ads of campaigns', () => {
+      const adOf = (id: string, postId = `post-of-${id}`, of = id) => ({
+        postId,
+        advertiserId: `shop-${of}`,
+        ad: { id, advertiser: 'Acme SL' },
+      });
+      // A page of ten posts: two places, for what is given.
+      async function pageWith(
+        ads: ReturnType<typeof adOf>[],
+        promotions: string[] = [],
+        user: object = {},
+        notShown: string[] = [],
+      ) {
+        mockAdDelivery.candidates.mockClear().mockResolvedValueOnce(ads);
+        mockAdDelivery.keepGiven.mockClear();
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: {
+            dateOfBirth: OF_AGE,
+            signupCountry: 'ES',
+            settings: null,
+            ...user,
+          },
+        });
+        mockPrismaService.promotion.findMany.mockResolvedValueOnce(
+          promotions.map((id) => ({
+            id,
+            targetId: `post-of-${id}`,
+            countries: null,
+          })),
+        );
+        mockPrismaService.post.findMany.mockImplementationOnce(
+          async ({ where }: any) =>
+            where.id.in
+              .filter((id: string) => !notShown.includes(id))
+              .map((id: string) => ({ id, likes: [], media: [] })),
+        );
+        const page = Array.from({ length: 10 }, (_, i) => ({
+          id: `post-${i + 1}`,
+        }));
+        const shown = await (service as any).injectPromotions(
+          page,
+          'viewer-prof',
+        );
+        return shown.filter((post: any) => post.isPromoted);
+      }
+
+      it('shows each in a place of its own, marked as paid for, and keeps to whom', async () => {
+        const [first, second, ...none] = await pageWith([
+          adOf('a'),
+          adOf('b'),
+          adOf('c'),
+        ]);
+        expect(none).toEqual([]);
+        expect(first).toMatchObject({
+          id: 'post-of-a',
+          isPromoted: true,
+          ad: { id: 'a', advertiser: 'Acme SL' },
+        });
+        expect(first).not.toHaveProperty('promotionId');
+        expect(second.ad.id).toBe('b');
+        expect(mockAdDelivery.keepGiven).toHaveBeenCalledWith(
+          ['a', 'b'],
+          'viewer-user',
+          'FEED',
+        );
+      });
+
+      it('shares the places with the promotions, by turns', async () => {
+        const shown = await pageWith([adOf('a'), adOf('b')], ['p', 'q']);
+        expect(shown.map((post: any) => !!post.ad).sort()).toEqual([
+          false,
+          true,
+        ]);
+      });
+
+      it('gives the place of one whose post is not shown to the next, and shows no post twice', async () => {
+        const hidden = await pageWith([adOf('a'), adOf('b')], [], {}, [
+          'post-of-a',
+        ]);
+        expect(hidden.map((post: any) => post.ad.id)).toEqual(['b']);
+        const twice = await pageWith([adOf('a', 'post-of-p')], ['p']);
+        expect(twice).toHaveLength(1);
+      });
+
+      it('shows one ad of each advertiser, another of theirs when the first is not shown', async () => {
+        const [first, second] = [
+          adOf('a', 'one', 'shop'),
+          adOf('b', 'two', 'shop'),
+        ];
+        const once = await pageWith([first, second, adOf('c')]);
+        expect(once.map((post: any) => post.ad.id)).toEqual(['a', 'c']);
+        const next = await pageWith([first, second], [], {}, ['one']);
+        expect(next.map((post: any) => post.ad.id)).toEqual(['b']);
+      });
+
+      it('chooses by the country and the interests of the person, unless they object', async () => {
+        const adInterests = { topics: ['travel'] };
+        await pageWith([adOf('a')], [], { adInterests });
+        expect(mockAdDelivery.candidates).toHaveBeenCalledWith(
+          {
+            profileId: 'viewer-prof',
+            userId: 'viewer-user',
+            country: 'ES',
+            interests: ['travel'],
+            objects: false,
+          },
+          'FEED',
+          expect.arrayContaining(['post-1', 'post-10']),
+        );
+        await pageWith([adOf('a')], [], {
+          adInterests,
+          adContextObjection: { userId: 'viewer-user' },
+        });
+        expect(mockAdDelivery.candidates.mock.calls[0][0]).toMatchObject({
+          country: null,
+          interests: [],
+          objects: true,
+        });
+      });
+
+      it('looks for none for someone under 18 or on a plan without them', async () => {
+        mockAdDelivery.candidates.mockClear();
+        await feedSeenBy('BASIC', false, {}, [], null);
+        await feedSeenBy('VERIFIED', false, {}, ['no_promoted_content']);
+        expect(mockAdDelivery.candidates).not.toHaveBeenCalled();
+      });
     });
 
     it('counts no promoted post among the posts there are', async () => {
@@ -1436,6 +1592,7 @@ describe('FeedService', () => {
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },
               blocking: { none: { blockedId: 'viewer-prof' } },
+              adsHiddenBy: { none: { userId: 'viewer-user' } },
               mutedBy: {
                 none: {
                   muterId: 'viewer-prof',

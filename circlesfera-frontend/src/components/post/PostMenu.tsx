@@ -11,6 +11,7 @@ import {
   HeartOff,
   Info,
   Megaphone,
+  MegaphoneOff,
   MessageCircle,
   MessageCircleOff,
   Pencil,
@@ -48,6 +49,10 @@ interface PostMenuProps {
   onMute?: () => void;
   onHidePost?: () => void;
   onHideAuthor?: () => void;
+  // Of a post that is paid for: hide everything its author pays to show.
+  onHideAdvertiser?: () => void;
+  // Named in that option.
+  advertiser?: string;
   // Share it to one's story as a card of the original.
   onAddToStory?: () => void;
   // Why the post is shown to the viewer.
@@ -153,6 +158,8 @@ export default function PostMenu({
   onMute,
   onHidePost,
   onHideAuthor,
+  onHideAdvertiser,
+  advertiser,
   onAddToStory,
   onWhy,
   onToggleComments,
@@ -260,6 +267,13 @@ export default function PostMenu({
               icon: UserX,
               label: t('post.menu.hide_author'),
               onClick: onHideAuthor,
+            }
+          : undefined,
+        onHideAdvertiser
+          ? {
+              icon: MegaphoneOff,
+              label: t('post.menu.hide_advertiser', { username: advertiser }),
+              onClick: onHideAdvertiser,
             }
           : undefined,
         onMute

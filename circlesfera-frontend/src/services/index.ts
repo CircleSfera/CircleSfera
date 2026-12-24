@@ -29,6 +29,7 @@ export * from './live';
 export * from './notifications.service';
 export * from './passkey.service';
 export * from './payments.service';
+export * from './placements.service';
 export * from './places.service';
 export * from './posts.service';
 export * from './postTags.service';

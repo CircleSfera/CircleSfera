@@ -1,8 +1,13 @@
 import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { type Prisma, type Promotion, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import {
+  AdDeliveryService,
+  type AdToShow,
+} from '../ad-delivery/ad-delivery.service.js';
+import { byTurns } from '../ad-delivery/ad-turn.js';
 import { AIService } from '../ai/ai.service.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
 import {
@@ -50,6 +55,13 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 // The most promotions looked at to fill the places of a page.
 const PROMOTIONS_CONSIDERED = 30;
 
+// The part of a cached feed's key that what its viewer asked for changes.
+const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
+  `mature_${allowMature}`;
+
+const postIdOf = (one: Promotion | AdToShow): string =>
+  'ad' in one ? one.postId : one.targetId;
+
 @Injectable()
 export class FeedService {
   private readonly logger = new Logger(FeedService.name);
@@ -64,6 +76,7 @@ export class FeedService {
     private readonly feedPreferences: FeedPreferencesService,
     @Inject(ExperimentsService)
     private readonly experiments: ExperimentsService,
+    @Inject(AdDeliveryService) private readonly adDelivery: AdDeliveryService,
   ) {}
 
   private postHydrationInclude(profileId: string) {
@@ -82,19 +95,6 @@ export class FeedService {
   // everywhere posts are listed.
   private getViewerContentSettings(profileId: string) {
     return loadViewerContent(this.prisma, profileId);
-  }
-
-  // The part of a cached feed's key that what its viewer asked for changes. A
-  // cached feed carries its promoted posts, so whoever objects to ads chosen
-  // by context is never served one kept from before.
-  private async viewerCacheKey(
-    profileId: string,
-    { allowMature }: { allowMature: boolean },
-  ): Promise<string> {
-    const objects = await this.prisma.adContextObjection.count({
-      where: { user: { profiles: { some: { id: profileId } } } },
-    });
-    return `mature_${allowMature}${objects ? ':no_context_ads' : ''}`;
   }
 
   private buildRecommendationMeta(
@@ -180,16 +180,14 @@ export class FeedService {
     // Only fold asOf into the cache key once the client is continuing a
     // specific session (page > 1) -- page 1 keeps a TTL-shared key without
     // it, so unrelated users hitting page 1 around the same time still
-    // share a cache entry. The key's version (v3) keeps out any feed cached
-    // under an older version, so none brings a promoted post to a minor.
-    const viewerKey = await this.viewerCacheKey(profileId, viewerSettings);
+    // share a cache entry. The key's version (v4) keeps out any feed cached
+    // under an older version, which brings its own promoted posts.
+    const viewerKey = viewerCacheKey(viewerSettings);
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
-    const cachedFeed = await this.cacheManager.get(cacheKey);
-    if (cachedFeed) {
-      return cachedFeed;
-    }
+      ? `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
+    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
+    if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId);
 
     // Build the hybrid feed
     try {
@@ -403,18 +401,13 @@ export class FeedService {
         return finalPost;
       });
 
-      const feedWithPromotions = await this.injectPromotions(
-        formattedPosts,
-        profileId,
-      );
-
       // HasMore-style total: avoid a fake fixed total for algorithmic feeds
       const total =
         formattedPosts.length < limit
           ? (page - 1) * limit + formattedPosts.length
           : page * limit + 1;
       const result = {
-        ...createPaginatedResult(feedWithPromotions, total, page, limit),
+        ...createPaginatedResult(formattedPosts, total, page, limit),
         asOf: asOf.toISOString(),
       };
 
@@ -422,7 +415,7 @@ export class FeedService {
       const ttl = process.env.NODE_ENV === 'production' ? 180000 : 1000;
       await this.cacheManager.set(cacheKey, result, ttl);
 
-      return result;
+      return await this.withPaidPosts(result, profileId);
     } catch (error) {
       console.error('Error generating Hybrid Feed:', error);
       const fallback = await this.getTrendingFeed(
@@ -639,12 +632,10 @@ export class FeedService {
       'following',
     );
 
-    const feedWithPromotions = await this.injectPromotions(
-      formattedPosts,
+    return this.withPaidPosts(
+      createPaginatedResult(formattedPosts, total, page, limit),
       profileId,
     );
-
-    return createPaginatedResult(feedWithPromotions, total, page, limit);
   }
 
   // The Favorites feed: posts of the Profiles the viewer chose as Favorites
@@ -789,17 +780,12 @@ export class FeedService {
     const viewerSettings =
       await this.getViewerContentSettings(currentProfileId);
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
-    // The key's version (v3) keeps out any feed cached under an older
-    // version, so none brings a promoted post to a minor.
-    const viewerKey = await this.viewerCacheKey(
-      currentProfileId,
-      viewerSettings,
-    );
-    const cacheKey = `feed:trending:v3:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
-    const cachedFeed = await this.cacheManager.get(cacheKey);
-    if (cachedFeed) {
-      return cachedFeed;
-    }
+    // The key's version (v4) keeps out any feed cached under an older
+    // version, which brings its own promoted posts.
+    const viewerKey = viewerCacheKey(viewerSettings);
+    const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
+    const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
+    if (cachedFeed) return this.withPaidPosts(cachedFeed, currentProfileId);
 
     const mutes = await this.prisma.mute.findMany({
       where: {
@@ -871,30 +857,38 @@ export class FeedService {
       return finalPost;
     });
 
-    const feedWithPromotions = await this.injectPromotions(
-      formattedPosts,
-      currentProfileId,
-    );
-
-    const result = createPaginatedResult(
-      feedWithPromotions,
-      total,
-      page,
-      limit,
-    );
+    const result = createPaginatedResult(formattedPosts, total, page, limit);
 
     // Save to cache for 5 minutes (300000 ms)
     const ttl = process.env.NODE_ENV === 'production' ? 300000 : 1000;
     await this.cacheManager.set(cacheKey, result, ttl);
 
-    return result;
+    return this.withPaidPosts(result, currentProfileId);
   }
 
-  // Helper to inject active promotions into a feed
+  // A page of posts with what is paid for in its places. It is chosen each
+  // time the page is read, never cached with it: what stopped being shown, was
+  // seen often enough or is no longer wanted by the person leaves at once.
+  private async withPaidPosts<T extends { data: any[] }>(
+    page: T,
+    profileId: string,
+  ): Promise<T> {
+    try {
+      const data = await this.injectPromotions(page.data, profileId);
+      return { ...page, data };
+    } catch (error) {
+      // The posts are shown all the same, with nothing paid for among them.
+      this.logger.error('Could not add the paid posts to a feed', error);
+      return page;
+    }
+  }
+
+  // Puts what is paid for into a feed: the promotions of posts and the ads of
+  // campaigns, which share its places by turns.
   private async injectPromotions(posts: any[], profileId: string) {
     if (posts.length === 0) return posts;
 
-    // We want to inject 1 promotion every 5 posts.
+    // One place every 5 posts.
     const neededPromotions = Math.floor(posts.length / 5);
     if (neededPromotions === 0) return posts;
 
@@ -909,6 +903,7 @@ export class FeedService {
             signupCountry: true,
             settings: { select: { country: true } },
             adContextObjection: { select: { userId: true } },
+            adInterests: { select: { topics: true } },
           },
         },
       },
@@ -970,7 +965,21 @@ export class FeedService {
       })
       .slice(0, PROMOTIONS_CONSIDERED);
 
-    if (candidates.length === 0) return posts;
+    const objects = !!viewer?.user?.adContextObjection;
+    const ads = viewerUserId
+      ? await this.adDelivery.candidates(
+          {
+            profileId,
+            userId: viewerUserId,
+            country: viewerCountry,
+            interests: objects ? [] : (viewer?.user?.adInterests?.topics ?? []),
+            objects,
+          },
+          'FEED',
+          posts.map((post) => post.id),
+        )
+      : [];
+    if (candidates.length === 0 && ads.length === 0) return posts;
 
     const [content, hidden, isTestAccount] = await Promise.all([
       this.getViewerContentSettings(profileId),
@@ -981,7 +990,10 @@ export class FeedService {
     // whole feed fail, and the call alone does not check it.
     const shownToViewer: Prisma.PostWhereInput = {
       id: {
-        in: candidates.map((p) => p.targetId),
+        in: [
+          ...candidates.map((p) => p.targetId),
+          ...ads.map(({ postId }) => postId),
+        ],
         notIn: hidden.hiddenPostIds,
       },
       profileId: { notIn: hidden.hiddenAuthorIds },
@@ -1000,6 +1012,10 @@ export class FeedService {
         },
         blockedBy: { none: { blockerId: profileId } },
         blocking: { none: { blockedId: profileId } },
+        // Whoever hides an advertiser is shown nothing it pays for.
+        ...(viewerUserId && {
+          adsHiddenBy: { none: { userId: viewerUserId } },
+        }),
         // A mute that has ended no longer hides the author's promotions.
         mutedBy: {
           none: {
@@ -1033,10 +1049,32 @@ export class FeedService {
         };
       });
     const promotedPostsDict = new Map(promotedPosts.map((p) => [p.id, p]));
-    // One whose post this person is not shown leaves its place to the next.
-    const activePromotions = candidates
-      .filter((promo) => promotedPostsDict.has(promo.targetId))
+    // One whose post this person is not shown leaves its place to the next,
+    // a post both promoted and advertised is shown once, and so is each
+    // advertiser.
+    const placed = new Set<string>();
+    const advertisers = new Set<string>();
+    const shown = byTurns<Promotion, AdToShow>(
+      candidates,
+      ads,
+      `${profileId}:${day}:${posts[0].id}`,
+    )
+      .filter((one) => {
+        const postId = postIdOf(one);
+        if (placed.has(postId) || !promotedPostsDict.has(postId)) return false;
+        if ('ad' in one) {
+          if (advertisers.has(one.advertiserId)) return false;
+          advertisers.add(one.advertiserId);
+        }
+        placed.add(postId);
+        return true;
+      })
       .slice(0, neededPromotions);
+    const activePromotions = shown.flatMap((one) => ('ad' in one ? [] : [one]));
+    const adIds = shown.flatMap((one) => ('ad' in one ? [one.ad.id] : []));
+    if (viewerUserId) {
+      await this.adDelivery.keepGiven(adIds, viewerUserId, 'FEED');
+    }
 
     // Kept as shown, not yet seen: a view is only charged to a person the
     // promotion was shown to. Without it they are not charged.
@@ -1065,17 +1103,21 @@ export class FeedService {
     for (let i = 0; i < posts.length; i++) {
       finalPosts.push(posts[i]);
       // Inject after every 5th post (index 4, 9, 14)
-      if ((i + 1) % 5 === 0 && promoIndex < activePromotions.length) {
-        const promo = activePromotions[promoIndex];
-        const postToInject = promotedPostsDict.get(promo.targetId);
+      if ((i + 1) % 5 === 0 && promoIndex < shown.length) {
+        const one = shown[promoIndex];
+        const postToInject = promotedPostsDict.get(postIdOf(one));
         if (postToInject) {
           finalPosts.push({
             ...postToInject,
-            promotionId: promo.id,
-            // For "Why am I seeing this?": the countries it is aimed at.
-            promotionCountries: promo.countries
-              ? promo.countries.split(',')
-              : [],
+            ...('ad' in one
+              ? { ad: one.ad }
+              : {
+                  promotionId: one.id,
+                  // For "Why am I seeing this?": the countries it is aimed at.
+                  promotionCountries: one.countries
+                    ? one.countries.split(',')
+                    : [],
+                }),
           });
         }
         promoIndex++;
