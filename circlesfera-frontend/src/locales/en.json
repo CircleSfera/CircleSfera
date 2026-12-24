@@ -6128,7 +6128,7 @@
       "publish_failed": "The recording couldn’t be published. Try again.",
       "delete_failed": "The recording couldn’t be deleted. Try again.",
       "not_recorded_limit": "This live wasn’t recorded: too many lives were being recorded at the same time.",
-      "not_started": "This live is not being recorded: the recording could not start.",
+      "not_recording": "This live is not being recorded, but you are still on air.",
       "not_recorded_failed": "This live couldn’t be recorded."
     },
     "host_fallback": "Live creator",

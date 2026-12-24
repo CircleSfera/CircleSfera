@@ -156,10 +156,17 @@ recording is, how many a host schedules and how far ahead. `max_concurrent_lives
   with their own ceiling (`docker-compose.prod.yml`: 2 CPUs and 1 GB, 4 CPUs and 4 GB). Under more
   load than they take, lives and recordings get worse, and a recording may fail; the containers
   do not take more of the server.
+- **How many are recorded:** as many as the recorder's processors take. It admits another while
+  what the running ones use leaves half a processor under 80% of its 4
+  (`participant_cpu_cost: 0.5`; its own default sets 2 whole ones aside for each, one or two
+  recordings in all). One it refuses goes on unrecorded, and its host is told on air.
+- **Replays:** they have a queue of their own (`live-replays`, one at a time), so a long one does
+  not keep the uploaded videos waiting. One the disk has no room for waits.
 - **What still stops a recording:** the disk. With under 5% free nothing more is recorded and the
   recordings running are stopped, their lives going on, because a full disk stops the database.
   The host is told the live is not being recorded.
-- **What is not known:** how many lives those ceilings take. It was never measured. The network of
+- **What is not known:** how many lives and recordings those ceilings take. It was never measured.
+  Recording what each person sends without encoding it again would take far less, and is not built. The network of
   the server is shared and has no ceiling of its own.
 - **Signal:** the Operations page counts lives on air and recordings running. The disk alert
   (90% used) reaches staff before recordings stop (95%).

@@ -20,7 +20,7 @@ import {
   VideoCodec,
 } from 'livekit-server-sdk';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { UploadsService } from '../../uploads/uploads.service.js';
+import { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
 import {
   canEnterStreamRoom,
   HOST_SHOWN_SELECT,
@@ -146,7 +146,7 @@ export class LiveRecordingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-    private readonly uploads: UploadsService,
+    private readonly replays: LiveReplaysService,
   ) {}
 
   /**
@@ -791,13 +791,18 @@ export class LiveRecordingService {
         take: POLL_PAGE,
       });
       for (const stream of waiting) {
-        await this.uploads
-          .recoverLiveReplay(stream.id)
-          .catch((error: unknown) =>
-            this.logger.warn(
-              `The replay of broadcast ${stream.id} could not be asked for: ${errorText(error)}`,
-            ),
+        try {
+          if ((await this.replays.recover(stream.id)) !== 'failed') continue;
+          this.logger.error(`The replay of broadcast ${stream.id} was lost`);
+          await this.prisma.liveStream.updateMany({
+            where: { id: stream.id, recordingStatus: 'PROCESSING' },
+            data: { recordingStatus: 'FAILED' },
+          });
+        } catch (error: unknown) {
+          this.logger.warn(
+            `The replay of broadcast ${stream.id} could not be asked for: ${errorText(error)}`,
           );
+        }
       }
     } catch (error: unknown) {
       this.logger.error(`Checking the recordings stopped: ${errorText(error)}`);
@@ -984,8 +989,8 @@ export class LiveRecordingService {
     if (taken.count === 0) return false;
     this.logger.log(`Recording of broadcast ${streamId} finished`);
     // Not asked now, it is asked again by the next check.
-    await this.uploads
-      .enqueueLiveReplay(streamId)
+    await this.replays
+      .enqueue(streamId)
       .catch((error: unknown) =>
         this.logger.warn(
           `The replay of broadcast ${streamId} could not be asked for now: ${errorText(error)}`,

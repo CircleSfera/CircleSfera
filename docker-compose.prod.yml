@@ -230,6 +230,10 @@ services:
         redis:
           address: redis:6379
           password: ${REDIS_PASSWORD}
+        # It takes another recording while its processors have room, by what
+        # they are using, not by the 2 whole ones it sets aside on its own.
+        cpu_cost:
+          participant_cpu_cost: 0.5
     volumes:
       - recordings_data:/out
     depends_on:

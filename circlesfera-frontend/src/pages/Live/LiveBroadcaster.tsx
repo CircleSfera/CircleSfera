@@ -56,6 +56,7 @@ import ConfirmModal from '../../components/modals/ConfirmModal';
 import { useStoryCamera } from '../../components/story/capture/useStoryCamera';
 import { LIVEKIT_URL } from '../../constants/livekit';
 import { useLiveGuests } from '../../hooks/useLiveGuests';
+import { useRecordingLost } from '../../hooks/useRecordingLost';
 import { apiClient as api } from '../../services/api';
 import {
   type LiveRecordingStart,
@@ -89,6 +90,12 @@ export default function LiveBroadcaster() {
   const [hasStarted, setHasStarted] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isEnded, setIsEnded] = useState(false);
+  // Whether the live on air was told to be recorded.
+  const [isRecorded, setIsRecorded] = useState(false);
+  // It can stop being recorded and go on: the host is told on air.
+  useRecordingLost(isRecorded && !isEnded ? streamId : null, () =>
+    toast(t('live.recording.not_recording')),
+  );
   const [isEnding, setIsEnding] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const profile = useAuthStore((state) => state.profile);
@@ -212,9 +219,11 @@ export default function LiveBroadcaster() {
       setSheet(null);
       setHasStarted(true);
       setStartedAt(Date.now());
+      const recording = res.data.recording as LiveRecordingStart | undefined;
+      setIsRecorded(recording === 'RECORDING');
       // The live goes on without its recording: the host is told on air.
-      if ((res.data.recording as LiveRecordingStart | undefined) === 'FAILED') {
-        toast(t('live.recording.not_started'));
+      if (recording === 'FAILED') {
+        toast(t('live.recording.not_recording'));
       }
     } catch (error) {
       toast.error(apiErrorMessage(error, t, 'live.start_failed'));

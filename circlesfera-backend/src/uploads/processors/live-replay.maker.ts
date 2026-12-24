@@ -15,6 +15,7 @@ import {
 import {
   hostFileName,
   isGuestFileName,
+  RECORDING_FREE_DISK_SHARE,
   recordingsFolder,
 } from '../../live/recording/live-recording.constants.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -360,6 +361,28 @@ export class LiveReplayMaker {
     private readonly prisma: PrismaService,
     private readonly storedFiles: StoredFilesService,
   ) {}
+
+  /**
+   * Whether the disk has room for the replay of a broadcast, leaving free the
+   * share always kept: the recorder's file stays until the replay is made,
+   * and the replay is no larger than it. What cannot be read counts as room:
+   * make() says what is wrong with it.
+   */
+  async hasRoom(streamId: string | undefined): Promise<boolean> {
+    if (!streamId) return true;
+    try {
+      const { size } = await fs.promises.stat(
+        path.join(recordingsFolder(), hostFileName(streamId)),
+      );
+      const disk = await fs.promises.statfs(
+        path.join(process.cwd(), 'uploads'),
+      );
+      const kept = disk.blocks * RECORDING_FREE_DISK_SHARE;
+      return (disk.bavail - kept) * disk.bsize > size;
+    } catch {
+      return true;
+    }
+  }
 
   async make(streamId: string | undefined): Promise<void> {
     if (!streamId) {

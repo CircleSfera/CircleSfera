@@ -134,7 +134,7 @@ describe('LiveBroadcaster', () => {
 
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        'This live is not being recorded: the recording could not start.',
+        'This live is not being recorded, but you are still on air.',
       ),
     );
   });

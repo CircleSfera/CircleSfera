@@ -101,6 +101,29 @@ describe('LiveReplayMaker', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  describe('hasRoom', () => {
+    // A disk of 1000 blocks of one byte; 50 of them are always kept free.
+    const diskWith = (bavail: number) =>
+      vi
+        .spyOn(fs.promises, 'statfs')
+        .mockResolvedValue({ bavail, blocks: 1000, bsize: 1 } as fs.StatsFs);
+
+    it.each([
+      [53, false],
+      [54, true],
+    ])('for a recording of 3 bytes with %i free: %s', async (free, room) => {
+      diskWith(free);
+      await expect(maker.hasRoom(STREAM)).resolves.toBe(room);
+    });
+
+    it('counts what cannot be read as room: making it says what is wrong', async () => {
+      diskWith(0);
+      fs.rmSync(path.join(recordings, FILE));
+      await expect(maker.hasRoom(STREAM)).resolves.toBe(true);
+      await expect(maker.hasRoom(undefined)).resolves.toBe(true);
+    });
+  });
+
   it('refuses a job with no broadcast', async () => {
     await expect(maker.make(undefined)).rejects.toBeInstanceOf(
       UnrecoverableError,

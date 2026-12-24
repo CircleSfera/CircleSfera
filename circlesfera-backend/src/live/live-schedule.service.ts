@@ -21,6 +21,8 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { HOST_SHOWN_SELECT, hostShown } from './live-audience.js';
 
 const MINUTE_MS = 60_000;
+// How many upcoming lives of a Profile others are shown, the soonest first.
+const UPCOMING_SHOWN = 50;
 // Reminders are read and told a page at a time.
 const PAGE = 500;
 
@@ -242,6 +244,8 @@ export class LiveScheduleService {
         },
       },
       orderBy: { startsAt: 'asc' },
+      // The host sees every one of theirs.
+      ...(own ? {} : { take: UPCOMING_SHOWN }),
     });
     return rows.map((row) =>
       this.view(

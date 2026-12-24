@@ -32,6 +32,7 @@ describe('LiveRecordingsService', () => {
   const prisma = {
     liveStream: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       findMany: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -500,6 +501,29 @@ describe('LiveRecordingsService', () => {
         data: { recordingFile: null },
       });
     });
+
+    it.each([
+      ['RECORDING', 3, true],
+      ['PROCESSING', 3, true],
+      ['PROCESSING', 31, false],
+      ['FAILED', 3, false],
+    ])(
+      'of a broadcast %s, a file %i days old is kept: %s',
+      async (recordingStatus, days, kept) => {
+        const id = '11111111-2222-4333-8444-555555555555';
+        const file = path.join(
+          recordings,
+          `live-${id}-guest-77777777-2222-4333-8444-555555555555-1.mp4`,
+        );
+        fs.writeFileSync(file, 'raw');
+        fs.utimesSync(file, daysAgo(days), daysAgo(days));
+        prisma.liveStream.findUnique.mockResolvedValue({ recordingStatus });
+
+        await service.eraseExpired(NOW);
+
+        expect(fs.existsSync(file)).toBe(kept);
+      },
+    );
 
     it('deletes what the recorder wrote of its jobs that are over, by its exact name, and nothing else', async () => {
       const over = ['EG_4fJkLm9Qr2Xy.json', 'EG_aaaaaaaaaaaa.json'];

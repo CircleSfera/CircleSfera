@@ -13,6 +13,7 @@ export const QUEUE_NAMES = {
   AI_PROCESSING: 'ai-processing',
   ANALYTICS_PROCESSING: 'analytics-processing',
   VIDEO_TRANSCODING: 'video-transcoding',
+  LIVE_REPLAYS: 'live-replays',
   MEDIA_CLEANUP: 'media-cleanup',
   STORIES_PROCESSING: 'stories-processing',
   POSTS_PROCESSING: 'posts-processing',
@@ -196,6 +197,34 @@ export const QUEUE_POLICIES: Record<QueueName, QueuePolicyConfig> = {
       concurrency: 2,
       lockDuration: 300000, // 5 minutes lock duration for long transcodes
       maxStalledCount: 1, // Fail fast on stalled video jobs
+      stalledInterval: 30000,
+    },
+  },
+
+  [QUEUE_NAMES.LIVE_REPLAYS]: {
+    queueName: QUEUE_NAMES.LIVE_REPLAYS,
+    workloadClass: QUEUE_WORKLOAD_CLASSES.HEAVY_COMPUTE,
+    description:
+      'The replays of recorded broadcasts. Apart from the videos: one can take hours.',
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 5000,
+      },
+      removeOnComplete: {
+        age: 86400,
+        count: 1000,
+      },
+      removeOnFail: {
+        age: 7 * 86400,
+        count: 2000,
+      },
+    },
+    workerOptions: {
+      concurrency: 1, // One replay never takes the server from the rest
+      lockDuration: 300000,
+      maxStalledCount: 5, // Long enough to outlive several deploys
       stalledInterval: 30000,
     },
   },

@@ -5,7 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import { EgressStatus, ServerError } from 'livekit-server-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { UploadsService } from '../../uploads/uploads.service.js';
+import type { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
 import { COHOST_PARTS_MAX } from './live-recording.constants.js';
 import {
   LiveRecordingService,
@@ -91,7 +91,7 @@ describe('LiveRecordingService', () => {
   let service: LiveRecordingService;
   let recordings: string;
   const raw = (file: string) => path.join(recordings, file);
-  let uploads: { enqueueLiveReplay: Mock; recoverLiveReplay: Mock };
+  let replays: { enqueue: Mock; recover: Mock };
   // The share of the recordings' disk that is free, out of 100.
   const diskWith = (bavail: number) =>
     vi
@@ -151,15 +151,15 @@ describe('LiveRecordingService', () => {
     sdk.startParticipantEgress.mockResolvedValue({ egressId: 'EG_1' });
     sdk.stopEgress.mockResolvedValue({});
     sdk.listEgress.mockResolvedValue([]);
-    uploads = {
-      enqueueLiveReplay: vi.fn(async () => undefined),
-      recoverLiveReplay: vi.fn(async () => true),
+    replays = {
+      enqueue: vi.fn(async () => undefined),
+      recover: vi.fn(async () => 'waiting'),
     };
     diskWith(50);
     service = new LiveRecordingService(
       prisma as unknown as PrismaService,
       { get: (key: string) => settings[key] } as unknown as ConfigService,
-      uploads as unknown as UploadsService,
+      replays as unknown as LiveReplaysService,
     );
   });
 
@@ -1219,7 +1219,7 @@ describe('LiveRecordingService', () => {
             recordingSizeBytes: 1_000_000n,
           },
         });
-        expect(uploads.enqueueLiveReplay).toHaveBeenCalledWith('s1');
+        expect(replays.enqueue).toHaveBeenCalledWith('s1');
       },
     );
 
@@ -1275,7 +1275,7 @@ describe('LiveRecordingService', () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
       jobs({});
       stored = [doneHost];
-      uploads.enqueueLiveReplay.mockRejectedValue(new Error('redis down'));
+      replays.enqueue.mockRejectedValue(new Error('redis down'));
       expect(await service.check(NOW)).toBe(1);
     });
 
@@ -1285,22 +1285,34 @@ describe('LiveRecordingService', () => {
       stored = [doneHost];
       prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
       expect(await service.check(NOW)).toBe(0);
-      expect(uploads.enqueueLiveReplay).not.toHaveBeenCalled();
+      expect(replays.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('marks failed a recording whose replay was lost', async () => {
+      prisma.liveStream.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 's7' }]);
+      replays.recover.mockResolvedValueOnce('failed');
+      await service.check(NOW);
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
+        where: { id: 's7', recordingStatus: 'PROCESSING' },
+        data: { recordingStatus: 'FAILED' },
+      });
     });
 
     it('asks again for the replay of each recording still waiting for one', async () => {
       prisma.liveStream.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 's7' }, { id: 's8' }]);
-      uploads.recoverLiveReplay.mockRejectedValueOnce('redis down');
+      replays.recover.mockRejectedValueOnce('redis down');
       await service.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith({
         where: { recordingStatus: 'PROCESSING' },
         select: { id: true },
         take: 50,
       });
-      expect(uploads.recoverLiveReplay).toHaveBeenCalledWith('s7');
-      expect(uploads.recoverLiveReplay).toHaveBeenCalledWith('s8');
+      expect(replays.recover).toHaveBeenCalledWith('s7');
+      expect(replays.recover).toHaveBeenCalledWith('s8');
     });
 
     it.each([

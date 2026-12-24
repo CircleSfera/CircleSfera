@@ -314,7 +314,7 @@ describe('LiveScheduleService', () => {
         audience: { in: ['EVERYONE', 'CLOSE_FRIENDS'] },
       });
       expect(args.orderBy).toEqual({ startsAt: 'asc' });
-      // Every one of them: none is left out.
+      // The host sees every one of theirs.
       expect(args.take).toBeUndefined();
       expect(lives).toEqual([
         {

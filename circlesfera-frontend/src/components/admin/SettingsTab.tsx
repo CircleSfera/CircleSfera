@@ -171,7 +171,7 @@ export default function SettingsTab({ onToast }: Props) {
                       <input
                         id={fieldId}
                         type="text"
-                        // A count (the limits of lives) opens the number pad.
+                        // A count opens the number pad.
                         inputMode={
                           /^\d+$/.test(setting.value) ? 'numeric' : undefined
                         }

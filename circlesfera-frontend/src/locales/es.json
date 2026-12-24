@@ -6128,7 +6128,7 @@
       "publish_failed": "No se ha podido publicar la grabación. Inténtalo de nuevo.",
       "delete_failed": "No se ha podido eliminar la grabación. Inténtalo de nuevo.",
       "not_recorded_limit": "Este directo no se ha grabado: se estaban grabando demasiados directos a la vez.",
-      "not_started": "Este directo no se está grabando: no se ha podido empezar la grabación.",
+      "not_recording": "Este directo no se está grabando, pero sigues en emisión.",
       "not_recorded_failed": "No se ha podido grabar este directo."
     },
     "host_fallback": "Creador Live",

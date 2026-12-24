@@ -35,6 +35,10 @@ import {
   STORAGE_PROVIDER,
   type StorageProvider,
 } from '../interfaces/storage-provider.interface.js';
+import {
+  LIVE_REPLAY_JOB,
+  LiveReplaysService,
+} from '../services/live-replays.service.js';
 import { StoredFilesService } from '../services/stored-files.service.js';
 import {
   FRAME_ASSEMBLY_JOB,
@@ -42,7 +46,6 @@ import {
   type FrameClip,
   UploadsService,
 } from '../uploads.service.js';
-import { LiveReplayMaker } from './live-replay.maker.js';
 
 /**
  * A video the server makes with a painted layer on it (a story's, a Frame's):
@@ -98,8 +101,8 @@ export class VideoProcessor extends WorkerHost {
     @Inject(StoredFilesService)
     private readonly storedFiles?: StoredFilesService,
     @Optional()
-    @Inject(LiveReplayMaker)
-    private readonly liveReplays?: LiveReplayMaker,
+    @Inject(LiveReplaysService)
+    private readonly liveReplays?: LiveReplaysService,
   ) {
     super();
   }
@@ -128,8 +131,8 @@ export class VideoProcessor extends WorkerHost {
       await this.joinStoryOverlay(job.data?.storyId);
       return;
     }
-    if (job.name === 'live-replay') {
-      await this.makeLiveReplay(job);
+    if (job.name === LIVE_REPLAY_JOB) {
+      await this.passOnLiveReplay(job.data?.streamId);
       return;
     }
     if (job.name && job.name !== 'transcode' && job.name !== '__default__') {
@@ -513,26 +516,13 @@ export class VideoProcessor extends WorkerHost {
     }
   }
 
-  // The replay of a recorded broadcast. Once every try failed, the
-  // recording is marked failed; the recorder's file is kept until the
-  // nightly clean-up.
-  private async makeLiveReplay(job: Job<{ streamId?: string }>): Promise<void> {
-    if (!this.liveReplays) {
-      throw new UnrecoverableError('No maker of live replays');
+  // A replay asked for in this queue by a server on the code before replays
+  // had their own: passed on to it.
+  private async passOnLiveReplay(streamId: string | undefined): Promise<void> {
+    if (!this.liveReplays || !streamId) {
+      throw new UnrecoverableError('No queue for the replay of a broadcast');
     }
-    try {
-      await this.liveReplays.make(job.data?.streamId);
-    } catch (error) {
-      const finalAttempt =
-        error instanceof UnrecoverableError ||
-        (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
-      if (finalAttempt) {
-        await this.liveReplays
-          .markFailed(job.data?.streamId)
-          .catch(() => undefined);
-      }
-      throw error;
-    }
+    await this.liveReplays.enqueue(streamId);
   }
 
   // Makes the cover a frame's author chose: the image of that moment of the
