@@ -6507,12 +6507,7 @@
       "rights": "© 2026 CircleSfera. All rights reserved."
     },
     "why": {
-      "pick": "Pick an example",
-      "examples": {
-        "friend": "Following",
-        "discovery": "Suggested",
-        "promotion": "Paid"
-      },
+      "next": "Next post",
       "tag_1": "mountains",
       "tag_2": "travel"
     },
