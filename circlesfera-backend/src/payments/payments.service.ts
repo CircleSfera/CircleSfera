@@ -22,6 +22,7 @@ import {
   withdrawalDeadline,
 } from '../common/consumer/withdrawal-consent.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { assertNothingTakenBack } from '../common/payments/payment-disputes.js';
 import {
   assertIdentityForBadge,
   assertPayerOfAge,
@@ -321,6 +322,7 @@ export class PaymentsService {
   ): Promise<Stripe.Checkout.Session | { url: string }> {
     await assertRealMoneyAllowed(this.prisma, userId);
     await assertPayerOfAge(this.prisma, userId);
+    await assertNothingTakenBack(this.prisma, userId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { platformSubscriptions: { include: { plan: true } } },

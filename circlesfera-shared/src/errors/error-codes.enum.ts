@@ -317,6 +317,9 @@ export enum ErrorCode {
   // The bank disputes, or took back, an earlier advertising payment of the
   // person: nothing more is bought until it is settled.
   AD_PAYMENT_DISPUTED = 'AD_PAYMENT_DISPUTED',
+  // The bank took back an advertising payment of the person: they buy nothing,
+  // plans and promotions included, until it is settled with them.
+  PAYMENT_TAKEN_BACK = 'PAYMENT_TAKEN_BACK',
   // Staff write down a refund they made by hand: somebody did already, what is
   // owed is no longer what they saw, the bank is still deciding a dispute of
   // the payment, or it is more than what is owed.

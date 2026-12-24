@@ -91,6 +91,7 @@ describe('PaymentsService', () => {
             creatorSubscription: {
               updateMany: vi.fn().mockResolvedValue({ count: 0 }),
             },
+            paymentDispute: { findFirst: vi.fn().mockResolvedValue(null) },
             platformPlan: {
               findUnique: vi.fn(),
               findFirst: vi.fn(),
@@ -389,6 +390,16 @@ describe('PaymentsService', () => {
       await expect(
         service.createCheckout('u_none', 'plan_1', 'MONTHLY', 'prof_1'),
       ).rejects.toThrow('User not found');
+    });
+
+    it('sells no plan to whoever has with them the money of advertising that was shown', async () => {
+      prisma.paymentDispute.findFirst = vi.fn().mockResolvedValue({
+        id: 'd-1',
+      });
+      await expect(
+        service.createCheckout('u_1', 'plan_1', 'MONTHLY', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'PAYMENT_TAKEN_BACK' });
+      expect(stripeService.createCheckoutSession).not.toHaveBeenCalled();
     });
 
     it('throws PLAN_NOT_FOUND when plan does not exist', async () => {

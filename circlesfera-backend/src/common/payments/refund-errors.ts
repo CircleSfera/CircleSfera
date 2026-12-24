@@ -29,6 +29,10 @@ export const refundFailedReason = (isStopped: boolean): string =>
 // Staff looked at a refund left to them, and there was nothing to give back.
 export const NOTHING_WAS_OWED = 'nothing_owed';
 
+// Views charged turned out to be of automated accounts once the rest of the
+// payment had been given back.
+export const VIEWS_NOT_REAL = 'views_not_real';
+
 // What staff have to do of one left to them. Given back by hand as well, one
 // a dispute stopped would be refunded twice.
 export const staffTask = (reason: string): string =>

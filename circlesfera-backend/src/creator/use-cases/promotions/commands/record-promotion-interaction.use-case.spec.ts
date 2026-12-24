@@ -333,7 +333,7 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     });
     expect(user.findUnique).toHaveBeenCalledWith({
       where: { id: 'viewer' },
-      select: { dateOfBirth: true },
+      select: { dateOfBirth: true, botLabeledAt: true },
     });
     // Not even the promotion is read: nothing is spent nor recorded.
     expect(tx.$queryRaw).not.toHaveBeenCalled();

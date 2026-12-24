@@ -5,6 +5,7 @@ import { PromotionStatus, PromotionTargetType } from '@prisma/client';
 import { eurosToCents } from '../../../../common/constants/promotion.constants.js';
 import { withdrawalConsentMetadata } from '../../../../common/consumer/withdrawal-consent.js';
 import { AppException } from '../../../../common/errors/app.exception.js';
+import { assertNothingTakenBack } from '../../../../common/payments/payment-disputes.js';
 import { assertPayerOfAge } from '../../../../common/policies/payer-age.policy.js';
 import {
   AWAITING_MODERATION,
@@ -71,6 +72,7 @@ export class CreatePromotionUseCase {
     }
     await assertRealMoneyAllowed(this.prisma, userId);
     await assertPayerOfAge(this.prisma, userId);
+    await assertNothingTakenBack(this.prisma, userId);
     // Only Profiles in good standing promote: one banned, or suspended
     // now, pays for nothing, even while another Profile of the account
     // keeps it signed in.

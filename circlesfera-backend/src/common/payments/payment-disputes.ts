@@ -1,4 +1,6 @@
+import { ErrorCode } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
+import { AppException } from '../errors/app.exception.js';
 
 // Disputes that end without taking the money back.
 export const RELEASED_DISPUTE_STATUSES: ReadonlySet<string> = new Set([
@@ -47,6 +49,28 @@ export function bankSideFrom(
   else if (lost.length > 0) state = 'LOST';
   else if (isOpen) state = 'OPEN';
   return { state, isOpen, lost };
+}
+
+// Refuses a purchase while the person has with them, by the bank's decision,
+// the money of advertising that was shown: they settle it with us first. An
+// open dispute stops only more advertising (hasUnsettledAdDispute).
+export async function assertNothingTakenBack(
+  db: Pick<Prisma.TransactionClient, 'paymentDispute'>,
+  userId: string,
+): Promise<void> {
+  const lost = await db.paymentDispute.findFirst({
+    where: {
+      status: 'lost',
+      settledAt: null,
+      transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
+    },
+    select: { id: true },
+  });
+  if (!lost) return;
+  throw AppException.Conflict(
+    ErrorCode.PAYMENT_TAKEN_BACK,
+    'The bank took back an advertising payment that is not settled yet',
+  );
 }
 
 // What is still with us of a payment, once what was refunded and what the bank

@@ -1,5 +1,4 @@
 import {
-  ADS_MIN_AGE,
   type AdPlacement,
   type AdReasons,
   type ShownAd,
@@ -10,9 +9,9 @@ import type { Prisma } from '@prisma/client';
 import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
+import { mayBeShownAds } from '../common/ads/ad-viewer.js';
 import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
-import { adAgeOf } from '../common/utils/ad-age.util.js';
 import { verifiedCompanyNames } from '../company-verification/company-mark.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -248,8 +247,8 @@ export class AdDeliveryService {
   // A view of an ad by a signed-in person: half of it on screen for a second.
   // It counts, and costs, the first time that person sees it on a day, and
   // nothing after; never more on a day than its budget, nor more than what is
-  // left. One of an ad that was not given to them, of someone too young for
-  // ads, or of one that may no longer be shown does nothing.
+  // left. One of an ad that was not given to them, of an account that is shown
+  // no ads, or of one that may no longer be shown does nothing.
   async recordView(
     adId: string,
     userId: string,
@@ -272,7 +271,7 @@ export class AdDeliveryService {
         },
       },
     });
-    if (!known || !(await this.mayBeShownAds(userId))) return refused;
+    if (!known || !(await mayBeShownAds(this.prisma, userId))) return refused;
     // Counted today already: only how often they saw it changes, with no need
     // to wait for the campaign.
     const again = await this.prisma.adImpression.updateMany({
@@ -381,7 +380,7 @@ export class AdDeliveryService {
       where: { id: adId },
       select: { adSet: { select: { campaignId: true, placements: true } } },
     });
-    if (!ad || !(await this.mayBeShownAds(userId))) return refused;
+    if (!ad || !(await mayBeShownAds(this.prisma, userId))) return refused;
     return this.prisma.$transaction(async (tx) => {
       // The campaign first and then the person's row, as a view does.
       await holdAdCampaign(tx, ad.adSet.campaignId);
@@ -470,10 +469,6 @@ export class AdDeliveryService {
     } catch (error) {
       this.logger.error('Old ad impressions were not erased', error);
     }
-  }
-
-  private async mayBeShownAds(userId: string): Promise<boolean> {
-    return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
 }
 

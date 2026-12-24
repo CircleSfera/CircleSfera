@@ -106,7 +106,8 @@ export class EstimatePromotionReachQuery {
 
   /**
    * The people a promoted post can be shown to, by country: active in the
-   * last days, not a Test Account (a real promotion is never shown to one),
+   * last days, not a Test Account (a real promotion is never shown to one)
+   * nor one labelled as automated,
    * ADS_MIN_AGE or older by the date of birth on the account (no ad for a
    * minor nor for an account without one; bornBeforeAge picks the
    * people the feed's adAgeFrom marks `ofAge`), and holding at least one
@@ -152,6 +153,7 @@ export class EstimatePromotionReachQuery {
       WHERE u."isActive" = true
         AND u."isRootBanned" = false
         AND u."isTestAccount" = false
+        AND u."botLabeledAt" IS NULL
         AND u."dateOfBirth" IS NOT NULL
         AND u."dateOfBirth" < ${bornBefore}
         AND (${!sensitive} OR s."contentPreference"::text = 'MATURE')
