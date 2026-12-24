@@ -42,7 +42,7 @@ test('a live with a guest on air is recorded and its replay plays', async ({
 
     // It joins from the invitation, as a person does.
     await guest.page
-      .getByRole('button', { name: 'Join as a guest' })
+      .getByRole('button', { name: 'Join', exact: true })
       .click({ timeout: 60_000 });
     await expect
       .poll(
