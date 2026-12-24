@@ -1,4 +1,5 @@
 import type {
+  AdCampaignFigures,
   AdCampaignPage,
   AdCampaignView,
   AdCheckout,
@@ -28,6 +29,7 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
+import { AdFiguresService } from './ad-figures.service.js';
 import { AdPaymentsService } from './ad-payments.service.js';
 import { AdSetsService } from './ad-sets.service.js';
 import { AdsService } from './ads.service.js';
@@ -58,6 +60,7 @@ export class AdCampaignsController {
     private readonly adSets: AdSetsService,
     private readonly ads: AdsService,
     private readonly payments: AdPaymentsService,
+    private readonly figures: AdFiguresService,
   ) {}
 
   // Whether the Ads Manager is open, and whether this Profile may use it.
@@ -103,6 +106,16 @@ export class AdCampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<AdCampaignView> {
     return this.campaigns.get(user, id);
+  }
+
+  // What it got for its money: totals, never a person.
+  @Get(':id/figures')
+  @ApiResponse({ status: 200 })
+  figuresOf(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<AdCampaignFigures> {
+    return this.figures.of(user, id);
   }
 
   @Patch(':id')
