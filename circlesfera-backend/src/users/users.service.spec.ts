@@ -77,7 +77,10 @@ describe('UsersService', () => {
   // What the person paid for.
   const paymentModels = {
     promotion: { findMany: vi.fn().mockResolvedValue([]) },
-    adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
+    adCampaignPayment: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
@@ -1047,14 +1050,16 @@ describe('UsersService', () => {
           where: expect.objectContaining({ profile: { userId: 'u_sched' } }),
         }),
       );
-      const [held, ended, promotionsEnded, deleted] = [
+      const [held, ended, letGo, promotionsEnded, deleted] = [
         updateMany,
         findMany,
+        paymentModels.adCampaignPayment.updateMany,
         promotionWrites.updateMany,
         deleteMany,
       ].map((query) => query.mock.invocationCallOrder.at(-1) ?? 0);
       expect(held).toBeLessThan(ended);
-      expect(ended).toBeLessThan(promotionsEnded);
+      expect(ended).toBeLessThan(letGo);
+      expect(letGo).toBeLessThan(promotionsEnded);
       expect(promotionsEnded).toBeLessThan(deleted);
     });
 

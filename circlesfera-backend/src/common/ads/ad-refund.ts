@@ -41,4 +41,11 @@ export async function endAdCampaignsOf(
     await holdAdCampaign(tx, id);
     await closeAdPayments(tx, id);
   }
+  // Taken off the person and the campaign here, and not by the erasure: of a
+  // row written in the same transaction, the database checks its campaign
+  // again when the person is taken off it, and by then it is already gone.
+  await tx.adCampaignPayment.updateMany({
+    where: { OR: [{ userId }, { campaign: { profile: { userId } } }] },
+    data: { userId: null, campaignId: null },
+  });
 }
