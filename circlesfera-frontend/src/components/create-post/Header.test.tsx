@@ -51,6 +51,6 @@ describe('Header density', () => {
       name: i18n.t('createPost.header.share'),
     });
     expect(share.className).toMatch(/h-12/);
-    expect(share.className).toMatch(/to-brand-primary/);
+    expect(share.className).toMatch(/brand-fill/);
   });
 });
