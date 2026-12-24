@@ -210,9 +210,11 @@ describe('AuthService.changePassword', () => {
     });
     nothingWritten();
     // The try took its place before the password was checked, with the
-    // window's expiry.
+    // window's expiry, of which a few seconds may have gone by.
     expect(await redis.get(triesKey)).toBe('1');
-    expect(await redis.ttl(triesKey)).toBe(PASSWORD_CHANGE_WINDOW_SECONDS);
+    const left = await redis.ttl(triesKey);
+    expect(left).toBeLessThanOrEqual(PASSWORD_CHANGE_WINDOW_SECONDS);
+    expect(left).toBeGreaterThan(PASSWORD_CHANGE_WINDOW_SECONDS - 10);
   });
 
   it('stops checking the current password once the sign-in has used its tries, even the right one', async () => {
