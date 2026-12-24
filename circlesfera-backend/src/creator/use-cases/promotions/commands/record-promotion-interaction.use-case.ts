@@ -28,7 +28,8 @@ export class RecordPromotionInteractionUseCase {
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
-  // payment the bank disputes or whose post is no longer shown.
+  // payment the bank disputes, whose post is no longer shown or whose
+  // advertiser the person has hidden since.
   async recordView(promotionId: string, viewerId: string) {
     if (
       !viewerId ||
@@ -75,7 +76,7 @@ export class RecordPromotionInteractionUseCase {
         return { success: false };
       }
       // A page opened before it was removed is still on somebody's screen.
-      if (!(await this.isStillShown(tx, promo.targetId))) {
+      if (!(await this.isStillShown(tx, promo.targetId, viewerId))) {
         return { success: false };
       }
       if (promo.budgetCents <= 0) {
@@ -198,11 +199,13 @@ export class RecordPromotionInteractionUseCase {
     return new Date(`${day}T00:00:00.000Z`);
   }
 
-  // Whether the feed still shows the post: one that may be promoted, of an
-  // account that is not closed or banned.
+  // Whether the feed still shows the post to the person: one that may be
+  // promoted, of an account that is not closed or banned, and of a Profile
+  // whose ads they have not hidden.
   private async isStillShown(
     tx: Prisma.TransactionClient,
     postId: string,
+    viewerId: string,
   ): Promise<boolean> {
     const { profile } = PROMOTABLE_POST_SELECT;
     const post = await tx.post.findUnique({
@@ -210,11 +213,20 @@ export class RecordPromotionInteractionUseCase {
       select: {
         ...PROMOTABLE_POST_SELECT,
         profile: {
-          select: { ...profile.select, user: { select: { isActive: true } } },
+          select: {
+            ...profile.select,
+            user: { select: { isActive: true } },
+            adsHiddenBy: {
+              where: { userId: viewerId },
+              select: { userId: true },
+            },
+          },
         },
       },
     });
-    return !whyNotPromotable(post) && !!post?.profile.user.isActive;
+    if (!post || whyNotPromotable(post)) return false;
+    const { user, adsHiddenBy } = post.profile;
+    return user.isActive && adsHiddenBy.length === 0;
   }
 
   // Whether the feed gave this person the promotion today, or yesterday and

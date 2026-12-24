@@ -1592,6 +1592,7 @@ describe('FeedService', () => {
               user: { isActive: true, isTestAccount: false },
               blockedBy: { none: { blockerId: 'viewer-prof' } },
               blocking: { none: { blockedId: 'viewer-prof' } },
+              adsHiddenBy: { none: { userId: 'viewer-user' } },
               mutedBy: {
                 none: {
                   muterId: 'viewer-prof',

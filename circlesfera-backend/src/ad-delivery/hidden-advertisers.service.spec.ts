@@ -4,7 +4,7 @@ import { HiddenAdvertisersService } from './hidden-advertisers.service.js';
 
 describe('HiddenAdvertisersService', () => {
   const prisma = {
-    profile: { findUnique: vi.fn() },
+    profile: { findFirst: vi.fn() },
     hiddenAdvertiser: {
       findMany: vi.fn(),
       count: vi.fn(),
@@ -12,11 +12,12 @@ describe('HiddenAdvertisersService', () => {
       deleteMany: vi.fn(),
     },
   };
+  const NOT_BLOCKED = { blocking: { none: { blocked: { userId: 'me' } } } };
   const service = new HiddenAdvertisersService(prisma as never);
 
   beforeEach(() => {
     vi.clearAllMocks();
-    prisma.profile.findUnique.mockResolvedValue({ userId: 'its-owner' });
+    prisma.profile.findFirst.mockResolvedValue({ userId: 'its-owner' });
     prisma.hiddenAdvertiser.count.mockResolvedValue(0);
   });
 
@@ -35,7 +36,7 @@ describe('HiddenAdvertisersService', () => {
     ]);
     expect(prisma.hiddenAdvertiser.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: 'me' },
+        where: { userId: 'me', profile: NOT_BLOCKED },
         orderBy: { createdAt: 'desc' },
       }),
     );
@@ -49,18 +50,24 @@ describe('HiddenAdvertisersService', () => {
     });
   });
 
-  it('hides nobody who is not there, nor the person themselves', async () => {
-    prisma.profile.findUnique.mockResolvedValueOnce(null);
+  it('hides nobody who is not there or has blocked them, nor the person themselves', async () => {
+    prisma.profile.findFirst.mockResolvedValueOnce(null);
     await expect(service.hide('me', 'gone')).rejects.toThrow('not found');
-    prisma.profile.findUnique.mockResolvedValueOnce({ userId: 'me' });
+    expect(prisma.profile.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'gone', ...NOT_BLOCKED } }),
+    );
+    prisma.profile.findFirst.mockResolvedValueOnce({ userId: 'me' });
     await expect(service.hide('me', 'mine')).rejects.toThrow('own ads');
     expect(prisma.hiddenAdvertiser.createMany).not.toHaveBeenCalled();
   });
 
-  it('keeps no endless list', async () => {
+  it('keeps no endless list, and does not count the one asked for', async () => {
     prisma.hiddenAdvertiser.count.mockResolvedValue(HIDDEN_ADVERTISERS_MAX);
     await expect(service.hide('me', 'shop')).rejects.toThrow('as many');
     expect(prisma.hiddenAdvertiser.createMany).not.toHaveBeenCalled();
+    expect(prisma.hiddenAdvertiser.count).toHaveBeenCalledWith({
+      where: { userId: 'me', profileId: { not: 'shop' } },
+    });
   });
 
   it('shows one again for that person alone', async () => {

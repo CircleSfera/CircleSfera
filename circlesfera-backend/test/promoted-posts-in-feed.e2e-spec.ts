@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
+import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.service.js';
 import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
@@ -155,6 +156,34 @@ describe('Promoted posts in the feed (e2e)', () => {
     });
 
     expect(await promotedIn()).toEqual(shown);
+  });
+
+  it('shows and charges nothing of an advertiser the person hid, until they show it again', async () => {
+    const hidden = new HiddenAdvertisersService(prisma);
+    const views = new RecordPromotionInteractionUseCase(prisma);
+    const other = await person();
+    const { promotionId } = await promote(other);
+    const both = [...shown, promotionId].sort();
+    expect(await promotedIn()).toEqual(both);
+
+    await hidden.hide(viewerUserId, other.profileId);
+    expect(await promotedIn()).toEqual(shown);
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+
+    await hidden.show(viewerUserId, other.profileId);
+    expect(await promotedIn()).toEqual(both);
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: true,
+    });
+    await prisma.promotion.delete({ where: { id: promotionId } });
+
+    // One that blocked them since is not even named in their list.
+    await hidden.hide(viewerUserId, other.profileId);
+    expect(await hidden.list(viewerUserId)).toHaveLength(1);
+    await createBlock(prisma, other.profileId, viewerId);
+    expect(await hidden.list(viewerUserId)).toEqual([]);
   });
 
   it('counts the view of the person it was shown to, and of no one else', async () => {
