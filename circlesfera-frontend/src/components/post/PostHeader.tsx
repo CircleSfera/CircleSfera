@@ -9,6 +9,7 @@ import { Button } from '../ui';
 import type { VerificationLevel } from '../VerificationBadge';
 import VerificationBadge from '../VerificationBadge';
 import CollaboratorName from './CollaboratorName';
+import WhyAdDialog from './WhyAdDialog';
 import WhyPromotedDialog from './WhyPromotedDialog';
 
 interface PostHeaderProps {
@@ -145,8 +146,8 @@ export default function PostHeader({
           />
         </div>
 
-        {/* Username + timestamp + visibility, and "Promoted", which opens
-            why the post is shown */}
+        {/* Username + timestamp + visibility, and "Ad" or "Promoted", which
+            opens why the post is shown */}
         <div className="flex items-center gap-1 mt-0.5 min-w-0">
           <Link
             to={`/${post.profile.username}`}
@@ -177,14 +178,14 @@ export default function PostHeader({
               <button
                 type="button"
                 onClick={() => setWhyOpen(true)}
-                aria-label={t('post.why.open')}
+                aria-label={t(post.ad ? 'post.ad.why_open' : 'post.why.open')}
                 className="inline-flex items-center min-h-11 -my-3.5 px-1 -mx-1 text-brand-primary-text font-semibold shrink-0 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 style={{
                   fontSize: 'var(--text-badge, 11px)',
                   letterSpacing: '0.06em',
                 }}
               >
-                {t('post.header.promoted')}
+                {t(post.ad ? 'post.ad.label' : 'post.header.promoted')}
               </button>
             </>
           )}
@@ -202,7 +203,14 @@ export default function PostHeader({
       >
         <MoreHorizontal size={18} />
       </Button>
-      {post.isPromoted && (
+      {post.ad && (
+        <WhyAdDialog
+          ad={post.ad}
+          isOpen={whyOpen}
+          onClose={() => setWhyOpen(false)}
+        />
+      )}
+      {post.isPromoted && !post.ad && (
         <WhyPromotedDialog
           isOpen={whyOpen}
           onClose={() => setWhyOpen(false)}

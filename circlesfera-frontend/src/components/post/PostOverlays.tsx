@@ -23,6 +23,7 @@ import { storyStartRoute } from '../story/storyStart';
 import CollaboratorDialog from './CollaboratorDialog';
 import PostMenu from './PostMenu';
 import PostModals from './PostModals';
+import WhyAdDialog from './WhyAdDialog';
 import WhySeeingDialog from './WhySeeingDialog';
 
 const PromoteModal = lazy(() => import('../creator/PromoteModal'));
@@ -270,7 +271,14 @@ export default function PostOverlays({
         />
       )}
 
-      {whyOpen && (
+      {post.ad && (
+        <WhyAdDialog
+          ad={post.ad}
+          isOpen={whyOpen}
+          onClose={() => setWhyOpen(false)}
+        />
+      )}
+      {whyOpen && !post.ad && (
         <WhySeeingDialog
           postId={post.id}
           isOpen={whyOpen}

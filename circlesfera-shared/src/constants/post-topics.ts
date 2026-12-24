@@ -2,8 +2,9 @@
  * What a post or Frame is about, from a closed list: one topic per post,
  * given in the background from the meaning of its words. It is for
  * contextual ads and the interests a person chooses (AD_INTEREST_TOPICS);
- * it is never shown on a post and no public response carries it. The names
- * people read are in the app's translations (`adInterests.topics.<key>`).
+ * it is never shown on a post and no public response says that of a post. An
+ * ad aimed at a topic does tell the person that topic, as the reason they see
+ * it. The names people read are in the app's translations (`adInterests.topics.<key>`).
  *
  * The list leaves out, on purpose, every subject an ad may not be aimed at
  * (DSA Art. 26, GDPR Art. 9): politics, religion, health, sexuality,
