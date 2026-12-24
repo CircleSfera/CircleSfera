@@ -11,6 +11,7 @@ import {
   FAILED_EXPORT_RETENTION_DAYS,
   PLAINTEXT_IP_RETENTION_DAYS,
   READ_NOTIFICATION_RETENTION_DAYS,
+  SETTLED_PROMOTION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
 } from '../common/constants/data-retention.constants.js';
@@ -646,7 +647,7 @@ export class MaintenanceService {
   // Retention of records with no product use after a while: read
   // notifications (90 days), closed support tickets, resolved appeals and
   // the staff audit log (2 years), advertising payments nobody paid (30
-  // days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
+  // days), settled promotions of erased accounts (90 days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
   // withdrawn applications (12 months after the decision or withdrawal).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
@@ -709,6 +710,27 @@ export class MaintenanceService {
             where: {
               status: 'CANCELLED',
               createdAt: { lt: daysAgo(UNPAID_AD_PAYMENT_RETENTION_DAYS) },
+            },
+          }),
+      ],
+      [
+        // Of erased accounts. One still owed is kept until it is settled; of
+        // one the bank took back whole nothing is owed.
+        'settled promotions without an owner',
+        () =>
+          this.prisma.promotion.deleteMany({
+            where: {
+              userId: null,
+              OR: [
+                {
+                  refundedAt: { lt: daysAgo(SETTLED_PROMOTION_RETENTION_DAYS) },
+                },
+                {
+                  disputedAt: { lt: caseCutoff },
+                  refundedAt: null,
+                  refundSkippedAt: null,
+                },
+              ],
             },
           }),
       ],

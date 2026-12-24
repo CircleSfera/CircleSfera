@@ -9,17 +9,18 @@ export async function endPromotionsOf(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
-  // Ended before anything else is read of them: from here on no view is
-  // charged, and what is left is final.
-  await tx.promotion.updateMany({
-    where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
-    data: { status: 'CANCELLED' },
-  });
+  // Held first: no view is charged from here on, what is left is final, and
+  // one paid at this very moment is read as paid.
+  await tx.$queryRaw`SELECT id FROM "promotions" WHERE "userId" = ${userId} ORDER BY id FOR UPDATE`;
   await tx.promotion.deleteMany({
     where: {
       userId,
       OR: [{ chargedAt: null }, { budgetCents: { lte: 0 } }],
     },
+  });
+  await tx.promotion.updateMany({
+    where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+    data: { status: 'CANCELLED' },
   });
   await tx.promotion.updateMany({
     where: { userId },

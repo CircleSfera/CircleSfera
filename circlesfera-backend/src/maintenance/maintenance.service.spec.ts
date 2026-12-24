@@ -44,6 +44,7 @@ describe('MaintenanceService', () => {
       findMany: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      deleteMany: vi.fn(),
     },
     transaction: {
       findFirst: vi.fn(),
@@ -1144,6 +1145,7 @@ describe('MaintenanceService', () => {
         'dataExportRequest',
         'companyVerification',
         'adCampaignPayment',
+        'promotion',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -1194,6 +1196,20 @@ describe('MaintenanceService', () => {
         where: {
           status: 'CANCELLED',
           createdAt: { lt: new Date(now.getTime() - 30 * DAY) },
+        },
+      });
+      // Never one of an account that exists, nor one still owed.
+      expect(mockPrismaService.promotion.deleteMany).toHaveBeenCalledWith({
+        where: {
+          userId: null,
+          OR: [
+            { refundedAt: { lt: new Date(now.getTime() - 90 * DAY) } },
+            {
+              disputedAt: { lt: twoYears },
+              refundedAt: null,
+              refundSkippedAt: null,
+            },
+          ],
         },
       });
     });

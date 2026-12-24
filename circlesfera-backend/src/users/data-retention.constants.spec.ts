@@ -52,9 +52,9 @@ describe('DATA_RETENTION_POLICY', () => {
     );
   });
 
-  it('sets CASCADE_DELETE disposal for OPERATIONAL records', () => {
+  it('deletes OPERATIONAL records with the account, but for a promotion still owed', () => {
     expect(DATA_RETENTION_POLICY.Promotion.disposalMethod).toBe(
-      'CASCADE_DELETE',
+      'SET_NULL_ON_USER_DELETE',
     );
     expect(DATA_RETENTION_POLICY.DataExportRequest.disposalMethod).toBe(
       'CASCADE_DELETE',

@@ -11,6 +11,9 @@ export const CASE_RECORD_RETENTION_DAYS = 730;
 export const FAILED_EXPORT_RETENTION_DAYS = 7;
 // Payments of advertising campaigns that were never paid.
 export const UNPAID_AD_PAYMENT_RETENTION_DAYS = 30;
+// Paid promotions whose owner erased the account, once settled: a refund can
+// still fail during this time, and then it is owed again.
+export const SETTLED_PROMOTION_RETENTION_DAYS = 90;
 // Company verification, as the Privacy Policy says: a draft, with its documents, 30 days after it last changed;
 // a rejected or withdrawn application 12 months after its decision or
 // withdrawal (its documents went then). Approved and replaced ones are kept.

@@ -153,8 +153,11 @@ export class AccountDeletionProcessor extends WorkerHost {
       //   PlatformSubscription — userId SetNull (migration 20260916220736)
       //   AdCampaignPayment  — userId and campaignId SetNull
       //
+      // Kept without its owner only while something of it may be owed:
+      //   Promotion
+      //
       // Cascade-deleted (OPERATIONAL, no retention obligation):
-      //   Promotion, AdCampaign (with its AdSet and Ad), DataExportRequest
+      //   AdCampaign (with its AdSet and Ad), DataExportRequest
       //
       // This log entry provides an auditable record of the retention decision.
       const financialAuditRecords = getFinancialAuditRecords();
