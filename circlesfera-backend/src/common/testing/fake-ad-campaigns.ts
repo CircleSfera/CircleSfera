@@ -414,7 +414,7 @@ export class FakeAdCampaigns {
       },
       post: this.table(
         () => this.posts,
-        (row) => ({ ...row }),
+        (row) => ({ createdAt: new Date(0), ...this.withMedia(row.id) }),
       ),
       adCampaign: this.table(
         () => this.campaigns,

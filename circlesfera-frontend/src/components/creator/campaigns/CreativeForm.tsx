@@ -3,30 +3,36 @@ import {
   AD_NAME_MAX_LENGTH,
   AD_PAYER_NAME_MAX_LENGTH,
   type AdCampaignView,
+  type AdPostView,
   type AdView,
 } from '@circlesfera/shared';
-import { useQuery } from '@tanstack/react-query';
 import { Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isDraft, useCampaignChange } from '../../../hooks/useCampaigns';
+import {
+  isDraft,
+  useAdvertisablePosts,
+  useCampaignChange,
+} from '../../../hooks/useCampaigns';
 import {
   type CreativeInput,
   campaignsApi,
 } from '../../../services/campaigns.service';
-import { creatorApi } from '../../../services/creator.service';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import MediaThumb, { postThumbShape } from '../../common/MediaThumb';
+import { ErrorState } from '../../ErrorEmptyStates';
 import { Button, Dialog, Input } from '../../ui';
-import { CreatorPager, CreatorViewChoice } from '../CreatorPieces';
-import { Choice, Field, FormActions, Hint } from './CampaignPieces';
+import { CreatorViewChoice } from '../CreatorPieces';
+import {
+  Choice,
+  Field,
+  FormActions,
+  Hint,
+  RowsLoading,
+} from './CampaignPieces';
 
 // What is seen of the post chosen for the ad.
-interface ChosenPost {
-  id: string;
-  type: string;
-  caption: string | null;
-  thumbnailUrl: string | null;
-}
+type ChosenPost = AdPostView & { id: string };
 
 interface Props {
   campaign: AdCampaignView;
@@ -37,8 +43,6 @@ interface Props {
   onSaved: () => void;
   onRemove?: () => void;
 }
-
-const POSTS_PER_PAGE = 10;
 
 // An ad: a published post of the Profile, where it leads, who pays for it and
 // whether it is political, which is always asked and never answered for them.
@@ -75,8 +79,16 @@ export default function CreativeForm({
   const choose = (one: ChosenPost) => {
     setPost(one);
     // The name is only for whoever writes the campaign: the words of the post
-    // will do until they give another.
-    if (!name) setName(titleOf(one).slice(0, 40).trim());
+    // will do until they give another, in one line as every name.
+    if (!name) {
+      setName(
+        titleOf(one)
+          .replace(/[\s\p{Cc}]+/gu, ' ')
+          .trim()
+          .slice(0, 40)
+          .trim(),
+      );
+    }
   };
 
   if (!post) {
@@ -95,7 +107,9 @@ export default function CreativeForm({
   const ready =
     name.trim() !== '' &&
     political !== '' &&
-    (!leadsSomewhere || destination.trim() !== '') &&
+    // A draft may lack it for now: it says so before it is paid, and its
+    // objective changes only once its ads lead nowhere.
+    (!leadsSomewhere || isDraft(campaign) || destination.trim() !== '') &&
     (!otherPays || payer.trim() !== '');
 
   return (
@@ -116,7 +130,7 @@ export default function CreativeForm({
           save.mutate({
             name: name.trim(),
             postId: post.id,
-            destinationUrl: leadsSomewhere ? destination.trim() : null,
+            destinationUrl: (leadsSomewhere && destination.trim()) || null,
             payerName: otherPays ? payer.trim() : null,
             political: political === 'yes',
           });
@@ -262,23 +276,30 @@ function PostChooser({
   titleOf: (post: { caption: string | null }) => string;
 }) {
   const { t } = useTranslation();
-  const [page, setPage] = useState(1);
-  const { data, isLoading } = useQuery({
-    queryKey: ['creator', 'posts', 'campaign-select', page],
-    queryFn: () =>
-      creatorApi.getPosts(page, POSTS_PER_PAGE).then((r) => r.data),
-  });
+  const {
+    posts,
+    error,
+    isLoading,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useAdvertisablePosts();
 
-  if (isLoading) {
+  if (isLoading) return <RowsLoading />;
+  if (error && posts.length === 0) {
     return (
-      <div className="space-y-2" aria-busy>
-        {['a', 'b', 'c'].map((id) => (
-          <div key={id} className="h-18 rounded-xl bg-white/5 animate-pulse" />
-        ))}
-      </div>
+      <ErrorState
+        message={apiErrorMessage(
+          error,
+          t,
+          'creator.campaigns.creative_form.posts_failed',
+        )}
+        onRetry={() => void refetch()}
+      />
     );
   }
-  if (!data?.data.length) {
+  if (posts.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-white/60">
         {t('creator.campaigns.creative_form.no_posts')}
@@ -289,40 +310,35 @@ function PostChooser({
     <div className="space-y-3">
       <Hint>{t('creator.campaigns.creative_form.choose_hint')}</Hint>
       <ul className="-mx-2 space-y-1">
-        {data.data.map((item) => {
-          const thumbnailUrl = item.media?.[0]?.url ?? null;
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() =>
-                  onChoose({
-                    id: item.id,
-                    type: item.type,
-                    caption: item.caption,
-                    thumbnailUrl,
-                  })
-                }
-                className="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
-              >
-                <MediaThumb
-                  src={thumbnailUrl}
-                  shape={postThumbShape(item.type)}
-                  fallback={<ImageIcon size={18} aria-hidden />}
-                />
-                <span className="flex-1 min-w-0 text-sm font-medium text-white truncate">
-                  {titleOf(item)}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {posts.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => onChoose(item)}
+              className="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
+            >
+              <MediaThumb
+                src={item.thumbnailUrl}
+                shape={postThumbShape(item.type)}
+                fallback={<ImageIcon size={18} aria-hidden />}
+              />
+              <span className="flex-1 min-w-0 text-sm font-medium text-white truncate">
+                {titleOf(item)}
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
-      <CreatorPager
-        page={page}
-        totalPages={data.meta.totalPages}
-        onChange={setPage}
-      />
+      {hasNextPage ? (
+        <Button
+          variant="ghost"
+          className="button-alone"
+          onClick={() => void fetchNextPage()}
+          isLoading={isFetchingNextPage}
+        >
+          {t('creator.campaigns.more')}
+        </Button>
+      ) : null}
     </div>
   );
 }

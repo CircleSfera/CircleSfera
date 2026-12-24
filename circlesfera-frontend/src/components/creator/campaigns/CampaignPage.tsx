@@ -24,7 +24,7 @@ import { creatorToast } from '../creatorToast';
 import AdSetForm from './AdSetForm';
 import CampaignForm from './CampaignForm';
 import CampaignPayments from './CampaignPayments';
-import { ConfirmDialog, Hint } from './CampaignPieces';
+import { ConfirmDialog, Hint, RowsLoading } from './CampaignPieces';
 import CampaignState from './CampaignState';
 import CreativeForm from './CreativeForm';
 import { PayCampaign } from './PaymentForm';
@@ -62,14 +62,7 @@ export default function CampaignPage({ id, onBack }: Props) {
       {campaign ? (
         <Campaign campaign={campaign} onBack={onBack} />
       ) : isLoading ? (
-        <div className="space-y-2" aria-busy>
-          {['a', 'b', 'c'].map((key) => (
-            <div
-              key={key}
-              className="h-20 rounded-xl bg-white/5 animate-pulse"
-            />
-          ))}
-        </div>
+        <RowsLoading />
       ) : (
         <ErrorState
           message={apiErrorMessage(error, t, 'creator.campaigns.load_failed')}
@@ -97,6 +90,10 @@ function Campaign({
   const editable = campaign.beingPaid ? running : draft || running;
   const written = draft && !campaign.beingPaid;
   const onTheWeb = sellsInApp();
+  // The bank gave a payment back, and disputes no other.
+  const lost =
+    campaign.payments.some(({ dispute }) => dispute === 'LOST') &&
+    !campaign.payments.some(({ dispute }) => dispute === 'OPEN');
 
   const saved = () => {
     creatorToast(t('creator.campaigns.saved'));
@@ -153,7 +150,13 @@ function Campaign({
         </Notice>
       ) : null}
       {campaign.disputed ? (
-        <Notice text={t('creator.campaigns.disputed')} />
+        <Notice
+          text={t(
+            lost
+              ? 'creator.campaigns.dispute_lost'
+              : 'creator.campaigns.disputed',
+          )}
+        />
       ) : null}
       {campaign.status === 'IN_REVIEW' ? (
         <Notice text={t('creator.campaigns.in_review')} />
@@ -345,7 +348,9 @@ function Campaign({
           )}
           message={t(
             draft
-              ? 'creator.campaigns.delete_message'
+              ? campaign.payments.some(({ status }) => status !== 'PENDING')
+                ? 'creator.campaigns.delete_paid_message'
+                : 'creator.campaigns.delete_message'
               : campaign.disputed
                 ? 'creator.campaigns.stop_disputed_message'
                 : 'creator.campaigns.stop_message',

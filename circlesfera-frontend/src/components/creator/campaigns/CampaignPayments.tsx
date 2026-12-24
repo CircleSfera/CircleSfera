@@ -88,7 +88,13 @@ function Payment({
           {t('creator.campaigns.payments.not_applied')}
         </p>
       ) : null}
-      {refund ? (
+      {payment.dispute ? (
+        <p className="text-sm text-white/80 leading-relaxed">
+          {t(`creator.campaigns.payments.dispute.${payment.dispute}`)}
+        </p>
+      ) : null}
+      {/* While the bank decides, what is due waits. */}
+      {refund && (refund.status === 'MADE' || payment.dispute !== 'OPEN') ? (
         <p className="text-sm text-white/80 leading-relaxed">
           {t(`creator.campaigns.payments.refund.${refund.status}`, {
             amount: money(refund.totalCents ?? refund.budgetCents),

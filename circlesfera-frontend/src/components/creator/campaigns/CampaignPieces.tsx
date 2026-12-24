@@ -45,6 +45,17 @@ export function Choice({
   );
 }
 
+// The rows of a list, before they come.
+export function RowsLoading() {
+  return (
+    <div className="space-y-2" aria-busy>
+      {['a', 'b', 'c'].map((id) => (
+        <div key={id} className="h-18 rounded-xl bg-white/5 animate-pulse" />
+      ))}
+    </div>
+  );
+}
+
 export function Hint({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <p id={id} className="text-xs text-white/60 leading-relaxed">

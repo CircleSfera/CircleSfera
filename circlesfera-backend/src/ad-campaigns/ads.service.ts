@@ -1,16 +1,28 @@
 import {
   ADS_PER_AD_SET_MAX,
+  type AdPostPage,
   type AdView,
   ErrorCode,
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { askForReview, settleAdReview } from '../common/ads/ad-review.js';
 import { AppException } from '../common/errors/app.exception.js';
+import {
+  decodeKeysetCursor,
+  keysetBeforeDesc,
+  toKeysetPage,
+} from '../common/pagination/keyset.util.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AD_SELECT, type AdRow, adView } from './ad-campaign-view.js';
+import {
+  AD_POST_SELECT,
+  AD_SELECT,
+  type AdRow,
+  adPostView,
+  adView,
+} from './ad-campaign-view.js';
 import { destinationFor } from './ad-destination.js';
 import { holdAd, holdAdSet, holdEditable } from './ad-drafts.js';
-import { assertAdvertisable } from './ad-post.js';
+import { ADVERTISABLE_POST, assertAdvertisable } from './ad-post.js';
 import { AdsAccessService, type Advertiser } from './ads-access.service.js';
 
 export type AdInput = {
@@ -20,6 +32,8 @@ export type AdInput = {
   payerName?: string | null;
   political: boolean;
 };
+
+const POSTS_PAGE = 20;
 
 // What staff review of an ad: a change of any of it is reviewed again.
 const REVIEWED = [
@@ -38,6 +52,27 @@ export class AdsService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AdsAccessService) private readonly access: AdsAccessService,
   ) {}
+
+  // The posts of the Profile an ad may show, newest first.
+  async posts(who: Advertiser, encodedCursor?: string): Promise<AdPostPage> {
+    const cursor = encodedCursor ? decodeKeysetCursor(encodedCursor) : null;
+    const rows = await this.prisma.post.findMany({
+      where: {
+        ...ADVERTISABLE_POST,
+        profileId: who.profileId || '__no_profile__',
+        profile: { ...ADVERTISABLE_POST.profile, userId: who.userId },
+        ...(cursor ? keysetBeforeDesc(cursor) : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: POSTS_PAGE + 1,
+      select: { id: true, createdAt: true, ...AD_POST_SELECT },
+    });
+    const { data, nextCursor } = toKeysetPage(rows, POSTS_PAGE);
+    return {
+      data: data.map((post) => ({ id: post.id, ...adPostView(post) })),
+      nextCursor,
+    };
+  }
 
   async create(
     who: Advertiser,

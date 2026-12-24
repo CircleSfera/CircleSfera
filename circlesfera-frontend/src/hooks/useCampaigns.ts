@@ -31,6 +31,20 @@ export function useCampaignList() {
   };
 }
 
+/** The posts of the Profile that may be advertised. */
+export function useAdvertisablePosts() {
+  const query = useInfiniteQuery({
+    queryKey: [...CAMPAIGNS_KEY, 'posts'],
+    queryFn: ({ pageParam }) => campaignsApi.posts(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+  });
+  return {
+    ...query,
+    posts: query.data?.pages.flatMap((page) => page.data) ?? [],
+  };
+}
+
 /**
  * Whether the campaigns are shown to this Profile at all: once the Ads
  * Manager is open, or when it has some already. In the apps, which sell
@@ -49,7 +63,10 @@ export function useCampaignsShown(): {
   const list = useCampaignList();
   const offered = access.data?.open === true && sellsInApp();
   return {
-    isLoading: access.isLoading || list.isLoading,
+    // Only the first time: the list tells itself that it failed and tries
+    // again, and must stay on the screen while it does.
+    isLoading:
+      access.isLoading || (list.isLoading && list.errorUpdateCount === 0),
     shown: offered || list.campaigns.length > 0,
     access: access.data,
   };

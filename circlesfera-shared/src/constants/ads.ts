@@ -226,19 +226,29 @@ export interface AdReviewView {
   rejectionReason: string | null;
 }
 
+/** What is seen of a post in a list. */
+export interface AdPostView {
+  type: string;
+  caption: string | null;
+  /** Its first picture, or the cover of its video; null without one. */
+  thumbnailUrl: string | null;
+}
+
+/** What GET /campaigns/posts answers: the posts that may be advertised. */
+export interface AdPostPage {
+  data: Array<AdPostView & { id: string }>;
+  /** The cursor of the next page; absent on the last one. */
+  nextCursor?: string;
+}
+
 /** An ad, as its owner reads it. */
 export interface AdView {
   id: string;
   name: string;
   /** The post it shows; null once the post is erased. */
   postId: string | null;
-  /** What is seen of that post in a list. */
-  post: {
-    type: string;
-    caption: string | null;
-    /** Its first picture, or the cover of its video; null without one. */
-    thumbnailUrl: string | null;
-  } | null;
+  /** Null too once the post was removed, deleted or archived. */
+  post: AdPostView | null;
   /** Where it leads, only in a campaign for clicks on a link. */
   destinationUrl: string | null;
   /** Who pays, when it is not the verified company. */
@@ -362,6 +372,11 @@ export interface AdPaymentView {
   vatCents: number | null;
   totalCents: number | null;
   paidAt: string | null;
+  /**
+   * OPEN while the bank disputes it: meanwhile nothing of it is given back.
+   * LOST when the bank took money back.
+   */
+  dispute: 'OPEN' | 'LOST' | null;
   /** Null while nothing of it is given back. */
   refund: AdRefundView | null;
   createdAt: string;

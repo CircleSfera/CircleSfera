@@ -6,6 +6,7 @@ import {
   type AdCampaignSummary,
   type AdCampaignView,
   type AdPaymentView,
+  type AdPostView,
   type AdRefundView,
   type AdReviewView,
   type AdSetView,
@@ -13,6 +14,8 @@ import {
 } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import { budgetRaisesOf } from '../common/ads/ad-budget-raise.js';
+import { bankSideFrom } from '../common/payments/payment-disputes.js';
+import { isUnlisted } from '../common/policies/removed-content.policy.js';
 import { utcDay } from '../common/promotions/promotion-pacing.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { usesDestination } from './ad-destination.js';
@@ -28,6 +31,12 @@ const OLDEST_FIRST = [
   { createdAt: 'asc' },
   { id: 'asc' },
 ] satisfies Prisma.AdSetOrderByWithRelationInput[];
+
+export const AD_POST_SELECT = {
+  type: true,
+  caption: true,
+  media: { orderBy: { order: 'asc' }, take: 1, include: { media: true } },
+} satisfies Prisma.PostSelect;
 
 export const AD_SELECT = {
   id: true,
@@ -46,9 +55,10 @@ export const AD_SELECT = {
   updatedAt: true,
   post: {
     select: {
-      type: true,
-      caption: true,
-      media: { orderBy: { order: 'asc' }, take: 1, include: { media: true } },
+      ...AD_POST_SELECT,
+      moderationStatus: true,
+      deletedAt: true,
+      archivedAt: true,
     },
   },
 } satisfies Prisma.AdSelect;
@@ -102,6 +112,7 @@ export const AD_CAMPAIGN_SELECT = {
   },
 } satisfies Prisma.AdCampaignSelect;
 
+type AdPostRow = Prisma.PostGetPayload<{ select: typeof AD_POST_SELECT }>;
 export type AdRow = Prisma.AdGetPayload<{ select: typeof AD_SELECT }>;
 export type AdSetRow = Prisma.AdSetGetPayload<{ select: typeof AD_SET_SELECT }>;
 export type AdCampaignRow = Prisma.AdCampaignGetPayload<{
@@ -126,6 +137,43 @@ export async function advertisablePosts(
     select: { id: true },
   });
   return new Set(posts.map((post) => post.id));
+}
+
+// Which payments of a campaign the bank disputes, or took back.
+export async function disputesOf(
+  prisma: Pick<Prisma.TransactionClient, 'transaction' | 'paymentDispute'>,
+  campaign: AdCampaignRow,
+): Promise<Map<string, AdPaymentView['dispute']>> {
+  const paid = await prisma.transaction.findMany({
+    where: {
+      adPaymentId: { in: campaign.payments.map(({ id }) => id) },
+      amount: { gt: 0 },
+    },
+    select: { adPaymentId: true, stripePaymentIntentId: true },
+  });
+  const disputes = await prisma.paymentDispute.findMany({
+    where: {
+      stripePaymentIntentId: {
+        in: paid.flatMap((one) => one.stripePaymentIntentId ?? []),
+      },
+    },
+    select: {
+      stripePaymentIntentId: true,
+      status: true,
+      amountCents: true,
+      currency: true,
+    },
+  });
+  return new Map(
+    paid.flatMap(({ adPaymentId, stripePaymentIntentId: intent }) => {
+      const { isOpen, state } = bankSideFrom(
+        disputes.filter((one) => one.stripePaymentIntentId === intent),
+      );
+      // While one is open nothing is given back, whatever another took.
+      if (!adPaymentId || !(isOpen || state === 'LOST')) return [];
+      return [[adPaymentId, isOpen ? 'OPEN' : 'LOST'] as const];
+    }),
+  );
 }
 
 // What a draft lacks to be ready, each code once, in the order of the list.
@@ -179,11 +227,19 @@ export function reviewView(
 }
 
 // The first picture of a post, or the cover of its video.
-function thumbnailOf(post: NonNullable<AdRow['post']>): string | null {
+function thumbnailOf(post: AdPostRow): string | null {
   const [first] = post.media.map(resolveMediaFields);
   if (!first) return null;
   const isVideo = first.type.toLowerCase().startsWith('video');
   return first.thumbnailUrl ?? (isVideo ? null : first.url);
+}
+
+export function adPostView(post: AdPostRow): AdPostView {
+  return {
+    type: post.type,
+    caption: post.caption,
+    thumbnailUrl: thumbnailOf(post),
+  };
 }
 
 export function adView(ad: AdRow): AdView {
@@ -191,11 +247,8 @@ export function adView(ad: AdRow): AdView {
     id: ad.id,
     name: ad.name,
     postId: ad.postId,
-    post: ad.post && {
-      type: ad.post.type,
-      caption: ad.post.caption,
-      thumbnailUrl: thumbnailOf(ad.post),
-    },
+    // One out of everyone's sight is out of its author's here too.
+    post: ad.post && !isUnlisted(ad.post) ? adPostView(ad.post) : null,
     destinationUrl: ad.destinationUrl,
     payerName: ad.payerName,
     political: ad.political,
@@ -253,7 +306,10 @@ function refundView(
   };
 }
 
-function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
+function paymentViews(
+  campaign: AdCampaignRow,
+  disputes: Awaited<ReturnType<typeof disputesOf>>,
+): AdPaymentView[] {
   return campaign.payments.flatMap(({ status, ...payment }) =>
     status === 'CANCELLED'
       ? []
@@ -271,6 +327,7 @@ function paymentViews(campaign: AdCampaignRow): AdPaymentView[] {
           vatCents: payment.vatCents,
           totalCents: payment.totalCents,
           paidAt: payment.paidAt?.toISOString() ?? null,
+          dispute: disputes.get(payment.id) ?? null,
           refund: refundView(payment),
           createdAt: payment.createdAt.toISOString(),
         },
@@ -301,11 +358,12 @@ export function campaignSummary(
 export function campaignView(
   campaign: AdCampaignRow,
   advertisable: ReadonlySet<string>,
+  disputes: Awaited<ReturnType<typeof disputesOf>>,
   now: Date,
 ): AdCampaignView {
   return {
     ...campaignSummary(campaign, advertisable, now),
     adSets: campaign.adSets.map(adSetView),
-    payments: paymentViews(campaign),
+    payments: paymentViews(campaign, disputes),
   };
 }

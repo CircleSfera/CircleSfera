@@ -3155,7 +3155,8 @@
       "creative_form": {
         "choose_title": "¿Qué publicación quieres anunciar?",
         "choose_hint": "Tiene que ser pública, y tu perfil también.",
-        "no_posts": "Todavía no tienes publicaciones que anunciar.",
+        "no_posts": "No tienes publicaciones que se puedan anunciar. Una nueva aparece aquí cuando pasa la comprobación automática.",
+        "posts_failed": "No hemos podido cargar tus publicaciones.",
         "new_title": "Nuevo anuncio",
         "edit_title": "Cambiar el anuncio",
         "edit_named": "Cambiar el anuncio {{name}}",
@@ -3224,21 +3225,27 @@
       "in_review": "Revisamos cada anuncio antes de mostrarlo, normalmente en 24 horas.",
       "rejected": "No hemos aprobado ningún anuncio, así que la campaña no se muestra. Te devolvemos lo que no haya gastado. Puedes apelar cada rechazo.",
       "disputed": "La campaña no se muestra porque el banco tiene en disputa un pago.",
+      "dispute_lost": "La campaña ha terminado porque el banco te devolvió un pago.",
       "appeal": "Apelar",
       "stop": "Cancelar la campaña",
       "stop_yes": "Cancelarla",
       "stop_message": "Deja de mostrarse para siempre. Te devolvemos lo que no haya gastado, con su IVA, en 14 días.",
-      "stop_disputed_message": "Deja de mostrarse para siempre. No devolvemos nada mientras el banco decide sobre el pago en disputa.",
+      "stop_disputed_message": "Deja de mostrarse para siempre. Lo que no se haya gastado de un pago en disputa espera a lo que decida el banco. Lo de los demás te lo devolvemos, con su IVA, en 14 días.",
       "cancelled": "Campaña cancelada",
       "delete": "Eliminar el borrador",
       "delete_message": "Se eliminan sus conjuntos y sus anuncios. Tus publicaciones no cambian.",
+      "delete_paid_message": "Se eliminan sus conjuntos y sus anuncios. Tus publicaciones no cambian. Descarga antes sus facturas: dejarás de verlas aquí.",
       "deleted": "Borrador eliminado",
       "payments": {
         "title": "Pagos",
         "whole": "Pago de la campaña",
         "raise": "Ampliación del presupuesto",
         "vat": "{{amount}} de IVA",
-        "not_applied": "Este pago no se ha usado en la campaña. Te lo devolvemos entero.",
+        "not_applied": "Este pago no se ha usado en la campaña.",
+        "dispute": {
+          "OPEN": "El banco tiene en disputa este pago. Mientras decide, no devolvemos nada de él.",
+          "LOST": "El banco te ha devuelto dinero de este pago."
+        },
         "refund": {
           "DUE": "Te estamos devolviendo {{amount}} de presupuesto, más su IVA.",
           "MADE": "Te hemos devuelto {{amount}}.",
@@ -3255,7 +3262,8 @@
       "remove": "Quitar",
       "go_back": "Volver",
       "save_failed": "No se ha podido guardar. Vuelve a intentarlo.",
-      "load_failed": "No hemos podido cargar la campaña."
+      "load_failed": "No hemos podido cargar la campaña.",
+      "list_failed": "No hemos podido cargar tus campañas."
     },
     "promote": {
       "title": "Promocionar una publicación",

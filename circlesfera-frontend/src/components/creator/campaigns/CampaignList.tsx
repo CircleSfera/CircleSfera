@@ -4,12 +4,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useCampaignList } from '../../../hooks/useCampaigns';
+import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { formatCents } from '../../../utils/money';
 import { sellsInApp } from '../../../utils/sellsInApp';
+import { ErrorState } from '../../ErrorEmptyStates';
 import { Button } from '../../ui';
 import CreatorEmpty from '../CreatorEmpty';
 import { CreatorRow } from '../CreatorPieces';
 import CampaignForm from './CampaignForm';
+import { RowsLoading } from './CampaignPieces';
 import CampaignState from './CampaignState';
 
 interface Props {
@@ -22,8 +25,17 @@ export default function CampaignList({ access, onOpen }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [writing, setWriting] = useState(false);
-  const { campaigns, hasNextPage, fetchNextPage, isFetchingNextPage } =
-    useCampaignList();
+  const {
+    campaigns,
+    error,
+    isLoading,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useCampaignList();
+  const failed = !!error && campaigns.length === 0;
+  if (isLoading) return <RowsLoading />;
   const canWrite = !!access?.open && access.allowed && sellsInApp();
   const refusal = access?.open && sellsInApp() ? access.reason : null;
 
@@ -48,7 +60,7 @@ export default function CampaignList({ access, onOpen }: Props) {
                 : undefined
           }
         />
-      ) : canWrite && campaigns.length === 0 ? (
+      ) : canWrite && !failed && campaigns.length === 0 ? (
         <CreatorEmpty
           icon={Megaphone}
           title={t('creator.campaigns.empty')}
@@ -57,6 +69,13 @@ export default function CampaignList({ access, onOpen }: Props) {
             label: t('creator.campaigns.new'),
             onClick: () => setWriting(true),
           }}
+        />
+      ) : null}
+
+      {failed ? (
+        <ErrorState
+          message={apiErrorMessage(error, t, 'creator.campaigns.list_failed')}
+          onRetry={() => void refetch()}
         />
       ) : null}
 

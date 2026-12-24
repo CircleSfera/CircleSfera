@@ -20,6 +20,7 @@ describe('campaignsApi', () => {
 
   it.each([
     ['get', 'campaigns/access', () => campaignsApi.access()],
+    ['get', 'campaigns/posts', () => campaignsApi.posts()],
     ['get', 'campaigns/c', () => campaignsApi.get('c')],
     ['post', 'campaigns', () => campaignsApi.create(input)],
     ['patch', 'campaigns/c', () => campaignsApi.update('c', input)],

@@ -48,7 +48,7 @@ describe('AdCampaignsController', () => {
   const crud = () => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() });
   const campaigns = { ...crud(), list: vi.fn(), get: vi.fn() };
   const adSets = crud();
-  const ads = crud();
+  const ads = { ...crud(), posts: vi.fn() };
   const payments = {
     pay: vi.fn(),
     raiseBudget: vi.fn(),
@@ -100,6 +100,8 @@ describe('AdCampaignsController', () => {
     const id = TEST_UUID;
     await call('get', '/access').expect(200, { ok: 1 });
     await call('get', '?cursor=abc&limit=5').expect(200);
+    await call('get', '/posts?cursor=abc').expect(200);
+    expect(ads.posts).toHaveBeenCalledWith(expect.anything(), 'abc');
     await call('get', `/${id}`).expect(200);
     await call('post', '', { name: ' Spring ', objective: 'REACH' }).expect(
       201,
@@ -158,7 +160,7 @@ describe('AdCampaignsController', () => {
     );
 
   it('has no path an ad blocker would cut', () => {
-    expect(routes).toHaveLength(18);
+    expect(routes).toHaveLength(19);
     const base = Reflect.getMetadata(PATH_METADATA, AdCampaignsController);
     for (const { handler } of routes) {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, handler)}`;
