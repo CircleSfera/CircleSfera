@@ -857,6 +857,23 @@ video {
   outline: none;
 }
 
+/* Date and time boxes. Left to its own look, Safari on iPhone adds the padding
+   to their width and sets a least width for them, so they stick out of what
+   holds them. Without it they take the width they are given, like any box. */
+
+input:is([type="date"], [type="time"], [type="datetime-local"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
 /* Performance Utilities */
 
 .content-visibility-auto {
