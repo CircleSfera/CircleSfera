@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import SEO from '../components/common/SEO';
 import {
-  LandingChapters,
+  LandingApp,
+  LandingControls,
   LandingCta,
   LandingHero,
   LandingPrinciples,
@@ -21,7 +22,8 @@ export default function LandingPage() {
       />
 
       <LandingHero />
-      <LandingChapters />
+      <LandingControls />
+      <LandingApp />
       <LandingPrinciples />
       <LandingCta />
     </MarketingPage>

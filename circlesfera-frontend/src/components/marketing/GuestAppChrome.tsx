@@ -1,8 +1,9 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
+import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { useAuthStore } from '../../stores/authStore';
 import { SignupCTA } from './SignupCTA';
 
@@ -23,6 +24,8 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
   const { t } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { pathname } = useLocation();
+  const joinedBelow = useRegistrationOpen() === false && pathname === '/';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
 
@@ -40,9 +43,10 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
   if (isAuthenticated) return null;
 
   const navLinks = [
-    { to: '/explore', label: t('common.footer.explore') },
     { to: '/features', label: t('landing.footer.features') },
-    { to: '/support', label: t('common.footer.support') },
+    { to: '/principles', label: t('landing.footer.principles') },
+    { to: '/pricing', label: t('common.footer.pricing') },
+    { to: '/help', label: t('landing.nav.help') },
   ] as const;
 
   return (
@@ -98,7 +102,8 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
             {t('landing.nav.log_in')}
           </Link>
 
-          <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
+          {/* On the front page the Waitlist is right below. */}
+          {!joinedBelow && <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>}
 
           {showLinks && (
             <button

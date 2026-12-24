@@ -17,7 +17,7 @@ export const FEATURE_KEYS = [
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
-const SCREENS: Record<FeatureKey, CapturedScreen> = {
+export const FEATURE_SCREENS: Record<FeatureKey, CapturedScreen> = {
   feed: 'story',
   frames: 'frames',
   direct: 'chat',
@@ -59,7 +59,9 @@ export function FeatureVisual({
   feature: FeatureKey;
   className?: string;
 }) {
-  return <CapturePhone screen={SCREENS[feature]} className={className} />;
+  return (
+    <CapturePhone screen={FEATURE_SCREENS[feature]} className={className} />
+  );
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { sellsInApp } from '../../utils/sellsInApp';
@@ -9,6 +9,7 @@ import { SignupCTA } from './SignupCTA';
 // Guest footer — brand + sitemap. Four columns on desktop, stacked on mobile.
 export function GuestFooter() {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const registrationOpen = useRegistrationOpen();
 
   const columns = [
@@ -78,7 +79,10 @@ export function GuestFooter() {
             <p className="text-sm text-white/60 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>
-            <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
+            {/* The front page has just ended with it. */}
+            {pathname !== '/' && (
+              <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8 flex-1">

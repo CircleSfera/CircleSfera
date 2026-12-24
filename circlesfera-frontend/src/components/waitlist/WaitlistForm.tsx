@@ -8,7 +8,6 @@ import { waitlistApi } from '../../services/waitlist.service';
 import { toAppLocale } from '../../utils/appLocale';
 import TurnstileWidget from '../auth/TurnstileWidget';
 import { Button, Input } from '../ui';
-import { BUTTON_FIT, BUTTON_ROW } from '../ui/buttonWidth';
 
 // What the server takes for an email, near enough: a browser also takes one
 // with no dot in its domain.
@@ -16,8 +15,11 @@ const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
-/** Leaves an email to be told when an account can be created. */
-export function WaitlistForm() {
+/**
+ * Leaves an email to be told when an account can be created. `beside` a
+ * picture, on desktop, its words start where the box does.
+ */
+export function WaitlistForm({ beside = false }: { beside?: boolean }) {
   const { t, i18n } = useTranslation();
   const [email, setEmail] = useState('');
   // The bot check loads when the person starts to write, not for everyone
@@ -77,32 +79,37 @@ export function WaitlistForm() {
 
   return (
     <form onSubmit={submit} className="w-full space-y-4">
-      <Input
-        type="email"
-        value={email}
-        onChange={(e) => {
-          setEmail(e.target.value);
-          setStarted(true);
-        }}
-        placeholder={t('waitlist.email_placeholder')}
-        aria-label={t('waitlist.email_label')}
-        autoComplete="email"
-        maxLength={254}
-        required
-      />
-      {started && <TurnstileWidget key={attempt} onToken={onToken} />}
-      <div className={BUTTON_ROW}>
+      {/* The box and its button in one line where there is room. */}
+      <div className="flex flex-col items-center gap-3 sm:flex-row">
+        <div className="w-full sm:flex-1">
+          <Input
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setStarted(true);
+            }}
+            placeholder={t('waitlist.email_placeholder')}
+            aria-label={t('waitlist.email_label')}
+            autoComplete="email"
+            maxLength={254}
+            required
+          />
+        </div>
         <Button
           type="submit"
           variant="primary"
           isLoading={join.isPending}
           disabled={join.isPending}
-          className={BUTTON_FIT}
+          className="shrink-0"
         >
           {t('waitlist.button')}
         </Button>
       </div>
-      <p className="text-center text-xs leading-relaxed text-white/60">
+      {started && <TurnstileWidget key={attempt} onToken={onToken} />}
+      <p
+        className={`text-center text-xs leading-relaxed text-white/60 ${beside ? 'lg:text-left' : ''}`}
+      >
         {t('waitlist.note')}{' '}
         <Link
           to="/privacy"

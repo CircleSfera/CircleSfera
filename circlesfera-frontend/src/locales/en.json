@@ -6493,13 +6493,14 @@
       "sign_up": "Create account",
       "primary": "Primary",
       "open_menu": "Open menu",
-      "close_menu": "Close menu"
+      "close_menu": "Close menu",
+      "help": "Help"
     },
     "hero": {
       "title_part1": "Your World,",
       "title_part2": "Connected.",
       "lead": "You always know why you see it.",
-      "subtitle": "Share, discover content, connect with other people and build your community, knowing how the platform works. You decide who you connect with and how you live it.",
+      "subtitle": "CircleSfera is a new social network. On any post you can ask why you see it, and it tells you.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
@@ -6608,6 +6609,38 @@
       "guidelines": "Guidelines",
       "rights": "© 2026 CircleSfera. All rights reserved.",
       "tagline": "One product. Every screen."
+    },
+    "why": {
+      "pick": "Pick an example",
+      "examples": {
+        "friend": "Following",
+        "discovery": "Recommended",
+        "promotion": "Promoted"
+      },
+      "tag_1": "mountains",
+      "tag_2": "travel"
+    },
+    "controls": {
+      "title": "Not convinced by the reason? Change it.",
+      "subtitle": "From the menu of the post or in Settings, whenever you want.",
+      "items": {
+        "not_interested": {
+          "name": "Not interested",
+          "desc": "The post goes away from For you and Explore."
+        },
+        "author": {
+          "name": "Hide author",
+          "desc": "For you and Explore stop showing you what they post."
+        },
+        "words": {
+          "name": "Muted words",
+          "desc": "Write a topic you do not want to see and it is filtered in For you and Explore."
+        },
+        "following": {
+          "name": "Following",
+          "desc": "The other way to see Home: the people you chose to follow."
+        }
+      }
     }
   },
   "backoffice": {
@@ -7201,6 +7234,7 @@
     "done_body": "We will write to {{email}} when you can create your account.",
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
-    "email_invalid": "Enter a valid email, such as ana@example.com."
+    "email_invalid": "Enter a valid email, such as ana@example.com.",
+    "closing": "We will write to you when you can create your account."
   }
 }

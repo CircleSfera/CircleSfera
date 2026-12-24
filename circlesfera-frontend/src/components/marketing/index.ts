@@ -7,7 +7,8 @@ export {
 } from './FeatureShowcase';
 export { GuestAppChrome } from './GuestAppChrome';
 export { GuestFooter } from './GuestFooter';
-export { LandingChapters } from './LandingChapters';
+export { LandingApp } from './LandingApp';
+export { LandingControls } from './LandingControls';
 export { LandingCta } from './LandingCta';
 export { LandingHero } from './LandingHero';
 export { LandingPrinciples } from './LandingPrinciples';

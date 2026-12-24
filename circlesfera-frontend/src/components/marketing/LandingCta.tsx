@@ -1,36 +1,30 @@
 import { useTranslation } from 'react-i18next';
-import { BUTTON_STACK } from '../ui/buttonWidth';
-import { EYEBROW } from './eyebrow';
-import { MarketingCTA } from './MarketingCTA';
+import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
+import { WaitlistForm } from '../waitlist/WaitlistForm';
 import { SignupCTA } from './SignupCTA';
 
-/** The last thing on a public page: the motto and the way in. */
+/**
+ * The last thing on a public page: the way in. While no account can be
+ * created, the Waitlist is joined right there.
+ */
 export function LandingCta() {
   const { t } = useTranslation();
+  const waiting = useRegistrationOpen() === false;
 
   return (
-    <section className="px-6 pb-16 pt-4 sm:px-6 sm:pb-24">
-      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated px-6 py-12 text-center sm:py-16">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(var(--brand-primary-rgb),0.35),transparent_65%)] pointer-events-none" />
-        <div className="relative">
-          <p className={`mb-3 ${EYEBROW}`}>
-            {t('landing.hero.title_part1')} {t('landing.hero.title_part2')}
-          </p>
-          <h2 className="text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-5xl">
-            {t('landing.cta.title')}
-          </h2>
-          <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/60 sm:text-lg">
-            {t('landing.cta.subtitle')}
-          </p>
-          <div
-            className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row sm:justify-center`}
-          >
-            <SignupCTA>{t('landing.cta.button')}</SignupCTA>
-            <MarketingCTA to="/explore" variant="secondary">
-              {t('landing.hero.explore_demo')}
-            </MarketingCTA>
-          </div>
-        </div>
+    <section className="px-6 py-20 text-center sm:py-28">
+      <h2 className="mx-auto max-w-2xl text-balance text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-6xl">
+        {t(waiting ? 'waitlist.title' : 'landing.cta.title')}
+      </h2>
+      <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/60 sm:text-lg">
+        {t(waiting ? 'waitlist.closing' : 'landing.cta.subtitle')}
+      </p>
+      <div className="mx-auto mt-8 flex max-w-md justify-center">
+        {waiting ? (
+          <WaitlistForm />
+        ) : (
+          <SignupCTA>{t('landing.cta.button')}</SignupCTA>
+        )}
       </div>
     </section>
   );
