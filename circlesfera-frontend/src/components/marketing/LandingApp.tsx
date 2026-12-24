@@ -113,7 +113,7 @@ function PartsBesideOnePhone() {
   return (
     <div
       ref={root}
-      className="mx-auto mt-6 grid w-fit grid-cols-[24rem_18rem] gap-28"
+      className="mx-auto mt-6 grid w-fit max-w-full grid-cols-[minmax(0,24rem)_18rem] gap-14 px-6 lg:gap-28"
     >
       <div className="relative pl-10">
         <span className="absolute inset-y-[25vh] left-0 w-0.5 overflow-hidden rounded-full bg-white/10">
@@ -169,7 +169,8 @@ function PartsBesideOnePhone() {
               </LandingPhone>
             </div>
           </div>
-          <MotionToggle className="absolute left-full ml-4" />
+          {/* Under the phone where there is no room beside it. */}
+          <MotionToggle className="absolute bottom-2 left-1/2 z-20 -translate-x-1/2 lg:bottom-auto lg:left-full lg:ml-4 lg:translate-x-0" />
         </div>
       </div>
     </div>

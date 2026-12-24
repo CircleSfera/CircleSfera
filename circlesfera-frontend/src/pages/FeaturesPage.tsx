@@ -39,7 +39,7 @@ export default function FeaturesPage() {
           {FEATURE_KEYS.map((key) => (
             <li
               key={key}
-              className="group/part mx-auto grid w-fit max-w-full items-center gap-8 text-center sm:grid-cols-[15rem_22rem] sm:gap-14 sm:text-left sm:even:grid-cols-[22rem_15rem]"
+              className="group/part mx-auto grid w-fit max-w-full items-center gap-8 text-center sm:grid-cols-[15rem_minmax(0,22rem)] sm:gap-14 sm:text-left sm:even:grid-cols-[minmax(0,22rem)_15rem]"
             >
               <LandingScreen
                 feature={key}

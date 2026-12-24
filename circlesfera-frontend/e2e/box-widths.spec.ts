@@ -43,6 +43,39 @@ for (const [label, viewport, limit] of [
   });
 }
 
+/** Between a phone and a desktop, the page cuts what does not fit in it. */
+for (const [url, width] of [
+  ['/', 768],
+  ['/', 1024],
+  ['/features', 640],
+  ['/features', 768],
+  ['/features/feed', 768],
+] as const) {
+  test(`the phones and their pause button fit in ${url} at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1024 });
+    await prepareGuestSession(page);
+    await page.goto(url);
+    const pause = page.getByRole('button', {
+      name: /^(Pausar las animaciones|Pause the animations)$/,
+    });
+    await expect(pause).toBeVisible();
+    await pause.scrollIntoViewIfNeeded();
+    const outside = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '.landing-phone, .motion-reduce\\:hidden button',
+        ),
+      ]
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.left < 0 || box.right > window.innerWidth)
+        .map((box) => [Math.round(box.left), Math.round(box.right)]),
+    );
+    expect(outside).toEqual([]);
+  });
+}
+
 /** Why a post is shown is told inside that post, over its picture. */
 for (const [label, viewport] of [
   ['phone', { width: 390, height: 844 }],

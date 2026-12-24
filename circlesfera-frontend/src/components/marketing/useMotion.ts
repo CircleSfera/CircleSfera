@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useMotionPause } from './MotionToggle';
 
 type Gsap = typeof import('gsap').gsap;
@@ -21,8 +27,16 @@ function loadMotion(): Promise<Motion> {
   return loading;
 }
 
-const wantsStillness = () =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LESS_MOTION = '(prefers-reduced-motion: reduce)';
+
+/** Whether less motion is asked for on the device, now. */
+export const wantsStillness = () => window.matchMedia(LESS_MOTION).matches;
+
+function whenStillnessChanges(tell: () => void) {
+  const asked = window.matchMedia(LESS_MOTION);
+  asked.addEventListener('change', tell);
+  return () => asked.removeEventListener('change', tell);
+}
 
 const pageLoaded = () =>
   new Promise<void>((resolve) => {
@@ -67,8 +81,10 @@ export function useMotion(
   wanted = true,
   atOnce = false,
 ) {
+  // It may be asked for while things move: they stop where they are drawn.
+  const still = useSyncExternalStore(whenStillnessChanges, wantsStillness);
   useEffect(() => {
-    if (!wanted || wantsStillness()) return;
+    if (!wanted || still) return;
     let context: ReturnType<Gsap['context']> | undefined;
     let gone = false;
 
@@ -94,7 +110,7 @@ export function useMotion(
       gone = true;
       context?.revert();
     };
-  }, [scope, build, wanted, atOnce]);
+  }, [scope, build, wanted, atOnce, still]);
 }
 
 /** Whether most of an element is on the screen. */

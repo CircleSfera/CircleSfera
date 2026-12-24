@@ -31,9 +31,22 @@ function Moved() {
 }
 
 function askForLessMotion(less: boolean) {
-  vi.spyOn(window, 'matchMedia').mockReturnValue({
-    matches: less,
-  } as MediaQueryList);
+  let asked = less;
+  const told = new Set<() => void>();
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    () =>
+      ({
+        get matches() {
+          return asked;
+        },
+        addEventListener: (_: string, tell: () => void) => told.add(tell),
+        removeEventListener: (_: string, tell: () => void) => told.delete(tell),
+      }) as unknown as MediaQueryList,
+  );
+  return (now: boolean) => {
+    asked = now;
+    for (const tell of told) tell();
+  };
 }
 
 describe('useScene', () => {
@@ -54,6 +67,27 @@ describe('useScene', () => {
 
     expect(screen.getByText('A drawn screen')).toBeInTheDocument();
     expect(gsap.context).not.toHaveBeenCalled();
+    expect(steps).not.toHaveBeenCalled();
+  });
+
+  it('puts things back when less motion is asked for while they move', async () => {
+    const ask = askForLessMotion(false);
+    render(<Scene playing />);
+    await waitFor(() => expect(scene.play).toHaveBeenCalledOnce());
+    expect(gsap.revert).not.toHaveBeenCalled();
+
+    act(() => ask(true));
+    expect(gsap.revert).toHaveBeenCalledOnce();
+
+    act(() => ask(false));
+    await waitFor(() => expect(gsap.context).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not start if less motion is asked for while it is prepared', async () => {
+    const ask = askForLessMotion(false);
+    render(<Scene playing />);
+    act(() => ask(true));
+    await new Promise((done) => setTimeout(done, 20));
     expect(steps).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,7 @@ import { Button } from '../ui';
 import { BUTTON_FIT } from '../ui/buttonWidth';
 import { LandingPhone } from './LandingPhone';
 import { HOME_POSTS, PhoneHome } from './screens/PhoneHome';
-import { type Motion, useMotion } from './useMotion';
+import { type Motion, useMotion, wantsStillness } from './useMotion';
 
 // Why each post is shown: the names of reasons the app really gives, and what
 // it fills them with.
@@ -45,7 +45,7 @@ export function WhyDemo() {
       return;
     }
     const reasons = root.current?.querySelectorAll('[data-m=reasons] li');
-    if (!motion.current || !reasons?.length) return;
+    if (!motion.current || wantsStillness() || !reasons?.length) return;
     const entrance = motion.current.gsap.from(reasons, {
       autoAlpha: 0,
       y: 12,
