@@ -973,8 +973,13 @@ describe('Ad campaigns (e2e)', () => {
           status: 'PAID',
         },
         select: { campaignId: true, userId: true, totalCents: true },
+        orderBy: { totalCents: 'asc' },
       }),
-    ).toEqual([{ campaignId: null, userId: null, totalCents: 2420 }]);
+    ).toEqual([
+      // What made its budget larger, and what it was bought with.
+      { campaignId: null, userId: null, totalCents: 1452 },
+      { campaignId: null, userId: null, totalCents: 2420 },
+    ]);
   });
 
   it('needs a session', async () => {
