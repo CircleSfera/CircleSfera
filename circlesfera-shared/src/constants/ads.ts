@@ -280,7 +280,7 @@ export interface AdReasons {
   country: string | null;
   /** The topics it is aimed at that the person chose as an interest. */
   interests: string[];
-  /** Those among what they are watching. */
+  /** All it is aimed at, when they are watching something about one of them. */
   context: string[];
 }
 

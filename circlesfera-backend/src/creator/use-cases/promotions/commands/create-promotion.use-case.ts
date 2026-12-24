@@ -57,7 +57,7 @@ export class CreatePromotionUseCase {
     dailyBudget: number,
     currency = 'EUR',
     countries?: string[],
-    languages: AdLanguage[] = [],
+    languages?: AdLanguage[],
   ) {
     // Nobody buys a promotion while they are not on sale.
     if (
@@ -133,7 +133,7 @@ export class CreatePromotionUseCase {
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true, stripeCustomerId: true },
+      select: { email: true, stripeCustomerId: true, locale: true },
     });
 
     if (!user) throw new Error('User not found');
@@ -167,7 +167,7 @@ export class CreatePromotionUseCase {
         currency,
         endDate,
         countries: countries?.length ? countries.join(',') : null,
-        languages,
+        languages: languages ?? [user.locale],
         status: PromotionStatus.PENDING,
       },
     });

@@ -1655,7 +1655,7 @@
       "why_language": "Se dirige a quienes usan la app en {{language}}.",
       "why_country": "Se dirige a personas de {{country}}, el país que elegiste en ajustes o desde el que te registraste.",
       "why_interests": "Elegiste estos temas en tus intereses: {{list}}.",
-      "why_context": "Estás viendo publicaciones de estos temas: {{list}}.",
+      "why_context": "Se muestra junto a publicaciones sobre estos temas: {{list}}.",
       "why_everyone": "Se muestra a personas de 18 años o más, sin elegirlas por nada más.",
       "why_limits": "El mismo anuncio se te muestra como mucho tres veces al día, y quien se anuncia no sabe a quién se lo enseñamos.",
       "why_settings": "Cambiar cómo se eligen tus anuncios"
@@ -3348,7 +3348,7 @@
         "en": "Inglés",
         "ALL": "Los dos"
       },
-      "language_hint": "La ven las personas que usan la app en ese idioma.",
+      "language_hint": "La ven las personas que usan la app en ese idioma. Elige los dos solo si se entiende en los dos.",
       "in_language": "En {{language}}",
       "audience": "Personas que pueden verla",
       "people_range_one": "{{from}}–{{to}} persona",

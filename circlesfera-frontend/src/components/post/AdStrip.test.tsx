@@ -126,7 +126,7 @@ describe('the label of an ad', () => {
       /aimed at people who use the app in English/,
       /aimed at people in Spain/,
       /in your interests: Travel\./,
-      /looking at posts about these topics: Music\./,
+      /shown next to posts about these topics: Music\./,
     ]) {
       expect(dialog).toHaveTextContent(text);
     }
@@ -140,7 +140,7 @@ describe('the label of an ad', () => {
     expect(dialog).toHaveTextContent('Ad from Acme SL. Paid for by Acme SL.');
     expect(dialog).toHaveTextContent('people aged 18 or older');
     expect(dialog).not.toHaveTextContent(
-      /your interests|looking at posts|use the app in/,
+      /your interests|next to posts|use the app in/,
     );
   });
 });

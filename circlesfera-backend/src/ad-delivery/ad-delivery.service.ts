@@ -505,8 +505,8 @@ function within({
 }
 
 // Why an ad set reaches a person, or null when it does not: one aimed at
-// languages needs theirs, one aimed at countries or topics needs one of each, and whoever objects to being chosen
-// by them has none.
+// languages needs theirs, one aimed at countries or topics needs one of each,
+// and whoever objects to being chosen by them has none.
 function reasonsFor(
   adSet: { countries: string[]; languages: AdLanguage[]; topics: string[] },
   viewer: AdViewer,
@@ -525,7 +525,9 @@ function reasonsFor(
   const among = (topics: string[]) =>
     viewer.objects ? [] : adSet.topics.filter((one) => topics.includes(one));
   const interests = among(viewer.interests);
-  const context = among(watched);
+  // All it is aimed at, never which of them a post is about: the topic of a
+  // post is told to nobody.
+  const context = among(watched).length > 0 ? adSet.topics : [];
   if (adSet.topics.length > 0 && interests.length + context.length === 0) {
     return null;
   }

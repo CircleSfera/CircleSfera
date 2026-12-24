@@ -92,6 +92,7 @@ describe('CreatePromotionUseCase', () => {
       id: 'u-1',
       email: 'creator@example.com',
       stripeCustomerId: null,
+      locale: 'en',
     });
     mockPrismaService.promotion.create.mockResolvedValue({ id: 'promo-1' });
     mockStripeService.createCheckoutSession.mockResolvedValue({
@@ -108,6 +109,10 @@ describe('CreatePromotionUseCase', () => {
       billing_address_collection: 'required',
     });
     expect(params).not.toHaveProperty('customer_update');
+    // With no language said, the one the buyer uses the app in.
+    expect(mockPrismaService.promotion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ languages: ['en'] }),
+    });
   });
 
   it('creates promotion and checkout session when target post is owned by user', async () => {

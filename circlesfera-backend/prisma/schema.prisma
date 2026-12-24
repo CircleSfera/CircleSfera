@@ -2454,6 +2454,9 @@ model AdRetention {
   cameBack  Boolean?
   // The day their test ended; null while it goes on.
   endedOn   DateTime? @db.Date
+  // How many people it counts: one while the person is known, and all of
+  // their group once they are let go.
+  people    Int       @default(1)
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 

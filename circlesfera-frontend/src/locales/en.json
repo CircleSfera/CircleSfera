@@ -1655,7 +1655,7 @@
       "why_language": "It is aimed at people who use the app in {{language}}.",
       "why_country": "It is aimed at people in {{country}}, the country you chose in settings or signed up from.",
       "why_interests": "You chose these topics in your interests: {{list}}.",
-      "why_context": "You are looking at posts about these topics: {{list}}.",
+      "why_context": "It is shown next to posts about these topics: {{list}}.",
       "why_everyone": "It is shown to people aged 18 or older, chosen by nothing else.",
       "why_limits": "The same ad is shown to you at most three times a day, and the advertiser does not know who we show it to.",
       "why_settings": "Change how your ads are chosen"
@@ -3348,7 +3348,7 @@
         "en": "English",
         "ALL": "Both"
       },
-      "language_hint": "It is seen by people who use the app in that language.",
+      "language_hint": "It is seen by people who use the app in that language. Choose both only if it can be understood in both.",
       "in_language": "In {{language}}",
       "audience": "People who can see it",
       "people_range_one": "{{from}}–{{to}} person",

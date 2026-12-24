@@ -91,6 +91,21 @@ export class AdRetentionService {
         },
         data: { userId: null },
       });
+      // Of whoever is not known any more only the total of their group stays,
+      // from the first day of any of them.
+      await this.prisma.$executeRaw`
+        WITH gone AS (
+          DELETE FROM "ad_retention"
+          WHERE "userId" IS NULL AND "cameBack" IS NOT NULL
+          RETURNING *
+        )
+        INSERT INTO "ad_retention"
+          ("id", "withheld", "percentage", "startedOn", "cameBack", "endedOn", "people")
+        SELECT gen_random_uuid()::text, "withheld", "percentage",
+          min("startedOn"), "cameBack", "endedOn", sum("people")::int
+        FROM gone
+        GROUP BY "withheld", "percentage", "cameBack", "endedOn"
+      `;
       await this.prisma.adRetention.deleteMany({
         where: { endedOn: { lt: daysAgo(KEPT_DAYS) } },
       });
@@ -157,14 +172,14 @@ export class AdRetentionService {
       ? await this.prisma.adRetention.groupBy({
           by: ['withheld', 'cameBack'],
           where: last,
-          _count: { _all: true },
+          _sum: { people: true },
         })
       : [];
     const groupOf = (withheld: boolean): AdRetentionGroup => {
       const count = (which: (cameBack: boolean | null) => boolean) =>
         rows
           .filter((row) => row.withheld === withheld && which(row.cameBack))
-          .reduce((sum, row) => sum + row._count._all, 0);
+          .reduce((sum, row) => sum + (row._sum.people ?? 0), 0);
       return {
         people: count(() => true),
         counted: count((cameBack) => cameBack !== null),

@@ -4,8 +4,8 @@
  *
  * - PERSONALISED: with their activity on advertisers' websites and apps
  *   (Pixel and Conversions API), and advertisers' audiences may include them.
- * - GENERAL: only by context (the topic of what they are watching, city,
- *   language, time) and the interests they choose.
+ * - GENERAL: only by context (the topic of what they are watching, their
+ *   country and language) and the interests they choose.
  *
  * Accepting the Terms is not this consent: it is asked apart, never
  * pre-selected, and withdrawn as easily as it is given.

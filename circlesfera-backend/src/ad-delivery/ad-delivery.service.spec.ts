@@ -289,7 +289,7 @@ describe('AdDeliveryService', () => {
           language: 'es',
           country: null,
           interests: [],
-          context: ['travel'],
+          context: ['travel', 'fashion'],
         },
       ]);
       expect(ad.postId).toBe('ad-post-1');
