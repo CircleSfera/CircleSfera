@@ -268,7 +268,15 @@ export async function followAdPayment(
   // campaign counts from zero, and nobody could tell what is owed if that
   // refund fails later.
   if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
-  return toStaff;
+  if (!toStaff) return false;
+  // Taken back in part, staff are asked for the rest only if some of it was
+  // not spent.
+  await closeAdPayments(tx, campaignId);
+  const { closedAt } = await tx.adCampaignPayment.findUniqueOrThrow({
+    where: { id: adPaymentId },
+    select: { closedAt: true },
+  });
+  return closedAt === null;
 }
 
 // What a dispute leaves of the refund of a payment, also of one whose

@@ -714,10 +714,9 @@ export class MaintenanceService {
           }),
       ],
       [
-        // Of erased accounts. One still owed is kept until it is settled; of
-        // one the bank took back whole nothing is owed.
+        // Of erased accounts. One still owed is kept until it is settled.
         'settled promotions without an owner',
-        () =>
+        async () =>
           this.prisma.promotion.deleteMany({
             where: {
               userId: null,
@@ -725,11 +724,7 @@ export class MaintenanceService {
                 {
                   refundedAt: { lt: daysAgo(SETTLED_PROMOTION_RETENTION_DAYS) },
                 },
-                {
-                  disputedAt: { lt: caseCutoff },
-                  refundedAt: null,
-                  refundSkippedAt: null,
-                },
+                { id: { in: await this.takenBackWithoutOwner(caseCutoff) } },
               ],
             },
           }),
@@ -797,6 +792,31 @@ export class MaintenanceService {
         this.logger.error(`Error purging ${label}`, error);
       }
     }
+  }
+
+  // Of the promotions of erased accounts whose payment the bank disputed long
+  // ago, those it took back whole, of which nothing is owed. One still
+  // disputed, or whose end nobody told us, is not among them.
+  private async takenBackWithoutOwner(before: Date): Promise<string[]> {
+    const disputed = await this.prisma.promotion.findMany({
+      where: {
+        userId: null,
+        disputedAt: { lt: before },
+        refundedAt: null,
+        refundSkippedAt: null,
+      },
+      select: { id: true },
+    });
+    if (disputed.length === 0) return [];
+    const takenBack = await this.prisma.transaction.findMany({
+      where: {
+        promotionId: { in: disputed.map(({ id }) => id) },
+        amount: { gt: 0 },
+        status: 'REFUNDED',
+      },
+      select: { promotionId: true },
+    });
+    return takenBack.flatMap(({ promotionId }) => promotionId ?? []);
   }
 
   // Drop stale first-party device signals (180 days without activity).

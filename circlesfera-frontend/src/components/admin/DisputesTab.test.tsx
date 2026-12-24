@@ -209,6 +209,46 @@ describe('DisputesTab', () => {
     );
   });
 
+  it('leaves alone the form of another, opened while one was being saved', async () => {
+    const lost = {
+      status: 'lost',
+      closedAt: '2026-11-01T00:00:00.000Z',
+      stopsBuying: true,
+    };
+    vi.mocked(adminApi.getDisputes).mockResolvedValue(
+      list([dispute(lost), dispute({ ...lost, id: 'd-2' })]) as never,
+    );
+    let answer = (_: unknown) => {};
+    vi.mocked(adminApi.settleDispute).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    renderWithProviders(<DisputesTab onToast={onToast} />);
+    const write = async (index: number, note: string) => {
+      fireEvent.click(
+        (await screen.findAllByRole('button', { name: 'Mark as settled' }))[
+          index
+        ],
+      );
+      fireEvent.change(await screen.findByLabelText('What was agreed'), {
+        target: { value: note },
+      });
+    };
+    await write(0, 'Paid by transfer');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await write(1, 'The other one');
+    answer({});
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Dispute settled', 'success'),
+    );
+    expect(screen.getByLabelText('What was agreed')).toHaveValue(
+      'The other one',
+    );
+  });
+
   it('offers nothing to settle on any other', async () => {
     vi.mocked(adminApi.getDisputes).mockResolvedValue(
       list([dispute()]) as never,

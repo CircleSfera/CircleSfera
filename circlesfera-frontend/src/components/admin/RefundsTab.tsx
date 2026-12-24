@@ -56,8 +56,9 @@ export default function RefundsTab({
       stepUp.run(() =>
         adminApi.settleHandRefund(refund.kind, refund.id, settled),
       ),
-    onSuccess: () => {
-      setSettling(null);
+    onSuccess: (_, { refund }) => {
+      // Only its own dialog: another may have been opened meanwhile.
+      setSettling((open) => (open?.id === refund.id ? null : open));
       onToast(t('admin.refunds.settled'), 'success');
     },
     onError: (err) => {

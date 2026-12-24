@@ -141,6 +141,44 @@ describe('RefundsTab', () => {
     expect(adminApi.getHandRefunds).toHaveBeenCalledTimes(2);
   });
 
+  it('leaves alone the form of another, opened while one was being saved', async () => {
+    let answer = (_: unknown) => {};
+    vi.mocked(adminApi.settleHandRefund).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }) as never,
+    );
+    list([refund(), refund({ id: 'pay-2' })]);
+    renderWithProviders(<RefundsTab onToast={onToast} />);
+    const settleOf = async (index: number) =>
+      fireEvent.click(
+        (await screen.findAllByRole('button', { name: 'Record refund' }))[
+          index
+        ],
+      );
+    const write = (note: string) =>
+      fireEvent.change(screen.getByLabelText('What proves it'), {
+        target: { value: note },
+      });
+    await settleOf(0);
+    fireEvent.change(await screen.findByLabelText('How it was settled'), {
+      target: { value: 'NOTHING_OWED' },
+    });
+    write(NOTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await settleOf(1);
+    write('The other one');
+    answer({});
+
+    await waitFor(() =>
+      expect(onToast).toHaveBeenCalledWith('Refund recorded', 'success'),
+    );
+    expect(screen.getByLabelText('What proves it')).toHaveValue(
+      'The other one',
+    );
+  });
+
   it('asks for no amount when nothing was owed', async () => {
     vi.mocked(adminApi.settleHandRefund).mockResolvedValue({} as never);
     const dialog = await open();

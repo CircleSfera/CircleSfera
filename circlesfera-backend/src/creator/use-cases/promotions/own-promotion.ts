@@ -1,4 +1,5 @@
 import type { Promotion } from '@prisma/client';
+import { NOTHING_WAS_OWED } from '../../../common/payments/refund-errors.js';
 
 // How staff and the jobs follow the refund of a promotion: not for the person
 // who bought it, who is told only whether it was given back.
@@ -12,11 +13,18 @@ const INTERNAL = [
 
 type Internal = (typeof INTERNAL)[number];
 
-// A promotion as the person who bought it receives it.
-export function ownPromotion<T extends object>(promotion: T) {
+// A promotion as the person who bought it receives it. Settled by staff with
+// nothing to give back, it has no day of a refund.
+export function ownPromotion<
+  T extends object & Partial<Pick<Promotion, 'refundSkippedReason'>>,
+>(promotion: T) {
+  const isRefunded = promotion.refundSkippedReason !== NOTHING_WAS_OWED;
   return Object.fromEntries(
-    Object.entries(promotion).filter(
-      ([field]) => !INTERNAL.includes(field as Internal),
-    ),
+    Object.entries(promotion)
+      .filter(([field]) => !INTERNAL.includes(field as Internal))
+      .map(([field, value]) => [
+        field,
+        field === 'refundedAt' && !isRefunded ? null : value,
+      ]),
   ) as Omit<T, Internal>;
 }

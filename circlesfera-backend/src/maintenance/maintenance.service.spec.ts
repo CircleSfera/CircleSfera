@@ -48,6 +48,7 @@ describe('MaintenanceService', () => {
     },
     transaction: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
     },
     searchHistory: {
@@ -1138,6 +1139,7 @@ describe('MaintenanceService', () => {
     beforeEach(() => {
       vi.useFakeTimers();
       vi.setSystemTime(now);
+      mockPrismaService.promotion.findMany.mockResolvedValue([]);
       for (const model of [
         'notification',
         'appeal',
@@ -1204,14 +1206,42 @@ describe('MaintenanceService', () => {
           userId: null,
           OR: [
             { refundedAt: { lt: new Date(now.getTime() - 90 * DAY) } },
-            {
-              disputedAt: { lt: twoYears },
-              refundedAt: null,
-              refundSkippedAt: null,
-            },
+            { id: { in: [] } },
           ],
         },
       });
+    });
+
+    it('deletes of the disputed promotions without an owner only those the bank took back whole', async () => {
+      mockPrismaService.promotion.findMany.mockResolvedValue([
+        { id: 'taken-back' },
+        { id: 'still-disputed' },
+      ]);
+      mockPrismaService.transaction.findMany.mockResolvedValue([
+        { promotionId: 'taken-back' },
+      ]);
+
+      await service.purgeExpiredRecords();
+
+      expect(mockPrismaService.promotion.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: null,
+          disputedAt: { lt: new Date(now.getTime() - 730 * DAY) },
+          refundedAt: null,
+          refundSkippedAt: null,
+        },
+        select: { id: true },
+      });
+      expect(mockPrismaService.transaction.findMany).toHaveBeenCalledWith({
+        where: {
+          promotionId: { in: ['taken-back', 'still-disputed'] },
+          amount: { gt: 0 },
+          status: 'REFUNDED',
+        },
+        select: { promotionId: true },
+      });
+      const { where } = mockPrismaService.promotion.deleteMany.mock.calls[0][0];
+      expect(where.OR[1]).toEqual({ id: { in: ['taken-back'] } });
     });
 
     it('never deletes unread notifications, open tickets or pending appeals', async () => {

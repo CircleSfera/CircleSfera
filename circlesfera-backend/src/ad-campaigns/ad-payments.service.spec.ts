@@ -1156,6 +1156,18 @@ describe('paying a campaign', () => {
       );
     });
 
+    it('asks staff for nothing when the bank took back a part of one spent whole', async () => {
+      const { campaign, session } = await paid();
+      Object.assign(campaign, { spentCents: 5000 });
+      await dispute(session, 'lost', 'dp_1', 1000);
+      expect(campaign.status).toBe('CANCELLED');
+      expect(paymentRow()).toMatchObject({
+        refundBudgetCents: 0,
+        closedAt: expect.any(Date),
+      });
+      expect(Sentry.captureMessage).not.toHaveBeenCalled();
+    });
+
     it('is due again when what stopped it was a dispute now won', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'needs_response');

@@ -72,8 +72,9 @@ export default function DisputesTab({
   const settle = useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) =>
       stepUp.run(() => adminApi.settleDispute(id, note)),
-    onSuccess: () => {
-      setSettling(null);
+    onSuccess: (_, { id }) => {
+      // Only its own dialog: another may have been opened meanwhile.
+      setSettling((open) => (open === id ? null : open));
       onToast(t('admin.disputes.settled'), 'success');
     },
     onError: (err) => {

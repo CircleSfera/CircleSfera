@@ -54,6 +54,27 @@ describe('GetPromotionsQuery', () => {
     });
   });
 
+  it.each([
+    ['nothing_owed', null],
+    ['refund_failed', new Date('2026-05-01T00:00:00Z')],
+  ])(
+    'gives the day of a refund only when there was one: %s',
+    async (refundSkippedReason, refundedAt) => {
+      prisma.promotion.findMany.mockResolvedValue([
+        {
+          ...promo('CANCELLED'),
+          refundSkippedReason,
+          refundedAt: new Date('2026-05-01T00:00:00Z'),
+        },
+      ]);
+      prisma.promotion.count.mockResolvedValue(1);
+      prisma.post.findUnique.mockResolvedValue(null);
+      expect((await query.execute('buyer')).data[0]).toMatchObject({
+        refundedAt,
+      });
+    },
+  );
+
   it('keeps to staff how its refund is followed', async () => {
     prisma.promotion.findMany.mockResolvedValue([
       { ...promo('CANCELLED'), refundSkippedReason: 'x', refundWaivedCents: 5 },
