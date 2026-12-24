@@ -1,11 +1,13 @@
 import {
   AD_BUDGET_TYPES,
   AD_INTEREST_TOPICS,
+  AD_LANGUAGES,
   AD_NAME_MAX_LENGTH,
   AD_PLACEMENTS,
   AD_SET_DAYS_MAX,
   AD_SET_START_DAYS_AHEAD_MAX,
   type AdCampaignView,
+  type AdLanguage,
   type AdPlacement,
   type AdSetView,
   adViewsForBudget,
@@ -66,8 +68,13 @@ export default function AdSetForm({
   const [startsOn, setStartsOn] = useState(adSet?.startsOn ?? universalDay(1));
   const [endsOn, setEndsOn] = useState(adSet?.endsOn ?? universalDay(7));
   const [countries, setCountries] = useState(adSet?.countries ?? []);
-  const [languages, setLanguages] = useState(
-    adSet?.languages ?? [toAppLocale(language)],
+  // One that names none is for all of them.
+  const [languages, setLanguages] = useState<AdLanguage[]>(
+    !adSet
+      ? [toAppLocale(language)]
+      : adSet.languages.length > 0
+        ? adSet.languages
+        : [...AD_LANGUAGES],
   );
   const [topics, setTopics] = useState(adSet?.topics ?? []);
   const [placements, setPlacements] = useState<AdPlacement[]>(

@@ -684,6 +684,22 @@ describe('CreatorAdsTab', () => {
       );
     });
 
+    it('takes an ad set that names no language as one for all of them', async () => {
+      api.updateSet.mockResolvedValue(adSet());
+      await showCampaign({
+        status: 'ACTIVE',
+        adSets: [adSet({ languages: [] })],
+      });
+      press('Edit Cities');
+      press('Save');
+      await waitFor(() =>
+        expect(api.updateSet).toHaveBeenCalledWith(
+          'set-1',
+          expect.objectContaining({ languages: ['es', 'en'] }),
+        ),
+      );
+    });
+
     it('says why an ad was rejected and where to appeal', async () => {
       await showCampaign({
         status: 'ACTIVE',

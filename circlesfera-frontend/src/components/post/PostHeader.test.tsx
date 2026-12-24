@@ -128,7 +128,7 @@ describe('PostHeader', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'It is shown to people in Spain and Portugal. Only people who use the app in English see it, as you do.',
+        'It is shown to people in Spain and Portugal. Only people who use the app in English see it.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change it' })).toHaveAttribute(
