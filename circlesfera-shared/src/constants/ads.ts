@@ -249,6 +249,17 @@ export interface ShownAd {
   reasons: AdReasons;
 }
 
+/** The most advertisers one person can hide. */
+export const HIDDEN_ADVERTISERS_MAX = 1000;
+
+/** An advertiser the person asked not to see. */
+export interface HiddenAdvertiser {
+  profileId: string;
+  username: string;
+  avatar: string | null;
+  hiddenAt: string;
+}
+
 /** What is seen of a post in a list. */
 export interface AdPostView {
   type: string;

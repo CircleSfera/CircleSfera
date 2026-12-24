@@ -10,6 +10,7 @@ import {
   TEST_UUID,
 } from '../common/testing/http-controller.js';
 import { AdDeliveryService } from './ad-delivery.service.js';
+import { HiddenAdvertisersService } from './hidden-advertisers.service.js';
 import { PlacementsController } from './placements.controller.js';
 
 describe('PlacementsController', () => {
@@ -18,13 +19,21 @@ describe('PlacementsController', () => {
     recordView: vi.fn().mockResolvedValue({ success: true }),
     recordClick: vi.fn().mockResolvedValue({ success: true }),
   };
+  const hidden = {
+    list: vi.fn().mockResolvedValue([]),
+    hide: vi.fn().mockResolvedValue({ success: true }),
+    show: vi.fn().mockResolvedValue({ success: true }),
+  };
   const tell = (path: string) =>
     request(app.getHttpServer()).post(`/api/v1/placements/${path}`);
 
   beforeAll(async () => {
     app = await createControllerApp({
       controllers: [PlacementsController],
-      providers: [{ provide: AdDeliveryService, useValue: delivery }],
+      providers: [
+        { provide: AdDeliveryService, useValue: delivery },
+        { provide: HiddenAdvertisersService, useValue: hidden },
+      ],
       guards: [{ guard: JwtAuthGuard, mode: 'session' }],
     });
   });
@@ -51,5 +60,23 @@ describe('PlacementsController', () => {
       TEST_UUID,
       TEST_USER.userId,
     );
+  });
+
+  it('hides and shows again an advertiser for the person of the session', async () => {
+    const ask = (method: 'get' | 'put' | 'delete', path: string) =>
+      request(app.getHttpServer())[method](`/api/v1/placements/${path}`);
+    const path = `hidden/${TEST_UUID}`;
+    await ask('get', 'hidden').expect(401);
+    await ask('put', path).expect(401);
+    await ask('delete', path).expect(401);
+    await ask('put', 'hidden/not-an-id').set(BEARER).expect(400);
+    expect(hidden.hide).not.toHaveBeenCalled();
+
+    await ask('get', 'hidden').set(BEARER).expect(200, []);
+    await ask('put', path).set(BEARER).expect(200);
+    await ask('delete', path).set(BEARER).expect(200);
+    expect(hidden.list).toHaveBeenCalledWith(TEST_USER.userId);
+    expect(hidden.hide).toHaveBeenCalledWith(TEST_USER.userId, TEST_UUID);
+    expect(hidden.show).toHaveBeenCalledWith(TEST_USER.userId, TEST_UUID);
   });
 });

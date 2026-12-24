@@ -186,6 +186,8 @@ export class FakeAdCampaigns {
   appeals: Array<Record<string, unknown> & { id: string }> = [];
   companies: Array<Record<string, unknown> & { profileId: string }> = [];
 
+  hiddenAdvertisers: Array<{ id: string; userId: string; profileId: string }> =
+    [];
   impressions: FakeImpression[] = [];
   dayStats: Array<Record<string, unknown> & { id: string }> = [];
 
@@ -216,8 +218,13 @@ export class FakeAdCampaigns {
     return from?.[0].find((other) => other.id === from[1]);
   }
 
-  // The rows a campaign has of another table.
+  // The rows a campaign, or a Profile, has of another table.
   private listed(row: Row, name: string): Row[] | undefined {
+    if (name === 'adsHiddenBy') {
+      return this.hiddenAdvertisers.filter(
+        ({ profileId }) => profileId === row.id,
+      );
+    }
     const from = { adSets: this.adSets, payments: this.payments }[name] as
       | Row[]
       | undefined;
