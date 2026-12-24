@@ -1,4 +1,5 @@
 import type {
+  AdRetention,
   HandRefundKind,
   HandRefundReason,
   HandRefundWay,
@@ -1743,6 +1744,10 @@ export const adminApi = {
 
   deleteFeatureFlag: (key: string) =>
     apiClient.delete(`admin/feature-flags/${key}`),
+
+  // Whether ads make people leave: totals of the two groups of the test.
+  getAdRetention: () =>
+    apiClient.get<AdRetention>('admin/experiments/retention'),
 
   // Webhook events
   getWebhookEvents: (page = 1, limit = 20, status?: string) =>

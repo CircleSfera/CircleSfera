@@ -108,6 +108,7 @@ model User {
   promotionViews        PromotionView[]
   adImpressions         AdImpression[]
   hiddenAdvertisers     HiddenAdvertiser[]
+  adRetention           AdRetention?
   linkedAdminIdentities AdminIdentity[] // Correlation only, never auth
   staffNotes            StaffNote[]
   dataExportRequests    DataExportRequest[]
@@ -2408,6 +2409,25 @@ model AdImpression {
   @@index([userId, day])
   @@index([day])
   @@map("ad_impressions")
+}
+
+// Whether ads make people leave: one row for each person of the test, with
+// the group they are in. Of the person (User) while the test goes on and in
+// their data export; when it ends or their account is erased, of nobody.
+model AdRetention {
+  id        String   @id @default(uuid())
+  userId    String?  @unique
+  // Whether they are shown nothing that is paid for.
+  withheld  Boolean
+  // The day they first saw something paid for, or would have.
+  startedOn DateTime @db.Date
+  // Whether they came back a month later; null until it is counted.
+  cameBack  Boolean?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([startedOn])
+  @@map("ad_retention")
 }
 
 // An advertiser a person asked not to see: none of its ads or promoted posts

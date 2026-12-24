@@ -4817,6 +4817,19 @@
     },
     "experiments": {
       "flags_title": "Activación de funciones",
+      "retention": {
+        "withAds": "Con anuncios",
+        "withoutAds": "Sin anuncios",
+        "verdict": "Conclusión",
+        "waiting_one": "{{formatted}} persona; aún no ha pasado un mes",
+        "waiting_other": "{{formatted}} personas; aún no ha pasado un mes",
+        "came_back": "Vuelve el {{percent}} % ({{cameBack}} de {{counted}})",
+        "too_few": "Aún hay muy poca gente para comparar: hacen falta 100 personas contadas en cada grupo.",
+        "no_difference": "No se ve diferencia entre los dos grupos (margen de {{margin}} puntos).",
+        "fewer": "Con anuncios vuelve menos gente: {{points}} puntos menos (margen de {{margin}}).",
+        "more": "Con anuncios vuelve más gente: {{points}} puntos más (margen de {{margin}}).",
+        "failed": "No hemos podido cargar los resultados de la prueba."
+      },
       "flags_subtitle": "Activa una función para un porcentaje de la gente",
       "create_flag": "Nueva función",
       "flags_empty": "No hay funciones configuradas.",

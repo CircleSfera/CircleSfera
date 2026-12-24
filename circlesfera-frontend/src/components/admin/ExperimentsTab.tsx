@@ -1,3 +1,4 @@
+import { AD_RETENTION_FLAG } from '@circlesfera/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -32,6 +33,7 @@ import { AdminSegmentedControl } from './AdminSegmentedControl';
 import { AdminListSkeleton } from './AdminSkeletons';
 import { AdminSplitView } from './AdminSplitView';
 import { ActionButton, Pagination, SearchInput } from './AdminTable';
+import AdRetentionResults from './AdRetentionResults';
 import { adminToast } from './adminToast';
 import { usePageInRange } from './usePageInRange';
 
@@ -562,6 +564,9 @@ export default function ExperimentsTab() {
                                 }))
                               }
                             />
+                            {flag.key === AD_RETENTION_FLAG ? (
+                              <AdRetentionResults />
+                            ) : null}
                             <div className="flex items-center gap-2 sm:justify-end">
                               <Button
                                 onClick={() =>

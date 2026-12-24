@@ -70,6 +70,7 @@ describe('UsersService', () => {
     adCampaign: { findMany: vi.fn() },
     hiddenAdvertiser: { findMany: vi.fn().mockResolvedValue([]) },
     adImpression: { findMany: vi.fn().mockResolvedValue([]) },
+    adRetention: { findUnique: vi.fn().mockResolvedValue(null) },
     promotionView: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const mockCrypto = {
@@ -815,6 +816,8 @@ describe('UsersService', () => {
           ad: { adSet: { campaign: { profile } } },
         },
       ]);
+      const test = { withheld: false, startedOn: at, cameBack: null };
+      heldModels.adRetention.findUnique.mockResolvedValueOnce(test);
       const target = { targetType: 'POST', targetId: 'post' };
       heldModels.promotionView.findMany.mockResolvedValueOnce([
         { ...seen, promotionId: 'promo', promotion: target },
@@ -825,6 +828,7 @@ describe('UsersService', () => {
       expect(res.hiddenAdvertisers).toEqual([
         { advertiser: 'acme', hiddenAt: at },
       ]);
+      expect(res.adRetentionTest).toEqual(test);
       expect(res.adsShown).toEqual([
         { ...seen, adId: 'ad', placement: 'FEED', advertiser: 'acme' },
       ]);
