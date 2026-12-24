@@ -10,6 +10,7 @@ import {
   vi,
 } from 'vitest';
 import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
+import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -115,6 +116,7 @@ describe('FeedService', () => {
     candidates: vi.fn().mockResolvedValue([]),
     keepGiven: vi.fn().mockResolvedValue(undefined),
   };
+  const mockRetention = { withholdsFrom: vi.fn().mockResolvedValue(false) };
   const mockExperiments = {
     isFeatureEnabled: vi.fn().mockResolvedValue(false),
   };
@@ -131,6 +133,7 @@ describe('FeedService', () => {
         { provide: ExperimentsService, useValue: mockExperiments },
         PaidPostsService,
         { provide: AdDeliveryService, useValue: mockAdDelivery },
+        { provide: AdRetentionService, useValue: mockRetention },
       ],
     }).compile();
 
@@ -1178,6 +1181,18 @@ describe('FeedService', () => {
 
       expect(res.data).toHaveLength(6);
       expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
+    });
+
+    it('shows nothing paid for to who is in the test without ads, asked only when there is something', async () => {
+      mockRetention.withholdsFrom.mockResolvedValueOnce(true);
+      const res = await feedSeenBy('BASIC', true);
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+      expect(mockRetention.withholdsFrom).toHaveBeenCalledTimes(1);
+      // Nor is it kept as given: it cannot be charged.
+      expect(mockPrismaService.promotionView.createMany).not.toHaveBeenCalled();
+
+      await feedSeenBy('BASIC', false);
+      expect(mockRetention.withholdsFrom).toHaveBeenCalledTimes(1);
     });
 
     it('shows one post once, though it has two promotions, and none of a post already on the page', async () => {

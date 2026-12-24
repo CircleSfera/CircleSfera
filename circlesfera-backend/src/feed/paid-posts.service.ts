@@ -10,6 +10,7 @@ import {
   type AdToShow,
   type AdViewer,
 } from '../ad-delivery/ad-delivery.service.js';
+import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { byTurns } from '../ad-delivery/ad-turn.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
 import {
@@ -72,6 +73,7 @@ export class PaidPostsService {
     @Inject(FeedPreferencesService)
     private readonly feedPreferences: FeedPreferencesService,
     @Inject(AdDeliveryService) private readonly adDelivery: AdDeliveryService,
+    @Inject(AdRetentionService) private readonly retention: AdRetentionService,
   ) {}
 
   // A page of posts with what is paid for in its places. It is chosen each
@@ -202,6 +204,8 @@ export class PaidPostsService {
         return true;
       })
       .slice(0, places);
+    if (shown.length === 0) return [];
+    if (await this.retention.withholdsFrom(viewer.userId, day)) return [];
 
     await this.adDelivery.keepGiven(
       shown.flatMap((one) => ('ad' in one ? [one.ad.id] : [])),

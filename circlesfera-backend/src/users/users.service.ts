@@ -563,6 +563,7 @@ export class UsersService {
       adConsents,
       adContextObjection,
       hiddenAdvertisers,
+      adRetention,
       adsShown,
       promotionsShown,
       adCampaigns,
@@ -726,6 +727,11 @@ export class UsersService {
         orderBy: { createdAt: 'asc' },
         select: { createdAt: true, profile: { select: { username: true } } },
       }),
+      // Their group in the test on whether ads make people leave.
+      this.prisma.adRetention.findUnique({
+        where: { userId },
+        select: { withheld: true, startedOn: true, cameBack: true },
+      }),
       // The ads and the promoted posts they were given, how often they saw
       // each on a day and whether they opened it: what is still kept.
       this.prisma.adImpression.findMany({
@@ -830,6 +836,7 @@ export class UsersService {
         advertiser: profile.username,
         hiddenAt: createdAt,
       })),
+      adRetentionTest: adRetention,
       adsShown: adsShown.map(({ ad, ...shown }) => ({
         ...shown,
         advertiser: ad.adSet.campaign.profile.username,

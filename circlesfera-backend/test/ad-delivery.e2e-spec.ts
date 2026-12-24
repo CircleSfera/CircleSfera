@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdFiguresService } from '../src/ad-campaigns/ad-figures.service.js';
 import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
+import { AdRetentionService } from '../src/ad-delivery/ad-retention.service.js';
 import { HiddenAdvertisersService } from '../src/ad-delivery/hidden-advertisers.service.js';
+import { ExperimentsService } from '../src/experiments/experiments.service.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
 import { PaidPostsService } from '../src/feed/paid-posts.service.js';
@@ -16,10 +18,18 @@ const prisma = new PrismaService(process.env.DATABASE_URL as string);
 const delivery = new AdDeliveryService(prisma, {
   decrypt: (text: string) => text,
 } as never);
+const retention = new AdRetentionService(
+  prisma,
+  new ExperimentsService(prisma, {
+    get: async () => undefined,
+    set: async () => undefined,
+  } as never),
+);
 const paidPosts = new PaidPostsService(
   prisma,
   new FeedPreferencesService(prisma),
   delivery,
+  retention,
 );
 const feed = new FeedService(
   prisma,
@@ -290,6 +300,78 @@ describe('Ads of campaigns (e2e)', () => {
     expect(await shownIn()).toHaveLength(1);
     await prisma.adCampaign.delete({ where: { id: campaign.id } });
   });
+
+  it('tells how many come back a month later, with ads and without', async () => {
+    const key = 'ads_withheld';
+    const turn = (isEnabled: boolean) =>
+      prisma.featureFlag.update({
+        where: { key },
+        data: { isEnabled, percentage: 10 },
+      });
+    // Other files read the same switch: it is off again whatever happens.
+    const before = await prisma.featureFlag.findUniqueOrThrow({
+      where: { key },
+    });
+    expect(before.isEnabled).toBe(false);
+    const { campaign } = await advertise();
+    const daysAgo = (days: number) => new Date(today.getTime() - days * DAY_MS);
+    const inTheTest = async (startedOn: Date, lastSeenAt: Date) => {
+      const { userId } = await person();
+      await prisma.user.update({ where: { id: userId }, data: { lastSeenAt } });
+      await prisma.adRetention.create({
+        data: { userId, withheld: false, startedOn },
+      });
+      return userId;
+    };
+    const cameBack = async (userId: string) =>
+      (await prisma.adRetention.findUnique({ where: { userId } }))?.cameBack;
+    try {
+      await prisma.userExperiment.create({
+        data: {
+          userId: viewer.userId,
+          experimentKey: key,
+          variant: 'treatment',
+        },
+      });
+      await turn(true);
+      expect(await shownIn()).toEqual([]);
+      expect(
+        await prisma.adRetention.findUnique({
+          where: { userId: viewer.userId },
+        }),
+      ).toMatchObject({ withheld: true, startedOn: today, cameBack: null });
+
+      const back = await inTheTest(daysAgo(40), daysAgo(10));
+      const gone = await inTheTest(daysAgo(40), daysAgo(11));
+      const early = await inTheTest(daysAgo(36), daysAgo(1));
+      const closed = await inTheTest(daysAgo(40), daysAgo(1));
+      const row = await prisma.adRetention.findUniqueOrThrow({
+        where: { userId: closed },
+      });
+      await prisma.user.delete({ where: { id: closed } });
+      await retention.countDue();
+      expect(await cameBack(back)).toBe(true);
+      expect(await cameBack(gone)).toBe(false);
+      expect(await cameBack(early)).toBeNull();
+      expect(
+        await prisma.adRetention.findUnique({ where: { id: row.id } }),
+      ).toMatchObject({ userId: null, cameBack: false });
+
+      await turn(false);
+      await retention.countDue();
+      expect(await cameBack(back)).toBeUndefined();
+      expect((await retention.results()).withAds).toEqual({
+        people: 3,
+        counted: 3,
+        cameBack: 1,
+      });
+      expect(await shownIn()).toHaveLength(1);
+    } finally {
+      await turn(false);
+      await prisma.adRetention.deleteMany();
+      await prisma.adCampaign.delete({ where: { id: campaign.id } });
+    }
+  }, 60_000);
 
   it('tells its owner the figures of a campaign, by ad, place and day', async () => {
     const { ad, campaign } = await advertise();

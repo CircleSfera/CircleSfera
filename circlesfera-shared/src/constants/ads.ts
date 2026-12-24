@@ -277,6 +277,35 @@ export interface AdCampaignFigures {
   byDay: { day: string; figures: AdFigures | null }[];
 }
 
+/**
+ * The switch of the test on whether ads make people leave. Its percentage is
+ * of the people who are shown nothing that is paid for.
+ */
+export const AD_RETENTION_FLAG = 'ads_withheld';
+
+/** Whoever comes back between these days after the first counts. */
+export const AD_RETENTION_FROM_DAY = 30;
+export const AD_RETENTION_TO_DAY = 36;
+
+export interface AdRetentionGroup {
+  /** How many are in it. */
+  people: number;
+  /** Of those, the ones who have had the time to come back. */
+  counted: number;
+  cameBack: number;
+}
+
+/** What GET /admin/experiments/retention answers. */
+export interface AdRetention {
+  withAds: AdRetentionGroup;
+  withoutAds: AdRetentionGroup;
+  /**
+   * How many more of every hundred came back with ads than without, and how
+   * far from that it may be; null while too few people have been counted.
+   */
+  difference: { points: number; margin: number } | null;
+}
+
 /** One ad between stories each time this many people's have been watched. */
 export const PEOPLE_BETWEEN_STORY_ADS = 3;
 /** The most ads asked for at once to show between stories. */
