@@ -95,7 +95,7 @@ export default function LegalTextsNotice() {
       aria-labelledby="legal-notice-title"
       className="fixed inset-x-4 z-40 bottom-[calc(var(--nav-bottom-height)+env(safe-area-inset-bottom,0px)+12px)] md:inset-x-auto md:right-6 md:bottom-6 md:w-100"
     >
-      <div className="rounded-2xl border border-white/10 bg-surface-high p-4 shadow-2xl">
+      <div className="mx-auto max-w-80 rounded-2xl border border-white/10 bg-surface-high p-4 shadow-2xl md:max-w-none">
         <div className="flex items-start gap-3">
           <FileText
             className="mt-0.5 size-5 shrink-0 text-brand-secondary"

@@ -41,7 +41,7 @@ export default function CookieConsent() {
           className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-200 pointer-events-none"
         >
           <div
-            className="pointer-events-auto mx-auto max-w-lg rounded-2xl p-4 sm:p-5 relative overflow-hidden"
+            className="pointer-events-auto mx-auto max-w-80 rounded-2xl p-4 sm:max-w-md sm:p-5 relative overflow-hidden"
             style={{
               background:
                 'linear-gradient(160deg, rgba(16,10,28,0.95) 0%, rgba(10,7,18,0.97) 100%)',
@@ -102,10 +102,9 @@ export default function CookieConsent() {
               </motion.button>
             </div>
 
-            {/* Side by side, the same height: saying no is as easy and as
-                visible as saying yes. Halves of the card on a phone;
-                centred, each as wide as the other, on a wider screen. */}
-            <div className="mx-auto mt-4 grid grid-cols-2 gap-2 sm:w-fit">
+            {/* The same size, in the middle: saying no is as easy and as
+                visible as saying yes. One above the other on a phone. */}
+            <div className="mx-auto mt-4 grid w-fit gap-2 sm:grid-cols-2">
               <Button
                 variant="secondary"
                 type="button"
