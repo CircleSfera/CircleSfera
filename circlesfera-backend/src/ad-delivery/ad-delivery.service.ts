@@ -26,8 +26,11 @@ import { inTurnByBudget } from './ad-turn.js';
 // One person sees the same ad at most this many times a day, and counts, and
 // costs, once a day.
 export const AD_VIEWS_PER_PERSON_PER_DAY = 3;
-// The most ads looked at to fill the places of a page.
+// The most ads looked at to fill the places of a page, and how many of them of
+// one advertiser: enough for another to take the place of one not shown, and
+// never all of them.
 const ADS_CONSIDERED = 30;
+const ADS_OF_ONE_ADVERTISER = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Who saw what is kept these days once the campaign is over, and never longer
 // than what the privacy policy states for activity.
@@ -53,7 +56,7 @@ const ADVERTISER = { id: true, accountType: true, verificationLevel: true };
 
 // An ad on the air on a day: approved, of a post that may still be
 // advertised, of a paid campaign with no payment in dispute, and of a Profile
-// in good standing. Never for the person who pays for it, whichever of their
+// and an account in good standing. Never for the person who pays for it, whichever of their
 // Profiles they are on.
 const onTheAir = (viewerUserId: string, now: Date) =>
   ({
@@ -67,6 +70,7 @@ const onTheAir = (viewerUserId: string, now: Date) =>
         disputedAt: null,
         profile: {
           userId: { not: viewerUserId },
+          user: { isActive: true },
           isAccountBanned: false,
           OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
         },
@@ -97,7 +101,12 @@ export class AdDeliveryService {
   ): Promise<AdToShow[]> {
     const day = dayOf(now);
     const running = await this.prisma.ad.findMany({
-      where: onTheAir(viewer.userId, now),
+      where: {
+        AND: [
+          onTheAir(viewer.userId, now),
+          { adSet: { placements: { has: placement }, ...within(viewer) } },
+        ],
+      },
       select: {
         id: true,
         postId: true,
@@ -112,10 +121,7 @@ export class AdDeliveryService {
         },
       },
     });
-    const onPace = running.filter(
-      ({ adSet }) =>
-        adSet.placements.includes(placement) && isOnPace(adSet, now, day),
-    );
+    const onPace = running.filter(({ adSet }) => isOnPace(adSet, now, day));
     if (onPace.length === 0) return [];
 
     const [seen, watched] = await Promise.all([
@@ -135,21 +141,44 @@ export class AdDeliveryService {
     const aimed = onPace.flatMap((ad) => {
       const reasons = reasonsFor(ad.adSet, viewer, watched);
       return reasons && !seenEnough.has(ad.id) && !onPage.has(ad.postId ?? '')
-        ? [{ ...ad, reasons, budgetLeft: adBudgetLeft(ad.adSet) }]
+        ? [{ ...ad, reasons }]
         : [];
     });
-    const seed = `${viewer.profileId}:${day.toISOString()}:${pagePostIds[0]}`;
-    const drawn = inTurnByBudget(aimed, seed).slice(0, ADS_CONSIDERED);
     // Only while the Profile shows the mark of its company, whose name the
     // person reads on the ad.
     const names = await verifiedCompanyNames(this.prisma, this.crypto, [
       ...new Map(
-        drawn.map(({ adSet: { campaign } }) => [
+        aimed.map(({ adSet: { campaign } }) => [
           campaign.profile.id,
           campaign.profile,
         ]),
       ).values(),
     ]);
+    const allowed = aimed.filter((ad) =>
+      names.has(ad.adSet.campaign.profile.id),
+    );
+    // The ads of a set share what is left of its budget: more of them give it
+    // no more turns.
+    const inSet = new Map<string, number>();
+    for (const { adSet } of allowed) {
+      inSet.set(adSet.id, (inSet.get(adSet.id) ?? 0) + 1);
+    }
+    const seed = `${viewer.profileId}:${day.toISOString()}:${pagePostIds[0]}`;
+    const taken = new Map<string, number>();
+    const drawn = inTurnByBudget(
+      allowed.map((ad) => ({
+        ...ad,
+        budgetLeft: adBudgetLeft(ad.adSet) / (inSet.get(ad.adSet.id) ?? 1),
+      })),
+      seed,
+    )
+      .filter(({ adSet }) => {
+        const { id } = adSet.campaign.profile;
+        const ofTheirs = (taken.get(id) ?? 0) + 1;
+        taken.set(id, ofTheirs);
+        return ofTheirs <= ADS_OF_ONE_ADVERTISER;
+      })
+      .slice(0, ADS_CONSIDERED);
     return drawn.flatMap((ad) => {
       const { profile, objective } = ad.adSet.campaign;
       const advertiser = names.get(profile.id);
@@ -416,8 +445,8 @@ export class AdDeliveryService {
   }
 
   // Who saw an ad on which day is erased soon after it is of no use; the
-  // totals stay. One in draft or rejected may still run: whoever saw it is not
-  // to be counted twice.
+  // totals stay. One in draft or rejected may still run, and whoever saw it is
+  // not to be counted twice: that is kept for the most days there are.
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async purgeOldImpressions(): Promise<void> {
     const today = dayOf(new Date()).getTime();
@@ -446,6 +475,16 @@ export class AdDeliveryService {
   private async mayBeShownAds(userId: string): Promise<boolean> {
     return (await adAgeOf(this.prisma, userId, ADS_MIN_AGE)).ofAge;
   }
+}
+
+// What the database can tell of whom an ad set reaches: those of no country, or
+// of the person's; for whoever objects, only those aimed at everyone.
+function within({ country, objects }: AdViewer): Prisma.AdSetWhereInput {
+  const everywhere = { countries: { isEmpty: true } };
+  if (objects) return { ...everywhere, topics: { isEmpty: true } };
+  return {
+    OR: [everywhere, ...(country ? [{ countries: { has: country } }] : [])],
+  };
 }
 
 // Why an ad set reaches a person, or null when it does not: one aimed at

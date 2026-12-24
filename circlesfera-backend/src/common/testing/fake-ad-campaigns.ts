@@ -14,6 +14,8 @@ export type FakeProfile = {
   privacyLevel: string;
   isAccountBanned: boolean;
   suspendedUntil: Date | null;
+  // Their account, when a test closes it.
+  user?: { isActive: boolean };
 };
 export type FakeCampaign = {
   id: string;
@@ -232,6 +234,12 @@ export class FakeAdCampaigns {
         return (wanted as Where[]).every((one) => this.matches(row, one));
       }
       if (key === 'NOT') return !this.matches(row, wanted as Where);
+      if (key === 'user') {
+        return this.matches(
+          (row.user ?? { isActive: true }) as Row,
+          wanted as Where,
+        );
+      }
       if (RELATIONS.includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
@@ -259,6 +267,10 @@ export class FakeAdCampaigns {
         if (operator === 'not') return value !== comparable(operand);
         if (operator === 'gt') {
           return (value as number) > (comparable(operand) as number);
+        }
+        if (operator === 'has') return (value as unknown[]).includes(operand);
+        if (operator === 'isEmpty') {
+          return ((value as unknown[]).length === 0) === operand;
         }
         if (operator === 'startsWith') {
           return String(value ?? '').startsWith(String(operand));
