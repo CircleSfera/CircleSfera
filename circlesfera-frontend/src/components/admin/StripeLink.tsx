@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react';
+import { buttonLook } from '../ui/buttonLook';
 
 // Opens a record at the payment provider, in a tab of its own.
 export function StripeLink({
@@ -15,7 +16,7 @@ export function StripeLink({
       href={`https://dashboard.stripe.com/${page}/${encodeURIComponent(id)}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/12 bg-transparent px-5 text-center text-sm font-semibold leading-tight text-white transition-all hover:bg-white/6 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/20 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
+      className={buttonLook('outline')}
     >
       {label}
       <ExternalLink size={14} aria-hidden="true" />
