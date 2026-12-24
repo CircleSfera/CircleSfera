@@ -50,42 +50,49 @@ install_packages() {
   done
 }
 
-# Fails when a program would load a library from outside the folder: it starts
-# here, where the packages are installed, and would not on another machine.
-is_complete() {
-  local program outside
-  for program in "${programs[@]}"; do
-    outside=$(LD_LIBRARY_PATH="$folder/lib" ldd "$folder/programs/$program" |
-      awk -v own="$folder/lib/" '$2 == "=>" && index($3, own) != 1 { print $1 }' |
-      while read -r library; do
-        [ -n "${of_the_system["$library"]:-}" ] || echo "$library"
-      done)
-    if [ -n "$outside" ]; then
-      echo "Not in the copy of $program: ${outside//$'\n'/ }"
-      return 1
-    fi
-  done
-}
-
 # The C library belongs to the system: a copy of it only works with the
 # loader it came with.
 declare -A of_the_system=()
+while read -r path; do
+  of_the_system["${path##*/}"]=1
+done < <(dpkg -L "libc6:$(dpkg --print-architecture)")
+
+# The libraries a program loads, one per line, without the system's own: where
+# each is, or "not found".
+libraries_of() {
+  local line
+  while IFS= read -r line; do
+    [[ $line =~ ^[[:space:]]*([^[:space:]]+)\ =\>\ (.+)$ ]] || continue
+    [ -n "${of_the_system["${BASH_REMATCH[1]##*/}"]:-}" ] && continue
+    printf '%s\n' "${BASH_REMATCH[2]% (0x*)}"
+  done < <(ldd "$1")
+}
+
+# Fails when a program would load a library from outside the folder: it starts
+# where that one is installed, and would not on another machine.
+is_complete() {
+  local program library
+  for program in "${programs[@]}"; do
+    while IFS= read -r library; do
+      if [[ $library != "$folder/lib/"* ]]; then
+        echo "The copy of $program loads a library from outside: $library"
+        return 1
+      fi
+    done < <(LD_LIBRARY_PATH="$folder/lib" libraries_of "$folder/programs/$program")
+  done
+}
 
 copy_programs() {
   local program path library
-  while read -r path; do
-    of_the_system["${path##*/}"]=1
-  done < <(dpkg -L "libc6:$(dpkg --print-architecture)")
 
   rm -rf "$folder"
   mkdir -p "$folder/bin" "$folder/lib" "$folder/programs"
   for program in "${programs[@]}"; do
     path=$(command -v "$program")
     cp -L "$path" "$folder/programs/$program"
-    while read -r library; do
-      [ -n "${of_the_system["${library##*/}"]:-}" ] && continue
+    while IFS= read -r library; do
       cp -Lu "$library" "$folder/lib/"
-    done < <(ldd "$path" | awk '$2 == "=>" && $3 ~ /^\// { print $3 }')
+    done < <(libraries_of "$path")
 
     # Started with its own libraries before the system's, and in the place of
     # the shell, so that a signal sent to it reaches the program.
@@ -98,7 +105,7 @@ WRAPPER
   done
 }
 
-if works; then
+if works && is_complete; then
   echo "Using the copy kept from an earlier run."
 else
   if [ -e "$folder/bin" ]; then
