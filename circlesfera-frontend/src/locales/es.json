@@ -6497,15 +6497,11 @@
       "help": "Ayuda"
     },
     "hero": {
-      "title_part1": "Your World,",
-      "title_part2": "Connected.",
-      "lead": "Siempre sabes por qué lo ves.",
-      "subtitle": "Fotos, vídeos, mensajes y directos con tu gente. Y en cada publicación, la respuesta a «¿por qué me sale esto?».",
+      "subtitle": "Fotos, vídeos, mensajes y directos con tu gente. Y si no sabes por qué te sale algo, pregúntalo: te lo dice.",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
-      "explore_demo": "Explorar",
-      "title": "La red social que da explicaciones."
+      "title": "Aquí nada te sale porque sí."
     },
     "features": {
       "badge": "Funciones",
@@ -7249,8 +7245,6 @@
     }
   },
   "waitlist": {
-    "title": "Únete a la Waitlist.",
-    "subtitle": "Una red social nueva que te dice por qué ves cada publicación.",
     "email_label": "Tu email",
     "email_placeholder": "tu@email.com",
     "button": "Guardar mi sitio",

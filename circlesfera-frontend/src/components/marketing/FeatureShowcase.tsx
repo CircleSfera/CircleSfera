@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { buttonLook } from '../ui/buttonLook';
 import { AppCapture, type CapturedScreen } from './AppCapture';
+import { Device } from './Device';
 import { EYEBROW } from './eyebrow';
-import { Device } from './LandingPhone';
 
 export const FEATURE_KEYS = [
   'feed',

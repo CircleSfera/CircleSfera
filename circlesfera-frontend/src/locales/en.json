@@ -6497,15 +6497,11 @@
       "help": "Help"
     },
     "hero": {
-      "title_part1": "Your World,",
-      "title_part2": "Connected.",
-      "lead": "You always know why you see it.",
-      "subtitle": "Photos, videos, messages and lives with your people. And on every post, the answer to “why am I seeing this?”",
+      "subtitle": "Photos, videos, messages and lives with your people. And if you don’t know why something shows up, ask: it tells you.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
-      "explore_demo": "Explore",
-      "title": "The social network that explains itself."
+      "title": "Nothing shows up here just because."
     },
     "features": {
       "badge": "Features",
@@ -7249,8 +7245,6 @@
     }
   },
   "waitlist": {
-    "title": "Join the Waitlist.",
-    "subtitle": "A new social network that tells you why you see every post.",
     "email_label": "Your email",
     "email_placeholder": "you@email.com",
     "button": "Save my spot",

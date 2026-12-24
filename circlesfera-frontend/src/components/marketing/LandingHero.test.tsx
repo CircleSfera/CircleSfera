@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
 import { LandingHero } from './LandingHero';
 
-vi.mock('./LandingPhone', () => ({ LandingPhone: () => null }));
 const registration = vi.hoisted(() => ({ open: true }));
 vi.mock('../../hooks/useRegistrationOpen', () => ({
   useRegistrationOpen: () => registration.open,
@@ -27,9 +26,9 @@ describe('LandingHero', () => {
     registration.open = false;
     renderWithProviders(<LandingHero />);
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Join the Waitlist.',
-    );
+    expect(
+      screen.getByRole('heading', { name: 'Join the Waitlist' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('textbox', { name: 'Your email' }),
     ).toBeInTheDocument();

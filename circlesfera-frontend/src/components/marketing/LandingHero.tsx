@@ -26,7 +26,7 @@ export function LandingHero() {
           <h1 className="text-balance text-5xl font-black leading-[0.98] tracking-tighter text-white sm:text-7xl lg:text-[5.25rem]">
             {t('landing.hero.title')}
           </h1>
-          <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-white/80 sm:text-xl">
+          <p className="mt-5 max-w-md text-lg leading-relaxed text-balance text-white/80 sm:text-xl">
             {t('landing.hero.subtitle')}
           </p>
 

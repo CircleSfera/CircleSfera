@@ -4,6 +4,7 @@ import App from './App';
 import {
   FeatureShowcase,
   GuestAppChrome,
+  LandingApp,
   LandingCta,
   LandingHero,
   LandingPrinciples,
@@ -74,10 +75,10 @@ describe('App Smoke Test', () => {
 });
 
 describe('Landing product surface', () => {
-  it('hero shows headline and links to signup, explore, and login', () => {
+  it('hero shows headline and links to signup and login', () => {
     const { i18n } = renderWithProviders(<LandingHero />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      `${i18n!.t('landing.hero.title_part1')} ${i18n!.t('landing.hero.title_part2')}`,
+      i18n!.t('landing.hero.title'),
     );
     expect(
       screen.getByRole('link', { name: i18n!.t('landing.hero.get_started') }),
@@ -85,9 +86,6 @@ describe('Landing product surface', () => {
     expect(
       screen.getByRole('link', { name: i18n!.t('landing.hero.log_in') }),
     ).toHaveAttribute('href', '/accounts/login');
-    expect(
-      screen.getByRole('link', { name: i18n!.t('landing.hero.explore_demo') }),
-    ).toHaveAttribute('href', '/explore');
   });
 
   it('hero renders real copy, not i18n keys', () => {
@@ -96,21 +94,33 @@ describe('Landing product surface', () => {
     expect(screen.queryByText(/landing\.hero\./)).not.toBeInTheDocument();
   });
 
-  it('principles section exposes five product principles', () => {
+  it('makes its three promises under one heading', () => {
     const { i18n } = renderWithProviders(<LandingPrinciples />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      i18n!.t('landing.promises.title'),
+    );
     expect(
-      screen.getByText(i18n!.t('landing.principles.items.control.title')),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        i18n!.t('landing.principles.items.no_suppression.title'),
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(
+      ['reach', 'appeal', 'leave'].map((key) =>
+        i18n!.t(`landing.promises.${key}.title`),
       ),
-    ).toBeInTheDocument();
+    );
   });
 
-  it("hero says what the motto means in the reader's language", () => {
-    const { i18n } = renderWithProviders(<LandingHero />);
-    expect(screen.getByText(i18n!.t('landing.hero.lead'))).toBeInTheDocument();
+  it('shows the five parts of the app, each linking to its page', () => {
+    renderWithProviders(<LandingApp />);
+    expect(
+      screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/features/feed',
+      '/features/frames',
+      '/features/direct',
+      '/features/live',
+      '/features/creator',
+    ]);
   });
 
   it('shows one block per feature, each linking to its page', () => {
@@ -127,14 +137,11 @@ describe('Landing product surface', () => {
     ]);
   });
 
-  it('closing block links to signup and explore', () => {
+  it('closing block links to signup', () => {
     const { i18n } = renderWithProviders(<LandingCta />);
     expect(
       screen.getByRole('link', { name: i18n!.t('landing.cta.button') }),
     ).toHaveAttribute('href', '/accounts/signup');
-    expect(
-      screen.getByRole('link', { name: i18n!.t('landing.hero.explore_demo') }),
-    ).toHaveAttribute('href', '/explore');
   });
 });
 

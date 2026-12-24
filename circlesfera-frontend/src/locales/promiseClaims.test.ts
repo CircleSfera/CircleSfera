@@ -50,8 +50,8 @@ describe('the promise of CircleSfera', () => {
   });
 
   it('the landing, its footer and its search description say the promise in both languages', () => {
-    expect(es.landing.hero.lead).toBe('Siempre sabes por qué lo ves.');
-    expect(en.landing.hero.lead).toBe('You always know why you see it.');
+    expect(es.landing.hero.title).toBe('Aquí nada te sale porque sí.');
+    expect(en.landing.hero.title).toBe('Nothing shows up here just because.');
     expect(es.landing.footer.desc).toBe('Siempre sabes por qué lo ves.');
     expect(en.landing.footer.desc).toBe('You always know why you see it.');
     expect(es.landing.seo.description).toContain(

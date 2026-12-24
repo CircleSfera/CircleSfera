@@ -1,6 +1,5 @@
 import { BatteryFull, Signal, Wifi } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { AppCapture } from './AppCapture';
 
 /** A phone: metal edge, side buttons, the camera pill and the status bar. */
 export function Device({
@@ -34,32 +33,6 @@ export function Device({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * The app itself at the top of the landing: Home on one phone and a Frame
- * on a second one behind it, on wide screens.
- */
-export function LandingPhone() {
-  return (
-    <div className="relative mx-auto w-full max-w-76" aria-hidden="true">
-      {/* The mark of the brand behind the phones: circles within circles */}
-      <div className="absolute left-1/2 top-1/2 pointer-events-none">
-        <div className="absolute left-1/2 top-1/2 h-184 w-184 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/4" />
-        <div className="absolute left-1/2 top-1/2 h-144 w-144 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/6" />
-        <div className="absolute left-1/2 top-1/2 h-104 w-104 -translate-x-1/2 -translate-y-1/2 rounded-full border border-brand-primary/20 bg-brand-primary/5" />
-      </div>
-      <div className="absolute -inset-8 rounded-full bg-linear-to-br from-brand-primary/30 via-brand-blue/20 to-brand-secondary/20 blur-3xl pointer-events-none" />
-
-      <Device className="absolute! -right-40 top-16 hidden w-56 rotate-6 xl:block">
-        <AppCapture screen="frames" eager />
-      </Device>
-
-      <Device>
-        <AppCapture screen="home" eager />
-      </Device>
     </div>
   );
 }

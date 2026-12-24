@@ -98,16 +98,18 @@ for (const [label, viewport] of [
       await page.goto('/accounts/signup');
       await expect(page).toHaveURL('/');
       await expect(
-        page.getByRole('heading', { name: 'Únete a la Waitlist.' }),
+        page.getByRole('heading', { name: 'Únete a la Waitlist' }),
       ).toBeVisible();
       await expectInOrder(page);
 
-      // From the end of the page, its button goes back up to the form.
-      const email = page.getByRole('textbox', { name: 'Tu email' });
+      // The button at the end of any other page leads to the form at the top.
+      const email = page.getByRole('textbox', { name: 'Tu email' }).first();
+      await page.goto('/principles');
       await page
         .getByRole('link', { name: 'Únete a la Waitlist' })
         .last()
         .click();
+      await expect(page).toHaveURL('/');
       await expect(email).toBeInViewport();
     });
   });
