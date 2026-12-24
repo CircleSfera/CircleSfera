@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import {
-  AppCapture,
   FEATURE_ICONS,
   FEATURE_KEYS,
-  FEATURE_SCREENS,
   LandingCta,
+  LandingScreen,
   MarketingPage,
   MarketingPageHeader,
+  MotionToggle,
 } from '../components/marketing';
 import { ITEM_TITLE } from '../components/marketing/titles';
 import { IconTile } from '../components/ui/IconTile';
@@ -30,19 +30,21 @@ export default function FeaturesPage() {
 
       <div className="mx-auto w-full max-w-4xl px-6">
         <MarketingPageHeader
-          className="pt-12 pb-10 sm:pt-20 sm:pb-14"
+          className="pt-12 pb-4 sm:pt-20 sm:pb-6"
           title={t('landing.features.title')}
           description={t('landing.features.subtitle')}
         />
+        <MotionToggle className="mb-4 flex justify-center" />
         <ul className="space-y-16 sm:space-y-24">
           {FEATURE_KEYS.map((key) => (
             <li
               key={key}
-              className="mx-auto grid w-fit grid-cols-[7rem_minmax(0,11.5rem)] items-center gap-6 sm:grid-cols-[13rem_22rem] sm:gap-14"
+              className="group/part mx-auto grid w-fit max-w-full items-center gap-8 text-center sm:grid-cols-[15rem_minmax(0,22rem)] sm:gap-14 sm:text-left sm:even:grid-cols-[minmax(0,22rem)_15rem]"
             >
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
-                <AppCapture screen={FEATURE_SCREENS[key]} />
-              </div>
+              <LandingScreen
+                feature={key}
+                className="mx-auto w-60 sm:mx-0 sm:group-even/part:order-last"
+              />
               <div className="min-w-0">
                 <IconTile
                   icon={FEATURE_ICONS[key]}

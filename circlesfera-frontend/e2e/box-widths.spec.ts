@@ -43,6 +43,104 @@ for (const [label, viewport, limit] of [
   });
 }
 
+/** Between a phone and a desktop, the page cuts what does not fit in it. */
+for (const [url, width] of [
+  ['/', 768],
+  ['/', 1024],
+  ['/features', 640],
+  ['/features', 768],
+  ['/features/feed', 768],
+] as const) {
+  test(`the phones and their pause button fit in ${url} at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1024 });
+    await prepareGuestSession(page);
+    await page.goto(url);
+    const pause = page.getByRole('button', {
+      name: /^(Pausar las animaciones|Pause the animations)$/,
+    });
+    await expect(pause).toBeVisible();
+    await pause.scrollIntoViewIfNeeded();
+    const outside = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '.landing-phone, .motion-reduce\\:hidden button',
+        ),
+      ]
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.left < 0 || box.right > window.innerWidth)
+        .map((box) => [Math.round(box.left), Math.round(box.right)]),
+    );
+    expect(outside).toEqual([]);
+  });
+}
+
+/** Why a post is shown is told inside that post, over its picture. */
+for (const [label, viewport] of [
+  ['phone', { width: 390, height: 844 }],
+  ['desktop', { width: 1280, height: 800 }],
+] as const) {
+  for (const locale of ['es', 'en']) {
+    test(`the answer stays inside its post on a ${label}, in ${locale}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await prepareGuestSession(page);
+      await page.addInitScript(
+        (code) => localStorage.setItem('i18nextLng', code),
+        locale,
+      );
+      await page.goto('/');
+      const next = page.getByRole('button', {
+        name: /^(Siguiente publicación|Next post)$/,
+      });
+      await expect(next).toBeVisible();
+      for (const post of [0, 1, 2]) {
+        if (post > 0) await next.click();
+        // How far it is outside of each side of the picture.
+        await expect
+          .poll(() =>
+            page.evaluate((index) => {
+              const inside = document
+                .querySelector('[data-m=answer]')
+                ?.getBoundingClientRect();
+              const around = document
+                .querySelectorAll('.landing-phone ol > li')
+                [index].querySelector('img.object-cover.aspect-4\\/5')
+                ?.getBoundingClientRect();
+              return inside && around
+                ? Math.max(
+                    around.left - inside.left,
+                    around.top - inside.top,
+                    inside.right - around.right,
+                    inside.bottom - around.bottom,
+                  )
+                : null;
+            }, post),
+          )
+          .toBeLessThanOrEqual(0);
+        // And no piece of the next post shows under it.
+        await expect
+          .poll(() =>
+            page
+              .locator('.landing-phone')
+              .first()
+              .locator('ol > li')
+              .evaluateAll((all) =>
+                all.flatMap((one, index) =>
+                  one.checkVisibility({ visibilityProperty: true })
+                    ? [index]
+                    : [],
+                ),
+              ),
+          )
+          .toEqual([post]);
+      }
+    });
+  }
+}
+
 async function wideBoxes(page: Page, limit: number) {
   return page.evaluate((max) => {
     const seen = (colour: string) => !/, 0\)$|^transparent$/.test(colour);

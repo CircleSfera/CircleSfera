@@ -6718,7 +6718,8 @@
     "why": {
       "next": "Next post",
       "tag_1": "mountains",
-      "tag_2": "travel"
+      "tag_2": "travel",
+      "post_by": "Post by @{{username}}"
     },
     "controls": {
       "title": "Don’t like it? Gone.",
@@ -6769,6 +6770,36 @@
         "desc": "Download your data and delete your account in Settings."
       },
       "all": "See all five principles"
+    },
+    "screens": {
+      "frames": {
+        "hills": "A day in the hills",
+        "sea": "The sea as night falls",
+        "dunes": "Walking to the last dune"
+      },
+      "chat": {
+        "m1": "Shall we meet on Saturday?",
+        "m2": "Yes! At 12?",
+        "m3": "Look at this place",
+        "m4": "I will bring the camera",
+        "m5": "See you there!"
+      },
+      "live": {
+        "title": "Concert at home",
+        "c1": "It sounds so good",
+        "c2": "Will you play one more?",
+        "c3": "I love this one",
+        "c4": "Hello from Cádiz"
+      },
+      "feed": {
+        "marta": "The last light of the day",
+        "norte": "Apple pie today",
+        "sara": "A day in the hills"
+      }
+    },
+    "motion": {
+      "pause": "Pause the animations",
+      "play": "Resume the animations"
     }
   },
   "backoffice": {

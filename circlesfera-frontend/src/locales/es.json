@@ -6718,7 +6718,8 @@
     "why": {
       "next": "Siguiente publicación",
       "tag_1": "montaña",
-      "tag_2": "viajes"
+      "tag_2": "viajes",
+      "post_by": "Publicación de @{{username}}"
     },
     "controls": {
       "title": "¿No te gusta? Fuera.",
@@ -6769,6 +6770,36 @@
         "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
       },
       "all": "Ver los cinco principios"
+    },
+    "screens": {
+      "frames": {
+        "hills": "Un día en la sierra",
+        "sea": "El mar cuando anochece",
+        "dunes": "Caminar hasta la última duna"
+      },
+      "chat": {
+        "m1": "¿Quedamos el sábado?",
+        "m2": "¡Sí! ¿A las 12?",
+        "m3": "Mira qué sitio",
+        "m4": "Llevo la cámara",
+        "m5": "¡Allí nos vemos!"
+      },
+      "live": {
+        "title": "Concierto en casa",
+        "c1": "Qué bien suena",
+        "c2": "¿Tocas otra?",
+        "c3": "Esta me encanta",
+        "c4": "Saludos desde Cádiz"
+      },
+      "feed": {
+        "marta": "La última luz del día",
+        "norte": "Hoy, tarta de manzana",
+        "sara": "Un día en la sierra"
+      }
+    },
+    "motion": {
+      "pause": "Pausar las animaciones",
+      "play": "Reanudar las animaciones"
     }
   },
   "backoffice": {
