@@ -3086,7 +3086,7 @@
         "clicks_of_one": "{{formatted}} click",
         "clicks_of_other": "{{formatted}} clicks",
         "all_days": "See every day",
-        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100, nor those that would tell them."
+        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100, and sometimes none of other groups that would give them away."
       },
       "objective_hint": {
         "REACH": "To be seen by as many people as possible.",

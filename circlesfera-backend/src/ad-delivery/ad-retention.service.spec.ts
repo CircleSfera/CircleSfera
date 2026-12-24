@@ -89,6 +89,7 @@ describe('whether ads make people leave', () => {
       experiments.isFeatureEnabled.mockResolvedValue(true);
       expect(await service.withholdsFrom('eva', '2026-06-10')).toBe(false);
       expect(table.findFirst.mock.calls[0][0].where).toEqual({
+        endedOn: null,
         percentage: 10,
         startedOn: { lt: new Date('2026-03-12T00:00:00Z') },
       });
@@ -111,7 +112,9 @@ describe('whether ads make people leave', () => {
       });
     });
 
-    it('counts who has had the time to come back, and forgets what is a year old', async () => {
+    const today = new Date('2026-06-10T00:00:00Z');
+
+    it('counts who has had the time to come back, and forgets what ended a year ago', async () => {
       await service.countDue();
       const [, from, before] = executeRaw.mock.calls[0];
       expect(from).toBe(30);
@@ -124,9 +127,21 @@ describe('whether ads make people leave', () => {
         },
         data: { userId: null },
       });
-      expect(table.deleteMany.mock.calls).toEqual([
-        [{ where: { startedOn: { lt: new Date('2025-06-10T00:00:00Z') } } }],
-      ]);
+      expect(table.deleteMany).toHaveBeenCalledWith({
+        where: { endedOn: { lt: new Date('2025-06-10T00:00:00Z') } },
+      });
+    });
+
+    it('ends the test of another percentage, not the one there is now', async () => {
+      await service.countDue();
+      const ends = { endedOn: null, percentage: { not: 10 } };
+      expect(table.deleteMany).toHaveBeenCalledWith({
+        where: { ...ends, cameBack: null },
+      });
+      expect(table.updateMany).toHaveBeenCalledWith({
+        where: ends,
+        data: { endedOn: today, userId: null },
+      });
     });
 
     it('goes on counting while it is on for nobody new', async () => {
@@ -134,6 +149,7 @@ describe('whether ads make people leave', () => {
       await service.countDue();
       expect(executeRaw).toHaveBeenCalledTimes(1);
       expect(table.deleteMany).toHaveBeenCalledTimes(1);
+      expect(table.updateMany).toHaveBeenCalledTimes(1);
     });
 
     it('once it is off, keeps the totals and nobody’s name', async () => {
@@ -141,11 +157,11 @@ describe('whether ads make people leave', () => {
       await service.countDue();
       expect(executeRaw).not.toHaveBeenCalled();
       expect(table.deleteMany).toHaveBeenCalledWith({
-        where: { cameBack: null },
+        where: { endedOn: null, cameBack: null },
       });
       expect(table.updateMany).toHaveBeenCalledWith({
-        where: { userId: { not: null } },
-        data: { userId: null },
+        where: { endedOn: null },
+        data: { endedOn: today, userId: null },
       });
     });
 
@@ -160,6 +176,9 @@ describe('whether ads make people leave', () => {
   });
 
   describe('its results', () => {
+    const last = { endedOn: null, percentage: 10 };
+    beforeEach(() => table.findFirst.mockResolvedValue(last));
+
     it('are the people of each group, and the difference with its margin', async () => {
       rows(
         [false, true, 600],
@@ -174,8 +193,8 @@ describe('whether ads make people leave', () => {
         withoutAds: { people: 200, counted: 160, cameBack: 80 },
         difference: { points: -10, low: -18, high: -1.9 },
       });
-      // Only of who came in at the percentage there is now.
-      expect(table.groupBy.mock.calls[0][0].where).toEqual({ percentage: 10 });
+      // Of one test, never of two together.
+      expect(table.groupBy.mock.calls[0][0].where).toEqual(last);
     });
 
     it('are not sure of a difference when nearly nobody comes back', async () => {
@@ -193,7 +212,7 @@ describe('whether ads make people leave', () => {
     });
 
     it('are empty before anybody is in it', async () => {
-      rows();
+      table.findFirst.mockResolvedValue(null);
       const nobody = { people: 0, counted: 0, cameBack: 0 };
       expect(await service.results()).toEqual({
         withAds: nobody,

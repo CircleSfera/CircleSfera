@@ -68,11 +68,14 @@ export class AdFiguresService {
     const total = byAd.map(totalsOf).reduce(added, NOTHING);
     const enough = isCrowd(campaign.peopleReached);
     const ads = shownOf(byAd, ({ adId }) => reached.get(adId) ?? 0);
-    const placements = shownOf(byPlacement, (group) =>
+    // Whoever bought them knows where and when each ad ran: with one kept back,
+    // the places and the days would tell it.
+    const isEveryAdShown = ads.size === byAd.length;
+    const placements = shownOf(isEveryAdShown ? byPlacement : [], (group) =>
       // The only place is where everybody saw it.
       byPlacement.length === 1 ? campaign.peopleReached : atLeastIn(group),
     );
-    const days = shownOf(byDay, atLeastIn);
+    const days = shownOf(isEveryAdShown ? byDay : [], atLeastIn);
     return {
       // What was paid for is always told.
       views: total.views,

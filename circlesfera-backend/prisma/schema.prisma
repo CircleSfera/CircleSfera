@@ -2424,16 +2424,18 @@ model AdRetention {
   // Whether they are shown nothing that is paid for.
   withheld  Boolean
   // How many of every hundred people were shown nothing when they came in:
-  // only people who came in at the same percentage are compared.
+  // another percentage is another test.
   percentage Int
   // The day they first saw something paid for, or would have.
   startedOn DateTime @db.Date
   // Whether they came back a month later; null until it is counted.
   cameBack  Boolean?
+  // The day their test ended; null while it goes on.
+  endedOn   DateTime? @db.Date
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@index([startedOn])
+  @@index([endedOn, startedOn])
   @@map("ad_retention")
 }
 

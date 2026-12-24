@@ -366,6 +366,15 @@ describe('Ads of campaigns (e2e)', () => {
         cameBack: 1,
       });
       expect(await shownIn()).toHaveLength(1);
+
+      // Turned on again it is another test: the same person, counted anew.
+      await turn(true);
+      expect(await shownIn()).toEqual([]);
+      const nobody = { people: 0, counted: 0, cameBack: 0 };
+      expect(await retention.results()).toMatchObject({
+        withAds: nobody,
+        withoutAds: { people: 1, counted: 0, cameBack: 0 },
+      });
     } finally {
       await turn(false);
       await prisma.adRetention.deleteMany();

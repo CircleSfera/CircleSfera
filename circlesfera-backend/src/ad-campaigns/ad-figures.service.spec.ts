@@ -120,6 +120,30 @@ describe('the figures of a campaign', () => {
     expect(await told()).toEqual([undefined, undefined]);
   });
 
+  it('of places and days are not told with an ad kept back, or they would tell it', async () => {
+    campaign(700, { a: 200, b: 250, c: 20, d: 300 });
+    const day = new Date('2026-05-02T00:00:00Z');
+    const adId = [
+      { adId: 'a', ...group(200) },
+      { adId: 'b', ...group(250) },
+      { adId: 'c', ...group(20) },
+      { adId: 'd', ...group(300) },
+    ];
+    const placement = [
+      { placement: 'FEED', ...group(450, 250) },
+      { placement: 'STORIES', ...group(320, 300) },
+    ];
+    kept({ adId, placement, day: [{ day, ...group(770, 300) }] });
+    const told = await service.of(owner, 'c-1');
+    expect(told.views).toBe(770);
+    expect(told.byAd.filter(({ figures }) => figures)).toHaveLength(2);
+    expect(told.byPlacement).toEqual([
+      { placement: 'FEED', figures: null },
+      { placement: 'STORIES', figures: null },
+    ]);
+    expect(told.byDay).toEqual([{ day: '2026-05-02', figures: null }]);
+  });
+
   it('of the only place it showed in are those of everybody it reached', async () => {
     campaign(300);
     const FEED = { placement: 'FEED', ...group(400, 60) };

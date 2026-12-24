@@ -16,7 +16,7 @@ const DAY_MS = 86_400_000;
 // takes nobody new after as long, or whoever is forgotten would come in again
 // and count twice.
 const KNOWN_DAYS = 90;
-// The results stay this long, of nobody.
+// The results of a test stay this long after it ends, of nobody.
 const KEPT_DAYS = 365;
 // Under so many people counted in a group, a difference says nothing.
 const LEAST_COUNTED = 100;
@@ -50,14 +50,15 @@ export class AdRetentionService {
     const { percentage } = flag;
     if (percentage === 0) return false;
     const startedOn = new Date(`${day}T00:00:00.000Z`);
-    const isOver = await this.prisma.adRetention.findFirst({
+    const takesNobody = await this.prisma.adRetention.findFirst({
       where: {
+        endedOn: null,
         percentage,
         startedOn: { lt: new Date(startedOn.getTime() - KNOWN_DAYS * DAY_MS) },
       },
       select: { id: true },
     });
-    if (isOver) return false;
+    if (takesNobody) return false;
     const withheld = await this.experiments.isFeatureEnabled(
       AD_RETENTION_FLAG,
       userId,
@@ -76,8 +77,9 @@ export class AdRetentionService {
     const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
     const before = (days: number) => new Date(today - days * DAY_MS);
     try {
-      const isOn = (await this.experiments.flag(AD_RETENTION_FLAG)).isEnabled;
-      if (isOn) {
+      const { isEnabled, percentage } =
+        await this.experiments.flag(AD_RETENTION_FLAG);
+      if (isEnabled) {
         await this.prisma.$executeRaw`
           UPDATE "ad_retention" r
           SET "cameBack" = EXISTS (
@@ -89,34 +91,55 @@ export class AdRetentionService {
           WHERE r."cameBack" IS NULL
             AND r."startedOn" < ${utcDay(before(AD_RETENTION_TO_DAY))}::date
         `;
-      } else {
-        // Over: it says nothing of whoever had not had the time.
-        await this.prisma.adRetention.deleteMany({ where: { cameBack: null } });
+      }
+      // One ends when it is turned off or its percentage changes. At nought it
+      // takes nobody and goes on counting.
+      if (!isEnabled || percentage > 0) {
+        const ends = {
+          endedOn: null,
+          ...(isEnabled ? { percentage: { not: percentage } } : {}),
+        };
+        // It says nothing of whoever had not had the time.
+        await this.prisma.adRetention.deleteMany({
+          where: { ...ends, cameBack: null },
+        });
+        await this.prisma.adRetention.updateMany({
+          where: ends,
+          data: { endedOn: before(0), userId: null },
+        });
       }
       await this.prisma.adRetention.updateMany({
         where: {
           userId: { not: null },
-          ...(isOn ? { startedOn: { lt: before(KNOWN_DAYS) } } : {}),
+          startedOn: { lt: before(KNOWN_DAYS) },
         },
         data: { userId: null },
       });
       await this.prisma.adRetention.deleteMany({
-        where: { startedOn: { lt: before(KEPT_DAYS) } },
+        where: { endedOn: { lt: before(KEPT_DAYS) } },
       });
     } catch (error) {
       this.logger.error('Who came back was not counted', error);
     }
   }
 
-  // Of the percentage there is now: at another one the two groups were made
-  // up of people of other days, and that alone would look like a difference.
+  // Of the test that goes on, or of the last one: two together are made up of
+  // people of other days, and that alone would look like a difference.
   async results(): Promise<AdRetention> {
-    const { percentage } = await this.experiments.flag(AD_RETENTION_FLAG);
-    const rows = await this.prisma.adRetention.groupBy({
-      by: ['withheld', 'cameBack'],
-      where: { percentage },
-      _count: { _all: true },
+    const last = await this.prisma.adRetention.findFirst({
+      orderBy: [
+        { endedOn: { sort: 'desc', nulls: 'first' } },
+        { startedOn: 'desc' },
+      ],
+      select: { endedOn: true, percentage: true },
     });
+    const rows = last
+      ? await this.prisma.adRetention.groupBy({
+          by: ['withheld', 'cameBack'],
+          where: last,
+          _count: { _all: true },
+        })
+      : [];
     const groupOf = (withheld: boolean): AdRetentionGroup => {
       const count = (which: (cameBack: boolean | null) => boolean) =>
         rows
