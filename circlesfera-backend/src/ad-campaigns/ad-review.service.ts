@@ -290,14 +290,10 @@ export class AdReviewService {
     });
     const status = await settleAdReview(tx, campaignId);
     if (status === 'CANCELLED' || status === 'COMPLETED') return 'OVER';
-    // Given back, the campaign is paid again before anybody looks at the ad,
-    // by whoever may still advertise.
-    if (status === 'DRAFT') {
-      const { userId } = ad.adSet.campaign.profile;
-      return (await adAccessWithdrawalOf(tx, userId))
-        ? 'NO_ACCESS'
-        : 'PAY_AGAIN';
-    }
+    const { userId } = ad.adSet.campaign.profile;
+    if (await adAccessWithdrawalOf(tx, userId)) return 'NO_ACCESS';
+    // Given back, the campaign is paid again before anybody looks at the ad.
+    if (status === 'DRAFT') return 'PAY_AGAIN';
     return again ? 'REVIEW' : null;
   }
 

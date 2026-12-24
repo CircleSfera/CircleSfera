@@ -8,6 +8,7 @@ import cookieParser from 'cookie-parser';
 import type Stripe from 'stripe';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AdAccessWithdrawalsService } from '../src/ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../src/ad-campaigns/ad-review.service.js';
 import { AppModule } from '../src/app.module.js';
 import { AppealsService } from '../src/appeals/appeals.service.js';
@@ -914,6 +915,86 @@ describe('Ad campaigns (e2e)', () => {
     expect(res.body.errorCode).toBe('AD_CAMPAIGN_NOT_DRAFT');
   });
 
+  it('ends for good when staff withdraw the access to advertising, however many do at once', async () => {
+    await setOpen('true');
+    const campaignId = await storedCampaign();
+    const payment = await prisma.adCampaignPayment.create({
+      data: {
+        campaignId,
+        userId: userIdOf.shop,
+        status: 'PAID',
+        budgetCents: 2000,
+        vatCents: 420,
+        totalCents: 2420,
+        billingCountry: 'ES',
+        termsVersion: AD_TERMS_VERSION,
+        termsAcceptedAt: new Date(),
+        paidAt: new Date(),
+      },
+    });
+    await prisma.adCampaign.update({
+      where: { id: campaignId },
+      data: { status: 'ACTIVE', spentCents: 500 },
+    });
+    const withdrawals = app.get(AdAccessWithdrawalsService);
+    const staff = await prisma.adminIdentity.create({
+      data: {
+        email: `adc_staff_${id}_3@example.com`,
+        displayName: 'Staff',
+        passwordHash: 'unused',
+      },
+      select: { id: true },
+    });
+    const withdraw = () =>
+      withdrawals.withdraw(staff.id, {
+        profileId: profileIdOf.shop,
+        reason: 'FRAUD',
+        explanation: 'Three cards that were stolen',
+      });
+    const done = await Promise.allSettled([withdraw(), withdraw()]);
+    expect(done.map((one) => one.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    const inForce = await prisma.adAccessWithdrawal.findMany({
+      where: { userId: userIdOf.shop, restoredAt: null },
+    });
+    expect(inForce).toHaveLength(1);
+    // The database itself refuses a second one.
+    await expect(
+      prisma.adAccessWithdrawal.create({
+        data: {
+          userId: userIdOf.shop,
+          reason: 'FRAUD',
+          explanation: 'Again',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    expect(
+      await prisma.adCampaign.findUnique({
+        where: { id: campaignId },
+        select: {
+          status: true,
+          payments: { select: { refundBudgetCents: true } },
+        },
+      }),
+    ).toEqual({ status: 'CANCELLED', payments: [{ refundBudgetCents: 1500 }] });
+    const access = async () =>
+      (await call('shop', 'get', '/access').expect(200)).body;
+    expect(await access()).toMatchObject({
+      allowed: false,
+      reason: 'ACCESS_WITHDRAWN',
+      withdrawal: { id: inForce[0].id, reason: 'FRAUD' },
+    });
+
+    await withdrawals.restore(staff.id, inForce[0].id);
+    expect(await access()).toMatchObject({ allowed: true, withdrawal: null });
+    // One more is in force when the account is erased.
+    await withdraw();
+    await prisma.adCampaignPayment.delete({ where: { id: payment.id } });
+    await setOpen('false');
+  });
+
   it('is in the data export and erased with the account', async () => {
     const users = app.get(UsersService);
     const exported = (await users.exportUserData(userIdOf.shop)) as {
@@ -921,7 +1002,9 @@ describe('Ad campaigns (e2e)', () => {
         adSets: Array<{ ads: Array<{ political: boolean }> }>;
       }>;
       payments: { adPayments: Array<{ status: string }> };
+      adAccessWithdrawals: Array<{ reason: string }>;
     };
+    expect(exported.adAccessWithdrawals).toHaveLength(2);
     expect(exported.payments.adPayments).toContainEqual(
       expect.objectContaining({
         status: 'PAID',
@@ -963,6 +1046,11 @@ describe('Ad campaigns (e2e)', () => {
     expect(
       await prisma.adCampaign.count({
         where: { profileId: profileIdOf.shop },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.adAccessWithdrawal.count({
+        where: { userId: userIdOf.shop },
       }),
     ).toBe(0);
     // What was paid stays, without the campaign nor the person.

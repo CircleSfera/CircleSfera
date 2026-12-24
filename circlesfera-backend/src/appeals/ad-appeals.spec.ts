@@ -229,6 +229,12 @@ describe('the appeal of a rejected ad', () => {
     };
     db.withdrawals.push({ id: 'w', userId: 'ana', restoredAt: null });
     expect(await told()).toBe('NO_ACCESS');
+    // Nor while the bank disputes its payment.
+    Object.assign(db.campaigns[0], {
+      status: 'REJECTED',
+      disputedAt: new Date(),
+    });
+    expect(await told()).toBe('NO_ACCESS');
     db.campaigns[0].status = 'CANCELLED';
     expect(await told()).toBe('OVER');
   });
