@@ -1,10 +1,28 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
 import { LandingWhy } from './LandingWhy';
 
 describe('LandingWhy', () => {
+  // Everything is in sight.
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        report: (entries: object[], observer: unknown) => void;
+        constructor(report: (entries: object[], observer: unknown) => void) {
+          this.report = report;
+        }
+        observe() {
+          this.report([{ isIntersecting: true }], this);
+        }
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   it('goes through one feed, the promoted post among the rest', async () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<LandingWhy />);
@@ -12,6 +30,9 @@ describe('LandingWhy', () => {
     // One list of posts and no tab to pick a kind of post.
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    await waitFor(() =>
+      expect(container.querySelectorAll('ol > li')).toHaveLength(3),
+    );
     const posts = [...container.querySelectorAll<HTMLElement>('ol > li')];
     expect(
       posts.map((post) => [

@@ -6,7 +6,7 @@ import UserAvatar from '../UserAvatar';
 import { LandingPhone } from './LandingPhone';
 import { HOME_POSTS, PhoneHome } from './screens/PhoneHome';
 import { SECTION_TITLE } from './titles';
-import { type Motion, useMotion, wantsStillness } from './useMotion';
+import { type Motion, useMotion, useNear, wantsStillness } from './useMotion';
 
 // Why each post is shown: the names of reasons the app really gives, and what
 // it fills them with.
@@ -28,6 +28,7 @@ export function LandingWhy() {
   const { t } = useTranslation();
   const [shown, setShown] = useState(0);
   const root = useRef<HTMLElement>(null);
+  const near = useNear(root);
   const motion = useRef<Motion | null>(null);
   const prepare = useRef((loaded: Motion) => {
     motion.current = loaded;
@@ -72,7 +73,7 @@ export function LandingWhy() {
 
       <div className="relative w-76 max-w-full lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <LandingPhone>
-          <PhoneHome shown={shown} glides />
+          {near && <PhoneHome shown={shown} glides />}
         </LandingPhone>
 
         {/* Inside the picture of the post it is about, at its foot: the first

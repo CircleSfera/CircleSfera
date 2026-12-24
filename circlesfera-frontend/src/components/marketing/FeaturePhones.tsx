@@ -42,12 +42,14 @@ export function FeaturePhones({
       before.from === from && before.count === count ? before : { from, count },
     );
   };
+  // Told once the page is laid out, now and when its width changes: asked
+  // before, the browser would have to lay it out in the middle of drawing it.
   const lookAgain = useRef(look);
   useEffect(() => {
-    const again = lookAgain.current;
-    again();
-    window.addEventListener('resize', again);
-    return () => window.removeEventListener('resize', again);
+    if (!list.current) return;
+    const observer = new ResizeObserver(() => lookAgain.current());
+    observer.observe(list.current);
+    return () => observer.disconnect();
   }, []);
 
   return (

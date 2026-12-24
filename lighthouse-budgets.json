@@ -3,6 +3,7 @@
   "confirmRuns": 4,
   "cpu": { "benchmarkIndex": 2400, "slowdown": 4 },
   "pages": [
+    { "name": "front page", "path": "/" },
     {
       "name": "login",
       "path": "/accounts/login",

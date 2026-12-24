@@ -106,6 +106,9 @@ for (const [label, viewport] of [
       const why = page.locator('[data-m=why]');
       const posts = why.locator('button[aria-pressed]');
       await expect(posts).toHaveCount(3);
+      // The phone is drawn when one comes near it.
+      await why.scrollIntoViewIfNeeded();
+      await expect(why.locator('.landing-phone ol > li')).toHaveCount(3);
       for (const post of [0, 1, 2]) {
         await posts.nth(post).click();
         // How far it is outside of each side of the picture.
