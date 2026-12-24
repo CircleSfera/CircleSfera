@@ -7,14 +7,12 @@ import {
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import type { Prisma } from '@prisma/client';
+import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
-import {
-  holdAdCampaign,
-  RUNNING_AD_CAMPAIGN,
-} from '../common/ads/ad-review.js';
+import { holdAdCampaign } from '../common/ads/ad-review.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { adAgeOf } from '../common/utils/ad-age.util.js';
-import { verifiedCompanyName } from '../company-verification/company-mark.js';
+import { verifiedCompanyNames } from '../company-verification/company-mark.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   adBudgetLeft,
@@ -48,13 +46,33 @@ export interface AdViewer {
   objects: boolean;
 }
 
-export type AdToShow = { postId: string; ad: ShownAd };
+export type AdToShow = { postId: string; advertiserId: string; ad: ShownAd };
 
-// An ad on the air: approved, of a paid campaign with no payment in dispute.
-const RUNNING = {
-  reviewStatus: 'APPROVED',
-  postId: { not: null },
-} as const satisfies Prisma.AdWhereInput;
+// What says whether a Profile may advertise.
+const ADVERTISER = { id: true, accountType: true, verificationLevel: true };
+
+// An ad on the air on a day: approved, of a post that may still be
+// advertised, of a paid campaign with no payment in dispute, and of a Profile
+// in good standing. Never for the person who pays for it, whichever of their
+// Profiles they are on.
+const onTheAir = (viewerUserId: string, now: Date) =>
+  ({
+    reviewStatus: 'APPROVED',
+    post: ADVERTISABLE_POST,
+    adSet: {
+      startsOn: { lte: dayOf(now) },
+      endsOn: { gte: dayOf(now) },
+      campaign: {
+        status: 'ACTIVE',
+        disputedAt: null,
+        profile: {
+          userId: { not: viewerUserId },
+          isAccountBanned: false,
+          OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+        },
+      },
+    },
+  }) satisfies Prisma.AdWhereInput;
 
 // Which ads fill the places of a page, and what their views and clicks do.
 @Injectable()
@@ -66,9 +84,10 @@ export class AdDeliveryService {
     @Inject(CryptoService) private readonly crypto: CryptoService,
   ) {}
 
-  // The ads that may go on a page, in their turn; one for each advertiser.
-  // Whether their posts are shown to this person is for the caller to see, as
-  // of any other post.
+  // The ads that may go on a page, in their turn. Whether their posts are
+  // shown to this person is for the caller to see, as of any other post, and
+  // so is showing one of each advertiser: the next takes the place of one that
+  // cannot be shown.
   async candidates(
     viewer: AdViewer,
     placement: AdPlacement,
@@ -78,33 +97,26 @@ export class AdDeliveryService {
   ): Promise<AdToShow[]> {
     const day = dayOf(now);
     const running = await this.prisma.ad.findMany({
-      where: {
-        ...RUNNING,
+      where: onTheAir(viewer.userId, now),
+      select: {
+        id: true,
+        postId: true,
+        destinationUrl: true,
+        payerName: true,
         adSet: {
-          startsOn: { lte: day },
-          endsOn: { gte: day },
-          campaign: {
-            status: 'ACTIVE',
-            disputedAt: null,
-            profile: {
-              // Never to the person who pays for it, whichever of their
-              // Profiles they are on.
-              userId: { not: viewer.userId },
-              isAccountBanned: false,
-              OR: [{ suspendedUntil: null }, { suspendedUntil: { lte: now } }],
+          include: {
+            campaign: {
+              select: { objective: true, profile: { select: ADVERTISER } },
             },
           },
         },
       },
-      include: {
-        adSet: { include: { campaign: { include: { profile: true } } } },
-      },
     });
-    const onTheAir = running.filter(
+    const onPace = running.filter(
       ({ adSet }) =>
         adSet.placements.includes(placement) && isOnPace(adSet, now, day),
     );
-    if (onTheAir.length === 0) return [];
+    if (onPace.length === 0) return [];
 
     const [seen, watched] = await Promise.all([
       this.prisma.adImpression.findMany({
@@ -115,35 +127,36 @@ export class AdDeliveryService {
         },
         select: { adId: true },
       }),
-      this.topicsOf(viewer, onTheAir, pagePostIds),
+      this.topicsOf(viewer, onPace, pagePostIds),
     ]);
     const seenEnough = new Set(seen.map(({ adId }) => adId));
     const onPage = new Set(pagePostIds);
 
-    const aimed = onTheAir.flatMap((ad) => {
+    const aimed = onPace.flatMap((ad) => {
       const reasons = reasonsFor(ad.adSet, viewer, watched);
       return reasons && !seenEnough.has(ad.id) && !onPage.has(ad.postId ?? '')
         ? [{ ...ad, reasons, budgetLeft: adBudgetLeft(ad.adSet) }]
         : [];
     });
     const seed = `${viewer.profileId}:${day.toISOString()}:${pagePostIds[0]}`;
-    const chosen: AdToShow[] = [];
-    const advertisers = new Set<string>();
-    for (const ad of inTurnByBudget(aimed, seed)) {
+    const drawn = inTurnByBudget(aimed, seed).slice(0, ADS_CONSIDERED);
+    // Only while the Profile shows the mark of its company, whose name the
+    // person reads on the ad.
+    const names = await verifiedCompanyNames(this.prisma, this.crypto, [
+      ...new Map(
+        drawn.map(({ adSet: { campaign } }) => [
+          campaign.profile.id,
+          campaign.profile,
+        ]),
+      ).values(),
+    ]);
+    return drawn.flatMap((ad) => {
       const { profile, objective } = ad.adSet.campaign;
-      if (!ad.postId || advertisers.has(profile.id)) continue;
-      advertisers.add(profile.id);
-      if (advertisers.size > ADS_CONSIDERED) break;
-      // Only while the Profile shows the mark of its company, whose name the
-      // person reads on the ad.
-      const advertiser = await verifiedCompanyName(
-        this.prisma,
-        this.crypto,
-        profile,
-      );
-      if (!advertiser) continue;
-      chosen.push({
+      const advertiser = names.get(profile.id);
+      if (!ad.postId || !advertiser) return [];
+      return {
         postId: ad.postId,
+        advertiserId: profile.id,
         ad: {
           id: ad.id,
           objective,
@@ -153,9 +166,8 @@ export class AdDeliveryService {
             objective === 'LINK_CLICKS' ? ad.destinationUrl : null,
           reasons: ad.reasons,
         },
-      });
-    }
-    return chosen;
+      };
+    });
   }
 
   // What the person is watching, read only when some ad is aimed at a topic,
@@ -213,76 +225,83 @@ export class AdDeliveryService {
   // It counts, and costs, the first time that person sees it on a day, and
   // nothing after; never more on a day than its budget, nor more than what is
   // left. One of an ad that was not given to them, of someone too young for
-  // ads, or of a campaign that stopped meanwhile does nothing.
+  // ads, or of one that may no longer be shown does nothing.
   async recordView(
     adId: string,
     userId: string,
-    now: Date = new Date(),
+    // Read again once it is its turn, unless one is given: a view that waited
+    // past midnight is of the new day.
+    now?: Date,
   ): Promise<{ success: boolean }> {
     const refused = { success: false };
     const known = await this.prisma.ad.findUnique({
       where: { id: adId },
-      select: { adSet: { select: { campaignId: true } } },
+      select: {
+        adSet: {
+          select: {
+            campaignId: true,
+            campaign: { select: { profile: { select: ADVERTISER } } },
+          },
+        },
+      },
     });
     if (!known || !(await this.mayBeShownAds(userId))) return refused;
-    const { campaignId } = known.adSet;
-    const day = dayOf(now);
+    // Counted today already: only how often they saw it changes, with no need
+    // to wait for the campaign.
+    const again = await this.prisma.adImpression.updateMany({
+      where: {
+        adId,
+        userId,
+        day: dayOf(now ?? new Date()),
+        views: { gte: 1, lt: AD_VIEWS_PER_PERSON_PER_DAY },
+      },
+      data: { views: { increment: 1 } },
+    });
+    if (again.count > 0) return { success: true };
+    const { campaignId, campaign } = known.adSet;
+    const names = await verifiedCompanyNames(this.prisma, this.crypto, [
+      campaign.profile,
+    ]);
+    if (names.size === 0) return refused;
 
     return this.prisma.$transaction(async (tx) => {
       // Held: no other view of the campaign counts at the same moment, and it
       // neither ends nor is given back meanwhile.
       await holdAdCampaign(tx, campaignId);
+      const moment = now ?? new Date();
+      const day = dayOf(moment);
       const ad = await tx.ad.findFirst({
-        where: {
-          id: adId,
-          ...RUNNING,
-          adSet: {
-            startsOn: { lte: day },
-            endsOn: { gte: day },
-            campaign: {
-              status: 'ACTIVE',
-              disputedAt: null,
-              profile: { userId: { not: userId } },
-            },
-          },
+        where: { id: adId, ...onTheAir(userId, moment) },
+        include: {
+          adSet: { include: { campaign: { select: { updatedAt: true } } } },
         },
-        include: { adSet: true },
       });
-      const given = await this.lastGiven(tx, adId, userId, day);
-      if (!ad || !given) return refused;
+      const last = await this.lastGiven(tx, adId, userId, day);
+      // One already seen on its day is counted: a new day needs giving anew.
+      if (!ad || !last || last.views > 0) return refused;
       const { adSet } = ad;
+      if (!mayStillSpend(adSet, day)) return refused;
 
-      const today = given.day.getTime() === day.getTime();
-      // One seen the day before is no showing of today.
-      if (!today && given.views > 0) return refused;
-      const viewsToday = today ? given.views : 0;
-      if (viewsToday >= AD_VIEWS_PER_PERSON_PER_DAY) return refused;
-      // Seen before today: counted and paid already.
-      const isNew = viewsToday === 0;
-      if (isNew && !mayStillSpend(adSet, day)) return refused;
       const mine = { userId, views: { gt: 0 } };
-      const [seenAd, seenCampaign] = isNew
-        ? await Promise.all([
-            tx.adImpression.count({ where: { ...mine, adId } }),
-            tx.adImpression.count({
-              where: { ...mine, ad: { adSet: { campaignId } } },
-            }),
-          ])
-        : [1, 1];
+      const [seenAd, seenCampaign] = await Promise.all([
+        tx.adImpression.count({ where: { ...mine, adId } }),
+        tx.adImpression.count({
+          where: { ...mine, ad: { adSet: { campaignId } } },
+        }),
+      ]);
+      const { placement } = last;
+      // Given before midnight and seen after it: a row of the new day, which
+      // another page may be writing at the same moment.
+      await tx.adImpression.createMany({
+        data: [{ adId, userId, day, placement }],
+        skipDuplicates: true,
+      });
+      await tx.adImpression.updateMany({
+        where: { adId, userId, day },
+        data: { views: { increment: 1 } },
+      });
 
-      if (today) {
-        await tx.adImpression.update({
-          where: { id: given.id },
-          data: { views: { increment: 1 } },
-        });
-      } else {
-        const { placement } = given;
-        await tx.adImpression.create({
-          data: { adId, userId, day, placement, views: 1 },
-        });
-      }
-      if (!isNew) return { success: true };
-
+      // What people see does not change when the advertiser last edited it.
       const costCents = adViewCostCents(adSet.viewCount);
       await tx.adSet.update({
         where: { id: adSet.id },
@@ -291,6 +310,7 @@ export class AdDeliveryService {
           spentCents: { increment: costCents },
           spendDay: day,
           spentTodayCents: adSpentOn(adSet, day) + costCents,
+          updatedAt: adSet.updatedAt,
         },
       });
       await tx.adCampaign.update({
@@ -298,21 +318,22 @@ export class AdDeliveryService {
         data: {
           spentCents: { increment: costCents },
           peopleReached: { increment: seenCampaign === 0 ? 1 : 0 },
+          updatedAt: adSet.campaign.updatedAt,
         },
       });
       if (seenAd === 0) {
         await tx.ad.update({
           where: { id: adId },
-          data: { peopleReached: { increment: 1 } },
+          data: {
+            peopleReached: { increment: 1 },
+            updatedAt: ad.updatedAt,
+          },
         });
       }
       await this.addToDay(
         tx,
-        { adId, day, placement: given.placement },
-        {
-          views: 1,
-          spentCents: costCents,
-        },
+        { adId, day, placement },
+        { views: 1, spentCents: costCents },
       );
       return { success: true };
     });
@@ -324,7 +345,7 @@ export class AdDeliveryService {
   async recordClick(
     adId: string,
     userId: string,
-    now: Date = new Date(),
+    now?: Date,
   ): Promise<{ success: boolean }> {
     const refused = { success: false };
     const ad = await this.prisma.ad.findUnique({
@@ -332,10 +353,10 @@ export class AdDeliveryService {
       select: { adSet: { select: { campaignId: true } } },
     });
     if (!ad || !(await this.mayBeShownAds(userId))) return refused;
-    const day = dayOf(now);
     return this.prisma.$transaction(async (tx) => {
       // The campaign first and then the person's row, as a view does.
       await holdAdCampaign(tx, ad.adSet.campaignId);
+      const day = dayOf(now ?? new Date());
       const given = await this.lastGiven(tx, adId, userId, day);
       if (!given || given.clicked) return refused;
       await tx.adImpression.update({
@@ -395,7 +416,8 @@ export class AdDeliveryService {
   }
 
   // Who saw an ad on which day is erased soon after it is of no use; the
-  // totals stay.
+  // totals stay. One in draft or rejected may still run: whoever saw it is not
+  // to be counted twice.
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async purgeOldImpressions(): Promise<void> {
     const today = dayOf(new Date()).getTime();
@@ -409,7 +431,7 @@ export class AdDeliveryService {
               day: { lt: before(KEPT_DAYS_ONCE_OVER) },
               ad: {
                 adSet: {
-                  campaign: { status: { notIn: [...RUNNING_AD_CAMPAIGN] } },
+                  campaign: { status: { in: ['COMPLETED', 'CANCELLED'] } },
                 },
               },
             },

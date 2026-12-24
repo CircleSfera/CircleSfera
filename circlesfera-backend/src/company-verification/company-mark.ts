@@ -12,6 +12,14 @@ type Details = {
   domain: string | null;
 };
 
+const DETAILS = {
+  legalName: true,
+  country: true,
+  taxId: true,
+  registrationNumber: true,
+  domain: true,
+} as const;
+
 // Applications made before the country was asked are Spanish.
 const sameCompany = (a: Details, b: Details) =>
   a.legalName === b.legalName &&
@@ -34,23 +42,7 @@ export async function isVerifiedCompany(
   crypto: Pick<CryptoService, 'decrypt'>,
   profile: { id: string; accountType: string; verificationLevel: string },
 ): Promise<boolean> {
-  return (await verifiedCompanyName(prisma, crypto, profile)) !== null;
-}
-
-// The legal name of the company behind that mark; null without the mark.
-export async function verifiedCompanyName(
-  prisma: Pick<PrismaService, 'companyVerification'>,
-  crypto: Pick<CryptoService, 'decrypt'>,
-  profile: { id: string; accountType: string; verificationLevel: string },
-): Promise<string | null> {
-  if (!hasTeamPlan(profile)) return null;
-  const select = {
-    legalName: true,
-    country: true,
-    taxId: true,
-    registrationNumber: true,
-    domain: true,
-  };
+  if (!hasTeamPlan(profile)) return false;
   const [approved, pending] = await Promise.all([
     prisma.companyVerification.findFirst({
       where: {
@@ -58,16 +50,54 @@ export async function verifiedCompanyName(
         status: CompanyVerificationStatus.APPROVED,
       },
       orderBy: { decidedAt: 'desc' },
-      select,
+      select: DETAILS,
     }),
     prisma.companyVerification.findFirst({
       where: {
         profileId: profile.id,
         status: CompanyVerificationStatus.PENDING,
       },
-      select,
+      select: DETAILS,
     }),
   ]);
+  return nameShown(crypto, approved, pending) !== null;
+}
+
+// The legal name of the company of each of these Profiles that shows that
+// mark, by Profile; one without the mark is not in it.
+export async function verifiedCompanyNames(
+  prisma: Pick<PrismaService, 'companyVerification'>,
+  crypto: Pick<CryptoService, 'decrypt'>,
+  profiles: { id: string; accountType: string; verificationLevel: string }[],
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const onPlan = profiles.filter(hasTeamPlan).map(({ id }) => id);
+  if (onPlan.length === 0) return names;
+  const { APPROVED, PENDING } = CompanyVerificationStatus;
+  const rows = await prisma.companyVerification.findMany({
+    where: {
+      profileId: { in: onPlan },
+      status: { in: [APPROVED, PENDING] },
+    },
+    orderBy: { decidedAt: 'desc' },
+    select: { ...DETAILS, profileId: true, status: true },
+  });
+  for (const id of onPlan) {
+    const last = (status: CompanyVerificationStatus) =>
+      rows.find((row) => row.profileId === id && row.status === status) ?? null;
+    const name = nameShown(crypto, last(APPROVED), last(PENDING));
+    if (name !== null) names.set(id, name);
+  }
+  return names;
+}
+
+// The name the mark stands for: that of the approved application, unless one
+// with other details waits for staff.
+function nameShown(
+  crypto: Pick<CryptoService, 'decrypt'>,
+  approved: Details | null,
+  pending: Details | null,
+): string | null {
   if (!approved) return null;
   const open = (row: Details) => openNumbers(crypto, row);
   return !pending || sameCompany(open(approved), open(pending))

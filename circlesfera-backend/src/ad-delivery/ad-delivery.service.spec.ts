@@ -4,6 +4,7 @@ import {
   FakeAdCampaigns,
   type FakeAdSet,
   type FakeCampaign,
+  type FakePost,
   NOT_REVIEWED,
 } from '../common/testing/fake-ad-campaigns.js';
 import { AdDeliveryService, type AdViewer } from './ad-delivery.service.js';
@@ -24,6 +25,21 @@ describe('AdDeliveryService', () => {
   let db: FakeAdCampaigns;
   let service: AdDeliveryService;
 
+  // A post that may be advertised.
+  const postOf = (id: string, change: object = {}) =>
+    ({
+      id,
+      profileId: 'somebody',
+      visibility: 'PUBLIC',
+      scheduledStatus: 'PUBLISHED',
+      moderationStatus: 'VISIBLE',
+      moderationPassedAt: TODAY,
+      deletedAt: null,
+      archivedAt: null,
+      topic: null,
+      ...change,
+    }) as unknown as FakePost;
+
   // An ad on the air, of an advertiser of its own unless one is named.
   function onTheAir(
     change: {
@@ -33,6 +49,7 @@ describe('AdDeliveryService', () => {
       campaign?: Partial<FakeCampaign>;
       company?: object | null;
       profile?: object;
+      post?: Partial<FakePost>;
     } = {},
   ) {
     const n = db.ads.length + 1;
@@ -101,6 +118,9 @@ describe('AdDeliveryService', () => {
       ...change.ad,
     };
     db.ads.push(ad);
+    if (ad.postId) {
+      db.posts.push(postOf(ad.postId, { profileId: shop, ...change.post }));
+    }
     return { campaign, adSet, ad };
   }
 
@@ -158,6 +178,7 @@ describe('AdDeliveryService', () => {
       expect(await service.candidates(viewer(), 'FEED', page, NOON)).toEqual([
         {
           postId: ad.postId,
+          advertiserId: 'shop-1',
           ad: {
             id: ad.id,
             objective: 'LINK_CLICKS',
@@ -174,6 +195,11 @@ describe('AdDeliveryService', () => {
       ['waits for review', { ad: { reviewStatus: 'PENDING' } }],
       ['was rejected', { ad: { reviewStatus: 'REJECTED' } }],
       ['lost its post', { ad: { postId: null } }],
+      ['shows a post its author deleted', { post: { deletedAt: NOON } }],
+      [
+        'shows a post kept from everyone',
+        { post: { visibility: 'FOLLOWERS' } },
+      ],
       ['shows a post already on the page', { ad: { postId: 'page-2' } }],
       ['is of a campaign in review', { campaign: { status: 'IN_REVIEW' } }],
       ['is of a paused campaign', { campaign: { status: 'PAUSED' } }],
@@ -223,7 +249,7 @@ describe('AdDeliveryService', () => {
       expect(await why(viewer({ interests: ['fashion', 'music'] }))).toEqual([
         { country: null, interests: ['fashion'], context: [] },
       ]);
-      db.posts.push({ id: 'page-1', topic: 'travel' } as never);
+      db.posts.push(postOf('page-1', { topic: 'travel' }));
       expect(await why(viewer())).toEqual([
         { country: null, interests: [], context: ['travel'] },
       ]);
@@ -234,7 +260,7 @@ describe('AdDeliveryService', () => {
       const { ad: forAll } = onTheAir();
       onTheAir({ adSet: { countries: ['ES'] } });
       onTheAir({ adSet: { topics: ['travel'] } });
-      db.posts.push({ id: 'page-1', topic: 'travel' } as never);
+      db.posts.push(postOf('page-1', { topic: 'travel' }));
       const objects = viewer({ objects: true, interests: ['travel'] });
       expect(await shownTo(objects)).toEqual([forAll.id]);
       expect(await shownTo()).toHaveLength(3);
@@ -251,13 +277,43 @@ describe('AdDeliveryService', () => {
       expect(await shownTo(viewer(), day('2026-03-11'))).toEqual([ad.id]);
     });
 
-    it('shows one ad of each advertiser on a page', async () => {
+    it('says of whom each ad is, and gives every one of theirs: one may not be shown', async () => {
       onTheAir({ shop: 'acme' });
       onTheAir({ shop: 'acme' });
       onTheAir({ shop: 'other' });
-      expect(await shownTo()).toHaveLength(2);
+      const given = await service.candidates(viewer(), 'FEED', page, NOON);
+      expect(given.map((one) => one.advertiserId).sort()).toEqual([
+        'acme',
+        'acme',
+        'other',
+      ]);
+    });
+
+    it('reads the companies of a page at once, however many there are', async () => {
+      for (let i = 0; i < 12; i++) onTheAir();
+      const prisma = db.prisma();
+      const read = vi.spyOn(prisma.companyVerification, 'findMany');
+      const counted = new AdDeliveryService(
+        prisma as never,
+        { decrypt: (text: string) => text } as never,
+      );
+      expect(
+        await counted.candidates(viewer(), 'FEED', page, NOON),
+      ).toHaveLength(12);
+      expect(read).toHaveBeenCalledTimes(1);
     });
   });
+
+  const shopOf = ({ campaign }: { campaign: FakeCampaign }) =>
+    db.profiles.find(({ id }) => id === campaign.profileId) as Record<
+      string,
+      unknown
+    >;
+  const postOfAd = ({ ad }: { ad: FakeAd }) =>
+    db.posts.find(({ id }) => id === ad.postId) as unknown as Record<
+      string,
+      unknown
+    >;
 
   describe('a view', () => {
     it('counts and costs once a day for each person, a cent every two', async () => {
@@ -301,6 +357,7 @@ describe('AdDeliveryService', () => {
       const { ad, adSet, campaign } = onTheAir();
       const other = { ...ad, ...db.stamp(), postId: 'other-post' };
       db.ads.push(other);
+      db.posts.push(postOf('other-post', { profileId: 'shop-1' }));
       expect(other.adSetId).toBe(adSet.id);
       for (const { id } of [ad, other]) {
         await give(id);
@@ -331,6 +388,18 @@ describe('AdDeliveryService', () => {
         (m) => (m.adSet.endsOn = day('2026-03-09')),
       ],
       ['with no budget left', (m) => (m.adSet.spentCents = 4000)],
+      ['whose post was removed', (m) => (postOfAd(m).deletedAt = NOON)],
+      ['whose post was archived', (m) => (postOfAd(m).archivedAt = NOON)],
+      ['whose Profile was banned', (m) => (shopOf(m).isAccountBanned = true)],
+      [
+        'whose Profile was suspended',
+        (m) => (shopOf(m).suspendedUntil = day('2026-04-01')),
+      ],
+      [
+        'whose Profile lost its plan',
+        (m) => (shopOf(m).verificationLevel = 'BASIC'),
+      ],
+      ['whose company lost its mark', () => (db.companies = [])],
     ])('does nothing of an ad %s since it was given', async (_, stop) => {
       const made = onTheAir();
       await give(made.ad.id);
@@ -366,6 +435,55 @@ describe('AdDeliveryService', () => {
       expect(await seenByPeople(ad.id, 20, day('2026-03-11'))).toBe(6);
       expect(adSet.spentCents).toBe(6);
       expect(campaign.spentCents).toBe(6);
+    });
+
+    it('that waited for its turn past midnight is of the new day', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date'],
+        now: new Date('2026-03-10T23:59:59.000Z'),
+      });
+      const { ad, adSet } = onTheAir({
+        adSet: {
+          viewCount: 9,
+          spentCents: 4,
+          spendDay: day('2026-03-11'),
+          spentTodayCents: 4,
+        },
+      });
+      await service.keepGiven([ad.id], 'eva', 'FEED');
+      const prisma = db.prisma();
+      const waits = new AdDeliveryService(
+        {
+          ...prisma,
+          $transaction: (run: (tx: unknown) => Promise<unknown>) => {
+            vi.setSystemTime(new Date('2026-03-11T00:00:01.000Z'));
+            return prisma.$transaction(run as never);
+          },
+        } as never,
+        { decrypt: (text: string) => text } as never,
+      );
+      expect((await waits.recordView(ad.id, 'eva')).success).toBe(true);
+      // The spend of the new day goes on, not from zero.
+      expect(adSet).toMatchObject({
+        spendDay: day('2026-03-11'),
+        spentTodayCents: 5,
+      });
+    });
+
+    it('seen again waits for nobody: only the first one holds the campaign', async () => {
+      const { ad } = onTheAir();
+      await give(ad.id);
+      const prisma = db.prisma();
+      const transaction = vi.fn((run: (tx: unknown) => Promise<unknown>) =>
+        prisma.$transaction(run as never),
+      );
+      const counted = new AdDeliveryService(
+        { ...prisma, $transaction: transaction } as never,
+        { decrypt: (text: string) => text } as never,
+      );
+      for (let i = 0; i < 3; i++) await counted.recordView(ad.id, 'eva', NOON);
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(db.impressions).toMatchObject([{ views: 3 }]);
     });
 
     it('of many people at once never spends more than there is', async () => {
@@ -437,6 +555,16 @@ describe('AdDeliveryService', () => {
     // Seen there already: that is where it counted.
     await give(ad.id);
     expect(db.impressions).toMatchObject([{ placement: 'STORIES', views: 1 }]);
+  });
+
+  it('keeps who saw one in draft or rejected, which may run again: nobody is counted twice', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOON });
+    for (const status of ['DRAFT', 'REJECTED'] as const) {
+      const { ad } = onTheAir({ campaign: { status } });
+      await give(ad.id, 'eva', day('2026-02-01'));
+    }
+    await service.purgeOldImpressions();
+    expect(db.impressions).toHaveLength(2);
   });
 
   it('erases who saw what once the campaign is over, and after 90 days at most', async () => {

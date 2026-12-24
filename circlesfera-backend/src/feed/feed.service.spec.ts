@@ -72,7 +72,6 @@ describe('FeedService', () => {
     promotion: {
       findMany: vi.fn().mockResolvedValue([]),
     },
-    adContextObjection: { count: vi.fn() },
     promotionView: {
       findMany: vi.fn().mockResolvedValue([]),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -944,35 +943,57 @@ describe('FeedService', () => {
       })) as any;
       expect(res.data[0].id).toBe('trending-cached');
       expect(mockCache.get).toHaveBeenLastCalledWith(
-        expect.stringMatching(/^feed:trending:v3:user_viewer-prof:/),
+        expect.stringMatching(/^feed:trending:v4:user_viewer-prof:/),
       );
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });
 
-    it('never serves whoever objects to ads chosen by context a feed cached before they did', async () => {
-      const keysOf = async (objections: number) => {
-        mockCache.get.mockReset();
-        mockCache.get.mockImplementation(async (key: string) =>
-          key.startsWith('feed:trending') ? { data: [] } : null,
-        );
-        mockPrismaService.adContextObjection.count.mockResolvedValue(
-          objections,
-        );
-        mockPrismaService.like.findMany.mockResolvedValueOnce([]);
-        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
-        await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
-        return mockCache.get.mock.calls.map(([key]) => key as string);
-      };
+    it('chooses what is paid for each time a page is read, and never caches it', async () => {
+      const posts = Array.from({ length: 5 }, (_, i) => ({ id: `post-${i}` }));
+      const inject = vi
+        .spyOn(service as any, 'injectPromotions')
+        .mockImplementation(async (page: any) => [...page, { id: 'paid' }]);
+      const ids = async () =>
+        (
+          (await service.getHybridFeed('viewer-prof', {
+            page: 1,
+            limit: 10,
+          })) as any
+        ).data.map((post: any) => post.id);
+      const all = [...posts.map((post) => post.id), 'paid'];
 
-      const before = await keysOf(0);
-      const after = await keysOf(1);
-      mockPrismaService.adContextObjection.count.mockResolvedValue(0);
+      // Nothing ranked: the trending feed, made and cached.
+      mockCache.get.mockReset().mockResolvedValue(null);
+      mockCache.set.mockClear();
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      mockPrismaService.post.findMany.mockResolvedValueOnce(
+        posts.map((post) => ({ ...post, likes: [], media: [] })),
+      );
+      mockPrismaService.post.count.mockResolvedValueOnce(5);
+      expect(await ids()).toEqual(all);
+      expect(mockCache.set.mock.calls[0][1].data).toHaveLength(5);
 
-      expect(before).toHaveLength(2);
-      expect(after).toHaveLength(2);
-      expect(after[0]).toMatch(/^feed:hybrid:/);
-      expect(after[1]).toMatch(/^feed:trending:/);
-      expect(after.filter((key) => before.includes(key))).toEqual([]);
+      // Both feeds, read from what was cached.
+      mockCache.get.mockResolvedValueOnce({ data: posts });
+      expect(await ids()).toEqual(all);
+      mockCache.get
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ data: posts });
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+      expect(await ids()).toEqual(all);
+
+      // And the posts alone when it fails.
+      const log = vi
+        .spyOn((service as any).logger, 'error')
+        .mockImplementation(() => undefined);
+      inject.mockRejectedValueOnce(new Error('down'));
+      mockCache.get.mockResolvedValueOnce({ data: posts });
+      expect(await ids()).toEqual(all.slice(0, 5));
+      expect(log).toHaveBeenCalled();
+      log.mockRestore();
+      inject.mockRestore();
     });
 
     // A feed of five posts, seen by a Profile on the given plan level.
@@ -1179,8 +1200,9 @@ describe('FeedService', () => {
     });
 
     describe('with ads of campaigns', () => {
-      const adOf = (id: string, postId = `post-of-${id}`) => ({
+      const adOf = (id: string, postId = `post-of-${id}`, of = id) => ({
         postId,
+        advertiserId: `shop-${of}`,
         ad: { id, advertiser: 'Acme SL' },
       });
       // A page of ten posts: two places, for what is given.
@@ -1260,6 +1282,17 @@ describe('FeedService', () => {
         expect(hidden.map((post: any) => post.ad.id)).toEqual(['b']);
         const twice = await pageWith([adOf('a', 'post-of-p')], ['p']);
         expect(twice).toHaveLength(1);
+      });
+
+      it('shows one ad of each advertiser, another of theirs when the first is not shown', async () => {
+        const [first, second] = [
+          adOf('a', 'one', 'shop'),
+          adOf('b', 'two', 'shop'),
+        ];
+        const once = await pageWith([first, second, adOf('c')]);
+        expect(once.map((post: any) => post.ad.id)).toEqual(['a', 'c']);
+        const next = await pageWith([first, second], [], {}, ['one']);
+        expect(next.map((post: any) => post.ad.id)).toEqual(['b']);
       });
 
       it('chooses by the country and the interests of the person, unless they object', async () => {
