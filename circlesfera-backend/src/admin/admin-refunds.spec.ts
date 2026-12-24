@@ -71,15 +71,14 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
         read,
       );
     };
-    const fails = async (refundId: string, metadata = {}) => {
+    const fails = async (
+      refundId: string,
+      metadata = {},
+      failure_reason = 'declined',
+    ) => {
       delete standing[refundId];
       await events.handleRefundFailed(
-        {
-          id: refundId,
-          payment_intent: 'pi_1',
-          metadata,
-          failure_reason: 'declined',
-        },
+        { id: refundId, payment_intent: 'pi_1', metadata, failure_reason },
         read,
       );
     };
@@ -477,6 +476,41 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       });
     });
 
+    it('stopped by a dispute that is over, is owed again and staff are told to give it back', async () => {
+      await atProvider('re_1', PAID);
+      dispute('won', PAID);
+      await fails('re_1', {}, 'charge_for_pending_refund_disputed');
+      expect(await list()).toEqual([
+        expect.objectContaining({ amountCents: OWED, canSettle: true }),
+      ]);
+      expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('staff must refund it some other way'),
+        expect.anything(),
+      );
+    });
+
+    it('of ours, stopped by a dispute the bank gave the buyer in part, can be settled', async () => {
+      Object.assign(row(), {
+        refundSkippedAt: null,
+        refundSkippedReason: null,
+      });
+      if (!isPromotion) Object.assign(row(), { refundId: 're_ours' });
+      dispute('lost', 1000);
+      await fails(
+        're_ours',
+        isPromotion ? { promotionId: id } : {},
+        'charge_for_pending_refund_disputed',
+      );
+      expect(await list()).toEqual([
+        expect.objectContaining({
+          canSettle: true,
+          reason: 'DISPUTED_IN_PART',
+        }),
+      ]);
+      await transfer((await list())[0].amountCents);
+      expect(await list()).toEqual([]);
+    });
+
     it('given back before it was left to staff, waits for them to look at it', async () => {
       Object.assign(payment(), { refundedCents: OWED });
       expect(await list()).toEqual([
@@ -492,7 +526,56 @@ describe.each(['PROMOTION', 'AD_CAMPAIGN'] as const)(
       expect(row().refundSkippedReason).toBe('refund_failed');
     });
 
+    if (isPromotion) {
+      it('made by hand before the app gives back the rest, asks staff for nothing the app will do', async () => {
+        Object.assign(row(), {
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+        });
+        await atProvider('re_1', PAID);
+        await fails('re_1');
+        expect(await list()).toEqual([]);
+        expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining('the app refunds by itself what was not'),
+          expect.anything(),
+        );
+        // Spent whole, the app has nothing to give back.
+        Object.assign(row(), { budgetCents: 0 });
+        await atProvider('re_2', PAID);
+        await fails('re_2');
+        expect(Sentry.captureMessage).toHaveBeenLastCalledWith(
+          expect.stringContaining('staff must refund it some other way'),
+          expect.anything(),
+        );
+      });
+    }
+
     if (!isPromotion) {
+      it('given back whole with its campaign over, owes only what it had not spent, and pays for it no more', async () => {
+        db.campaigns.push({
+          id: 'camp-1',
+          status: 'REJECTED',
+          spentCents: 3000,
+          disputedAt: null,
+        } as never);
+        Object.assign(row(), {
+          campaignId: 'camp-1',
+          refundBudgetCents: null,
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+        });
+        await atProvider('re_1', PAID);
+        expect(row()).toMatchObject({
+          refundBudgetCents: 7000,
+          closedAt: expect.any(Date),
+        });
+        // Paid again, it counts from zero.
+        Object.assign(db.campaigns[0], { status: 'ACTIVE', spentCents: 0 });
+        await fails('re_1');
+        expect((await list())[0].amountCents).toBe(8470);
+        expect(row().refundBudgetCents).toBe(7000);
+      });
+
       it('keeps the figure our own refund was made with', async () => {
         // A cent less than ours: the provider rounds on its own.
         Object.assign(row(), {

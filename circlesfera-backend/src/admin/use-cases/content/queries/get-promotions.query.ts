@@ -57,7 +57,7 @@ export class GetPromotionsQuery {
         }
         return {
           ...promo,
-          user: withPrimaryProfile(promo.user),
+          user: promo.user && withPrimaryProfile(promo.user),
           target,
         };
       }),

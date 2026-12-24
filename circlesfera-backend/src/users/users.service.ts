@@ -33,6 +33,7 @@ import {
 import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
 import { ENTITLED_STATUSES } from '../common/constants/plan-features.constants.js';
 import { QUEUE_NAMES } from '../common/constants/queue-policy.constants.js';
+import { endPromotionsOf } from '../common/payments/ended-promotions.js';
 import { NOTHING_WAS_OWED } from '../common/payments/refund-errors.js';
 import { setProfilePrivacy } from '../common/policies/profile-privacy.policy.js';
 import { isTestViewer } from '../common/policies/test-account.policy.js';
@@ -814,6 +815,7 @@ export class UsersService {
       // Its payments outlive its campaigns: what those did not spend is
       // worked out while it still can be, and given back later.
       await endAdCampaignsOf(tx, userId);
+      await endPromotionsOf(tx, userId);
       await tx.user.deleteMany({ where: due });
       for (const { conversationId } of administered) {
         const notice = await ensureGroupAdmin(tx, conversationId);

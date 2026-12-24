@@ -43,6 +43,24 @@ export function isOneTimeCheckoutType(type: string | undefined): boolean {
   return !!type && ONE_TIME_CHECKOUT_TYPES.has(type);
 }
 
+// What staff have to do of a refund that gave no money back.
+// - disputed: the bank gives the money back itself if the buyer wins.
+// - covered: other refunds gave back all that was not spent.
+// - left_to_the_job: what was not spent is not given back yet.
+// - owed, reopened: nobody else gives it back.
+const TO_REFUND_BY_HAND =
+  'the bank gave nothing back; staff must refund it some other way';
+const REFUND_FAILED_TASK = {
+  disputed:
+    'the buyer disputed the payment; while the dispute is open staff must answer it, never refund it besides',
+  covered:
+    'the bank gave nothing back, but all that was not spent is given back; staff must look at what it was for before they refund it again',
+  left_to_the_job:
+    'the bank gave nothing back; the app refunds by itself what was not spent, so staff must look at what else it was for before they refund anything',
+  owed: TO_REFUND_BY_HAND,
+  reopened: TO_REFUND_BY_HAND,
+};
+
 // What a refund notice of the payment provider says of the charge.
 export interface StripeRefundedCharge {
   amount?: number;
@@ -397,9 +415,11 @@ export class PaymentEventsService {
     readRefunds: ReadRefunds,
   ): Promise<void> {
     const paymentIntentId = stripeId(refund.payment_intent);
+    const isStopped = refund.failure_reason === REFUND_STOPPED_BY_DISPUTE;
     const news = await this.prisma.$transaction(async (db) => {
       if (!paymentIntentId) {
-        return (await this.undoRefund(db, refund, null)) ? 'owed' : null;
+        if (!(await this.undoRefund(db, refund, null))) return null;
+        return isStopped ? 'disputed' : 'owed';
       }
       await holdPayment(db, paymentIntentId);
       // Read once the payment is held: a refund written down meanwhile is in
@@ -413,17 +433,16 @@ export class PaymentEventsService {
       const payment = await this.paymentOf(paymentIntentId, db);
       const followed =
         payment && (await followHandRefund(db, payment.id, beforeCents));
-      if (followed === 'reopened') return followed;
-      return isNews ? (followed ?? 'owed') : null;
+      if (!isNews && followed !== 'reopened') return null;
+      const { state, isOpen } = await bankSideOf(db, paymentIntentId);
+      if (isOpen || (isStopped && state === 'NONE')) return 'disputed';
+      if (followed) return followed;
+      return (await this.isLeftToTheJob(db, payment?.promotionId))
+        ? 'left_to_the_job'
+        : 'owed';
     }, REFUND_READ);
     if (!news) return;
-    // Disputed meanwhile, the bank gives the money back if the buyer wins.
-    const message =
-      refund.failure_reason === REFUND_STOPPED_BY_DISPUTE
-        ? `Refund ${refund.id} failed: the buyer disputed the payment; while the dispute is open staff must answer it, never refund it besides`
-        : news === 'covered'
-          ? `Refund ${refund.id} failed: the bank gave nothing back, but all that was not spent is given back; staff must look at what it was for before they refund it again`
-          : `Refund ${refund.id} failed: the bank gave nothing back; staff must refund it some other way`;
+    const message = `Refund ${refund.id} failed: ${REFUND_FAILED_TASK[news]}`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'error',
@@ -435,6 +454,25 @@ export class PaymentEventsService {
         failureReason: refund.failure_reason,
       },
     });
+  }
+
+  // Whether what a promotion did not spend is still to be given back by the
+  // app, at its end: nobody has done it, nor was it left to staff.
+  private async isLeftToTheJob(
+    db: Prisma.TransactionClient,
+    promotionId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!promotionId) return false;
+    const promotion = await db.promotion.findUnique({
+      where: { id: promotionId },
+      select: { budgetCents: true, refundedAt: true, refundSkippedAt: true },
+    });
+    return (
+      !!promotion &&
+      promotion.budgetCents > 0 &&
+      !promotion.refundedAt &&
+      !promotion.refundSkippedAt
+    );
   }
 
   // Answers whether it was not known yet.
@@ -454,10 +492,12 @@ export class PaymentEventsService {
       });
       if (count === 0) return false;
     }
-    const isStopped = refund.failure_reason === REFUND_STOPPED_BY_DISPUTE;
+    const { state, lost } = await bankSideOf(db, paymentIntentId);
+    // Once the bank has taken its part, no end of the dispute is waited for.
+    const isStopped =
+      refund.failure_reason === REFUND_STOPPED_BY_DISPUTE && state !== 'LOST';
     // When the bank has left the payment with us already, it is due again at
     // once, and staff have nothing to answer.
-    const { state, lost } = await bankSideOf(db, paymentIntentId);
     const isDue = isStopped && state === 'RELEASED';
     const payment = paymentIntentId
       ? await this.paymentOf(paymentIntentId, db)

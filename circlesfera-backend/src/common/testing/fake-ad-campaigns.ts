@@ -239,6 +239,9 @@ export class FakeAdCampaigns {
         if (operator === 'gte') {
           return (value as number) >= (comparable(operand) as number);
         }
+        if (operator === 'lte') {
+          return (value as number) <= (comparable(operand) as number);
+        }
         if (operator === 'lt') {
           return (value as number) < (comparable(operand) as number);
         }
@@ -462,6 +465,9 @@ export class FakeAdCampaigns {
       promotion: this.table(
         () => this.promotions,
         (row) => ({ ...row }),
+        (id) => {
+          this.promotions = this.promotions.filter((row) => row.id !== id);
+        },
       ),
       transaction: this.table(
         () => this.transactions,

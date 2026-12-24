@@ -24,18 +24,26 @@ export function unspentWithVat(payment: {
 // and that spends nothing more: what its views did not use, before VAT, taken
 // from the last payment first. From here on they no longer pay for it, and
 // the amount never changes, however often the refund is tried. One spent
-// whole is closed: nothing of it is owed.
+// whole is closed: nothing of it is owed. `givenBackId` is one closed already
+// because it was given back whole, whose amount was not worked out: it is
+// what is owed if that refund fails.
 export async function closeAdPayments(
   tx: Prisma.TransactionClient,
   campaignId: string,
+  givenBackId?: string,
 ): Promise<void> {
+  const { closedAt, ...taken } = LIVE_AD_PAYMENT;
   const [campaign, payments] = await Promise.all([
     tx.adCampaign.findUnique({
       where: { id: campaignId },
       select: { spentCents: true },
     }),
     tx.adCampaignPayment.findMany({
-      where: { campaignId, ...LIVE_AD_PAYMENT },
+      where: {
+        campaignId,
+        ...taken,
+        OR: [{ closedAt }, ...(givenBackId ? [{ id: givenBackId }] : [])],
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true, budgetCents: true },
     }),

@@ -844,6 +844,10 @@ describe('UsersService', () => {
     };
     const conversation = { findUnique: vi.fn() };
     const message = { create: vi.fn() };
+    const promotionWrites = {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    };
     beforeEach(() => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
       heldModels.adCampaign.findMany.mockResolvedValue([]);
@@ -852,6 +856,7 @@ describe('UsersService', () => {
           Promise.resolve({ id: 'notice-1', ...data }),
       );
       (mockPrismaService as Record<string, unknown>).message = message;
+      Object.assign(paymentModels.promotion, promotionWrites);
       storedFile.findMany.mockResolvedValue([
         { key: '/uploads/own-1.jpg' },
         { key: '/uploads/own-2.mp4' },
@@ -972,7 +977,7 @@ describe('UsersService', () => {
       expect(batches).toEqual([500, 500, 201]);
     });
 
-    it('works out what its campaigns did not spend before they are gone, and only once the account is held', async () => {
+    it('works out what its campaigns did not spend before they are gone, and ends its promotions, only once the account is held', async () => {
       await service.deleteScheduledUser('u_sched');
 
       const { updateMany, deleteMany } = mockPrismaService.user;
@@ -982,11 +987,15 @@ describe('UsersService', () => {
           where: expect.objectContaining({ profile: { userId: 'u_sched' } }),
         }),
       );
-      const [held, ended, deleted] = [updateMany, findMany, deleteMany].map(
-        (query) => query.mock.invocationCallOrder.at(-1) ?? 0,
-      );
+      const [held, ended, promotionsEnded, deleted] = [
+        updateMany,
+        findMany,
+        promotionWrites.updateMany,
+        deleteMany,
+      ].map((query) => query.mock.invocationCallOrder.at(-1) ?? 0);
       expect(held).toBeLessThan(ended);
-      expect(ended).toBeLessThan(deleted);
+      expect(ended).toBeLessThan(promotionsEnded);
+      expect(promotionsEnded).toBeLessThan(deleted);
     });
 
     it('erases nothing when the account was restored meanwhile', async () => {

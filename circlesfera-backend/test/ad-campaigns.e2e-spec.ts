@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AD_TERMS_VERSION } from '@circlesfera/shared';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -883,11 +884,33 @@ describe('Ad campaigns (e2e)', () => {
     // The first campaign written, with its ad declared political.
     expect(exported.adCampaigns[0].adSets[0].ads[0].political).toBe(true);
 
+    const promotion = (chargedAt: Date | null) => ({
+      userId: userIdOf.shop,
+      targetType: 'POST' as const,
+      targetId: randomUUID(),
+      budgetCents: 600,
+      status: chargedAt ? ('ACTIVE' as const) : ('PENDING' as const),
+      chargedAt,
+      endDate: new Date(Date.now() + 60 * 86_400_000),
+    });
+    const paid = await prisma.promotion.create({ data: promotion(new Date()) });
+    const unpaid = await prisma.promotion.create({ data: promotion(null) });
+
     await prisma.user.update({
       where: { id: userIdOf.shop },
       data: { isActive: false, scheduledDeletionAt: new Date() },
     });
     await expect(users.deleteScheduledUser(userIdOf.shop)).resolves.toBe(true);
+    // The promotion with budget left stays, over, for it to be given back.
+    expect(
+      await prisma.promotion.findMany({
+        where: { id: { in: [paid.id, unpaid.id] } },
+        select: { id: true, userId: true, status: true, budgetCents: true },
+      }),
+    ).toEqual([
+      { id: paid.id, userId: null, status: 'CANCELLED', budgetCents: 600 },
+    ]);
+    await prisma.promotion.delete({ where: { id: paid.id } });
     expect(
       await prisma.adCampaign.count({
         where: { profileId: profileIdOf.shop },

@@ -1,6 +1,7 @@
 import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
+import { closeAdPayments } from '../common/ads/ad-refund.js';
 import {
   askForReview,
   hasAddressToCheck,
@@ -263,6 +264,10 @@ export async function followAdPayment(
       data: { status: 'CANCELLED' },
     });
   }
+  // What it had not spent is written down now that it is over: paid again, the
+  // campaign counts from zero, and nobody could tell what is owed if that
+  // refund fails later.
+  if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
   return toStaff;
 }
 
