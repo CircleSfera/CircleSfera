@@ -13,7 +13,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AppGateway } from '../socket/app.gateway.js';
 import { SYSTEM_SETTING_KEYS } from '../system-settings/system-settings.constants.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
-import { LiveCapacityService } from './capacity/live-capacity.service.js';
 import {
   canWatchStream,
   HOST_SHOWN_SELECT,
@@ -136,7 +135,6 @@ export class LiveService {
     private systemSettings: SystemSettingsService,
     private liveKitTokenService: LiveKitTokenService,
     private recording: LiveRecordingService,
-    private capacity: LiveCapacityService,
   ) {}
 
   private mapStreamHost(
@@ -225,9 +223,6 @@ export class LiveService {
 
     const streamPromise = (async () => {
       try {
-        // What the live counts against, read before the
-        // transaction: it asks the live service for its rooms.
-        const placeCheck = await this.capacity.placeCheck();
         let replaced: string[] = [];
         // Atomic: terminate previous streams and create the new one in a single transaction.
         const stream = await this.prisma.$transaction(async (tx) => {
@@ -256,10 +251,6 @@ export class LiveService {
             tx,
             previous.map((stream) => stream.id),
           );
-          // The host's own live just ended holds no place. Refused at the
-          // limit: the transaction is undone, the live before kept.
-          await this.capacity.takePlace(tx, placeCheck);
-
           const created = await tx.liveStream.create({
             data: {
               hostId: hostProfileId,
@@ -293,8 +284,8 @@ export class LiveService {
           true,
         );
         // A practice is only for checking light, sound and connection: it
-        // is not recorded. Otherwise a recorder's place is taken now, so the
-        // host is told whether the live is recorded; asking the recorder is
+        // is not recorded. Otherwise the recording is opened now, so the host
+        // is told whether the live is recorded; asking the recorder is
         // not waited for: the host is on air whether or not it has started.
         let recording: RecordingStart = 'OFF';
         if (audience !== 'PRACTICE') {

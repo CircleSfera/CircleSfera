@@ -177,8 +177,8 @@ const orphans = (
 
 const lives = (over: Partial<OperationsLives> = {}): OperationsLives => ({
   generatedAt: '2026-11-25T10:00:00.000Z',
-  lives: { onAir: 4, limit: 10, withoutRoom: 1, roomsRead: true },
-  recordings: { running: 1, limit: 2, enabled: true },
+  lives: { onAir: 4, withoutRoom: 1, roomsRead: true },
+  recordings: { running: 1, enabled: true },
   ...over,
 });
 
@@ -202,12 +202,12 @@ describe('OperationsTab', () => {
   });
 
   describe('lives', () => {
-    it('shows lives on air and recordings against their limits, and the lives left without a room', async () => {
+    it('shows lives on air and recordings, and the lives left without a room', async () => {
       renderWithProviders(<OperationsTab />);
 
-      await screen.findByText('4 of 10');
+      await screen.findByText('Lives on air');
       expect(
-        within(metric('Lives', 'Lives on air')).getByText('4 of 10'),
+        within(metric('Lives', 'Lives on air')).getByText('4'),
       ).toBeInTheDocument();
       expect(
         within(metric('Lives', 'Lives on air')).getByText(
@@ -215,23 +215,21 @@ describe('OperationsTab', () => {
         ),
       ).toBeInTheDocument();
       expect(
-        within(metric('Lives', 'Being recorded')).getByText('1 of 2'),
+        within(metric('Lives', 'Being recorded')).getByText('1'),
       ).toBeInTheDocument();
     });
 
-    it('marks a limit reached, and says when the rooms could not be read or nothing is recorded', async () => {
+    it('says when the rooms could not be read or nothing is recorded', async () => {
       api.getOperationsLives.mockResolvedValue(
         lives({
-          lives: { onAir: 10, limit: 10, withoutRoom: 0, roomsRead: false },
-          recordings: { running: 0, limit: 2, enabled: false },
+          lives: { onAir: 10, withoutRoom: 0, roomsRead: false },
+          recordings: { running: 0, enabled: false },
         }),
       );
       renderWithProviders(<OperationsTab />);
 
-      const full = await screen.findByText('10 of 10');
-      expect(full).toHaveClass('text-red-400');
       expect(
-        screen.getByText(
+        await screen.findByText(
           'The live server did not answer: the lives marked on air in the last 6 hours are counted.',
         ),
       ).toBeInTheDocument();

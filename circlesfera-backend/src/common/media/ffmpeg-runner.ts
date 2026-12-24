@@ -291,6 +291,9 @@ async function lengthByReading(
   return end > start ? end - start : null;
 }
 
+// The longest a timer can wait; a longer one would end at once.
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
 /**
  * Runs `work` with a signal that is aborted after `ms`. When the time is up
  * the answer is a rejection with `message` at once, and a program started
@@ -303,11 +306,14 @@ export function withTimeout<T>(
 ): Promise<T> {
   const controller = new AbortController();
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      const error = new Error(message);
-      reject(error);
-      controller.abort(error);
-    }, ms);
+    const timer = setTimeout(
+      () => {
+        const error = new Error(message);
+        reject(error);
+        controller.abort(error);
+      },
+      Math.min(ms, TIMER_MAX_MS),
+    );
     work(controller.signal).then(
       (value) => {
         clearTimeout(timer);

@@ -22,11 +22,15 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A recorder's file still there after this long is deleted by the nightly
-// clean-up, whatever became of its replay.
+// clean-up. One whose broadcast is still being recorded, or waits for its
+// replay, is kept as long as a recording is.
 const RAW_KEPT_MS = 48 * 60 * 60 * 1000;
 // The host's file of a broadcast, or one of its guests'.
 const RAW_FILE =
   /^live-[0-9a-f-]{36}-(?:host|cohost-\d+|guest-[0-9a-f-]{36}-\d+)\.mp4$/i;
+// Where the broadcast's id is in that name.
+const RAW_ID_AT = 'live-'.length;
+const RAW_ID_LENGTH = 36;
 // The recorder's own description of one of its jobs, named by the job's id.
 const JOB_FILE = /^(EG_[0-9A-Za-z]{12})\.json$/;
 const ERASE_PAGE = 100;
@@ -372,8 +376,10 @@ export class LiveRecordingsService {
     return erased;
   }
 
-  // The recorder's files older than 48 hours: a replay waiting for one of
-  // them is marked failed, as it will not be made any more.
+  // The recorder's files older than 48 hours, except those still needed: by a
+  // broadcast that goes on, or by a replay not made yet. One
+  // waiting for its replay longer than a recording is kept goes too, and the
+  // replay is marked failed.
   private async eraseOldRecorderFiles(now: Date): Promise<void> {
     const folder = recordingsFolder();
     const names = await fs.promises.readdir(folder).catch(() => []);
@@ -381,10 +387,22 @@ export class LiveRecordingsService {
       if (!RAW_FILE.test(name)) continue;
       const file = path.join(folder, name);
       const stat = await fs.promises.stat(file).catch(() => null);
-      if (!stat || now.getTime() - stat.mtimeMs < RAW_KEPT_MS) continue;
+      const age = stat ? now.getTime() - stat.mtimeMs : 0;
+      if (age < RAW_KEPT_MS) continue;
       // The rows first, then the file: both can be repeated, and one file
       // that fails does not stop the others.
       try {
+        const stream = await this.prisma.liveStream.findUnique({
+          where: { id: name.slice(RAW_ID_AT, RAW_ID_AT + RAW_ID_LENGTH) },
+          select: { recordingStatus: true },
+        });
+        if (
+          stream?.recordingStatus === 'RECORDING' ||
+          (stream?.recordingStatus === 'PROCESSING' &&
+            age < RECORDING_KEPT_DAYS * DAY_MS)
+        ) {
+          continue;
+        }
         await this.prisma.liveStream.updateMany({
           where: { recordingFile: name, recordingStatus: 'PROCESSING' },
           data: { recordingStatus: 'FAILED' },

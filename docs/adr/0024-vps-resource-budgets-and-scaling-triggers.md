@@ -109,6 +109,8 @@ see (each container's usage, Docker's disk use).
 
 ## Update (2026-11-25, PD-092): lives and recordings
 
+> Superseded by the update of 2026-12-24 below: the two limits were removed.
+
 Lives and their recordings run on CircleSfera's own LiveKit server and recorder (egress), on the
 same VPS, so they get a budget of their own: a count of what runs at once, not a percentage.
 
@@ -143,3 +145,31 @@ same VPS, so they get a budget of their own: a count of what runs at once, not a
 - **Signal:** the Operations page shows lives on air and recordings running against their
   limits, and the lives marked on air without a room. There is no alert on these: reaching the
   limit is the designed behaviour, not an incident.
+
+## Update (2026-12-24, PD-131): no limit on lives
+
+The owner removed every limit on lives: how many are on air and recorded at once, how long a
+recording is, how many a host schedules and how far ahead. `max_concurrent_lives` and
+`max_concurrent_recordings` no longer exist, nor `GET /live/capacity`.
+
+- **What keeps the rest of the app running:** the live service and the recorder run in containers
+  with their own ceiling (`docker-compose.prod.yml`: 2 CPUs and 1 GB, 4 CPUs and 4 GB). Under more
+  load than they take, lives and recordings get worse, and a recording may fail; the containers
+  do not take more of the server.
+- **How many are recorded:** as many as the recorder's processors take. It admits another while
+  what the running ones use leaves one processor under 80% of its 4
+  (`participant_cpu_cost: 1`; its own default sets 2 aside for each, one or two recordings in
+  all). Lower would let in one too many: overloaded, it ends its heaviest recording. One it refuses goes on unrecorded, and its host is told on air.
+- **Replays:** they have a queue of their own (`live-replays`, one at a time), so a long one does
+  not keep the uploaded videos waiting. One the disk has no room for waits.
+  Its memory (0.7 GB measured with 20 guest parts) is added to the backend's ceiling: 3840 MB.
+- **What still stops a recording:** the disk. With under 8% free nothing more is recorded and the
+  recordings running are stopped, their lives going on, because a full disk stops the database.
+  The host is told the live is not being recorded.
+- **What is not known:** how many lives and recordings those ceilings take. It was never measured.
+  Recording what each person sends without encoding it again would take far less, and is not built. The network of
+  the server is shared and has no ceiling of its own.
+- **Signal:** the Operations page counts lives on air and recordings running. The disk alert
+  (90% used) reaches staff before recordings stop (92%). A replay may use the disk up to 97%:
+  making it is what lets the recorder's files go. A replay larger than that 5% of the disk (about
+  8 hours of live for each 5 GB) waits until something else is deleted.

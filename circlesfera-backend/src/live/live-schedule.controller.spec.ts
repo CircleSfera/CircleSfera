@@ -20,7 +20,6 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
-import { LiveCapacityService } from './capacity/live-capacity.service.js';
 import { LiveController } from './live.controller.js';
 import { LiveService } from './live.service.js';
 import { LiveScheduleController } from './live-schedule.controller.js';
@@ -120,8 +119,8 @@ describe('LiveScheduleController', () => {
 
   it('answers the coded refusal of the service', async () => {
     schedule.schedule.mockRejectedValue(
-      AppException.Conflict(ErrorCode.LIVE_SCHEDULED_LIMIT, 'Too many', {
-        max: 5,
+      AppException.BadRequest(ErrorCode.LIVE_SCHEDULE_TIME_INVALID, 'Soon', {
+        minMinutes: 15,
       }),
     );
 
@@ -129,11 +128,11 @@ describe('LiveScheduleController', () => {
       .post('/api/v1/live/scheduled')
       .set(BEARER)
       .send({ title: 'Ensayo', startsAt: '2026-12-01T20:00:00.000Z' })
-      .expect(409);
+      .expect(400);
 
     expect(res.body).toMatchObject({
-      errorCode: ErrorCode.LIVE_SCHEDULED_LIMIT,
-      details: { max: 5 },
+      errorCode: ErrorCode.LIVE_SCHEDULE_TIME_INVALID,
+      details: { minMinutes: 15 },
     });
   });
 
@@ -226,7 +225,6 @@ describe('the routes of scheduled lives beside those of a live', () => {
         { provide: LiveScheduleService, useValue: schedule },
         { provide: LiveService, useValue: live },
         { provide: LiveStartNoticeService, useValue: {} },
-        { provide: LiveCapacityService, useValue: {} },
       ],
       guards: [
         { guard: JwtAuthGuard, mode: 'session' },

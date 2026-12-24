@@ -1,12 +1,9 @@
-import {
-  LIVE_SCHEDULE_MAX_DAYS,
-  LIVE_SCHEDULE_MIN_MINUTES,
-} from '@circlesfera/shared';
+import { LIVE_SCHEDULE_MIN_MINUTES } from '@circlesfera/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  earliestLiveStart,
   formatLiveStart,
   fromLocalInputValue,
-  liveScheduleBounds,
   liveScheduleProblem,
   offeredLiveStart,
   toLocalInputValue,
@@ -17,30 +14,23 @@ const DAY = 24 * 60 * MINUTE;
 // A moment with seconds in it, so rounding shows.
 const NOW = new Date(2026, 10, 3, 10, 7, 30).getTime();
 
-describe('liveScheduleBounds', () => {
-  it('runs from the earliest minute allowed to the furthest day allowed', () => {
-    const { min, max } = liveScheduleBounds(NOW);
+describe('earliestLiveStart', () => {
+  it('is the first whole minute allowed', () => {
+    const earliest = earliestLiveStart(NOW);
     // Rounded up to the whole minute: never before the earliest.
-    expect(min.getTime()).toBeGreaterThanOrEqual(
+    expect(earliest.getTime()).toBeGreaterThanOrEqual(
       NOW + LIVE_SCHEDULE_MIN_MINUTES * MINUTE,
     );
-    expect(min.getTime() - NOW).toBeLessThan(
+    expect(earliest.getTime() - NOW).toBeLessThan(
       (LIVE_SCHEDULE_MIN_MINUTES + 1) * MINUTE,
     );
-    expect(min.getSeconds()).toBe(0);
-    // Rounded down: never after the furthest.
-    expect(max.getTime()).toBeLessThanOrEqual(
-      NOW + LIVE_SCHEDULE_MAX_DAYS * DAY,
-    );
-    expect(NOW + LIVE_SCHEDULE_MAX_DAYS * DAY - max.getTime()).toBeLessThan(
-      MINUTE,
-    );
+    expect(earliest.getSeconds()).toBe(0);
   });
 
   it('offers a round time no earlier than the earliest', () => {
     const offered = offeredLiveStart(NOW);
     expect(offered.getTime()).toBeGreaterThanOrEqual(
-      liveScheduleBounds(NOW).min.getTime(),
+      earliestLiveStart(NOW).getTime(),
     );
     expect(offered.getMinutes() % 5).toBe(0);
     expect(liveScheduleProblem(offered, NOW)).toBeNull();
@@ -63,16 +53,8 @@ describe('liveScheduleProblem', () => {
     ).toBeNull();
   });
 
-  it('refuses a time further than the furthest', () => {
-    expect(
-      liveScheduleProblem(new Date(NOW + LIVE_SCHEDULE_MAX_DAYS * DAY), NOW),
-    ).toBeNull();
-    expect(
-      liveScheduleProblem(
-        new Date(NOW + LIVE_SCHEDULE_MAX_DAYS * DAY + 1),
-        NOW,
-      ),
-    ).toBe('too_far');
+  it('takes a time however far ahead', () => {
+    expect(liveScheduleProblem(new Date(NOW + 2 * 365 * DAY), NOW)).toBeNull();
   });
 });
 

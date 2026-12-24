@@ -414,6 +414,14 @@ describe('ffmpeg runner', () => {
       expect(seen?.aborted).toBe(false);
     });
 
+    it('gives work longer than a timer can wait its time, not none', async () => {
+      const work = new Promise<number>((done) => setTimeout(done, 30, 7));
+
+      await expect(
+        withTimeout(50 * 24 * 3_600_000, 'too slow', () => work),
+      ).resolves.toBe(7);
+    });
+
     it('rejects with the work’s error in time', async () => {
       const failure = new Error('broken');
 

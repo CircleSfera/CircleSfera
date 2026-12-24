@@ -3496,8 +3496,8 @@ enum LiveStatus {
   ENDED
 }
 
-// Where the recording of a broadcast is. SKIPPED_LIMIT: the recorder already
-// had as many recordings as it may make at once.
+// Where the recording of a broadcast is. SKIPPED_LIMIT is no longer written:
+// it stays for the broadcasts left unrecorded while recordings had a limit.
 enum LiveRecordingStatus {
   NONE
   RECORDING

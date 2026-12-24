@@ -15,6 +15,7 @@ import {
 import {
   hostFileName,
   isGuestFileName,
+  REPLAY_FREE_DISK_SHARE,
   recordingsFolder,
 } from '../../live/recording/live-recording.constants.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -22,6 +23,13 @@ import { StoredFilesService } from '../services/stored-files.service.js';
 
 /** The shortest time a replay is given to be made. */
 const REPLAY_MIN_MS = 10 * 60 * 1000;
+
+/**
+ * The most a replay takes, by its length: the ceilings of its picture and
+ * its sound (1296 kbps, as encoded below) and what the pieces add, 1400 kbps
+ * in all.
+ */
+const REPLAY_BYTES_PER_MS = 175;
 
 /**
  * The replay of a broadcast, kept small: one 720p rendition, quality-based
@@ -360,6 +368,29 @@ export class LiveReplayMaker {
     private readonly prisma: PrismaService,
     private readonly storedFiles: StoredFilesService,
   ) {}
+
+  /**
+   * Whether the disk has room for the replay of a broadcast at its largest,
+   * leaving free the share always kept. What cannot be read counts as room:
+   * make() says what is wrong with it.
+   */
+  async hasRoom(streamId: string | undefined): Promise<boolean> {
+    if (!streamId) return true;
+    try {
+      const stream = await this.prisma.liveStream.findUnique({
+        where: { id: streamId },
+        select: { recordingDurationMs: true },
+      });
+      const largest = (stream?.recordingDurationMs ?? 0) * REPLAY_BYTES_PER_MS;
+      const disk = await fs.promises.statfs(
+        path.join(process.cwd(), 'uploads'),
+      );
+      const kept = disk.blocks * REPLAY_FREE_DISK_SHARE;
+      return (disk.bavail - kept) * disk.bsize > largest;
+    } catch {
+      return true;
+    }
+  }
 
   async make(streamId: string | undefined): Promise<void> {
     if (!streamId) {

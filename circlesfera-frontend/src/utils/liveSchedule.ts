@@ -1,33 +1,26 @@
-import {
-  LIVE_SCHEDULE_MAX_DAYS,
-  LIVE_SCHEDULE_MIN_MINUTES,
-} from '@circlesfera/shared';
+import { LIVE_SCHEDULE_MIN_MINUTES } from '@circlesfera/shared';
 
-// When a live can be scheduled, as the picker shows it: between the earliest
-// and the furthest time the server accepts. The server checks again.
+// When a live can be scheduled, as the picker shows it: from the earliest
+// time the server accepts. The server checks again.
 
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 // The time first offered is rounded up to this many minutes.
 const OFFERED_STEP_MINUTES = 5;
 
-/** The earliest and the furthest a live can start, seen from `now`. */
-export function liveScheduleBounds(now: number = Date.now()) {
+/** The earliest a live can start, seen from `now`. */
+export function earliestLiveStart(now: number = Date.now()): Date {
   // The picker counts in whole minutes: the earliest is rounded up, so the
   // first minute it allows is never too soon.
-  const earliest =
+  return new Date(
     Math.ceil((now + LIVE_SCHEDULE_MIN_MINUTES * MINUTE_MS) / MINUTE_MS) *
-    MINUTE_MS;
-  const furthest =
-    Math.floor((now + LIVE_SCHEDULE_MAX_DAYS * DAY_MS) / MINUTE_MS) * MINUTE_MS;
-  return { min: new Date(earliest), max: new Date(furthest) };
+      MINUTE_MS,
+  );
 }
 
 /** The time offered first: the earliest, rounded up to a round minute. */
 export function offeredLiveStart(now: number = Date.now()): Date {
   const step = OFFERED_STEP_MINUTES * MINUTE_MS;
-  const { min } = liveScheduleBounds(now);
-  return new Date(Math.ceil(min.getTime() / step) * step);
+  return new Date(Math.ceil(earliestLiveStart(now).getTime() / step) * step);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -48,7 +41,7 @@ export function fromLocalInputValue(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export type LiveScheduleProblem = 'missing' | 'too_soon' | 'too_far';
+export type LiveScheduleProblem = 'missing' | 'too_soon';
 
 /** Why a chosen time cannot be scheduled, or null when it can. */
 export function liveScheduleProblem(
@@ -56,10 +49,9 @@ export function liveScheduleProblem(
   now: number = Date.now(),
 ): LiveScheduleProblem | null {
   if (!startsAt) return 'missing';
-  const at = startsAt.getTime();
-  if (at < now + LIVE_SCHEDULE_MIN_MINUTES * MINUTE_MS) return 'too_soon';
-  if (at > now + LIVE_SCHEDULE_MAX_DAYS * DAY_MS) return 'too_far';
-  return null;
+  return startsAt.getTime() < now + LIVE_SCHEDULE_MIN_MINUTES * MINUTE_MS
+    ? 'too_soon'
+    : null;
 }
 
 /**

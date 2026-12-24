@@ -108,6 +108,9 @@ export class OperationalMetricsService {
     @Optional()
     @Inject(REDIS_CLIENT)
     redis?: Redis,
+    @Optional()
+    @InjectQueue('live-replays')
+    private readonly liveReplaysQueue?: Queue,
   ) {
     this.alertGate = new DailyAlertGate(redis, 'ops:queue-alert');
   }
@@ -134,6 +137,7 @@ export class OperationalMetricsService {
       this.usersQueue,
       this.analyticsQueue,
       this.aiQueue,
+      this.liveReplaysQueue,
     ].filter((q): q is Queue => Boolean(q));
   }
 
@@ -225,8 +229,10 @@ export class OperationalMetricsService {
           });
         }
 
-        // Job age threshold check
-        if (oldestJobAgeMs >= this.thresholds.jobAgeAlertMs) {
+        // Job age threshold check. Replays are made one at a time and one can
+        // take hours: while one is being made, the others waiting are not late.
+        const ageCounts = queue.name !== 'live-replays' || active === 0;
+        if (ageCounts && oldestJobAgeMs >= this.thresholds.jobAgeAlertMs) {
           alerts.push({
             component: 'queue',
             identifier: queue.name,
@@ -236,7 +242,10 @@ export class OperationalMetricsService {
             severity: 'ALERT',
             message: `Queue [${queue.name}] latency alert: oldest job age ${Math.round(oldestJobAgeMs / 1000)}s.`,
           });
-        } else if (oldestJobAgeMs >= this.thresholds.jobAgeWarnMs) {
+        } else if (
+          ageCounts &&
+          oldestJobAgeMs >= this.thresholds.jobAgeWarnMs
+        ) {
           alerts.push({
             component: 'queue',
             identifier: queue.name,

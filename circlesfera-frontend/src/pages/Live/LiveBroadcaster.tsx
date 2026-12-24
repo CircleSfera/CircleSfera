@@ -10,9 +10,7 @@ import { Button } from '../../components/ui';
 import { buttonLook } from '../../components/ui/buttonLook';
 import '@livekit/components-styles';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
-import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   CalendarClock,
   Heart,
   HelpCircle,
@@ -58,15 +56,15 @@ import ConfirmModal from '../../components/modals/ConfirmModal';
 import { useStoryCamera } from '../../components/story/capture/useStoryCamera';
 import { LIVEKIT_URL } from '../../constants/livekit';
 import { useLiveGuests } from '../../hooks/useLiveGuests';
+import { useRecordingLost } from '../../hooks/useRecordingLost';
 import { apiClient as api } from '../../services/api';
 import {
   type LiveRecordingStart,
-  liveApi,
   type ScheduledLive,
 } from '../../services/live';
 import { useAuthStore } from '../../stores/authStore';
 import { useSocketStore } from '../../stores/socketStore';
-import { apiErrorCode, apiErrorMessage } from '../../utils/apiErrorMessage';
+import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { initialsAvatarUrl } from '../../utils/initialsAvatar';
 import { formatLiveStart } from '../../utils/liveSchedule';
 
@@ -92,7 +90,14 @@ export default function LiveBroadcaster() {
   const [hasStarted, setHasStarted] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isEnded, setIsEnded] = useState(false);
+  // Whether the live on air was told to be recorded.
+  const [isRecorded, setIsRecorded] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
+  // It can stop being recorded and go on: the host is told on air. Ending
+  // the live ends its recording too, which is no loss.
+  useRecordingLost(isRecorded && !isEnding && !isEnded ? streamId : null, () =>
+    toast(t('live.recording.not_recording')),
+  );
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const profile = useAuthStore((state) => state.profile);
   // The host sees themself before going live; the broadcast takes the
@@ -199,26 +204,6 @@ export default function LiveBroadcaster() {
   // The title as it is used: the one written, or the default one.
   const liveTitle = titleInput.trim() || t('live.default_title');
 
-  // Before going live: whether lives are full now, and whether this
-  // live would be recorded. Asked again while the host gets ready; the start
-  // checks again on the server.
-  const capacity = useQuery({
-    queryKey: ['live', 'capacity'],
-    queryFn: liveApi.getCapacity,
-    enabled: !hasStarted,
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
-    // One small answer, kept: the setup opened again shows the last one
-    // while it asks again, and leaving the screen leaves no timer behind.
-    gcTime: Number.POSITIVE_INFINITY,
-  });
-  // When the last ask failed, an older answer is not trusted: nothing is
-  // said and Go live is offered, the start deciding on the server.
-  const known = capacity.isError ? undefined : capacity.data;
-  const livesFull = known?.livesFull === true;
-  // A practice is never recorded: nothing to say about it.
-  const notRecorded = known?.recording === 'FULL' && audience !== 'PRACTICE';
-
   // Goes live with what the setup says, or from an upcoming live, which
   // brings its own title and audience.
   const goLive = async (
@@ -235,20 +220,16 @@ export default function LiveBroadcaster() {
       setSheet(null);
       setHasStarted(true);
       setStartedAt(Date.now());
-      // The recorder filled up, or was full: the live goes on, unrecorded,
-      // and the host is told so on air.
-      if (
-        (res.data.recording as LiveRecordingStart | undefined) ===
-        'SKIPPED_LIMIT'
-      ) {
-        toast(t('live.capacity.not_recorded_started'));
+      const recording = res.data.recording as LiveRecordingStart | undefined;
+      setIsRecorded(recording === 'RECORDING');
+      // The live goes on without its recording: the host is told on air.
+      if (recording === 'FAILED') {
+        toast(t('live.recording.not_recording'));
       }
     } catch (error) {
       toast.error(apiErrorMessage(error, t, 'live.start_failed'));
       setIsStarting(false);
       setStartingId(null);
-      // Lives filled up since the screen asked: it says so until there is room.
-      if (apiErrorCode(error) === 'LIVES_FULL') void capacity.refetch();
     }
   };
 
@@ -626,24 +607,9 @@ export default function LiveBroadcaster() {
           <p className="px-1 text-center text-xs text-white/80">
             {t(`live.audience.hint_${audience}`)} {t('live.setup_hint')}
           </p>
-          {livesFull || notRecorded ? (
-            <p
-              role="status"
-              className="live-glass flex items-start gap-2 rounded-2xl px-4 py-3 text-sm text-white"
-            >
-              <AlertTriangle
-                size={18}
-                className="mt-0.5 shrink-0 text-amber-300"
-                aria-hidden
-              />
-              {livesFull
-                ? t('live.capacity.full')
-                : t('live.capacity.not_recorded')}
-            </p>
-          ) : null}
           <button
             type="submit"
-            disabled={isStarting || livesFull}
+            disabled={isStarting}
             className={`button-alone ${buttonLook('primary')}`}
           >
             {isStarting ? t('live.starting') : t('live.start_button')}

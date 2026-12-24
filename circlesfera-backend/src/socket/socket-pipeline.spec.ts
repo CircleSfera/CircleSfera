@@ -252,7 +252,6 @@ describe('a realtime message, over a real socket', () => {
       {} as never,
       {} as never,
       { removeFromRoom } as never,
-      {} as never,
     );
   });
 

@@ -1,5 +1,4 @@
 import {
-  LIVE_SCHEDULE_MAX_DAYS,
   LIVE_SCHEDULE_MIN_MINUTES,
   type LiveAudience,
   type LiveScheduleAudience,
@@ -11,9 +10,9 @@ import { useScheduleLive } from '../../hooks/useScheduledLives';
 import type { ScheduledLive } from '../../services/live';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import {
+  earliestLiveStart,
   fromLocalInputValue,
   type LiveScheduleProblem,
-  liveScheduleBounds,
   liveScheduleProblem,
   offeredLiveStart,
   toLocalInputValue,
@@ -25,7 +24,6 @@ import { LiveSheet } from './LivePieces';
 const PROBLEM_KEYS: Record<LiveScheduleProblem, string> = {
   missing: 'live.schedule.error_missing',
   too_soon: 'live.schedule.error_too_soon',
-  too_far: 'live.schedule.error_too_far',
 };
 
 /**
@@ -54,12 +52,12 @@ export default function LiveScheduleSheet({
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   // The limits are read again each time the sheet opens.
-  const [bounds, setBounds] = useState(() => liveScheduleBounds());
+  const [earliest, setEarliest] = useState(() => earliestLiveStart());
   const schedule = useScheduleLive();
 
   useEffect(() => {
     if (!isOpen) return;
-    setBounds(liveScheduleBounds());
+    setEarliest(earliestLiveStart());
     setValue(toLocalInputValue(offeredLiveStart()));
     setProblem(null);
   }, [isOpen]);
@@ -75,7 +73,6 @@ export default function LiveScheduleSheet({
       setProblem(
         t(PROBLEM_KEYS[found ?? 'missing'], {
           min: LIVE_SCHEDULE_MIN_MINUTES,
-          days: LIVE_SCHEDULE_MAX_DAYS,
         }),
       );
       return;
@@ -128,8 +125,7 @@ export default function LiveScheduleSheet({
               type="datetime-local"
               required
               value={value}
-              min={toLocalInputValue(bounds.min)}
-              max={toLocalInputValue(bounds.max)}
+              min={toLocalInputValue(earliest)}
               onChange={(event) => {
                 setValue(event.target.value);
                 setProblem(null);
@@ -141,7 +137,6 @@ export default function LiveScheduleSheet({
             <p id={hintId} className="text-xs text-white/80">
               {t('live.schedule.limits_hint', {
                 min: LIVE_SCHEDULE_MIN_MINUTES,
-                days: LIVE_SCHEDULE_MAX_DAYS,
               })}
             </p>
           </div>

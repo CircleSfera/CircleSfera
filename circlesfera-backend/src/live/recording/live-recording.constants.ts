@@ -6,8 +6,20 @@ import * as path from 'node:path';
  */
 export const COHOST_PARTS_MAX = 20;
 
-/** The longest recording. The broadcast may go on; its recording stops. */
-export const RECORDING_MAX_MS = 4 * 60 * 60 * 1000;
+/**
+ * The share of the disk kept free: below it nothing more is recorded, as a
+ * full disk stops the database, and with it the whole app. Staff are alerted
+ * before (DISK_ALERT_RATIO).
+ */
+export const RECORDING_FREE_DISK_SHARE = 0.08;
+
+/**
+ * The share of the disk a replay leaves free. Less than what stops the
+ * recordings: making a replay is what lets the recorder's files go, so it
+ * must still have room once nothing more is recorded. One larger than the
+ * difference, of a very long live, waits until something else is deleted.
+ */
+export const REPLAY_FREE_DISK_SHARE = 0.03;
 
 /**
  * One person's camera, upright, as a live is shown: 720 x 1280 at 30 frames a

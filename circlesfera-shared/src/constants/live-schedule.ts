@@ -1,13 +1,7 @@
 import type { LiveAudience } from '../enums/live-audience.js';
 
-/** The furthest ahead a live can be scheduled, in days. */
-export const LIVE_SCHEDULE_MAX_DAYS = 90;
-
 /** The earliest a scheduled live can start, in minutes from now. */
 export const LIVE_SCHEDULE_MIN_MINUTES = 15;
-
-/** The most upcoming scheduled lives a host has at once. */
-export const LIVE_SCHEDULED_MAX = 5;
 
 /** How long before a scheduled live starts its reminders are sent, in minutes. */
 export const LIVE_REMINDER_LEAD_MINUTES = 15;

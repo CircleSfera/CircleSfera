@@ -66,6 +66,35 @@ describe('OperationalMetricsService', () => {
     expect(service.getThresholds().queueWaitingWarn).toBe(50);
   });
 
+  it.each([
+    ['are not late while one is being made', 1, []],
+    ['are late while none is being made', 0, ['oldestJobAgeMs']],
+  ])('the replays waiting %s', async (_label, active, metrics) => {
+    const replays = {
+      name: 'live-replays',
+      getJobCounts: vi.fn().mockResolvedValue({ waiting: 1, active }),
+      getJobs: vi
+        .fn()
+        .mockResolvedValue([{ timestamp: Date.now() - 6 * 3600_000 }]),
+    };
+    const none = undefined;
+    const watching = new OperationalMetricsService(
+      mockEventEmitter as unknown as EventEmitter2,
+      mockPresenceService as unknown as SocketPresenceService,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      replays as unknown as Queue,
+    );
+    const { alerts } = await watching.collectMetrics();
+    expect(alerts.map((alert) => alert.metric)).toEqual(metrics);
+  });
+
   it('collects metrics and returns HEALTHY status when within thresholds', async () => {
     const snapshot = await service.collectMetrics();
 

@@ -5,8 +5,7 @@ import type { ConfigService } from '@nestjs/config';
 import { EgressStatus, ServerError } from 'livekit-server-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
-import type { SystemSettingsService } from '../../system-settings/system-settings.service.js';
-import type { UploadsService } from '../../uploads/uploads.service.js';
+import type { LiveReplaysService } from '../../uploads/services/live-replays.service.js';
 import { COHOST_PARTS_MAX } from './live-recording.constants.js';
 import {
   LiveRecordingService,
@@ -61,17 +60,15 @@ type Mock = ReturnType<typeof vi.fn>;
 describe('LiveRecordingService', () => {
   let settings: Record<string, string | undefined>;
   let tx: {
-    $executeRaw: Mock;
-    liveStream: { count: Mock; update: Mock };
+    liveStream: { update: Mock };
     liveRecordingPart: { create: Mock };
   };
-  // The recordings' limit staff set (max_concurrent_recordings).
-  let atOnce: number;
   let prisma: {
     $transaction: Mock;
     liveStream: {
       findUnique: Mock;
       findMany: Mock;
+      update: Mock;
       updateMany: Mock;
       count: Mock;
     };
@@ -94,7 +91,12 @@ describe('LiveRecordingService', () => {
   let service: LiveRecordingService;
   let recordings: string;
   const raw = (file: string) => path.join(recordings, file);
-  let uploads: { enqueueLiveReplay: Mock; recoverLiveReplay: Mock };
+  let replays: { enqueue: Mock; recover: Mock };
+  // The share of the recordings' disk that is free, out of 100.
+  const diskWith = (bavail: number) =>
+    vi
+      .spyOn(fs.promises, 'statfs')
+      .mockResolvedValue({ bavail, blocks: 100 } as fs.StatsFs);
   const warnings = () =>
     vi.spyOn(
       (service as unknown as { logger: { warn: () => void } }).logger,
@@ -115,8 +117,7 @@ describe('LiveRecordingService', () => {
       LIVEKIT_API_SECRET: 'secret',
     };
     tx = {
-      $executeRaw: vi.fn(async () => 1),
-      liveStream: { count: vi.fn(async () => 0), update: vi.fn() },
+      liveStream: { update: vi.fn() },
       liveRecordingPart: { create: vi.fn(async () => ({ id: 'P_HOST' })) },
     };
     prisma = {
@@ -124,6 +125,7 @@ describe('LiveRecordingService', () => {
       liveStream: {
         findUnique: vi.fn(),
         findMany: vi.fn(async () => []),
+        update: vi.fn(),
         updateMany: vi.fn(async () => ({ count: 1 })),
         count: vi.fn(async () => 0),
       },
@@ -149,20 +151,15 @@ describe('LiveRecordingService', () => {
     sdk.startParticipantEgress.mockResolvedValue({ egressId: 'EG_1' });
     sdk.stopEgress.mockResolvedValue({});
     sdk.listEgress.mockResolvedValue([]);
-    uploads = {
-      enqueueLiveReplay: vi.fn(async () => undefined),
-      recoverLiveReplay: vi.fn(async () => true),
+    replays = {
+      enqueue: vi.fn(async () => undefined),
+      recover: vi.fn(async () => 'waiting'),
     };
-    atOnce = 2;
+    diskWith(50);
     service = new LiveRecordingService(
       prisma as unknown as PrismaService,
       { get: (key: string) => settings[key] } as unknown as ConfigService,
-      uploads as unknown as UploadsService,
-      {
-        getNumber: vi.fn(async (key: string) =>
-          key === 'max_concurrent_recordings' ? atOnce : Number.NaN,
-        ),
-      } as unknown as SystemSettingsService,
+      replays as unknown as LiveReplaysService,
     );
   });
 
@@ -172,11 +169,20 @@ describe('LiveRecordingService', () => {
     fs.rmSync(recordings, { recursive: true, force: true });
   });
 
-  describe('recordingsAtOnce', () => {
-    it('is the limit staff set, not an environment variable', async () => {
-      settings.LIVE_RECORDINGS_AT_ONCE = '7';
-      atOnce = 3;
-      await expect(service.recordingsAtOnce()).resolves.toBe(3);
+  describe('diskNearlyFull', () => {
+    it.each([
+      [7, true],
+      [8, false],
+    ])('with %i of 100 blocks free: %s', async (bavail, full) => {
+      diskWith(bavail);
+      await expect(service.diskNearlyFull()).resolves.toBe(full);
+    });
+
+    it('counts a disk that cannot be read as having room', async () => {
+      const warn = warnings();
+      vi.spyOn(fs.promises, 'statfs').mockRejectedValue(new Error('no disk'));
+      await expect(service.diskNearlyFull()).resolves.toBe(false);
+      expect(warn).toHaveBeenCalled();
     });
   });
 
@@ -312,10 +318,9 @@ describe('LiveRecordingService', () => {
       },
     );
 
-    it("takes a place under the lock and records the host's own camera and microphone to one MP4 file", async () => {
+    it("records the host's own camera and microphone to one MP4 file", async () => {
       await expect(start('s1', 'host-1')).resolves.toBe('RECORDING');
 
-      expect(tx.$executeRaw).toHaveBeenCalled();
       expect(tx.liveStream.update).toHaveBeenCalledWith({
         where: { id: 's1' },
         data: {
@@ -360,22 +365,24 @@ describe('LiveRecordingService', () => {
       expect(sdk.hosts).toEqual(['http://livekit:7880']);
     });
 
-    it('records no more broadcasts at once than staff set, and says one past it is not recorded', async () => {
-      tx.liveStream.count.mockResolvedValue(2);
-      await expect(start('s1', 'host-1')).resolves.toBe('SKIPPED_LIMIT');
-      expect(tx.liveStream.update).toHaveBeenCalledWith({
-        where: { id: 's1' },
-        data: { recordingStatus: 'SKIPPED_LIMIT' },
-      });
-      expect(tx.liveRecordingPart.create).not.toHaveBeenCalled();
-      expect(sdk.startParticipantEgress).not.toHaveBeenCalled();
-
-      atOnce = 3;
-      await expect(start('s2', 'host-2')).resolves.toBe('RECORDING');
+    it('records however many are being recorded', async () => {
+      prisma.liveStream.count.mockResolvedValue(200);
+      await expect(start('s1', 'host-1')).resolves.toBe('RECORDING');
       expect(sdk.startParticipantEgress).toHaveBeenCalledTimes(1);
     });
 
-    it('takes a place without asking the recorder, then begins it apart', async () => {
+    it('records nothing more when the disk is nearly full, and says so', async () => {
+      diskWith(2);
+      await expect(start('s1', 'host-1')).resolves.toBe('FAILED');
+      expect(prisma.liveStream.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { recordingStatus: 'FAILED' },
+      });
+      expect(tx.liveRecordingPart.create).not.toHaveBeenCalled();
+      expect(sdk.startParticipantEgress).not.toHaveBeenCalled();
+    });
+
+    it('opens a recording without asking the recorder, then begins it apart', async () => {
       await expect(service.place('s1')).resolves.toEqual({
         status: 'RECORDING',
         partId: 'P_HOST',
@@ -389,14 +396,7 @@ describe('LiveRecordingService', () => {
       expect(sdk.startParticipantEgress).toHaveBeenCalledTimes(1);
     });
 
-    it('counts only broadcasts still on air: one that ended takes no place while its files settle', async () => {
-      await start('s1', 'host-1');
-      expect(tx.liveStream.count).toHaveBeenCalledWith({
-        where: { recordingStatus: 'RECORDING', status: 'LIVE' },
-      });
-    });
-
-    it('leaves the broadcast as it is when no place can be taken', async () => {
+    it('leaves the broadcast as it is when its recording cannot be opened', async () => {
       prisma.$transaction.mockRejectedValue(new Error('db down'));
       await expect(start('s1', 'host-1')).resolves.toBe('FAILED');
       expect(sdk.startParticipantEgress).not.toHaveBeenCalled();
@@ -1082,7 +1082,6 @@ describe('LiveRecordingService', () => {
           id: true,
           status: true,
           endedAt: true,
-          recordingStartedAt: true,
           recordingParts: {
             select: {
               id: true,
@@ -1095,7 +1094,7 @@ describe('LiveRecordingService', () => {
             orderBy: { startedAt: 'asc' },
           },
         },
-        orderBy: { recordingStartedAt: 'asc' },
+        orderBy: { id: 'asc' },
         take: 50,
       });
     });
@@ -1131,12 +1130,40 @@ describe('LiveRecordingService', () => {
       expect(sdk.stopEgress.mock.calls).toEqual([['EG_1'], ['EG_C1']]);
     });
 
-    it('stops a recording at four hours while the broadcast goes on', async () => {
+    it('goes on recording however long the broadcast is', async () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([
-        running({ recordingStartedAt: minutesAgo(240) }),
+        running({ recordingStartedAt: minutesAgo(24 * 60) }),
       ]);
       jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
       await service.check(NOW);
+      expect(sdk.stopEgress).not.toHaveBeenCalled();
+    });
+
+    it('stops the recordings when the disk is nearly full, the broadcasts going on', async () => {
+      diskWith(2);
+      prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
+      jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
+      await service.check(NOW);
+      expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
+    });
+
+    it('checks every running recording, a page after another', async () => {
+      const page = Array.from({ length: 50 }, (_, i) =>
+        running({ id: `a${i}`, recordingParts: [] }),
+      );
+      prisma.liveStream.findMany
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce([
+          running({ id: 'z', status: 'ENDED', endedAt: minutesAgo(1) }),
+        ]);
+      jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
+      await service.check(NOW);
+      expect(prisma.liveStream.findMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: { recordingStatus: 'RECORDING', id: { gt: 'a49' } },
+        }),
+      );
       expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
 
@@ -1163,6 +1190,26 @@ describe('LiveRecordingService', () => {
       jobs({ EG_1: { status: EgressStatus.EGRESS_ENDING } });
       expect(await service.check(NOW)).toBe(0);
       expect(prisma.liveRecordingPart.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('saves a recording longer than the time the database can keep', async () => {
+      const days = 25n * 24n * 3600n * 1_000_000_000n;
+      prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
+      jobs({
+        EG_1: {
+          status: EgressStatus.EGRESS_COMPLETE,
+          fileResults: [fileOf({ duration: days })],
+        },
+      });
+      await service.check(NOW);
+      expect(prisma.liveRecordingPart.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'DONE',
+            durationMs: 2_147_483_647,
+          }),
+        }),
+      );
     });
 
     it.each([EgressStatus.EGRESS_COMPLETE, EgressStatus.EGRESS_LIMIT_REACHED])(
@@ -1192,7 +1239,7 @@ describe('LiveRecordingService', () => {
             recordingSizeBytes: 1_000_000n,
           },
         });
-        expect(uploads.enqueueLiveReplay).toHaveBeenCalledWith('s1');
+        expect(replays.enqueue).toHaveBeenCalledWith('s1');
       },
     );
 
@@ -1248,7 +1295,7 @@ describe('LiveRecordingService', () => {
       prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
       jobs({});
       stored = [doneHost];
-      uploads.enqueueLiveReplay.mockRejectedValue(new Error('redis down'));
+      replays.enqueue.mockRejectedValue(new Error('redis down'));
       expect(await service.check(NOW)).toBe(1);
     });
 
@@ -1258,22 +1305,51 @@ describe('LiveRecordingService', () => {
       stored = [doneHost];
       prisma.liveStream.updateMany.mockResolvedValue({ count: 0 });
       expect(await service.check(NOW)).toBe(0);
-      expect(uploads.enqueueLiveReplay).not.toHaveBeenCalled();
+      expect(replays.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('marks failed a recording whose replay was lost', async () => {
+      prisma.liveStream.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 's7' }]);
+      replays.recover.mockResolvedValueOnce('failed');
+      await service.check(NOW);
+      expect(prisma.liveStream.updateMany).toHaveBeenCalledWith({
+        where: { id: 's7', recordingStatus: 'PROCESSING' },
+        data: { recordingStatus: 'FAILED' },
+      });
     });
 
     it('asks again for the replay of each recording still waiting for one', async () => {
       prisma.liveStream.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 's7' }, { id: 's8' }]);
-      uploads.recoverLiveReplay.mockRejectedValueOnce('redis down');
+      replays.recover.mockRejectedValueOnce('redis down');
       await service.check(NOW);
       expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith({
         where: { recordingStatus: 'PROCESSING' },
         select: { id: true },
+        orderBy: { id: 'asc' },
         take: 50,
       });
-      expect(uploads.recoverLiveReplay).toHaveBeenCalledWith('s7');
-      expect(uploads.recoverLiveReplay).toHaveBeenCalledWith('s8');
+      expect(replays.recover).toHaveBeenCalledWith('s7');
+      expect(replays.recover).toHaveBeenCalledWith('s8');
+    });
+
+    it('looks at every recording waiting for its replay, however many', async () => {
+      const page = Array.from({ length: 50 }, (_, n) => ({ id: `w${n}` }));
+      prisma.liveStream.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce([{ id: 'last' }]);
+      await service.check(NOW);
+      expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { recordingStatus: 'PROCESSING', id: { gt: 'w49' } },
+        }),
+      );
+      expect(replays.recover).toHaveBeenCalledTimes(51);
+      expect(replays.recover).toHaveBeenLastCalledWith('last');
     });
 
     it.each([
@@ -1385,23 +1461,18 @@ describe('LiveRecordingService', () => {
           endedAt: minutesAgo(5),
           recordingParts: [hostPart({ id: 'P_2' })],
         }),
-        // Still on air: given up an hour past its longest.
+        // Still on air: waited for until it ends.
         running({
           id: 's3',
           recordingStartedAt: minutesAgo(301),
           recordingParts: [hostPart({ id: 'P_3' })],
-        }),
-        running({
-          id: 's4',
-          recordingStartedAt: null,
-          recordingParts: [hostPart({ id: 'P_4' })],
         }),
       ]);
       await service.check(NOW);
       const given = prisma.liveRecordingPart.updateMany.mock.calls.map(
         ([args]) => (args as { where: { id: string } }).where.id,
       );
-      expect(given).toEqual(['P_HOST', 'P_3', 'P_4']);
+      expect(given).toEqual(['P_HOST']);
     });
 
     it('never runs two checks at once on one server', async () => {
@@ -1413,7 +1484,9 @@ describe('LiveRecordingService', () => {
       );
       const first = service.check(NOW);
       expect(await service.check(NOW)).toBe(0);
-      expect(prisma.liveStream.findMany).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() =>
+        expect(prisma.liveStream.findMany).toHaveBeenCalledTimes(1),
+      );
       release([]);
       await first;
       await service.check(NOW);
