@@ -335,7 +335,16 @@ test('what is painted stays over the clips as it was done, and discarding a visi
   await expect(page.getByTestId('story-element')).toHaveCount(1);
   await page.getByRole('button', { name: 'Listo' }).last().click();
   await expect(page.getByTestId('story-composer')).toHaveCount(0);
-  await expect.poll(async () => (await layerPaint(page)).red).toBe(first.red);
+  // The picture before it goes away when this one is there: one read in
+  // between is asked for again.
+  await expect
+    .poll(() =>
+      layerPaint(page).then(
+        ({ red }) => red,
+        () => null,
+      ),
+    )
+    .toBe(first.red);
 
   // On to the caption and back: it is still there, over the video.
   await editor.getByRole('button', { name: 'Siguiente', exact: true }).click();
