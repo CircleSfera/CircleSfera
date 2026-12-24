@@ -15,6 +15,7 @@ const OBSERVED_QUEUES = [
   'users-processing',
   'analytics-processing',
   'ai-processing',
+  'live-replays',
 ];
 
 @Module({})

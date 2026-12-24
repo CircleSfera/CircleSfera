@@ -140,10 +140,11 @@ services:
     # node:24-alpine; 1120 MiB at 2g, too close to the 1 GiB heap alert of
     # health/resource-budgets.ts for the alert to fire before a crash), so no
     # NODE_OPTIONS. The rest is for the ffmpeg transcodes
-    # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default), which run in this
-    # container and count against it.
-    mem_limit: 3g
-    memswap_limit: 3g
+    # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default) and for one replay of a
+    # live, which run in this container and count against it. The largest
+    # replay, with 20 guest parts, was measured at 0.7 GB.
+    mem_limit: 3840m
+    memswap_limit: 3840m
     networks:
       - circlesfera-network
 
@@ -230,10 +231,11 @@ services:
         redis:
           address: redis:6379
           password: ${REDIS_PASSWORD}
-        # It takes another recording while its processors have room, by what
-        # they are using, not by the 2 whole ones it sets aside on its own.
+        # It takes another recording while its processors have one whole one
+        # to spare, not the 2 it sets aside on its own. Less would let in one
+        # too many, and it ends a running recording when they are overloaded.
         cpu_cost:
-          participant_cpu_cost: 0.5
+          participant_cpu_cost: 1
     volumes:
       - recordings_data:/out
     depends_on:

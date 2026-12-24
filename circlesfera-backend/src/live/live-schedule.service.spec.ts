@@ -360,6 +360,7 @@ describe('LiveScheduleService', () => {
 
       const args = prisma.scheduledLive.findMany.mock.calls[0][0];
       expect(args.where.audience).toEqual({ in: ['EVERYONE'] });
+      expect(args.take).toBe(50);
       expect(args.select.reminders.where).toEqual({ profileId: 'viewer' });
       expect(live.reminded).toBe(true);
       expect(live).not.toHaveProperty('reminderCount');

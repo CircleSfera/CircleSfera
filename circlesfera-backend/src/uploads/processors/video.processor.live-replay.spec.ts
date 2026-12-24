@@ -9,6 +9,7 @@ describe('VideoProcessor: a replay left in the queue of the videos', () => {
   const job = {
     name: 'live-replay',
     data: { streamId: 's1' },
+    opts: { removeOnComplete: { count: 100 } },
   } as unknown as Job<{ url: string; streamId?: string }>;
 
   it('is passed on to the queue of the replays', async () => {
@@ -22,6 +23,7 @@ describe('VideoProcessor: a replay left in the queue of the videos', () => {
     );
     await processor.process(job);
     expect(enqueue).toHaveBeenCalledWith('s1');
+    expect(job.opts.removeOnComplete).toBe(true);
   });
 
   it('is refused where there is no such queue', async () => {

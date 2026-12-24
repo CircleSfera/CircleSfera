@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { UnrecoverableError } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ffprobe, runFfmpeg } from '../../common/media/ffmpeg-runner.js';
+import { RECORDING_FREE_DISK_SHARE } from '../../live/recording/live-recording.constants.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
 import {
@@ -102,23 +103,28 @@ describe('LiveReplayMaker', () => {
   });
 
   describe('hasRoom', () => {
-    // A disk of 1000 blocks of one byte; 50 of them are always kept free.
+    // A disk of 1000 blocks of 1 MB; 30 of them are always kept free. A
+    // replay of 90 seconds takes 15.75 MB at most.
     const diskWith = (bavail: number) =>
       vi
         .spyOn(fs.promises, 'statfs')
-        .mockResolvedValue({ bavail, blocks: 1000, bsize: 1 } as fs.StatsFs);
+        .mockResolvedValue({ bavail, blocks: 1000, bsize: 1e6 } as fs.StatsFs);
 
     it.each([
-      [53, false],
-      [54, true],
-    ])('for a recording of 3 bytes with %i free: %s', async (free, room) => {
+      [45, false],
+      [46, true],
+    ])('for 90 seconds with %i MB free: %s', async (free, room) => {
       diskWith(free);
       await expect(maker.hasRoom(STREAM)).resolves.toBe(room);
     });
 
+    it('is still there for a replay once nothing more is recorded', async () => {
+      diskWith(1000 * RECORDING_FREE_DISK_SHARE - 1);
+      await expect(maker.hasRoom(STREAM)).resolves.toBe(true);
+    });
+
     it('counts what cannot be read as room: making it says what is wrong', async () => {
-      diskWith(0);
-      fs.rmSync(path.join(recordings, FILE));
+      vi.spyOn(fs.promises, 'statfs').mockRejectedValue(new Error('no disk'));
       await expect(maker.hasRoom(STREAM)).resolves.toBe(true);
       await expect(maker.hasRoom(undefined)).resolves.toBe(true);
     });

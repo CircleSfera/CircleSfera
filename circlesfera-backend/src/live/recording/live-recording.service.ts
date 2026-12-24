@@ -785,12 +785,7 @@ export class LiveRecordingService {
         }
       }
       // A recording whose replay was never asked for, or whose job is gone.
-      const waiting = await this.prisma.liveStream.findMany({
-        where: { recordingStatus: 'PROCESSING' },
-        select: { id: true },
-        take: POLL_PAGE,
-      });
-      for (const stream of waiting) {
+      for await (const stream of this.waitingReplays()) {
         try {
           if ((await this.replays.recover(stream.id)) !== 'failed') continue;
           this.logger.error(`The replay of broadcast ${stream.id} was lost`);
@@ -838,6 +833,26 @@ export class LiveRecordingService {
             orderBy: { startedAt: 'asc' },
           },
         },
+        orderBy: { id: 'asc' },
+        take: POLL_PAGE,
+      });
+      yield* page;
+      if (page.length < POLL_PAGE) return;
+      after = page[page.length - 1]?.id;
+    }
+  }
+
+  // Every recording waiting for its replay, a page at a time: replays are
+  // made one by one, so many can wait.
+  private async *waitingReplays(): AsyncGenerator<{ id: string }> {
+    let after: string | undefined;
+    for (;;) {
+      const page: { id: string }[] = await this.prisma.liveStream.findMany({
+        where: {
+          recordingStatus: 'PROCESSING',
+          ...(after ? { id: { gt: after } } : {}),
+        },
+        select: { id: true },
         orderBy: { id: 'asc' },
         take: POLL_PAGE,
       });

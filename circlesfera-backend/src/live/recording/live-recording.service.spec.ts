@@ -171,8 +171,8 @@ describe('LiveRecordingService', () => {
 
   describe('diskNearlyFull', () => {
     it.each([
-      [4, true],
-      [5, false],
+      [7, true],
+      [8, false],
     ])('with %i of 100 blocks free: %s', async (bavail, full) => {
       diskWith(bavail);
       await expect(service.diskNearlyFull()).resolves.toBe(full);
@@ -1309,10 +1309,27 @@ describe('LiveRecordingService', () => {
       expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith({
         where: { recordingStatus: 'PROCESSING' },
         select: { id: true },
+        orderBy: { id: 'asc' },
         take: 50,
       });
       expect(replays.recover).toHaveBeenCalledWith('s7');
       expect(replays.recover).toHaveBeenCalledWith('s8');
+    });
+
+    it('looks at every recording waiting for its replay, however many', async () => {
+      const page = Array.from({ length: 50 }, (_, n) => ({ id: `w${n}` }));
+      prisma.liveStream.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce([{ id: 'last' }]);
+      await service.check(NOW);
+      expect(prisma.liveStream.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { recordingStatus: 'PROCESSING', id: { gt: 'w49' } },
+        }),
+      );
+      expect(replays.recover).toHaveBeenCalledTimes(51);
+      expect(replays.recover).toHaveBeenLastCalledWith('last');
     });
 
     it.each([

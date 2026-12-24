@@ -133,6 +133,9 @@ export class VideoProcessor extends WorkerHost {
     }
     if (job.name === LIVE_REPLAY_JOB) {
       await this.passOnLiveReplay(job.data?.streamId);
+      // Not kept once done: a server on the code before would take it for a
+      // replay already made.
+      job.opts.removeOnComplete = true;
       return;
     }
     if (job.name && job.name !== 'transcode' && job.name !== '__default__') {
