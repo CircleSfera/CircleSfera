@@ -147,6 +147,22 @@ type MissedDispute = Prisma.PaymentDisputeGetPayload<{
   select: typeof MISSED_DISPUTE_SELECT;
 }>;
 
+// Payments taken before this moment may have been refunded when the ledger did
+// not say how much: of one marked as refunded with no figure, nobody can tell
+// what a dispute lost in part left of it, and it stays as it is.
+const REFUNDS_COUNTED_SINCE = new Date('2026-11-03T00:00:00Z');
+
+const mayHideRefunds = (payment: {
+  status: string;
+  refundedCents: number;
+  takenBackCents: number;
+  createdAt: Date;
+}): boolean =>
+  payment.status === 'REFUNDED' &&
+  payment.refundedCents === 0 &&
+  payment.takenBackCents === 0 &&
+  payment.createdAt < REFUNDS_COUNTED_SINCE;
+
 // What the bank took back only in part: staff check what else is owed.
 type PartlyLost = { kind: 'promotion' | 'ad-payment'; id: string };
 
@@ -781,9 +797,9 @@ export class PaymentEventsService {
 
   // What a dispute does to its payment, once the dispute is mirrored. Open,
   // the payment is held: it counts nowhere. Released, it counts again. Lost, it
-  // is REFUNDED, or keeps what the bank left of it. An inquiry, which the bank opens before any dispute,
-  // changes nothing. The mirrored row holds the latest state, so a notice
-  // arriving late never reopens a closed dispute.
+  // is REFUNDED, or keeps what the bank left of it. An inquiry, which the bank
+  // opens before any dispute, changes nothing. The mirrored row holds the
+  // latest state, so a notice arriving late never reopens a closed dispute.
   async applyDisputeToPayment(dispute: StripeDisputePayload): Promise<void> {
     const paymentIntentId = stripeId(dispute.payment_intent);
     if (!dispute?.id || !paymentIntentId) {
@@ -943,13 +959,16 @@ export class PaymentEventsService {
       },
       select: {
         stripePaymentIntentId: true,
+        status: true,
         amount: true,
         refundedCents: true,
+        takenBackCents: true,
+        createdAt: true,
       },
     });
     return payments.flatMap((payment) =>
       // Of one refunded whole, nothing is left for the bank to have taken.
-      payment.refundedCents < payment.amount
+      payment.refundedCents < payment.amount && !mayHideRefunds(payment)
         ? lost
             .filter(
               (one) =>
@@ -1070,7 +1089,7 @@ export class PaymentEventsService {
       const isWritten =
         tx.status === ledger.status &&
         tx.takenBackCents === ledger.takenBackCents;
-      if (tx.status !== 'FAILED' && !isWritten) {
+      if (tx.status !== 'FAILED' && !isWritten && !mayHideRefunds(tx)) {
         await db.transaction.update({ where: { id: tx.id }, data: ledger });
       }
       return toRefund;
@@ -1192,6 +1211,7 @@ export class PaymentEventsService {
         currency: true,
         refundedCents: true,
         takenBackCents: true,
+        createdAt: true,
         adPaymentId: true,
         promotionId: true,
       },

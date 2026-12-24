@@ -20,6 +20,7 @@ import {
   settleAdReview,
 } from '../common/ads/ad-review.js';
 import {
+  closeLeft,
   owedByHand,
   PAID_SELECT,
   transferredFor,
@@ -382,21 +383,28 @@ export async function followAdPayment(
   }
   // What it had not spent is written down now that it is over: paid again, the
   // campaign counts from zero, and nobody could tell what is owed if that
-  // refund fails later.
-  if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
-  if (!toStaff) return false;
+  // refund fails, or the bank decides for us, later.
+  if (!toStaff) {
+    if (what === 'lost' || what === 'refunded') {
+      await closeAdPayments(tx, campaignId, adPaymentId);
+    }
+    return false;
+  }
   // Taken back in part, staff are asked for the rest only if some of it is
   // still owed.
   await closeAdPayments(tx, campaignId);
-  return isOwedByHand(tx, adPaymentId);
+  const { owedCents, unspentCents } = await owedOf(tx, adPaymentId);
+  if (owedCents > 0) return true;
+  await closeLeft(tx, { promotionId: null, adPaymentId }, unspentCents);
+  return false;
 }
 
-// Whether something of what a payment left to staff did not spend has not
-// been given back, by a refund or by the bank.
-async function isOwedByHand(
+// What a payment did not spend, and how much of it has not been given back, by
+// a refund or by the bank.
+async function owedOf(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
-): Promise<boolean> {
+): Promise<{ owedCents: number; unspentCents: number }> {
   const payment = await tx.adCampaignPayment.findUniqueOrThrow({
     where: { id: adPaymentId },
     select: {
@@ -410,13 +418,15 @@ async function isOwedByHand(
     where: { adPaymentId, amount: { gt: 0 } },
     select: PAID_SELECT,
   });
-  const owed = owedByHand(
-    unspentWithVat(payment) - (payment.refundWaivedCents ?? 0),
+  const unspentCents =
+    unspentWithVat(payment) - (payment.refundWaivedCents ?? 0);
+  const owedCents = owedByHand(
+    unspentCents,
     await transferredFor(tx, { promotionId: null, adPaymentId }),
     paid,
     await bankSideOf(tx, paid?.stripePaymentIntentId),
   );
-  return owed > 0;
+  return { owedCents, unspentCents };
 }
 
 async function isAnyDisputed(
@@ -454,6 +464,28 @@ async function settleRefundOf(
         refundSkippedReason: null,
       },
     });
+    // Lost before, and decided for us since: what it did not spend is owed
+    // again, unless it was given back meanwhile.
+    const closedByLoss = {
+      id: adPaymentId,
+      closedAt: { not: null },
+      refundedCents: null,
+      refundBudgetCents: { gt: 0 },
+    } satisfies Prisma.AdCampaignPaymentWhereInput;
+    if (
+      (await tx.adCampaignPayment.count({ where: closedByLoss })) > 0 &&
+      (await owedOf(tx, adPaymentId)).owedCents > 0
+    ) {
+      await tx.adCampaignPayment.updateMany({
+        where: closedByLoss,
+        data: {
+          closedAt: null,
+          refundAttempts: null,
+          refundSkippedAt: null,
+          refundSkippedReason: null,
+        },
+      });
+    }
   }
   if (what === 'refunded') {
     // Given back whole by hand, nothing more is owed. Our own refund closes

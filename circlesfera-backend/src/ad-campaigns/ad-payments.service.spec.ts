@@ -1236,9 +1236,38 @@ describe('paying a campaign', () => {
       // 3000 not spent, with its VAT.
       Object.assign(db.transactions[0], { refundedCents: 3630 });
       await dispute(session, 'lost', 'dp_1', 1000);
-      expect(paymentRow().refundBudgetCents).toBe(3000);
+      expect(paymentRow()).toMatchObject({
+        refundBudgetCents: 3000,
+        refundedCents: 3630,
+        // Nor does it wait in their list.
+        closedAt: expect.any(Date),
+      });
       expect(Sentry.captureMessage).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['is given back', 0, 1],
+      ['is not given back twice', 6050, 0],
+    ])(
+      'what it did not spend %s when the bank decides for us after taking it all back',
+      async (_case, refundedCents, times) => {
+        const { campaign, session } = await paid();
+        Object.assign(campaign, { spentCents: 1000 });
+        await dispute(session, 'lost');
+        await refunds.refundWhatIsDue();
+        expect(provider.refundWithCreditNote).not.toHaveBeenCalled();
+
+        Object.assign(db.transactions[0], { refundedCents });
+        await dispute(session, 'won');
+        await refunds.refundWhatIsDue();
+        expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(times);
+        if (times) {
+          expect(provider.refundWithCreditNote).toHaveBeenCalledWith(
+            expect.objectContaining({ amountBeforeTaxCents: 4000 }),
+          );
+        }
+      },
+    );
 
     it('is due again when what stopped it was a dispute now won', async () => {
       const { campaign, session } = await paid();
@@ -2249,6 +2278,33 @@ describe('paying a campaign', () => {
       expect(db.payments[1].refundBudgetCents).toBe(1500);
       expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      [
+        'given back by hand',
+        (session: Parameters<typeof dispute>[0]) =>
+          events.handleChargeRefunded({
+            payment_intent: `pi_${session.id}`,
+            amount: 6050,
+            amount_refunded: 6050,
+          }),
+      ],
+      [
+        'taken back by the bank',
+        (session: Parameters<typeof dispute>[0]) => dispute(session, 'lost'),
+      ],
+    ])(
+      'gives back of the others no more than what was not spent when the first is %s',
+      async (_case, givenBack) => {
+        const { campaign, first } = await raised();
+        Object.assign(campaign, { spentCents: 1000 });
+        await givenBack(first);
+        // 5500 not spent of 6500: 5000 of the first, and the rest.
+        expect(
+          db.payments.map(({ refundBudgetCents }) => refundBudgetCents),
+        ).toEqual([5000, 500]);
+      },
+    );
 
     it('leaves alone a campaign paid again since', async () => {
       const { campaign, first, second } = await raised();

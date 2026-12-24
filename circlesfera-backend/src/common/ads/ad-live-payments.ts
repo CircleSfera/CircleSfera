@@ -58,8 +58,9 @@ export async function isStillPaid(
 // from the last payment first. From here on they no longer pay for it, and
 // the amount never changes, however often the refund is tried. One spent
 // whole is closed: nothing of it is owed. `givenBackId` is one closed already
-// because it was given back whole, whose amount was not worked out: it is
-// what is owed if that refund fails.
+// because all of it is back with the buyer, whose amount was not worked out:
+// it is what is owed if that is undone. It counts as not spent before the
+// others, or the buyer would be given back more than they did not spend.
 export async function closeAdPayments(
   tx: Prisma.TransactionClient,
   campaignId: string,
@@ -81,6 +82,11 @@ export async function closeAdPayments(
       select: { id: true, budgetCents: true },
     }),
   ]);
+  if (givenBackId) {
+    payments.sort(
+      (a, b) => Number(b.id === givenBackId) - Number(a.id === givenBackId),
+    );
+  }
   const paid = payments.reduce((sum, payment) => sum + payment.budgetCents, 0);
   let unspent = Math.max(0, paid - (campaign?.spentCents ?? 0));
   for (const { id, budgetCents } of payments) {

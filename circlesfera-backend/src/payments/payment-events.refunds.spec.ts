@@ -15,6 +15,7 @@ const PAYMENT = {
   currency: 'EUR',
   refundedCents: 0,
   takenBackCents: 0,
+  createdAt: new Date('2026-12-01T00:00:00Z'),
 };
 
 describe('PaymentEventsService: refunds and disputes', () => {
@@ -703,17 +704,25 @@ describe('PaymentEventsService: refunds and disputes', () => {
       });
 
       it.each([
-        ['is written down later', 0, 'REFUNDED', 1],
-        ['is left alone once refunded whole', 1000, 'REFUNDED', 0],
+        ['is written down later', 0, '2026-12-01', 1],
+        ['is left alone once refunded whole', 1000, '2026-12-01', 0],
+        // Nobody can tell the refund from what the bank took.
+        ['is left alone when a refund may hide in it', 0, '2026-10-01', 0],
       ])(
         'before that was counted, %s',
-        async (_case, refundedCents, status, times) => {
-          await lost(400, { status, refundedCents } as object);
+        async (_case, refundedCents, day, times) => {
+          const payment = {
+            ...PAYMENT,
+            stripePaymentIntentId: 'pi_1',
+            status: 'REFUNDED',
+            refundedCents,
+            createdAt: new Date(day),
+          };
+          await lost(400, payment as object);
+          if (!times) expect(written()).toBeUndefined();
           prisma.transaction.update.mockClear();
           prisma.transaction.findMany.mockImplementation(async ({ where }) =>
-            where.takenBackCents === 0
-              ? [{ stripePaymentIntentId: 'pi_1', amount: 1000, refundedCents }]
-              : [],
+            where.takenBackCents === 0 ? [payment] : [],
           );
           prisma.paymentDispute.findMany.mockResolvedValue([
             {
