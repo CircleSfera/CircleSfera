@@ -6,7 +6,7 @@ import {
 } from '../../../../common/promotions/promotable-post.js';
 import { whyNotShown } from '../../../../common/promotions/promotion-not-shown.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
-import { ownPromotion } from '../own-promotion.js';
+import { ownPromotion, refundOfEnded } from '../own-promotion.js';
 
 @Injectable()
 export class GetPromotionsQuery {
@@ -116,6 +116,10 @@ export class GetPromotionsQuery {
           ...ownPromotion(promo),
           target,
           notShown,
+          moneyBack:
+            promo.status === PromotionStatus.REJECTED
+              ? refundOfEnded(promo)
+              : null,
         };
       }),
     );

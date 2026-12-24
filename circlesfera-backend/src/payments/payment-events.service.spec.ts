@@ -179,7 +179,10 @@ describe('PaymentEventsService', () => {
 
       expect(prisma.promotion.updateMany).toHaveBeenLastCalledWith({
         where: { id: 'promo_late' },
-        data: { chargedAt: expect.any(Date) },
+        data: {
+          chargedAt: expect.any(Date),
+          notShownReason: 'PAID_ONCE_ENDED',
+        },
       });
       expect(prisma.transaction.create).toHaveBeenCalledWith({
         data: expect.objectContaining({

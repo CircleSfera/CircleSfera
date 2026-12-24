@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AnalyticsModule } from '../analytics/analytics.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { StripeModule } from '../stripe/stripe.module.js';
 import { CreatorController } from './creator.controller.js';
@@ -24,7 +25,7 @@ import { EstimatePromotionReachQuery } from './use-cases/promotions/queries/esti
 import { GetPromotionsQuery } from './use-cases/promotions/queries/get-promotions.query.js';
 
 @Module({
-  imports: [PrismaModule, AnalyticsModule, StripeModule],
+  imports: [PrismaModule, AnalyticsModule, StripeModule, NotificationsModule],
   controllers: [CreatorController],
   providers: [
     // Analytics

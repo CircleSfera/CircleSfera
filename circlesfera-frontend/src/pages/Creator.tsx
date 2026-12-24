@@ -97,7 +97,9 @@ export default function Creator() {
           ? creatorToast(t('creator.promotions.payment_rejected'), 'error')
           : state === 'CANCELLED'
             ? creatorToast(t('creator.promotions.payment_of_cancelled'), 'info')
-            : creatorToast(t('creator.promotions.payment_success'), 'success');
+            : state
+              ? creatorToast(t('creator.promotions.payment_success'), 'success')
+              : creatorToast(t('creator.promotions.payment_received'), 'info');
       if (id) {
         creatorApi.getPromotionState(id).then(
           ({ data }) => say(data.status),

@@ -2899,6 +2899,7 @@
       "redirecting": "Redirecting to secure checkout...",
       "payment_success": "Promotion payment received. The campaign will activate shortly.",
       "payment_cancelled": "Promotion payment cancelled. The campaign remains pending.",
+      "payment_received": "We received your payment. The list shows how the promotion stands.",
       "payment_rejected": "We rejected this promotion and it will not be shown. What you paid goes back to you.",
       "payment_of_cancelled": "This promotion is cancelled and will not be shown. What you paid goes back to you.",
       "rejected_refunded": "The budget it did not use was given back to you.",

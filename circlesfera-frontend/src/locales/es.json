@@ -2899,6 +2899,7 @@
       "redirecting": "Redirigiendo a pago seguro...",
       "payment_success": "Pago de promoción recibido. La campaña se activará en breve.",
       "payment_cancelled": "Pago de promoción cancelado. La campaña sigue pendiente.",
+      "payment_received": "Hemos recibido tu pago. En la lista verás cómo queda la promoción.",
       "payment_rejected": "Hemos rechazado esta promoción y no se mostrará. Te devolvemos lo que has pagado.",
       "payment_of_cancelled": "Esta promoción está cancelada y no se mostrará. Te devolvemos lo que has pagado.",
       "rejected_refunded": "Se te ha devuelto el presupuesto que no se usó.",

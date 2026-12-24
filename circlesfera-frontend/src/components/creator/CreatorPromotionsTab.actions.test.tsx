@@ -124,22 +124,18 @@ describe('CreatorPromotionsTab with campaigns', () => {
   });
 
   it.each([
-    [
-      { refundedAt: day(0) },
-      'The budget it did not use was given back to you.',
-    ],
-    [{}, 'The budget it did not use is being given back to you.'],
-    [{ chargedAt: null }, null],
-  ])(
-    'says why one was rejected, what happens with its money and how to appeal: %o',
-    async (over, money) => {
+    ['DONE', 'The budget it did not use was given back to you.'],
+    ['UNDER_WAY', 'The budget it did not use is being given back to you.'],
+    [null, null],
+  ] as const)(
+    'says why one was rejected, what happens with its money and how to appeal: %s',
+    async (refund, money) => {
       await show([
         promo('a', {
           status: 'REJECTED',
-          chargedAt: day(-2),
           rejectionRule: 'MISLEADING',
           rejectionReason: 'There is no such discount',
-          ...over,
+          moneyBack: refund,
         }),
       ]);
 

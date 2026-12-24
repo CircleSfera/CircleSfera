@@ -96,8 +96,9 @@ export interface CreatorPromotion {
   refundedAt?: string | null;
   // The bank disputes its payment, or took it back.
   disputedAt?: string | null;
-  // When it was paid. One never paid has nothing to give back.
-  chargedAt?: string | null;
+  // What happens with the money a rejected one did not spend, when it is
+  // known: given back, or on its way.
+  moneyBack?: 'DONE' | 'UNDER_WAY' | null;
   // The rule a rejected one breaks, and the facts.
   rejectionRule?: string | null;
   rejectionReason?: string | null;

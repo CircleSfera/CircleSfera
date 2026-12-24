@@ -1,9 +1,11 @@
+import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 
 /**
  * The Profile that is told about a promotion: of those of the person who
- * bought it, the one whose post it promotes, or their first when that post is
- * gone. None once the account is erased.
+ * bought it, the one whose post it promotes, or when that post is gone their
+ * first that can open its promotions, or their first of all. None once the
+ * account is erased.
  */
 export async function promotionBuyerProfile(
   prisma: Pick<PrismaService, 'post' | 'profile'>,
@@ -14,10 +16,13 @@ export async function promotionBuyerProfile(
     select: { profileId: true },
   });
   if (post) return post.profileId;
-  const first = await prisma.profile.findFirst({
-    where: { userId },
-    select: { id: true },
-    orderBy: { createdAt: 'asc' },
-  });
-  return first?.id ?? null;
+  const first = (where: Prisma.ProfileWhereInput) =>
+    prisma.profile.findFirst({
+      where: { userId, ...where },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  const profile =
+    (await first({ accountType: { not: 'PERSONAL' } })) ?? (await first({}));
+  return profile?.id ?? null;
 }

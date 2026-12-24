@@ -99,6 +99,31 @@ describe('NotificationsService', () => {
       );
     });
 
+    it('opens the list of notices from the push of one nobody sent', async () => {
+      mockPrismaService.notification.findFirst.mockResolvedValueOnce(null);
+      mockPrismaService.notification.create.mockImplementationOnce(
+        async ({ data }: { data: object }) => ({
+          id: 'n-3',
+          ...data,
+          sender: null,
+        }),
+      );
+      await service.create({
+        recipientId: 'p-1',
+        type: 'PAYMENT',
+        notice: { key: 'promotion_not_shown', reason: 'PAID_ONCE_ENDED' },
+        targetType: 'promotion_not_shown',
+        targetId: 'promo-1',
+      });
+      expect(mockPushService.sendNotification).toHaveBeenLastCalledWith(
+        'p-1',
+        expect.objectContaining({
+          data: expect.objectContaining({ url: '/notifications' }),
+        }),
+        null,
+      );
+    });
+
     it('uses the default language when the recipient cannot be read', async () => {
       mockPrismaService.notification.findFirst.mockResolvedValueOnce(null);
       mockPrismaService.profile.findUnique.mockRejectedValueOnce(

@@ -243,13 +243,15 @@ export default function CreatorPromotionsTab({ onToast }: Props) {
                 {t('creator.campaigns.appeal')}
               </Link>
             </p>
-            {promo.refundedAt ? (
-              <p>{t('creator.promotions.rejected_refunded')}</p>
-            ) : promo.chargedAt &&
-              !promo.disputedAt &&
-              promo.budgetCents > 0 ? (
-              <p>{t('creator.promotions.rejected_refund_under_way')}</p>
-            ) : null}
+            {promo.moneyBack && (
+              <p>
+                {t(
+                  promo.moneyBack === 'DONE'
+                    ? 'creator.promotions.rejected_refunded'
+                    : 'creator.promotions.rejected_refund_under_way',
+                )}
+              </p>
+            )}
           </div>
         )}
 

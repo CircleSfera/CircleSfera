@@ -5,7 +5,7 @@ import type {
   ReportReason,
   SuspensionCause,
 } from '@prisma/client';
-import type { NotShownReason } from '../common/promotions/promotion-not-shown.js';
+import type { NotShownNotice } from '../common/promotions/promotion-not-shown.js';
 
 // In-app notices and push texts, written in the recipient account's
 // language when the notice is created. Social notices hold only the action
@@ -51,9 +51,11 @@ const NOT_SHOWN = {
     PROMOTION_CONTENT_NOT_PUBLIC:
       'the post or the profile is not public. Make them public and it will be shown again, or cancel the campaign and the budget it did not use goes back to you.',
     CONTENT_UNDER_REVIEW:
-      'we are reviewing the post. It will be shown again if it passes.',
+      'we are reviewing the post. It will be shown again if it passes before the campaign ends.',
     PAYMENT_DISPUTED:
-      'the bank is disputing its payment. It will be shown again if the payment stands.',
+      'the bank is disputing its payment. If the payment stands, it will be shown again or, once the campaign has ended, the budget it did not use goes back to you.',
+    PAID_ONCE_ENDED:
+      'we had rejected it, or you had cancelled it, when your payment arrived. What you paid goes back to you.',
   },
   es: {
     POST_NOT_FOUND:
@@ -61,11 +63,13 @@ const NOT_SHOWN = {
     PROMOTION_CONTENT_NOT_PUBLIC:
       'la publicación o el perfil no son públicos. Hazlos públicos para que vuelva a mostrarse, o cancela la campaña y te devolvemos el presupuesto que no se ha usado.',
     CONTENT_UNDER_REVIEW:
-      'estamos revisando la publicación. Volverá a mostrarse si pasa la revisión.',
+      'estamos revisando la publicación. Volverá a mostrarse si pasa la revisión antes de que acabe la campaña.',
     PAYMENT_DISPUTED:
-      'el banco tiene su pago en disputa. Volverá a mostrarse si el pago se mantiene.',
+      'el banco tiene su pago en disputa. Si el pago se mantiene, volverá a mostrarse o, si la campaña ya ha acabado, te devolvemos el presupuesto que no se ha usado.',
+    PAID_ONCE_ENDED:
+      'la habíamos rechazado, o la habías cancelado, cuando nos llegó tu pago. Te devolvemos lo que has pagado.',
   },
-} as const satisfies Record<string, Record<NotShownReason, string>>;
+} as const satisfies Record<string, Record<NotShownNotice, string>>;
 
 export type Notice =
   | { key: 'post_liked' }
@@ -103,7 +107,7 @@ export type Notice =
   | { key: 'live_host_warned'; reason: string }
   | { key: 'bot_labeled' }
   | { key: 'promotion_approved' }
-  | { key: 'promotion_not_shown'; reason: NotShownReason }
+  | { key: 'promotion_not_shown'; reason: NotShownNotice }
   | {
       key: 'promotion_rejected';
       rule: AdRejectionRule;

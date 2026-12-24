@@ -260,13 +260,13 @@ describe('Creator', () => {
       },
     );
 
-    it('says the payment was received when its state is not known', async () => {
+    it('promises nothing when its state is not known', async () => {
       vi.mocked(creatorApi.getPromotionState).mockRejectedValue(new Error('x'));
       visit('/creator/ads?promotion=success&id=pr1');
       await waitFor(() =>
         expect(toast).toHaveBeenCalledExactlyOnceWith(
-          'Promotion payment received. The campaign will activate shortly.',
-          'success',
+          'We received your payment. The list shows how the promotion stands.',
+          'info',
         ),
       );
     });

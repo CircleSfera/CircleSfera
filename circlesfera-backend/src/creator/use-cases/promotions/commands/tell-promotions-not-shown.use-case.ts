@@ -8,7 +8,8 @@ import {
 } from '../../../../common/promotions/promotable-post.js';
 import { promotionBuyerProfile } from '../../../../common/promotions/promotion-buyer.js';
 import {
-  type NotShownReason,
+  type NotShownNotice,
+  PAID_ONCE_ENDED,
   whyNotShown,
 } from '../../../../common/promotions/promotion-not-shown.js';
 import { NotificationsService } from '../../../../notifications/notifications.service.js';
@@ -25,15 +26,22 @@ type Running = {
   targetType: string;
   targetId: string;
   disputedAt: Date | null;
+  notShownReason: string | null;
   notShownSince: Date | null;
-  notShownToldAt: Date | null;
+  notShownTold: string | null;
 };
 
+const RUNNING: PromotionStatus[] = [
+  PromotionStatus.ACTIVE,
+  PromotionStatus.PAUSED,
+];
+
 // Tells whoever pays for a promotion that it is shown to nobody, and why:
-// once each time it stops, as what stops it may happen in many places (its
+// once each time it stops and again when the reason changes, as what stops it may happen in many places (its
 // post is hidden, deleted or made private, its Profile too, the bank disputes
 // the payment). One its buyer ended is not running, and one they paused was
-// stopped by them.
+// stopped by them. One paid when it was already rejected or cancelled is told
+// too, as nothing else says that its money goes back.
 @Injectable()
 export class TellPromotionsNotShownUseCase {
   private readonly logger = new Logger(TellPromotionsNotShownUseCase.name);
@@ -51,10 +59,22 @@ export class TellPromotionsNotShownUseCase {
     try {
       running = await this.prisma.promotion.findMany({
         where: {
-          status: { in: [PromotionStatus.ACTIVE, PromotionStatus.PAUSED] },
-          chargedAt: { not: null },
-          endDate: { gt: now },
-          budgetCents: { gt: 0 },
+          OR: [
+            {
+              status: { in: RUNNING },
+              chargedAt: { not: null },
+              endDate: { gt: now },
+              budgetCents: { gt: 0 },
+            },
+            {
+              status: {
+                in: [PromotionStatus.CANCELLED, PromotionStatus.REJECTED],
+              },
+              notShownReason: PAID_ONCE_ENDED,
+              notShownTold: null,
+              disputedAt: null,
+            },
+          ],
         },
         select: {
           id: true,
@@ -63,8 +83,9 @@ export class TellPromotionsNotShownUseCase {
           targetType: true,
           targetId: true,
           disputedAt: true,
+          notShownReason: true,
           notShownSince: true,
-          notShownToldAt: true,
+          notShownTold: true,
         },
       });
       if (running.length === 0) return;
@@ -80,7 +101,9 @@ export class TellPromotionsNotShownUseCase {
     // Each on its own: one that fails is looked at again on the next run.
     for (const promotion of running) {
       try {
-        const reason = whyNotShown(promotion, posts.get(promotion.targetId));
+        const reason = RUNNING.includes(promotion.status)
+          ? whyNotShown(promotion, posts.get(promotion.targetId))
+          : PAID_ONCE_ENDED;
         await this.follow(promotion, reason, now);
       } catch (error) {
         this.logger.error(
@@ -93,28 +116,33 @@ export class TellPromotionsNotShownUseCase {
 
   private async follow(
     promotion: Running,
-    reason: NotShownReason | null,
+    reason: NotShownNotice | null,
     now: Date,
   ): Promise<void> {
-    const { id, status, notShownSince, notShownToldAt } = promotion;
+    const { id, status, notShownReason, notShownTold } = promotion;
     if (!reason) {
       // Shown again: if it stops once more, its buyer is told once more.
-      if (notShownSince || notShownToldAt) {
+      if (notShownReason || notShownTold) {
         await this.prisma.promotion.update({
           where: { id },
-          data: { notShownSince: null, notShownToldAt: null },
+          data: {
+            notShownReason: null,
+            notShownSince: null,
+            notShownTold: null,
+          },
         });
       }
       return;
     }
-    const since = notShownSince ?? now;
-    if (!notShownSince) {
+    let since = promotion.notShownSince ?? now;
+    if (notShownReason !== reason) {
+      since = now;
       await this.prisma.promotion.update({
         where: { id },
-        data: { notShownSince: now },
+        data: { notShownReason: reason, notShownSince: now },
       });
     }
-    if (notShownToldAt) return;
+    if (notShownTold === reason) return;
     if (status === PromotionStatus.PAUSED && reason !== 'PAYMENT_DISPUTED') {
       return;
     }
@@ -124,19 +152,25 @@ export class TellPromotionsNotShownUseCase {
     ) {
       return;
     }
-    await this.tell(promotion, reason, now);
+    await this.tell(promotion, reason);
   }
 
   private async tell(
-    { id, userId, targetId, status }: Running,
-    reason: NotShownReason,
-    now: Date,
+    { id, userId, targetId, status, notShownTold }: Running,
+    reason: NotShownNotice,
   ): Promise<void> {
     // Taken before it is told, by one run only, and not once its buyer ended
-    // it since it was read.
+    // it since it was read, nor while they do: its refund comes first.
     const { count } = await this.prisma.promotion.updateMany({
-      where: { id, status, notShownToldAt: null },
-      data: { notShownToldAt: now },
+      where: {
+        id,
+        status,
+        notShownTold,
+        ...(reason === PAID_ONCE_ENDED
+          ? {}
+          : { refundClaimedAt: null, refundedAt: null }),
+      },
+      data: { notShownTold: reason },
     });
     // Nobody to tell once the account is erased.
     if (count === 0 || !userId) return;
@@ -155,8 +189,8 @@ export class TellPromotionsNotShownUseCase {
     if (told) return;
     // It could not be written: the next run tries again.
     await this.prisma.promotion.updateMany({
-      where: { id, notShownToldAt: now },
-      data: { notShownToldAt: null },
+      where: { id, notShownTold: reason },
+      data: { notShownTold },
     });
   }
 }
