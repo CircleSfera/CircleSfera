@@ -45,9 +45,10 @@ export const AD_PERSONALISATION_MIN_AGE = 18;
 export const ADS_MIN_AGE = 18;
 
 /**
- * The feature flag (Admin → Experiments) that shows the screen and
- * Settings → Ads. Off until the legal review is done; while it is
- * off nothing is shown to anyone. The server rules apply either way.
+ * The feature flag (Admin → Experiments) that shows the screen, and the same
+ * choice in Settings → Ads. Off until the legal review is done; while it is
+ * off nobody is asked. The objection to ads chosen by context does not wait
+ * for it, and the server rules apply either way.
  */
 export const ADS_CONSENT_FLAG = 'ads_consent';
 
@@ -73,6 +74,12 @@ export interface AdConsentStatus {
    * PERSONALISED to the current texts; GENERAL otherwise.
    */
   effectiveChoice: AdChoice;
+  /**
+   * Since when the person objects to ads chosen by context (ISO 8601): the
+   * topic of what they watch, their country and their interests. Null when
+   * they do not. While they object, effectiveChoice is GENERAL.
+   */
+  contextObjectedAt: string | null;
   /**
    * Whether the app must show the screen now. Never while the flag is off,
    * and never to an app that carries other texts than currentTextVersion.

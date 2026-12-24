@@ -18,7 +18,7 @@ import {
 import { ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Locale } from '@prisma/client';
-import { IsEnum, IsIn, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsString, MaxLength } from 'class-validator';
 import {
   CurrentUser,
   type CurrentUserData,
@@ -43,9 +43,15 @@ export class AnswerAdConsentDto {
   source!: AdConsentSource;
 }
 
-// The person's answer to "How should your ads be chosen?". Of the
-// User, for every Profile of the person. No verified email is asked for: the
-// screen comes right after sign-up, and withdrawing must be as easy as giving.
+export class ObjectToContextualAdsDto {
+  @IsBoolean()
+  objects!: boolean;
+}
+
+// The person's answer to "How should your ads be chosen?", and their
+// objection to ads chosen by context. Of the User, for every Profile of the
+// person. No verified email is asked for: the screen comes right after
+// sign-up, and withdrawing must be as easy as giving.
 @Controller('users/me/ads-consent')
 @UseGuards(JwtAuthGuard)
 export class AdsConsentController {
@@ -76,5 +82,23 @@ export class AdsConsentController {
     @Body() dto: AnswerAdConsentDto,
   ): Promise<AdConsentStatus> {
     return this.adsConsent.answer(user.userId, dto);
+  }
+
+  // The topic of what they watch, their country and their interests are not
+  // used for the ads of whoever objects.
+  @Put('objection')
+  @Throttle({ short: { limit: 10, ttl: 60000 } })
+  @ApiQuery({ name: AD_CONSENT_TEXT_VERSION_PARAM, required: false })
+  @ApiResponse({ status: 200 })
+  objectToContext(
+    @CurrentUser() user: CurrentUserData,
+    @Body() dto: ObjectToContextualAdsDto,
+    @Query(AD_CONSENT_TEXT_VERSION_PARAM) textVersion?: string,
+  ): Promise<AdConsentStatus> {
+    return this.adsConsent.objectToContext(
+      user.userId,
+      dto.objects,
+      typeof textVersion === 'string' ? textVersion : undefined,
+    );
   }
 }

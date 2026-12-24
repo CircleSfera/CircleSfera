@@ -41,7 +41,7 @@ export class CryptoService {
         32,
       );
       this.logger.warn(
-        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Remove it after re-encrypting messages.',
+        'ENCRYPTION_KEY_LEGACY is set — decrypt will fall back to the legacy key. Remove it after re-encrypting messages, and keep it in a safe place for three years more: the proofs of answers about ads of accounts deleted before the change are found only with it.',
       );
     } else {
       this.legacyKey = null;
@@ -97,6 +97,25 @@ export class CryptoService {
       this.logger.error('Failed to decrypt message', primaryErr);
       return '[Encrypted Message - Key Missing]';
     }
+  }
+
+  // A keyed fingerprint of `value`: the same value gives the same one, and
+  // nobody can work it out, or guess the value from it, without the key. Each
+  // purpose has its own, so those of two purposes are never compared.
+  fingerprint(purpose: string, value: string): string {
+    return CryptoService.fingerprintWithKey(purpose, value, this.key);
+  }
+
+  static fingerprintWithKey(
+    purpose: string,
+    value: string,
+    key: Buffer,
+  ): string {
+    const purposeKey = crypto.createHmac('sha256', key).update(purpose);
+    return crypto
+      .createHmac('sha256', purposeKey.digest())
+      .update(value)
+      .digest('hex');
   }
 
   private decryptParts(

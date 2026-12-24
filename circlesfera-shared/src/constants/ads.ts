@@ -102,6 +102,7 @@ export type AdPaymentStatus = (typeof AD_PAYMENT_STATUSES)[number];
  * - NO_AD_SETS: the campaign has none.
  * - AD_SET_WITHOUT_ADS: one of its ad sets has no ad.
  * - START_DAY_PASSED: an ad set starts before today.
+ * - TOPIC_NOT_AVAILABLE: an ad set is aimed at a topic ads no longer use.
  * - POST_NOT_AVAILABLE: the post of an ad is gone, or may not be advertised
  *   any more.
  * - POLITICAL_AD: an ad was declared political; CircleSfera shows none.
@@ -113,6 +114,7 @@ export const AD_CAMPAIGN_PROBLEMS = [
   'NO_AD_SETS',
   'AD_SET_WITHOUT_ADS',
   'START_DAY_PASSED',
+  'TOPIC_NOT_AVAILABLE',
   'POST_NOT_AVAILABLE',
   'POLITICAL_AD',
   'DESTINATION_MISSING',

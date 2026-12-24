@@ -86,6 +86,7 @@ describe('MaintenanceService', () => {
     adminAuditLog: { deleteMany: vi.fn() },
     dataExportRequest: { deleteMany: vi.fn() },
     adCampaignPayment: { deleteMany: vi.fn() },
+    adConsentProof: { deleteMany: vi.fn() },
     companyVerification: { deleteMany: vi.fn() },
     waitlist: { deleteMany: vi.fn() },
     interactionEvent: {
@@ -1150,6 +1151,7 @@ describe('MaintenanceService', () => {
         'waitlist',
         'adCampaignPayment',
         'promotion',
+        'adConsentProof',
       ] as const) {
         mockPrismaService[model].deleteMany.mockResolvedValue({ count: 1 });
       }
@@ -1191,6 +1193,10 @@ describe('MaintenanceService', () => {
           status: 'FAILED',
           createdAt: { lt: new Date(now.getTime() - 7 * DAY) },
         },
+      });
+      // Each proof says itself how long it is kept.
+      expect(mockPrismaService.adConsentProof.deleteMany).toHaveBeenCalledWith({
+        where: { eraseAfter: { lt: now } },
       });
       // Only what was closed unpaid: one still open may have been paid, and
       // the rest is evidence of a sale.

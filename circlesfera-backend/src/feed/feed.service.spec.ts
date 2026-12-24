@@ -71,6 +71,7 @@ describe('FeedService', () => {
     promotion: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    adContextObjection: { count: vi.fn() },
     promotionView: {
       findMany: vi.fn().mockResolvedValue([]),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -942,6 +943,32 @@ describe('FeedService', () => {
       expect(mockPrismaService.post.findMany).not.toHaveBeenCalled();
     });
 
+    it('never serves whoever objects to ads chosen by context a feed cached before they did', async () => {
+      const keysOf = async (objections: number) => {
+        mockCache.get.mockReset();
+        mockCache.get.mockImplementation(async (key: string) =>
+          key.startsWith('feed:trending') ? { data: [] } : null,
+        );
+        mockPrismaService.adContextObjection.count.mockResolvedValue(
+          objections,
+        );
+        mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+        mockPrismaService.$queryRaw.mockResolvedValueOnce([]);
+        await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
+        return mockCache.get.mock.calls.map(([key]) => key as string);
+      };
+
+      const before = await keysOf(0);
+      const after = await keysOf(1);
+      mockPrismaService.adContextObjection.count.mockResolvedValue(0);
+
+      expect(before).toHaveLength(2);
+      expect(after).toHaveLength(2);
+      expect(after[0]).toMatch(/^feed:hybrid:/);
+      expect(after[1]).toMatch(/^feed:trending:/);
+      expect(after.filter((key) => before.includes(key))).toEqual([]);
+    });
+
     // A feed of five posts, seen by a Profile on the given plan level.
     // Answers are queued only for the queries that level makes, so nothing
     // is left over for the next test.
@@ -1291,6 +1318,49 @@ describe('FeedService', () => {
       );
       const injected = res.data.filter((p: any) => p.isPromoted);
       expect(injected.map((p: any) => p.promotionId)).toEqual(['promo-fresh']);
+    });
+
+    it('shows whoever objects to ads chosen by context only what is aimed everywhere', async () => {
+      mockCache.get.mockResolvedValue(null);
+      mockPrismaService.like.findMany.mockResolvedValueOnce([]);
+      const posts = Array.from({ length: 5 }, (_, i) => ({
+        id: `post-${i + 1}`,
+        type: 'POST',
+        likes: [],
+        media: [],
+        contentRating: 'GENERAL',
+      }));
+      mockPrismaService.$queryRaw.mockResolvedValueOnce(
+        posts.map(({ id }) => ({ id })),
+      );
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce(posts)
+        .mockResolvedValueOnce([
+          { id: 'promoted-all', caption: 'All', likes: [], media: [] },
+        ]);
+      mockPrismaService.post.count.mockResolvedValueOnce(5);
+      mockPrismaService.profile.findUnique
+        .mockResolvedValueOnce({ userId: 'viewer-user' })
+        .mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: {
+            dateOfBirth: OF_AGE,
+            signupCountry: 'ES',
+            settings: { country: 'ES' },
+            adContextObjection: { userId: 'viewer-user' },
+          },
+        });
+      mockPrismaService.promotion.findMany.mockResolvedValueOnce([
+        { id: 'promo-es', targetId: 'promoted-es', countries: 'ES' },
+        { id: 'promo-all', targetId: 'promoted-all', countries: null },
+      ]);
+
+      await service.getHybridFeed('viewer-prof', { page: 1, limit: 10 });
+
+      const [query] = mockPrismaService.post.findMany.mock.calls[1];
+      expect(query.where.id.in).toEqual(['promoted-all']);
+      const [viewer] = mockPrismaService.profile.findUnique.mock.calls[1];
+      expect(viewer.include.user.select).toHaveProperty('adContextObjection');
     });
 
     it('injects promotions matching viewer location into feed with >= 5 posts', async () => {

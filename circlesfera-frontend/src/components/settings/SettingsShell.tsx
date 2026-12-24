@@ -2,11 +2,10 @@ import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink } from 'react-router-dom';
-import { useExperimentStore } from '../../stores/useExperimentStore';
 import {
   findSettingsNavItem,
+  SETTINGS_NAV_GROUPS,
   type SettingsSectionId,
-  visibleSettingsNavGroups,
 } from './settingsNav';
 
 import { SettingsPageTitle } from './settingsPageTitle';
@@ -22,8 +21,7 @@ export default function SettingsShell({
 }: SettingsShellProps) {
   const { t } = useTranslation();
   const mainRef = useRef<HTMLDivElement>(null);
-  const flags = useExperimentStore((state) => state.flags);
-  const navGroups = visibleSettingsNavGroups(flags);
+  const navGroups = SETTINGS_NAV_GROUPS;
   const navItem = section ? findSettingsNavItem(section) : null;
   const title = navItem ? t(navItem.labelKey) : t('settings.hub.title');
   const isHub = section === null;

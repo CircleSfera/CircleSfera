@@ -25,8 +25,8 @@ import {
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
 import {
+  adCountryOf,
   promotionReaches,
-  viewerCountryOf,
 } from '../common/promotions/promotion-country.js';
 import {
   dailyBudgetReached,
@@ -82,6 +82,19 @@ export class FeedService {
   // everywhere posts are listed.
   private getViewerContentSettings(profileId: string) {
     return loadViewerContent(this.prisma, profileId);
+  }
+
+  // The part of a cached feed's key that what its viewer asked for changes. A
+  // cached feed carries its promoted posts, so whoever objects to ads chosen
+  // by context is never served one kept from before.
+  private async viewerCacheKey(
+    profileId: string,
+    { allowMature }: { allowMature: boolean },
+  ): Promise<string> {
+    const objects = await this.prisma.adContextObjection.count({
+      where: { user: { profiles: { some: { id: profileId } } } },
+    });
+    return `mature_${allowMature}${objects ? ':no_context_ads' : ''}`;
   }
 
   private buildRecommendationMeta(
@@ -169,9 +182,10 @@ export class FeedService {
     // it, so unrelated users hitting page 1 around the same time still
     // share a cache entry. The key's version (v3) keeps out any feed cached
     // under an older version, so none brings a promoted post to a minor.
+    const viewerKey = await this.viewerCacheKey(profileId, viewerSettings);
     const cacheKey = pagination.asOf
-      ? `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}:asOf_${asOf.toISOString()}`
-      : `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}`;
+      ? `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
+      : `feed:hybrid:v3:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
       return cachedFeed;
@@ -777,7 +791,11 @@ export class FeedService {
     const snapshotKey = asOf ? `:asOf_${asOf.toISOString()}` : '';
     // The key's version (v3) keeps out any feed cached under an older
     // version, so none brings a promoted post to a minor.
-    const cacheKey = `feed:trending:v3:user_${currentProfileId}:page_${page}:limit_${limit}:mature_${viewerSettings.allowMature}${snapshotKey}`;
+    const viewerKey = await this.viewerCacheKey(
+      currentProfileId,
+      viewerSettings,
+    );
+    const cacheKey = `feed:trending:v3:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get(cacheKey);
     if (cachedFeed) {
       return cachedFeed;
@@ -890,6 +908,7 @@ export class FeedService {
             dateOfBirth: true,
             signupCountry: true,
             settings: { select: { country: true } },
+            adContextObjection: { select: { userId: true } },
           },
         },
       },
@@ -903,7 +922,7 @@ export class FeedService {
     if (features.has('no_promoted_content')) {
       return posts;
     }
-    const viewerCountry = viewerCountryOf(viewer?.user);
+    const viewerCountry = adCountryOf(viewer?.user);
     const viewerUserId = viewer?.userId;
 
     const activePromotionsRaw = await this.prisma.promotion.findMany({

@@ -119,16 +119,21 @@ export class AdInterestsService {
 
   /**
    * The interests ads for this person may be chosen by, for the ad server.
-   * None while the ads flag is off, and none for someone under 18 or an
-   * account without a date of birth, whatever is stored.
+   * None while the ads flag is off, and none for someone who objects to ads
+   * chosen by context, someone under 18 or an account without a date of
+   * birth, whatever is stored.
    */
   async interestsForAds(userId: string): Promise<AdInterestTopic[]> {
-    const [flagOn, age, row] = await Promise.all([
+    const [flagOn, age, row, objection] = await Promise.all([
       this.flagOn(userId),
       this.age(userId),
       this.stored(userId),
+      this.prisma.adContextObjection.findUnique({
+        where: { userId },
+        select: { userId: true },
+      }),
     ]);
-    if (!flagOn || !age.ofAge) return [];
+    if (!flagOn || !age.ofAge || objection) return [];
     return inListOrder(row?.topics ?? []);
   }
 

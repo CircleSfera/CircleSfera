@@ -30,8 +30,7 @@ const inListOrder = (topics: readonly string[]) =>
  * Settings → Ads → Your interests: the topics the person chooses
  * for their ads, all of them visible, each one a chip they turn on or off,
  * up to the most. Only what they choose counts: nothing is worked out from
- * what they do. Not there while the ads flag is off, as Settings → Ads is
- * not. The server checks the set and the age again; this only shows it.
+ * what they do. Not there while the ads flag is off. The server checks the set and the age again; this only shows it.
  */
 export default function AdInterests() {
   const flagOn = useExperimentStore(

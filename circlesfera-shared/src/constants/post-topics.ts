@@ -50,18 +50,34 @@ export type PostTopic = (typeof POST_TOPICS)[number];
 /** The topic of a post that fits none of the others closely enough. */
 export const POST_TOPIC_FALLBACK: PostTopic = 'other';
 
-/** A topic a person may choose as an interest: any but `other`. */
-export type AdInterestTopic = Exclude<PostTopic, 'other'>;
+/**
+ * Topics never used for ads, though a post keeps its own: what a person
+ * watches of them can say something of their health, their family or their
+ * money. Nobody chooses them as an interest and no ad is aimed at them.
+ */
+export const TOPICS_NOT_FOR_ADS = [
+  'fitness',
+  'parenting',
+  'personal_finance',
+] as const satisfies readonly PostTopic[];
+
+/** A topic of ads: any but `other` and those never used for them. */
+export type AdInterestTopic = Exclude<
+  PostTopic,
+  'other' | (typeof TOPICS_NOT_FOR_ADS)[number]
+>;
 
 /**
- * The topics a person may choose as their interests for ads (Notion
- * → Product → Product Specifications → Advertising: Pixel, Conversions and
+ * The topics a person may choose as their interests for ads, and the ones an
+ * advertiser may aim at (Notion → Product → Product Specifications → Advertising: Pixel, Conversions and
  * Audiences, section 2), in the order of POST_TOPICS. `other` is what is
  * left over, not a subject, so nobody chooses it.
  */
 export const AD_INTEREST_TOPICS: readonly AdInterestTopic[] =
   POST_TOPICS.filter(
-    (topic): topic is AdInterestTopic => topic !== POST_TOPIC_FALLBACK,
+    (topic): topic is AdInterestTopic =>
+      topic !== POST_TOPIC_FALLBACK &&
+      !(TOPICS_NOT_FOR_ADS as readonly PostTopic[]).includes(topic),
   );
 
 /** The most interests a person may choose at once. */
@@ -74,8 +90,8 @@ export const AD_INTERESTS_MAX = 10;
 export const AD_INTERESTS_MIN_AGE = 18;
 
 /**
- * The feature flag that shows Settings → Ads, where interests are chosen:
- * the same flag as the ads consent (`ads_consent`). While it is off
+ * The feature flag that shows the interests in Settings → Ads: the same flag
+ * as the ads consent (`ads_consent`). While it is off
  * no interest is taken and none is used.
  */
 export const AD_INTERESTS_FLAG = 'ads_consent';
