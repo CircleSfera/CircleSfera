@@ -6565,14 +6565,15 @@
     "screens": {
       "frames": {
         "hills": "Un día en la sierra",
-        "city": "La ciudad cuando anochece",
+        "sea": "El mar cuando anochece",
         "dunes": "Caminar hasta la última duna"
       },
       "chat": {
         "m1": "¿Quedamos el sábado?",
         "m2": "¡Sí! ¿A las 12?",
         "m3": "Mira qué sitio",
-        "m4": "Perfecto, llevo la cámara"
+        "m4": "Llevo la cámara",
+        "m5": "¡Allí nos vemos!"
       },
       "live": {
         "title": "Concierto en casa",

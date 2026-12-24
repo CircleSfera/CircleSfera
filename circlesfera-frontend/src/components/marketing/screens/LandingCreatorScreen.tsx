@@ -66,7 +66,8 @@ function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
   for (const figure of root.querySelectorAll<HTMLElement>('[data-value]')) {
     const { value, decimals, unit, language } = figure.dataset;
     const digits = Number(decimals);
-    const shown = { value: 0 };
+    // From a little less, as figures that go on growing.
+    const shown = { value: Number(value) * 0.95 };
     timeline.to(
       shown,
       {
@@ -80,14 +81,14 @@ function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
       0.2,
     );
   }
+  // Most of the chart is there from the start; the last days are drawn.
   timeline
     .fromTo(
-      '[data-m=line]',
-      { strokeDashoffset: 1 },
-      { strokeDashoffset: 0, duration: 2.2, ease: 'power1.inOut' },
-      0.4,
+      '[data-m=days]',
+      { attr: { width: across(9) } },
+      { attr: { width: 292 }, duration: 1.8, ease: 'power1.inOut' },
+      0.2,
     )
-    .fromTo('[data-m=area]', { opacity: 0 }, { opacity: 1, duration: 0.8 }, 1.8)
     // Time to read it before it starts again.
     .to({}, { duration: 3.5 });
 }
@@ -207,20 +208,21 @@ export function LandingCreatorScreen({ playing }: { playing: boolean }) {
                 {date}
               </text>
             ))}
-            <path
-              data-m="area"
-              d={`${LINE}V${down(0)}H${PLOT.left}Z`}
-              fill="url(#landing-views)"
-            />
-            <path
-              data-m="line"
-              d={LINE}
-              pathLength={1}
-              strokeDasharray="1"
-              fill="none"
-              stroke="var(--brand-primary)"
-              strokeWidth="2"
-            />
+            <clipPath id="landing-days">
+              <rect data-m="days" width="292" height="208" />
+            </clipPath>
+            <g clipPath="url(#landing-days)">
+              <path
+                d={`${LINE}V${down(0)}H${PLOT.left}Z`}
+                fill="url(#landing-views)"
+              />
+              <path
+                d={LINE}
+                fill="none"
+                stroke="var(--brand-primary)"
+                strokeWidth="2"
+              />
+            </g>
           </svg>
         </div>
         <p className="mt-8 flex h-11 items-center text-base font-semibold tracking-tight">

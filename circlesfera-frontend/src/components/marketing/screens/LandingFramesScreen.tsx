@@ -9,8 +9,8 @@ import {
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import aurora from '../../../assets/marketing/scenes/aurora.svg';
-import city from '../../../assets/marketing/scenes/city.svg';
 import dunes from '../../../assets/marketing/scenes/dunes.svg';
+import sunset from '../../../assets/marketing/scenes/sunset.svg';
 import { HeartIcon } from '../../HeartIcon';
 import UserAvatar from '../../UserAvatar';
 import { useScene } from '../useMotion';
@@ -19,7 +19,7 @@ import { PhoneTopBar } from './PhoneTopBar';
 
 const FRAMES = [
   { key: 'hills', name: 'sara', picture: aurora, likes: 12400, comments: 318 },
-  { key: 'city', name: 'pablo', picture: city, likes: 8600, comments: 204 },
+  { key: 'sea', name: 'pablo', picture: sunset, likes: 8600, comments: 204 },
   { key: 'dunes', name: 'ana', picture: dunes, likes: 21300, comments: 562 },
 ] as const;
 
@@ -52,6 +52,8 @@ function scene(timeline: gsap.core.Timeline) {
         '[data-m=track]',
         {
           yPercent: (-100 / ROUND.length) * (index + 1),
+          // A hair lower, so the top of the next one never shows at the end.
+          y: 1,
           duration: 0.6,
           ease: 'power3.inOut',
         },

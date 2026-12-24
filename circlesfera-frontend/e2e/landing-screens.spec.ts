@@ -477,7 +477,8 @@ test('direct', async ({ page }) => {
       url: 'https://cdn.example.com/sunset.svg',
       mediaType: 'image',
     }),
-    message(3, false, '18:18', { content: 'Perfecto, llevo la cámara' }),
+    message(3, false, '18:18', { content: 'Llevo la cámara' }),
+    message(4, true, '18:19', { content: '¡Allí nos vemos!' }),
   ];
   const conversation = {
     id: 'conv-1',
@@ -500,7 +501,7 @@ test('direct', async ({ page }) => {
         profile: PEOPLE.ana,
       },
     ],
-    messages: [messages[3]],
+    messages: [messages[4]],
   };
   await page.route('**/api/v1/chat/conversations**', (route) => {
     const url = route.request().url();
@@ -522,7 +523,7 @@ test('direct', async ({ page }) => {
   });
   await page.goto('/direct/inbox');
   await page.getByText('Ana Martín').first().click();
-  await page.getByText('Perfecto, llevo la cámara').last().waitFor();
+  await page.getByText('¡Allí nos vemos!').last().waitFor();
   await page.mouse.move(0, 0);
   await page.waitForTimeout(900);
   const app = await pieces(page, 'body', CLOCK);

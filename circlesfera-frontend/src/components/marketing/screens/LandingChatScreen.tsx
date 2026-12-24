@@ -21,51 +21,50 @@ const MESSAGES = [
   { key: 'm2', time: '18:15', mine: true },
   { key: 'm3', time: '18:16', picture: sunset },
   // One after another of the same person: closer, and with one picture.
-  { key: 'm4', time: '18:18', follows: true },
+  { key: 'm4', time: '18:18', follows: true, arrives: true },
+  { key: 'm5', time: '18:19', mine: true, arrives: true },
 ];
 
-function scene(timeline: gsap.core.Timeline, root: HTMLElement) {
-  const messages = root.querySelectorAll('[data-m=message]');
-  timeline.set(messages, { autoAlpha: 0, y: 14, scale: 0.94 }, 0);
-  let at = 0.3;
-  for (const message of messages) {
-    // Whoever is on the other side is seen writing before each of theirs.
-    const writing = message.parentElement?.querySelector('[data-m=typing]');
-    if (writing) {
-      timeline
-        .set(writing, { autoAlpha: 1 }, at)
-        .fromTo(
-          writing.children,
-          { yPercent: 0 },
-          {
-            yPercent: -70,
-            duration: 0.22,
-            stagger: 0.12,
-            repeat: 1,
-            yoyo: true,
-            ease: 'sine.inOut',
-          },
-          at,
-        )
-        .set(writing, { autoAlpha: 0 }, at + 0.95);
-      at += 1;
-    }
-    timeline.to(
-      message,
-      { autoAlpha: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(1.6)' },
-      at,
-    );
-    at += 0.9;
-  }
-  // Time to read it before it starts again.
-  timeline.to({}, { duration: 3 });
+// The talk is there from the start; its last two messages arrive.
+function scene(timeline: gsap.core.Timeline) {
+  timeline
+    .set('[data-m=arrives]', { autoAlpha: 0, y: 14 }, 0)
+    .set('[data-m=typing]', { autoAlpha: 1 }, 0.8)
+    .fromTo(
+      '[data-m=dot]',
+      { yPercent: 0 },
+      {
+        yPercent: -70,
+        duration: 0.3,
+        stagger: 0.2,
+        repeat: 3,
+        yoyo: true,
+        ease: 'sine.inOut',
+      },
+      0.8,
+    )
+    .set('[data-m=typing]', { autoAlpha: 0 }, 2.5)
+    .to(
+      '[data-m=arrives]',
+      {
+        autoAlpha: 1,
+        y: 0,
+        duration: 0.4,
+        stagger: 1.4,
+        ease: 'back.out(1.6)',
+      },
+      2.5,
+    )
+    // Time to read it before it starts again.
+    .to('[data-m=arrives]', { autoAlpha: 0, duration: 0.4 }, 8);
 }
 
 function Message({ message }: { message: (typeof MESSAGES)[number] }) {
   const { t } = useTranslation();
-  const { mine, picture, follows } = message;
+  const { mine, picture, follows, arrives } = message;
   return (
     <div
+      data-m={arrives ? 'arrives' : undefined}
       className={`flex items-end pb-0.5 ${follows ? 'pt-1' : 'pt-4'} ${mine ? 'justify-end' : 'justify-start'}`}
     >
       {!mine && (
@@ -77,30 +76,16 @@ function Message({ message }: { message: (typeof MESSAGES)[number] }) {
         className={`flex max-w-[82%] flex-col ${mine ? 'items-end' : 'items-start'}`}
       >
         <div className="relative">
-          {!mine && (
-            <span
-              data-m="typing"
-              className="phone-panel invisible absolute bottom-0 left-0 flex h-10 items-center gap-1.5 rounded-2xl rounded-tl-sm border border-white/10 px-5"
-            >
-              {['a', 'b', 'c'].map((dot) => (
-                <span
-                  key={dot}
-                  className="h-1.5 w-1.5 rounded-full bg-white/60"
-                />
-              ))}
-            </span>
-          )}
           <div
-            data-m="message"
             className={`relative rounded-2xl px-5 py-2 text-[calc(15*var(--phone-unit))] leading-relaxed text-white shadow-lg ${follows ? 'mt-1' : 'mt-3'} ${
               mine
-                ? 'origin-bottom-right rounded-tr-sm bg-linear-to-br from-brand-primary to-brand-secondary shadow-brand-primary/20'
-                : `phone-panel origin-bottom-left border border-white/10 shadow-black/40 ${follows ? '' : 'rounded-tl-sm'}`
+                ? 'rounded-tr-sm bg-linear-to-br from-brand-primary to-brand-secondary shadow-brand-primary/20'
+                : `phone-panel border border-white/10 shadow-black/40 ${follows ? '' : 'rounded-tl-sm'}`
             }`}
           >
             {picture && (
-              <div className="-mx-2 -mt-2 mb-2 overflow-hidden rounded-t-xl">
-                <img src={picture} alt="" className="max-w-full object-cover" />
+              <div className="-mx-5 -mt-2 mb-2 overflow-hidden rounded-t-[inherit]">
+                <img src={picture} alt="" className="w-full object-cover" />
               </div>
             )}
             <div className="relative">
@@ -135,6 +120,25 @@ function Message({ message }: { message: (typeof MESSAGES)[number] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function Typing() {
+  const { t } = useTranslation();
+  return (
+    <span
+      data-m="typing"
+      className="invisible absolute left-2 top-4 flex items-center gap-1 rounded-lg rounded-bl-sm border border-white/10 bg-white/5 px-2 py-1 text-xs font-bold tracking-wider text-brand-primary-text"
+    >
+      {t('chat.typing')}
+      {['first', 'second', 'third'].map((dot) => (
+        <span
+          key={dot}
+          data-m="dot"
+          className="mt-1 h-1 w-1 rounded-full bg-brand-primary"
+        />
+      ))}
+    </span>
   );
 }
 
@@ -178,7 +182,11 @@ export function LandingChatScreen({ playing }: { playing: boolean }) {
 
       <div className="min-h-0 flex-1 px-6 py-4">
         {MESSAGES.map((message) => (
-          <Message key={message.key} message={message} />
+          <div key={message.key} className="relative">
+            {/* The other person is seen writing where their message goes. */}
+            {message.arrives && !message.mine && <Typing />}
+            <Message message={message} />
+          </div>
         ))}
       </div>
 
