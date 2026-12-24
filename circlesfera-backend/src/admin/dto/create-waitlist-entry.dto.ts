@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 
-export class AdminCreateWhitelistEntryDto {
+export class AdminCreateWaitlistEntryDto {
   @ApiProperty({ required: true, type: () => String, format: 'email' })
   @IsEmail()
   email!: string;
@@ -13,4 +13,4 @@ export class AdminCreateWhitelistEntryDto {
   name?: string;
 }
 
-export { AdminCreateWhitelistEntryDto as CreateWhitelistEntryDto };
+export { AdminCreateWaitlistEntryDto as CreateWaitlistEntryDto };

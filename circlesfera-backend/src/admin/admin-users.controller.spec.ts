@@ -43,10 +43,10 @@ describe('AdminUsersController', () => {
     revokeUserKYC: vi.fn(),
     syncUserKYC: vi.fn(),
     deleteUser: vi.fn(),
-    getWhitelist: vi.fn(),
-    createWhitelist: vi.fn(),
-    updateWhitelist: vi.fn(),
-    deleteWhitelist: vi.fn(),
+    getWaitlist: vi.fn(),
+    createWaitlist: vi.fn(),
+    updateWaitlist: vi.fn(),
+    deleteWaitlist: vi.fn(),
     warnUser: vi.fn(),
     suspendUser: vi.fn(),
     restoreUser: vi.fn(),
@@ -117,24 +117,24 @@ describe('AdminUsersController', () => {
     expect(mockService.updateUserStatus).not.toHaveBeenCalled();
   });
 
-  it('rejects whitelist create with a non-whitelisted body field', async () => {
+  it('rejects waitlist create with a non-whitelisted body field', async () => {
     await request(app.getHttpServer())
-      .post('/api/v1/admin/whitelist')
+      .post('/api/v1/admin/waitlist')
       .set(ADMIN_BEARER)
       .send({ email: 'invite@example.com', extra: 'nope' })
       .expect(400);
 
-    expect(mockService.createWhitelist).not.toHaveBeenCalled();
+    expect(mockService.createWaitlist).not.toHaveBeenCalled();
   });
 
-  it('rejects whitelist update with a non-whitelisted body field', async () => {
+  it('rejects waitlist update with a non-whitelisted body field', async () => {
     await request(app.getHttpServer())
-      .patch('/api/v1/admin/whitelist/wl-1')
+      .patch('/api/v1/admin/waitlist/wl-1')
       .set(ADMIN_BEARER)
       .send({ status: 'REGISTERED', extra: 'nope' })
       .expect(400);
 
-    expect(mockService.updateWhitelist).not.toHaveBeenCalled();
+    expect(mockService.updateWaitlist).not.toHaveBeenCalled();
   });
 
   it('lists users with the query fields and no actor', async () => {
@@ -509,44 +509,44 @@ describe('AdminUsersController', () => {
     );
   });
 
-  it('lists whitelist with defaults and mutates as adminId', async () => {
+  it('lists waitlist with defaults and mutates as adminId', async () => {
     const createDto = { email: 'invite@example.com' };
     const updateDto = { status: 'REGISTERED' as const };
-    mockService.getWhitelist.mockResolvedValue({ data: [] });
-    mockService.createWhitelist.mockResolvedValue({ id: 'wl-1' });
-    mockService.updateWhitelist.mockResolvedValue({ id: 'wl-1' });
-    mockService.deleteWhitelist.mockResolvedValue({ ok: true });
+    mockService.getWaitlist.mockResolvedValue({ data: [] });
+    mockService.createWaitlist.mockResolvedValue({ id: 'wl-1' });
+    mockService.updateWaitlist.mockResolvedValue({ id: 'wl-1' });
+    mockService.deleteWaitlist.mockResolvedValue({ ok: true });
 
     await request(app.getHttpServer())
-      .get('/api/v1/admin/whitelist')
+      .get('/api/v1/admin/waitlist')
       .set(ADMIN_BEARER)
       .expect(200);
     await request(app.getHttpServer())
-      .post('/api/v1/admin/whitelist')
+      .post('/api/v1/admin/waitlist')
       .set(ADMIN_BEARER)
       .send(createDto)
       .expect(201);
     await request(app.getHttpServer())
-      .patch('/api/v1/admin/whitelist/wl-1')
+      .patch('/api/v1/admin/waitlist/wl-1')
       .set(ADMIN_BEARER)
       .send(updateDto)
       .expect(200);
     await request(app.getHttpServer())
-      .delete('/api/v1/admin/whitelist/wl-1')
+      .delete('/api/v1/admin/waitlist/wl-1')
       .set(ADMIN_BEARER)
       .expect(200);
 
-    expect(mockService.getWhitelist).toHaveBeenCalledWith(1, 10, undefined);
-    expect(mockService.createWhitelist).toHaveBeenCalledWith(
+    expect(mockService.getWaitlist).toHaveBeenCalledWith(1, 10, undefined);
+    expect(mockService.createWaitlist).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       createDto,
     );
-    expect(mockService.updateWhitelist).toHaveBeenCalledWith(
+    expect(mockService.updateWaitlist).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       'wl-1',
       updateDto,
     );
-    expect(mockService.deleteWhitelist).toHaveBeenCalledWith(
+    expect(mockService.deleteWaitlist).toHaveBeenCalledWith(
       TEST_ADMIN.adminId,
       'wl-1',
     );

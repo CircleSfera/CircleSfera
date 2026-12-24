@@ -13,6 +13,7 @@ import {
   BUTTON_FIT_WIDE,
   BUTTON_ROW,
 } from '../components/ui/buttonWidth';
+import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, passkeyApi, profileApi } from '../services';
 import { apiClient } from '../services/api';
@@ -46,6 +47,7 @@ export default function Login() {
   const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
   const setProfile = useAuthStore((state) => state.setProfile);
   const { t } = useTranslation();
+  const registrationOpen = useRegistrationOpen();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -499,7 +501,9 @@ export default function Login() {
               )}
               className="inline-flex min-h-11 min-w-11 items-center -my-3 text-white hover:text-brand-primary-text font-bold transition-colors ml-1"
             >
-              {t('auth.login.sign_up_link')}
+              {registrationOpen === false
+                ? t('waitlist.cta')
+                : t('auth.login.sign_up_link')}
             </Link>
           </p>
 

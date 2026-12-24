@@ -1,0 +1,108 @@
+import { useMutation } from '@tanstack/react-query';
+import { CheckCircle } from 'lucide-react';
+import { type FormEvent, useCallback, useState } from 'react';
+import { toast } from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { waitlistApi } from '../../services/waitlist.service';
+import { toAppLocale } from '../../utils/appLocale';
+import TurnstileWidget from '../auth/TurnstileWidget';
+import { Button, Input } from '../ui';
+import { BUTTON_FIT, BUTTON_ROW } from '../ui/buttonWidth';
+
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
+
+/** Leaves an email to be told when an account can be created. */
+export function WaitlistForm() {
+  const { t, i18n } = useTranslation();
+  const [email, setEmail] = useState('');
+  // The bot check loads when the person starts to write, not for everyone
+  // who only passes by the page.
+  const [started, setStarted] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  // Each token is good for one try: after a failed one the check is redone.
+  const [attempt, setAttempt] = useState(0);
+  const onToken = useCallback((token: string | null) => {
+    setCaptchaToken(token);
+  }, []);
+
+  const join = useMutation({
+    mutationFn: () =>
+      waitlistApi.join({
+        email: email.trim(),
+        locale: toAppLocale(i18n.resolvedLanguage ?? i18n.language),
+        captchaToken: captchaToken || undefined,
+      }),
+    onError: () => {
+      setCaptchaToken(null);
+      setAttempt((n) => n + 1);
+      toast.error(t('waitlist.error'));
+    },
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (SITE_KEY && !captchaToken) {
+      toast.error(t('auth.captcha_required'));
+      return;
+    }
+    join.mutate();
+  };
+
+  if (join.isSuccess) {
+    return (
+      <div role="status" className="w-full text-center">
+        <CheckCircle
+          className="mx-auto mb-3 h-12 w-12 text-green-400"
+          strokeWidth={1.5}
+          aria-hidden
+        />
+        <p className="text-xl font-bold text-white">
+          {t('waitlist.done_title')}
+        </p>
+        <p className="mt-2 break-words text-sm leading-relaxed text-white/80">
+          {t('waitlist.done_body', { email: email.trim() })}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="w-full space-y-4">
+      <Input
+        type="email"
+        value={email}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setStarted(true);
+        }}
+        placeholder={t('waitlist.email_placeholder')}
+        aria-label={t('waitlist.email_label')}
+        autoComplete="email"
+        maxLength={254}
+        required
+      />
+      {started && <TurnstileWidget key={attempt} onToken={onToken} />}
+      <div className={BUTTON_ROW}>
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={join.isPending}
+          disabled={join.isPending}
+          className={BUTTON_FIT}
+        >
+          {t('waitlist.button')}
+        </Button>
+      </div>
+      <p className="text-center text-xs leading-relaxed text-white/60">
+        {t('waitlist.note')}{' '}
+        <Link
+          to="/privacy"
+          className="font-semibold text-white/80 underline underline-offset-2 hover:text-white"
+        >
+          {t('waitlist.privacy')}
+        </Link>
+      </p>
+    </form>
+  );
+}

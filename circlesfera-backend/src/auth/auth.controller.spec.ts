@@ -53,6 +53,7 @@ describe('AuthController', () => {
   };
 
   const mockService = {
+    isRegistrationOpen: vi.fn(),
     register: vi.fn(),
     login: vi.fn(),
     refreshToken: vi.fn(),
@@ -88,6 +89,17 @@ describe('AuthController', () => {
 
     expect(mockService.logout).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'says to anyone whether an account can be created: %s',
+    async (open) => {
+      mockService.isRegistrationOpen.mockResolvedValue(open);
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/auth/registration')
+        .expect(200);
+      expect(res.body).toEqual({ open });
+    },
+  );
 
   it('rejects register with a non-whitelisted body field', async () => {
     await request(app.getHttpServer())

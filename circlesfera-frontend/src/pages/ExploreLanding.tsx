@@ -7,6 +7,7 @@ import {
   MarketingCTA,
   MarketingPage,
   MarketingPageHeader,
+  SignupCTA,
 } from '../components/marketing';
 import { BUTTON_STACK } from '../components/ui/buttonWidth';
 
@@ -45,11 +46,7 @@ export default function ExploreLanding() {
             </>
           }
           description={t('explore.landing.intro_text')}
-          actions={
-            <MarketingCTA to="/accounts/signup" variant="primary">
-              {t('explore.landing.create_account')}
-            </MarketingCTA>
-          }
+          actions={<SignupCTA>{t('explore.landing.create_account')}</SignupCTA>}
         />
 
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -82,9 +79,7 @@ export default function ExploreLanding() {
           <div
             className={`${BUTTON_STACK} mx-auto sm:auto-cols-fr sm:grid-flow-col`}
           >
-            <MarketingCTA to="/accounts/signup" variant="primary">
-              {t('explore.landing.create_account')}
-            </MarketingCTA>
+            <SignupCTA>{t('explore.landing.create_account')}</SignupCTA>
             <MarketingCTA to="/features" variant="secondary">
               {t('explore.landing.see_features')}
             </MarketingCTA>

@@ -133,6 +133,12 @@ export class AuthService {
     private readonly passwordChangeLimit: PasswordChangeLimit,
   ) {}
 
+  // Whether an account can be created now. While it cannot, the app offers
+  // the waitlist instead.
+  isRegistrationOpen(): Promise<boolean> {
+    return this.systemSettings.isEnabled(SYSTEM_SETTING_KEYS.REGISTRATION_OPEN);
+  }
+
   // Register a new user with email, username, and password.
   // Creates a user record with an Argon2-hashed password, sends a verification email,
   // And returns JWT tokens for immediate session initialization.
@@ -148,10 +154,7 @@ export class AuthService {
       meta.ip,
       meta.turnstileBypassToken,
     );
-    const registrationOpen = await this.systemSettings.isEnabled(
-      SYSTEM_SETTING_KEYS.REGISTRATION_OPEN,
-    );
-    if (!registrationOpen) {
+    if (!(await this.isRegistrationOpen())) {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 

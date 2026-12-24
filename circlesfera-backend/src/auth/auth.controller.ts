@@ -67,6 +67,14 @@ export class AuthController {
     return cookies?.[REFRESH_TOKEN_COOKIE] || body?.refreshToken || '';
   }
 
+  // Whether an account can be created now, asked by the public pages to offer
+  // the sign-up or the waitlist.
+  @Get('registration')
+  @ApiResponse({ status: 200 })
+  async registration(): Promise<{ open: boolean }> {
+    return { open: await this.authService.isRegistrationOpen() };
+  }
+
   // Register a new user and return JWT tokens as HTTP-only cookies.
   @Post('register')
   @Throttle({

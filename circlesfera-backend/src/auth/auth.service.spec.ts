@@ -469,6 +469,14 @@ describe('AuthService', () => {
       );
     });
 
+    it('says whether an account can be created now', async () => {
+      mockSystemSettings.isEnabled.mockResolvedValue(false);
+      await expect(service.isRegistrationOpen()).resolves.toBe(false);
+      expect(mockSystemSettings.isEnabled).toHaveBeenLastCalledWith(
+        'registration_open',
+      );
+    });
+
     it('should reject when registration is closed', async () => {
       mockSystemSettings.isEnabled.mockImplementation(async (key: string) => {
         if (key === 'registration_open') return false;

@@ -3,7 +3,7 @@ import { Save, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import type { WhitelistEntry } from '../../services/admin.service';
+import type { WaitlistEntry } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
 import type { PaginatedResponse } from '../../types';
 import { formatDay } from '../../utils/format';
@@ -20,7 +20,7 @@ import { Pagination, SearchInput, StatusBadge } from './AdminTable';
 import { adminToast } from './adminToast';
 import { usePageInRange } from './usePageInRange';
 
-export default function WhitelistTab() {
+export default function WaitlistTab() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
@@ -33,13 +33,13 @@ export default function WhitelistTab() {
   const debouncedSearch = useDebouncedValue(search, 400);
 
   const { data, isLoading, isFetching } = useQuery<
-    PaginatedResponse<WhitelistEntry>
+    PaginatedResponse<WaitlistEntry>
   >({
-    queryKey: ['admin', 'whitelist', page, debouncedSearch],
+    queryKey: ['admin', 'waitlist', page, debouncedSearch],
     queryFn: () =>
       adminApi
-        .getWhitelist(page, 10, debouncedSearch || undefined)
-        .then((res) => res.data as PaginatedResponse<WhitelistEntry>),
+        .getWaitlist(page, 10, debouncedSearch || undefined)
+        .then((res) => res.data as PaginatedResponse<WaitlistEntry>),
   });
   usePageInRange(page, isFetching ? undefined : data?.meta, setPage);
 
@@ -49,39 +49,39 @@ export default function WhitelistTab() {
 
   const createMutation = useMutation({
     mutationFn: () =>
-      adminApi.createWhitelist({
+      adminApi.createWaitlist({
         email: createEmail.trim(),
         name: createName.trim() || undefined,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'whitelist'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
       setShowCreate(false);
       setCreateEmail('');
       setCreateName('');
-      adminToast(t('admin.whitelist.toast_added'), 'success');
+      adminToast(t('admin.waitlist.toast_added'), 'success');
     },
-    onError: () => adminToast(t('admin.whitelist.toast_add_error'), 'error'),
+    onError: () => adminToast(t('admin.waitlist.toast_add_error'), 'error'),
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<WhitelistEntry> }) =>
-      adminApi.updateWhitelist(id, data),
+    mutationFn: ({ id, data }: { id: string; data: Partial<WaitlistEntry> }) =>
+      adminApi.updateWaitlist(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'whitelist'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
       setSelectedId(null);
-      adminToast(t('admin.whitelist.toast_saved'), 'success');
+      adminToast(t('admin.waitlist.toast_saved'), 'success');
     },
-    onError: () => adminToast(t('admin.whitelist.toast_save_error'), 'error'),
+    onError: () => adminToast(t('admin.waitlist.toast_save_error'), 'error'),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => adminApi.deleteWhitelist(id),
+    mutationFn: (id: string) => adminApi.deleteWaitlist(id),
     onSuccess: (_data, id) => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'whitelist'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'waitlist'] });
       if (selectedId === id) setSelectedId(null);
-      adminToast(t('admin.whitelist.toast_deleted'), 'success');
+      adminToast(t('admin.waitlist.toast_deleted'), 'success');
     },
-    onError: () => adminToast(t('admin.whitelist.toast_delete_error'), 'error'),
+    onError: () => adminToast(t('admin.waitlist.toast_delete_error'), 'error'),
   });
 
   const handleDelete = (id: string) => {
@@ -91,17 +91,17 @@ export default function WhitelistTab() {
   return (
     <div className="space-y-2.5">
       <AdminPageHeader
-        title={t('admin.whitelist.title')}
-        subtitle={t('admin.whitelist.subtitle')}
+        title={t('admin.waitlist.title')}
+        subtitle={t('admin.waitlist.subtitle')}
         actions={
           <div className="flex items-center justify-between gap-3">
             <div className="text-xs text-white/60">
-              {t('admin.whitelist.total_count', {
+              {t('admin.waitlist.total_count', {
                 count: data?.meta.total || 0,
               })}
             </div>
             <Button onClick={() => setShowCreate(true)}>
-              {t('admin.whitelist.action_add')}
+              {t('admin.waitlist.action_add')}
             </Button>
           </div>
         }
@@ -115,7 +115,7 @@ export default function WhitelistTab() {
               setSearch(v);
               setPage(1);
             }}
-            placeholder={t('admin.whitelist.search_placeholder')}
+            placeholder={t('admin.waitlist.search_placeholder')}
           />
         </div>
       </AdminFilterBar>
@@ -124,7 +124,7 @@ export default function WhitelistTab() {
         hasSelection={!!selectedEntry}
         onBack={() => setSelectedId(null)}
         onClearSelection={() => setSelectedId(null)}
-        listAriaLabel={t('admin.whitelist.title')}
+        listAriaLabel={t('admin.waitlist.title')}
         list={
           <div className="flex flex-col h-full min-h-0">
             <div className="flex-1 overflow-y-auto space-y-2 pb-2">
@@ -133,8 +133,8 @@ export default function WhitelistTab() {
               ) : entries.length === 0 ? (
                 <AdminEmptyState
                   icon={UserCheck}
-                  title={t('admin.whitelist.empty_title')}
-                  description={t('admin.whitelist.empty_description')}
+                  title={t('admin.waitlist.empty_title')}
+                  description={t('admin.waitlist.empty_description')}
                   compact
                 />
               ) : (
@@ -143,13 +143,13 @@ export default function WhitelistTab() {
                     key={entry.id}
                     onClick={() => setSelectedId(entry.id)}
                     selected={selectedId === entry.id}
-                    title={entry.name || t('admin.whitelist.no_name')}
+                    title={entry.name || t('admin.waitlist.no_name')}
                     subtitle={entry.email}
                     badge={<StatusBadge status={entry.status} />}
                     meta={formatDay(entry.createdAt, i18n.language)}
                     secondaryActions={[
                       {
-                        label: t('admin.whitelist.action_delete'),
+                        label: t('admin.waitlist.action_delete'),
                         variant: 'danger',
                         onClick: () => handleDelete(entry.id),
                       },
@@ -168,7 +168,7 @@ export default function WhitelistTab() {
             <div className="space-y-2.5 sm:space-y-3 px-1">
               <div>
                 <h3 className="text-base font-semibold text-white">
-                  {t('admin.whitelist.drawer_title')}
+                  {t('admin.waitlist.drawer_title')}
                 </h3>
               </div>
               <form
@@ -181,9 +181,7 @@ export default function WhitelistTab() {
                     data: {
                       name: formData.get('name') as string,
                       email: formData.get('email') as string,
-                      status: formData.get(
-                        'status',
-                      ) as WhitelistEntry['status'],
+                      status: formData.get('status') as WaitlistEntry['status'],
                     },
                   });
                 }}
@@ -191,13 +189,13 @@ export default function WhitelistTab() {
               >
                 <div className="space-y-1.5">
                   <label
-                    htmlFor="whitelist-name"
+                    htmlFor="waitlist-name"
                     className="text-xs font-semibold text-white/60 ml-1"
                   >
-                    {t('admin.whitelist.label_name')}
+                    {t('admin.waitlist.label_name')}
                   </label>
                   <Input
-                    id="whitelist-name"
+                    id="waitlist-name"
                     name="name"
                     type="text"
                     defaultValue={selectedEntry.name || ''}
@@ -207,13 +205,13 @@ export default function WhitelistTab() {
 
                 <div className="space-y-1.5">
                   <label
-                    htmlFor="whitelist-email"
+                    htmlFor="waitlist-email"
                     className="text-xs font-semibold text-white/60 ml-1"
                   >
-                    {t('admin.whitelist.label_email')}
+                    {t('admin.waitlist.label_email')}
                   </label>
                   <Input
-                    id="whitelist-email"
+                    id="waitlist-email"
                     name="email"
                     type="email"
                     defaultValue={selectedEntry.email}
@@ -224,13 +222,13 @@ export default function WhitelistTab() {
 
                 <div className="space-y-1.5">
                   <label
-                    htmlFor="whitelist-status"
+                    htmlFor="waitlist-status"
                     className="text-xs font-semibold text-white/60 ml-1"
                   >
-                    {t('admin.whitelist.label_status')}
+                    {t('admin.waitlist.label_status')}
                   </label>
                   <Select
-                    id="whitelist-status"
+                    id="waitlist-status"
                     name="status"
                     defaultValue={selectedEntry.status}
                   >
@@ -259,7 +257,7 @@ export default function WhitelistTab() {
                     className="shadow-lg shadow-brand-primary/20"
                   >
                     <Save size={18} className="mr-2" />{' '}
-                    {t('admin.whitelist.save')}
+                    {t('admin.waitlist.save')}
                   </Button>
                 </div>
               </form>
@@ -275,9 +273,9 @@ export default function WhitelistTab() {
           if (!createEmail.trim()) return;
           createMutation.mutate();
         }}
-        title={t('admin.whitelist.create_title')}
-        message={t('admin.whitelist.create_message')}
-        confirmText={t('admin.whitelist.action_add')}
+        title={t('admin.waitlist.create_title')}
+        message={t('admin.waitlist.create_message')}
+        confirmText={t('admin.waitlist.action_add')}
         cancelText={t('admin.shared.cancel')}
         isLoading={createMutation.isPending}
       >
@@ -286,14 +284,14 @@ export default function WhitelistTab() {
             type="email"
             value={createEmail}
             onChange={(e) => setCreateEmail(e.target.value)}
-            placeholder={t('admin.whitelist.email_placeholder')}
-            aria-label={t('admin.whitelist.label_email')}
+            placeholder={t('admin.waitlist.email_placeholder')}
+            aria-label={t('admin.waitlist.label_email')}
           />
           <Input
             value={createName}
             onChange={(e) => setCreateName(e.target.value)}
-            placeholder={t('admin.whitelist.name_placeholder')}
-            aria-label={t('admin.whitelist.label_name')}
+            placeholder={t('admin.waitlist.name_placeholder')}
+            aria-label={t('admin.waitlist.label_name')}
           />
         </div>
       </ConfirmModal>
@@ -307,9 +305,9 @@ export default function WhitelistTab() {
           }
           setConfirmDeleteId(null);
         }}
-        title={t('admin.whitelist.confirm_delete_title')}
-        message={t('admin.whitelist.confirm_delete_message')}
-        confirmText={t('admin.whitelist.confirm_delete')}
+        title={t('admin.waitlist.confirm_delete_title')}
+        message={t('admin.waitlist.confirm_delete_message')}
+        confirmText={t('admin.waitlist.confirm_delete')}
         cancelText={t('admin.shared.cancel')}
         isDestructive={true}
       />

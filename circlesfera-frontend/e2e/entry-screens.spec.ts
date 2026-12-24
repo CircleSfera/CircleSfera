@@ -65,6 +65,7 @@ for (const [label, viewport] of [
     for (const [name, url] of [
       ['sign-in', '/accounts/login'],
       ['sign-up', '/accounts/signup'],
+      ['waitlist', '/waitlist'],
       ['forgot password', '/forgot-password'],
       ['reset password', '/reset-password?token=abc'],
       ['verify email', '/verify-email?token=abc'],

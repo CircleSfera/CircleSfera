@@ -11,6 +11,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
+import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
@@ -23,8 +24,16 @@ import {
   withReturnPath,
 } from '../utils/returnPath';
 import { getVisitorId } from '../utils/visitorId';
+import Waitlist from './Waitlist';
 
+/** Creates an account, or offers the waitlist while none can be created. */
 export default function Register() {
+  const open = useRegistrationOpen();
+  if (open === undefined) return null;
+  return open ? <RegisterForm /> : <Waitlist />;
+}
+
+function RegisterForm() {
   const navigate = useNavigate();
   // What the visitor opened before being asked for an account.
   const [searchParams] = useSearchParams();

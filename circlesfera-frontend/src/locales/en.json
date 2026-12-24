@@ -3165,7 +3165,7 @@
       "monetization": "Monetization",
       "promotions": "Promotions",
       "verification": "Identity verification",
-      "whitelist": "Waitlist",
+      "waitlist": "Waitlist",
       "newsletter": "Newsletter",
       "moderation": "Moderation",
       "users": "Users",
@@ -4039,8 +4039,8 @@
         "REPORT_RESOLVED": "Resolved report",
         "REPORT_DISMISSED": "Dismissed report",
         "REPORT_ESCALATED": "Escalated report",
-        "UPDATE_WHITELIST": "Changed the waitlist",
-        "DELETE_WHITELIST": "Removed from the waitlist",
+        "UPDATE_WAITLIST": "Changed the Waitlist",
+        "DELETE_WAITLIST": "Removed from the Waitlist",
         "ACCOUNT_WARNED": "Warned account",
         "ACCOUNT_SUSPENDED": "Suspended account",
         "ACCOUNT_RESTORED": "Restored account",
@@ -4064,7 +4064,8 @@
         "AD_APPROVED": "Approved ad",
         "AD_REJECTED": "Rejected ad",
         "REFUND_SETTLED": "Recorded a refund",
-        "DISPUTE_SETTLED": "Settled a dispute"
+        "DISPUTE_SETTLED": "Settled a dispute",
+        "NEWSLETTER_SENT": "Sent a newsletter"
       },
       "targets": {
         "USER": "Account",
@@ -4093,7 +4094,9 @@
         "AD": "Ad",
         "AD_REJECTION": "Ad rejection",
         "AD_PAYMENT": "Advertising payment",
-        "DISPUTE": "Dispute"
+        "DISPUTE": "Dispute",
+        "WAITLIST": "Waitlist",
+        "NEWSLETTER": "Newsletter"
       }
     },
     "stats": {
@@ -4494,12 +4497,12 @@
       "new_signature": "New signature",
       "rule_flags_hint": "The rule sends content that holds this word or phrase to review. Nothing is hidden on its own: a person decides."
     },
-    "whitelist": {
+    "waitlist": {
       "title": "Waitlist",
       "subtitle": "Manage the list of users interested in the platform.",
       "total_count": "Total: {{count}} interested",
-      "search_placeholder": "Search the waitlist...",
-      "empty_title": "Nobody on the waitlist",
+      "search_placeholder": "Search the Waitlist...",
+      "empty_title": "Nobody on the Waitlist",
       "empty_description": "No interested users found with the selected filters.",
       "no_name": "No name",
       "action_edit": "Edit",
@@ -4515,15 +4518,15 @@
       "label_status": "Status",
       "save": "Save",
       "confirm_delete_title": "Delete entry?",
-      "confirm_delete_message": "Are you sure you want to remove this person from the waitlist?",
+      "confirm_delete_message": "Are you sure you want to remove this person from the Waitlist?",
       "confirm_delete": "Delete",
       "action_add": "Add",
-      "create_title": "Add to the waitlist",
+      "create_title": "Add to the Waitlist",
       "create_message": "Enter the invited email.",
       "email_placeholder": "email@example.com",
       "name_placeholder": "Name (optional)",
-      "toast_added": "Added to the waitlist",
-      "toast_add_error": "Could not add to the waitlist",
+      "toast_added": "Added to the Waitlist",
+      "toast_add_error": "Could not add to the Waitlist",
       "toast_saved": "Entry saved",
       "toast_save_error": "Could not save the entry",
       "toast_deleted": "Entry deleted",
@@ -7185,5 +7188,19 @@
       "shopping_deals": "Shopping & deals",
       "local_culture": "Local culture & plans"
     }
+  },
+  "waitlist": {
+    "title": "Join the Waitlist.",
+    "subtitle": "A new social network that tells you why you see every post.",
+    "email_label": "Your email",
+    "email_placeholder": "you@email.com",
+    "button": "Save my spot",
+    "note": "We only use your email to tell you when you can create your account. You must be 16 or older.",
+    "privacy": "Privacy Policy",
+    "done_title": "Your spot is saved",
+    "done_body": "We will write to {{email}} when you can create your account.",
+    "error": "It could not be saved. Try again.",
+    "cta": "Join the Waitlist",
+    "seo_description": "Join the Waitlist of CircleSfera, a new social network that tells you why you see every post."
   }
 }

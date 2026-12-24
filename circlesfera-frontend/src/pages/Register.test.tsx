@@ -18,6 +18,10 @@ vi.mock('../services', () => ({
   authApi: { register: vi.fn() },
   profileApi: { getMyProfile: vi.fn() },
 }));
+const registration = vi.hoisted(() => ({ open: true as boolean | undefined }));
+vi.mock('../hooks/useRegistrationOpen', () => ({
+  useRegistrationOpen: () => registration.open,
+}));
 vi.mock('../utils/visitorId', () => ({
   getVisitorId: vi.fn().mockResolvedValue('visitor-1'),
 }));
@@ -64,7 +68,33 @@ function fillForm(i18n: { t: (k: string) => string }, dob: string) {
 describe('Register', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    registration.open = true;
     useAuthStore.setState({ isAuthenticated: false, profile: null });
+  });
+
+  it('offers the Waitlist, and no sign-up form, while no account can be created', () => {
+    registration.open = false;
+    renderWithProviders(<Register />, {
+      routerProps: { initialEntries: ['/accounts/signup?next=%2Fp%2Fpost-1'] },
+    });
+
+    expect(
+      screen.getByRole('heading', { name: 'Join the Waitlist.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Your email')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
+    // Whoever has an account still signs in, and goes on to what they opened.
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Log in' })
+        .map((link) => link.getAttribute('href')),
+    ).toContain('/accounts/login?next=%2Fp%2Fpost-1');
+  });
+
+  it('shows neither until it is known which', () => {
+    registration.open = undefined;
+    const { container } = renderWithProviders(<Register />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('creates the account with the app language and goes to onboarding', async () => {

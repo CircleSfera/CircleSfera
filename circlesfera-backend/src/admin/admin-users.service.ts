@@ -40,12 +40,12 @@ import type {
   BroadcastAudienceDto,
   BroadcastEmailDto,
 } from './dto/broadcast-email.dto.js';
-import type { AdminCreateWhitelistEntryDto } from './dto/create-whitelist-entry.dto.js';
+import type { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import {
   STAFF_LIST_PAGE_DEFAULT,
   STAFF_LIST_PAGE_MAX,
 } from './dto/staff-list-page.dto.js';
-import type { UpdateWhitelistEntryDto } from './dto/update-whitelist-entry.dto.js';
+import type { UpdateWaitlistEntryDto } from './dto/update-waitlist-entry.dto.js';
 import { userListRoleWhere } from './utils/user-list-role-filter.js';
 
 type VLevel = 'BASIC' | 'VERIFIED' | 'BUSINESS' | 'ELITE';
@@ -1086,9 +1086,9 @@ export class AdminUsersService {
     };
   }
 
-  async getWhitelist(page = 1, limit = 10, search?: string) {
+  async getWaitlist(page = 1, limit = 10, search?: string) {
     const skip = (page - 1) * limit;
-    const where: Prisma.WhitelistEntryWhereInput = {};
+    const where: Prisma.WaitlistWhereInput = {};
 
     if (search) {
       where.OR = [
@@ -1098,13 +1098,13 @@ export class AdminUsersService {
     }
 
     const [entries, total] = await Promise.all([
-      this.prisma.whitelistEntry.findMany({
+      this.prisma.waitlist.findMany({
         where,
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.whitelistEntry.count({ where }),
+      this.prisma.waitlist.count({ where }),
     ]);
 
     return {
@@ -1118,14 +1118,14 @@ export class AdminUsersService {
     };
   }
 
-  async createWhitelist(adminId: string, data: AdminCreateWhitelistEntryDto) {
-    const existing = await this.prisma.whitelistEntry.findUnique({
+  async createWaitlist(adminId: string, data: AdminCreateWaitlistEntryDto) {
+    const existing = await this.prisma.waitlist.findUnique({
       where: { email: data.email.toLowerCase() },
     });
     if (existing) {
-      throw new BadRequestException('Email already on whitelist');
+      throw new BadRequestException('Email already on waitlist');
     }
-    const result = await this.prisma.whitelistEntry.create({
+    const result = await this.prisma.waitlist.create({
       data: {
         email: data.email.toLowerCase(),
         name: data.name,
@@ -1133,41 +1133,36 @@ export class AdminUsersService {
     });
     await this.logAction(
       adminId,
-      AdminAction.UPDATE_WHITELIST,
-      'whitelist',
+      AdminAction.UPDATE_WAITLIST,
+      'waitlist',
       result.id,
       `Created: ${result.email}`,
     );
     return result;
   }
 
-  async updateWhitelist(
+  async updateWaitlist(
     adminId: string,
     id: string,
-    data: UpdateWhitelistEntryDto,
+    data: UpdateWaitlistEntryDto,
   ) {
-    const result = await this.prisma.whitelistEntry.update({
+    const result = await this.prisma.waitlist.update({
       where: { id },
-      data: data as Prisma.WhitelistEntryUpdateInput,
+      data: data as Prisma.WaitlistUpdateInput,
     });
     await this.logAction(
       adminId,
-      AdminAction.UPDATE_WHITELIST,
-      'whitelist',
+      AdminAction.UPDATE_WAITLIST,
+      'waitlist',
       id,
       JSON.stringify(data),
     );
     return result;
   }
 
-  async deleteWhitelist(adminId: string, id: string) {
-    await this.logAction(
-      adminId,
-      AdminAction.DELETE_WHITELIST,
-      'whitelist',
-      id,
-    );
-    return this.prisma.whitelistEntry.delete({ where: { id } });
+  async deleteWaitlist(adminId: string, id: string) {
+    await this.logAction(adminId, AdminAction.DELETE_WAITLIST, 'waitlist', id);
+    return this.prisma.waitlist.delete({ where: { id } });
   }
 
   async exportUsersCSV() {
@@ -1328,7 +1323,7 @@ export class AdminUsersService {
 
     await this.logAction(
       adminId,
-      AdminAction.UPDATE_WHITELIST,
+      AdminAction.NEWSLETTER_SENT,
       BROADCAST_LOG_TARGET,
       'GLOBAL',
       broadcastLog(dto.subject, successfulSent, failedSent, dto),

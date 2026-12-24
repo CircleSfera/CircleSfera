@@ -33,6 +33,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import { Support } from './pages/Support';
 import { SupportRequest } from './pages/SupportRequest';
+import Waitlist from './pages/Waitlist';
 import { useAdminAuthStore } from './stores/adminAuthStore';
 import { useAuthStore } from './stores/authStore';
 import { useExperimentStore } from './stores/useExperimentStore';
@@ -278,6 +279,14 @@ function App() {
           element={
             <GuestGuard>
               <Register />
+            </GuestGuard>
+          }
+        />
+        <Route
+          path="/waitlist"
+          element={
+            <GuestGuard>
+              <Waitlist />
             </GuestGuard>
           }
         />

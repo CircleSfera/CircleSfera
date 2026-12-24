@@ -24,6 +24,7 @@ import { profileApi } from './profile.service';
 import { reportsApi } from './reports.service';
 import { signInsApi } from './signIns.service';
 import { usersApi } from './users.service';
+import { waitlistApi } from './waitlist.service';
 
 type Verb = keyof typeof client;
 type Case = [name: string, call: () => unknown, verb: Verb, args: unknown[]];
@@ -50,6 +51,18 @@ const cases: Case[] = [
     ['/auth/logout', { refreshToken: 'rt' }],
   ],
   ['auth.logout', () => authApi.logout(), 'post', ['/auth/logout', {}]],
+  [
+    'auth.registration',
+    () => authApi.registration(),
+    'get',
+    ['/auth/registration'],
+  ],
+  [
+    'waitlist.join',
+    () => waitlistApi.join({ email: 'a@b.c', locale: 'es' }),
+    'post',
+    ['/waitlist', { email: 'a@b.c', locale: 'es' }],
+  ],
   [
     'auth.verifyEmail',
     () => authApi.verifyEmail('tok'),

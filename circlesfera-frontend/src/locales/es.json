@@ -3165,7 +3165,7 @@
       "monetization": "Monetización",
       "promotions": "Promociones",
       "verification": "Verificación de identidad",
-      "whitelist": "Lista de espera",
+      "waitlist": "Waitlist",
       "newsletter": "Newsletter",
       "moderation": "Moderación",
       "users": "Usuarios",
@@ -4039,8 +4039,8 @@
         "REPORT_RESOLVED": "Resolvió reporte",
         "REPORT_DISMISSED": "Descartó reporte",
         "REPORT_ESCALATED": "Escaló reporte",
-        "UPDATE_WHITELIST": "Cambió la lista de espera",
-        "DELETE_WHITELIST": "Quitó de la lista de espera",
+        "UPDATE_WAITLIST": "Cambió la Waitlist",
+        "DELETE_WAITLIST": "Quitó de la Waitlist",
         "ACCOUNT_WARNED": "Advirtió cuenta",
         "ACCOUNT_SUSPENDED": "Suspendió cuenta",
         "ACCOUNT_RESTORED": "Restauró cuenta",
@@ -4064,7 +4064,8 @@
         "AD_APPROVED": "Aprobó anuncio",
         "AD_REJECTED": "Rechazó anuncio",
         "REFUND_SETTLED": "Anotó una devolución",
-        "DISPUTE_SETTLED": "Resolvió una disputa"
+        "DISPUTE_SETTLED": "Resolvió una disputa",
+        "NEWSLETTER_SENT": "Envió una newsletter"
       },
       "targets": {
         "USER": "Cuenta",
@@ -4093,7 +4094,9 @@
         "AD": "Anuncio",
         "AD_REJECTION": "Rechazo de anuncio",
         "AD_PAYMENT": "Pago de publicidad",
-        "DISPUTE": "Disputa"
+        "DISPUTE": "Disputa",
+        "WAITLIST": "Waitlist",
+        "NEWSLETTER": "Newsletter"
       }
     },
     "stats": {
@@ -4494,12 +4497,12 @@
       "new_signature": "Nueva firma",
       "rule_flags_hint": "La regla envía a revisión el contenido que contiene esta palabra o frase. Nada se oculta solo: lo decide una persona."
     },
-    "whitelist": {
-      "title": "Lista de espera",
+    "waitlist": {
+      "title": "Waitlist",
       "subtitle": "Gestiona la lista de usuarios interesados en la plataforma.",
       "total_count": "Total: {{count}} interesados",
-      "search_placeholder": "Buscar en la lista de espera...",
-      "empty_title": "No hay nadie en la lista de espera",
+      "search_placeholder": "Buscar en la Waitlist...",
+      "empty_title": "No hay nadie en la Waitlist",
       "empty_description": "No se encontraron interesados con los filtros seleccionados.",
       "no_name": "Sin nombre",
       "action_edit": "Editar",
@@ -4515,15 +4518,15 @@
       "label_status": "Estado",
       "save": "Guardar",
       "confirm_delete_title": "¿Eliminar registro?",
-      "confirm_delete_message": "¿Seguro que quieres quitar a esta persona de la lista de espera?",
+      "confirm_delete_message": "¿Seguro que quieres quitar a esta persona de la Waitlist?",
       "confirm_delete": "Eliminar",
       "action_add": "Añadir",
-      "create_title": "Añadir a la lista de espera",
+      "create_title": "Añadir a la Waitlist",
       "create_message": "Introduce el email invitado.",
       "email_placeholder": "email@ejemplo.com",
       "name_placeholder": "Nombre (opcional)",
-      "toast_added": "Añadido a la lista de espera",
-      "toast_add_error": "No se ha podido añadir a la lista de espera",
+      "toast_added": "Añadido a la Waitlist",
+      "toast_add_error": "No se ha podido añadir a la Waitlist",
       "toast_saved": "Registro guardado",
       "toast_save_error": "No se pudo guardar el registro",
       "toast_deleted": "Registro eliminado",
@@ -7185,5 +7188,19 @@
       "shopping_deals": "Compras y ofertas",
       "local_culture": "Cultura y planes locales"
     }
+  },
+  "waitlist": {
+    "title": "Únete a la Waitlist.",
+    "subtitle": "Una red social nueva que te dice por qué ves cada publicación.",
+    "email_label": "Tu email",
+    "email_placeholder": "tu@email.com",
+    "button": "Guardar mi sitio",
+    "note": "Solo usaremos tu email para avisarte cuando puedas crear tu cuenta. Debes tener 16 años o más.",
+    "privacy": "Política de Privacidad",
+    "done_title": "Tu sitio está guardado",
+    "done_body": "Te escribiremos a {{email}} cuando puedas crear tu cuenta.",
+    "error": "No se ha podido guardar. Inténtalo de nuevo.",
+    "cta": "Únete a la Waitlist",
+    "seo_description": "Únete a la Waitlist de CircleSfera, una red social nueva que te dice por qué ves cada publicación."
   }
 }
