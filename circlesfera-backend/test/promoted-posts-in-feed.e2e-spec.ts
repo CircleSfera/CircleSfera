@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
 import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
 import { FeedService } from '../src/feed/feed.service.js';
 import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
@@ -17,6 +18,7 @@ const feed = new FeedService(
   { getInbox: async () => null } as never,
   new FeedPreferencesService(prisma),
   {} as never,
+  new AdDeliveryService(prisma, {} as never),
 );
 
 describe('Promoted posts in the feed (e2e)', () => {

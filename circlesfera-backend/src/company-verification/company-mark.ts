@@ -34,7 +34,16 @@ export async function isVerifiedCompany(
   crypto: Pick<CryptoService, 'decrypt'>,
   profile: { id: string; accountType: string; verificationLevel: string },
 ): Promise<boolean> {
-  if (!hasTeamPlan(profile)) return false;
+  return (await verifiedCompanyName(prisma, crypto, profile)) !== null;
+}
+
+// The legal name of the company behind that mark; null without the mark.
+export async function verifiedCompanyName(
+  prisma: Pick<PrismaService, 'companyVerification'>,
+  crypto: Pick<CryptoService, 'decrypt'>,
+  profile: { id: string; accountType: string; verificationLevel: string },
+): Promise<string | null> {
+  if (!hasTeamPlan(profile)) return null;
   const select = {
     legalName: true,
     country: true,
@@ -59,7 +68,9 @@ export async function isVerifiedCompany(
       select,
     }),
   ]);
-  if (!approved) return false;
+  if (!approved) return null;
   const open = (row: Details) => openNumbers(crypto, row);
-  return !pending || sameCompany(open(approved), open(pending));
+  return !pending || sameCompany(open(approved), open(pending))
+    ? approved.legalName
+    : null;
 }

@@ -106,6 +106,7 @@ model User {
   adInterests           AdInterests?
   nativePushTokens      NativePushToken[]
   promotionViews        PromotionView[]
+  adImpressions         AdImpression[]
   linkedAdminIdentities AdminIdentity[] // Correlation only, never auth
   staffNotes            StaffNote[]
   dataExportRequests    DataExportRequest[]
@@ -2162,6 +2163,8 @@ model AdCampaign {
   disputedAt DateTime?
   // What its views have cost, before VAT, since it was last paid as a draft.
   spentCents Int             @default(0)
+  // How many people have seen any of its ads.
+  peopleReached Int          @default(0)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
@@ -2269,6 +2272,12 @@ model AdSet {
   // Of a daily budget made larger once paid, what was not charged: the days
   // already gone. What it costs is its budget for its days less this.
   notChargedCents Int       @default(0)
+  // Since its campaign was last paid as a draft: the views charged, what they
+  // have cost, and how much of it on the last day it spent anything (UTC).
+  viewCount       Int       @default(0)
+  spentCents      Int       @default(0)
+  spendDay        DateTime? @db.Date
+  spentTodayCents Int       @default(0)
   // The first and the last day it runs, both included, in universal time.
   startsOn    DateTime      @db.Date
   endsOn      DateTime      @db.Date
@@ -2354,8 +2363,14 @@ model Ad {
   rejectionRule   AdRejectionRule?
   rejectionReason String?
 
+  // How many people have seen it.
+  peopleReached Int @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  impressions AdImpression[]
+  dayStats    AdDayStat[]
 
   adSet      AdSet          @relation(fields: [adSetId], references: [id], onDelete: Cascade)
   post       Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
@@ -2367,6 +2382,48 @@ model Ad {
   // What waits for a decision, oldest first.
   @@index([reviewStatus, submittedAt])
   @@map("ads")
+}
+
+// How many times one person saw one ad on one day (UTC); none yet when it was
+// given to them and they have not seen it. It caps how often they see it,
+// makes them count, and cost, once a day, and lets only a person it was given
+// to count at all. The advertiser never reads it: only the totals. Kept a few
+// days after the campaign is over, then purged.
+model AdImpression {
+  id        String      @id @default(uuid())
+  adId      String
+  userId    String
+  day       DateTime    @db.Date
+  // Where it was given to them that day.
+  placement AdPlacement
+  views     Int         @default(0)
+  // Whether they opened it that day: a click counts once a day too.
+  clicked   Boolean     @default(false)
+
+  ad   Ad   @relation(fields: [adId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([adId, userId, day])
+  @@index([userId, day])
+  @@index([day])
+  @@map("ad_impressions")
+}
+
+// The totals of an ad on one day (UTC) in one place, for the figures of its
+// advertiser: they name nobody.
+model AdDayStat {
+  id         String      @id @default(uuid())
+  adId       String
+  day        DateTime    @db.Date
+  placement  AdPlacement
+  views      Int         @default(0)
+  clicks     Int         @default(0)
+  spentCents Int         @default(0)
+
+  ad Ad @relation(fields: [adId], references: [id], onDelete: Cascade)
+
+  @@unique([adId, day, placement])
+  @@map("ad_day_stats")
 }
 
 model Transaction {

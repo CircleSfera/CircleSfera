@@ -226,6 +226,29 @@ export interface AdReviewView {
   rejectionReason: string | null;
 }
 
+/** Why one ad is shown to one person: only what is true for them. */
+export interface AdReasons {
+  /** The country it is aimed at, when it is; ISO 3166-1 alpha-2. */
+  country: string | null;
+  /** The topics it is aimed at that the person chose as an interest. */
+  interests: string[];
+  /** Those among what they are watching. */
+  context: string[];
+}
+
+/** What comes with a post that is shown as an ad. */
+export interface ShownAd {
+  id: string;
+  objective: AdObjective;
+  /** The legal name of the verified company it is shown for. */
+  advertiser: string;
+  /** Who pays for it, when it is somebody else. */
+  payer: string | null;
+  /** Where it leads, https only; null unless it is for clicks on a link. */
+  destinationUrl: string | null;
+  reasons: AdReasons;
+}
+
 /** What is seen of a post in a list. */
 export interface AdPostView {
   type: string;

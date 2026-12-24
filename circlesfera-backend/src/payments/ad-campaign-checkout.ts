@@ -169,6 +169,15 @@ export function recordAdPayment(
           spentCents: 0,
         },
       });
+      await tx.adSet.updateMany({
+        where: { campaignId },
+        data: {
+          viewCount: 0,
+          spentCents: 0,
+          spendDay: null,
+          spentTodayCents: 0,
+        },
+      });
       // An ad approved before, whose campaign is paid again, needs no new
       // review, unless this payment brings an address to check.
       if (!givenBack) {

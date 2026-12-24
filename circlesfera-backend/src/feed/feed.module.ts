@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdDeliveryModule } from '../ad-delivery/ad-delivery.module.js';
 import { AIModule } from '../ai/ai.module.js';
 import {
   getRegisterQueueOptions,
@@ -16,6 +17,7 @@ import { FeedFanoutProcessor } from './processors/feed-fanout.processor.js';
 
 @Module({
   imports: [
+    AdDeliveryModule,
     ConfigModule,
     ExperimentsModule,
     AIModule,

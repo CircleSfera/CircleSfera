@@ -1,0 +1,212 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AdDeliveryService } from '../src/ad-delivery/ad-delivery.service.js';
+import { FeedService } from '../src/feed/feed.service.js';
+import { FeedPreferencesService } from '../src/feed/feed-preferences.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { createPost, createProfile } from './factories/index.js';
+import { createUser, generateTestSuffix } from './factories/user.factory.js';
+
+// An ad that was paid for reaches the feed and is charged for its views, on
+// the real database: a wrong name in a query would make the whole feed fail,
+// and views that arrive together must not skip or repeat a cent.
+const prisma = new PrismaService(process.env.DATABASE_URL as string);
+const delivery = new AdDeliveryService(prisma, {
+  decrypt: (text: string) => text,
+} as never);
+const feed = new FeedService(
+  prisma,
+  { get: async () => undefined, set: async () => undefined } as never,
+  {} as never,
+  { getInbox: async () => null } as never,
+  new FeedPreferencesService(prisma),
+  {} as never,
+  delivery,
+);
+
+describe('Ads of campaigns (e2e)', () => {
+  const DAY_MS = 86_400_000;
+  const today = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS);
+  // A country no one else has, so that only this viewer is reached.
+  const country = `zz-${generateTestSuffix()}`;
+  const userIds: string[] = [];
+  let viewer: { userId: string; profileId: string };
+  let shop: { userId: string; profileId: string };
+
+  async function person() {
+    const user = await createUser(prisma, {
+      dateOfBirth: new Date('1990-03-10T00:00:00Z'),
+    });
+    userIds.push(user.id);
+    const profile = await createProfile(prisma, user.id);
+    return { userId: user.id, profileId: profile.id };
+  }
+
+  async function advertise(
+    change: { budgetCents?: number; topics?: string[]; status?: 'PAUSED' } = {},
+  ) {
+    const { budgetCents = 100_000, topics = [], status = 'ACTIVE' } = change;
+    const { id: postId } = await createPost(prisma, shop.profileId);
+    await prisma.post.update({
+      where: { id: postId },
+      data: { moderationPassedAt: new Date() },
+    });
+    const campaign = await prisma.adCampaign.create({
+      data: {
+        profileId: shop.profileId,
+        name: 'Spring',
+        objective: 'REACH',
+        status,
+        adSets: {
+          create: {
+            name: 'Set',
+            budgetType: 'DAILY',
+            budgetCents,
+            startsOn: today,
+            endsOn: today,
+            countries: [country],
+            topics,
+            placements: ['FEED'],
+            ads: {
+              create: {
+                name: 'Ad',
+                postId,
+                political: false,
+                politicalDeclaredAt: new Date(),
+                reviewStatus: 'APPROVED',
+              },
+            },
+          },
+        },
+      },
+      include: { adSets: { include: { ads: true } } },
+    });
+    const [adSet] = campaign.adSets;
+    return { campaign, adSet, ad: adSet.ads[0], postId };
+  }
+
+  const shownIn = async () => {
+    const page = await feed.getFollowingFeed(viewer.profileId, {
+      page: 1,
+      limit: 100,
+    });
+    return (page.data as { id: string; ad?: { id: string } }[]).filter(
+      (post) => post.ad,
+    );
+  };
+
+  beforeAll(async () => {
+    viewer = await person();
+    await prisma.userSettings.update({
+      where: { userId: viewer.userId },
+      data: { country },
+    });
+    for (let at = 0; at < 30; at += 1) {
+      await createPost(prisma, viewer.profileId);
+    }
+    shop = await person();
+    await prisma.profile.update({
+      where: { id: shop.profileId },
+      data: { accountType: 'BUSINESS', verificationLevel: 'BUSINESS' },
+    });
+    await prisma.companyVerification.create({
+      data: {
+        profileId: shop.profileId,
+        status: 'APPROVED',
+        kind: 'COMPANY',
+        legalName: 'Acme SL',
+        country: 'ES',
+        domainToken: `token-${shop.profileId}`,
+        decidedAt: new Date(),
+      },
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    try {
+      await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  it('shows the ad to someone it is aimed at, and counts what they do', async () => {
+    await advertise({ status: 'PAUSED' });
+    await advertise({ topics: ['travel'] });
+    const { ad, postId, campaign } = await advertise();
+
+    expect((await delivery.recordView(ad.id, viewer.userId)).success).toBe(
+      false,
+    );
+    const shown = await shownIn();
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({
+      id: postId,
+      isPromoted: true,
+      ad: {
+        id: ad.id,
+        advertiser: 'Acme SL',
+        reasons: { country, interests: [], context: [] },
+      },
+    });
+    // Read again, it is given once.
+    await shownIn();
+    expect(await prisma.adImpression.count({ where: { adId: ad.id } })).toBe(1);
+
+    for (const success of [true, true, true, false]) {
+      expect(await delivery.recordView(ad.id, viewer.userId)).toEqual({
+        success,
+      });
+    }
+    for (const success of [true, false]) {
+      expect(await delivery.recordClick(ad.id, viewer.userId)).toEqual({
+        success,
+      });
+    }
+    expect(await shownIn()).toEqual([]);
+    expect(
+      await prisma.adDayStat.findMany({ where: { adId: ad.id } }),
+    ).toMatchObject([{ placement: 'FEED', views: 1, clicks: 1 }]);
+    await prisma.adCampaign.delete({ where: { id: campaign.id } });
+  });
+
+  it('charges a cent for every two people, never more than its budget', async () => {
+    const { ad, adSet, campaign } = await advertise({ budgetCents: 5 });
+    const people: string[] = [];
+    for (let at = 0; at < 24; at += 1) people.push((await person()).userId);
+    for (const userId of people) {
+      await delivery.keepGiven([ad.id], userId, 'FEED');
+    }
+    const answers = await Promise.all(
+      people.map((userId) => delivery.recordView(ad.id, userId)),
+    );
+    expect(answers.filter(({ success }) => success)).toHaveLength(10);
+    expect(
+      await prisma.adSet.findUniqueOrThrow({ where: { id: adSet.id } }),
+    ).toMatchObject({ viewCount: 10, spentCents: 5, spentTodayCents: 5 });
+    expect(
+      await prisma.adCampaign.findUniqueOrThrow({ where: { id: campaign.id } }),
+    ).toMatchObject({ spentCents: 5, peopleReached: 10 });
+  }, 60_000);
+
+  it('erases who saw an ad once its campaign is over', async () => {
+    const { ad, campaign } = await advertise();
+    await prisma.adImpression.create({
+      data: {
+        adId: ad.id,
+        userId: viewer.userId,
+        day: new Date(today.getTime() - 10 * DAY_MS),
+        placement: 'FEED',
+        views: 1,
+      },
+    });
+    const kept = () => prisma.adImpression.count({ where: { adId: ad.id } });
+    await delivery.purgeOldImpressions();
+    expect(await kept()).toBe(1);
+    await prisma.adCampaign.update({
+      where: { id: campaign.id },
+      data: { status: 'COMPLETED' },
+    });
+    await delivery.purgeOldImpressions();
+    expect(await kept()).toBe(0);
+  });
+});
