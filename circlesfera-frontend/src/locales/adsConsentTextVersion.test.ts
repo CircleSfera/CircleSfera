@@ -10,6 +10,8 @@ import es from './es.json';
 const TEXTS_OF_VERSION: Record<string, string> = {
   // No ad at all for anyone under 18 or without a date of birth.
   '2026-11-29': '5ce8e28c',
+  // Ads in the language of the person, by their country and not their city.
+  '2026-12-24': '475376a2',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

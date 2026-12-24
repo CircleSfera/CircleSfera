@@ -137,7 +137,7 @@ describe('AdsConsentGate', () => {
       'Advertisers can show you ads based on what you did on their websites and apps, and include you in their audiences.',
     );
     expect(i18n!.t('adsConsent.general.hint')).toBe(
-      'Ads chosen by what you are watching, your city, your language and the interests you pick.',
+      'Ads in your language, chosen by what you are watching, your country and the interests you pick.',
     );
   });
 
@@ -299,7 +299,7 @@ describe('AdsConsentGate', () => {
     });
     for (const key of [
       'adsConsent.explain.general_items.topic',
-      'adsConsent.explain.general_items.city',
+      'adsConsent.explain.general_items.country',
       'adsConsent.explain.general_items.language',
       'adsConsent.explain.general_items.time',
       'adsConsent.explain.general_items.interests',

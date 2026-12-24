@@ -111,7 +111,7 @@ function AdsConsentExplanation({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const general = ['topic', 'city', 'language', 'time', 'interests'];
+  const general = ['topic', 'country', 'language', 'time', 'interests'];
   const personalised = ['activity', 'audiences'];
   const never = ['sensitive', 'minors'];
 

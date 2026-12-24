@@ -82,7 +82,7 @@ export const AD_DESTINATION_URL_MAX_LENGTH = 2048;
  * version is refused, so the app shows the new text first. It is the day the
  * text was approved.
  */
-export const AD_TERMS_VERSION = '2026-12-23';
+export const AD_TERMS_VERSION = '2026-12-24';
 
 /** The longest parts of the billing address of a company. */
 export const AD_BILLING_LINE_MAX_LENGTH = 200;

@@ -23,7 +23,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // Ads: what is kept to choose them and how to object, and who may buy them.
   // Its fingerprint takes in the Community Guidelines, the words announced and
   // those that replace them on the day.
-  '2027-01-20': 'e7104d00',
+  '2027-01-20': 'e64f9246',
 };
 
 // Each payment of an ad campaign records the version of the advertising
@@ -32,6 +32,8 @@ const TEXTS_OF_VERSION: Record<string, string> = {
 // added here.
 const AD_TERMS_OF_VERSION: Record<string, string> = {
   '2026-12-23': 'ae7e5950',
+  // The languages an ad is aimed at are chosen too.
+  '2026-12-24': '7a544de0',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

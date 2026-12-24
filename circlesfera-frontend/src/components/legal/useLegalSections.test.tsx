@@ -112,7 +112,7 @@ describe('a change of the texts people accept', () => {
       `${privacy.sections.s2_content}\n• Publicidad: si tienes 18 años o más, tu elección sobre los anuncios, con su fecha y el texto que viste; los intereses que elijas en Ajustes → Anuncios; y los anunciantes que ocultes. De cada publicación guardamos el tema del que trata, de una lista cerrada; no lo mostramos a nadie.`,
     );
     expect(privacy.next.s3_content).toBe(
-      `${privacy.sections.s3_content}\n• Mostrarte anuncios según el tema de lo que estás viendo, tu país y los intereses que tú eliges: interés legítimo en financiar un servicio gratuito. No usamos para esto tu actividad en otras webs o apps. Puedes oponerte cuando quieras en Ajustes → Anuncios: entonces elegimos tus anuncios sin usar nada de eso. Nunca usamos datos sensibles, y no mostramos anuncios a menores de 18 años ni a cuentas sin fecha de nacimiento.`,
+      `${privacy.sections.s3_content}\n• Mostrarte anuncios según el tema de lo que estás viendo, tu país y los intereses que tú eliges: interés legítimo en financiar un servicio gratuito. No usamos para esto tu actividad en otras webs o apps. Puedes oponerte cuando quieras en Ajustes → Anuncios: entonces elegimos tus anuncios sin usar nada de eso. Nunca usamos datos sensibles, y no mostramos anuncios a menores de 18 años ni a cuentas sin fecha de nacimiento. Los anuncios te salen en el idioma que usas en la app, también si te opones.\n• Saber si los anuncios molestan: a una pequeña parte de las personas de 18 años o más, elegida al azar, no le mostramos publicidad durante un tiempo, y comparamos cuántas personas vuelven a la app con anuncios y sin ellos. Interés legítimo en que la publicidad no empeore el servicio. No cambia nada más de tu cuenta.`,
     );
     expect(privacy.next.s5_content).toBe(
       privacy.sections.s5_content
@@ -126,7 +126,7 @@ describe('a change of the texts people accept', () => {
         ),
     );
     expect(privacy.next.s6_content).toBe(
-      `${privacy.sections.s6_content}\n• Tu elección sobre los anuncios: mientras tengas la cuenta. Si la borras, guardamos bloqueada durante 3 años solo la prueba de lo que elegiste, por si una autoridad o un juez la pide.\n• Intereses: hasta que los quites o borres la cuenta.\n• Tema de cada publicación: mientras exista la publicación.`,
+      `${privacy.sections.s6_content}\n• Tu elección sobre los anuncios: mientras tengas la cuenta. Si la borras, guardamos bloqueada durante 3 años solo la prueba de lo que elegiste, por si una autoridad o un juez la pide.\n• Intereses: hasta que los quites o borres la cuenta.\n• Tema de cada publicación: mientras exista la publicación.\n• Tu grupo en la prueba de los anuncios y si volviste a la app: 90 días. Después solo quedan los totales, sin saber de quién son.\n• Anunciantes que ocultas: hasta que los quites de la lista o borres la cuenta.`,
     );
     expect(privacy.next.s7_content).toBe(
       privacy.sections.s7_content.replace(

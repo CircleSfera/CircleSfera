@@ -23,10 +23,11 @@ export type AdConsentSource = (typeof AD_CONSENT_SOURCES)[number];
  * changes whenever the texts change, and then the person is asked again
  * (after a "no", not before AD_CONSENT_NO_REASK_MONTHS).
  *
- * In this version the "Never" list says no ad at all is shown to anyone
- * under 18 or without a date of birth.
+ * In this version ads are in the person's language and chosen by their
+ * country, not their city. The "Never" list says no ad at all is shown to
+ * anyone under 18 or without a date of birth.
  */
-export const AD_CONSENT_TEXT_VERSION = '2026-11-29';
+export const AD_CONSENT_TEXT_VERSION = '2026-12-24';
 
 /** After a "no", the screen is not shown again for at least this long. */
 export const AD_CONSENT_NO_REASK_MONTHS = 6;
