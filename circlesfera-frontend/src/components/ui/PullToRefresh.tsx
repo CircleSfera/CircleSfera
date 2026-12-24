@@ -126,7 +126,9 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const opacity = useTransform(y, [0, 50], [0, 1]);
 
   return (
-    <div className="relative w-full overflow-hidden" ref={containerRef}>
+    // Cut, not hidden: hidden makes it scroll on its own, and what stays on
+    // screen inside it would leave with the page.
+    <div className="relative w-full overflow-clip" ref={containerRef}>
       {/* Loading Spinner Area */}
       <motion.div
         style={{ opacity: isRefreshing ? 1 : opacity }}

@@ -164,7 +164,7 @@ function AdminHomeRedirect() {
 
 function AdminPanelApp() {
   return (
-    <div className="relative min-h-dvh text-white selection:bg-brand-primary/30 overflow-x-hidden">
+    <div className="relative min-h-dvh text-white selection:bg-brand-primary/30 overflow-x-clip">
       <ScrollToTop />
       <Suspense
         fallback={
