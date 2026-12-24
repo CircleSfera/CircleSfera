@@ -219,6 +219,20 @@ describe('the appeal of a rejected ad', () => {
     });
   });
 
+  it('won when nothing can be shown, the advertiser is not told to wait nor to pay', async () => {
+    const told = async () => {
+      db.appeals = [];
+      stored();
+      Object.assign(ad, { reviewStatus: 'REJECTED', reviewedAt: REJECTED_AT });
+      await service.update('appeal-1', { status: 'APPROVED' }, 'staff-2');
+      return notify.mock.lastCall?.[0].notice.adNext;
+    };
+    db.withdrawals.push({ id: 'w', userId: 'ana', restoredAt: null });
+    expect(await told()).toBe('NO_ACCESS');
+    db.campaigns[0].status = 'CANCELLED';
+    expect(await told()).toBe('OVER');
+  });
+
   it('lost, the ad stays rejected with its reason', async () => {
     stored();
     await service.update('appeal-1', { status: 'REJECTED' }, 'staff-2');

@@ -7,7 +7,7 @@ import {
 import { $Enums } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { endAdCampaignsOf } from '../common/ads/ad-refund.js';
+import { endAdCampaignsOf, unspentWithVat } from '../common/ads/ad-refund.js';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   FakeAdCampaigns,
@@ -947,6 +947,8 @@ describe('paying a campaign', () => {
         );
 
         const { amount, vatCents } = db.transactions[0] as any;
+        // Staff would be told to give back all of it, too.
+        expect(unspentWithVat(db.payments[0] as any)).toBe(amount);
         await refunds.refundWhatIsDue();
         await refunds.refundWhatIsDue();
         expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);

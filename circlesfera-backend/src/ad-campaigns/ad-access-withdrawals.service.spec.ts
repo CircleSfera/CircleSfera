@@ -174,6 +174,30 @@ describe('AdAccessWithdrawalsService', () => {
     expect(db.withdrawals).toHaveLength(2);
   });
 
+  it('is not withdrawn again by whoever an appeal overturned, while somebody else can', async () => {
+    await service.withdraw('staff-1', input);
+    const [{ id }] = db.withdrawals;
+    await service.restore('staff-2', id);
+    // Given back without an appeal, anybody may.
+    await service.withdraw('staff-1', input);
+    const last = db.withdrawals[1];
+    last.createdAt = new Date(Date.now() + 1000);
+    await service.restore('staff-2', last.id);
+    db.appeals.push({
+      id: 'appeal',
+      targetId: last.id,
+      targetType: 'AD_ACCESS',
+      status: 'APPROVED',
+    });
+    await expect(service.withdraw('staff-1', input)).rejects.toMatchObject({
+      errorCode: 'APPEAL_NEEDS_ANOTHER_REVIEWER',
+    });
+    expect(db.withdrawals).toHaveLength(2);
+    db.staffAlone = true;
+    await service.withdraw('staff-1', input);
+    expect(db.withdrawals).toHaveLength(3);
+  });
+
   it('tells nobody when the Profile is gone', async () => {
     db.withdrawals.push({ id: 'old', userId: 'ana', profileId: null });
     db.withdrawals[0].restoredAt = null;

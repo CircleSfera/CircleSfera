@@ -1,5 +1,7 @@
 -- Staff may take the access to advertising from a person. A new table and new
--- values only: additive, the image before this one never reads them.
+-- values only: additive, and the image before this one works with them. Once a
+-- row with a new value is written, that image cannot list the appeals or the
+-- audit log it is in.
 
 -- AlterEnum
 ALTER TYPE "AdminAction" ADD VALUE 'AD_ACCESS_WITHDRAWN';

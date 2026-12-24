@@ -7318,7 +7318,7 @@
       "AD_REVIEW_CLOSED": "This ad no longer waits for this decision.",
       "AD_NOT_APPROVABLE": "This ad cannot be approved now.",
       "AD_ADDRESS_UNCHECKED": "Check the address of the company before approving: it was charged no VAT.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "You rejected this ad, so somebody else of the team decides now.",
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "The decision before was yours, so somebody else of the team decides now.",
       "REFUND_ALREADY_SETTLED": "This refund was already settled.",
       "REFUND_OWED_CHANGED": "Not saved: what is owed has changed. Check whether this transfer is already written down.",
       "REFUND_WAITS_FOR_BANK": "The bank has not decided the dispute of this payment yet. Give nothing back for now.",

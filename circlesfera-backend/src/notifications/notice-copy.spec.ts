@@ -47,6 +47,8 @@ const EVERY_NOTICE: Notice[] = [
   { key: 'appeal_decided', outcome: 'APPROVED' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'REVIEW' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PAY_AGAIN' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'OVER' },
+  { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'NO_ACCESS' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_AGAIN' },
   { key: 'appeal_decided', outcome: 'APPROVED', adNext: 'PROMOTE_REFUNDED' },
   { key: 'account_suspended', until: day },

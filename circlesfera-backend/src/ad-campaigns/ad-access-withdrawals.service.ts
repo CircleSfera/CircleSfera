@@ -8,18 +8,23 @@ import { Inject, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AdminAction, NotificationType, type Prisma } from '@prisma/client';
 import { adAccessWithdrawalOf } from '../common/ads/ad-access.js';
-import { closeAdPayments } from '../common/ads/ad-live-payments.js';
 import {
-  holdAdCampaign,
-  RUNNING_AD_CAMPAIGN,
-} from '../common/ads/ad-review.js';
+  closeAdPayments,
+  LIVE_AD_PAYMENT,
+} from '../common/ads/ad-live-payments.js';
+import { RUNNING_AD_CAMPAIGN } from '../common/ads/ad-review.js';
 import {
   createPaginatedResult,
   type PaginatedResult,
 } from '../common/dto/pagination.dto.js';
 import { AppException } from '../common/errors/app.exception.js';
+import { assertAnotherReviewer } from '../common/policies/another-reviewer.policy.js';
 import type { Notice } from '../notifications/notice-copy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+
+// Of somebody with many campaigns it takes longer than a transaction may by
+// default.
+const WITHDRAW_TRANSACTION = { timeout: 30_000, maxWait: 5_000 };
 
 const ITEM_SELECT = {
   id: true,
@@ -89,6 +94,7 @@ export class AdAccessWithdrawalsService {
           'The access to advertising is withdrawn already',
         );
       }
+      await this.assertNotOverturned(tx, userId, adminId);
       const withdrawal = await tx.adAccessWithdrawal.create({
         data: {
           userId,
@@ -110,7 +116,7 @@ export class AdAccessWithdrawalsService {
       });
       await this.endCampaignsOf(tx, userId);
       return withdrawal.id;
-    });
+    }, WITHDRAW_TRANSACTION);
     this.tell(
       profileId,
       { key: 'ad_access_withdrawn', reason, explanation },
@@ -180,6 +186,25 @@ export class AdAccessWithdrawalsService {
     });
   }
 
+  // Whoever an appeal overturned does not withdraw it again.
+  private async assertNotOverturned(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    adminId: string,
+  ): Promise<void> {
+    const last = await tx.adAccessWithdrawal.findFirst({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, withdrawnById: true },
+    });
+    if (!last) return;
+    const won = await tx.appeal.count({
+      where: { targetType: 'AD_ACCESS', targetId: last.id, status: 'APPROVED' },
+    });
+    if (won === 0) return;
+    await assertAnotherReviewer(tx, last.withdrawnById, adminId, 'content');
+  }
+
   // Every campaign is held, a draft too: one being paid at the same moment is
   // either ended here or finds the withdrawal.
   private async endCampaignsOf(
@@ -196,13 +221,19 @@ export class AdAccessWithdrawalsService {
       orderBy: { id: 'asc' },
       select: { id: true },
     });
-    for (const { id } of campaigns) {
-      await holdAdCampaign(tx, id);
-      await tx.adCampaign.updateMany({
-        where: { id, status: { in: [...RUNNING_AD_CAMPAIGN] } },
-        data: { status: 'CANCELLED' },
-      });
-      // One rejected too: an appeal won later does not bring it back paid.
+    if (campaigns.length === 0) return;
+    const ids = campaigns.map(({ id }) => id);
+    await tx.$queryRaw`SELECT id FROM "ad_campaigns" WHERE id = ANY(${ids}) ORDER BY id FOR UPDATE`;
+    await tx.adCampaign.updateMany({
+      where: { id: { in: ids }, status: { in: [...RUNNING_AD_CAMPAIGN] } },
+      data: { status: 'CANCELLED' },
+    });
+    // One rejected too: an appeal won later does not bring it back paid.
+    const live = await tx.adCampaignPayment.findMany({
+      where: { campaignId: { in: ids }, ...LIVE_AD_PAYMENT },
+      select: { campaignId: true },
+    });
+    for (const id of new Set(live.flatMap((one) => one.campaignId ?? []))) {
       await closeAdPayments(tx, id);
     }
   }

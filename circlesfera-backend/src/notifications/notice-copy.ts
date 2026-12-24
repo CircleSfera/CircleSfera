@@ -15,11 +15,17 @@ import type { NotShownNotice } from '../common/promotions/promotion-not-shown.js
 type ContentType = 'post' | 'comment' | 'story' | 'message' | 'account';
 
 // What is left before an ad whose appeal was won is shown: staff check it, or
-// its campaign, whose payment was given back, is paid again.
+// its campaign, whose payment was given back, is paid again. Or why it is not
+// shown: the campaign has ended, or the person may not advertise.
 // The last two are of a promotion, which ended when it was rejected: with money
 // to give back, and with none.
 export type AdAfterAppeal =
-  'REVIEW' | 'PAY_AGAIN' | 'PROMOTE_REFUNDED' | 'PROMOTE_AGAIN';
+  | 'REVIEW'
+  | 'PAY_AGAIN'
+  | 'OVER'
+  | 'NO_ACCESS'
+  | 'PROMOTE_REFUNDED'
+  | 'PROMOTE_AGAIN';
 
 export const AD_NEXT = {
   en: {
@@ -27,6 +33,8 @@ export const AD_NEXT = {
       'We still have to check your ad before it is shown. We will tell you when that is done.',
     PAY_AGAIN:
       'The payment of its campaign was given back, so the campaign is a draft again. Pay for it to show your ad.',
+    OVER: 'Its campaign has ended, so your ad is not shown again.',
+    NO_ACCESS: 'You cannot advertise at the moment, so your ad is not shown.',
     PROMOTE_AGAIN:
       'Your promotion is not shown again by itself. You can promote the post once more.',
     PROMOTE_REFUNDED:
@@ -37,6 +45,9 @@ export const AD_NEXT = {
       'Aún tenemos que comprobar tu anuncio antes de mostrarlo. Te avisaremos cuando esté hecho.',
     PAY_AGAIN:
       'Se devolvió el pago de su campaña, así que vuelve a ser un borrador. Págala para mostrar tu anuncio.',
+    OVER: 'Su campaña ya ha terminado, así que tu anuncio no vuelve a mostrarse.',
+    NO_ACCESS:
+      'Ahora mismo no puedes anunciarte, así que tu anuncio no se muestra.',
     PROMOTE_AGAIN:
       'Tu promoción no vuelve a mostrarse por sí sola. Puedes promocionar la publicación otra vez.',
     PROMOTE_REFUNDED:

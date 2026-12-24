@@ -7318,7 +7318,7 @@
       "AD_REVIEW_CLOSED": "Este anuncio ya no espera esta decisión.",
       "AD_NOT_APPROVABLE": "Ahora no se puede aprobar este anuncio.",
       "AD_ADDRESS_UNCHECKED": "Comprueba la dirección de la empresa antes de aprobar: no se le ha cobrado IVA.",
-      "APPEAL_NEEDS_ANOTHER_REVIEWER": "Rechazaste este anuncio, así que ahora decide otra persona del equipo.",
+      "APPEAL_NEEDS_ANOTHER_REVIEWER": "La decisión anterior fue tuya, así que ahora decide otra persona del equipo.",
       "REFUND_ALREADY_SETTLED": "Esta devolución ya estaba resuelta.",
       "REFUND_OWED_CHANGED": "No se ha guardado: lo que se debe ha cambiado. Comprueba si esta transferencia ya está anotada.",
       "REFUND_WAITS_FOR_BANK": "El banco aún no ha decidido la disputa de este pago. No devuelvas nada todavía.",

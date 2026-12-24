@@ -146,7 +146,10 @@ export function recordAdPayment(
       await tx.adCampaignPayment.update({
         where: { id: payment.id },
         data: {
+          // What was paid, not what was asked for: the VAT that goes back with
+          // it is worked out from here.
           ...(!applies && {
+            budgetCents: paidBudgetCents,
             refundBudgetCents: paidBudgetCents,
             ...((givenBack || paidBudgetCents <= 0) && {
               closedAt: new Date(),
