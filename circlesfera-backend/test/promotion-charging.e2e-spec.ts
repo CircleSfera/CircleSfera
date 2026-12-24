@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RecordPromotionInteractionUseCase } from '../src/creator/use-cases/promotions/commands/record-promotion-interaction.use-case.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { createUser } from './factories/index.js';
+import { createPost, createProfile, createUser } from './factories/index.js';
 
 // What a paid promotion is charged for its views, on the real database: the
 // price depends on how many views its row has had, read and written under the
@@ -13,6 +13,7 @@ describe('Charging a promotion for its views (e2e)', () => {
   const VIEWERS = 24;
   const userIds: string[] = [];
   let ownerId: string;
+  let postId: string;
   let viewers: string[];
 
   async function person(): Promise<string> {
@@ -29,7 +30,7 @@ describe('Charging a promotion for its views (e2e)', () => {
       data: {
         userId: ownerId,
         targetType: 'POST',
-        targetId: ownerId,
+        targetId: postId,
         budgetCents,
         dailyBudgetCents,
         status: 'ACTIVE',
@@ -60,6 +61,12 @@ describe('Charging a promotion for its views (e2e)', () => {
 
   beforeAll(async () => {
     ownerId = await person();
+    const profile = await createProfile(prisma, ownerId);
+    postId = (await createPost(prisma, profile.id)).id;
+    await prisma.post.update({
+      where: { id: postId },
+      data: { moderationPassedAt: new Date() },
+    });
     viewers = [];
     for (let at = 0; at < VIEWERS; at += 1) viewers.push(await person());
   });
