@@ -865,6 +865,36 @@ describe('Pricing', () => {
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
+  it('compares a plan with the largest one it includes, and lists only what it adds', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      { ...plan('Verified', 'p-v', 499), features: ['verified_badge'] },
+      {
+        ...plan('Premium', 'p-p', 999),
+        features: ['verified_badge', 'priority_support'],
+      },
+      {
+        ...plan('Elite Creator', 'p-e', 1999),
+        features: ['verified_badge', 'priority_support', 'studio_pro'],
+      },
+    ]);
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    expect(await screen.findByText('Elite Creator')).toBeInTheDocument();
+    for (const included of ['Verified', 'Premium']) {
+      expect(
+        screen.getByText(
+          i18n!.t('pricingPage.everything_in', { plan: included }),
+        ),
+      ).toBeInTheDocument();
+    }
+    // Said once each, by the plan that brings it.
+    for (const feature of ['verified_badge', 'priority_support']) {
+      expect(
+        screen.getAllByText(i18n!.t(`pricingPage.features.${feature}`)),
+      ).toHaveLength(1);
+    }
+  });
+
   it('gives an unknown plan a generic text and button, and lists its features', async () => {
     vi.mocked(paymentsApi.getPlans).mockResolvedValue([
       {
