@@ -1,6 +1,8 @@
+import type { AdLanguage } from '@circlesfera/shared';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { countryName } from '../../utils/countries';
+import { aimedLanguages, languageName } from '../../utils/languages';
 import { Dialog } from '../ui/Dialog';
 
 interface Props {
@@ -8,15 +10,18 @@ interface Props {
   onClose: () => void;
   username: string;
   countries: string[];
+  languages?: AdLanguage[];
 }
 
 // Why a promoted post is shown: who paid for it and where it is aimed. The
-// country is the only rule; nothing about the viewer's interests or activity.
+// country and the language of the app are the only rules; nothing about the
+// viewer's interests or activity.
 export default function WhyPromotedDialog({
   isOpen,
   onClose,
   username,
   countries,
+  languages,
 }: Props) {
   const { t, i18n } = useTranslation();
   const names = countries.map((code) => countryName(code, i18n.language));
@@ -33,6 +38,10 @@ export default function WhyPromotedDialog({
           {names.length > 0
             ? t('post.why.countries', { list })
             : t('post.why.everywhere')}
+          {aimedLanguages(languages).map(
+            (code) =>
+              ` ${t('post.why.language', { language: languageName(code, i18n.language) })}`,
+          )}
         </p>
         <p>{t('post.why.nothing_else')}</p>
         <p className="text-white/60">

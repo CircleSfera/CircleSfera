@@ -60,9 +60,19 @@ describe('Ads of campaigns (e2e)', () => {
   }
 
   async function advertise(
-    change: { budgetCents?: number; topics?: string[]; status?: 'PAUSED' } = {},
+    change: {
+      budgetCents?: number;
+      languages?: ('es' | 'en')[];
+      topics?: string[];
+      status?: 'PAUSED';
+    } = {},
   ) {
-    const { budgetCents = 100_000, topics = [], status = 'ACTIVE' } = change;
+    const {
+      budgetCents = 100_000,
+      languages = ['es'],
+      topics = [],
+      status = 'ACTIVE',
+    } = change;
     const { id: postId } = await createPost(prisma, shop.profileId);
     await prisma.post.update({
       where: { id: postId },
@@ -82,6 +92,7 @@ describe('Ads of campaigns (e2e)', () => {
             startsOn: today,
             endsOn: today,
             countries: [country],
+            languages,
             topics,
             placements: ['FEED'],
             ads: {
@@ -150,6 +161,7 @@ describe('Ads of campaigns (e2e)', () => {
   it('shows the ad to someone it is aimed at, and counts what they do', async () => {
     await advertise({ status: 'PAUSED' });
     await advertise({ topics: ['travel'] });
+    await advertise({ languages: ['en'] });
     const { ad, postId, campaign } = await advertise();
 
     expect(
@@ -163,7 +175,7 @@ describe('Ads of campaigns (e2e)', () => {
       ad: {
         id: ad.id,
         advertiser: 'Acme SL',
-        reasons: { country, interests: [], context: [] },
+        reasons: { language: 'es', country, interests: [], context: [] },
       },
     });
     // Read again, it is given once.

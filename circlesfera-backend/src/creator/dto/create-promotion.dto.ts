@@ -1,8 +1,13 @@
-import { COUNTRY_CODES } from '@circlesfera/shared';
+import {
+  AD_LANGUAGES,
+  type AdLanguage,
+  COUNTRY_CODES,
+} from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
   ArrayUnique,
   Equals,
   IsArray,
@@ -84,6 +89,22 @@ export class CreatePromotionDto {
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
 
+  // Those the people it reaches use the app in. Left out, by an app from
+  // before it could be chosen, it reaches everybody.
+  @ApiProperty({
+    required: false,
+    enum: AD_LANGUAGES,
+    isArray: true,
+    uniqueItems: true,
+    minItems: 1,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages?: AdLanguage[];
+
   // The buyer consents to start at once and acknowledges losing the right of
   // withdrawal; without it the purchase is refused.
   @ApiProperty({ required: true, type: () => Boolean })
@@ -107,6 +128,20 @@ export class UpdatePromotionDto {
   @ArrayMaxSize(COUNTRY_CODES.length)
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
+
+  @ApiProperty({
+    required: false,
+    enum: AD_LANGUAGES,
+    isArray: true,
+    uniqueItems: true,
+    minItems: 1,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages?: AdLanguage[];
 
   @ApiProperty({ required: false, type: () => String })
   @IsOptional()

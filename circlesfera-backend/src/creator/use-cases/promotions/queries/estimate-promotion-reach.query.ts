@@ -1,4 +1,8 @@
-import { ADS_MIN_AGE } from '@circlesfera/shared';
+import {
+  AD_LANGUAGES,
+  ADS_MIN_AGE,
+  type AdLanguage,
+} from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -19,25 +23,30 @@ import {
 import { bornBeforeAge } from '../../../../common/utils/ad-age.util.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 
-// The people there are to reach, by country, counted at most every ten
+// The people there are to reach, by country and language, counted at most every ten
 // minutes for every buyer instead of on each choice. Only people 18 or older,
 // each counted by the Profiles the feed shows promotions on; the key names
 // what is counted, so a count made by another rule is never read.
-const AUDIENCE_CACHE_KEY = 'promotions:audience-by-country:of-age-by-profile';
+const AUDIENCE_CACHE_KEY =
+  'promotions:audience-by-country-and-language:of-age-by-profile';
 const AUDIENCE_CACHE_MS = 10 * 60 * 1000;
 
 // People whose country is not known: reached only by a promotion aimed
 // everywhere.
 const NO_COUNTRY = '';
 
+// How many people of a country use the app in each language.
+type PeopleByLanguage = Partial<Record<AdLanguage, number>>;
+
 /**
  * What a promotion can reach, shown before it is bought, as social networks
- * show it: a range of the people it can be shown to in the countries chosen
- * (an estimate, rounded), and the exact most times its budget can show it.
+ * show it: a range of the people it can be shown to in the countries and
+ * languages chosen (an estimate, rounded), and the exact most times its budget can show it.
  * The range comes from the people there are to reach, the same for every
  * buyer, so it tells no one anything about who blocked or muted them. What
  * is delivered is counted exactly afterwards, and what is not is refunded.
- * When a chosen country has fewer people than the minimum, no range is given.
+ * When a chosen country has fewer people than the minimum who use the app in
+ * those languages, no range is given.
  * With the post to promote, `notPromotable` says why it cannot be, if so, and
  * the people of a sensitive one are only those who allow that content.
  */
@@ -48,7 +57,7 @@ export interface PromotionReach {
   notPromotable: NotPromotable | null;
 }
 
-/** Counts the audience a promotion can reach, by country. */
+/** Counts the audience a promotion can reach, by country and language. */
 @Injectable()
 export class EstimatePromotionReachQuery {
   constructor(
@@ -60,6 +69,7 @@ export class EstimatePromotionReachQuery {
     dailyBudget: number,
     durationDays: number,
     countries: string[] = [],
+    languages: readonly AdLanguage[] = AD_LANGUAGES,
     promoted?: { postId: string; userId: string },
   ): Promise<PromotionReach> {
     const post = promoted
@@ -84,10 +94,12 @@ export class EstimatePromotionReachQuery {
     const byCountry = await this.audienceByCountry(
       post?.contentRating === 'MATURE',
     );
+    const inThem = (people: PeopleByLanguage = {}) =>
+      languages.reduce((sum, one) => sum + (people[one] ?? 0), 0);
     const counts =
       countries.length === 0
-        ? [Object.values(byCountry).reduce((sum, n) => sum + n, 0)]
-        : countries.map((code) => byCountry[code] ?? 0);
+        ? [Object.values(byCountry).reduce((sum, n) => sum + inThem(n), 0)]
+        : countries.map((code) => inThem(byCountry[code]));
     if (counts.some((n) => n < PROMOTION_AUDIENCE_MINIMUM)) {
       return { peopleRange: null, people: null, maxShows, notPromotable };
     }
@@ -105,8 +117,8 @@ export class EstimatePromotionReachQuery {
   }
 
   /**
-   * The people a promoted post can be shown to, by country: active in the
-   * last days, not a Test Account (a real promotion is never shown to one)
+   * The people a promoted post can be shown to, by country and by the
+   * language they use the app in: active in the last days, not a Test Account (a real promotion is never shown to one)
    * nor one labelled as automated,
    * ADS_MIN_AGE or older by the date of birth on the account (no ad for a
    * minor nor for an account without one; bornBeforeAge picks the
@@ -127,12 +139,12 @@ export class EstimatePromotionReachQuery {
    */
   private async audienceByCountry(
     sensitive: boolean,
-  ): Promise<Record<string, number>> {
+  ): Promise<Record<string, PeopleByLanguage>> {
     const cacheKey = sensitive
       ? `${AUDIENCE_CACHE_KEY}:sensitive`
       : AUDIENCE_CACHE_KEY;
     const cached =
-      await this.cacheManager.get<Record<string, number>>(cacheKey);
+      await this.cacheManager.get<Record<string, PeopleByLanguage>>(cacheKey);
     if (cached) return cached;
 
     const now = new Date();
@@ -141,11 +153,16 @@ export class EstimatePromotionReachQuery {
     );
     const bornBefore = bornBeforeAge(ADS_MIN_AGE, now);
     const rows = await this.prisma.$queryRaw<
-      Array<{ country: string | null; people: number | bigint }>
+      Array<{
+        country: string | null;
+        language: AdLanguage;
+        people: number | bigint;
+      }>
     >`
       SELECT CASE WHEN o."userId" IS NULL
                THEN COALESCE(s."country", u."signupCountry")
              END AS "country",
+             u."locale"::text AS "language",
              COUNT(*) AS "people"
       FROM "users" u
       LEFT JOIN "user_settings" s ON s."userId" = u."id"
@@ -173,12 +190,14 @@ export class EstimatePromotionReachQuery {
                 AND 'no_promoted_content' = ANY (pl."features")
             )
         )
-      GROUP BY 1
+      GROUP BY 1, 2
     `;
-    const byCountry: Record<string, number> = {};
-    for (const row of rows) {
-      const key = row.country ?? NO_COUNTRY;
-      byCountry[key] = (byCountry[key] ?? 0) + Number(row.people);
+    const byCountry: Record<string, PeopleByLanguage> = {};
+    for (const { country, language, people } of rows) {
+      const key = country ?? NO_COUNTRY;
+      const here = byCountry[key] ?? {};
+      here[language] = (here[language] ?? 0) + Number(people);
+      byCountry[key] = here;
     }
     await this.cacheManager.set(cacheKey, byCountry, AUDIENCE_CACHE_MS);
     return byCountry;

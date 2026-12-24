@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { platformOrigin } from '../../utils/adminPanel';
 import { countryName } from '../../utils/countries';
 import { formatDate, formatDateTime } from '../../utils/format';
+import { aimedLanguages, languageName } from '../../utils/languages';
 import { formatCents } from '../../utils/money';
 import { Button } from '../ui';
 import { BUTTON_GROUP, BUTTON_ROW } from '../ui/buttonWidth';
@@ -189,6 +190,11 @@ export default function CreativeCase({
           {ad.adSet.countries.length > 0
             ? list(ad.adSet.countries.map((c) => countryName(c, language)))
             : t('admin.creatives.everywhere')}
+        </CaseLine>
+        <CaseLine label={t('admin.creatives.language')}>
+          {aimedLanguages(ad.adSet.languages)
+            .map((code) => languageName(code, language))
+            .join(', ') || t('admin.creatives.any_topic')}
         </CaseLine>
         <CaseLine label={t('admin.creatives.topics')}>
           {ad.adSet.topics.length > 0

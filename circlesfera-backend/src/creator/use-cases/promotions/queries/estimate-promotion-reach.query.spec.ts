@@ -17,12 +17,13 @@ describe('EstimatePromotionReachQuery', () => {
     cache.set.mockReset();
   });
 
-  it('counts the people by country, keeps the count ten minutes, and gives a range for the countries chosen together', async () => {
+  it('counts the people by country and language, keeps the count ten minutes, and gives a range for the countries chosen together', async () => {
     cache.get.mockResolvedValue(undefined);
     prisma.$queryRaw.mockResolvedValue([
-      { country: 'ES', people: 3487n },
-      { country: 'MX', people: 1503 },
-      { country: null, people: 700 },
+      { country: 'ES', language: 'es', people: 3000n },
+      { country: 'ES', language: 'en', people: 487 },
+      { country: 'MX', language: 'es', people: 1503 },
+      { country: null, language: 'es', people: 700 },
     ]);
 
     // 4,990 people: from 4,200 to 5,000, and the low end for app bundles
@@ -34,8 +35,8 @@ describe('EstimatePromotionReachQuery', () => {
       notPromotable: null,
     });
     expect(cache.set).toHaveBeenCalledWith(
-      'promotions:audience-by-country:of-age-by-profile',
-      { ES: 3487, MX: 1503, '': 700 },
+      'promotions:audience-by-country-and-language:of-age-by-profile',
+      { ES: { es: 3000, en: 487 }, MX: { es: 1503 }, '': { es: 700 } },
       600_000,
     );
     // The count leaves out Test Accounts and people none of whose Profiles
@@ -71,7 +72,11 @@ describe('EstimatePromotionReachQuery', () => {
   });
 
   it('reads the kept count instead of counting again; everywhere counts everyone', async () => {
-    cache.get.mockResolvedValue({ ES: 3487, MX: 1503, '': 700 });
+    cache.get.mockResolvedValue({
+      ES: { es: 3000, en: 487 },
+      MX: { es: 1503 },
+      '': { es: 700 },
+    });
 
     await expect(query.execute(50, 30)).resolves.toEqual({
       peopleRange: { from: 4800, to: 5700 },
@@ -82,8 +87,24 @@ describe('EstimatePromotionReachQuery', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
+  it('counts only the people who use the app in the languages chosen', async () => {
+    cache.get.mockResolvedValue({
+      ES: { es: 3487, en: 900 },
+      FR: { es: 100, en: 1200 },
+    });
+    const range = async (countries: string[], languages: ('es' | 'en')[]) =>
+      (await query.execute(5, 7, countries, languages)).peopleRange;
+
+    expect(await range([], ['es'])).toEqual({ from: 3000, to: 3600 });
+    expect(await range([], ['en'])).toEqual({ from: 1700, to: 2100 });
+    expect(await range(['ES'], ['es', 'en'])).toEqual({ from: 3700, to: 4400 });
+    // Few in that language, though the country has more.
+    expect(await range(['ES'], ['en'])).toBeNull();
+    expect(await range(['ES', 'FR'], ['es'])).toBeNull();
+  });
+
   it('gives no range when a chosen country has few people, and still the most shows', async () => {
-    cache.get.mockResolvedValue({ ES: 3487, AD: 2 });
+    cache.get.mockResolvedValue({ ES: { es: 3487 }, AD: { es: 2 } });
 
     await expect(query.execute(5, 7, ['AD'])).resolves.toEqual({
       peopleRange: null,
@@ -134,12 +155,12 @@ describe('EstimatePromotionReachQuery', () => {
         post({ contentRating: 'MATURE' }),
       );
 
-      const reach = await query.execute(5, 7, [], promoted);
+      const reach = await query.execute(5, 7, [], undefined, promoted);
 
       expect(reach.notPromotable).toBeNull();
       expect(counted()).toEqual({
         everyone: false,
-        key: 'promotions:audience-by-country:of-age-by-profile:sensitive',
+        key: 'promotions:audience-by-country-and-language:of-age-by-profile:sensitive',
       });
     });
 
@@ -148,25 +169,25 @@ describe('EstimatePromotionReachQuery', () => {
       prisma.$queryRaw.mockResolvedValue([]);
       prisma.post.findFirst.mockResolvedValue(post());
 
-      await query.execute(5, 7, [], promoted);
+      await query.execute(5, 7, [], undefined, promoted);
 
       expect(counted()).toEqual({
         everyone: true,
-        key: 'promotions:audience-by-country:of-age-by-profile',
+        key: 'promotions:audience-by-country-and-language:of-age-by-profile',
       });
     });
 
     it('says before buying why it cannot be promoted, reading only the buyer’s own', async () => {
-      cache.get.mockResolvedValue({ ES: 3487 });
+      cache.get.mockResolvedValue({ ES: { es: 3487 } });
       prisma.post.findFirst.mockResolvedValueOnce(
         post({ visibility: 'FOLLOWERS' }),
       );
-      expect(await query.execute(5, 7, [], promoted)).toMatchObject({
+      expect(await query.execute(5, 7, [], undefined, promoted)).toMatchObject({
         notPromotable: 'PROMOTION_CONTENT_NOT_PUBLIC',
       });
 
       prisma.post.findFirst.mockResolvedValueOnce(null);
-      expect(await query.execute(5, 7, [], promoted)).toMatchObject({
+      expect(await query.execute(5, 7, [], undefined, promoted)).toMatchObject({
         notPromotable: 'POST_NOT_FOUND',
       });
       expect(prisma.post.findFirst).toHaveBeenLastCalledWith(

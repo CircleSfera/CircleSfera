@@ -6,6 +6,7 @@ import type { CreatorPost } from '../../services/creator.service';
 import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
 import type { PaginatedResponse, Post } from '../../types';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
+import { toAppLocale } from '../../utils/appLocale';
 import { formatNumber } from '../../utils/format';
 import { formatWholeEuros } from '../../utils/money';
 import MediaThumb, { postThumbShape } from '../common/MediaThumb';
@@ -15,6 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import CountryPicker from './CountryPicker';
 import { CreatorViewChoice } from './CreatorPieces';
 import { postFacts } from './creatorWords';
+import LanguageChoice from './LanguageChoice';
 
 // What can be spent each day and for how long: fixed choices, in euros.
 const DAILY_BUDGETS = [5, 10, 25, 50] as const;
@@ -48,6 +50,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
   const [dailyBudget, setDailyBudget] = useState<number>(DAILY_BUDGETS[0]);
   const [durationDays, setDurationDays] = useState<number>(DURATIONS[1]);
   const [countries, setCountries] = useState<string[]>([]);
+  const [languages, setLanguages] = useState([toAppLocale(language)]);
 
   const { data: posts, isLoading: loadingPosts } = useQuery<
     PaginatedResponse<CreatorPost>
@@ -70,6 +73,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
         durationDays,
         currency: 'EUR',
         countries: countries.length ? countries : undefined,
+        languages,
       }),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ['creator', 'promotions'] });
@@ -102,6 +106,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
       dailyBudget,
       durationDays,
       countries.join(','),
+      languages.join(','),
       chosen?.id,
     ],
     queryFn: () =>
@@ -110,6 +115,7 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
           dailyBudget,
           durationDays,
           countries,
+          languages,
           postId: chosen?.id ?? '',
         })
         .then((r) => r.data),
@@ -169,12 +175,14 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
             </p>
           ) : answeredFor !== chosen.id ? (
             <div className="space-y-2" data-testid="promote-checking" aria-busy>
-              {['budget', 'days', 'countries', 'total'].map((id) => (
-                <div
-                  key={id}
-                  className="h-16 rounded-lg bg-white/5 animate-pulse"
-                />
-              ))}
+              {['budget', 'days', 'countries', 'language', 'total'].map(
+                (id) => (
+                  <div
+                    key={id}
+                    className="h-16 rounded-lg bg-white/5 animate-pulse"
+                  />
+                ),
+              )}
             </div>
           ) : (
             <>
@@ -228,6 +236,16 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   className="text-xs text-white/60 leading-relaxed"
                 >
                   {t('creator.promote.countries_hint')}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm text-white/80">
+                  {t('creator.promote.language')}
+                </p>
+                <LanguageChoice value={languages} onChange={setLanguages} />
+                <p className="text-xs text-white/60 leading-relaxed">
+                  {t('creator.promote.language_hint')}
                 </p>
               </div>
 

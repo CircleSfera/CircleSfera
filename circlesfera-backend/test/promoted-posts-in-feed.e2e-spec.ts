@@ -156,6 +156,12 @@ describe('Promoted posts in the feed (e2e)', () => {
       where: { id: postId },
       data: { deletedAt: new Date() },
     });
+    // In another language than the one they use the app in.
+    const inEnglish = await promote(advertiser);
+    await prisma.promotion.update({
+      where: { id: inEnglish.promotionId },
+      data: { languages: ['en'] },
+    });
     // Nobody paid for it.
     const unpaid = await promote(advertiser);
     await prisma.promotion.update({

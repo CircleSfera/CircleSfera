@@ -119,6 +119,8 @@ describe('PromoteModal', () => {
         durationDays: 7,
         currency: 'EUR',
         countries: undefined,
+        // The language of whoever buys it, unless they choose another.
+        languages: ['en'],
         withdrawalConsent: true,
       }),
     );
@@ -129,9 +131,15 @@ describe('PromoteModal', () => {
     );
   });
 
-  it('sends the chosen budget and days, and the countries chosen from the list', async () => {
+  it('sends the chosen budget and days, the countries chosen from the list and the language', async () => {
     const user = userEvent.setup();
     await open(frame);
+
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: 'Both' }));
 
     await user.click(screen.getByRole('button', { name: '€25' }));
     await user.click(screen.getByRole('button', { name: '14 days' }));
@@ -161,6 +169,7 @@ describe('PromoteModal', () => {
         durationDays: 14,
         currency: 'EUR',
         countries: ['ES', 'PT'],
+        languages: ['es', 'en'],
         withdrawalConsent: true,
       }),
     );
@@ -200,13 +209,14 @@ describe('PromoteModal', () => {
     expect(screen.getByText('3,500 times')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'An estimate of the people active in the last 30 days in those countries; some may not see it because of their own settings. Each person counts once a day. What is not shown is refunded to you, and afterwards you see how many it actually reached.',
+        'An estimate of the people active in the last 30 days whom what you chose reaches; some may not see it because of their own settings. Each person counts once a day. What is not shown is refunded to you, and afterwards you see how many it actually reached.',
       ),
     ).toBeInTheDocument();
     expect(creatorApi.getPromotionAudience).toHaveBeenLastCalledWith({
       dailyBudget: 5,
       durationDays: 7,
       countries: [],
+      languages: ['en'],
       postId: 'post-1',
     });
 
@@ -224,6 +234,7 @@ describe('PromoteModal', () => {
       dailyBudget: 10,
       durationDays: 7,
       countries: [],
+      languages: ['en'],
       postId: 'post-1',
     });
   });
@@ -235,7 +246,7 @@ describe('PromoteModal', () => {
     await open(post);
     expect(
       await screen.findByText(
-        'Too few people in these countries yet to give the figure',
+        'Too few people yet to give the figure for what you chose',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('3,500 times')).toBeInTheDocument();

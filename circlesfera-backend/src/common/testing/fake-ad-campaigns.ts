@@ -1,3 +1,4 @@
+import type { AdLanguage } from '@circlesfera/shared';
 import type { AdBudgetType, AdObjective, AdPlacement } from '@prisma/client';
 
 // In-memory stand-in for the tables of the Ads Manager, for unit tests. It
@@ -72,6 +73,7 @@ export type FakeAdSet = {
   startsOn: Date;
   endsOn: Date;
   countries: string[];
+  languages: AdLanguage[];
   topics: string[];
   placements: AdPlacement[];
   createdAt: Date;

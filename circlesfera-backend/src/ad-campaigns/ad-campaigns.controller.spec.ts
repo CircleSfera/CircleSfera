@@ -33,6 +33,7 @@ const adSet = {
   budgetCents: 500,
   startsOn: '2026-03-10',
   endsOn: '2026-03-19',
+  languages: ['es'],
   placements: ['FEED'],
 };
 const ad = { name: 'Photo', postId: TEST_UUID, political: false };
@@ -246,6 +247,9 @@ describe('AdCampaignsController', () => {
     ['a topic near family life', { topics: ['parenting'] }],
     ['a topic near money troubles', { topics: ['personal_finance'] }],
     ['a topic twice', { topics: ['travel', 'travel'] }],
+    ['no language', { languages: [] }],
+    ['a language the app is not in', { languages: ['fr'] }],
+    ['a language twice', { languages: ['es', 'es'] }],
     ['no placement', { placements: [] }],
     ['an unknown placement', { placements: ['CHAT'] }],
     ['a null where there is a list', { countries: null }],
@@ -258,8 +262,17 @@ describe('AdCampaignsController', () => {
     expect(adSets.update).not.toHaveBeenCalled();
   });
 
-  it('takes countries in any case, every topic and every placement', async () => {
+  it('refuses a new ad set that does not say in which language', async () => {
+    await call('post', `/${TEST_UUID}/sets`, {
+      ...adSet,
+      languages: undefined,
+    }).expect(400);
+    expect(adSets.create).not.toHaveBeenCalled();
+  });
+
+  it('takes countries in any case, every language, every topic and every placement', async () => {
     const aim = {
+      languages: ['es', 'en'],
       topics: [...AD_INTEREST_TOPICS],
       placements: ['FEED', 'FRAMES', 'STORIES'],
     };

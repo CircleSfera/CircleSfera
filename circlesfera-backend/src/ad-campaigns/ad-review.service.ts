@@ -52,6 +52,7 @@ const REVIEW_SELECT = {
       startsOn: true,
       endsOn: true,
       countries: true,
+      languages: true,
       topics: true,
       placements: true,
       campaign: {

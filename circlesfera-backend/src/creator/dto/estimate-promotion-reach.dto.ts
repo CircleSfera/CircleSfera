@@ -1,8 +1,13 @@
-import { COUNTRY_CODES } from '@circlesfera/shared';
+import {
+  AD_LANGUAGES,
+  type AdLanguage,
+  COUNTRY_CODES,
+} from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
   ArrayUnique,
   IsArray,
   IsIn,
@@ -16,14 +21,16 @@ import {
   PROMOTION_DURATIONS_DAYS,
 } from '../../common/constants/promotion.constants.js';
 
-// The countries come in the query as one list separated by commas.
-const countryList = ({ value }: { value: unknown }) =>
-  typeof value === 'string'
-    ? value
-        .split(',')
-        .map((code) => code.trim().toUpperCase())
-        .filter(Boolean)
-    : value;
+// A list comes in the query as one text separated by commas.
+const listOf =
+  (as: (code: string) => string) =>
+  ({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((code) => as(code.trim()))
+          .filter(Boolean)
+      : value;
 
 /** The choices a promotion is bought with, to estimate its reach. */
 export class EstimatePromotionReachDto {
@@ -40,12 +47,22 @@ export class EstimatePromotionReachDto {
   // Countries separated by commas, from the closed list; none for everywhere.
   @ApiProperty({ required: false, type: String })
   @IsOptional()
-  @Transform(countryList)
+  @Transform(listOf((code) => code.toUpperCase()))
   @IsArray()
   @ArrayUnique()
   @ArrayMaxSize(COUNTRY_CODES.length)
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
+
+  // Languages separated by commas; none for any.
+  @ApiProperty({ required: false, type: String })
+  @IsOptional()
+  @Transform(listOf((code) => code.toLowerCase()))
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages?: AdLanguage[];
 
   // The post to promote, one's own: whether it can be, and to whom.
   @ApiProperty({ required: false, type: () => String, maxLength: 64 })

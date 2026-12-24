@@ -1,4 +1,4 @@
-import { ErrorCode } from '@circlesfera/shared';
+import { type AdLanguage, ErrorCode } from '@circlesfera/shared';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PromotionStatus, PromotionTargetType } from '@prisma/client';
@@ -57,6 +57,7 @@ export class CreatePromotionUseCase {
     dailyBudget: number,
     currency = 'EUR',
     countries?: string[],
+    languages: AdLanguage[] = [],
   ) {
     // Nobody buys a promotion while they are not on sale.
     if (
@@ -166,6 +167,7 @@ export class CreatePromotionUseCase {
         currency,
         endDate,
         countries: countries?.length ? countries.join(',') : null,
+        languages,
         status: PromotionStatus.PENDING,
       },
     });

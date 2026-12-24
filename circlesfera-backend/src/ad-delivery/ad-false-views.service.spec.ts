@@ -112,6 +112,7 @@ describe('AdFalseViewsService', () => {
       startsOn: MONDAY,
       endsOn: day('2026-03-20'),
       countries: [],
+      languages: ['es' as const],
       topics: [],
       placements: ['FEED'],
     };
