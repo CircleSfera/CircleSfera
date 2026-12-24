@@ -964,6 +964,7 @@ describe('UsersService', () => {
       mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
       heldModels.adCampaign.findMany.mockResolvedValue([]);
       heldModels.adConsent.findMany.mockResolvedValue([]);
+      heldModels.adContextObjection.findUnique.mockResolvedValue(null);
       heldModels.adConsentProof.createMany.mockClear();
       message.create.mockImplementation(
         ({ data }: { data: { conversationId: string; senderId: string } }) =>
@@ -1113,6 +1114,35 @@ describe('UsersService', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('keeps the proof of an objection to ads chosen by context, answered or not', async () => {
+      const objectedAt = new Date('2026-12-02T10:00:00Z');
+      heldModels.adContextObjection.findUnique.mockResolvedValue({
+        createdAt: objectedAt,
+      });
+      mockPrismaService.user.findUniqueOrThrow.mockResolvedValue({
+        email: 'ana@example.com',
+      });
+      mockPrismaService.user.deleteMany.mockResolvedValue({ count: 1 });
+
+      await service.deleteScheduledUser('u_sched');
+
+      expect(heldModels.adContextObjection.findUnique).toHaveBeenCalledWith({
+        where: { userId: 'u_sched' },
+        select: { createdAt: true },
+      });
+      expect(heldModels.adConsentProof.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            personKey: 'ad-consent-proof:ana@example.com',
+            choice: null,
+            textVersion: null,
+            answeredAt: objectedAt,
+            eraseAfter: expect.any(Date),
+          },
+        ],
+      });
     });
 
     it('keeps no proof of who never answered, nor of an account restored meanwhile', async () => {

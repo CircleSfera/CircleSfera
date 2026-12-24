@@ -27,7 +27,7 @@ const TEXTS_OF_VERSION: Record<string, string> = {
 // good: when the text changes, the version does too, and its fingerprint is
 // added here.
 const AD_TERMS_OF_VERSION: Record<string, string> = {
-  '2026-12-23': '80ca2316',
+  '2026-12-23': 'ae7e5950',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.

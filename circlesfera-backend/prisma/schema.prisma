@@ -350,15 +350,17 @@ model AdContextObjection {
 }
 
 // What a deleted account answered about its ads, kept only to prove it to an
-// authority or a judge: the option, when, and the version of the texts.
+// authority or a judge: the option, when, and the version of the texts. An
+// objection to ads chosen by context (AdContextObjection) that stood when the
+// account was erased is a row with neither: it has no options and no text.
 // Nothing in the product reads it. It names nobody: `personKey` is a keyed
 // hash of the email the account had, so only who already has the email can
 // find the row. Deleted once `eraseAfter` has passed.
 model AdConsentProof {
   id          String   @id @default(uuid())
   personKey   String
-  choice      AdChoice
-  textVersion String
+  choice      AdChoice?
+  textVersion String?
   answeredAt  DateTime
   eraseAfter  DateTime
 
@@ -2335,6 +2337,7 @@ enum AdRejectionRule {
   WEAPONS
   DRUGS
   TOBACCO
+  MEDICINES
   ALCOHOL
   GAMBLING
   SEXUAL
