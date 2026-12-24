@@ -1,5 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosHeaders } from 'axios';
 import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { endRenewal, type RenewalPath, startRenewal } from './sessionFreshness';
 
@@ -22,22 +22,48 @@ function askInBrowser({ url, headers, signal }: Ask): Promise<unknown> {
   return axios.post(url, {}, { withCredentials: true, headers, signal });
 }
 
+// How long the device waits, so that it ends no later than the app does. iOS
+// takes the first figure alone, for the whole request. Android takes the
+// first for each address it tries, the old kind and the new, and the second
+// for the answer.
+function deviceLimits(limit: number) {
+  return Capacitor.getPlatform() === 'ios'
+    ? { connectTimeout: limit, readTimeout: limit }
+    : { connectTimeout: limit / 3, readTimeout: limit / 3 };
+}
+
 // In the apps an ordinary request goes on after it is told to end, and its
 // answer, however late, would put back the cookies of before. This one is
-// ended by the device itself: half of the limit to connect, half to answer.
+// ended by the device itself. It fails as the browser's does, for the app to
+// tell a lost connection from a refusal.
 async function askInApp({ url, headers, limit }: Ask): Promise<void> {
   const response = await CapacitorHttp.request({
     method: 'POST',
     url,
     headers: { 'Content-Type': 'application/json', ...headers },
     data: {},
-    connectTimeout: limit / 2,
-    readTimeout: limit / 2,
+    ...deviceLimits(limit),
+  }).catch((error: unknown) => {
+    throw new AxiosError(
+      error instanceof Error ? error.message : 'Network Error',
+      AxiosError.ERR_NETWORK,
+    );
   });
-  if (response.status < 200 || response.status >= 300) {
-    throw Object.assign(new Error('The renewal was refused'), {
-      response: { status: response.status, data: response.data },
-    });
+  const { status, data } = response;
+  if (status < 200 || status >= 300) {
+    throw new AxiosError(
+      `Request failed with status code ${status}`,
+      status < 500 ? AxiosError.ERR_BAD_REQUEST : AxiosError.ERR_BAD_RESPONSE,
+      undefined,
+      undefined,
+      {
+        status,
+        data,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+      },
+    );
   }
 }
 

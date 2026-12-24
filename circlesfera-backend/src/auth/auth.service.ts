@@ -1045,14 +1045,16 @@ export class AuthService {
 
   // Whether a revoked refresh token comes with the id of the renewal that
   // revoked it. Only a token stored with its own family qualifies.
-  private isSameRenewal(
-    token: {
+  private isSameRenewal<
+    T extends {
       familyId: string | null;
       revokedAt: Date | null;
       renewalId: string | null;
     },
+  >(
+    token: T,
     renewalId: string | null,
-  ): boolean {
+  ): token is T & { familyId: string; revokedAt: Date } {
     return (
       renewalId !== null &&
       Boolean(token.familyId) &&
@@ -1068,10 +1070,9 @@ export class AuthService {
   private async isLastRotation(
     db: Pick<PrismaService, 'refreshToken'>,
     userId: string,
-    token: { id: string; familyId: string | null; revokedAt: Date | null },
+    token: { id: string; familyId: string; revokedAt: Date },
   ): Promise<boolean> {
     const { familyId, revokedAt } = token;
-    if (!familyId || !revokedAt) return false;
     const [renewedSince, live] = await Promise.all([
       db.refreshToken.count({
         where: {

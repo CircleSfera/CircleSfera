@@ -15,7 +15,7 @@ and the session ends (ADR-0032, ADR-0036). So:
 - **An answer lost for longer signs the person out**: a phone asleep, a tunnel, a hidden tab.
 - **The app cannot put a time limit on a renewal.** One given up on may reach the server minutes
   later, with a token replaced long before. Without a limit, a connection that hangs leaves the app
-  waiting, up to a minute on the web and with no end in the native apps.
+  waiting: up to a minute on the web, ten on iOS, and with no end on Android.
 - Asking a second time beside the first, after 10 seconds, was built and discarded in review: over
   a stalled connection both arrive late, and the second ends a session that the first alone kept.
 
@@ -39,8 +39,9 @@ however late:
 A replaced token with another id or with none keeps the rules of before: 30 seconds, then theft.
 
 **The app waits 30 seconds for a renewal**, with its own timer. In the native apps the device ends the
-request too (`CapacitorHttp` with its own limits): an ordinary one goes on after it is told to end,
-and a late answer would put back the cookies of before. A change of Profile with a renewal unanswered repeats that renewal first.
+request too (`CapacitorHttp` with its own limits, set to end no later than the app's timer): an
+ordinary one goes on after it is told to end, and a late answer would put back the cookies of
+before. A change of Profile with a renewal unanswered repeats that renewal first.
 
 Staff renewals do not change: their token is deleted when it is used, so there is nothing to
 repeat. They are waited for a minute, as long as the proxy waits for the server.
@@ -59,7 +60,8 @@ repeat. They are waited for a minute, as long as the proxy waits for the server.
   left open when a deploy is taken back) is worse than before: the id is ignored and the app gives
   up at 30 seconds, so an answer slower than that ends the session.
 - Left as it was: a browser that keeps nothing between visits forgets the id when it is closed, and
-  then only the 30 seconds count.
+  then only the 30 seconds count. With the storage full, only the tab that made the renewal knows
+  its id.
 
 ## Alternatives considered
 

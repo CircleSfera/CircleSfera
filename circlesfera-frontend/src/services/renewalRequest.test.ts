@@ -1,6 +1,7 @@
 import { CapacitorHttp } from '@capacitor/core';
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleApiError } from '../utils/apiUtils';
 import { changeSession, renewSession } from './api';
 import {
   forgetSessionRenewals,
@@ -9,9 +10,12 @@ import {
   unansweredRenewal,
 } from './sessionFreshness';
 
-const device = vi.hoisted(() => ({ native: false }));
+const device = vi.hoisted(() => ({ native: false, is: 'android' }));
 vi.mock('@capacitor/core', () => ({
-  Capacitor: { isNativePlatform: () => device.native },
+  Capacitor: {
+    isNativePlatform: () => device.native,
+    getPlatform: () => device.is,
+  },
   CapacitorHttp: { request: vi.fn() },
 }));
 
@@ -142,8 +146,13 @@ describe('a renewal of the session that gets no answer', () => {
     expect(unansweredRenewal(PATH)).toBe(sent[0].id);
   });
 
-  it('is ended by the device in the apps', async () => {
+  // Android may try two addresses before it waits for the answer.
+  it.each([
+    ['android', 10_000],
+    ['ios', 30_000],
+  ])('is ended by the device in the apps: %s', async (is, limit) => {
     device.native = true;
+    device.is = is;
     const request = vi.mocked(CapacitorHttp.request);
     const answer = (status: number) =>
       request.mockResolvedValueOnce({ status, data: {}, headers: {}, url: '' });
@@ -158,8 +167,8 @@ describe('a renewal of the session that gets no answer', () => {
         'x-renewal-id': expect.any(String),
       },
       data: {},
-      connectTimeout: 15_000,
-      readTimeout: 15_000,
+      connectTimeout: limit,
+      readTimeout: limit,
     });
     expect(sent).toHaveLength(0);
 
@@ -170,6 +179,12 @@ describe('a renewal of the session that gets no answer', () => {
     const down = await renewSession(PATH).catch((error) => error);
     expect(isSessionOver(down)).toBe(false);
     expect(unansweredRenewal(PATH)).not.toBeNull();
+
+    request.mockRejectedValueOnce(new Error('Unable to resolve host'));
+    const offline = await renewSession(PATH).catch((error) => error);
+    expect(() => handleApiError(offline)).toThrow(
+      expect.objectContaining({ isNetworkError: true }),
+    );
   });
 
   it('is done before the session changes Profile', async () => {
