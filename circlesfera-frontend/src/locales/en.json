@@ -3073,6 +3073,7 @@
         "clicks": "Clicks",
         "spent": "Spent",
         "few": "Kept back to protect people",
+        "uncounted": "Can't be counted in this campaign",
         "group": "See the results by",
         "by": {
           "ads": "By ad",

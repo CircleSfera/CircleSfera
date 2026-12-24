@@ -264,7 +264,8 @@ export interface AdFigures {
 /**
  * What a campaign got for its money. A figure is null when it is of fewer
  * people than AD_FIGURES_MIN_PEOPLE, or would tell another that is; the views
- * of the whole campaign and their cost are always told.
+ * of the whole campaign and their cost are always told. How many people there
+ * are is also null when it cannot be counted, as in a very long campaign.
  */
 export interface AdCampaignFigures {
   views: number;

@@ -48,20 +48,37 @@ export class AdFiguresService {
     const where = {
       ad: { adSet: { campaignId: id } },
     } satisfies Prisma.AdDayStatWhereInput;
-    const [byAd, byPlacement, byDay] = await Promise.all([
-      this.prisma.adDayStat.groupBy({ by: ['adId'], where, ...OF_A_GROUP }),
-      this.prisma.adDayStat.groupBy({
-        by: ['placement'],
-        where,
-        ...OF_A_GROUP,
-      }),
-      this.prisma.adDayStat.groupBy({
-        by: ['day'],
-        where,
-        ...OF_A_GROUP,
-        orderBy: { day: 'desc' },
-      }),
-    ]);
+    const [byAd, byPlacement, byDay, byAdAndPlacement, few] = await Promise.all(
+      [
+        this.prisma.adDayStat.groupBy({
+          by: ['adId'],
+          where,
+          _sum: OF_A_GROUP._sum,
+          _min: { day: true },
+          _max: { views: true, day: true },
+        }),
+        this.prisma.adDayStat.groupBy({
+          by: ['placement'],
+          where,
+          ...OF_A_GROUP,
+        }),
+        this.prisma.adDayStat.groupBy({
+          by: ['day'],
+          where,
+          ...OF_A_GROUP,
+          orderBy: { day: 'desc' },
+        }),
+        this.prisma.adDayStat.groupBy({
+          by: ['adId', 'placement'],
+          where,
+          _max: { views: true },
+        }),
+        // The days of an ad in a place that too few people saw.
+        this.prisma.adDayStat.count({
+          where: { ...where, views: { gt: 0, lt: AD_FIGURES_MIN_PEOPLE } },
+        }),
+      ],
+    );
 
     const reached = new Map(
       campaign.adSets.flatMap(({ ads }) =>
@@ -69,41 +86,60 @@ export class AdFiguresService {
       ),
     );
     const total = byAd.map(totalsOf).reduce(added, NOTHING);
-    // Of a campaign longer than what is kept of who saw it, whoever came back
-    // was counted again: only how many there are at least is known.
-    const last = byDay[0]?.day.getTime() ?? 0;
-    const first = byDay.at(-1)?.day.getTime() ?? 0;
-    const isCounted = last - first < AD_IMPRESSION_KEPT_DAYS * DAY_MS;
-    const atLeast = isCounted
-      ? campaign.peopleReached
-      : Math.max(...byAd.map(atLeastIn));
-    const enough = isCrowd(atLeast);
-    const ads = shownOf(byAd, ({ adId }) => reached.get(adId) ?? 0);
-    // Whoever bought them knows where and when each ad ran: with one kept back,
-    // the places and the days would tell it.
-    // And with a place or a day kept back, what each of several ads got would.
-    const besideAds = <T extends Group>(
-      groups: T[],
-      peopleIn: (group: T) => number,
-    ): Set<T> => {
-      const shown = shownOf(groups, peopleIn);
-      const isWhole = shown.size === groups.length || byAd.length === 1;
-      return ads.size === byAd.length && isWhole ? shown : new Set();
-    };
-    const placements = besideAds(byPlacement, (group) =>
-      // The only place is where everybody saw it.
-      byPlacement.length === 1 ? atLeast : atLeastIn(group),
+    // How many people an ad reached, when each was counted once.
+    const peopleOf = new Map(
+      byAd.map((group) => [
+        group.adId,
+        isCounted(group._min.day, group._max.day)
+          ? (reached.get(group.adId) ?? 0)
+          : null,
+      ]),
     );
-    const days = besideAds(byDay, atLeastIn);
+    // The campaign reached as many as its ad with the most, at least. Its own
+    // count may take in those of an ad that was deleted since.
+    const atLeast = Math.max(
+      0,
+      ...byAd.map((group) => peopleOf.get(group.adId) ?? atLeastIn(group)),
+    );
+    const enough = isCrowd(atLeast);
+    const isPeopleKnown =
+      isCounted(byDay.at(-1)?.day, byDay[0]?.day) &&
+      campaign.peopleReached <=
+        byAd.reduce((sum, { adId }) => sum + (reached.get(adId) ?? 0), 0);
+
+    const ads = shownOf(
+      byAd,
+      (group) => peopleOf.get(group.adId) ?? atLeastIn(group),
+    );
+    // Whoever bought them knows where and when each ad ran, and could take
+    // one figure away from another. So the places of several ads are told only
+    // when each ad is seen by a crowd in each place, and the days beside the
+    // ads and the places only when that holds for every day.
+    const isOneAd = byAd.length === 1;
+    const placements = isOneAd
+      ? shownOf(byPlacement, (group) =>
+          // The only place is where everybody saw it.
+          byPlacement.length === 1 ? atLeast : atLeastIn(group),
+        )
+      : new Set(
+          byAdAndPlacement.every(({ _max }) => isCrowd(_max.views ?? 0))
+            ? byPlacement
+            : [],
+        );
+    const isOnlyByDay =
+      isOneAd && (byPlacement.length === 1 || placements.size === 0);
+    const days = isOnlyByDay
+      ? shownOf(byDay, atLeastIn)
+      : new Set(few === 0 ? byDay : []);
     return {
       // What was paid for is always told.
       views: total.views,
       spentCents: total.spentCents,
-      people: enough && isCounted ? campaign.peopleReached : null,
+      people: enough && isPeopleKnown ? campaign.peopleReached : null,
       clicks: enough ? total.clicks : null,
       byAd: byAd.map((group) => ({
         adId: group.adId,
-        people: ads.has(group) ? (reached.get(group.adId) ?? 0) : null,
+        people: ads.has(group) ? (peopleOf.get(group.adId) ?? null) : null,
         figures: ads.has(group) ? totalsOf(group) : null,
       })),
       byPlacement: byPlacement.map((group) => ({
@@ -136,6 +172,11 @@ const added = (one: AdFigures, other: AdFigures): AdFigures => ({
 // one counts once a day for an ad, so there are at least as many as the views
 // of the ad most seen in a day.
 const atLeastIn = (group: Group): number => group._max.views ?? 0;
+
+// Who saw it is kept so long: past it, whoever comes back is counted again.
+const isCounted = (first?: Date | null, last?: Date | null): boolean =>
+  (last?.getTime() ?? 0) - (first?.getTime() ?? 0) <
+  AD_IMPRESSION_KEPT_DAYS * DAY_MS;
 
 const isCrowd = (people: number): boolean => people >= AD_FIGURES_MIN_PEOPLE;
 

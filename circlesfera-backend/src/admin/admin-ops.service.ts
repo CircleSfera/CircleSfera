@@ -259,7 +259,6 @@ export class AdminOpsService {
     });
 
     await this.cacheManager.del(`feature_flag:${key}`);
-    if (key === AD_RETENTION_FLAG) await this.adRetention.endOthersThan(flag);
     await this.logAction(
       adminId,
       AdminAction.MANUAL_OVERRIDE,
@@ -267,6 +266,7 @@ export class AdminOpsService {
       flag.id,
       `Upserted flag ${key} enabled=${flag.isEnabled} pct=${flag.percentage}`,
     );
+    if (key === AD_RETENTION_FLAG) await this.adRetention.endOthersThan(flag);
 
     return flag;
   }
@@ -279,9 +279,6 @@ export class AdminOpsService {
 
     await this.prisma.featureFlag.delete({ where: { key } });
     await this.cacheManager.del(`feature_flag:${key}`);
-    if (key === AD_RETENTION_FLAG) {
-      await this.adRetention.endOthersThan({ isEnabled: false, percentage: 0 });
-    }
     await this.logAction(
       adminId,
       AdminAction.MANUAL_OVERRIDE,
@@ -289,6 +286,9 @@ export class AdminOpsService {
       flag.id,
       `Deleted flag ${key}`,
     );
+    if (key === AD_RETENTION_FLAG) {
+      await this.adRetention.endOthersThan({ isEnabled: false, percentage: 0 });
+    }
 
     return { success: true };
   }

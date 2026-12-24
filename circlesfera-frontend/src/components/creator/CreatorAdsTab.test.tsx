@@ -585,6 +585,17 @@ describe('CreatorAdsTab', () => {
       },
     );
 
+    it('says when its people cannot be counted, which is not that they are few', async () => {
+      api.figures.mockResolvedValue(figures({ people: null, clicks: 40 }));
+      await showCampaign({ status: 'COMPLETED' });
+      expect(
+        await screen.findByText("Can't be counted in this campaign"),
+      ).toBeInTheDocument();
+      expect(
+        result().queryByText('Kept back to protect people'),
+      ).not.toBeInTheDocument();
+    });
+
     it('is nothing yet, or could not be loaded', async () => {
       api.figures.mockRejectedValueOnce(new Error('down'));
       api.figures.mockResolvedValue(figures({ views: 0 }));

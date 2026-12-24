@@ -113,7 +113,13 @@ export default function CampaignFigures({
             <CreatorFigure
               label={t('creator.campaigns.figures.people')}
               value={data.people === null ? '–' : count(data.people)}
-              hint={data.people === null ? few : undefined}
+              hint={
+                data.people !== null
+                  ? undefined
+                  : data.clicks === null
+                    ? few
+                    : t('creator.campaigns.figures.uncounted')
+              }
             />
             <CreatorFigure
               label={t('creator.campaigns.figures.clicks')}
