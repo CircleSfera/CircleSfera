@@ -2161,7 +2161,8 @@ describe('paying a campaign', () => {
       expect(campaign.status).toBe('CANCELLED');
       await refunds.refundWhatIsDue();
       expect(db.payments[0].refundBudgetCents).toBe(4000);
-      expect(db.payments[1].refundBudgetCents).toBeNull();
+      // What would be owed of it if its refund failed; it is not sent again.
+      expect(db.payments[1].refundBudgetCents).toBe(1500);
       expect(provider.refundWithCreditNote).toHaveBeenCalledTimes(1);
     });
 
