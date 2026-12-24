@@ -1,8 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SEO from '../components/common/SEO';
 import { EmptyState, ErrorState } from '../components/ErrorEmptyStates';
 import {
@@ -32,7 +32,6 @@ export const FEED_COLUMN_MAX_PX = 400;
 // High information density: spacing between posts 12–16px
 export default function Home() {
   const { t } = useTranslation();
-  const location = useLocation();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<
@@ -74,20 +73,14 @@ export default function Home() {
   });
 
   const posts = data?.pages.flatMap((page) => page.data) ?? [];
+  // Each post is measured when it is put in the page and whenever its height
+  // changes. Those heights are never dropped: a post already there would not be
+  // measured again, and the next one would be laid over it.
   const virtualizer = useWindowVirtualizer({
     count: posts.length,
     estimateSize: () => 500,
     overscan: 2,
   });
-
-  // Remeasure after route transitions (e.g. leaving /frames scroll lock).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname/length are the remeasure triggers
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      virtualizer.measure();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [location.pathname, posts.length, virtualizer]);
 
   const loadMoreRef = useInfiniteScroll(
     fetchNextPage,
