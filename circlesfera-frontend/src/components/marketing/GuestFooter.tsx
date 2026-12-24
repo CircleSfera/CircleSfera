@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import logoSrc from '../../assets/logo.png';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { sellsInApp } from '../../utils/sellsInApp';
+import { BrandName } from '../ui/BrandName';
 import { hasLegalNotice, LEGAL_NOTICE } from './LegalSubscreen';
-import { SignupCTA } from './SignupCTA';
 
 // Guest footer — brand + sitemap. Four columns on desktop, stacked on mobile.
 export function GuestFooter() {
@@ -13,22 +12,21 @@ export function GuestFooter() {
 
   const columns = [
     {
-      title: t('landing.footer.platform'),
-      links: [
-        { to: '/explore', label: t('common.footer.explore') },
-        // Plans are bought on the web only: not offered in the apps.
-        ...(sellsInApp()
-          ? [{ to: '/pricing', label: t('common.footer.pricing') }]
-          : []),
-        { to: '/support', label: t('common.footer.support') },
-      ],
-    },
-    {
       title: t('landing.footer.product'),
       links: [
         { to: '/features', label: t('landing.footer.features') },
         { to: '/principles', label: t('landing.footer.principles') },
+        // Plans are bought on the web only: not offered in the apps.
+        ...(sellsInApp()
+          ? [{ to: '/pricing', label: t('common.footer.pricing') }]
+          : []),
+      ],
+    },
+    {
+      title: t('landing.nav.help'),
+      links: [
         { to: '/help', label: t('helpCentre.badge') },
+        { to: '/support', label: t('common.footer.support') },
       ],
     },
     {
@@ -50,33 +48,24 @@ export function GuestFooter() {
       title: t('landing.footer.account'),
       links: [
         { to: '/accounts/login', label: t('common.footer.login') },
-        registrationOpen === false
-          ? { to: '/waitlist', label: t('waitlist.cta') }
-          : { to: '/accounts/signup', label: t('common.footer.signup') },
+        // While no account can be created, the button at the top of the page
+        // leads to the Waitlist.
+        ...(registrationOpen === false
+          ? []
+          : [{ to: '/accounts/signup', label: t('common.footer.signup') }]),
       ],
     },
   ] as const;
 
   return (
     <footer className="mt-auto border-t border-white/8 pb-[env(safe-area-inset-bottom)] bg-surface-elevated/80">
-      <div className="mx-auto max-w-6xl px-4 sm:px-5 py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-6 xl:px-0 py-8 sm:py-10">
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
           <div className="lg:max-w-xs shrink-0">
-            <div className="flex items-center gap-2 mb-3">
-              <img
-                src={logoSrc}
-                alt=""
-                className="h-6 w-auto object-contain"
-                aria-hidden
-              />
-              <span className="brand-wordmark text-base font-black tracking-tight">
-                CircleSfera
-              </span>
-            </div>
+            <BrandName className="mb-3" />
             <p className="text-sm text-white/60 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>
-            <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8 flex-1">

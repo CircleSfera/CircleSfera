@@ -1,45 +1,33 @@
-import type { LucideIcon } from 'lucide-react';
-import {
-  Eye,
-  Fingerprint,
-  Scale,
-  Shield,
-  SlidersHorizontal,
-} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { IconTile } from '../ui/IconTile';
+import { PRINCIPLE_ICONS, PRINCIPLES } from './principles';
+import { ITEM_TITLE } from './titles';
 
-export const PRINCIPLES: { key: string; icon: LucideIcon }[] = [
-  { key: 'control', icon: SlidersHorizontal },
-  { key: 'transparency', icon: Eye },
-  { key: 'no_suppression', icon: Shield },
-  { key: 'moderation', icon: Scale },
-  { key: 'data', icon: Fingerprint },
-];
-
-/** The five product principles, numbered, in one panel. */
+/** What CircleSfera holds to, each with the place of the app that shows it. */
 export function ProductPrinciplesList() {
   const { t } = useTranslation();
 
   return (
-    <ol className="overflow-hidden rounded-2xl glass-panel divide-y divide-white/8">
-      {PRINCIPLES.map(({ key, icon: Icon }, index) => (
-        <li key={key} className="flex gap-4 p-5 sm:gap-6 sm:p-6">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
-            <Icon size={22} strokeWidth={1.75} aria-hidden />
-          </span>
+    <ul className="mx-auto max-w-xl space-y-10 sm:space-y-12">
+      {PRINCIPLES.map((key) => (
+        <li key={key} className="flex gap-4 sm:gap-6">
+          <IconTile icon={PRINCIPLE_ICONS[key]} />
           <div className="min-w-0">
-            <p className="text-xs font-bold tabular-nums text-white/60">
-              {String(index + 1).padStart(2, '0')}
-            </p>
-            <h3 className="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">
+            <h2 className={ITEM_TITLE}>
               {t(`landing.principles.items.${key}.title`)}
-            </h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-white/60 sm:text-base">
+            </h2>
+            <p className="mt-2 text-base leading-relaxed text-white/80">
               {t(`landing.principles.items.${key}.desc`)}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-white/60">
+              {t('landing.principles.where')}{' '}
+              <span className="font-semibold text-white">
+                {t(`landing.principles.items.${key}.where`)}
+              </span>
             </p>
           </div>
         </li>
       ))}
-    </ol>
+    </ul>
   );
 }

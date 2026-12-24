@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import toast from 'react-hot-toast';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import {
   afterEach,
   beforeEach,
@@ -65,6 +66,11 @@ function fillForm(i18n: { t: (k: string) => string }, dob: string) {
   );
 }
 
+function Address() {
+  const { pathname, search } = useLocation();
+  return <p>{pathname + search}</p>;
+}
+
 describe('Register', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -72,23 +78,22 @@ describe('Register', () => {
     useAuthStore.setState({ isAuthenticated: false, profile: null });
   });
 
-  it('offers the Waitlist, and no sign-up form, while no account can be created', () => {
+  it('goes to the front page, with what was opened, while no account can be created', () => {
     registration.open = false;
-    renderWithProviders(<Register />, {
-      routerProps: { initialEntries: ['/accounts/signup?next=%2Fp%2Fpost-1'] },
-    });
+    renderWithProviders(
+      <Routes>
+        <Route path="/accounts/signup" element={<Register />} />
+        <Route path="/" element={<Address />} />
+      </Routes>,
+      {
+        routerProps: {
+          initialEntries: ['/accounts/signup?next=%2Fp%2Fpost-1'],
+        },
+      },
+    );
 
-    expect(
-      screen.getByRole('heading', { name: 'Join the Waitlist.' }),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Your email')).toBeInTheDocument();
+    expect(screen.getByText('/?next=%2Fp%2Fpost-1')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Password/)).not.toBeInTheDocument();
-    // Whoever has an account still signs in, and goes on to what they opened.
-    expect(
-      screen
-        .getAllByRole('link', { name: 'Log in' })
-        .map((link) => link.getAttribute('href')),
-    ).toContain('/accounts/login?next=%2Fp%2Fpost-1');
   });
 
   it('shows neither until it is known which', () => {

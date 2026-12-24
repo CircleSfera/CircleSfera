@@ -1,9 +1,10 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink } from 'react-router-dom';
-import logoSrc from '../../assets/logo.png';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { useAuthStore } from '../../stores/authStore';
+import { BrandName } from '../ui/BrandName';
 import { SignupCTA } from './SignupCTA';
 
 interface GuestAppChromeProps {
@@ -23,6 +24,8 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
   const { t } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { pathname } = useLocation();
+  const joinedBelow = useRegistrationOpen() === false && pathname === '/';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
 
@@ -40,9 +43,10 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
   if (isAuthenticated) return null;
 
   const navLinks = [
-    { to: '/explore', label: t('common.footer.explore') },
     { to: '/features', label: t('landing.footer.features') },
-    { to: '/support', label: t('common.footer.support') },
+    { to: '/principles', label: t('landing.footer.principles') },
+    { to: '/pricing', label: t('common.footer.pricing') },
+    { to: '/help', label: t('landing.nav.help') },
   ] as const;
 
   return (
@@ -51,7 +55,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
       <div
-        className="flex items-center justify-between px-4 sm:px-6 max-w-7xl mx-auto"
+        className="flex items-center justify-between mx-auto max-w-6xl px-4 sm:px-6 xl:px-0"
         style={{ height: 'var(--nav-top-height, 52px)' }}
       >
         <Link
@@ -60,15 +64,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           className="min-h-11 flex items-center gap-2 min-w-0 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 rounded-lg"
           aria-label="CircleSfera"
         >
-          <img
-            src={logoSrc}
-            alt=""
-            className="h-6 w-auto object-contain"
-            aria-hidden
-          />
-          <span className="brand-wordmark text-sm sm:text-base font-black tracking-tight truncate">
-            CircleSfera
-          </span>
+          <BrandName />
         </Link>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -98,7 +94,8 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
             {t('landing.nav.log_in')}
           </Link>
 
-          <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
+          {/* On the front page the Waitlist is right below. */}
+          {!joinedBelow && <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>}
 
           {showLinks && (
             <button

@@ -11,6 +11,8 @@ import AdminGuard from './components/auth/AdminGuard';
 import AuthGuard from './components/auth/AuthGuard';
 import CreatorStudioGuard from './components/auth/CreatorStudioGuard';
 import GuestGuard from './components/auth/GuestGuard';
+import GuestOnly from './components/auth/GuestOnly';
+import WaitlistRedirect from './components/auth/WaitlistRedirect';
 import ScrollToTop from './components/common/ScrollToTop';
 import {
   LegacyConversationRedirect,
@@ -23,7 +25,6 @@ import { usePushNotifications } from './hooks/usePushNotifications';
 import { useSessionKeepAlive } from './hooks/useSessionKeepAlive';
 import AppShell from './layouts/AppShell';
 // Page routes
-import ExploreLanding from './pages/ExploreLanding';
 import FeatureDetailPage, {
   ExploreFeatureRedirect,
 } from './pages/FeatureDetailPage';
@@ -33,7 +34,6 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import { Support } from './pages/Support';
 import { SupportRequest } from './pages/SupportRequest';
-import Waitlist from './pages/Waitlist';
 import { useAdminAuthStore } from './stores/adminAuthStore';
 import { useAuthStore } from './stores/authStore';
 import { useExperimentStore } from './stores/useExperimentStore';
@@ -282,14 +282,8 @@ function App() {
             </GuestGuard>
           }
         />
-        <Route
-          path="/waitlist"
-          element={
-            <GuestGuard>
-              <Waitlist />
-            </GuestGuard>
-          }
-        />
+        {/* The Waitlist is on the front page. */}
+        <Route path="/waitlist" element={<WaitlistRedirect />} />
         <Route
           path="/accounts/emailsignup"
           element={<SignupLegacyRedirect />}
@@ -332,13 +326,9 @@ function App() {
         <Route
           path="/explore"
           element={
-            isAuthenticated ? (
-              <AuthGuard>
-                <Explore />
-              </AuthGuard>
-            ) : (
-              <ExploreLanding />
-            )
+            <AuthGuard>
+              <Explore />
+            </AuthGuard>
           }
         />
 
@@ -583,9 +573,23 @@ function App() {
             </AuthGuard>
           }
         />
-        <Route path="/features" element={<FeaturesPage />} />
+        <Route
+          path="/features"
+          element={
+            <GuestOnly>
+              <FeaturesPage />
+            </GuestOnly>
+          }
+        />
         <Route path="/features/:slug" element={<FeatureDetailPage />} />
-        <Route path="/principles" element={<PrinciplesPage />} />
+        <Route
+          path="/principles"
+          element={
+            <GuestOnly>
+              <PrinciplesPage />
+            </GuestOnly>
+          }
+        />
         <Route path="/help" element={<HelpCentre />} />
         <Route path="/help/:slug" element={<HelpArticle />} />
         {/* The questions that lived here are articles of the help centre */}

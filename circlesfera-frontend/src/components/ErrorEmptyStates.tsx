@@ -15,16 +15,10 @@ export function ErrorState({ title, message, onRetry }: ErrorStateProps) {
 
   return (
     <motion.div
-      className="flex flex-col items-center justify-center py-10 px-6 text-center mx-auto w-fit max-w-sm rounded-2xl"
+      className="app-card flex flex-col items-center justify-center py-10 px-6 text-center mx-auto w-fit max-w-sm rounded-2xl"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-      style={{
-        background:
-          'linear-gradient(135deg, rgba(20,10,30,0.7) 0%, rgba(12,8,20,0.8) 100%)',
-        border: '1px solid rgba(239,68,68,0.15)',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 0 40px rgba(239,68,68,0.04)',
-      }}
     >
       {/* Icon with brand glow circle */}
       <div className="relative mb-5">
@@ -129,22 +123,13 @@ export function EmptyState({
             transform: 'scale(1.3)',
           }}
         />
-        <div
-          className="relative w-14 h-14 rounded-2xl flex items-center justify-center"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(var(--brand-primary-rgb),0.18) 0%, rgba(64,93,230,0.12) 100%)',
-            border: '1px solid rgba(var(--brand-primary-rgb),0.2)',
-            boxShadow: '0 4px 20px rgba(var(--brand-primary-rgb),0.12)',
-          }}
-        >
+        <div className="icon-tile relative w-14 h-14 rounded-2xl flex items-center justify-center">
           <svg
             aria-hidden="true"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             className="w-7 h-7"
-            style={{ color: 'rgba(167,139,250,0.8)' }}
           >
             <path
               strokeLinecap="round"

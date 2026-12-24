@@ -15,7 +15,7 @@ type LinkProps = BaseProps & {
   to: string;
   type?: never;
   disabled?: never;
-  onClick?: never;
+  onClick?: () => void;
 };
 
 type BtnProps = BaseProps &
@@ -31,7 +31,7 @@ export function MarketingCTA(props: MarketingCTAProps) {
 
   if ('to' in props && props.to) {
     return (
-      <Link to={props.to} className={classes}>
+      <Link to={props.to} className={classes} onClick={props.onClick}>
         {children}
       </Link>
     );

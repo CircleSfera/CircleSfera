@@ -51,10 +51,10 @@ describe('the way in while no account can be created', () => {
     expect(wayIn()).toHaveTextContent('Join the Waitlist');
   });
 
-  it('is the Waitlist', async () => {
+  it('is the Waitlist, on the front page', async () => {
     registration.mockResolvedValue({ data: { open: false } } as never);
     renderWithProviders(<SignupCTA>Create account</SignupCTA>);
     await waitFor(() => expect(wayIn()).toHaveTextContent('Join the Waitlist'));
-    expect(wayIn()).toHaveAttribute('href', '/waitlist');
+    expect(wayIn()).toHaveAttribute('href', '/');
   });
 });

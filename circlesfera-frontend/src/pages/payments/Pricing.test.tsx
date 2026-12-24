@@ -104,6 +104,10 @@ const plan = (
   features: [],
   ...KIND[name],
 });
+const registration = vi.hoisted(() => ({ open: true }));
+vi.mock('../../hooks/useRegistrationOpen', () => ({
+  useRegistrationOpen: () => registration.open,
+}));
 const PLANS = [
   plan('Premium', 'p-premium', 999, 9990),
   plan('Elite Creator', 'p-elite', 1999, 19990),
@@ -116,6 +120,7 @@ const location = { href: '/' };
 describe('Pricing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    registration.open = true;
     location.href = '/';
     Object.defineProperty(window, 'location', {
       configurable: true,
@@ -295,6 +300,45 @@ describe('Pricing', () => {
 
     expect(navigate).toHaveBeenCalledWith('/accounts/signup');
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  it('while no account can be created, a visitor sees the prices and one way to the Waitlist, with nothing to buy', async () => {
+    registration.open = false;
+    useAuthStore.setState({ isAuthenticated: false, profile: null });
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    expect(await screen.findByText('Premium')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: i18n!.t('pricingPage.button_premium'),
+      }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(i18n!.t('pricingPage.waiting')),
+    ).toBeInTheDocument();
+  });
+
+  it('says in one line what a plan already has from the one before it', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      { ...plan('Verified', 'p-verified', 499), features: ['verified_badge'] },
+      {
+        ...plan('Premium', 'p-premium', 999),
+        features: ['verified_badge', 'priority_support'],
+      },
+    ]);
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    expect(
+      await screen.findByText(
+        i18n!.t('pricingPage.everything_in', { plan: 'Verified' }),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(i18n!.t('pricingPage.features.verified_badge')),
+    ).toHaveLength(1);
+    expect(
+      screen.getByText(i18n!.t('pricingPage.features.priority_support')),
+    ).toBeInTheDocument();
   });
 
   describe('Edits Studio Pro, the add-on', () => {
@@ -819,6 +863,36 @@ describe('Pricing', () => {
     expect(navigate).toHaveBeenCalledWith('/accounts/billing');
     expect(paymentsApi.getBillingPortalUrl).not.toHaveBeenCalled();
     expect(paymentsApi.createSubscriptionCheckout).not.toHaveBeenCalled();
+  });
+
+  it('compares a plan with the largest one it includes, and lists only what it adds', async () => {
+    vi.mocked(paymentsApi.getPlans).mockResolvedValue([
+      { ...plan('Verified', 'p-v', 499), features: ['verified_badge'] },
+      {
+        ...plan('Premium', 'p-p', 999),
+        features: ['verified_badge', 'priority_support'],
+      },
+      {
+        ...plan('Elite Creator', 'p-e', 1999),
+        features: ['verified_badge', 'priority_support', 'studio_pro'],
+      },
+    ]);
+    const { i18n } = renderWithProviders(<Pricing />);
+
+    expect(await screen.findByText('Elite Creator')).toBeInTheDocument();
+    for (const included of ['Verified', 'Premium']) {
+      expect(
+        screen.getByText(
+          i18n!.t('pricingPage.everything_in', { plan: included }),
+        ),
+      ).toBeInTheDocument();
+    }
+    // Said once each, by the plan that brings it.
+    for (const feature of ['verified_badge', 'priority_support']) {
+      expect(
+        screen.getAllByText(i18n!.t(`pricingPage.features.${feature}`)),
+      ).toHaveLength(1);
+    }
   });
 
   it('gives an unknown plan a generic text and button, and lists its features', async () => {

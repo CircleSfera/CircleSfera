@@ -458,6 +458,29 @@ video {
   transform: translateY(-2px);
 }
 
+/* A card of the app: near black with a touch of violet. */
+.app-card {
+  background: linear-gradient(
+    135deg,
+    rgba(15, 10, 25, 0.6) 0%,
+    rgba(10, 7, 18, 0.7) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* The violet tile that holds the icon of a card or a list row. */
+.icon-tile {
+  background: linear-gradient(
+    135deg,
+    rgba(var(--brand-primary-rgb), 0.18) 0%,
+    rgba(64, 93, 230, 0.12) 100%
+  );
+  border: 1px solid rgba(var(--brand-primary-rgb), 0.2);
+  box-shadow: 0 4px 20px rgba(var(--brand-primary-rgb), 0.12);
+  color: var(--brand-primary-text);
+}
+
 .modal-glass {
   background: rgba(15, 15, 20, 0.8);
   backdrop-filter: blur(24px) saturate(180%);
@@ -720,8 +743,12 @@ video {
   animation: gradient-x 8s ease infinite;
 }
 
-/* CircleSfera wordmark — silver metallic (login / register / home / nav) */
+/* CircleSfera wordmark — one weight, one spacing, silver */
 .brand-wordmark {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
   background: linear-gradient(
     180deg,
     #ffffff 0%,

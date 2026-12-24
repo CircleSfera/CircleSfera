@@ -30,6 +30,9 @@ export function SegmentedControl<T extends string>({
   label,
   className = '',
 }: SegmentedControlProps<T>) {
+  // Three choices or more sit closer together on a phone, so that the pill
+  // never runs from one side to the other.
+  const sides = items.length > 2 ? 'px-4 sm:px-6' : 'px-6';
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset draws its own frame; this is a group of choices
     <div
@@ -39,7 +42,7 @@ export function SegmentedControl<T extends string>({
     >
       {items.map((item) => {
         const active = item.value === value;
-        const itemClass = `relative min-h-11 px-6 inline-flex items-center text-sm font-bold rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
+        const itemClass = `relative min-h-11 ${sides} inline-flex items-center text-sm font-bold rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${
           active ? 'text-white' : 'text-white/60 hover:text-white'
         }`;
         const content = (

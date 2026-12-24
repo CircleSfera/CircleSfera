@@ -166,11 +166,11 @@ test.describe('on a phone, two actions side by side', () => {
     page,
   }) => {
     await prepareGuestSession(page);
-    await page.goto('/explore');
+    await page.goto('/');
     // The one under the title: it shows once it is known whether an account
     // can be created, and the link of the footer is there before it.
     const action = page
-      .locator('main header')
+      .locator('section')
       .filter({ has: page.locator('h1') })
       .getByRole('link', { name: 'Crear cuenta' });
     await expect(action).toBeVisible();

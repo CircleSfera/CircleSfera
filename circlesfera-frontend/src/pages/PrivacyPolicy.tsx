@@ -45,7 +45,7 @@ function SearchEnginesParagraph() {
   }
 
   return (
-    <div className="mt-5 max-w-prose rounded-2xl border border-brand-primary/25 bg-brand-primary/8 p-4">
+    <div className="mt-5 max-w-prose border-l-2 border-brand-primary/50 pl-4">
       <p className="text-sm font-semibold text-brand-primary-text">
         {t('legal.privacy.announced_from', {
           date: legalTextsDay(
@@ -74,7 +74,6 @@ export default function PrivacyPolicy() {
     <LegalDocumentLayout
       seoTitle={t('legal.privacy.title')}
       headerTitle={t('legal.privacy.header_title')}
-      badgeKey="legal.badges.privacy_hub"
       quoteKey="legal.quotes.privacy"
       sections={sections}
     />

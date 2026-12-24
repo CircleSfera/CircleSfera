@@ -1098,8 +1098,7 @@
       "reset": "Reiniciar la comprobación de seguridad"
     },
     "login": {
-      "title": "CircleSfera",
-      "welcome": "Bienvenido de nuevo, creador.",
+      "welcome": "Qué bien verte de nuevo.",
       "identifier_label": "Email o nombre de usuario",
       "identifier_placeholder": "tu@ejemplo.com",
       "password_label": "Contraseña",
@@ -1133,7 +1132,6 @@
       "suspended_compromised": "Este perfil está en pausa para protegerlo, porque otra persona puede haber entrado en él. Escribe a soporte para recuperarlo."
     },
     "register": {
-      "title": "CircleSfera",
       "subtitle": "Tu mundo, conectado.",
       "email_label": "Email",
       "email_placeholder": "tu@ejemplo.com",
@@ -1317,13 +1315,6 @@
       }
     },
     "toc_label": "En esta página",
-    "badges": {
-      "privacy_hub": "Legal",
-      "legal_center": "Legal",
-      "terms_hub": "Legal",
-      "community_hub": "Legal",
-      "notice_hub": "Legal"
-    },
     "quotes": {
       "privacy": "Qué datos guardamos, para qué los usamos y cómo puedes controlarlos.",
       "terms": "Las condiciones para usar CircleSfera, escritas para que se entiendan.",
@@ -1447,155 +1438,100 @@
       "people_to_follow": "Personas a las que seguir",
       "no_suggestions": "No hay sugerencias en este momento."
     },
-    "landing": {
-      "title": "Explorar CircleSfera",
-      "desc": "Cómo funciona el discovery en CircleSfera — búsqueda, personas, tags y modos de feed tras crear una cuenta.",
-      "the_platform": "Explorar",
-      "discover_new": "Encuentra personas",
-      "dimension": "y etiquetas",
-      "intro_text": "Busca cuentas, etiquetas y publicaciones, y descubre contenido nuevo con tu cuenta.",
-      "create_account": "Crear cuenta",
-      "see_features": "Ver funciones",
-      "join_title": "Abre Explorar con tu cuenta",
-      "join_desc": "La búsqueda, las personas y las etiquetas están disponibles al registrarte.",
-      "discovery_title": "Cómo funciona el discovery",
-      "discovery_subtitle": "Estas herramientas se abren en Explorar cuando tienes cuenta.",
-      "blocks": {
-        "search": {
-          "title": "Buscar",
-          "desc": "Encuentra personas y publicaciones por nombre o palabra clave."
-        },
-        "people": {
-          "title": "Personas",
-          "desc": "Sigue a quien te interese. Las sugerencias aparecen cuando inicias sesión."
-        },
-        "tags": {
-          "title": "Etiquetas y temas",
-          "desc": "Abre todas las publicaciones de una etiqueta."
-        },
-        "feeds": {
-          "title": "Para ti y Siguiendo",
-          "desc": "Dos formas de ver Inicio: lo que te recomendamos y lo de la gente que sigues."
-        }
-      },
-      "outbound_title": "Páginas relacionadas",
-      "outbound_subtitle": "Catálogo de producto, principios y normas — sin repetir aquí la lista de superficies.",
-      "outbound": {
-        "features": "Funciones",
-        "principles": "Principios",
-        "guidelines": "Normas de la comunidad"
-      }
-    },
     "features": {
       "common": {
         "back": "Volver a Funciones",
-        "secondary_cta": "Todas las superficies",
         "more_title": "Más funciones"
       },
       "feed": {
         "seo_title": "Feed y Stories — CircleSfera",
         "seo_desc": "Cómo funciona Inicio en CircleSfera: Para ti, Siguiendo, stories y highlights. Siempre sabes por qué lo ves.",
-        "title": "Feed y Stories",
-        "lead": "Inicio es donde empieza CircleSfera tras registrarte — posts densos, stories efímeras y highlights que permanecen, con preferencias que puedes cambiar.",
         "points": {
           "p1": {
             "title": "Para ti y Siguiendo",
-            "body": "Dos formas de ver Inicio. Siguiendo muestra a la gente que tú elegiste. Para ti te propone contenido nuevo, y puedes ajustar lo que te recomienda."
+            "body": "Siguiendo te enseña a la gente que sigues. Para ti te descubre cosas nuevas."
           },
           "p2": {
             "title": "Historias y destacadas",
-            "body": "Las historias desaparecen. Las destacadas guardan en tu perfil los momentos que quieres conservar."
+            "body": "Una historia dura 24 horas. Si quieres conservarla, guárdala como destacada en tu perfil."
           },
           "p3": {
-            "title": "Siempre sabes por qué lo ves",
-            "body": "El menú de cada publicación te dice por qué la ves. Silenciar, ocultar y las preferencias del feed están en Ajustes."
+            "title": "¿Por qué veo esto?",
+            "body": "Abre el menú de cualquier publicación y te dice por qué te sale."
           }
-        },
-        "closing": "Crea una cuenta para abrir Inicio con las mismas superficies descritas aquí."
+        }
       },
       "frames": {
         "seo_title": "Frames — CircleSfera",
         "seo_desc": "Vídeo vertical corto dentro de CircleSfera — misma cuenta, mismas relaciones, no otra app.",
-        "title": "Frames",
-        "lead": "Frames es la superficie de vídeo corto de CircleSfera: visionado vertical con la misma identidad, follows y reglas de moderación que el resto del producto.",
         "points": {
           "p1": {
-            "title": "Una sola cuenta",
-            "body": "No empiezas de cero para el vídeo. Frames usa tu mismo perfil y tus mismos seguidores."
+            "title": "No empiezas de cero",
+            "body": "Tu perfil y tus seguidores son los mismos. No hay que abrir otra cuenta."
           },
           "p2": {
-            "title": "Pensado para vídeo corto",
-            "body": "Vídeo vertical a pantalla completa. Pasa al siguiente o al anterior con un gesto."
+            "title": "Desliza y listo",
+            "body": "Pasa al siguiente o vuelve al anterior con un gesto."
           },
           "p3": {
             "title": "Las mismas normas",
-            "body": "Denunciar y apelar funciona igual en Frames que en el resto de CircleSfera."
+            "body": "Denunciar y apelar funciona igual que en el resto de CircleSfera."
           }
-        },
-        "closing": "Regístrate para abrir Frames en la app. Como invitado puedes seguir leyendo el resto de superficies en Explorar."
+        }
       },
       "direct": {
         "seo_title": "Direct — CircleSfera",
         "seo_desc": "Mensajería privada en CircleSfera con las personas que tú eliges — el mismo aspecto que el resto del producto.",
-        "title": "Direct",
-        "lead": "Direct es la mensajería privada de CircleSfera: las conversaciones quedan con quien tú eliges, bajo la misma cuenta y el mismo modelo de seguridad.",
         "points": {
           "p1": {
-            "title": "Con quien tú eliges",
-            "body": "Las conversaciones dependen de tus relaciones y de tu privacidad."
+            "title": "Tú dices quién",
+            "body": "Si no quieres mensajes de desconocidos, apaga las solicitudes en Ajustes."
           },
           "p2": {
-            "title": "Dentro de CircleSfera",
-            "body": "La bandeja y las conversaciones tienen el mismo aspecto que el resto de la app, también en el móvil."
+            "title": "Escribe, habla o llama",
+            "body": "Manda un mensaje o una nota de voz, o pasa a una videollamada."
           },
           "p3": {
-            "title": "Seguridad a la vista",
-            "body": "Puedes bloquear y denunciar desde una conversación. Si se aplica una norma, se te comunica."
+            "title": "Bloquea y denuncia",
+            "body": "Desde la propia conversación, sin salir de ella."
           }
-        },
-        "closing": "Crea una cuenta para abrir Direct. Hasta entonces, Explorar describe todas las superficies que ya existen."
+        }
       },
       "live": {
         "seo_title": "Live — CircleSfera",
         "seo_desc": "Emite en CircleSfera: chat en tiempo real y herramientas de audiencia en un solo producto.",
-        "title": "Live",
-        "lead": "Live permite emitir y unirse en tiempo real — chat, presencia, preguntas y reacciones con la misma identidad de CircleSfera.",
         "points": {
           "p1": {
-            "title": "Emite y mira",
-            "body": "Empieza un directo desde CircleSfera. Tu público entra y lo ve en tiempo real."
+            "title": "Tu gente entra y te ve",
+            "body": "Empieza un directo cuando quieras. Lo ven en el momento."
           },
           "p2": {
-            "title": "Chat en el momento",
-            "body": "El chat va junto al directo. Se puede moderar y denunciar mientras dura."
+            "title": "Invita a alguien",
+            "body": "Otra persona puede entrar contigo y salir en pantalla."
           },
           "p3": {
-            "title": "Preguntas y reacciones",
-            "body": "Tu público hace preguntas y envía reacciones mientras emites."
+            "title": "Chat, preguntas y reacciones",
+            "body": "Habla con quien te ve mientras emites. El chat se puede moderar."
           }
-        },
-        "closing": "Regístrate para emitir o unirte a un Live. Precios explica los planes de plataforma cuando necesites capacidades de pago."
+        }
       },
       "creator": {
         "seo_title": "Herramientas de creador — CircleSfera",
         "seo_desc": "Creator Studio: estadísticas de tus publicaciones y de tu público, y promociones para llegar a más gente.",
-        "title": "Herramientas de creador",
-        "lead": "Creator Studio te muestra cómo van tus publicaciones y tu público, y te deja promocionar una publicación para llegar a más gente.",
         "points": {
           "p1": {
-            "title": "Estadísticas",
+            "title": "Tus números, claros",
             "body": "Visualizaciones, seguidores, interacción y tus mejores publicaciones, día a día."
           },
           "p2": {
-            "title": "Promociones",
-            "body": "Promociona una publicación con el presupuesto diario que elijas. El precio se ve antes de pagar, sin extras."
+            "title": "Llega a más gente",
+            "body": "Promociona una publicación con el presupuesto diario que elijas. Ves el precio antes de pagar."
           },
           "p3": {
-            "title": "Perfiles de creador y Business",
-            "body": "Creator Studio viene con los perfiles de creador y Business. La analítica avanzada viene con los planes Elite Creator y Business."
+            "title": "Para perfiles de creador y Business",
+            "body": "Creator Studio viene con ellos. Las analíticas avanzadas, con los planes Elite Creator y Business."
           }
-        },
-        "closing": "Lee Precios para el detalle de planes y luego crea una cuenta para abrir Creator Studio."
+        }
       }
     },
     "error_message": "Algo salió mal al cargar publicaciones. Inténtalo de nuevo.",
@@ -5564,12 +5500,10 @@
       "CONTENT": "Contenido o denuncias",
       "OTHER": "Otra cosa"
     },
-    "badge": "Soporte",
     "seo_title": "Soporte — CircleSfera",
     "seo_desc": "Asistencia directa y soporte especializado para usuarios de CircleSfera. Nuestro equipo está listo para ayudarte.",
-    "title": "¿Necesitas ayuda?",
-    "description": "Cuéntanos qué pasa y una persona te responde por correo.",
-    "write_title": "Escríbenos",
+    "title": "Escríbenos.",
+    "description": "Cuéntanos qué pasa y te responde una persona, por correo.",
     "write_desc": "Un fallo, un pago, tu cuenta. Cuéntanoslo con tus palabras.",
     "success_title": "Mensaje enviado",
     "success_body": "Lo revisaremos y te responderemos a {{email}}.",
@@ -5588,36 +5522,29 @@
       "error_invalid": "Revisa los campos: un correo válido, un asunto de hasta 100 caracteres y un mensaje de hasta 2000."
     },
     "subject_label": "Asunto",
-    "subject_placeholder": "Por ejemplo: un problema con una suscripción",
+    "subject_placeholder": "Por ejemplo, un pago que falla",
     "message_label": "Mensaje",
     "message_placeholder": "Qué pasó, en qué pantalla, y qué has intentado ya.",
     "submit": "Enviar mensaje",
     "submitting": "Enviando…",
     "error_generic": "No se pudo enviar el mensaje. Inténtalo de nuevo.",
-    "steps_title": "Así te ayudamos",
+    "steps_title": "Qué pasa después",
     "help": {
-      "help_title": "Centro de ayuda",
-      "help_desc": "Respuestas sobre la cuenta, los pagos y el contenido.",
-      "rules_title": "Normas de la comunidad",
-      "rules_desc": "Qué se puede publicar y cómo se modera.",
-      "privacy_title": "Privacidad y datos",
-      "privacy_desc": "Qué guardamos y cómo exportarlo o borrarlo."
+      "help_title": "Centro de ayuda"
     },
     "steps": {
-      "s1_title": "Cuéntanos qué pasa",
-      "s1_desc": "Di en qué pantalla estabas y qué intentaste.",
       "s2_title": "Una persona lo revisa",
       "s2_desc": "Lee tu mensaje alguien del equipo, no una respuesta automática.",
       "s3_title": "Te respondemos por correo",
       "s3_desc": "Al correo de tu cuenta, o al que nos des si no puedes entrar."
-    }
+    },
+    "maybe_answered": "Puede que ya esté contestado:"
   },
   "pricingPage": {
     "badge": "Precios",
-    "heading": "Empieza gratis.",
-    "heading_highlight": "Mejora cuando quieras.",
-    "subtitle": "Todo lo social es gratis. Los planes son opcionales.",
-    "most_popular": "Más popular",
+    "heading": "Es gratis.",
+    "subtitle": "Publicar, hablar con tu gente y ver directos no cuesta nada. Los planes son para quien quiere más.",
+    "most_popular": "Recomendado",
     "current_plan": "Tu plan",
     "manage_subscription": "Gestionar suscripción",
     "default_description": "Desbloquea más de CircleSfera.",
@@ -5684,7 +5611,9 @@
         "transitions": "Transiciones barrido rápido, glitch, giro y zoom con desenfoque",
         "free_stays": "Todo lo que el Studio tiene hoy sigue gratis, sin marca de agua"
       }
-    }
+    },
+    "everything_in": "Todo lo de {{plan}}, y además:",
+    "waiting": "Podrás elegir plan cuando se abra el registro."
   },
   "studio": {
     "seo_title": "Studio | CircleSfera",
@@ -6493,86 +6422,69 @@
       "sign_up": "Crear cuenta",
       "primary": "Principal",
       "open_menu": "Abrir menú",
-      "close_menu": "Cerrar menú"
+      "close_menu": "Cerrar menú",
+      "help": "Ayuda"
     },
     "hero": {
-      "title_part1": "Your World,",
-      "title_part2": "Connected.",
-      "lead": "Siempre sabes por qué lo ves.",
-      "subtitle": "Comparte, descubre contenido, conecta con otras personas y crea tu comunidad, sabiendo cómo funciona la plataforma. Tú decides con quién conectas y cómo lo vives.",
+      "subtitle": "Fotos, vídeos, mensajes y directos con tu gente. Y si no sabes por qué te sale algo, pregúntalo: te lo dice.",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
-      "explore_demo": "Explorar"
+      "title": "Aquí nada te sale porque sí."
     },
     "features": {
-      "badge": "Funciones",
-      "title": "Todo lo que compartes, en un mismo lugar.",
-      "subtitle": "Posts, historias, vídeo corto, mensajes y directos, con una sola cuenta."
-    },
-    "preview": {
-      "home": "Inicio",
-      "explore": "Explorar",
-      "frames": "Frames",
-      "direct": "Direct",
-      "live": "Live",
-      "creator": "Herramientas de creador",
-      "following": "Siguiendo"
+      "title": "Qué puedes hacer.",
+      "subtitle": "Cinco partes, una sola cuenta."
     },
     "chapters": {
       "learn_more": "Cómo funciona",
       "items": {
         "feed": {
-          "title": "Feed y Stories",
-          "headline": "Comparte tu día en posts e historias",
-          "desc": "Publica fotos y vídeos, sube historias que desaparecen y guarda en tu perfil las que quieras conservar."
+          "title": "Feed y Stories"
         },
         "frames": {
-          "title": "Frames",
-          "headline": "Descubre vídeos cortos en Frames",
-          "desc": "Vídeo vertical a pantalla completa, con tu misma cuenta y tu misma gente."
+          "title": "Frames"
         },
         "direct": {
-          "title": "Direct",
-          "headline": "Habla en privado con Direct",
-          "desc": "Mensajes con quien tú eliges, sin salir de CircleSfera."
+          "title": "Direct"
         },
         "live": {
-          "title": "Live",
-          "headline": "Emite en directo y habla con tu público",
-          "desc": "Chat en tiempo real, preguntas y reacciones con quien emite."
+          "title": "Live"
         },
         "creator": {
-          "title": "Herramientas de creador",
-          "headline": "Mira cómo va lo que creas",
-          "desc": "Estadísticas de tus publicaciones y de tu público en Creator Studio, y promociones para llegar a más gente."
+          "title": "Herramientas de creador"
         }
       }
     },
     "principles": {
-      "badge": "Principios",
-      "title": "Sabes por qué lo ves. Tú pones tus límites.",
-      "subtitle": "Cinco principios guían cómo se diseña CircleSfera.",
+      "title": "Las reglas también son para nosotros.",
+      "subtitle": "Cinco principios, y dónde ver cada uno en la app.",
+      "where": "Compruébalo en:",
       "items": {
         "control": {
           "title": "Control del usuario",
-          "desc": "Tú decides quién puede interactuar contigo, y puedes silenciar, ocultar y cambiar las preferencias de tu feed. Siempre sabes por qué lo ves. La automatización ayuda, no anula tus elecciones."
+          "desc": "Eliges quién puede mencionarte, etiquetarte o escribirte. Y silencias u ocultas lo que te sobra.",
+          "where": "Ajustes › Privacidad"
         },
         "transparency": {
           "title": "Transparencia algorítmica",
-          "desc": "Lo que aparece en Para ti y en Explorar tiene que poder explicarse: por qué lo ves y cómo cambiarlo."
+          "desc": "Lo que ves en Para ti y en Explorar tiene un motivo. Pregúntalo y te lo dice.",
+          "where": "Menú de la publicación › ¿Por qué veo esto?"
         },
         "no_suppression": {
           "title": "Sin supresión oculta",
-          "desc": "No limitamos el alcance de tu contenido a escondidas. Cuando una norma limita su visibilidad, tiene que poder entenderse."
+          "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo.",
+          "where": "Notificaciones"
         },
         "moderation": {
           "title": "Moderación explicable",
-          "desc": "Las normas son públicas. Puedes denunciar contenido y apelar una decisión desde Ajustes."
+          "desc": "Las normas son públicas. Si te quitamos algo, puedes pedir que lo revisemos.",
+          "where": "Ajustes › Apelaciones"
         },
         "data": {
           "title": "Datos tratados con responsabilidad",
-          "desc": "Guardamos lo que el producto necesita, y hay que poder decir por qué. Exportar y borrar tus datos está en Ajustes."
+          "desc": "Descarga tus datos y borra tu cuenta cuando quieras, sin pedírselo a nadie.",
+          "where": "Ajustes › Cuenta"
         }
       }
     },
@@ -6580,8 +6492,8 @@
       "title": "Preguntas frecuentes"
     },
     "cta": {
-      "title": "Empieza hoy en CircleSfera",
-      "subtitle": "Crea tu cuenta gratis y comparte con la gente que te importa.",
+      "title": "Crea tu cuenta. Es gratis.",
+      "subtitle": "Debes tener 16 años o más.",
       "button": "Crear cuenta"
     },
     "pages": {
@@ -6591,23 +6503,80 @@
       },
       "principles": {
         "seo_title": "Principios — CircleSfera",
-        "seo_desc": "Control del usuario, por qué ves lo que ves, moderación clara y datos responsables."
+        "seo_desc": "Los cinco principios de CircleSfera y dónde comprobar cada uno en la app. Siempre sabes por qué lo ves."
       }
     },
     "footer": {
       "desc": "Siempre sabes por qué lo ves.",
-      "platform": "Plataforma",
       "product": "Producto",
       "features": "Funciones",
       "principles": "Principios",
       "account": "Cuenta",
-      "explore": "Explorar",
       "legal": "Legal",
       "privacy": "Privacidad",
       "terms": "Términos",
       "guidelines": "Normas",
-      "rights": "© 2026 CircleSfera. Todos los derechos reservados.",
-      "tagline": "Un producto. En cada pantalla."
+      "rights": "© 2026 CircleSfera. Todos los derechos reservados."
+    },
+    "why": {
+      "pick": "Elige un ejemplo",
+      "examples": {
+        "friend": "Sigues",
+        "discovery": "Sugerida",
+        "promotion": "Pagada"
+      },
+      "tag_1": "montaña",
+      "tag_2": "viajes"
+    },
+    "controls": {
+      "title": "¿No te gusta? Fuera.",
+      "subtitle": "Así arreglas lo que te sale en Para ti y en Explorar.",
+      "items": {
+        "not_interested": {
+          "name": "No me interesa",
+          "desc": "Esa publicación no vuelve."
+        },
+        "author": {
+          "name": "Ocultar autor",
+          "desc": "Ni esa, ni ninguna otra suya."
+        },
+        "words": {
+          "name": "Palabras silenciadas",
+          "desc": "Escribe «fútbol» y adiós a lo que lo mencione."
+        },
+        "following": {
+          "name": "Siguiendo",
+          "desc": "¿Quieres ver a la gente que sigues? Cambia de pestaña."
+        }
+      },
+      "word_1": "fútbol",
+      "word_2": "spoilers"
+    },
+    "app": {
+      "title": "Todo en una cuenta.",
+      "items": {
+        "feed": "Cuenta tu día con una foto, un vídeo o una historia que dura 24 horas.",
+        "frames": "Vídeos cortos a pantalla completa.",
+        "direct": "Chats, notas de voz y videollamadas.",
+        "live": "Ponte en directo, a solas o con invitados.",
+        "creator": "Mira qué funciona y a qué hora hay más gente."
+      }
+    },
+    "promises": {
+      "title": "Nuestros principios.",
+      "reach": {
+        "title": "Sin supresión oculta",
+        "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo."
+      },
+      "appeal": {
+        "title": "Moderación explicable",
+        "desc": "Las normas son públicas y puedes apelar desde Ajustes."
+      },
+      "leave": {
+        "title": "Datos tratados con responsabilidad",
+        "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
+      },
+      "all": "Ver los cinco principios"
     }
   },
   "backoffice": {
@@ -6829,8 +6798,8 @@
     },
     "topic_general": "General",
     "badge": "Centro de ayuda",
-    "title": "¿En qué podemos ayudarte?",
-    "subtitle": "Respuestas sobre tu cuenta, los pagos y el contenido.",
+    "title": "¿Qué necesitas?",
+    "subtitle": "Busca tu duda o elige un tema.",
     "seo_title": "Centro de ayuda — CircleSfera",
     "seo_desc": "Respuestas claras sobre CircleSfera: la cuenta, los planes y los pagos, la verificación, el contenido y cómo escribir a soporte.",
     "article_seo_title": "{{title}} — Ayuda de CircleSfera",
@@ -6844,8 +6813,8 @@
     "back": "Centro de ayuda",
     "missing_title": "Este artículo no existe",
     "missing_desc": "Puede que se haya retirado o que la dirección no sea correcta.",
-    "contact_title": "¿No encuentras la respuesta?",
-    "contact_desc": "Escríbenos y una persona del equipo te responde.",
+    "contact_title": "¿Sigues con la duda?",
+    "contact_desc": "Escríbenos y te responde una persona.",
     "contact_cta": "Escribir a soporte",
     "suggested_title": "Puede que esto lo resuelva"
   },
@@ -7190,8 +7159,6 @@
     }
   },
   "waitlist": {
-    "title": "Únete a la Waitlist.",
-    "subtitle": "Una red social nueva que te dice por qué ves cada publicación.",
     "email_label": "Tu email",
     "email_placeholder": "tu@email.com",
     "button": "Guardar mi sitio",
@@ -7201,7 +7168,8 @@
     "done_body": "Te escribiremos a {{email}} cuando puedas crear tu cuenta.",
     "error": "No se ha podido guardar. Inténtalo de nuevo.",
     "cta": "Únete a la Waitlist",
-    "seo_description": "Únete a la Waitlist de CircleSfera, una red social nueva que te dice por qué ves cada publicación.",
-    "email_invalid": "Escribe un email válido, como ana@ejemplo.com."
+    "email_invalid": "Escribe un email válido, como ana@ejemplo.com.",
+    "closing": "El registro aún no está abierto. Deja tu email y te avisamos.",
+    "closing_title": "Guarda tu sitio."
   }
 }

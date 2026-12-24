@@ -4,12 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-
-import logoSrc from '../assets/logo.png';
 import { ErrorState } from '../components/ErrorEmptyStates';
 import { LoadingSpinner } from '../components/LoadingStates';
 import UserAvatar from '../components/UserAvatar';
 import { Button, Textarea } from '../components/ui';
+import { BrandName } from '../components/ui/BrandName';
 import {
   BUTTON_FIT,
   BUTTON_PAIR,
@@ -145,16 +144,8 @@ export default function Onboarding() {
   return (
     <div className="min-h-dvh flex items-center justify-center p-4">
       <div className="relative z-10 w-full max-w-md">
-        <div className="flex items-center justify-center gap-2.5 mb-6">
-          <img
-            src={logoSrc}
-            alt=""
-            className="h-8 w-auto object-contain drop-shadow-[0_0_12px_rgba(var(--brand-primary-rgb),0.4)]"
-            aria-hidden
-          />
-          <span className="brand-wordmark text-2xl font-bold tracking-tight">
-            CircleSfera
-          </span>
+        <div className="mb-6 flex justify-center">
+          <BrandName size="lg" />
         </div>
 
         <div

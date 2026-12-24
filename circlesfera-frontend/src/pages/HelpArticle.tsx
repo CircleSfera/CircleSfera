@@ -3,9 +3,11 @@ import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import SEO from '../components/common/SEO';
-import { MarketingCTA, MarketingPage } from '../components/marketing';
+import { MarketingPage } from '../components/marketing';
+import { SECTION_TITLE } from '../components/marketing/titles';
 import { ArticleBody } from '../components/support/ArticleBody';
 import { ArticleFeedback } from '../components/support/ArticleFeedback';
+import { HelpContact } from '../components/support/HelpContact';
 import { helpCentreApi } from '../services/helpCentre.service';
 import { helpTopicLabel } from '../utils/helpTopic';
 
@@ -56,9 +58,7 @@ export default function HelpArticle() {
             <p className="mt-6 text-sm font-semibold text-brand-primary-text">
               {helpTopicLabel(t, article.topic)}
             </p>
-            <h1 className="mt-2 mb-6 text-3xl font-bold leading-[1.08] tracking-tight text-white sm:text-4xl">
-              {article.title}
-            </h1>
+            <h1 className={`mt-2 mb-6 ${SECTION_TITLE}`}>{article.title}</h1>
             <ArticleBody body={article.body} />
             <ArticleFeedback key={article.slug} slug={article.slug} />
           </>
@@ -77,19 +77,7 @@ export default function HelpArticle() {
           </div>
         )}
 
-        <section className="mx-auto mt-10 w-fit max-w-full rounded-2xl glass-panel p-6 text-center sm:mt-14">
-          <h2 className="text-xl font-bold tracking-tight text-white">
-            {t('helpCentre.contact_title')}
-          </h2>
-          <p className="mt-2 text-base leading-relaxed text-white/60">
-            {t('helpCentre.contact_desc')}
-          </p>
-          <div className="mt-5 flex justify-center">
-            <MarketingCTA to="/support" variant="secondary">
-              {t('helpCentre.contact_cta')}
-            </MarketingCTA>
-          </div>
-        </section>
+        <HelpContact />
       </article>
     </MarketingPage>
   );

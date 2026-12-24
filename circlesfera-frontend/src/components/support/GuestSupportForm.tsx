@@ -207,7 +207,12 @@ export function GuestSupportForm() {
         </p>
       )}
 
-      <MarketingCTA type="submit" variant="primary" disabled={send.isPending}>
+      <MarketingCTA
+        type="submit"
+        variant="primary"
+        className="button-alone"
+        disabled={send.isPending}
+      >
         {send.isPending ? t('supportPage.submitting') : t('supportPage.submit')}
       </MarketingCTA>
 

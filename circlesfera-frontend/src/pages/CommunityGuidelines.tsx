@@ -31,7 +31,6 @@ export default function CommunityGuidelines() {
     <LegalDocumentLayout
       seoTitle={t('legal.community.title')}
       headerTitle={t('legal.community.header_title')}
-      badgeKey="legal.badges.community_hub"
       quoteKey="legal.quotes.community"
       sections={SECTIONS.map(({ id, icon }, index) => ({
         id,

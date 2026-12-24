@@ -1,73 +1,26 @@
-import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
-import { EYEBROW } from './eyebrow';
+import { PAGE_TITLE } from './titles';
 
 interface MarketingPageHeaderProps {
-  eyebrow?: string;
   title: ReactNode;
   description?: string;
-  actions?: ReactNode;
-  align?: 'left' | 'center';
-  // Use h1 for page tops; h2 for in-page sections that already have a page h1.
-  as?: 'h1' | 'h2';
-  // A smaller title, for a block inside a page that is not a main section.
-  compact?: boolean;
   className?: string;
-  children?: ReactNode;
 }
 
-// Shared guest page / section header.
+/** The top of a public page: its title in large words and one line under it. */
 export function MarketingPageHeader({
-  eyebrow,
   title,
   description,
-  actions,
-  align = 'left',
-  as = 'h1',
-  compact = false,
   className,
-  children,
 }: MarketingPageHeaderProps) {
-  const TitleTag = as;
-
   return (
-    <header
-      className={clsx(align === 'center' && 'text-center mx-auto', className)}
-    >
-      {eyebrow && <p className={`${EYEBROW} mb-3`}>{eyebrow}</p>}
-      <TitleTag
-        className={clsx(
-          'font-black tracking-tight text-white leading-[1.06]',
-          compact
-            ? 'text-2xl sm:text-3xl'
-            : as === 'h1'
-              ? 'text-4xl sm:text-5xl lg:text-6xl'
-              : 'text-3xl sm:text-4xl lg:text-5xl',
-        )}
-      >
-        {title}
-      </TitleTag>
+    <header className={`text-center ${className ?? ''}`}>
+      <h1 className={`mx-auto max-w-3xl ${PAGE_TITLE}`}>{title}</h1>
       {description && (
-        <p
-          className={clsx(
-            'mt-4 text-base sm:text-lg text-white/60 leading-relaxed',
-            align === 'center' ? 'max-w-xl mx-auto' : 'max-w-2xl',
-          )}
-        >
+        <p className="mx-auto mt-5 max-w-xl text-balance text-lg leading-relaxed text-white/80 sm:text-xl">
           {description}
         </p>
       )}
-      {actions && (
-        <div
-          className={clsx(
-            'mt-5 flex flex-wrap gap-3',
-            align === 'center' && 'justify-center',
-          )}
-        >
-          {actions}
-        </div>
-      )}
-      {children}
     </header>
   );
 }

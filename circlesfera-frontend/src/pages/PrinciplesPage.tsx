@@ -7,7 +7,7 @@ import {
   ProductPrinciplesList,
 } from '../components/marketing';
 
-// Guest /principles — product principles (Principios).
+/** What CircleSfera promises, and where in the app each promise is seen. */
 export default function PrinciplesPage() {
   const { t } = useTranslation();
 
@@ -18,10 +18,9 @@ export default function PrinciplesPage() {
         description={t('landing.pages.principles.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-3xl px-6 sm:px-5 pb-10 sm:pb-12">
+      <div className="mx-auto w-full max-w-4xl px-6">
         <MarketingPageHeader
-          className="pt-12 sm:pt-20 pb-8 sm:pb-12"
-          eyebrow={t('landing.principles.badge')}
+          className="pt-12 pb-10 sm:pt-20 sm:pb-14"
           title={t('landing.principles.title')}
           description={t('landing.principles.subtitle')}
         />

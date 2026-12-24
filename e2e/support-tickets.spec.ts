@@ -6,7 +6,7 @@ test.describe('Support', () => {
     await prepareGuest(page);
     await page.goto('/support');
     await expect(
-      page.getByRole('heading', { name: '¿Necesitas ayuda?' }),
+      page.getByRole('heading', { name: 'Escríbenos.' }),
     ).toBeVisible();
   });
 

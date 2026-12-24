@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui';
-import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
+import {
+  BUTTON_FIT,
+  BUTTON_ROW,
+  FORM_COLUMN,
+} from '../components/ui/buttonWidth';
 import { authApi } from '../services';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
 
@@ -50,7 +54,7 @@ export default function ResetPassword() {
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="glass-panel p-8 rounded-lg max-w-md w-full text-center"
+          className={`${FORM_COLUMN} text-center`}
         >
           <div className="bg-green-500/10 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
             <CheckCircle className="w-10 h-10 text-green-500" />
@@ -74,7 +78,7 @@ export default function ResetPassword() {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-panel p-8 rounded-lg max-w-md w-full"
+        className={FORM_COLUMN}
       >
         <h1 className="text-2xl font-bold mb-2">
           {t('auth.reset_password.title')}

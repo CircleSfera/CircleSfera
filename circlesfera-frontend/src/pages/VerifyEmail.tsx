@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { buttonLook } from '../components/ui/buttonLook';
+import { FORM_COLUMN } from '../components/ui/buttonWidth';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
 import { useAuthStore } from '../stores/authStore';
@@ -56,15 +57,8 @@ export default function VerifyEmail() {
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-          className="modal-glass p-10 rounded-2xl w-full max-w-md relative overflow-hidden group shadow-2xl"
+          className={FORM_COLUMN}
         >
-          {/* Brand Accent Line */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-[#ff5757] to-[#8c52ff] opacity-90" />
-
-          {/* Decorative glow */}
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-brand-primary/20 rounded-full blur-3xl group-hover:bg-brand-primary/30 transition-colors duration-700 pointer-events-none"></div>
-          <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-brand-secondary/20 rounded-full blur-3xl group-hover:bg-brand-secondary/30 transition-colors duration-700 pointer-events-none"></div>
-
           <div className="relative z-10 flex flex-col items-center">
             {status === 'loading' && (
               <motion.div
