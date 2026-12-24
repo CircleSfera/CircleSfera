@@ -817,7 +817,7 @@ export class PaymentEventsService {
   }
 
   private askToRefundTheRest({ kind, id }: PartlyLost): void {
-    const message = `The bank took back a part of the payment of ${kind} ${id}; staff must check what is left to refund of its unspent budget`;
+    const message = `A dispute of the payment of ${kind} ${id} is over; staff must check what is left to refund of its unspent budget`;
     this.logger.error(message);
     Sentry.captureMessage(message, {
       level: 'warning',

@@ -404,7 +404,7 @@ export async function followAdPayment(
 async function owedOf(
   tx: Prisma.TransactionClient,
   adPaymentId: string,
-): Promise<{ owedCents: number; unspentCents: number }> {
+): Promise<{ owedCents: number; unspentCents: number; givenCents: number }> {
   const payment = await tx.adCampaignPayment.findUniqueOrThrow({
     where: { id: adPaymentId },
     select: {
@@ -420,13 +420,18 @@ async function owedOf(
   });
   const unspentCents =
     unspentWithVat(payment) - (payment.refundWaivedCents ?? 0);
+  const transferredCents = await transferredFor(tx, {
+    promotionId: null,
+    adPaymentId,
+  });
   const owedCents = owedByHand(
     unspentCents,
-    await transferredFor(tx, { promotionId: null, adPaymentId }),
+    transferredCents,
     paid,
     await bankSideOf(tx, paid?.stripePaymentIntentId),
   );
-  return { owedCents, unspentCents };
+  const givenCents = (paid?.refundedCents ?? 0) + transferredCents;
+  return { owedCents, unspentCents, givenCents };
 }
 
 async function isAnyDisputed(
@@ -472,20 +477,24 @@ async function settleRefundOf(
       refundedCents: null,
       refundBudgetCents: { gt: 0 },
     } satisfies Prisma.AdCampaignPaymentWhereInput;
-    if (
-      (await tx.adCampaignPayment.count({ where: closedByLoss })) > 0 &&
-      (await owedOf(tx, adPaymentId)).owedCents > 0
-    ) {
-      await tx.adCampaignPayment.updateMany({
-        where: closedByLoss,
-        data: {
-          closedAt: null,
-          refundAttempts: null,
-          refundSkippedAt: null,
-          refundSkippedReason: null,
-        },
-      });
+    if ((await tx.adCampaignPayment.count({ where: closedByLoss })) === 0) {
+      return false;
     }
+    const { owedCents, givenCents } = await owedOf(tx, adPaymentId);
+    if (owedCents === 0) return false;
+    // Part of it given back already, only staff know what is left: the app
+    // refunds the whole.
+    const isForStaff = givenCents > 0;
+    await tx.adCampaignPayment.updateMany({
+      where: closedByLoss,
+      data: {
+        closedAt: null,
+        refundAttempts: null,
+        refundSkippedAt: isForStaff ? new Date() : null,
+        refundSkippedReason: isForStaff ? refundFailedReason(false) : null,
+      },
+    });
+    return isForStaff;
   }
   if (what === 'refunded') {
     // Given back whole by hand, nothing more is owed. Our own refund closes

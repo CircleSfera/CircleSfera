@@ -1269,6 +1269,29 @@ describe('paying a campaign', () => {
       },
     );
 
+    it('is left to staff when the bank decides for us and they had sent a part', async () => {
+      const { campaign, session } = await paid();
+      Object.assign(campaign, { spentCents: 1000 });
+      await dispute(session, 'lost');
+      db.transactions.push({
+        ...db.transactions[0],
+        id: 'transfer',
+        amount: -2000,
+        status: 'REFUNDED',
+        promotionId: null,
+        stripePaymentIntentId: null,
+      });
+      await dispute(session, 'won');
+      await refunds.refundWhatIsDue();
+      expect(provider.refundWithCreditNote).not.toHaveBeenCalled();
+      expect(paymentRow()).toMatchObject({
+        closedAt: null,
+        refundSkippedAt: expect.any(Date),
+        refundSkippedReason: 'refund_failed',
+      });
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('is due again when what stopped it was a dispute now won', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'needs_response');
