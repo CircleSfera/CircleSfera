@@ -142,7 +142,7 @@ export default function LayoutWrapper({
       className={`relative text-white selection:bg-purple-500/30 ${
         isViewportLocked
           ? 'h-dvh overflow-hidden flex flex-col'
-          : 'min-h-dvh flex flex-col overflow-x-hidden'
+          : 'min-h-dvh flex flex-col overflow-x-clip'
       }`}
     >
       <a
@@ -211,7 +211,7 @@ export default function LayoutWrapper({
               : isViewportLocked
                 ? 'h-full min-h-0'
                 : `min-h-0 flex-1 ${isMarketingRoute ? '' : 'md:pb-8'}`
-          } overflow-x-hidden`}
+          } overflow-x-clip`}
           style={
             shouldShowNav &&
             !hideBottomNavRoute &&

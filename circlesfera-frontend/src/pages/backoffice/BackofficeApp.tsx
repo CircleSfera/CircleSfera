@@ -32,7 +32,7 @@ function BackofficeIndex() {
  */
 export default function BackofficeApp() {
   return (
-    <div className="relative min-h-dvh text-white selection:bg-brand-primary/30 overflow-x-hidden">
+    <div className="relative min-h-dvh text-white selection:bg-brand-primary/30 overflow-x-clip">
       <Suspense
         fallback={
           <div className="h-screen w-full flex items-center justify-center">
