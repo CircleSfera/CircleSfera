@@ -1,5 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { prepareAuthenticatedSession, testPost } from './helpers/session';
+import {
+  prepareAuthenticatedSession,
+  testPost,
+  testProfile,
+} from './helpers/session';
 
 // What is written to stay on screen while the page is scrolled does stay. A
 // container around it that scrolls on its own would take it away with the
@@ -39,6 +43,34 @@ for (const [name, viewport] of [
 
 test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  // The notice of an email not verified goes with the page: it would cover
+  // what stays at the top.
+  test('the bar of a legal page, with the email not verified', async ({
+    page,
+  }) => {
+    await prepareAuthenticatedSession(page);
+    await page.route(/api\/v1\/profiles\/me(\?|$)/, (route) =>
+      route.fulfill({
+        status: 200,
+        json: { ...testProfile(), emailConfirmed: false },
+      }),
+    );
+    await page.goto('/privacy');
+    await expect(
+      page.getByRole('button', { name: /reenviar|resend/i }),
+    ).toBeInViewport();
+    await staysAt(page, page.locator('header'), 0, 'legal-unverified');
+    // Asked of the point itself: a click would scroll the page to reach it.
+    const back = page.locator('header').getByRole('button');
+    expect(
+      await back.evaluate((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const there = document.elementFromPoint(x + width / 2, y + height / 2);
+        return button.contains(there);
+      }),
+    ).toBe(true);
+  });
 
   test('the menu of the settings', async ({ page }) => {
     await prepareAuthenticatedSession(page);

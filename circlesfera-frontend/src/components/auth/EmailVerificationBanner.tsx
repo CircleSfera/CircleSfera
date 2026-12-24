@@ -11,7 +11,9 @@ interface EmailVerificationBannerProps {
   immersive?: boolean;
 }
 
-// Persistent banner until the signed-in user verifies email.
+// Persistent banner until the signed-in user verifies email. On a computer it
+// is part of the page and leaves with it: staying at the top, it would cover
+// the bar of a legal page and the menu of the settings, which do stay.
 export default function EmailVerificationBanner({
   immersive = false,
 }: EmailVerificationBannerProps) {
@@ -57,8 +59,8 @@ export default function EmailVerificationBanner({
       <div
         className={
           immersive
-            ? 'relative shrink-0 z-40 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2.5 backdrop-blur-md pt-[max(0.625rem,env(safe-area-inset-top))] md:static md:sticky md:top-0 md:pt-2.5'
-            : 'fixed inset-x-0 z-[45] top-[calc(var(--nav-top-height)+env(safe-area-inset-top,0px))] border-b border-amber-500/20 bg-amber-500/10 px-4 py-2.5 backdrop-blur-md md:static md:sticky md:top-0 md:z-40'
+            ? 'relative shrink-0 z-40 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2.5 backdrop-blur-md pt-[max(0.625rem,env(safe-area-inset-top))] md:static md:pt-2.5'
+            : 'fixed inset-x-0 z-[45] top-[calc(var(--nav-top-height)+env(safe-area-inset-top,0px))] border-b border-amber-500/20 bg-amber-500/10 px-4 py-2.5 backdrop-blur-md md:static'
         }
         role="status"
       >
