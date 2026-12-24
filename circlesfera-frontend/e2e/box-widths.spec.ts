@@ -43,6 +43,55 @@ for (const [label, viewport, limit] of [
   });
 }
 
+/** Why a post is shown is told inside that post, over its picture. */
+for (const [label, viewport] of [
+  ['phone', { width: 390, height: 844 }],
+  ['desktop', { width: 1280, height: 800 }],
+] as const) {
+  for (const locale of ['es', 'en']) {
+    test(`the answer stays inside its post on a ${label}, in ${locale}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await prepareGuestSession(page);
+      await page.addInitScript(
+        (code) => localStorage.setItem('i18nextLng', code),
+        locale,
+      );
+      await page.goto('/');
+      const next = page.getByRole('button', {
+        name: /^(Siguiente publicación|Next post)$/,
+      });
+      await expect(next).toBeVisible();
+      for (const post of [0, 1, 2]) {
+        if (post > 0) await next.click();
+        // How far it is outside of each side of the picture.
+        await expect
+          .poll(() =>
+            page.evaluate((index) => {
+              const inside = document
+                .querySelector('[data-m=answer]')
+                ?.getBoundingClientRect();
+              const around = document
+                .querySelectorAll('.landing-phone ol > li')
+                [index].querySelector('img.object-cover.aspect-4\\/5')
+                ?.getBoundingClientRect();
+              return inside && around
+                ? Math.max(
+                    around.left - inside.left,
+                    around.top - inside.top,
+                    inside.right - around.right,
+                    inside.bottom - around.bottom,
+                  )
+                : null;
+            }, post),
+          )
+          .toBeLessThanOrEqual(0);
+      }
+    });
+  }
+}
+
 async function wideBoxes(page: Page, limit: number) {
   return page.evaluate((max) => {
     const seen = (colour: string) => !/, 0\)$|^transparent$/.test(colour);
