@@ -11,6 +11,7 @@ import { apiErrorStatus } from '../utils/apiErrorMessage';
 import { handleApiError } from '../utils/apiUtils';
 import { signInPathFor } from '../utils/returnPath';
 import { isLeftBehind } from '../utils/sharedSession';
+import { sendRenewal } from './renewalRequest';
 import {
   isSessionOver,
   markSessionRenewed,
@@ -57,7 +58,8 @@ interface Renewal {
   forced: boolean;
 }
 const renewals = new Map<RenewalPath, Renewal>();
-// A change of what the session is, under way in this tab.
+// What uses the session's token in this tab, a renewal apart: a change of what
+// the session is, or a renewal answered while another is on its way.
 const changes = new Map<RenewalPath, Promise<unknown>>();
 
 // A connection that is dead is given up on, and the token asked for again.
@@ -83,25 +85,46 @@ export function renewSession(
   }
 
   const entry: Renewal = { promise: Promise.resolve(), forced: !onlyIf };
-  const renew = async () => {
-    if (!entry.forced && onlyIf && !onlyIf()) {
-      if (renewals.get(path) === entry) renewals.delete(path);
-      return;
-    }
-    await axios.post(`${API_URL}${path}`, {}, { withCredentials: true });
-    markSessionRenewed(path);
-    forgetCsrfToken();
-  };
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   renewals.set(path, entry);
   const change = changes.get(path);
-  const inTurn = () => (change ? change.then(renew) : renew());
-  entry.promise = (
-    locks?.request ? locks.request(`circlesfera:renew${path}`, renew) : inTurn()
-  ).finally(() => {
+  entry.promise = new Promise<void>((resolve, reject) => {
+    // Whoever asked goes on with the first answer; the turn is held until
+    // nothing sent is on its way.
+    const renew = async () => {
+      if (!entry.forced && onlyIf && !onlyIf()) {
+        if (renewals.get(path) === entry) renewals.delete(path);
+        resolve();
+        return;
+      }
+      const { rest } = await sendRenewal(API_URL, path);
+      markSessionRenewed(path);
+      forgetCsrfToken();
+      if (rest) keepUntilSettled(path, rest);
+      resolve();
+      await rest;
+    };
+    const turn = locks?.request
+      ? locks.request(`circlesfera:renew${path}`, renew)
+      : change
+        ? change.then(renew)
+        : renew();
+    turn.catch(reject);
+  }).finally(() => {
     if (renewals.get(path) === entry) renewals.delete(path);
   });
   return entry.promise;
+}
+
+// Until it ends, what comes next in this tab waits for it.
+function keepUntilSettled(path: RenewalPath, work: Promise<unknown>) {
+  const settled = work
+    .catch(() => {})
+    .then(() => {
+      if (changes.get(path) === settled) changes.delete(path);
+    });
+  changes.set(path, settled);
+  return settled;
 }
 
 // Runs `change` with no renewal of the session under way in any tab: the
@@ -116,12 +139,7 @@ async function betweenRenewals<T>(
   await renewals.get(path)?.promise.catch(() => {});
   const before = changes.get(path);
   const changing = before ? before.then(change) : change();
-  const settled = changing
-    .catch(() => {})
-    .then(() => {
-      if (changes.get(path) === settled) changes.delete(path);
-    });
-  changes.set(path, settled);
+  const settled = keepUntilSettled(path, changing);
   try {
     return await changing;
   } finally {
