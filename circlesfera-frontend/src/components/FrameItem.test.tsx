@@ -244,6 +244,26 @@ describe('FrameItem', () => {
       expect(video().muted).toBe(true);
     });
 
+    it('keeps a sensitive frame covered, still and silent, until it is pressed', () => {
+      useFrameStore.setState({ isMuted: false });
+      show(frame({ shouldBlurSensitive: true } as never));
+
+      expect(play).not.toHaveBeenCalled();
+      expect(video()).toHaveClass('blur-xl');
+      fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+      expect(play).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: 'Video playback area' }),
+      ).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: /Tap to view/ }));
+      expect(play).toHaveBeenCalledTimes(1);
+      expect(video()).not.toHaveClass('blur-xl');
+      expect(
+        screen.queryByRole('button', { name: /Tap to view/ }),
+      ).not.toBeInTheDocument();
+    });
+
     it('does not start a frame that is not on screen', () => {
       show(frame(), { isActive: false });
 
