@@ -204,6 +204,7 @@ describe('CreatorAdsTab', () => {
         open: false,
         allowed: true,
         reason: null,
+        withdrawal: null,
       });
       api.list.mockRejectedValue(new Error('down'));
       show();
