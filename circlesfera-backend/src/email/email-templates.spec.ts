@@ -103,7 +103,6 @@ describe('EmailTemplates', () => {
   it('escapes names, staff notes and support replies', () => {
     const attack = '<img src=x onerror=alert(1)>';
     const outputs = [
-      EmailTemplates.welcome(en, attack).html,
       EmailTemplates.accountBanned(en, attack).html,
       EmailTemplates.postRemoved(en, 'Ana', attack).html,
       EmailTemplates.appealDecision(en, 'Ana', false, attack).html,
@@ -116,7 +115,7 @@ describe('EmailTemplates', () => {
       expect(html).not.toContain('<img src=x');
       expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     }
-    expect(outputs[5]).toContain('&gt;<br>second line');
+    expect(outputs[4]).toContain('&gt;<br>second line');
   });
 
   it('uses the default reason and notes when staff gave none', () => {
@@ -319,7 +318,9 @@ describe('EmailTemplates', () => {
     expect(EmailTemplates.broadcast(en, 'S', 'T', 'B').html).not.toContain(
       'Unsubscribe',
     );
-    expect(EmailTemplates.welcome(en, 'Ana').html).not.toContain('Unsubscribe');
+    expect(EmailTemplates.accountBanned(en, 'Ana').html).not.toContain(
+      'Unsubscribe',
+    );
   });
 
   it('the under-16 notice says the decision was automated and how to ask a person to review it', () => {

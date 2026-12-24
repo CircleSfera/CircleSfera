@@ -1,8 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { WhitelistStatus } from '@prisma/client';
+import { WaitlistStatus } from '@prisma/client';
 import { IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
 
-export class UpdateWhitelistEntryDto {
+export class UpdateWaitlistEntryDto {
   @ApiProperty({ required: false, type: () => String })
   @IsOptional()
   @IsString()
@@ -15,6 +15,6 @@ export class UpdateWhitelistEntryDto {
 
   @ApiProperty({ required: false, enum: ['VALID', 'REGISTERED'] })
   @IsOptional()
-  @IsEnum(WhitelistStatus)
-  status?: WhitelistStatus;
+  @IsEnum(WaitlistStatus)
+  status?: WaitlistStatus;
 }

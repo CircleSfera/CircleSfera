@@ -34,7 +34,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /auth/passkey/login-verify': 'sign-in with a passkey',
   'GET /profiles/check-username/:username': 'sign-up: is the name free',
   'GET /csrf-token': 'the token every write needs, before signing in too',
-  'POST /whitelist/signup': 'the waiting list',
+  'GET /auth/registration': 'whether an account can be created now',
+  'POST /waitlist': 'the waiting list',
   'POST /newsletter/unsubscribe': 'the unsubscribe link of an email',
   // Staff sign in on their own host (AdminIdentity).
   'POST /admin-auth/access': 'staff sign-in',

@@ -19,3 +19,7 @@ export const SETTLED_PROMOTION_RETENTION_DAYS = 90;
 // withdrawal (its documents went then). Approved and replaced ones are kept.
 export const COMPANY_VERIFICATION_DRAFT_RETENTION_DAYS = 30;
 export const COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS = 12;
+
+// An email left on the Waitlist, counted from when it was left. It goes
+// earlier when its person confirms the email of their account.
+export const WAITLIST_RETENTION_MONTHS = 12;

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { BUTTON_STACK } from '../ui/buttonWidth';
 import { EYEBROW } from './eyebrow';
 import { MarketingCTA } from './MarketingCTA';
+import { SignupCTA } from './SignupCTA';
 
 /** The last thing on a public page: the motto and the way in. */
 export function LandingCta() {
@@ -24,9 +25,7 @@ export function LandingCta() {
           <div
             className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row sm:justify-center`}
           >
-            <MarketingCTA to="/accounts/signup" variant="primary">
-              {t('landing.cta.button')}
-            </MarketingCTA>
+            <SignupCTA>{t('landing.cta.button')}</SignupCTA>
             <MarketingCTA to="/explore" variant="secondary">
               {t('landing.hero.explore_demo')}
             </MarketingCTA>

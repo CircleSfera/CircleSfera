@@ -29,11 +29,11 @@ import {
   BroadcastAudienceDto,
   BroadcastEmailDto,
 } from './dto/broadcast-email.dto.js';
-import { AdminCreateWhitelistEntryDto } from './dto/create-whitelist-entry.dto.js';
+import { AdminCreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto.js';
 import { StaffListPageDto } from './dto/staff-list-page.dto.js';
 import { CreateStaffNoteDto } from './dto/staff-note.dto.js';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto.js';
-import { UpdateWhitelistEntryDto } from './dto/update-whitelist-entry.dto.js';
+import { UpdateWaitlistEntryDto } from './dto/update-waitlist-entry.dto.js';
 
 @Controller('admin')
 @UseGuards(AdminJwtAuthGuard, AdminGuard)
@@ -189,10 +189,10 @@ export class AdminUsersController {
   }
 
   @RequireStaffPermissions('users.read')
-  @Get('whitelist')
+  @Get('waitlist')
   @ApiResponse({ status: 200 })
-  async getWhitelist(@Query() query: AdminQueryDto) {
-    return this.adminUsersService.getWhitelist(
+  async getWaitlist(@Query() query: AdminQueryDto) {
+    return this.adminUsersService.getWaitlist(
       query.page ?? 1,
       query.limit ?? 10,
       query.search,
@@ -200,34 +200,34 @@ export class AdminUsersController {
   }
 
   @RequireStaffPermissions('users.write')
-  @Post('whitelist')
+  @Post('waitlist')
   @ApiResponse({ status: 201 })
-  async createWhitelist(
-    @Body() data: AdminCreateWhitelistEntryDto,
+  async createWaitlist(
+    @Body() data: AdminCreateWaitlistEntryDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.createWhitelist(admin.adminId, data);
+    return this.adminUsersService.createWaitlist(admin.adminId, data);
   }
 
   @RequireStaffPermissions('users.write')
-  @Patch('whitelist/:id')
+  @Patch('waitlist/:id')
   @ApiResponse({ status: 200 })
-  async updateWhitelist(
+  async updateWaitlist(
     @Param('id') id: string,
-    @Body() data: UpdateWhitelistEntryDto,
+    @Body() data: UpdateWaitlistEntryDto,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.updateWhitelist(admin.adminId, id, data);
+    return this.adminUsersService.updateWaitlist(admin.adminId, id, data);
   }
 
   @RequireStaffPermissions('users.write')
-  @Delete('whitelist/:id')
+  @Delete('waitlist/:id')
   @ApiResponse({ status: 200 })
-  async deleteWhitelist(
+  async deleteWaitlist(
     @Param('id') id: string,
     @CurrentAdmin() admin: CurrentAdminData,
   ) {
-    return this.adminUsersService.deleteWhitelist(admin.adminId, id);
+    return this.adminUsersService.deleteWaitlist(admin.adminId, id);
   }
 
   @Patch('users/:id/warn')

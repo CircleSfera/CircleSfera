@@ -123,7 +123,11 @@ describe('HelpCentre', () => {
     );
     await act(() => new Promise((done) => setTimeout(done, 400)));
 
-    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    // The way in of the page also asks whether accounts can be created.
+    const searches = vi
+      .mocked(apiClient.get)
+      .mock.calls.filter(([url]) => url !== '/auth/registration');
+    expect(searches).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Is it free?' })).toBeVisible();
   });
 

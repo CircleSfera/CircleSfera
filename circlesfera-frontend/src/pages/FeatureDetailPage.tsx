@@ -10,9 +10,9 @@ import SEO from '../components/common/SEO';
 import {
   FeatureVisual,
   LandingCta,
-  MarketingCTA,
   MarketingPage,
   MarketingPageHeader,
+  SignupCTA,
 } from '../components/marketing';
 import { BRAND_SMALL_TEXT, EYEBROW } from '../components/marketing/eyebrow';
 import { useAuthStore } from '../stores/authStore';
@@ -66,11 +66,7 @@ export default function FeatureDetailPage() {
             eyebrow={t(`explore.features.${slug}.title`)}
             title={t(`landing.chapters.items.${slug}.headline`)}
             description={t(`landing.chapters.items.${slug}.desc`)}
-            actions={
-              <MarketingCTA to="/accounts/signup" variant="primary">
-                {t('landing.hero.get_started')}
-              </MarketingCTA>
-            }
+            actions={<SignupCTA>{t('landing.hero.get_started')}</SignupCTA>}
           />
           <FeatureVisual feature={slug} />
         </div>

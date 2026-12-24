@@ -530,7 +530,7 @@ export interface AdminAudio {
   createdAt: string;
 }
 
-export interface WhitelistEntry {
+export interface WaitlistEntry {
   id: string;
   email: string;
   name: string | null;
@@ -1436,18 +1436,18 @@ export const adminApi = {
 
   deleteAudio: (id: string) => apiClient.delete(`admin/audio/${id}`),
 
-  getWhitelist: (page = 1, limit = 10, search?: string) =>
-    apiClient.get<PaginatedResponse<WhitelistEntry>>('admin/whitelist', {
+  getWaitlist: (page = 1, limit = 10, search?: string) =>
+    apiClient.get<PaginatedResponse<WaitlistEntry>>('admin/waitlist', {
       params: { page, limit, search },
     }),
 
-  createWhitelist: (data: { email: string; name?: string }) =>
-    apiClient.post<WhitelistEntry>('admin/whitelist', data),
+  createWaitlist: (data: { email: string; name?: string }) =>
+    apiClient.post<WaitlistEntry>('admin/waitlist', data),
 
-  updateWhitelist: (id: string, data: Partial<WhitelistEntry>) =>
-    apiClient.patch<WhitelistEntry>(`admin/whitelist/${id}`, data),
+  updateWaitlist: (id: string, data: Partial<WaitlistEntry>) =>
+    apiClient.patch<WaitlistEntry>(`admin/waitlist/${id}`, data),
 
-  deleteWhitelist: (id: string) => apiClient.delete(`admin/whitelist/${id}`),
+  deleteWaitlist: (id: string) => apiClient.delete(`admin/waitlist/${id}`),
 
   // The recurring monthly income as kept day by day, newest first.
   getRecurringIncomeHistory: (days = 30) =>

@@ -20,3 +20,4 @@ export { MarketingPage } from './MarketingPage';
 export { MarketingPageHeader } from './MarketingPageHeader';
 export { MarketingSection } from './MarketingSection';
 export { ProductPrinciplesList } from './ProductPrinciplesList';
+export { SignupCTA } from './SignupCTA';

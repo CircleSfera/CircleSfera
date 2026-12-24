@@ -277,6 +277,7 @@ describe('SeoService', () => {
         'https://circlesfera.com/guidelines',
         'https://circlesfera.com/accounts/login',
         'https://circlesfera.com/accounts/signup',
+        'https://circlesfera.com/waitlist',
       ]);
       await expect(service.generateSitemapPart('pages', 2)).resolves.toBeNull();
       await expect(service.generateSitemapPart('pages', 0)).resolves.toBeNull();
@@ -767,6 +768,7 @@ describe('SeoService', () => {
       '/guidelines',
       '/accounts/login',
       '/accounts/signup',
+      '/waitlist',
       '/pricing/',
       '/help?q=plans',
     ])('lists %s', (path) => {

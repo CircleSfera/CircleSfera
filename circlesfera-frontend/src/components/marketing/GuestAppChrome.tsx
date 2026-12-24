@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
 import { useAuthStore } from '../../stores/authStore';
-import { MarketingCTA } from './MarketingCTA';
+import { SignupCTA } from './SignupCTA';
 
 interface GuestAppChromeProps {
   showLinks?: boolean;
@@ -98,9 +98,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
             {t('landing.nav.log_in')}
           </Link>
 
-          <MarketingCTA to="/accounts/signup" variant="primary">
-            {t('landing.nav.sign_up')}
-          </MarketingCTA>
+          <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
 
           {showLinks && (
             <button

@@ -218,7 +218,7 @@ export default defineConfig({
         },
         'src/warehouse/utils/csv.util.ts': { statements: 100, lines: 100 },
         'src/webrtc/webrtc.service.ts': { statements: 100, lines: 100 },
-        'src/whitelist/whitelist.service.ts': { statements: 100, lines: 100 },
+        'src/waitlist/waitlist.service.ts': { statements: 100, lines: 100 },
 
         // Social, media, feed, content, and uploads modules elevated to full coverage
         'src/close-friends/close-friends.service.ts': {

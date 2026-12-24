@@ -439,10 +439,11 @@ describe('AuditLogTab', () => {
       screen.getByRole('combobox', { name: 'Action' }),
     ).getAllByRole('option');
     expect(options[0]).toHaveTextContent('All actions');
-    expect(options).toHaveLength(35);
+    expect(options).toHaveLength(36);
     const names = options.map((o) => o.textContent);
     expect(names).toContain('Deleted post');
     expect(names).toContain('Approved promotion');
+    expect(names).toContain('Sent a newsletter');
   });
 
   it('says there is nothing, and says it differently when a filter is on', async () => {

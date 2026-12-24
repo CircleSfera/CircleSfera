@@ -133,6 +133,12 @@ export class AuthService {
     private readonly passwordChangeLimit: PasswordChangeLimit,
   ) {}
 
+  // Whether an account can be created now. While it cannot, the app offers
+  // the waitlist instead.
+  isRegistrationOpen(): Promise<boolean> {
+    return this.systemSettings.isEnabled(SYSTEM_SETTING_KEYS.REGISTRATION_OPEN);
+  }
+
   // Register a new user with email, username, and password.
   // Creates a user record with an Argon2-hashed password, sends a verification email,
   // And returns JWT tokens for immediate session initialization.
@@ -148,10 +154,7 @@ export class AuthService {
       meta.ip,
       meta.turnstileBypassToken,
     );
-    const registrationOpen = await this.systemSettings.isEnabled(
-      SYSTEM_SETTING_KEYS.REGISTRATION_OPEN,
-    );
-    if (!registrationOpen) {
+    if (!(await this.isRegistrationOpen())) {
       throw new BadRequestException(ApiErrorCode.REGISTRATION_CLOSED);
     }
 
@@ -307,18 +310,24 @@ export class AuthService {
     // The token is looked for, and the verification written, on the sign-in.
     const signIn = await this.prisma.signIn.findUnique({
       where: { verificationToken: dto.token },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, email: true },
     });
 
     if (!signIn) {
       throw new BadRequestException('Invalid or expired verification token');
     }
-    await this.prisma.signIn.update({
-      where: { id: signIn.id },
-      data: {
-        emailVerified: new Date(),
-        verificationToken: null,
-      },
+    // The person has the account they were waiting for: their email leaves
+    // the Waitlist. Only now, since a sign-up alone does not show that the
+    // address is theirs.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.signIn.update({
+        where: { id: signIn.id },
+        data: {
+          emailVerified: new Date(),
+          verificationToken: null,
+        },
+      });
+      await tx.waitlist.deleteMany({ where: emailEquals(signIn.email) });
     });
 
     // Every Profile that signs in with it now shows its email confirmed.

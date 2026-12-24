@@ -14,7 +14,12 @@ export interface EmailCopy {
   privacy: string;
   // The footer link of a newsletter that leaves it in one step.
   unsubscribe: string;
-  welcome: { subject: string; title: string; body: string; button: string };
+  waitlistJoined: {
+    subject: string;
+    title: string;
+    body: string;
+    footer: string;
+  };
   verification: {
     subject: string;
     title: string;
@@ -159,11 +164,12 @@ const en: EmailCopy = {
     'If the button does not work, copy and paste this link into your browser:',
   privacy: 'Privacy policy',
   unsubscribe: 'Unsubscribe from the CircleSfera newsletter',
-  welcome: {
-    subject: 'Welcome to CircleSfera!',
-    title: 'Welcome, {name}!',
-    body: 'Your access to CircleSfera has been approved. Start building your most meaningful connections today.',
-    button: 'Explore CircleSfera',
+  waitlistJoined: {
+    subject: 'You are on the CircleSfera Waitlist',
+    title: 'Your spot is saved',
+    body: 'You are on the Waitlist of CircleSfera, the social network that tells you why you see every post. We will write to this address when you can create your account.',
+    footer:
+      'We only use this address for that. If you did not ask for it, or want to leave the list, write to legal@circlesfera.com and we will delete it.',
   },
   verification: {
     subject: 'Verify your CircleSfera account',
@@ -343,11 +349,12 @@ const es: EmailCopy = {
     'Si el botón no funciona, copia y pega este enlace en tu navegador:',
   privacy: 'Política de privacidad',
   unsubscribe: 'Darse de baja de la newsletter de CircleSfera',
-  welcome: {
-    subject: '¡Bienvenido a CircleSfera!',
-    title: '¡Bienvenido, {name}!',
-    body: 'Tu acceso a CircleSfera ha sido aprobado. Empieza hoy mismo a construir tus conexiones más significativas.',
-    button: 'Explorar CircleSfera',
+  waitlistJoined: {
+    subject: 'Ya estás en la Waitlist de CircleSfera',
+    title: 'Tu sitio está guardado',
+    body: 'Estás en la Waitlist de CircleSfera, la red social que te dice por qué ves cada publicación. Te escribiremos a esta dirección cuando puedas crear tu cuenta.',
+    footer:
+      'Solo usamos esta dirección para eso. Si no lo has pedido tú, o quieres salir de la lista, escribe a legal@circlesfera.com y la borramos.',
   },
   verification: {
     subject: 'Verifica tu cuenta en CircleSfera',

@@ -54,7 +54,7 @@ export type AdminTab =
   | 'audit'
   | 'stories'
   | 'audio'
-  | 'whitelist'
+  | 'waitlist'
   | 'verification'
   | 'monetization'
   | 'promotions'
@@ -105,7 +105,7 @@ export const ADMIN_TAB_PERMISSIONS: Record<
   // The ads of paid campaigns.
   creatives: 'content',
   verification: 'users.read',
-  whitelist: 'users.write',
+  waitlist: 'users.write',
   newsletter: 'system',
   users: 'users.read',
   moderation: 'moderation',
@@ -180,8 +180,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: ShieldCheck,
       },
       {
-        id: 'whitelist',
-        labelKey: 'admin.nav.whitelist',
+        id: 'waitlist',
+        labelKey: 'admin.nav.waitlist',
         icon: ShieldAlert,
       },
       {

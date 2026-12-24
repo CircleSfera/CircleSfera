@@ -106,10 +106,10 @@ import { SystemSettingsModule } from './system-settings/system-settings.module.j
 import { TeamModule } from './team/team.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WaitlistModule } from './waitlist/waitlist.module.js';
 import { WarehouseModule } from './warehouse/warehouse.module.js';
 import { WebrtcModule } from './webrtc/webrtc.module.js';
 import { WellKnownModule } from './well-known/well-known.module.js';
-import { WhitelistModule } from './whitelist/whitelist.module.js';
 
 @Module({
   imports: [
@@ -222,7 +222,7 @@ import { WhitelistModule } from './whitelist/whitelist.module.js';
     EmailModule,
     AdminModule,
     CreatorModule,
-    WhitelistModule,
+    WaitlistModule,
     AnalyticsModule,
     HealthModule,
     PaymentsModule,

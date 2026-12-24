@@ -45,6 +45,7 @@ export const RESERVED_USERNAMES = [
   'tags',
   'terms',
   'verify-email',
+  'waitlist',
   // Served by the proxy beside the app.
   'api',
   'uploads',

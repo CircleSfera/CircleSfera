@@ -68,4 +68,4 @@ export { default as TrustTab } from './TrustTab';
 export { default as UserDetailPanel } from './UserDetailPanel';
 export { default as UsersTab } from './UsersTab';
 export { default as UserVerificationTab } from './UserVerificationTab';
-export { default as WhitelistTab } from './WhitelistTab';
+export { default as WaitlistTab } from './WaitlistTab';

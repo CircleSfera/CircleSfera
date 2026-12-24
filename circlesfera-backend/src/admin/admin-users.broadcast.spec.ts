@@ -57,6 +57,10 @@ describe('AdminUsersService: broadcasts', () => {
 
     expect(prisma.user.count).toHaveBeenCalledWith({ where: audience });
     expect(prisma.user.findMany.mock.calls[0][0].where).toEqual(audience);
+    expect(prisma.adminAuditLog.create.mock.lastCall?.[0].data).toMatchObject({
+      action: 'NEWSLETTER_SENT',
+      targetType: 'NEWSLETTER',
+    });
   });
 
   it('sends a test only to the staff member who asks, and writes no send in the log', async () => {

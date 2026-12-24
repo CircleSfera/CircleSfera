@@ -43,7 +43,7 @@ import {
   TrustTab,
   UsersTab,
   UserVerificationTab,
-  WhitelistTab,
+  WaitlistTab,
 } from '../components/admin';
 import AdminShell from '../components/admin/AdminShell';
 import type { AdminTab } from '../components/admin/adminNav';
@@ -134,7 +134,7 @@ export default function Admin() {
         {activeTab === 'stories' && <StoriesTab onToast={addToast} />}
         {activeTab === 'live' && <LiveStreamsTab />}
         {activeTab === 'audio' && <AudioTab onToast={addToast} />}
-        {activeTab === 'whitelist' && <WhitelistTab />}
+        {activeTab === 'waitlist' && <WaitlistTab />}
         {activeTab === 'audit' && <AuditLogTab />}
         {activeTab === 'appeals' && <AppealsTab />}
         {activeTab === 'review-compliance' && <ReviewComplianceTab />}

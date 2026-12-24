@@ -5,14 +5,14 @@ import catalog from '../../locales/en.json';
 import { adminApi } from '../../services/admin.service';
 import { renderWithProviders } from '../../test/test-utils';
 import FirewallTab from './FirewallTab';
-import WhitelistTab from './WhitelistTab';
+import WaitlistTab from './WaitlistTab';
 
 vi.mock('../../services/admin.service', () => ({
   adminApi: {
-    getWhitelist: vi.fn(),
-    createWhitelist: vi.fn(),
-    updateWhitelist: vi.fn(),
-    deleteWhitelist: vi.fn(),
+    getWaitlist: vi.fn(),
+    createWaitlist: vi.fn(),
+    updateWaitlist: vi.fn(),
+    deleteWaitlist: vi.fn(),
   },
 }));
 vi.mock('../../hooks/useDebouncedValue', () => ({
@@ -86,34 +86,34 @@ const rowOf = (text: string) =>
     .find(Boolean) as HTMLElement;
 const detail = () => screen.getByRole('region', { name: 'Detail' });
 
-describe('WhitelistTab', () => {
+describe('WaitlistTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.getWhitelist.mockResolvedValue(list([]) as never);
-    api.createWhitelist.mockResolvedValue({} as never);
-    api.updateWhitelist.mockResolvedValue({} as never);
-    api.deleteWhitelist.mockResolvedValue({} as never);
+    api.getWaitlist.mockResolvedValue(list([]) as never);
+    api.createWaitlist.mockResolvedValue({} as never);
+    api.updateWaitlist.mockResolvedValue({} as never);
+    api.deleteWaitlist.mockResolvedValue({} as never);
   });
 
   it('says the list is empty and counts nobody', async () => {
-    renderWithProviders(<WhitelistTab />);
+    renderWithProviders(<WaitlistTab />);
 
     expect(
-      await screen.findByText('Nobody on the waitlist'),
+      await screen.findByText('Nobody on the Waitlist'),
     ).toBeInTheDocument();
-    expect(api.getWhitelist).toHaveBeenCalledWith(1, 10, undefined);
+    expect(api.getWaitlist).toHaveBeenCalledWith(1, 10, undefined);
     expect(screen.getByText('Total: 0 interested')).toBeInTheDocument();
   });
 
   it('lists each person with their state, and searches from the first page', async () => {
-    api.getWhitelist.mockImplementation((pageNumber = 1, _limit, search) =>
+    api.getWaitlist.mockImplementation((pageNumber = 1, _limit, search) =>
       Promise.resolve(
         (search
           ? list([entry('found', { name: null, status: 'REGISTERED' })])
           : list([entry(`p${pageNumber}`)], pageNumber, 3)) as never,
       ),
     );
-    renderWithProviders(<WhitelistTab />);
+    renderWithProviders(<WaitlistTab />);
 
     await screen.findByText('Person p1');
     expect(screen.getByText('Total: 3 interested')).toBeInTheDocument();
@@ -124,14 +124,14 @@ describe('WhitelistTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await screen.findByText('Person p2');
-    expect(api.getWhitelist).toHaveBeenLastCalledWith(2, 10, undefined);
+    expect(api.getWaitlist).toHaveBeenLastCalledWith(2, 10, undefined);
 
     fireEvent.change(
-      screen.getByRole('textbox', { name: 'Search the waitlist...' }),
+      screen.getByRole('textbox', { name: 'Search the Waitlist...' }),
       { target: { value: 'found' } },
     );
     await waitFor(() =>
-      expect(api.getWhitelist).toHaveBeenLastCalledWith(1, 10, 'found'),
+      expect(api.getWaitlist).toHaveBeenLastCalledWith(1, 10, 'found'),
     );
     const row = await waitFor(() => rowOf('No name'));
     expect(within(row).getByText('found@example.com')).toBeInTheDocument();
@@ -139,12 +139,12 @@ describe('WhitelistTab', () => {
   });
 
   it('adds a person by email, with the name when given', async () => {
-    renderWithProviders(<WhitelistTab />);
-    await screen.findByText('Nobody on the waitlist');
+    renderWithProviders(<WaitlistTab />);
+    await screen.findByText('Nobody on the Waitlist');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Add to the waitlist')).toBeInTheDocument();
+    expect(within(dialog).getByText('Add to the Waitlist')).toBeInTheDocument();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Email' }), {
       target: { value: '  new@example.com ' },
     });
@@ -154,7 +154,7 @@ describe('WhitelistTab', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
 
     await waitFor(() =>
-      expect(api.createWhitelist).toHaveBeenCalledWith({
+      expect(api.createWaitlist).toHaveBeenCalledWith({
         email: 'new@example.com',
         name: 'New Person',
       }),
@@ -162,8 +162,8 @@ describe('WhitelistTab', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
-    expect(toast.success).toHaveBeenCalledWith('Added to the waitlist');
-    expect(api.getWhitelist).toHaveBeenCalledTimes(2);
+    expect(toast.success).toHaveBeenCalledWith('Added to the Waitlist');
+    expect(api.getWaitlist).toHaveBeenCalledTimes(2);
 
     // The form starts empty the next time.
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -175,8 +175,8 @@ describe('WhitelistTab', () => {
   });
 
   it('adds without a name, and adds nothing without an email', async () => {
-    renderWithProviders(<WhitelistTab />);
-    await screen.findByText('Nobody on the waitlist');
+    renderWithProviders(<WaitlistTab />);
+    await screen.findByText('Nobody on the Waitlist');
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     const dialog = await screen.findByRole('dialog');
 
@@ -184,14 +184,14 @@ describe('WhitelistTab', () => {
       target: { value: '   ' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    expect(api.createWhitelist).not.toHaveBeenCalled();
+    expect(api.createWaitlist).not.toHaveBeenCalled();
 
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Email' }), {
       target: { value: 'solo@example.com' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     await waitFor(() =>
-      expect(api.createWhitelist).toHaveBeenCalledWith({
+      expect(api.createWaitlist).toHaveBeenCalledWith({
         email: 'solo@example.com',
         name: undefined,
       }),
@@ -199,9 +199,9 @@ describe('WhitelistTab', () => {
   });
 
   it('says so when a person cannot be added and keeps what was typed', async () => {
-    api.createWhitelist.mockRejectedValue(new Error('duplicate'));
-    renderWithProviders(<WhitelistTab />);
-    await screen.findByText('Nobody on the waitlist');
+    api.createWaitlist.mockRejectedValue(new Error('duplicate'));
+    renderWithProviders(<WaitlistTab />);
+    await screen.findByText('Nobody on the Waitlist');
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Email' }), {
@@ -211,7 +211,7 @@ describe('WhitelistTab', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Could not add to the waitlist'),
+      expect(toast.error).toHaveBeenCalledWith('Could not add to the Waitlist'),
     );
     expect(
       within(screen.getByRole('dialog')).getByRole('textbox', {
@@ -230,8 +230,8 @@ describe('WhitelistTab', () => {
   });
 
   it('opens a person to edit and saves name, email and state', async () => {
-    api.getWhitelist.mockResolvedValue(list([entry('a')]) as never);
-    renderWithProviders(<WhitelistTab />);
+    api.getWaitlist.mockResolvedValue(list([entry('a')]) as never);
+    renderWithProviders(<WaitlistTab />);
     await screen.findByText('Person a');
 
     // The row itself opens the person: it has no button to say so.
@@ -257,7 +257,7 @@ describe('WhitelistTab', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
-      expect(api.updateWhitelist).toHaveBeenCalledWith('a', {
+      expect(api.updateWaitlist).toHaveBeenCalledWith('a', {
         name: 'Renamed',
         email: 'a@example.com',
         status: 'REGISTERED',
@@ -267,15 +267,15 @@ describe('WhitelistTab', () => {
       expect(screen.queryByText('Edit entry')).not.toBeInTheDocument(),
     );
     expect(toast.success).toHaveBeenCalledWith('Entry saved');
-    expect(api.getWhitelist).toHaveBeenCalledTimes(2);
+    expect(api.getWaitlist).toHaveBeenCalledTimes(2);
   });
 
   it('leaves the edit without saving, and says so when saving fails', async () => {
-    api.updateWhitelist.mockRejectedValue(new Error('no'));
-    api.getWhitelist.mockResolvedValue(
+    api.updateWaitlist.mockRejectedValue(new Error('no'));
+    api.getWaitlist.mockResolvedValue(
       list([entry('a', { name: null })]) as never,
     );
-    renderWithProviders(<WhitelistTab />);
+    renderWithProviders(<WaitlistTab />);
     await screen.findByText('No name');
 
     fireEvent.click(rowOf('No name'));
@@ -284,7 +284,7 @@ describe('WhitelistTab', () => {
     );
     fireEvent.click(within(detail()).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Edit entry')).not.toBeInTheDocument();
-    expect(api.updateWhitelist).not.toHaveBeenCalled();
+    expect(api.updateWaitlist).not.toHaveBeenCalled();
 
     fireEvent.click(rowOf('No name'));
     fireEvent.change(within(detail()).getByRole('textbox', { name: 'Name' }), {
@@ -299,8 +299,8 @@ describe('WhitelistTab', () => {
   });
 
   it('deletes a person only after confirming, and closes them if open', async () => {
-    api.getWhitelist.mockResolvedValue(list([entry('a')]) as never);
-    renderWithProviders(<WhitelistTab />);
+    api.getWaitlist.mockResolvedValue(list([entry('a')]) as never);
+    renderWithProviders(<WaitlistTab />);
     await screen.findByText('Person a');
     fireEvent.click(rowOf('Person a'));
 
@@ -318,13 +318,13 @@ describe('WhitelistTab', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
-    expect(api.deleteWhitelist).not.toHaveBeenCalled();
+    expect(api.deleteWaitlist).not.toHaveBeenCalled();
 
     const dialog = await remove();
     expect(within(dialog).getByText('Delete entry?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-    await waitFor(() => expect(api.deleteWhitelist).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(api.deleteWaitlist).toHaveBeenCalledWith('a'));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Entry deleted'),
     );
@@ -332,9 +332,9 @@ describe('WhitelistTab', () => {
   });
 
   it('says so when a person cannot be deleted', async () => {
-    api.deleteWhitelist.mockRejectedValue(new Error('no'));
-    api.getWhitelist.mockResolvedValue(list([entry('a')]) as never);
-    renderWithProviders(<WhitelistTab />);
+    api.deleteWaitlist.mockRejectedValue(new Error('no'));
+    api.getWaitlist.mockResolvedValue(list([entry('a')]) as never);
+    renderWithProviders(<WaitlistTab />);
     await screen.findByText('Person a');
 
     fireEvent.click(

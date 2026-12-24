@@ -1,0 +1,86 @@
+import { BadRequestException } from '@nestjs/common';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdminUsersService } from './admin-users.service.js';
+
+// What the team does with the Waitlist from the panel.
+describe('AdminUsersService: the Waitlist', () => {
+  const prisma = {
+    waitlist: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    adminAuditLog: { create: vi.fn() },
+  };
+  const none = {} as never;
+  const service = new AdminUsersService(
+    prisma as never,
+    none,
+    none,
+    none,
+    none,
+    none,
+    none,
+  );
+  const logged = () => prisma.adminAuditLog.create.mock.lastCall?.[0].data;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prisma.waitlist.findFirst.mockResolvedValue(null);
+    prisma.waitlist.create.mockResolvedValue({ id: 'w-1' });
+    prisma.waitlist.update.mockResolvedValue({ id: 'w-1' });
+  });
+
+  it('adds an email in its one form, and does not copy it to the log', async () => {
+    await service.createWaitlist('admin-1', {
+      email: 'Ana@Example.com',
+      name: 'Ana',
+    });
+    expect(prisma.waitlist.create).toHaveBeenCalledWith({
+      data: { email: 'ana@example.com', name: 'Ana' },
+    });
+    expect(logged()).toMatchObject({
+      action: 'UPDATE_WAITLIST',
+      targetType: 'waitlist',
+      targetId: 'w-1',
+      details: 'Created',
+    });
+  });
+
+  it('does not add an email that is there, in whatever case', async () => {
+    prisma.waitlist.findFirst.mockResolvedValue({ id: 'w-0' });
+    await expect(
+      service.createWaitlist('admin-1', { email: 'Ana@Example.com' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.waitlist.create).not.toHaveBeenCalled();
+  });
+
+  it('does not give an entry the email of another, in whatever case', async () => {
+    prisma.waitlist.findFirst.mockResolvedValue({ id: 'w-0' });
+    await expect(
+      service.updateWaitlist('admin-1', 'w-1', { email: 'Ana@Example.com' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.waitlist.findFirst).toHaveBeenCalledWith({
+      where: {
+        email: { in: ['ana@example.com'], mode: 'insensitive' },
+        id: { not: 'w-1' },
+      },
+      select: { id: true },
+    });
+    expect(prisma.waitlist.update).not.toHaveBeenCalled();
+  });
+
+  it('changes an entry, and the log says what changed without its content', async () => {
+    await service.updateWaitlist('admin-1', 'w-1', {
+      email: 'Eva@Example.com',
+      name: 'Eva',
+    });
+    expect(prisma.waitlist.update).toHaveBeenCalledWith({
+      where: { id: 'w-1' },
+      data: { email: 'eva@example.com', name: 'Eva' },
+    });
+    expect(logged().details).toBe('Changed: email, name');
+
+    await service.updateWaitlist('admin-1', 'w-1', { status: 'REGISTERED' });
+    expect(prisma.waitlist.update).toHaveBeenLastCalledWith({
+      where: { id: 'w-1' },
+      data: { status: 'REGISTERED' },
+    });
+  });
+});

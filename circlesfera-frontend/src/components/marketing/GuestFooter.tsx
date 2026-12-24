@@ -1,13 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
+import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { sellsInApp } from '../../utils/sellsInApp';
 import { hasLegalNotice, LEGAL_NOTICE } from './LegalSubscreen';
-import { MarketingCTA } from './MarketingCTA';
+import { SignupCTA } from './SignupCTA';
 
 // Guest footer — brand + sitemap. Four columns on desktop, stacked on mobile.
 export function GuestFooter() {
   const { t } = useTranslation();
+  const registrationOpen = useRegistrationOpen();
 
   const columns = [
     {
@@ -48,7 +50,9 @@ export function GuestFooter() {
       title: t('landing.footer.account'),
       links: [
         { to: '/accounts/login', label: t('common.footer.login') },
-        { to: '/accounts/signup', label: t('common.footer.signup') },
+        registrationOpen === false
+          ? { to: '/waitlist', label: t('waitlist.cta') }
+          : { to: '/accounts/signup', label: t('common.footer.signup') },
       ],
     },
   ] as const;
@@ -72,9 +76,7 @@ export function GuestFooter() {
             <p className="text-sm text-white/60 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>
-            <MarketingCTA to="/accounts/signup" variant="primary">
-              {t('landing.nav.sign_up')}
-            </MarketingCTA>
+            <SignupCTA>{t('landing.nav.sign_up')}</SignupCTA>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8 flex-1">

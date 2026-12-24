@@ -1266,16 +1266,16 @@
         "s1_title": "1. Quién es el responsable",
         "s1_content": "CircleSfera es el responsable del tratamiento de tus datos. Para cualquier asunto de privacidad, o para ejercer tus derechos, escríbenos a legal@circlesfera.com.",
         "s2_title": "2. Qué datos tratamos",
-        "s2_content": "• Cuenta: correo electrónico, contraseña (guardada cifrada), fecha de nacimiento y métodos de acceso (2FA, passkeys).\n• Perfil y contenido: nombre de usuario, nombre, biografía, foto, publicaciones, historias, comentarios, reacciones, seguidores y mensajes directos (cifrados en nuestros servidores).\n• Pagos: si compras un plan o una promoción, los identificadores de Stripe y el historial de pagos. Los datos de tu tarjeta los gestiona Stripe; nosotros no los vemos.\n• Verificación de identidad: si verificas tu identidad (lo piden los planes con insignia), Stripe comprueba tu documento y un selfie. Nosotros guardamos que estás verificado, la fecha de nacimiento del documento y el identificador de la verificación en Stripe.\n• Verificación de empresa: si la pides para un perfil Business, el nombre legal, el país, el número fiscal o de registro (guardado cifrado), el dominio, la fecha del documento del registro y los documentos que subes.\n• Seguridad: la dirección IP con la que te registras y la del último acceso, el país de registro y una huella del dispositivo que solo guardamos cifrada de forma irreversible.\n• Actividad: interacciones dentro de la app, visualizaciones y búsquedas.\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das, tu mensaje con su asunto y categoría, y el idioma de la app desde la que escribes, solo para responderte.",
+        "s2_content": "• Cuenta: correo electrónico, contraseña (guardada cifrada), fecha de nacimiento y métodos de acceso (2FA, passkeys).\n• Perfil y contenido: nombre de usuario, nombre, biografía, foto, publicaciones, historias, comentarios, reacciones, seguidores y mensajes directos (cifrados en nuestros servidores).\n• Pagos: si compras un plan o una promoción, los identificadores de Stripe y el historial de pagos. Los datos de tu tarjeta los gestiona Stripe; nosotros no los vemos.\n• Verificación de identidad: si verificas tu identidad (lo piden los planes con insignia), Stripe comprueba tu documento y un selfie. Nosotros guardamos que estás verificado, la fecha de nacimiento del documento y el identificador de la verificación en Stripe.\n• Verificación de empresa: si la pides para un perfil Business, el nombre legal, el país, el número fiscal o de registro (guardado cifrado), el dominio, la fecha del documento del registro y los documentos que subes.\n• Seguridad: la dirección IP con la que te registras y la del último acceso, el país de registro y una huella del dispositivo que solo guardamos cifrada de forma irreversible.\n• Actividad: interacciones dentro de la app, visualizaciones y búsquedas.\n• Soporte sin cuenta: si nos escribes desde el formulario de soporte sin entrar, el correo que nos das, tu mensaje con su asunto y categoría, y el idioma de la app desde la que escribes, solo para responderte.\n• Waitlist: si te apuntas, tu correo, el idioma de la app y la fecha.",
         "s3_title": "3. Para qué los usamos",
-        "s3_content": "• Prestarte el servicio (cuenta, perfil, contenido, mensajes y pagos): ejecución del contrato.\n• Proteger la plataforma frente a spam, bots, cuentas falsas y abusos: interés legítimo (ver el apartado 4).\n• Moderar el contenido con ayuda de inteligencia artificial y revisión humana: interés legítimo y obligaciones legales.\n• Mejorar la app y medir su uso: interés legítimo. La monitorización de errores solo se activa si aceptas las cookies de análisis.\n• Enviarte la newsletter de CircleSfera, que solo habla de CircleSfera: interés legítimo, porque ya tienes una cuenta. Puedes decir que no al crear la cuenta y darte de baja cuando quieras, en Ajustes o con el enlace de cada newsletter.\n• Verificar que un perfil Business es de una empresa real y poder demostrarlo ante una reclamación: interés legítimo.\n• Cumplir las obligaciones fiscales y contables de los pagos: obligación legal.",
+        "s3_content": "• Prestarte el servicio (cuenta, perfil, contenido, mensajes y pagos): ejecución del contrato.\n• Proteger la plataforma frente a spam, bots, cuentas falsas y abusos: interés legítimo (ver el apartado 4).\n• Moderar el contenido con ayuda de inteligencia artificial y revisión humana: interés legítimo y obligaciones legales.\n• Mejorar la app y medir su uso: interés legítimo. La monitorización de errores solo se activa si aceptas las cookies de análisis.\n• Enviarte la newsletter de CircleSfera, que solo habla de CircleSfera: interés legítimo, porque ya tienes una cuenta. Puedes decir que no al crear la cuenta y darte de baja cuando quieras, en Ajustes o con el enlace de cada newsletter.\n• Verificar que un perfil Business es de una empresa real y poder demostrarlo ante una reclamación: interés legítimo.\n• Avisarte cuando puedas crear tu cuenta, si te apuntas a la Waitlist: tu consentimiento. Puedes retirarlo cuando quieras escribiendo a legal@circlesfera.com.\n• Cumplir las obligaciones fiscales y contables de los pagos: obligación legal.",
         "s4_title": "4. Detección de spam y decisiones automatizadas",
         "s4_content": "Para proteger a la comunidad, un sistema automático valora la actividad de cada perfil (por ejemplo, muchas acciones en poco tiempo, el mismo mensaje enviado muchas veces o varias cuentas desde el mismo dispositivo) y calcula una puntuación de riesgo. No guardamos el texto de tus mensajes para esto: solo una huella cifrada durante 24 horas.\n• Si la puntuación es alta, una persona de nuestro equipo revisa el caso y decide. Las sanciones (avisos, strikes, suspensiones, bloqueos y la etiqueta de bot) siempre las decide una persona.\n• Si la puntuación es muy alta, el sistema puede limitar temporalmente cuántas cuentas puedes seguir y a cuántas personas puedes escribir por primera vez (20 y 5 al día) durante un máximo de 72 horas mientras se revisa. No oculta ni elimina nada. Te avisamos indicando que fue automático y puedes apelar.\n• Puedes oponerte a este tratamiento y apelar cualquier decisión desde Ajustes → Apelaciones.",
         "s5_title": "5. Con quién compartimos tus datos",
         "s5_content": "Solo con proveedores que nos prestan el servicio y tratan los datos por cuenta nuestra: Stripe (pagos y verificación de identidad), OpenAI (moderación y funciones de búsqueda y accesibilidad), Cloudflare (protección contra bots), Brevo (correo electrónico), Sentry (errores, con tu consentimiento), LiveKit y Metered (vídeo en directo y llamadas), Mapbox (mapas), Apple (avisos en la app de iOS: el aviso, nunca el texto de tus mensajes), Slack (avisos internos a nuestro equipo y consultas de soporte sobre una cuenta: nombre de usuario, estado y fechas) y OVH (alojamiento en la Unión Europea). Si envías o recibes GIF en los mensajes, pedimos a GIPHY los que buscas, sin datos tuyos, y tu dispositivo carga cada GIF directamente de GIPHY, que recibe tu dirección IP. Si pides la verificación de empresa, comprobamos el número de IVA de las empresas de la Unión Europea en el sistema VIES de la Comisión Europea. Algunos proveedores tratan datos en Estados Unidos; en ese caso la transferencia se ampara en el Marco de Privacidad de Datos UE-EE. UU. o en las cláusulas contractuales tipo aprobadas por la Comisión Europea, según el proveedor. Además, Stripe puede revisar los pagos en totales y el resumen de la moderación con un acceso de solo lectura que termina en una fecha fijada, para cumplir sus obligaciones como proveedor de pagos. En esa revisión no ve tu correo ni tus mensajes. No vendemos tus datos.",
         "s5_search_engines": "Lo que es público también puede verse fuera de CircleSfera. Si tu perfil es público y tienes 18 años o más, los buscadores pueden mostrar tu nombre, tu nombre de usuario, tu biografía y tu foto; si es un perfil de creador o de empresa, también tus fotos y vídeos públicos, salvo que lo desactives en Ajustes > Privacidad. Un enlace a tu perfil o a una publicación pública que se comparta fuera de CircleSfera muestra una tarjeta con la imagen, el autor y el comienzo del texto.",
         "s6_title": "6. Cuánto tiempo los guardamos",
-        "s6_content": "• Cuenta y contenido: mientras tengas la cuenta. Si la eliminas, la borramos definitivamente a los 30 días.\n• Publicaciones e historias que borras: 30 días en Eliminado recientemente, por si quieres recuperarlas. Después se borran definitivamente.\n• Contenido retirado por moderación: 6 meses, sin que nadie lo vea, para su revisión y una posible apelación. Si hay una apelación abierta, hasta que se resuelva.\n• Grabaciones de directos que no publicas, con la parte de los invitados: 30 días desde que acaba el directo. Si nuestro equipo cortó el directo, 6 meses, para su revisión y una posible apelación.\n• Historias: pasadas 24 horas quedan en tu archivo hasta que las borres. Quién vio cada historia se guarda mientras exista la historia.\n• Actividad, visualizaciones de publicaciones y búsquedas: 90 días.\n• Notificaciones que ya has leído: 90 días desde que llegan.\n• Direcciones IP completas: 90 días desde que se registran; después solo guardamos una versión cifrada e irreversible para detectar cuentas vinculadas.\n• Huellas de dispositivo: hasta 180 días sin uso.\n• Avisos y strikes: dejan de contar a los 90 días y se borran 12 meses después, salvo que sigan siendo la causa de un bloqueo o una suspensión vigentes.\n• Casos de revisión de spam: 12 meses desde que se cierran. Denuncias y apelaciones resueltas, y solicitudes de soporte cerradas: 2 años. Registro de las acciones de nuestro equipo: 2 años.\n• Verificación de empresa: borradores, 30 días. Solicitudes rechazadas o retiradas, 12 meses desde que se deciden; sus documentos se borran al decidir. Las aprobadas, con sus documentos, mientras la verificación siga vigente y 12 meses después de que termine o de que elimines la cuenta, para poder demostrarla ante una reclamación.\n• Datos de pagos: el tiempo que exija la ley fiscal y contable.",
+        "s6_content": "• Cuenta y contenido: mientras tengas la cuenta. Si la eliminas, la borramos definitivamente a los 30 días.\n• Publicaciones e historias que borras: 30 días en Eliminado recientemente, por si quieres recuperarlas. Después se borran definitivamente.\n• Contenido retirado por moderación: 6 meses, sin que nadie lo vea, para su revisión y una posible apelación. Si hay una apelación abierta, hasta que se resuelva.\n• Grabaciones de directos que no publicas, con la parte de los invitados: 30 días desde que acaba el directo. Si nuestro equipo cortó el directo, 6 meses, para su revisión y una posible apelación.\n• Historias: pasadas 24 horas quedan en tu archivo hasta que las borres. Quién vio cada historia se guarda mientras exista la historia.\n• Actividad, visualizaciones de publicaciones y búsquedas: 90 días.\n• Notificaciones que ya has leído: 90 días desde que llegan.\n• Direcciones IP completas: 90 días desde que se registran; después solo guardamos una versión cifrada e irreversible para detectar cuentas vinculadas.\n• Huellas de dispositivo: hasta 180 días sin uso.\n• Avisos y strikes: dejan de contar a los 90 días y se borran 12 meses después, salvo que sigan siendo la causa de un bloqueo o una suspensión vigentes.\n• Casos de revisión de spam: 12 meses desde que se cierran. Denuncias y apelaciones resueltas, y solicitudes de soporte cerradas: 2 años. Registro de las acciones de nuestro equipo: 2 años.\n• Verificación de empresa: borradores, 30 días. Solicitudes rechazadas o retiradas, 12 meses desde que se deciden; sus documentos se borran al decidir. Las aprobadas, con sus documentos, mientras la verificación siga vigente y 12 meses después de que termine o de que elimines la cuenta, para poder demostrarla ante una reclamación.\n• Waitlist: hasta que confirmes el correo de tu cuenta o nos pidas salir, y como máximo 12 meses.\n• Datos de pagos: el tiempo que exija la ley fiscal y contable.",
         "s7_title": "7. Tus derechos",
         "s7_content": "Puedes acceder a tus datos, rectificarlos, suprimirlos, limitar u oponerte a su tratamiento y pedir su portabilidad. Desde Ajustes puedes descargar tus datos y eliminar tu cuenta. Para lo demás, escríbenos a legal@circlesfera.com. Si no estás conforme con nuestra respuesta, puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).",
         "s8_title": "8. Cookies",
@@ -3165,7 +3165,7 @@
       "monetization": "Monetización",
       "promotions": "Promociones",
       "verification": "Verificación de identidad",
-      "whitelist": "Lista de espera",
+      "waitlist": "Waitlist",
       "newsletter": "Newsletter",
       "moderation": "Moderación",
       "users": "Usuarios",
@@ -4039,8 +4039,8 @@
         "REPORT_RESOLVED": "Resolvió reporte",
         "REPORT_DISMISSED": "Descartó reporte",
         "REPORT_ESCALATED": "Escaló reporte",
-        "UPDATE_WHITELIST": "Cambió la lista de espera",
-        "DELETE_WHITELIST": "Quitó de la lista de espera",
+        "UPDATE_WAITLIST": "Cambió la Waitlist",
+        "DELETE_WAITLIST": "Quitó de la Waitlist",
         "ACCOUNT_WARNED": "Advirtió cuenta",
         "ACCOUNT_SUSPENDED": "Suspendió cuenta",
         "ACCOUNT_RESTORED": "Restauró cuenta",
@@ -4064,7 +4064,8 @@
         "AD_APPROVED": "Aprobó anuncio",
         "AD_REJECTED": "Rechazó anuncio",
         "REFUND_SETTLED": "Anotó una devolución",
-        "DISPUTE_SETTLED": "Resolvió una disputa"
+        "DISPUTE_SETTLED": "Resolvió una disputa",
+        "NEWSLETTER_SENT": "Envió una newsletter"
       },
       "targets": {
         "USER": "Cuenta",
@@ -4093,7 +4094,9 @@
         "AD": "Anuncio",
         "AD_REJECTION": "Rechazo de anuncio",
         "AD_PAYMENT": "Pago de publicidad",
-        "DISPUTE": "Disputa"
+        "DISPUTE": "Disputa",
+        "WAITLIST": "Waitlist",
+        "NEWSLETTER": "Newsletter"
       }
     },
     "stats": {
@@ -4494,12 +4497,12 @@
       "new_signature": "Nueva firma",
       "rule_flags_hint": "La regla envía a revisión el contenido que contiene esta palabra o frase. Nada se oculta solo: lo decide una persona."
     },
-    "whitelist": {
-      "title": "Lista de espera",
+    "waitlist": {
+      "title": "Waitlist",
       "subtitle": "Gestiona la lista de usuarios interesados en la plataforma.",
       "total_count": "Total: {{count}} interesados",
-      "search_placeholder": "Buscar en la lista de espera...",
-      "empty_title": "No hay nadie en la lista de espera",
+      "search_placeholder": "Buscar en la Waitlist...",
+      "empty_title": "No hay nadie en la Waitlist",
       "empty_description": "No se encontraron interesados con los filtros seleccionados.",
       "no_name": "Sin nombre",
       "action_edit": "Editar",
@@ -4515,15 +4518,15 @@
       "label_status": "Estado",
       "save": "Guardar",
       "confirm_delete_title": "¿Eliminar registro?",
-      "confirm_delete_message": "¿Seguro que quieres quitar a esta persona de la lista de espera?",
+      "confirm_delete_message": "¿Seguro que quieres quitar a esta persona de la Waitlist?",
       "confirm_delete": "Eliminar",
       "action_add": "Añadir",
-      "create_title": "Añadir a la lista de espera",
+      "create_title": "Añadir a la Waitlist",
       "create_message": "Introduce el email invitado.",
       "email_placeholder": "email@ejemplo.com",
       "name_placeholder": "Nombre (opcional)",
-      "toast_added": "Añadido a la lista de espera",
-      "toast_add_error": "No se ha podido añadir a la lista de espera",
+      "toast_added": "Añadido a la Waitlist",
+      "toast_add_error": "No se ha podido añadir a la Waitlist",
       "toast_saved": "Registro guardado",
       "toast_save_error": "No se pudo guardar el registro",
       "toast_deleted": "Registro eliminado",
@@ -7185,5 +7188,20 @@
       "shopping_deals": "Compras y ofertas",
       "local_culture": "Cultura y planes locales"
     }
+  },
+  "waitlist": {
+    "title": "Únete a la Waitlist.",
+    "subtitle": "Una red social nueva que te dice por qué ves cada publicación.",
+    "email_label": "Tu email",
+    "email_placeholder": "tu@email.com",
+    "button": "Guardar mi sitio",
+    "note": "Solo usaremos tu email para avisarte cuando puedas crear tu cuenta. Debes tener 16 años o más.",
+    "privacy": "Política de Privacidad",
+    "done_title": "Tu sitio está guardado",
+    "done_body": "Te escribiremos a {{email}} cuando puedas crear tu cuenta.",
+    "error": "No se ha podido guardar. Inténtalo de nuevo.",
+    "cta": "Únete a la Waitlist",
+    "seo_description": "Únete a la Waitlist de CircleSfera, una red social nueva que te dice por qué ves cada publicación.",
+    "email_invalid": "Escribe un email válido, como ana@ejemplo.com."
   }
 }

@@ -14,6 +14,7 @@ import {
   SETTLED_PROMOTION_RETENTION_DAYS,
   STRIKE_RECORD_RETENTION_DAYS_AFTER_EXPIRY,
   UNPAID_AD_PAYMENT_RETENTION_DAYS,
+  WAITLIST_RETENTION_MONTHS,
 } from '../common/constants/data-retention.constants.js';
 import {
   errorCode,
@@ -648,7 +649,8 @@ export class MaintenanceService {
   // notifications (90 days), closed support tickets, resolved appeals and
   // the staff audit log (2 years), advertising payments nobody paid (30
   // days), settled promotions of erased accounts (90 days), failed export requests (7 days), company verification drafts (30 days after they last changed) and rejected or
-  // withdrawn applications (12 months after the decision or withdrawal).
+  // withdrawn applications (12 months after the decision or withdrawal), and
+  // the emails on the Waitlist (12 months).
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredRecords() {
     const daysAgo = (days: number) =>
@@ -657,15 +659,16 @@ export class MaintenanceService {
     // Calendar months, not days. A day of the month the target month lacks
     // (29 February, 31 April) rolls over into the next month, a day early:
     // it is pulled back to the target month's last day.
-    const closedCompanyCutoff = new Date(Date.now());
-    const dayOfMonth = closedCompanyCutoff.getUTCDate();
-    closedCompanyCutoff.setUTCMonth(
-      closedCompanyCutoff.getUTCMonth() -
-        COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
+    const monthsAgo = (months: number) => {
+      const day = new Date(Date.now());
+      const dayOfMonth = day.getUTCDate();
+      day.setUTCMonth(day.getUTCMonth() - months);
+      if (day.getUTCDate() !== dayOfMonth) day.setUTCDate(0);
+      return day;
+    };
+    const closedCompanyCutoff = monthsAgo(
+      COMPANY_VERIFICATION_CLOSED_RETENTION_MONTHS,
     );
-    if (closedCompanyCutoff.getUTCDate() !== dayOfMonth) {
-      closedCompanyCutoff.setUTCDate(0);
-    }
     const jobs: Array<[string, () => Promise<{ count: number }>]> = [
       [
         'read notifications',
@@ -742,6 +745,13 @@ export class MaintenanceService {
               status: 'FAILED',
               createdAt: { lt: daysAgo(FAILED_EXPORT_RETENTION_DAYS) },
             },
+          }),
+      ],
+      [
+        'emails on the Waitlist',
+        () =>
+          this.prisma.waitlist.deleteMany({
+            where: { createdAt: { lt: monthsAgo(WAITLIST_RETENTION_MONTHS) } },
           }),
       ],
       // Its documents go with it (a cascade of their foreign key). The

@@ -134,7 +134,7 @@ export class EmailService {
   }
 
   // The language of the account that owns the address; the default for an
-  // address with no account (for example a waitlist entry).
+  // address with no account.
   private async contextFor(email: string): Promise<EmailContext> {
     const user = await this.prisma.user
       .findUnique({ where: { email }, select: { locale: true } })
@@ -166,10 +166,17 @@ export class EmailService {
     return name?.trim() || EMAIL_COPY[ctx.locale].fallbackName;
   }
 
-  // Welcome email for someone who joined the waitlist.
-  async sendWelcomeEmail(email: string, name?: string | null) {
-    const ctx = await this.contextFor(email);
-    await this.send(email, EmailTemplates.welcome(ctx, this.nameOr(ctx, name)));
+  // Someone joined the waitlist: they are on it, and will be written to when
+  // they can create an account. In the language they joined in, since there
+  // is no account to read it from.
+  async sendWaitlistJoinedEmail(email: string, locale: EmailContext['locale']) {
+    await this.send(
+      email,
+      EmailTemplates.waitlistJoined({
+        locale,
+        frontendUrl: this.frontendUrl(),
+      }),
+    );
   }
 
   // Email verification link for a newly registered account.

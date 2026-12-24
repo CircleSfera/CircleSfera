@@ -2632,15 +2632,19 @@ model AdminAuditLog {
   @@map("admin_audit_logs")
 }
 
-model WhitelistEntry {
+// Who asked to be told when they can create an account.
+model Waitlist {
   id        String          @id @default(uuid())
   email     String          @unique
   name      String?
-  status    WhitelistStatus @default(VALID)
+  status    WaitlistStatus  @default(VALID)
+  // The language it was joined in, for its emails. Null when the team added
+  // it, or before it was kept.
+  locale    Locale?
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
 
-  @@map("whitelist_entries")
+  @@map("waitlist")
 }
 
 model SystemSetting {
@@ -3346,10 +3350,11 @@ enum AdminAction {
   REPORT_DISMISSED
   REPORT_ESCALATED
 
-  // Whitelist & Misc
+  // Waitlist & Misc
 
-  UPDATE_WHITELIST
-  DELETE_WHITELIST
+  UPDATE_WAITLIST
+  DELETE_WAITLIST
+  NEWSLETTER_SENT
   ACCOUNT_WARNED
   ACCOUNT_SUSPENDED
   ACCOUNT_RESTORED
@@ -3807,7 +3812,7 @@ enum Visibility {
   PRIVATE
 }
 
-enum WhitelistStatus {
+enum WaitlistStatus {
   VALID
   REGISTERED
 }

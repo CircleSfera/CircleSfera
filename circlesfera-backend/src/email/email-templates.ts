@@ -164,14 +164,14 @@ function layout(
 // Each builder returns the subject and HTML in the recipient's language.
 // Values from people (names, staff notes, replies) are escaped here.
 export const EmailTemplates = {
-  welcome: (ctx: EmailContext, name: string): RenderedEmail => {
+  waitlistJoined: (ctx: EmailContext): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     return {
-      subject: copy.welcome.subject,
+      subject: copy.waitlistJoined.subject,
       html: layout(ctx, copy, {
-        title: fill(copy.welcome.title, { name: escapeHtml(name) }),
-        content: copy.welcome.body,
-        button: { text: copy.welcome.button, url: ctx.frontendUrl },
+        title: copy.waitlistJoined.title,
+        content: copy.waitlistJoined.body,
+        note: copy.waitlistJoined.footer,
       }),
     };
   },

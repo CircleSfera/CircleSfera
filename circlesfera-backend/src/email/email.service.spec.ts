@@ -124,7 +124,7 @@ describe('EmailService', () => {
       expect(devService).toBeDefined();
 
       // Attempting to send an email without API key should exit early without error
-      await devService.sendWelcomeEmail('test@example.com', 'Test User');
+      await devService.sendWaitlistJoinedEmail('test@example.com', 'en');
       expect(mockEmailQueue.add).not.toHaveBeenCalled();
     });
 
@@ -223,13 +223,14 @@ describe('EmailService', () => {
   });
 
   describe('Email Sending (enqueues, never calls Brevo directly)', () => {
-    it('should enqueue a welcome email', async () => {
-      await service.sendWelcomeEmail('test@example.com', 'TestUser');
+    it('confirms the waitlist in the language it was joined in', async () => {
+      await service.sendWaitlistJoinedEmail('test@example.com', 'es');
       expect(mockEmailQueue.add).toHaveBeenCalledWith(
         'send-transactional-email',
         expect.objectContaining({
           to: 'test@example.com',
-          subject: '¡Bienvenido a CircleSfera!',
+          subject: 'Ya estás en la Waitlist de CircleSfera',
+          html: expect.stringContaining('Tu sitio está guardado'),
         }),
       );
       expect(

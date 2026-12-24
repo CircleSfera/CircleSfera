@@ -58,6 +58,11 @@ vi.mock('../services/api', () => ({
   apiClient: { post: vi.fn() },
 }));
 
+const registration = vi.hoisted(() => ({ open: true }));
+vi.mock('../hooks/useRegistrationOpen', () => ({
+  useRegistrationOpen: () => registration.open,
+}));
+
 vi.mock('@simplewebauthn/browser', () => ({
   startAuthentication: vi.fn(),
 }));
@@ -74,6 +79,20 @@ vi.mock('../components/auth/TurnstileWidget', () => ({
     </button>
   ),
 }));
+
+it('offers the Waitlist instead of an account while none can be created', () => {
+  registration.open = false;
+  onTestFinished(() => {
+    registration.open = true;
+  });
+  const { i18n } = renderWithProviders(<Login />);
+  expect(
+    screen.getByRole('link', { name: i18n?.t('waitlist.cta') }),
+  ).toHaveAttribute('href', expect.stringMatching(/^\/accounts\/signup/));
+  expect(
+    screen.queryByRole('link', { name: i18n?.t('auth.login.sign_up_link') }),
+  ).toBeNull();
+});
 
 function fillAndSubmit(
   i18n: I18nInstance,
