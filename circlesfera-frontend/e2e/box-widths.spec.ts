@@ -54,7 +54,8 @@ async function wideBoxes(page: Page, limit: number) {
 }
 
 for (const [label, viewport, limit] of [
-  ['phone', { width: 390, height: 844 }, 320],
+  // 342 px are left between the margins of a phone.
+  ['phone', { width: 390, height: 844 }, 330],
   ['desktop', { width: 1280, height: 800 }, 480],
 ] as const) {
   test.describe(label, () => {

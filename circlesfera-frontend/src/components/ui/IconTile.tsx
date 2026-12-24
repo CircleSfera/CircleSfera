@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 
 const SIZES = {
-  sm: { tile: 'h-10 w-10 rounded-md', icon: 20 },
+  sm: { tile: 'h-10 w-10 rounded-lg', icon: 20 },
   md: { tile: 'h-12 w-12 rounded-lg', icon: 24 },
 } as const;
 

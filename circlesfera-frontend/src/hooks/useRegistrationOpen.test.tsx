@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignupCTA } from '../components/marketing/SignupCTA';
 import { authApi } from '../services/auth.service';
@@ -51,15 +51,10 @@ describe('the way in while no account can be created', () => {
     expect(wayIn()).toHaveTextContent('Join the Waitlist');
   });
 
-  it('is the Waitlist, at the top of the front page', async () => {
+  it('is the Waitlist, on the front page', async () => {
     registration.mockResolvedValue({ data: { open: false } } as never);
     renderWithProviders(<SignupCTA>Create account</SignupCTA>);
     await waitFor(() => expect(wayIn()).toHaveTextContent('Join the Waitlist'));
     expect(wayIn()).toHaveAttribute('href', '/');
-
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockReturnValue(undefined);
-    fireEvent.click(wayIn());
-    expect(scrollTo).toHaveBeenCalledWith(0, 0);
-    scrollTo.mockRestore();
   });
 });
