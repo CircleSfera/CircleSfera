@@ -184,7 +184,36 @@ describe('the Ads Manager', () => {
         open: true,
         allowed: true,
         reason: null,
+        withdrawal: null,
       });
+      await expect(access.assertMayWrite(owner)).resolves.toBeUndefined();
+    });
+
+    it('is told why staff withdrew it, on any Profile of theirs', async () => {
+      const at = new Date('2026-03-01T09:00:00Z');
+      const why = { reason: 'FRAUD', explanation: 'Stolen cards' };
+      db.withdrawals.push(
+        { id: 'w0', userId: owner.userId, restoredAt: at, ...why },
+        {
+          id: 'w1',
+          userId: owner.userId,
+          profileId: 'another',
+          restoredAt: null,
+          createdAt: at,
+          ...why,
+        },
+      );
+      expect(await access.access(owner)).toEqual({
+        open: true,
+        allowed: false,
+        reason: 'ACCESS_WITHDRAWN',
+        withdrawal: { id: 'w1', withdrawnAt: at.toISOString(), ...why },
+      });
+      await expect(access.assertMayWrite(owner)).rejects.toMatchObject({
+        errorCode: 'ADS_ACCESS_WITHDRAWN',
+        status: 403,
+      });
+      db.withdrawals.pop();
       await expect(access.assertMayWrite(owner)).resolves.toBeUndefined();
     });
 
@@ -242,6 +271,7 @@ describe('the Ads Manager', () => {
           open: true,
           allowed: false,
           reason,
+          withdrawal: null,
         });
         await expect(access.assertMayWrite(owner)).rejects.toThrow(
           failsWith(errorCode, status),

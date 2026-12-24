@@ -1,4 +1,4 @@
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, HelpCircle, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../ui';
@@ -62,7 +62,7 @@ export default function ConfirmModal({
             {isDestructive ? (
               <AlertTriangle size={28} strokeWidth={1.5} />
             ) : (
-              <X size={28} strokeWidth={1.5} />
+              <HelpCircle size={28} strokeWidth={1.5} />
             )}
           </div>
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdAccessWithdrawalsService } from '../ad-campaigns/ad-access-withdrawals.service.js';
 import { AdReviewService } from '../ad-campaigns/ad-review.service.js';
 import { AdsAccessService } from '../ad-campaigns/ads-access.service.js';
 import {
@@ -142,6 +143,7 @@ describe('the appeal of a rejected ad', () => {
         ),
         {} as never,
       ),
+      new AdAccessWithdrawalsService(prisma as never, {} as never),
     );
   });
 
@@ -309,5 +311,97 @@ describe('the appeal of a rejected ad', () => {
     });
     db.ads = [];
     expect((await service.findAll()).data[0].targetPreview).toBeNull();
+  });
+
+  describe('or of the access to advertising', () => {
+    const ofAccess = {
+      targetType: 'AD_ACCESS' as const,
+      targetId: 'withdrawal-1',
+      reason: 'Nothing we did breaks the terms',
+    };
+    let withdrawal: Record<string, unknown>;
+    beforeEach(() => {
+      withdrawal = {
+        id: 'withdrawal-1',
+        userId: 'ana',
+        profileId: 'shop',
+        reason: 'FRAUD',
+        explanation: 'Three cards that were stolen',
+        withdrawnById: 'staff-1',
+        createdAt: REJECTED_AT,
+        restoredAt: null,
+      };
+      db.withdrawals.push(withdrawal as never);
+    });
+
+    it('is taken from the person it is of, once, while it is in force', async () => {
+      const gone = { errorCode: 'AD_ACCESS_NOT_WITHDRAWN' };
+      await expect(service.create('eva', ofAccess)).rejects.toMatchObject(gone);
+      await expect(
+        service.create('ana', { ...ofAccess, targetId: undefined }),
+      ).rejects.toThrow('targetId is required');
+      await service.create('ana', ofAccess);
+      await expect(service.create('ana', ofAccess)).rejects.toMatchObject({
+        errorCode: 'APPEAL_ALREADY_MADE',
+      });
+      withdrawal.restoredAt = new Date();
+      await expect(service.create('ana', ofAccess)).rejects.toMatchObject(gone);
+    });
+
+    it('is decided by somebody else, and won gives the access back', async () => {
+      stored(ofAccess);
+      await expect(
+        service.update('appeal-1', { status: 'APPROVED' }, 'staff-1'),
+      ).rejects.toMatchObject({ errorCode: 'APPEAL_NEEDS_ANOTHER_REVIEWER' });
+      expect(withdrawal.restoredAt).toBeNull();
+      await service.update('appeal-1', { status: 'APPROVED' }, 'staff-2');
+      expect(withdrawal).toMatchObject({
+        restoredAt: expect.any(Date),
+        restoredById: 'staff-2',
+      });
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientId: 'shop',
+          notice: expect.objectContaining({
+            key: 'appeal_decided',
+            outcome: 'APPROVED',
+          }),
+        }),
+      );
+    });
+
+    it('lost, it stays withdrawn', async () => {
+      stored(ofAccess);
+      await service.update('appeal-1', { status: 'REJECTED' }, 'staff-2');
+      expect(db.appeals[0].status).toBe('REJECTED');
+      expect(withdrawal.restoredAt).toBeNull();
+    });
+
+    it.each(['APPROVED', 'REJECTED'] as const)(
+      'given back meanwhile, nothing is decided (%s)',
+      async (status) => {
+        stored(ofAccess);
+        withdrawal.restoredAt = new Date();
+        await service.update('appeal-1', { status }, 'staff-2');
+        expect(db.appeals[0].status).toBe('WITHDRAWN');
+        expect(notify).not.toHaveBeenCalled();
+      },
+    );
+
+    it('shows staff what the person was told', async () => {
+      stored(ofAccess);
+      const preview = async () =>
+        (await service.findAll()).data[0].targetPreview;
+      expect(await preview()).toEqual({
+        adWithdrawal: {
+          reason: 'FRAUD',
+          explanation: 'Three cards that were stolen',
+        },
+        moderationStatus: 'WITHDRAWN',
+        type: 'AD_ACCESS',
+      });
+      withdrawal.restoredAt = new Date();
+      expect(await preview()).toMatchObject({ moderationStatus: 'RESTORED' });
+    });
   });
 });

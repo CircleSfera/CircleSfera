@@ -69,6 +69,7 @@ describe('UsersService', () => {
     adConsentProof: { createMany: vi.fn() },
     adCampaign: { findMany: vi.fn() },
     hiddenAdvertiser: { findMany: vi.fn().mockResolvedValue([]) },
+    adAccessWithdrawal: { findMany: vi.fn().mockResolvedValue([]) },
     adImpression: { findMany: vi.fn().mockResolvedValue([]) },
     adRetention: { findUnique: vi.fn().mockResolvedValue(null) },
     promotionView: { findMany: vi.fn().mockResolvedValue([]) },
@@ -851,6 +852,12 @@ describe('UsersService', () => {
           ad: { adSet: { campaign: { profile } } },
         },
       ]);
+      const withdrawn = {
+        reason: 'FRAUD',
+        explanation: 'Cards',
+        createdAt: at,
+      };
+      heldModels.adAccessWithdrawal.findMany.mockResolvedValueOnce([withdrawn]);
       const test = { withheld: false, startedOn: at, cameBack: null };
       heldModels.adRetention.findUnique.mockResolvedValueOnce(test);
       const target = { targetType: 'POST', targetId: 'post' };
@@ -863,6 +870,7 @@ describe('UsersService', () => {
       expect(res.hiddenAdvertisers).toEqual([
         { advertiser: 'acme', hiddenAt: at },
       ]);
+      expect(res.adAccessWithdrawals).toEqual([withdrawn]);
       expect(res.adRetentionTest).toEqual(test);
       expect(res.adsShown).toEqual([
         { ...seen, adId: 'ad', placement: 'FEED', advertiser: 'acme' },
@@ -872,6 +880,7 @@ describe('UsersService', () => {
       ]);
       for (const model of [
         heldModels.hiddenAdvertiser,
+        heldModels.adAccessWithdrawal,
         heldModels.adImpression,
         heldModels.promotionView,
       ]) {

@@ -27,6 +27,7 @@ const APPEAL_TYPES: AppealTargetType[] = [
   'RESTRICTION',
   'PROMOTION_REJECTION',
   'AD_REJECTION',
+  'AD_ACCESS',
 ];
 
 function parseAppealTargetType(value: string | null): AppealTargetType | null {
@@ -169,6 +170,9 @@ export default function AppealsSettings() {
               <option value="AD_REJECTION">
                 {t('settings.appeals.type_ad')}
               </option>
+              <option value="AD_ACCESS">
+                {t('settings.appeals.type_ad_access')}
+              </option>
             </Select>
           </div>
 
@@ -287,7 +291,9 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
               ? t('settings.appeals.type_promotion')
               : appeal.targetType === 'AD_REJECTION'
                 ? t('settings.appeals.type_ad')
-                : t('settings.appeals.type_post');
+                : appeal.targetType === 'AD_ACCESS'
+                  ? t('settings.appeals.type_ad_access')
+                  : t('settings.appeals.type_post');
 
   return (
     <li className="rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-2">
@@ -312,7 +318,11 @@ function AppealRow({ appeal }: { appeal: Appeal }) {
       </p>
       {appeal.status === 'WITHDRAWN' ? (
         <p className="text-xs text-white/60">
-          {t('settings.appeals.withdrawn_hint')}
+          {t(
+            appeal.targetType === 'AD_ACCESS'
+              ? 'settings.appeals.access_back_hint'
+              : 'settings.appeals.withdrawn_hint',
+          )}
         </p>
       ) : null}
       {appeal.adminNotes ? (

@@ -11,29 +11,41 @@ import { Dialog } from '../ui/Dialog';
 import { Select } from '../ui/Select';
 import { Textarea } from '../ui/Textarea';
 
-interface Props<Rule extends AdRejectionRule> {
+interface Props<Rule extends string> {
   isOpen: boolean;
   title: string;
   // What the rejection does.
   hint: string;
   rules: readonly Rule[];
+  // The words of each; those of a rejection unless others are given.
+  ruleLabel?: (rule: Rule) => string;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+  confirmLabel?: string;
   deciding: boolean;
   onClose: () => void;
   onReject: (rule: Rule, reason: string) => void;
 }
 
-// Why staff reject an ad or a promotion: the rule it breaks, from a list, and
-// the facts. The advertiser reads both.
-export function RejectDialog<Rule extends AdRejectionRule>({
+// Why staff reject an ad or a promotion, or withdraw the access to
+// advertising: the reason, from a list, and the facts. The advertiser reads
+// both.
+export function RejectDialog<Rule extends string>({
   isOpen,
   title,
   hint,
   rules,
+  ruleLabel,
+  reasonLabel,
+  reasonPlaceholder,
+  confirmLabel,
   deciding,
   onClose,
   onReject,
 }: Props<Rule>) {
   const { t } = useTranslation();
+  const labelOf =
+    ruleLabel ?? ((key: Rule) => t(`admin.ad_rules.${key as AdRejectionRule}`));
   // No rule is chosen beforehand, so none is sent by mistake.
   const [rule, setRule] = useState<Rule | ''>('');
   const [reason, setReason] = useState('');
@@ -45,14 +57,14 @@ export function RejectDialog<Rule extends AdRejectionRule>({
         <p className="text-center text-sm text-white/80">{hint}</p>
         <div className={FIELD_COLUMN}>
           <Select
-            label={t('admin.reject.rule')}
+            label={reasonLabel ?? t('admin.reject.rule')}
             value={rule}
             onChange={(e) => setRule(e.target.value as Rule | '')}
           >
             <option value="">{t('admin.reject.rule_choose')}</option>
-            {rules.map((key: AdRejectionRule) => (
+            {rules.map((key) => (
               <option key={key} value={key}>
-                {t(`admin.ad_rules.${key}`)}
+                {labelOf(key)}
               </option>
             ))}
           </Select>
@@ -60,7 +72,9 @@ export function RejectDialog<Rule extends AdRejectionRule>({
             label={t('admin.reject.reason')}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder={t('admin.reject.reason_placeholder')}
+            placeholder={
+              reasonPlaceholder ?? t('admin.reject.reason_placeholder')
+            }
             maxLength={AD_REJECTION_REASON_MAX_LENGTH}
             rows={4}
           />
@@ -75,7 +89,7 @@ export function RejectDialog<Rule extends AdRejectionRule>({
             disabled={!rule || facts.length < AD_REJECTION_REASON_MIN_LENGTH}
             onClick={() => rule && onReject(rule, facts)}
           >
-            {t('admin.reject.confirm')}
+            {confirmLabel ?? t('admin.reject.confirm')}
           </Button>
         </div>
       </div>

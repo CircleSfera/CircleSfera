@@ -600,6 +600,7 @@ export class UsersService {
       adConsents,
       adContextObjection,
       hiddenAdvertisers,
+      adAccessWithdrawals,
       adRetention,
       adsShown,
       promotionsShown,
@@ -764,6 +765,17 @@ export class UsersService {
         orderBy: { createdAt: 'asc' },
         select: { createdAt: true, profile: { select: { username: true } } },
       }),
+      // Each time staff took their access to advertising, and why.
+      this.prisma.adAccessWithdrawal.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          reason: true,
+          explanation: true,
+          createdAt: true,
+          restoredAt: true,
+        },
+      }),
       // Their group in the test on whether ads make people leave.
       this.prisma.adRetention.findUnique({
         where: { userId },
@@ -873,6 +885,7 @@ export class UsersService {
         advertiser: profile.username,
         hiddenAt: createdAt,
       })),
+      adAccessWithdrawals,
       adRetentionTest: adRetention,
       adsShown: adsShown.map(({ ad, ...shown }) => ({
         ...shown,

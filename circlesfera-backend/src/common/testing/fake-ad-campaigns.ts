@@ -190,6 +190,7 @@ export class FakeAdCampaigns {
 
   hiddenAdvertisers: Array<{ id: string; userId: string; profileId: string }> =
     [];
+  withdrawals: Array<Record<string, unknown> & { id: string }> = [];
   impressions: FakeImpression[] = [];
   dayStats: Array<Record<string, unknown> & { id: string }> = [];
 
@@ -546,6 +547,15 @@ export class FakeAdCampaigns {
         (row) => ({ ...row }),
         undefined,
         { status: 'PENDING', resolvedAt: null, createdAt: new Date() },
+      ),
+      adAccessWithdrawal: this.table(
+        () => this.withdrawals,
+        (row) => ({
+          ...row,
+          profile: this.profiles.find(({ id }) => id === row.profileId) ?? null,
+        }),
+        undefined,
+        { restoredAt: null },
       ),
       user: this.table(
         () => this.users,

@@ -242,6 +242,32 @@ describe('Notifications written for the reader', () => {
     );
   });
 
+  it('the access to advertising withdrawn links to its appeal, and given back to none', async () => {
+    const of = (targetType: string) =>
+      notice({
+        id: targetType,
+        type: 'MODERATION',
+        sender: null,
+        senderId: null,
+        content: 'About your access to advertising.',
+        targetType,
+        targetId: 'w-1',
+      });
+    show([of('ad_access_withdrawn'), of('ad_access_restored')]);
+
+    const { i18n } = renderWithProviders(<Notifications />);
+
+    // One link only: findByRole refuses two.
+    expect(
+      await screen.findByRole('link', {
+        name: i18n!.t('notifications.appeal_cta'),
+      }),
+    ).toHaveAttribute(
+      'href',
+      '/accounts/appeals?targetType=AD_ACCESS&targetId=w-1',
+    );
+  });
+
   it('an approved promotion notice offers nothing to appeal', async () => {
     show([
       notice({

@@ -269,6 +269,10 @@ export enum ErrorCode {
   ADS_NOT_OPEN = 'ADS_NOT_OPEN',
   // The Profile is banned or suspended.
   ADS_PROFILE_RESTRICTED = 'ADS_PROFILE_RESTRICTED',
+  // Staff withdrew the person's access to advertising.
+  ADS_ACCESS_WITHDRAWN = 'ADS_ACCESS_WITHDRAWN',
+  // There is no withdrawal in force to undo.
+  AD_ACCESS_NOT_WITHDRAWN = 'AD_ACCESS_NOT_WITHDRAWN',
   // Only a Business Profile advertises.
   ADS_BUSINESS_PROFILE_REQUIRED = 'ADS_BUSINESS_PROFILE_REQUIRED',
   // The Profile does not show the verified company mark now.

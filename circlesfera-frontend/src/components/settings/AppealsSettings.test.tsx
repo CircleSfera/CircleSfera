@@ -327,6 +327,7 @@ describe('AppealsSettings form and list', () => {
       appeal({ id: 'a-4', targetType: 'STRIKE' }),
       appeal({ id: 'a-5', targetType: 'RESTRICTION' }),
       appeal({ id: 'a-6', targetType: 'AD_REJECTION', status: 'WITHDRAWN' }),
+      appeal({ id: 'a-7', targetType: 'AD_ACCESS', status: 'WITHDRAWN' }),
     ]);
     const { tr } = show();
 
@@ -335,7 +336,7 @@ describe('AppealsSettings form and list', () => {
     );
     const said = (row: HTMLElement, text: string) =>
       within(row).getByText(text);
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
 
     said(rows[0], tr('type_post'));
     said(rows[0], tr('status_pending'));
@@ -356,5 +357,7 @@ describe('AppealsSettings form and list', () => {
     said(rows[5], tr('type_ad'));
     said(rows[5], tr('status_withdrawn'));
     said(rows[5], tr('withdrawn_hint'));
+    said(rows[6], tr('type_ad_access'));
+    said(rows[6], tr('access_back_hint'));
   });
 });

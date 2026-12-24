@@ -45,7 +45,13 @@ export default function CampaignList({ access, onOpen }: Props) {
         <CreatorEmpty
           icon={Megaphone}
           title={t('creator.campaigns.about')}
-          message={t(`creator.campaigns.refusal.${refusal}`)}
+          message={
+            access?.withdrawal
+              ? `${t('creator.campaigns.withdrawn', {
+                  reason: t(`adAccess.reasons.${access.withdrawal.reason}`),
+                })} ${access.withdrawal.explanation}`
+              : t(`creator.campaigns.refusal.${refusal}`)
+          }
           action={
             refusal === 'COMPANY_NOT_VERIFIED'
               ? {
@@ -57,7 +63,15 @@ export default function CampaignList({ access, onOpen }: Props) {
                     label: t('creator.campaigns.see_plans'),
                     onClick: () => navigate('/creator/plans'),
                   }
-                : undefined
+                : access?.withdrawal
+                  ? {
+                      label: t('creator.campaigns.appeal'),
+                      onClick: () =>
+                        navigate(
+                          `/accounts/appeals?targetType=AD_ACCESS&targetId=${access.withdrawal?.id}`,
+                        ),
+                    }
+                  : undefined
           }
         />
       ) : canWrite && !failed && campaigns.length === 0 ? (

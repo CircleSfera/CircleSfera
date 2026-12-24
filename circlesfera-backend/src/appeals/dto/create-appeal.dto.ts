@@ -13,6 +13,7 @@ export class CreateAppealDto {
       'RESTRICTION',
       'PROMOTION_REJECTION',
       'AD_REJECTION',
+      'AD_ACCESS',
     ],
   })
   @IsEnum(AppealTargetType)

@@ -4,6 +4,7 @@ import {
   ErrorCode,
 } from '@circlesfera/shared';
 import { Inject, Injectable } from '@nestjs/common';
+import { adAccessWithdrawalOf } from '../common/ads/ad-access.js';
 import { AppException } from '../common/errors/app.exception.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { isVerifiedCompany } from '../company-verification/company-mark.js';
@@ -16,8 +17,8 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 export type Advertiser = { userId: string; profileId: string };
 
 // Who may write campaigns: the owner of a Business Profile in good standing
-// that shows the verified company mark now, while the Ads Manager is open.
-// Never a member of its team.
+// that shows the verified company mark now, while the Ads Manager is open and
+// staff have not withdrawn their access. Never a member of its team.
 @Injectable()
 export class AdsAccessService {
   constructor(
@@ -32,7 +33,21 @@ export class AdsAccessService {
       this.isOpen(),
       this.refusal(who),
     ]);
-    return { open, allowed: reason === null, reason };
+    const withdrawal =
+      reason === 'ACCESS_WITHDRAWN'
+        ? await adAccessWithdrawalOf(this.prisma, who.userId)
+        : null;
+    return {
+      open,
+      allowed: reason === null,
+      reason,
+      withdrawal: withdrawal && {
+        id: withdrawal.id,
+        reason: withdrawal.reason,
+        explanation: withdrawal.explanation,
+        withdrawnAt: withdrawal.createdAt.toISOString(),
+      },
+    };
   }
 
   async assertMayWrite(who: Advertiser): Promise<void> {
@@ -54,6 +69,11 @@ export class AdsAccessService {
         throw AppException.Forbidden(
           ErrorCode.ADS_PROFILE_RESTRICTED,
           'A banned or suspended Profile does not advertise',
+        );
+      case 'ACCESS_WITHDRAWN':
+        throw AppException.Forbidden(
+          ErrorCode.ADS_ACCESS_WITHDRAWN,
+          'The access to advertising is withdrawn',
         );
       case 'BUSINESS_PROFILE_REQUIRED':
         throw AppException.Forbidden(
@@ -90,6 +110,9 @@ export class AdsAccessService {
     const suspended =
       !!profile.suspendedUntil && profile.suspendedUntil > new Date();
     if (profile.isAccountBanned || suspended) return 'PROFILE_RESTRICTED';
+    if (await adAccessWithdrawalOf(this.prisma, who.userId)) {
+      return 'ACCESS_WITHDRAWN';
+    }
     if (profile.accountType !== 'BUSINESS') return 'BUSINESS_PROFILE_REQUIRED';
     return (await isVerifiedCompany(this.prisma, this.crypto, profile))
       ? null

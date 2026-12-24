@@ -109,6 +109,7 @@ model User {
   adImpressions         AdImpression[]
   hiddenAdvertisers     HiddenAdvertiser[]
   adRetention           AdRetention?
+  adAccessWithdrawals   AdAccessWithdrawal[]
   linkedAdminIdentities AdminIdentity[] // Correlation only, never auth
   staffNotes            StaffNote[]
   dataExportRequests    DataExportRequest[]
@@ -655,6 +656,7 @@ model Profile {
   businessStatDays       BusinessStatDay[]
   adCampaigns            AdCampaign[]
   adsHiddenBy            HiddenAdvertiser[]
+  adAccessWithdrawals    AdAccessWithdrawal[]
 
   storedFiles StoredFile[]
 
@@ -2469,6 +2471,40 @@ model HiddenAdvertiser {
   @@map("hidden_advertisers")
 }
 
+// Why staff take the access to advertising from a person. Mirrors
+// AD_ACCESS_WITHDRAWAL_REASONS of circlesfera-shared.
+enum AdAccessWithdrawalReason {
+  TERMS_BROKEN
+  FRAUD
+  PAYMENT_TAKEN_BACK
+  AUTHORITY
+}
+
+// Staff took the access to advertising from a person, on every Profile of
+// theirs. It is in force until `restoredAt`: one at most for each person, by a
+// partial unique index in its migration.
+model AdAccessWithdrawal {
+  id            String                   @id @default(uuid())
+  userId        String
+  // The Profile staff were looking at, which is told; none once it is erased.
+  profileId     String?
+  reason        AdAccessWithdrawalReason
+  // What the person reads, as staff wrote it.
+  explanation   String
+  withdrawnById String?
+  createdAt     DateTime                 @default(now())
+  restoredAt    DateTime?
+  restoredById  String?
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile     Profile?       @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  withdrawnBy AdminIdentity? @relation(fields: [withdrawnById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([profileId])
+  @@map("ad_access_withdrawals")
+}
+
 // The totals of an ad on one day (UTC) in one place, for the figures of its
 // advertiser: they name nobody.
 model AdDayStat {
@@ -2625,6 +2661,7 @@ model AdminIdentity {
   assignedReports       Report[]                @relation("ReportAssignedAdmin")
   reviewedAds           Ad[] @relation("AdReviewedBy")
   overturnedAds         Ad[] @relation("AdOverturnedReviewer")
+  adAccessWithdrawals   AdAccessWithdrawal[]
   issuedStrikes         ProfileStrike[]
   reviewedRiskCases     RiskCase[]
   staffNotes            StaffNote[]
@@ -3532,6 +3569,9 @@ enum AdminAction {
   DISPUTE_SETTLED
   AD_APPROVED
   AD_REJECTED
+  // The access of a person to advertising, taken and given back.
+  AD_ACCESS_WITHDRAWN
+  AD_ACCESS_RESTORED
   CREATE_AUDIO
   UPDATE_AUDIO
   DELETE_AUDIO
@@ -3592,6 +3632,7 @@ enum AppealTargetType {
   RESTRICTION
   PROMOTION_REJECTION
   AD_REJECTION
+  AD_ACCESS
 }
 
 // A warning is the notice for a first minor violation; it has no consequence.

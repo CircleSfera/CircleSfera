@@ -1,4 +1,12 @@
 {
+  "adAccess": {
+    "reasons": {
+      "TERMS_BROKEN": "Incumplimiento de las condiciones de publicidad",
+      "FRAUD": "Indicios de fraude",
+      "PAYMENT_TAKEN_BACK": "Pago de publicidad revertido por el banco",
+      "AUTHORITY": "Orden de una autoridad"
+    }
+  },
   "vat": {
     "included": "Impuestos incluidos",
     "final_price": "Precio final en euros. Si en tu país hay impuestos, ya están dentro del precio; verás el desglose al pagar y en la factura."
@@ -603,6 +611,8 @@
       "type_restriction": "Restricción temporal de actividad",
       "type_promotion": "Promoción rechazada",
       "type_ad": "Anuncio rechazado",
+      "type_ad_access": "Acceso a los anuncios",
+      "access_back_hint": "Te hemos devuelto el acceso a los anuncios, así que no queda nada que decidir.",
       "status_withdrawn": "Cerrada",
       "withdrawn_hint": "El anuncio ha cambiado, así que la decisión que apelaste ya no se aplica."
     },
@@ -3046,9 +3056,11 @@
       "refusal": {
         "NOT_OWNER": "Solo la persona titular del perfil puede crear, pagar y cancelar campañas.",
         "PROFILE_RESTRICTED": "Este perfil no puede anunciarse mientras esté bloqueado o suspendido.",
+        "ACCESS_WITHDRAWN": "Te hemos retirado el acceso a los anuncios.",
         "BUSINESS_PROFILE_REQUIRED": "Las campañas son para perfiles Business con la empresa verificada.",
         "COMPANY_NOT_VERIFIED": "Para anunciarte, tu perfil debe mostrar «Empresa verificada»."
       },
+      "withdrawn": "Te hemos retirado el acceso a los anuncios. Motivo: {{reason}}.",
       "verify_company": "Verificar mi empresa",
       "see_plans": "Ver los planes",
       "empty": "Aún no tienes campañas",
@@ -3779,9 +3791,12 @@
         "LABELED": "Etiquetada",
         "PENDING": "Pendiente de revisión",
         "APPROVED": "Aprobado",
-        "REJECTED": "Rechazado"
+        "REJECTED": "Rechazado",
+        "WITHDRAWN": "Acceso retirado",
+        "RESTORED": "Acceso devuelto"
       },
       "toast_withdrawn": "El anuncio ha cambiado desde entonces, así que esta apelación no necesita decisión",
+      "toast_access_back": "El acceso ya se había devuelto, así que esta apelación no necesita decisión",
       "status_withdrawn": "Retiradas",
       "rejected_for": "Rechazado por"
     },
@@ -4239,6 +4254,8 @@
         "STRIKE": "Puso un aviso",
         "AD_APPROVED": "Aprobó anuncio",
         "AD_REJECTED": "Rechazó anuncio",
+        "AD_ACCESS_WITHDRAWN": "Retiró acceso a anuncios",
+        "AD_ACCESS_RESTORED": "Devolvió acceso a anuncios",
         "REFUND_SETTLED": "Anotó una devolución",
         "DISPUTE_SETTLED": "Resolvió una disputa",
         "NEWSLETTER_SENT": "Envió una newsletter"
@@ -4269,6 +4286,7 @@
         "ACCOUNT_BOT_LABEL": "Marca de bot",
         "AD": "Anuncio",
         "AD_REJECTION": "Rechazo de anuncio",
+        "AD_ACCESS": "Retirada del acceso a anuncios",
         "AD_PAYMENT": "Pago de publicidad",
         "DISPUTE": "Disputa",
         "WAITLIST": "Waitlist",
@@ -5434,7 +5452,8 @@
         "STRIKE": "Strike",
         "RESTRICTION": "Restricción",
         "PROMOTION_REJECTION": "Promoción rechazada",
-        "AD_REJECTION": "Anuncio rechazado"
+        "AD_REJECTION": "Anuncio rechazado",
+        "AD_ACCESS": "Acceso a los anuncios retirado"
       },
       "strike_kind": {
         "WARNING": "Aviso",
@@ -5571,7 +5590,8 @@
       "filter": {
         "PENDING": "En espera",
         "APPROVED": "Aprobados",
-        "REJECTED": "Rechazados"
+        "REJECTED": "Rechazados",
+        "NO_ACCESS": "Sin acceso"
       },
       "state": {
         "PENDING": "En espera",
@@ -5639,7 +5659,28 @@
       },
       "decide_failed": "No se ha podido guardar la decisión",
       "changed": "El anunciante ha cambiado este anuncio después de que lo abrieras, así que esta versión ya no se puede decidir.",
-      "see_changes": "Ver la versión nueva"
+      "see_changes": "Ver la versión nueva",
+      "access": {
+        "label": "Acceso a los anuncios",
+        "is_withdrawn": "Retirado",
+        "withdraw": "Retirar acceso",
+        "title": "Retirar el acceso a los anuncios a @{{username}}",
+        "hint": "Vale para todos los perfiles de esta persona. Sus campañas terminan y se le devuelve lo que no hayan gastado. Lee el motivo y la explicación tal como la escribas, y puede apelar.",
+        "reason": "Motivo",
+        "placeholder": "Qué ha pasado. Si la ley impide contarlo, di solo eso",
+        "confirm": "Retirar",
+        "withdrawn": "Acceso retirado. Hemos avisado al anunciante.",
+        "failed": "No se ha podido guardar",
+        "load_failed": "No se ha podido cargar la lista",
+        "empty": "Nadie tiene el acceso retirado",
+        "no_profile": "Perfil borrado",
+        "since": "Desde el {{date}}",
+        "restore": "Devolver el acceso",
+        "restore_confirm": "Devolver",
+        "restore_title": "Devolver el acceso a los anuncios",
+        "restore_message": "Podrá crear y pagar campañas otra vez. Las que terminaron no vuelven. Le avisaremos.",
+        "restored": "Acceso devuelto. Hemos avisado al anunciante."
+      }
     },
     "refunds": {
       "title": "Devoluciones a mano",
@@ -7107,6 +7148,8 @@
       "AD_INTERESTS_INVALID": "Elige hasta {{max}} temas distintos de la lista.",
       "ADS_NOT_OPEN": "El Administrador de anuncios aún no está abierto.",
       "ADS_PROFILE_RESTRICTED": "Este perfil no puede anunciarse mientras esté bloqueado o suspendido.",
+      "ADS_ACCESS_WITHDRAWN": "El acceso a los anuncios está retirado.",
+      "AD_ACCESS_NOT_WITHDRAWN": "El acceso a los anuncios no está retirado ahora.",
       "ADS_BUSINESS_PROFILE_REQUIRED": "Solo los perfiles Business pueden anunciarse.",
       "ADS_COMPANY_NOT_VERIFIED": "Para anunciarte, este perfil debe mostrar «Empresa verificada». Verifica tu empresa en Ajustes.",
       "AD_CAMPAIGN_NOT_FOUND": "No hemos encontrado esa campaña.",

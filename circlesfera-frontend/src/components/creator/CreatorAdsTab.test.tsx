@@ -13,6 +13,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { campaignsApi } from '../../services/campaigns.service';
 import { renderWithProviders } from '../../test/test-utils';
@@ -133,10 +134,18 @@ const goTo = vi.fn();
 const onToast = vi.fn();
 const LIST = '/creator/ads?view=campaigns';
 
+function Address() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="address">{pathname + search}</output>;
+}
 function show(initialRoute = LIST) {
-  return renderWithProviders(<CreatorAdsTab onToast={onToast} />, {
-    routerProps: { initialEntries: [initialRoute], useTransitions: false },
-  });
+  return renderWithProviders(
+    <>
+      <CreatorAdsTab onToast={onToast} />
+      <Address />
+    </>,
+    { routerProps: { initialEntries: [initialRoute], useTransitions: false } },
+  );
 }
 async function showCampaign(over: Partial<AdCampaignView> = {}) {
   api.get.mockResolvedValue(campaign(over));
@@ -157,7 +166,12 @@ describe('CreatorAdsTab', () => {
       ...window.location,
       assign: goTo,
     });
-    api.access.mockResolvedValue({ open: true, allowed: true, reason: null });
+    api.access.mockResolvedValue({
+      open: true,
+      allowed: true,
+      reason: null,
+      withdrawal: null,
+    });
     api.list.mockResolvedValue({ data: [campaign()] });
     api.figures.mockResolvedValue(figures());
     api.posts.mockResolvedValue({
@@ -206,6 +220,7 @@ describe('CreatorAdsTab', () => {
         open: false,
         allowed: true,
         reason: null,
+        withdrawal: null,
       });
       api.list.mockResolvedValue({ data: [] });
       show();
@@ -220,6 +235,7 @@ describe('CreatorAdsTab', () => {
         open: false,
         allowed: true,
         reason: null,
+        withdrawal: null,
       });
       show();
       expect(await screen.findByText('Winter')).toBeInTheDocument();
@@ -242,7 +258,12 @@ describe('CreatorAdsTab', () => {
       ['COMPANY_NOT_VERIFIED', 'Verify my company'],
       ['BUSINESS_PROFILE_REQUIRED', 'See the plans'],
     ] as const)('what is missing to advertise: %s', async (reason, button) => {
-      api.access.mockResolvedValue({ open: true, allowed: false, reason });
+      api.access.mockResolvedValue({
+        open: true,
+        allowed: false,
+        reason,
+        withdrawal: null,
+      });
       api.list.mockResolvedValue({ data: [] });
       show();
       expect(
@@ -251,6 +272,33 @@ describe('CreatorAdsTab', () => {
       expect(
         screen.queryByRole('button', { name: 'New campaign' }),
       ).not.toBeInTheDocument();
+    });
+
+    it('why staff withdrew the access, and the way to appeal it', async () => {
+      api.access.mockResolvedValue({
+        open: true,
+        allowed: false,
+        reason: 'ACCESS_WITHDRAWN',
+        withdrawal: {
+          id: 'w-1',
+          reason: 'FRAUD',
+          explanation: 'Three cards that were stolen',
+          withdrawnAt: '2026-12-20T10:00:00.000Z',
+        },
+      });
+      show();
+      expect(
+        await screen.findByText(
+          'We have withdrawn your access to advertising. Reason: Signs of fraud. Three cards that were stolen',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'New campaign' }),
+      ).not.toBeInTheDocument();
+      press('Appeal');
+      expect(await screen.findByTestId('address')).toHaveTextContent(
+        '/accounts/appeals?targetType=AD_ACCESS&targetId=w-1',
+      );
     });
 
     it('in the apps, nothing to buy: what there is, and its end', async () => {

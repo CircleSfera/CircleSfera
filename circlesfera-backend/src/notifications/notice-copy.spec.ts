@@ -20,6 +20,12 @@ const EVERY_NOTICE: Notice[] = [
     reason: 'It says free and it is not',
     campaignRejected: false,
   },
+  {
+    key: 'ad_access_withdrawn',
+    reason: 'FRAUD',
+    explanation: 'Three cards that were stolen',
+  },
+  { key: 'ad_access_restored' },
   { key: 'post_liked' },
   { key: 'comment_liked' },
   { key: 'post_commented' },
@@ -449,6 +455,20 @@ describe('company verification notices', () => {
     ).toBe(
       'Tu verificación de empresa no se ha aprobado. No se pudo aprobar. Puedes volver a solicitarla desde Ajustes.',
     );
+  });
+
+  it('says why somebody can no longer advertise, what is given back and how to appeal', () => {
+    const notice = {
+      key: 'ad_access_withdrawn' as const,
+      reason: 'PAYMENT_TAKEN_BACK' as const,
+      explanation: 'El pago del 3 de marzo',
+    };
+    const es = renderNotice('es', notice);
+    expect(es).toContain(
+      'Ya no puedes anunciarte en CircleSfera: tu banco revirtió un pago de publicidad. El pago del 3 de marzo. Tus campañas han terminado y te devolveremos lo que no hayan gastado.',
+    );
+    expect(es).toMatch(/apel|reclam/i);
+    expect(renderNotice('en', notice)).toContain('took back');
   });
 
   it('says which rule a rejected ad breaks, why, and how to appeal', () => {

@@ -913,6 +913,17 @@ describe('paying a campaign', () => {
         {},
       ],
       [
+        'staff had withdrawn the access to advertising',
+        () => {
+          db.withdrawals.push({
+            id: 'withdrawal',
+            userId: owner.userId,
+            restoredAt: null,
+          });
+        },
+        {},
+      ],
+      [
         'another amount was charged',
         () => undefined,
         { amount_total: 121, total_details: { amount_tax: 21 } },
