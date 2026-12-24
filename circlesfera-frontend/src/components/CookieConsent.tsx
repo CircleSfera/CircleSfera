@@ -102,14 +102,14 @@ export default function CookieConsent() {
               </motion.button>
             </div>
 
-            {/* Side by side, the same height: saying no is as easy and as
-                visible as saying yes. Centred, each as wide as the other. */}
-            <div className="mx-auto mt-4 grid w-fit grid-cols-2 gap-2">
+            {/* The same size, in the middle: saying no is as easy and as
+                visible as saying yes. One above the other on a phone. */}
+            <div className="mx-auto mt-4 grid w-fit gap-2 sm:grid-cols-2">
               <Button
                 variant="secondary"
                 type="button"
                 onClick={() => decide(false)}
-                className="min-w-0 max-sm:px-3"
+                className="min-w-0"
               >
                 <ShieldCheck size={16} className="hidden shrink-0 sm:block" />
                 <span>{t('cookieConsent.essential_only')}</span>
@@ -118,7 +118,7 @@ export default function CookieConsent() {
                 variant="primary"
                 type="button"
                 onClick={() => decide(true)}
-                className="min-w-0 max-sm:px-3"
+                className="min-w-0"
               >
                 {t('cookieConsent.accept')}
               </Button>
