@@ -1,7 +1,7 @@
 import type { PaymentAlertEvent } from '@circlesfera/shared';
 import type { Prisma } from '@prisma/client';
 import type Stripe from 'stripe';
-import { closeAdPayments } from '../common/ads/ad-refund.js';
+import { closeAdPayments, unspentWithVat } from '../common/ads/ad-refund.js';
 import {
   askForReview,
   hasAddressToCheck,
@@ -9,6 +9,12 @@ import {
   RUNNING_AD_CAMPAIGN,
   settleAdReview,
 } from '../common/ads/ad-review.js';
+import {
+  owedByHand,
+  PAID_SELECT,
+  transferredFor,
+} from '../common/payments/hand-refunds.js';
+import { bankSideOf } from '../common/payments/payment-disputes.js';
 import {
   refundFailedReason,
   STOPPED_BY_DISPUTE,
@@ -269,14 +275,38 @@ export async function followAdPayment(
   // refund fails later.
   if (what === 'refunded') await closeAdPayments(tx, campaignId, adPaymentId);
   if (!toStaff) return false;
-  // Taken back in part, staff are asked for the rest only if some of it was
-  // not spent.
+  // Taken back in part, staff are asked for the rest only if some of it is
+  // still owed.
   await closeAdPayments(tx, campaignId);
-  const { closedAt } = await tx.adCampaignPayment.findUniqueOrThrow({
+  return isOwedByHand(tx, adPaymentId);
+}
+
+// Whether something of what a payment left to staff did not spend has not
+// been given back, by a refund or by the bank.
+async function isOwedByHand(
+  tx: Prisma.TransactionClient,
+  adPaymentId: string,
+): Promise<boolean> {
+  const payment = await tx.adCampaignPayment.findUniqueOrThrow({
     where: { id: adPaymentId },
-    select: { closedAt: true },
+    select: {
+      budgetCents: true,
+      totalCents: true,
+      refundBudgetCents: true,
+      refundWaivedCents: true,
+    },
   });
-  return closedAt === null;
+  const paid = await tx.transaction.findFirst({
+    where: { adPaymentId, amount: { gt: 0 } },
+    select: PAID_SELECT,
+  });
+  const owed = owedByHand(
+    unspentWithVat(payment) - (payment.refundWaivedCents ?? 0),
+    await transferredFor(tx, { promotionId: null, adPaymentId }),
+    paid,
+    await bankSideOf(tx, paid?.stripePaymentIntentId),
+  );
+  return owed > 0;
 }
 
 // What a dispute leaves of the refund of a payment, also of one whose

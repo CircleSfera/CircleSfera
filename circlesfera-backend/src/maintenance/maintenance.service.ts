@@ -724,7 +724,12 @@ export class MaintenanceService {
                 {
                   refundedAt: { lt: daysAgo(SETTLED_PROMOTION_RETENTION_DAYS) },
                 },
-                { id: { in: await this.takenBackWithoutOwner(caseCutoff) } },
+                {
+                  id: { in: await this.takenBackWithoutOwner(caseCutoff) },
+                  // Not one owed again since it was read.
+                  refundedAt: null,
+                  refundSkippedAt: null,
+                },
               ],
             },
           }),

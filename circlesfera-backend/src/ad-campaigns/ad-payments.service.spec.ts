@@ -1168,6 +1168,16 @@ describe('paying a campaign', () => {
       expect(Sentry.captureMessage).not.toHaveBeenCalled();
     });
 
+    it('asks staff for nothing when they had given back by hand what was not spent', async () => {
+      const { campaign, session } = await paid();
+      Object.assign(campaign, { spentCents: 2000 });
+      // 3000 not spent, with its VAT.
+      Object.assign(db.transactions[0], { refundedCents: 3630 });
+      await dispute(session, 'lost', 'dp_1', 1000);
+      expect(paymentRow().refundBudgetCents).toBe(3000);
+      expect(Sentry.captureMessage).not.toHaveBeenCalled();
+    });
+
     it('is due again when what stopped it was a dispute now won', async () => {
       const { campaign, session } = await paid();
       await dispute(session, 'needs_response');

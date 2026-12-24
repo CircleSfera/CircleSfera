@@ -1206,7 +1206,7 @@ describe('MaintenanceService', () => {
           userId: null,
           OR: [
             { refundedAt: { lt: new Date(now.getTime() - 90 * DAY) } },
-            { id: { in: [] } },
+            { id: { in: [] }, refundedAt: null, refundSkippedAt: null },
           ],
         },
       });
@@ -1241,7 +1241,11 @@ describe('MaintenanceService', () => {
         select: { promotionId: true },
       });
       const { where } = mockPrismaService.promotion.deleteMany.mock.calls[0][0];
-      expect(where.OR[1]).toEqual({ id: { in: ['taken-back'] } });
+      expect(where.OR[1]).toEqual({
+        id: { in: ['taken-back'] },
+        refundedAt: null,
+        refundSkippedAt: null,
+      });
     });
 
     it('never deletes unread notifications, open tickets or pending appeals', async () => {

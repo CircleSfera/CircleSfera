@@ -14,17 +14,18 @@ const INTERNAL = [
 type Internal = (typeof INTERNAL)[number];
 
 // A promotion as the person who bought it receives it. Settled by staff with
-// nothing to give back, it has no day of a refund.
+// nothing to give back, it has no day of a refund, nor a dispute whose end
+// anything waits for.
 export function ownPromotion<
   T extends object & Partial<Pick<Promotion, 'refundSkippedReason'>>,
 >(promotion: T) {
-  const isRefunded = promotion.refundSkippedReason !== NOTHING_WAS_OWED;
+  const hidden: string[] =
+    promotion.refundSkippedReason === NOTHING_WAS_OWED
+      ? ['refundedAt', 'disputedAt']
+      : [];
   return Object.fromEntries(
     Object.entries(promotion)
       .filter(([field]) => !INTERNAL.includes(field as Internal))
-      .map(([field, value]) => [
-        field,
-        field === 'refundedAt' && !isRefunded ? null : value,
-      ]),
+      .map(([field, value]) => [field, hidden.includes(field) ? null : value]),
   ) as Omit<T, Internal>;
 }

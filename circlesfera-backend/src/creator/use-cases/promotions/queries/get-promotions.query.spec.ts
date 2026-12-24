@@ -65,12 +65,15 @@ describe('GetPromotionsQuery', () => {
           ...promo('CANCELLED'),
           refundSkippedReason,
           refundedAt: new Date('2026-05-01T00:00:00Z'),
+          disputedAt: new Date('2026-05-01T00:00:00Z'),
         },
       ]);
       prisma.promotion.count.mockResolvedValue(1);
       prisma.post.findUnique.mockResolvedValue(null);
       expect((await query.execute('buyer')).data[0]).toMatchObject({
         refundedAt,
+        // Nothing waits for its end either once nothing was owed.
+        disputedAt: refundedAt,
       });
     },
   );
