@@ -30,17 +30,23 @@ export default function AdRetentionResults() {
 
   const verdict = () => {
     if (!data?.difference) return t('admin.experiments.retention.too_few');
-    const { points, margin } = data.difference;
-    if (Math.abs(points) <= margin) {
+    const { points, low, high } = data.difference;
+    if (low <= 0 && high >= 0) {
       return t('admin.experiments.retention.no_difference', {
-        margin: percent(margin),
+        from: percent(low),
+        to: percent(high),
       });
     }
+    const [from, to] = [Math.abs(low), Math.abs(high)].sort((a, b) => a - b);
     return t(
       points < 0
         ? 'admin.experiments.retention.fewer'
         : 'admin.experiments.retention.more',
-      { points: percent(Math.abs(points)), margin: percent(margin) },
+      {
+        points: percent(Math.abs(points)),
+        from: percent(from),
+        to: percent(to),
+      },
     );
   };
 

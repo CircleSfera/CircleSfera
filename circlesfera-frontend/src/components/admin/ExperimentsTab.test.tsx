@@ -108,7 +108,7 @@ describe('ExperimentsTab', () => {
         data: {
           withAds: group(1800, 1500, 600),
           withoutAds: group(200, 160, 80),
-          difference: { points: -10, margin: 8.1 },
+          difference: { points: -10, low: -18, high: -2 },
           ...over,
         },
       } as never);
@@ -125,14 +125,20 @@ describe('ExperimentsTab', () => {
       expect(screen.getByText('50% come back (80 of 160)')).toBeInTheDocument();
       expect(
         screen.getByText(
-          'With ads fewer people come back: 10 points fewer (margin of 8.1).',
+          'With ads fewer people come back: 10 points fewer (between 2 and 18).',
         ),
       ).toBeInTheDocument();
     });
 
     it.each([
-      [{ points: -5, margin: 8 }, /^No difference seen/],
-      [{ points: 9.5, margin: 8 }, /^With ads more people come back: 9.5/],
+      [
+        { points: -5, low: -13, high: 3 },
+        /^No difference seen .*between -13 and 3 points/,
+      ],
+      [
+        { points: 9.5, low: 1.5, high: 17 },
+        /^With ads more people come back: 9.5 points more \(between 1.5 and 17/,
+      ],
       [null, /^Too few people to compare yet/],
     ])('says what the difference %j means', async (difference, words) => {
       await showTest({ difference });

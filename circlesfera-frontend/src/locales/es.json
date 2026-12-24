@@ -3072,7 +3072,7 @@
         "people": "Personas",
         "clicks": "Clics",
         "spent": "Gastado",
-        "few": "Muy poca gente para dar cifras",
+        "few": "Reservado para proteger a la gente",
         "group": "Ver los resultados por",
         "by": {
           "ads": "Por anuncio",
@@ -3086,7 +3086,7 @@
         "clicks_of_one": "{{formatted}} clic",
         "clicks_of_other": "{{formatted}} clics",
         "all_days": "Ver todos los días",
-        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. Para proteger a la gente, no damos cifras de grupos de menos de 100 personas."
+        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. Para proteger a la gente, no damos cifras de grupos de menos de 100 personas, ni las que permitirían deducirlas."
       },
       "objective_hint": {
         "REACH": "Que te vea cuanta más gente, mejor.",
@@ -4764,9 +4764,9 @@
         "waiting_other": "{{formatted}} personas; aún no ha pasado un mes",
         "came_back": "Vuelve el {{percent}} % ({{cameBack}} de {{counted}})",
         "too_few": "Aún hay muy poca gente para comparar: hacen falta 100 personas contadas en cada grupo.",
-        "no_difference": "No se ve diferencia entre los dos grupos (margen de {{margin}} puntos).",
-        "fewer": "Con anuncios vuelve menos gente: {{points}} puntos menos (margen de {{margin}}).",
-        "more": "Con anuncios vuelve más gente: {{points}} puntos más (margen de {{margin}}).",
+        "no_difference": "No se ve diferencia entre los dos grupos (entre {{from}} y {{to}} puntos).",
+        "fewer": "Con anuncios vuelve menos gente: {{points}} puntos menos (entre {{from}} y {{to}}).",
+        "more": "Con anuncios vuelve más gente: {{points}} puntos más (entre {{from}} y {{to}}).",
         "failed": "No hemos podido cargar los resultados de la prueba."
       },
       "flags_subtitle": "Activa una función para un porcentaje de la gente",

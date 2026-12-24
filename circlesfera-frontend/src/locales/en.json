@@ -3072,7 +3072,7 @@
         "people": "People",
         "clicks": "Clicks",
         "spent": "Spent",
-        "few": "Too few people to give figures",
+        "few": "Kept back to protect people",
         "group": "See the results by",
         "by": {
           "ads": "By ad",
@@ -3086,7 +3086,7 @@
         "clicks_of_one": "{{formatted}} click",
         "clicks_of_other": "{{formatted}} clicks",
         "all_days": "See every day",
-        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100."
+        "about": "A view counts when half the ad has been on screen for a second, once for each person and day. What is spent does not include VAT. To protect people, we give no figures of groups of fewer than 100, nor those that would tell them."
       },
       "objective_hint": {
         "REACH": "To be seen by as many people as possible.",
@@ -4764,9 +4764,9 @@
         "waiting_other": "{{formatted}} people; a month has not passed yet",
         "came_back": "{{percent}}% come back ({{cameBack}} of {{counted}})",
         "too_few": "Too few people to compare yet: it takes 100 counted in each group.",
-        "no_difference": "No difference seen between the two groups (margin of {{margin}} points).",
-        "fewer": "With ads fewer people come back: {{points}} points fewer (margin of {{margin}}).",
-        "more": "With ads more people come back: {{points}} points more (margin of {{margin}}).",
+        "no_difference": "No difference seen between the two groups (between {{from}} and {{to}} points).",
+        "fewer": "With ads fewer people come back: {{points}} points fewer (between {{from}} and {{to}}).",
+        "more": "With ads more people come back: {{points}} points more (between {{from}} and {{to}}).",
         "failed": "We could not load the results of the test."
       },
       "flags_subtitle": "Switch a feature on for a percentage of people",

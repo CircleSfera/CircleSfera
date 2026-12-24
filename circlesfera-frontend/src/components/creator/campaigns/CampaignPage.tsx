@@ -39,9 +39,6 @@ type Open =
   | { what: 'creative'; adSetId: string; ad?: AdView }
   | { what: 'removeCreative'; ad: AdView };
 
-// Those that people see, or have seen.
-const SHOWN_ONCE = ['ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'];
-
 interface Props {
   id: string;
   onBack: () => void;
@@ -169,8 +166,7 @@ function Campaign({
         <Notice text={t('creator.campaigns.rejected')} />
       ) : null}
 
-      {/* Not of one in review, which nobody has seen, unless it ran before. */}
-      {SHOWN_ONCE.includes(campaign.status) ? (
+      {!draft || campaign.payments.some(({ status }) => status === 'PAID') ? (
         <CampaignFigures campaign={campaign} />
       ) : null}
 

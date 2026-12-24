@@ -7,6 +7,7 @@ import { AdRetentionService } from './ad-retention.service.js';
 describe('whether ads make people leave', () => {
   const table = {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     createMany: vi.fn(),
     deleteMany: vi.fn(),
     updateMany: vi.fn(),
@@ -33,6 +34,7 @@ describe('whether ads make people leave', () => {
     vi.resetAllMocks();
     turn(true);
     table.findUnique.mockResolvedValue(null);
+    table.findFirst.mockResolvedValue(null);
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -44,15 +46,20 @@ describe('whether ads make people leave', () => {
       ['off', false, 10],
       ['on for nobody', true, 0],
     ])(
-      'nobody while its switch is %s, and nothing is kept',
+      'nobody new while its switch is %s, and nothing is kept',
       async (_, isOn, percentage) => {
         turn(isOn, percentage);
         experiments.isFeatureEnabled.mockResolvedValue(true);
         expect(await service.withholdsFrom('eva', '2026-05-02')).toBe(false);
-        expect(table.findUnique).not.toHaveBeenCalled();
         expect(table.createMany).not.toHaveBeenCalled();
       },
     );
+
+    it('nobody at all once it is off, not even who was', async () => {
+      turn(false);
+      table.findUnique.mockResolvedValue({ withheld: true });
+      expect(await service.withholdsFrom('eva', '2026-05-02')).toBe(false);
+    });
 
     it.each([true, false])(
       'keeps the group of each person from the first day: %s',
@@ -68,6 +75,7 @@ describe('whether ads make people leave', () => {
             {
               userId: 'eva',
               withheld,
+              percentage: 10,
               startedOn: new Date('2026-05-02T00:00:00Z'),
             },
           ],
@@ -75,6 +83,17 @@ describe('whether ads make people leave', () => {
         });
       },
     );
+
+    it('takes nobody new 90 days after the first one, or they would count twice', async () => {
+      table.findFirst.mockResolvedValue({ id: 'first' });
+      experiments.isFeatureEnabled.mockResolvedValue(true);
+      expect(await service.withholdsFrom('eva', '2026-06-10')).toBe(false);
+      expect(table.findFirst.mock.calls[0][0].where).toEqual({
+        percentage: 10,
+        startedOn: { lt: new Date('2026-03-12T00:00:00Z') },
+      });
+      expect(table.createMany).not.toHaveBeenCalled();
+    });
 
     it('does not move anybody to the other group when the percentage changes', async () => {
       table.findUnique.mockResolvedValue({ withheld: false });
@@ -97,10 +116,24 @@ describe('whether ads make people leave', () => {
       const [, from, before] = executeRaw.mock.calls[0];
       expect(from).toBe(30);
       expect(before).toBe('2026-05-05');
-      expect(table.updateMany).not.toHaveBeenCalled();
+      // The person is let go 90 days after they came in.
+      expect(table.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId: { not: null },
+          startedOn: { lt: new Date('2026-03-12T00:00:00Z') },
+        },
+        data: { userId: null },
+      });
       expect(table.deleteMany.mock.calls).toEqual([
         [{ where: { startedOn: { lt: new Date('2025-06-10T00:00:00Z') } } }],
       ]);
+    });
+
+    it('goes on counting while it is on for nobody new', async () => {
+      turn(true, 0);
+      await service.countDue();
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      expect(table.deleteMany).toHaveBeenCalledTimes(1);
     });
 
     it('once it is off, keeps the totals and nobody’s name', async () => {
@@ -139,18 +172,24 @@ describe('whether ads make people leave', () => {
       expect(await service.results()).toEqual({
         withAds: { people: 1800, counted: 1500, cameBack: 600 },
         withoutAds: { people: 200, counted: 160, cameBack: 80 },
-        difference: { points: -10, margin: 8.1 },
+        difference: { points: -10, low: -18, high: -1.9 },
       });
+      // Only of who came in at the percentage there is now.
+      expect(table.groupBy.mock.calls[0][0].where).toEqual({ percentage: 10 });
+    });
+
+    it('are not sure of a difference when nearly nobody comes back', async () => {
+      rows([false, true, 30], [false, false, 1470], [true, false, 100]);
+      const { difference } = await service.results();
+      expect(difference?.points).toBe(2);
+      expect(difference?.low).toBeLessThan(0);
     });
 
     it('give no difference until a hundred people of each group are counted', async () => {
       rows([false, true, 500], [true, true, 99], [true, null, 50]);
       expect((await service.results()).difference).toBeNull();
       rows([false, true, 500], [true, true, 100]);
-      expect((await service.results()).difference).toEqual({
-        points: 0,
-        margin: 0,
-      });
+      expect((await service.results()).difference).toMatchObject({ points: 0 });
     });
 
     it('are empty before anybody is in it', async () => {

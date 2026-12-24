@@ -944,6 +944,12 @@ const cases: Case[] = [
     ['admin/feature-flags/new_feed'],
   ],
   [
+    'getAdRetention',
+    () => adminApi.getAdRetention(),
+    'get',
+    ['admin/experiments/retention'],
+  ],
+  [
     'getSystemSettings',
     () => adminApi.getSystemSettings(),
     'get',

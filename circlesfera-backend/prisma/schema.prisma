@@ -2415,13 +2415,17 @@ model AdImpression {
 }
 
 // Whether ads make people leave: one row for each person of the test, with
-// the group they are in. Of the person (User) while the test goes on and in
-// their data export; when it ends or their account is erased, of nobody.
+// the group they are in. Of the person (User) and in their data export for 90
+// days at most; after that, when the test ends or when their account is
+// erased, of nobody.
 model AdRetention {
   id        String   @id @default(uuid())
   userId    String?  @unique
   // Whether they are shown nothing that is paid for.
   withheld  Boolean
+  // How many of every hundred people were shown nothing when they came in:
+  // only people who came in at the same percentage are compared.
+  percentage Int
   // The day they first saw something paid for, or would have.
   startedOn DateTime @db.Date
   // Whether they came back a month later; null until it is counted.

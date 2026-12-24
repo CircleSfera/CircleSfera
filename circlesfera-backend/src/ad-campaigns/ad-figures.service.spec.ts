@@ -101,6 +101,25 @@ describe('the figures of a campaign', () => {
     });
   });
 
+  it('of the smallest of the rest are not told either, or the total would tell the hidden one', async () => {
+    campaign(900, { a: 500, b: 300, c: 20 });
+    const ads = [
+      { adId: 'a', ...group(500) },
+      { adId: 'b', ...group(300) },
+      { adId: 'c', ...group(20) },
+    ];
+    kept({ adId: ads });
+    const told = async () =>
+      (await service.of(owner, 'c-1')).byAd.map(
+        ({ figures }) => figures?.views,
+      );
+    expect(await told()).toEqual([500, undefined, undefined]);
+    kept({ adId: ads.slice(0, 2) });
+    expect(await told()).toEqual([500, 300]);
+    kept({ adId: ads.slice(1) });
+    expect(await told()).toEqual([undefined, undefined]);
+  });
+
   it('of the only place it showed in are those of everybody it reached', async () => {
     campaign(300);
     const FEED = { placement: 'FEED', ...group(400, 60) };

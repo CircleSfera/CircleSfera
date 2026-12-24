@@ -20,6 +20,9 @@ const GROUPS = ['ads', 'places', 'days'] as const;
 // The days shown before the rest is asked for.
 const DAYS_FIRST = 7;
 
+// Those that people see, or have seen.
+const SHOWN = ['ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'];
+
 // What a paid campaign got for its money: its totals, and the same by ad, by
 // place and by day.
 export default function CampaignFigures({
@@ -83,6 +86,10 @@ export default function CampaignFigures({
     group === 'days' && !allDays
       ? rows?.days.slice(0, DAYS_FIRST)
       : rows?.[group];
+
+  // One that waits for review or was rejected may have run before: nothing is
+  // said of it unless it did.
+  if (!SHOWN.includes(campaign.status) && !data?.views) return null;
 
   return (
     <CreatorSection title={t('creator.campaigns.figures.title')}>

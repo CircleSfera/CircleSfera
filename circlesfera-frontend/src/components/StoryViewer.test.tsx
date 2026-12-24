@@ -44,6 +44,7 @@ vi.mock('react-hot-toast', () => ({
 const player = vi.hoisted(() => ({
   play: vi.fn(() => Promise.resolve()),
   pause: vi.fn(),
+  muted: false,
   /** The video starts by itself, as when it has loaded. */
   starts: () => {},
 }));
@@ -54,12 +55,17 @@ vi.mock('./common/HlsVideoPlayer', async () => {
       src,
       ref,
       onPlay,
+      muted,
     }: {
       src: string;
+      muted?: boolean;
       ref?: React.Ref<unknown>;
       onPlay?: (event: { currentTarget: unknown }) => void;
     }) => {
-      useImperativeHandle(ref, () => player);
+      useImperativeHandle(ref, () => {
+        player.muted = !!muted;
+        return player;
+      });
       player.starts = () => onPlay?.({ currentTarget: player });
       return <div data-testid="story-video" data-src={src} />;
     },
@@ -746,6 +752,22 @@ describe('StoryViewer', () => {
       await settle();
       expect(position()).toBe('Story 1 of 1 from dani');
       expect(sound()).toHaveAccessibleName('Mute');
+    });
+
+    it('leaves the sound off for whoever had none, though the phone plays nothing', async () => {
+      const refused = Object.assign(new Error('no'), {
+        name: 'NotAllowedError',
+      });
+      ask.mockResolvedValue([adPost({ type: 'video', url: 'ad.mp4' })]);
+      await show(people, 0, true);
+      fireEvent.click(sound());
+      player.play.mockRejectedValue(refused);
+      for (let at = 0; at < 4; at += 1) {
+        tapAt(250);
+        await settle();
+      }
+      expect(position()).toBe('Story 1 of 1 from dani');
+      expect(sound()).toHaveAccessibleName('Unmute');
     });
 
     it('leaves the sound off after it for whoever turned it off', async () => {

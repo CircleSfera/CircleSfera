@@ -210,7 +210,7 @@ describe('Ads of campaigns (e2e)', () => {
     expect(await amongFrames()).toMatchObject([
       { id: postId, isPromoted: true, ad: { id: ad.id } },
     ]);
-    expect(await delivery.recordView(ad.id, viewer.userId, 'FEED')).toEqual({
+    expect(await delivery.recordView(ad.id, viewer.userId, 'FRAMES')).toEqual({
       success: true,
     });
     expect(
@@ -319,7 +319,7 @@ describe('Ads of campaigns (e2e)', () => {
       const { userId } = await person();
       await prisma.user.update({ where: { id: userId }, data: { lastSeenAt } });
       await prisma.adRetention.create({
-        data: { userId, withheld: false, startedOn },
+        data: { userId, withheld: false, percentage: 10, startedOn },
       });
       return userId;
     };
@@ -412,10 +412,11 @@ describe('Ads of campaigns (e2e)', () => {
         },
       ],
     });
+    // Too few in Frames, and the feed would tell how many.
     expect(figures.byPlacement).toHaveLength(2);
     expect(figures.byPlacement).toContainEqual({
       placement: 'FEED',
-      figures: { views: 270, clicks: 4, spentCents: 135 },
+      figures: null,
     });
     expect(figures.byPlacement).toContainEqual({
       placement: 'FRAMES',
