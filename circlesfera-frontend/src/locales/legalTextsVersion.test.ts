@@ -21,8 +21,8 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // left on the Waitlist, by people who have no account yet.
   '2026-12-27': '390a2583',
   // Ads: what is kept to choose them and how to object, and who may buy them.
-  // From this version on the Community Guidelines count too, and so do the
-  // words announced and those that replace them on the day.
+  // Its fingerprint takes in the Community Guidelines, the words announced and
+  // those that replace them on the day.
   '2027-01-20': 'e7104d00',
 };
 

@@ -87,11 +87,32 @@ describe('LegalTextsNotice', () => {
       '/guidelines',
     );
     expect(
-      screen.getByText(
-        'The changes explain how ads work and what you can choose.',
-      ),
+      screen.getByText(/^The changes are about teams on Business profiles/),
     ).toBeInTheDocument();
   });
+
+  // The notice records the current version as seen, whoever reads it: what
+  // changed in the one before has to be in it for who was not told of it.
+  it.each([
+    [null, true],
+    ['2026-12-05', true],
+    ['2026-12-27', true],
+    ['2026-12-27#2', false],
+  ])(
+    'tells who recorded %s what changed, before and after the day',
+    async (recorded, both) => {
+      const about = both
+        ? 'The changes are about teams on Business profiles, what search engines show, how ads work and what you can choose.'
+        : 'The changes explain how ads work and what you can choose.';
+      for (const day of ['2027-01-05T10:00:00Z', '2027-02-05T10:00:00Z']) {
+        vi.setSystemTime(new Date(day));
+        ownProfile({ legalNoticeSeenVersion: recorded });
+        const { unmount } = renderWithProviders(<LegalTextsNotice />);
+        expect(await screen.findByText(about)).toBeInTheDocument();
+        unmount();
+      }
+    },
+  );
 
   it('says it in Spanish with the date in Spanish', async () => {
     ownProfile({ legalNoticeSeenVersion: '2026-01-01' });

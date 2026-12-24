@@ -84,6 +84,12 @@ export default function LegalTextsNotice() {
     return null;
   }
 
+  // Told of the whole of the version before the current one. A person who was
+  // not is told what changed in it too: the notice records the current
+  // version, so there is no later one to say it.
+  const toldOfPrevious =
+    recorded === LEGAL_NOTICE_PREVIOUS || seenEarlierNoticeOfVersion(recorded);
+
   const dismiss = () => {
     setDismissed(true);
     seen.mutate();
@@ -111,8 +117,7 @@ export default function LegalTextsNotice() {
               ? t('legalNotice.title', {
                   date: legalTextsDay(LEGAL_TEXTS_VERSION, i18n.language),
                 })
-              : recorded === LEGAL_NOTICE_PREVIOUS ||
-                  seenEarlierNoticeOfVersion(recorded)
+              : toldOfPrevious
                 ? t('legalNotice.title_upcoming', {
                     date: legalTextsDay(
                       LEGAL_TEXTS_IN_FORCE_FROM,
@@ -131,8 +136,8 @@ export default function LegalTextsNotice() {
                   })}
           </h2>
         </div>
-        <p className="mt-1 pl-8 text-sm leading-5 text-white/70">
-          {t('legalNotice.about')}
+        <p className="mt-1 pl-8 text-sm leading-5 text-white/60">
+          {t(toldOfPrevious ? 'legalNotice.about' : 'legalNotice.about_both')}
         </p>
         <div className="mt-2 flex flex-wrap gap-1 pl-5">
           <Link to="/privacy" className={linkClass} onClick={dismiss}>

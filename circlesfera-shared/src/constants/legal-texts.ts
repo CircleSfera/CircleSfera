@@ -28,10 +28,7 @@ export const LEGAL_TEXTS_IN_FORCE_FROM: string = LEGAL_TEXTS_VERSION;
  * The day, in UTC, from which the Privacy Policy lets search engines list the
  * public posts of Creator and Business Profiles (section 5). It is fixed:
  * a later version of the legal texts, announced before it is in force, does
- * not stop the listing nor mark that paragraph as announced again. A later
- * version that changes the words of that paragraph needs its own
- * announcement of them: the Privacy page shows the paragraph as in force from
- * this day.
+ * not stop the listing.
  */
 export const POSTS_IN_SEARCH_ENGINES_IN_FORCE_FROM = '2026-12-27';
 
