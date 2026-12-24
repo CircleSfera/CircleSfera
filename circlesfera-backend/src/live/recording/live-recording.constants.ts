@@ -16,7 +16,8 @@ export const RECORDING_FREE_DISK_SHARE = 0.08;
 /**
  * The share of the disk a replay leaves free. Less than what stops the
  * recordings: making a replay is what lets the recorder's files go, so it
- * must still have room once nothing more is recorded.
+ * must still have room once nothing more is recorded. One larger than the
+ * difference, of a very long live, waits until something else is deleted.
  */
 export const REPLAY_FREE_DISK_SHARE = 0.03;
 

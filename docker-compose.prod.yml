@@ -139,7 +139,9 @@ services:
     # Node sizes its heap from this cap (1728 MiB at 3g, measured on
     # node:24-alpine; 1120 MiB at 2g, too close to the 1 GiB heap alert of
     # health/resource-budgets.ts for the alert to fire before a crash), so no
-    # NODE_OPTIONS. The rest is for the ffmpeg transcodes
+    # NODE_OPTIONS. The heap grows with the cap (about 2.1 GiB at this one, by
+    # the same share), but its alert comes at 1 GiB.
+    # The rest is for the ffmpeg transcodes
     # (VIDEO_TRANSCODING_CONCURRENCY, 2 by default) and for one replay of a
     # live, which run in this container and count against it. The largest
     # replay, with 20 guest parts, was measured at 0.7 GB.

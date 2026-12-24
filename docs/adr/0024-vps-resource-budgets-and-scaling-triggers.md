@@ -171,4 +171,5 @@ recording is, how many a host schedules and how far ahead. `max_concurrent_lives
   the server is shared and has no ceiling of its own.
 - **Signal:** the Operations page counts lives on air and recordings running. The disk alert
   (90% used) reaches staff before recordings stop (92%). A replay may use the disk up to 97%:
-  making it is what lets the recorder's files go.
+  making it is what lets the recorder's files go. A replay larger than that 5% of the disk (about
+  8 hours of live for each 5 GB) waits until something else is deleted.
