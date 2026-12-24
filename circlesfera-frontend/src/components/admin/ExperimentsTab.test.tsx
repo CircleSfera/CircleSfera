@@ -130,6 +130,16 @@ describe('ExperimentsTab', () => {
       ).toBeInTheDocument();
     });
 
+    it('is asked again once its switch is saved', async () => {
+      await showTest({});
+      expect(api.getAdRetention).toHaveBeenCalledTimes(1);
+      fireEvent.change(screen.getAllByRole('slider')[1], {
+        target: { value: '20' },
+      });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[1]);
+      await waitFor(() => expect(api.getAdRetention).toHaveBeenCalledTimes(2));
+    });
+
     it.each([
       [
         { points: -5, low: -13, high: 3 },

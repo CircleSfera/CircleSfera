@@ -341,6 +341,11 @@ export default function ExperimentsTab() {
       await queryClient.invalidateQueries({
         queryKey: ['admin', 'feature-flags'],
       });
+      if (key === AD_RETENTION_FLAG) {
+        void queryClient.invalidateQueries({
+          queryKey: ['admin', 'ad-retention'],
+        });
+      }
       // The card goes back to showing the flag as saved; the values it held
       // may be older than what the form has just changed.
       setFlagDrafts(({ [key]: _saved, ...rest }) => rest);
