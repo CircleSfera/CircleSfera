@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import aurora from '../../../assets/marketing/scenes/aurora.svg';
-import coffee from '../../../assets/marketing/scenes/coffee.svg';
-import sunset from '../../../assets/marketing/scenes/sunset.svg';
+import cake from '../../../assets/marketing/photos/cake.webp';
+import clouds from '../../../assets/marketing/photos/clouds.webp';
+import lake from '../../../assets/marketing/photos/lake.webp';
 import { formatDate } from '../../../utils/format';
 import { HeartIcon } from '../../HeartIcon';
 import UserAvatar from '../../UserAvatar';
@@ -27,15 +27,15 @@ const STORIES = [
 
 /** One feed, as in the app: what is paid for comes among the rest, labelled. */
 export const HOME_POSTS = [
-  { username: 'marta', name: 'Marta Ruiz', hours: 2, picture: sunset },
+  { username: 'marta', name: 'Marta Ruiz', hours: 2, picture: clouds },
   {
     username: 'norte',
     name: 'Café Norte',
     hours: 1,
-    picture: coffee,
+    picture: cake,
     promoted: true,
   },
-  { username: 'sara', name: 'Sara Gil', hours: 5, picture: aurora },
+  { username: 'sara', name: 'Sara Gil', hours: 5, picture: lake },
 ] as const;
 
 type HomePost = (typeof HOME_POSTS)[number];

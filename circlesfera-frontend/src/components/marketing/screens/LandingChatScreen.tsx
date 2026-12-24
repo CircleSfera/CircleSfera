@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import sunset from '../../../assets/marketing/scenes/sunset.svg';
+import valley from '../../../assets/marketing/photos/valley.webp';
 import UserAvatar from '../../UserAvatar';
 import { PhoneStatusBar } from '../LandingPhone';
 import { useScene } from '../useMotion';
@@ -19,7 +19,7 @@ const FRIEND = 'ana';
 const MESSAGES = [
   { key: 'm1', time: '18:13' },
   { key: 'm2', time: '18:15', mine: true },
-  { key: 'm3', time: '18:16', picture: sunset },
+  { key: 'm3', time: '18:16', picture: valley },
   // One after another of the same person: closer, and with one picture.
   { key: 'm4', time: '18:18', follows: true, arrives: true },
   { key: 'm5', time: '18:19', mine: true, arrives: true },

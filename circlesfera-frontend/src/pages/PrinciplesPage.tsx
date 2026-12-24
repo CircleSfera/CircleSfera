@@ -18,9 +18,11 @@ export default function PrinciplesPage() {
         description={t('landing.pages.principles.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-4xl px-6">
+      <div className="mx-auto grid w-full max-w-6xl gap-x-24 gap-y-12 px-6 pt-12 sm:pt-20 lg:grid-cols-[26rem_32rem] lg:justify-center">
+        {/* It stays in sight while the principles go by. */}
         <MarketingPageHeader
-          className="pt-12 pb-10 sm:pt-20 sm:pb-14"
+          beside
+          className="lg:sticky lg:top-24 lg:self-start"
           title={t('landing.principles.title')}
           description={t('landing.principles.subtitle')}
         />

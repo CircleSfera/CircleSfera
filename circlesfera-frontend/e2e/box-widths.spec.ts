@@ -45,10 +45,13 @@ for (const [label, viewport, limit] of [
 
 /** Between a phone and a desktop, the page cuts what does not fit in it. */
 for (const [url, width] of [
+  ['/', 390],
+  ['/', 640],
   ['/', 768],
   ['/', 1024],
   ['/features', 640],
   ['/features', 768],
+  ['/features/feed', 390],
   ['/features/feed', 768],
 ] as const) {
   test(`the phones and their pause button fit in ${url} at ${width} px`, async ({
@@ -68,9 +71,17 @@ for (const [url, width] of [
           '.landing-phone, .motion-reduce\\:hidden button',
         ),
       ]
-        .map((element) => element.getBoundingClientRect())
-        .filter((box) => box.left < 0 || box.right > window.innerWidth)
-        .map((box) => [Math.round(box.left), Math.round(box.right)]),
+        .map((element) => ({
+          box: element.getBoundingClientRect(),
+          // In a row passed with the finger, the next ones wait past the edge.
+          waits: element.closest('.snap-x') !== null,
+        }))
+        .filter(
+          ({ box, waits }) =>
+            (box.left < -1 || box.right > window.innerWidth + 1) &&
+            !(waits && (box.right <= 1 || box.left >= window.innerWidth - 1)),
+        )
+        .map(({ box }) => [Math.round(box.left), Math.round(box.right)]),
     );
     expect(outside).toEqual([]);
   });
@@ -92,12 +103,11 @@ for (const [label, viewport] of [
         locale,
       );
       await page.goto('/');
-      const next = page.getByRole('button', {
-        name: /^(Siguiente publicación|Next post)$/,
-      });
-      await expect(next).toBeVisible();
+      const why = page.locator('[data-m=why]');
+      const posts = why.locator('button[aria-pressed]');
+      await expect(posts).toHaveCount(3);
       for (const post of [0, 1, 2]) {
-        if (post > 0) await next.click();
+        await posts.nth(post).click();
         // How far it is outside of each side of the picture.
         await expect
           .poll(() =>
@@ -106,7 +116,7 @@ for (const [label, viewport] of [
                 .querySelector('[data-m=answer]')
                 ?.getBoundingClientRect();
               const around = document
-                .querySelectorAll('.landing-phone ol > li')
+                .querySelectorAll('[data-m=why] .landing-phone ol > li')
                 [index].querySelector('img.object-cover.aspect-4\\/5')
                 ?.getBoundingClientRect();
               return inside && around
@@ -123,9 +133,8 @@ for (const [label, viewport] of [
         // And no piece of the next post shows under it.
         await expect
           .poll(() =>
-            page
+            why
               .locator('.landing-phone')
-              .first()
               .locator('ol > li')
               .evaluateAll((all) =>
                 all.flatMap((one, index) =>

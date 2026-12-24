@@ -1,8 +1,8 @@
 import { Heart, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import city from '../../../assets/marketing/scenes/city.svg';
-import dunes from '../../../assets/marketing/scenes/dunes.svg';
+import city from '../../../assets/marketing/photos/city.webp';
+import road from '../../../assets/marketing/photos/road.webp';
 import UserAvatar from '../../UserAvatar';
 import { PhoneStatusBar } from '../LandingPhone';
 import { useScene } from '../useMotion';
@@ -117,7 +117,7 @@ export function LandingFeedScreen({ playing }: { playing: boolean }) {
       >
         <img
           data-m="picture-1"
-          src={dunes}
+          src={road}
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
         />

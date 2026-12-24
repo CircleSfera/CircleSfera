@@ -2,12 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
-import { WhyDemo } from './WhyDemo';
+import { LandingWhy } from './LandingWhy';
 
-describe('WhyDemo', () => {
+describe('LandingWhy', () => {
   it('goes through one feed, the promoted post among the rest', async () => {
     const user = userEvent.setup();
-    const { container } = renderWithProviders(<WhyDemo />);
+    const { container } = renderWithProviders(<LandingWhy />);
 
     // One list of posts and no tab to pick a kind of post.
     expect(screen.queryAllByRole('radio')).toHaveLength(0);
@@ -27,14 +27,17 @@ describe('WhyDemo', () => {
     // The drawing of the phone is left out of what is read aloud: whose post
     // it is comes with the answer.
     const answer = () => screen.getByRole('list').textContent;
-    const next = screen.getByRole('button', { name: 'Next post' });
+    const pick = (name: RegExp) => screen.getByRole('button', { name });
+    expect(pick(/Marta/)).toHaveAttribute('aria-pressed', 'true');
     expect(answer()).toContain('You follow @marta.');
-    await user.click(next);
+    await user.click(pick(/Norte/));
     expect(answer()).toContain('@norte');
-    await user.click(next);
+    expect(pick(/Norte/)).toHaveAttribute('aria-pressed', 'true');
+    expect(pick(/Marta/)).toHaveAttribute('aria-pressed', 'false');
+    await user.click(pick(/Sara/));
     expect(answer()).toContain('mountain');
     expect(screen.getByText('Post by @sara')).toBeInTheDocument();
-    await user.click(next);
+    await user.click(pick(/Marta/));
     expect(answer()).toContain('You follow @marta.');
   });
 });

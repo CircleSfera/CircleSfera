@@ -17,14 +17,12 @@ import {
  * changes too.
  */
 
-// The drawn scenes, and the first name each gives inside its file: what tells
-// one from another once it is written into the page.
-const SCENES_DIR = path.join('src', 'assets', 'marketing', 'scenes');
-const SCENES = readdirSync(SCENES_DIR).map((file) => ({
-  name: path.basename(file, '.svg'),
-  mark:
-    /id="[^"]+"/.exec(readFileSync(path.join(SCENES_DIR, file), 'utf8'))?.[0] ??
-    file,
+// The photographs of the example content, and how each begins: what tells one
+// from another once it is written into the page.
+const PHOTOS_DIR = path.join('src', 'assets', 'marketing', 'photos');
+const PHOTOS = readdirSync(PHOTOS_DIR).map((file) => ({
+  name: path.basename(file, '.webp'),
+  mark: readFileSync(path.join(PHOTOS_DIR, file), 'base64').slice(0, 400),
 }));
 
 // The inside of the drawn phone, and the line of its clock, which a browser
@@ -93,13 +91,12 @@ async function openApp(
   await page.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
   await page.route('**/cdn.example.com/**', (route) =>
     route.fulfill({
-      contentType: 'image/svg+xml',
+      contentType: 'image/webp',
       body: readFileSync(
         path.join(
-          'src/assets/marketing/scenes',
+          PHOTOS_DIR,
           path.basename(new URL(route.request().url()).pathname),
         ),
-        'utf8',
       ),
     }),
   );
@@ -126,7 +123,7 @@ async function pieces(
   fromWindow = false,
 ): Promise<Piece[]> {
   return page.evaluate(
-    ({ root, down, phone, fromWindow, scenes }) => {
+    ({ root, down, phone, fromWindow, photos }) => {
       const frame = document.querySelector(root) as HTMLElement;
       const origin = fromWindow
         ? { x: 0, y: 0 }
@@ -159,17 +156,16 @@ async function pieces(
             look,
           });
       };
-      // A drawn scene by its name, and someone's picture by its initials.
+      // A photograph by its name, and someone's picture by its initials.
       const pictureOf = (picture: Element) => {
         const source = decodeURIComponent(
           picture.getAttribute('src') || picture.getAttribute('poster') || '',
         );
         return (
           /<text[^>]*>([^<]+)</.exec(source)?.[1].trim() ??
-          scenes.find(
+          photos.find(
             ({ name, mark }) =>
-              source.includes(`${name}.svg`) ||
-              source.replaceAll("'", '"').includes(mark),
+              source.includes(`/${name}`) || source.includes(mark),
           )?.name ??
           'unknown'
         );
@@ -228,14 +224,14 @@ async function pieces(
       }
       return found.sort((a, b) => a.y - b.y || a.x - b.x);
     },
-    { root, down, phone: PHONE, fromWindow, scenes: SCENES },
+    { root, down, phone: PHONE, fromWindow, photos: PHOTOS },
   );
 }
 
-/** The post of someone, with a scene as its picture. */
+/** The post of someone, with a photograph. */
 const post = (
   who: keyof typeof PEOPLE,
-  scene: string,
+  photo: string,
   minutes: number,
   extra: Record<string, unknown> = {},
 ) =>
@@ -247,7 +243,7 @@ const post = (
     media: [
       {
         id: `media-${who}`,
-        url: `https://cdn.example.com/${scene}.svg`,
+        url: `https://cdn.example.com/${photo}.webp`,
         type: 'image',
         order: 0,
       },
@@ -288,7 +284,8 @@ async function drawn(
   app: Page,
   url: string,
   part = 0,
-  presses = 0,
+  // On the front page, whose post is picked.
+  author?: string,
 ): Promise<Piece[]> {
   // Someone else's browser: nobody is signed in there.
   const browser = app.context().browser();
@@ -304,10 +301,11 @@ async function drawn(
   await prepareGuestSession(guest);
   await guest.addInitScript(() => localStorage.setItem('i18nextLng', 'es'));
   await guest.goto(url);
-  const phone = guest.locator('.landing-phone').nth(part);
+  const phone = guest
+    .locator(author ? '[data-m=why] .landing-phone' : '.landing-phone')
+    .nth(part);
   await phone.waitFor();
-  for (let press = 0; press < presses; press++)
-    await guest.getByRole('button', { name: 'Siguiente publicación' }).click();
+  if (author) await guest.getByRole('button', { name: author }).click();
   await phone.evaluate((element) => {
     element.id = 'measured';
   });
@@ -371,7 +369,7 @@ test('home', async ({ page }) => {
       id: `story-${who}`,
       profileId: PEOPLE[who].id,
       profile: PEOPLE[who],
-      url: 'https://cdn.example.com/dunes.svg',
+      url: 'https://cdn.example.com/road.webp',
       mediaType: 'image',
       createdAt: ago(120),
       expiresAt: ago(-1300),
@@ -384,17 +382,17 @@ test('home', async ({ page }) => {
   );
   const captions = {
     marta: 'La última luz del día',
-    norte: 'Hoy, tarta de manzana',
+    norte: 'Hoy, tarta de frambuesa',
     sara: 'Un día en la sierra',
   };
   const posts = [
-    post('marta', 'sunset', 125, { caption: captions.marta }),
-    post('norte', 'coffee', 65, {
+    post('marta', 'clouds', 125, { caption: captions.marta }),
+    post('norte', 'cake', 65, {
       caption: captions.norte,
       isPromoted: true,
       promotionId: 'promotion-1',
     }),
-    post('sara', 'aurora', 305, { caption: captions.sara }),
+    post('sara', 'lake', 305, { caption: captions.sara }),
   ];
   await page.route('**/api/v1/feed/**', (route) =>
     route.fulfill({ status: 200, json: page1(posts) }),
@@ -427,7 +425,10 @@ test('home', async ({ page }) => {
     await page.waitForTimeout(300);
     const app = await pieces(page, 'body', CLOCK, true);
     expect
-      .soft(differences(app, await drawn(page, '/', 0, index)), who)
+      .soft(
+        differences(app, await drawn(page, '/', 0, PEOPLE[who].fullName)),
+        who,
+      )
       .toEqual([]);
   }
 });
@@ -438,7 +439,7 @@ test('frames', async ({ page }) => {
     route.fulfill({
       status: 200,
       json: page1([
-        post('sara', 'aurora', 120, {
+        post('sara', 'lake', 120, {
           type: 'FRAME',
           caption: 'Un día en la sierra',
           likesCount: 12400,
@@ -484,7 +485,7 @@ test('direct', async ({ page }) => {
     message(1, true, '18:15', { content: '¡Sí! ¿A las 12?' }),
     message(2, false, '18:16', {
       content: 'Mira qué sitio',
-      url: 'https://cdn.example.com/sunset.svg',
+      url: 'https://cdn.example.com/valley.webp',
       mediaType: 'image',
     }),
     message(3, false, '18:18', { content: 'Llevo la cámara' }),
@@ -553,7 +554,7 @@ test.describe('over the whole screen', () => {
         status: 200,
         json: {
           token: 'test-token',
-          title: 'Concierto en casa',
+          title: 'Concierto en directo',
           host: { profile: { username: 'pedro', avatar: null } },
         },
       }),

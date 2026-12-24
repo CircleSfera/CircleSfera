@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import aurora from '../../../assets/marketing/scenes/aurora.svg';
-import dunes from '../../../assets/marketing/scenes/dunes.svg';
-import sunset from '../../../assets/marketing/scenes/sunset.svg';
+import clouds from '../../../assets/marketing/photos/clouds.webp';
+import lake from '../../../assets/marketing/photos/lake.webp';
+import road from '../../../assets/marketing/photos/road.webp';
 import { HeartIcon } from '../../HeartIcon';
 import UserAvatar from '../../UserAvatar';
 import { useScene } from '../useMotion';
@@ -18,9 +18,9 @@ import { PhoneNav } from './PhoneNav';
 import { PhoneTopBar } from './PhoneTopBar';
 
 const FRAMES = [
-  { key: 'hills', name: 'sara', picture: aurora, likes: 12400, comments: 318 },
-  { key: 'sea', name: 'pablo', picture: sunset, likes: 8600, comments: 204 },
-  { key: 'dunes', name: 'ana', picture: dunes, likes: 21300, comments: 562 },
+  { key: 'hills', name: 'sara', picture: lake, likes: 12400, comments: 318 },
+  { key: 'sea', name: 'pablo', picture: clouds, likes: 8600, comments: 204 },
+  { key: 'dunes', name: 'ana', picture: road, likes: 21300, comments: 562 },
 ] as const;
 
 // The first one comes again at the end, so the round has no jump.

@@ -1,12 +1,11 @@
-import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PostWhyReason } from '../../services/posts.service';
 import { WhyReasons } from '../post/WhyReasons';
-import { Button } from '../ui';
-import { BUTTON_FIT } from '../ui/buttonWidth';
+import UserAvatar from '../UserAvatar';
 import { LandingPhone } from './LandingPhone';
 import { HOME_POSTS, PhoneHome } from './screens/PhoneHome';
+import { SECTION_TITLE } from './titles';
 import { type Motion, useMotion, wantsStillness } from './useMotion';
 
 // Why each post is shown: the names of reasons the app really gives, and what
@@ -21,15 +20,14 @@ const REASONS: Record<
 };
 
 /**
- * The promise of CircleSfera, shown: a feed that moves on one post at a time
- * and what the app answers when someone asks why they see each one. The
- * answers are the ones of the app itself (WhyReasons), so they cannot say
- * what it does not.
+ * The promise of CircleSfera, shown: pick a post of the feed and the app
+ * answers why it is there. The answers are the ones of the app itself
+ * (WhyReasons), so they cannot say what it does not.
  */
-export function WhyDemo() {
+export function LandingWhy() {
   const { t } = useTranslation();
   const [shown, setShown] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
   const motion = useRef<Motion | null>(null);
   const prepare = useRef((loaded: Motion) => {
     motion.current = loaded;
@@ -60,11 +58,19 @@ export function WhyDemo() {
   }, [shown]);
 
   return (
-    <div
+    <section
       ref={root}
-      className="mx-auto flex w-full max-w-md flex-col items-center gap-5"
+      data-m="why"
+      className="mx-auto grid w-full max-w-6xl justify-items-center gap-x-24 gap-y-8 px-6 py-16 sm:py-24 lg:grid-cols-[26rem_19rem] lg:grid-rows-[1fr_1fr] lg:justify-center lg:justify-items-start"
     >
-      <div className="relative w-76 max-w-full">
+      <div className="text-center lg:self-end lg:text-left">
+        <h2 className={SECTION_TITLE}>{t('landing.why.title')}</h2>
+        <p className="mt-3 max-w-md text-balance text-base leading-relaxed text-white/60 sm:text-lg">
+          {t('landing.why.subtitle')}
+        </p>
+      </div>
+
+      <div className="relative w-76 max-w-full lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <LandingPhone>
           <PhoneHome shown={shown} glides />
         </LandingPhone>
@@ -100,14 +106,32 @@ export function WhyDemo() {
         </div>
       </div>
 
-      <Button
-        variant="secondary"
-        className={BUTTON_FIT}
-        onClick={() => setShown((shown + 1) % HOME_POSTS.length)}
-      >
-        <ChevronDown size={20} aria-hidden />
-        {t('landing.why.next')}
-      </Button>
-    </div>
+      <fieldset className="grid w-76 max-w-full content-start gap-2">
+        <legend className="sr-only">{t('landing.why.subtitle')}</legend>
+        {HOME_POSTS.map((post, index) => (
+          <button
+            key={post.username}
+            type="button"
+            aria-pressed={index === shown}
+            onClick={() => setShown(index)}
+            className={`flex min-h-16 items-center gap-3 rounded-2xl border px-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 ${
+              index === shown
+                ? 'border-white/12 bg-white/10'
+                : 'border-transparent hover:bg-white/5'
+            }`}
+          >
+            <UserAvatar alt="" name={post.username} />
+            <span className="min-w-0">
+              <span className="block text-base font-bold tracking-tight text-white">
+                {post.name}
+              </span>
+              <span className="block text-sm text-white/60">
+                {t(`landing.why.posts.${post.username}`)}
+              </span>
+            </span>
+          </button>
+        ))}
+      </fieldset>
+    </section>
   );
 }
