@@ -98,7 +98,8 @@ export default function LayoutWrapper({
   );
   const latestNotification = liveNotifications[0];
 
-  const { isOpen, stories, initialIndex, closeStories } = useStoryStore();
+  const { isOpen, stories, initialIndex, between, closeStories } =
+    useStoryStore();
 
   // A link on a story (a hashtag, a mention, a place) leads to another page:
   // the story closes so that page shows.
@@ -251,6 +252,7 @@ export default function LayoutWrapper({
         <StoryViewer
           stories={stories}
           initialIndex={initialIndex}
+          adsBetween={between}
           onClose={closeStories}
         />
       )}

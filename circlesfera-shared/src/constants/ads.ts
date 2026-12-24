@@ -249,6 +249,11 @@ export interface ShownAd {
   reasons: AdReasons;
 }
 
+/** One ad between stories each time this many people's have been watched. */
+export const PEOPLE_BETWEEN_STORY_ADS = 3;
+/** The most ads asked for at once to show between stories. */
+export const ADS_BETWEEN_STORIES_MAX = 10;
+
 /** The most advertisers one person can hide. */
 export const HIDDEN_ADVERTISERS_MAX = 1000;
 

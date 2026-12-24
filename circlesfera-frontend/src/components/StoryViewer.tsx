@@ -1,3 +1,4 @@
+import { ADS_BETWEEN_STORIES_MAX } from '@circlesfera/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -17,14 +18,17 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { STORY_MAX_DURATION_SEC } from '../constants/uploadLimits';
+import { useAdEvents } from '../hooks/useAdEvents';
 import { useStoryPlayback } from '../hooks/useStoryPlayback';
 import { useStoryPress } from '../hooks/useStoryPress';
 import { chatApi, storiesApi } from '../services';
+import { feedApi } from '../services/feed.service';
 import { useAuthStore } from '../stores/authStore';
 import type { Story, UserWithProfile } from '../types';
 import { apiErrorCode } from '../utils/apiErrorMessage';
 import { logger } from '../utils/logger';
 import { useTabLeftBehind } from '../utils/sharedSession';
+import { adPlaces, withAds } from '../utils/storyAds';
 import { firstToSee, storiesOfPerson } from '../utils/storyOrder';
 import { placementOf, placementOfSticker } from '../utils/storySticker';
 import { parseFilter } from '../utils/styleUtils';
@@ -53,6 +57,13 @@ import { SliderWidget } from './interactive/SliderWidget';
 import { RESULT_KINDS } from './interactive/StickerResultsCard';
 import { StoryDeleteConfirm } from './StoryDeleteConfirm';
 import { StoryViewersSheet } from './StoryViewersSheet';
+import {
+  StoryAdFooter,
+  StoryAdHeader,
+  StoryAdMenuButton,
+  type StoryAdPanel,
+  StoryAdPanels,
+} from './story/StoryAdParts';
 import { buildMentionElement } from './story/storyComposer.append';
 import { storyStartRoute } from './story/storyStart';
 import UserAvatar from './UserAvatar';
@@ -98,16 +109,25 @@ interface StoryViewerProps {
   stories: Story[];
   initialIndex: number;
   onClose: () => void;
+  /** Whether ads may play between one person's stories and the next's. */
+  adsBetween?: boolean;
 }
 
 export default function StoryViewer({
-  stories,
+  stories: opened,
   initialIndex,
   onClose,
+  adsBetween = false,
 }: StoryViewerProps) {
   const { t } = useTranslation();
   const profile = useAuthStore((state) => state.profile);
   const queryClient = useQueryClient();
+
+  // The stories, with the ads between them once they have come. What is open
+  // over an ad.
+  const [withThem, setWithThem] = useState<{ of: Story[]; all: Story[] }>();
+  const stories = withThem?.of === opened ? withThem.all : opened;
+  const [adPanel, setAdPanel] = useState<StoryAdPanel | null>(null);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [viewers, setViewers] = useState<UserWithProfile[]>([]);
@@ -129,7 +149,8 @@ export default function StoryViewer({
 
   // A link of the story being opened: the story waits meanwhile.
   const [leaving, setLeaving] = useState<StoryLink | null>(null);
-  const isModalOpen = showDeleteConfirm || showViewers || leaving !== null;
+  const isModalOpen =
+    showDeleteConfirm || showViewers || leaving !== null || adPanel !== null;
   // Writing a reply, or the answer to a question.
   const [isWriting, setIsWriting] = useState(false);
   const press = useStoryPress((side) => {
@@ -181,6 +202,44 @@ export default function StoryViewer({
   });
 
   const currentStory = stories[currentIndex];
+  const adPost = currentStory?.adPost;
+  const adFrame = useRef<HTMLDivElement>(null);
+  const recordAdOpened = useAdEvents(adFrame, adPost?.ad);
+
+  // Asked for once, as the stories open; without them they play all the same.
+  const places = adsBetween
+    ? Math.min(adPlaces(opened, initialIndex).length, ADS_BETWEEN_STORIES_MAX)
+    : 0;
+  const indexNow = useRef(currentIndex);
+  indexNow.current = currentIndex;
+  useEffect(() => {
+    if (places === 0) return;
+    let closed = false;
+    feedApi
+      .getBetweenStories(places)
+      .then((ads) => {
+        if (closed) return;
+        const all = withAds(opened, initialIndex, ads, indexNow.current);
+        setWithThem({ of: opened, all });
+      })
+      .catch((error) => logger.error('No ads between the stories', error));
+    return () => {
+      closed = true;
+    };
+  }, [opened, initialIndex, places]);
+
+  // Of an ad the video keeps its own sound, unless a track plays over it. A
+  // phone that does not let it start with sound starts it without.
+  useEffect(() => {
+    if (!adPost) return;
+    const video = videos.current.get(currentStory.id);
+    video?.play().catch((error) => {
+      if (error?.name !== 'NotAllowedError') return;
+      setIsMuted(true);
+      video.muted = true;
+      video.play().catch((e) => logger.error('Story playback failed', e));
+    });
+  }, [adPost, currentStory, setIsMuted]);
   // The bars and the count are of the person whose story shows.
   const person = storiesOfPerson(stories, currentIndex);
 
@@ -247,7 +306,7 @@ export default function StoryViewer({
   // Mark as viewed
   useEffect(() => {
     let viewed = false;
-    if (currentStory && !isOwner && !viewed) {
+    if (currentStory && !currentStory.adPost && !isOwner && !viewed) {
       storiesApi
         .markViewed(currentStory.id)
         .then(() => queryClient.invalidateQueries({ queryKey: ['stories'] }))
@@ -258,7 +317,7 @@ export default function StoryViewer({
 
   // Fetch Reactions
   useEffect(() => {
-    if (currentStory) {
+    if (currentStory && !currentStory.adPost) {
       storiesApi
         .getReactions(currentStory.id)
         .then((res) =>
@@ -449,11 +508,13 @@ export default function StoryViewer({
       }}
     >
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {t('story.position', {
-          current: currentIndex - person.start + 1,
-          total: person.end - person.start,
-          username: currentStory.profile?.username,
-        })}
+        {adPost?.ad
+          ? t('post.ad.advertiser', { name: adPost.ad.advertiser })
+          : t('story.position', {
+              current: currentIndex - person.start + 1,
+              total: person.end - person.start,
+              username: currentStory.profile?.username,
+            })}
       </div>
       {/* Desktop: the app's flat base colour. Phones: the story itself,
           blurred and dimmed. */}
@@ -504,17 +565,37 @@ export default function StoryViewer({
             animate={{ opacity: 1, scale: 1, x: 0 }}
             exit={{ opacity: 0, scale: 0.95, x: -100 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            // Before a link of an ad answers: its author, or where it leads.
+            onClickCapture={(e) => {
+              if (adPost && (e.target as HTMLElement).closest('a[href]')) {
+                recordAdOpened();
+              }
+            }}
             className="relative flex w-full h-full flex-col items-center pt-[env(safe-area-inset-top,0px)] md:w-auto md:h-[88vh] md:max-h-187 md:aspect-9/16 md:pt-0 md:mx-auto"
           >
             {/* The story whole, 9:16, as its editor showed it: on a phone it
                 starts under the safe area, and what is left of the screen
                 holds the reply. */}
             <div
+              ref={adPost ? adFrame : undefined}
               data-testid="story-frame"
               className={`relative isolate shrink-0 overflow-hidden bg-black ${STORY_WIDTH} aspect-9/16 md:aspect-auto md:h-full md:w-full md:rounded-xl md:ring-1 md:ring-white/10 md:shadow-2xl`}
             >
+              {/* The picture of an ad was not made for this shape: it shows
+                  whole, over itself blurred. */}
+              {adPost && (
+                <img
+                  src={currentStory.thumbnailUrl || currentStory.url}
+                  alt=""
+                  aria-hidden
+                  className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+                />
+              )}
               {(() => {
                 const { className, style } = parseFilter(currentStory.filter);
+                const picture = adPost
+                  ? PICTURE.replace('object-cover', 'object-contain')
+                  : PICTURE;
                 return currentStory.mediaType === 'video' ? (
                   <>
                     <HlsVideoPlayer
@@ -524,10 +605,10 @@ export default function StoryViewer({
                       }}
                       src={currentStory.url}
                       hlsUrl={currentStory.standardUrl || undefined}
-                      className={`${PICTURE} ${className}`}
+                      className={`${picture} ${className}`}
                       style={style}
                       autoPlay
-                      muted
+                      muted={!adPost || isMuted || !!currentStory.audio}
                       playsInline
                       // It may load, and start, while its story waits.
                       onPlay={(e) => {
@@ -559,7 +640,7 @@ export default function StoryViewer({
                     sizes="(max-width: 768px) 100vw, 500px"
                     alt={t('common.alt.story')}
                     draggable={false}
-                    className={`${PICTURE} ${className}`}
+                    className={`${picture} ${className}`}
                     style={style}
                     loading="eager"
                   />
@@ -568,7 +649,10 @@ export default function StoryViewer({
 
               <div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 to-transparent pointer-events-none z-20" />
               <div
-                className={`absolute inset-x-0 bottom-0 ${FOOTER_SHADE_HEIGHT} bg-linear-to-t from-black/90 via-black/50 to-transparent pointer-events-none z-20 md:h-32`}
+                className={`absolute inset-x-0 bottom-0 ${
+                  // An ad has more written over it.
+                  adPost ? 'h-1/2' : `${FOOTER_SHADE_HEIGHT} md:h-32`
+                } bg-linear-to-t from-black/90 via-black/50 to-transparent pointer-events-none z-20`}
               />
 
               {currentStory.stickers?.length
@@ -754,33 +838,40 @@ export default function StoryViewer({
 
               {/* Header */}
               <div className="absolute top-6 left-0 right-0 z-40 px-4 flex items-center justify-between pointer-events-none">
-                <div className="flex items-center gap-3 pointer-events-auto">
-                  <div className="ring-1 ring-white/20 rounded-full shadow-lg">
-                    <UserAvatar
-                      src={currentStory.profile?.avatar}
-                      thumbnailUrl={currentStory.profile?.thumbnailUrl}
-                      standardUrl={currentStory.profile?.standardUrl}
-                      alt={currentStory.profile?.username || 'User'}
-                      size="compact"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-0.5 justify-center">
-                    <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-lg flex items-center gap-1">
-                      {currentStory.profile?.username}
-                      <VerificationBadge
-                        level={
-                          currentStory.profile
-                            ?.verificationLevel as VerificationLevel
-                        }
-                        size={14}
+                {adPost ? (
+                  <StoryAdHeader post={adPost} onOpenPanel={setAdPanel} />
+                ) : (
+                  <div className="flex items-center gap-3 pointer-events-auto">
+                    <div className="ring-1 ring-white/20 rounded-full shadow-lg">
+                      <UserAvatar
+                        src={currentStory.profile?.avatar}
+                        thumbnailUrl={currentStory.profile?.thumbnailUrl}
+                        standardUrl={currentStory.profile?.standardUrl}
+                        alt={currentStory.profile?.username || 'User'}
+                        size="compact"
                       />
-                    </span>
-                    <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-lg">
-                      {getRelativeTime(currentStory.createdAt)}
-                    </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5 justify-center">
+                      <span className="text-white font-semibold text-[15px] leading-tight drop-shadow-lg flex items-center gap-1">
+                        {currentStory.profile?.username}
+                        <VerificationBadge
+                          level={
+                            currentStory.profile
+                              ?.verificationLevel as VerificationLevel
+                          }
+                          size={14}
+                        />
+                      </span>
+                      <span className="text-white/80 text-[13px] font-medium leading-tight drop-shadow-lg">
+                        {getRelativeTime(currentStory.createdAt)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-2.5 pointer-events-auto">
+                )}
+                <div className="flex shrink-0 items-center gap-2.5 pointer-events-auto">
+                  {adPost && (
+                    <StoryAdMenuButton onOpen={() => setAdPanel('menu')} />
+                  )}
                   <button
                     type="button"
                     onClick={() => setIsMuted(!isMuted)}
@@ -828,7 +919,13 @@ export default function StoryViewer({
                     </Button>
                   </div>
                 ) : null}
-                {!isOwner ? (
+                {adPost?.ad ? (
+                  <StoryAdFooter
+                    post={adPost}
+                    ad={adPost.ad}
+                    onOpen={recordAdOpened}
+                  />
+                ) : !isOwner ? (
                   <div className="flex items-center gap-3">
                     <form
                       onSubmit={handleSendReply}
@@ -948,6 +1045,15 @@ export default function StoryViewer({
           </motion.div>
         </AnimatePresence>
       </div>
+      {adPost?.ad && (
+        <StoryAdPanels
+          post={adPost}
+          ad={adPost.ad}
+          panel={adPanel}
+          onChange={setAdPanel}
+          onHidden={handleNext}
+        />
+      )}
       {showDeleteConfirm && (
         <StoryDeleteConfirm
           onConfirm={confirmDelete}

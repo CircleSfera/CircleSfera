@@ -72,6 +72,7 @@ export default function StoryList() {
     openStories(
       allStories,
       storyIndex + firstToSee(groupedStories[userIndex].stories),
+      true,
     );
   };
 

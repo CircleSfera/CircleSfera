@@ -15,11 +15,9 @@ import {
   createControllerApp,
   TEST_USER,
 } from '../common/testing/http-controller.js';
-import {
-  FeedController,
-  withoutPromotionsForMembers,
-} from './feed.controller.js';
+import { FeedController } from './feed.controller.js';
 import { FeedService } from './feed.service.js';
+import { withoutPromotionsForMembers } from './paid-posts-for-members.js';
 
 describe('FeedController', () => {
   let app: INestApplication;
@@ -28,6 +26,7 @@ describe('FeedController', () => {
     getHybridFeed: vi.fn(),
     getFollowingFeed: vi.fn(),
     getFavoritesFeed: vi.fn(),
+    betweenStories: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -53,6 +52,34 @@ describe('FeedController', () => {
       .expect(401);
 
     expect(mockService.getFollowingFeed).not.toHaveBeenCalled();
+  });
+
+  it('gives as many ads between stories as there is room for, to a session', async () => {
+    const ask = (places: string) =>
+      request(app.getHttpServer())
+        .get('/api/v1/feed/between-stories')
+        .query({ places });
+    await ask('2').expect(401);
+    for (const places of ['0', '11', 'many']) {
+      await ask(places).set(BEARER).expect(400);
+    }
+    expect(mockService.betweenStories).not.toHaveBeenCalled();
+
+    mockService.betweenStories.mockResolvedValue([{ id: 'ad-post' }]);
+    const { body } = await ask('2').set(BEARER).expect(200);
+    expect(body).toEqual({ data: [{ id: 'ad-post' }] });
+    expect(mockService.betweenStories).toHaveBeenCalledWith(
+      TEST_USER.profileId,
+      2,
+    );
+  });
+
+  it('gives a team member none, and looks for none', async () => {
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    expect(
+      await app.get(FeedController).getBetweenStories(member, { places: 2 }),
+    ).toEqual({ data: [] });
+    expect(mockService.betweenStories).not.toHaveBeenCalled();
   });
 
   it('rejects the Favorites feed without a session', async () => {
