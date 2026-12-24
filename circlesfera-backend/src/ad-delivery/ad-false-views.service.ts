@@ -1,7 +1,7 @@
 import { AD_VIEWS_PER_CENT, type AdPlacement } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import type { Prisma } from '@prisma/client';
+import type { AdSet, Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { paymentsItLivesOn } from '../common/ads/ad-live-payments.js';
@@ -48,6 +48,16 @@ interface FalseView {
   day: Date;
   placement: AdPlacement;
   clicked: boolean;
+}
+
+// Those of an ad set, and what is taken off for them.
+interface FalseViews {
+  adSet: AdSet;
+  adIds: string[];
+  views: FalseView[];
+  viewCount: number;
+  cents: number;
+  earlierCents: number;
 }
 
 // A refund of the campaign is being made: its amount cannot change now.
@@ -117,9 +127,7 @@ export class AdFalseViewsService {
     const paidAt = payments.filter(isCurrent).at(-1)?.paidAt;
     const since = paidAt ? dayOf(paidAt).getTime() : 0;
 
-    let nowCents = 0;
-    let beforeCents = 0;
-    const seenNow: FalseView[] = [];
+    const found: FalseViews[] = [];
     for (const adSet of adSets) {
       const adIds = adSet.ads.map(({ id }) => id);
       const views: FalseView[] = await tx.adImpression.findMany({
@@ -127,12 +135,45 @@ export class AdFalseViewsService {
         orderBy: { day: 'asc' },
       });
       if (views.length === 0) continue;
-      const current = views.filter(({ day }) => day.getTime() >= since);
-      seenNow.push(...current);
+      // Never more than it has counted since then.
+      const current = Math.min(
+        adSet.viewCount,
+        views.filter(({ day }) => day.getTime() >= since).length,
+      );
+      const viewCount = adSet.viewCount - current;
+      found.push({
+        adSet,
+        adIds,
+        views,
+        viewCount,
+        cents: Math.max(0, adSet.spentCents - costOf(viewCount)),
+        // Nobody knows any more which of those of before completed a cent:
+        // half a cent is given back as a whole one.
+        earlierCents: Math.ceil((views.length - current) / AD_VIEWS_PER_CENT),
+      });
+    }
+    if (found.length === 0) return [];
+    const sum = (of: 'cents' | 'earlierCents') =>
+      found.reduce((total, one) => total + one[of], 0);
 
-      const viewCount = Math.max(0, adSet.viewCount - current.length);
-      const cents = Math.max(0, adSet.spentCents - costOf(viewCount));
-      const earlierCents = costOf(views.length - current.length);
+    // While one of them still pays for the campaign, what is given back is
+    // worked out when it is over.
+    const current = payments.filter(isCurrent);
+    const isOpen = current.some(
+      ({ refundBudgetCents, closedAt }) =>
+        refundBudgetCents === null && closedAt === null,
+    );
+    const toStaff = [
+      ...(isOpen ? [] : await this.giveBack(tx, current, sum('cents'))),
+      ...(await this.giveBack(
+        tx,
+        payments.filter((payment) => !isCurrent(payment)),
+        sum('earlierCents'),
+      )),
+    ];
+
+    for (const one of found) {
+      const { adSet, adIds, views, viewCount, cents, earlierCents } = one;
       await tx.adSet.update({
         where: { id: adSet.id },
         // What people see does not change when the advertiser last edited it.
@@ -143,29 +184,17 @@ export class AdFalseViewsService {
         },
       });
       await this.takeOffDays(tx, adIds, views, cents + earlierCents);
-      nowCents += cents;
-      beforeCents += earlierCents;
       await tx.adImpression.deleteMany({
         where: { id: { in: views.map(({ id }) => id) } },
       });
     }
-    await this.takeOffTotals(tx, campaignId, seenNow, nowCents);
-
-    // While one of them still pays for the campaign, what is given back is
-    // worked out when it is over.
-    const current = payments.filter(isCurrent);
-    const isOpen = current.some(
-      ({ refundBudgetCents, closedAt }) =>
-        refundBudgetCents === null && closedAt === null,
+    await this.takeOffTotals(
+      tx,
+      campaignId,
+      found.flatMap(({ views }) => views),
+      sum('cents'),
     );
-    return [
-      ...(isOpen ? [] : await this.giveBack(tx, current, nowCents)),
-      ...(await this.giveBack(
-        tx,
-        payments.filter((payment) => !isCurrent(payment)),
-        beforeCents,
-      )),
-    ];
+    return toStaff;
   }
 
   // The figures of each day: the cents of its own views first, and what is
@@ -187,8 +216,24 @@ export class AdFalseViewsService {
           view.placement === stat.placement &&
           view.day.getTime() === stat.day.getTime(),
       );
-      return { stat, own, cents: 0 };
+      return { stat, own, cents: 0, clicks: 0 };
     });
+    // A click may count in another place than its view.
+    for (const view of views.filter(({ clicked }) => clicked)) {
+      const line = lines
+        .filter(
+          ({ stat, clicks }) =>
+            stat.adId === view.adId &&
+            stat.day.getTime() === view.day.getTime() &&
+            stat.clicks > clicks,
+        )
+        .sort(
+          (a, b) =>
+            Number(b.stat.placement === view.placement) -
+            Number(a.stat.placement === view.placement),
+        )[0];
+      if (line) line.clicks++;
+    }
     let left = cents;
     const take = (line: (typeof lines)[number], most: number) => {
       const taken = Math.min(left, most, line.stat.spentCents - line.cents);
@@ -197,27 +242,27 @@ export class AdFalseViewsService {
     };
     for (const line of lines) take(line, costOf(line.own.length));
     for (const line of lines) take(line, left);
-    for (const { stat, own, cents: taken } of lines) {
-      if (own.length === 0 && taken === 0) continue;
-      const clicks = own.filter(({ clicked }) => clicked).length;
+    for (const { stat, own, cents: taken, clicks } of lines) {
+      if (own.length === 0 && taken === 0 && clicks === 0) continue;
       await tx.adDayStat.update({
         where: { id: stat.id },
         data: {
           views: Math.max(0, stat.views - own.length),
-          clicks: Math.max(0, stat.clicks - clicks),
+          clicks: stat.clicks - clicks,
           spentCents: stat.spentCents - taken,
         },
       });
     }
   }
 
+  // The people reached are those of all its payments; what it has spent, since
+  // it was last paid as a draft.
   private async takeOffTotals(
     tx: Prisma.TransactionClient,
     campaignId: string,
     views: FalseView[],
     cents: number,
   ): Promise<void> {
-    if (views.length === 0) return;
     const campaign = await tx.adCampaign.findUniqueOrThrow({
       where: { id: campaignId },
       select: { spentCents: true, peopleReached: true, updatedAt: true },
@@ -300,17 +345,20 @@ export class AdFalseViewsService {
       promotionId: null,
       adPaymentId: id,
     });
+    const bank = await bankSideOf(tx, paid?.stripePaymentIntentId);
     const owedCents = owedByHand(
       unspentWithVat({ ...payment, refundBudgetCents }) -
         (payment.refundWaivedCents ?? 0),
       transferredCents,
       paid,
-      await bankSideOf(tx, paid?.stripePaymentIntentId),
+      bank,
     );
-    // The app refunds a payment once, whole; of one given back in part only
-    // staff can give more.
+    // The app refunds a payment once, whole, and none the bank took back: of
+    // one settled in part some other way only staff know what is left.
     const isForStaff =
       payment.creditNoteId !== null ||
+      payment.refundWaivedCents !== null ||
+      bank.lost.length > 0 ||
       transferredCents > 0 ||
       (paid?.refundedCents ?? 0) > 0;
     await tx.adCampaignPayment.update({

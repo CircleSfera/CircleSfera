@@ -666,15 +666,15 @@ describe('AdDeliveryService', () => {
         clicked: false,
       });
     for (const adId of [running, over]) {
-      for (const on of ['2025-12-09', '2025-12-10', '2026-03-02', '2026-03-03'])
+      for (const on of ['2025-12-09', '2025-12-10', '2026-01-08', '2026-01-09'])
         seen(adId, on);
     }
     await service.purgeOldImpressions();
     expect(db.impressions.map(({ id }) => id)).toEqual([
       `${running}-2025-12-10`,
-      `${running}-2026-03-02`,
-      `${running}-2026-03-03`,
-      `${over}-2026-03-03`,
+      `${running}-2026-01-08`,
+      `${running}-2026-01-09`,
+      `${over}-2026-01-09`,
     ]);
   });
 

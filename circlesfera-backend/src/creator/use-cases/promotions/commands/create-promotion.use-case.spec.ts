@@ -49,7 +49,8 @@ describe('CreatePromotionUseCase', () => {
       create: vi.fn(),
       update: vi.fn(),
     },
-    paymentDispute: { findFirst: vi.fn() },
+    paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
+    adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
   };
 
   const mockStripeService = {
@@ -195,20 +196,15 @@ describe('CreatePromotionUseCase', () => {
   });
 
   it('sells nothing to whoever has with them the money of advertising that was shown', async () => {
-    mockPrismaService.paymentDispute.findFirst.mockResolvedValueOnce({
-      id: 'dispute-1',
-    });
+    mockPrismaService.paymentDispute.findMany.mockResolvedValueOnce([
+      { transaction: { adPaymentId: 'ad-payment-1' } },
+    ]);
+    mockPrismaService.adCampaignPayment.findMany.mockResolvedValueOnce([
+      { status: 'PAID', budgetCents: 1000, refundBudgetCents: 600 },
+    ]);
     await expect(
       useCase.execute('user-1', 'post', 'post-100', 7, 50, 'EUR'),
     ).rejects.toMatchObject({ errorCode: ErrorCode.PAYMENT_TAKEN_BACK });
-    expect(mockPrismaService.paymentDispute.findFirst).toHaveBeenCalledWith({
-      where: {
-        status: 'lost',
-        settledAt: null,
-        transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: 'user-1' },
-      },
-      select: { id: true },
-    });
     expect(mockPrismaService.promotion.create).not.toHaveBeenCalled();
   });
 

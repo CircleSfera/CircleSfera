@@ -1416,6 +1416,7 @@ export class PaymentsService {
     // A new charge: the same checks as a new plan.
     await assertRealMoneyAllowed(this.prisma, userId);
     await assertPayerOfAge(this.prisma, userId);
+    await assertNothingTakenBack(this.prisma, userId);
     await this.stripeService.assertPaymentsEnabled();
 
     // One request at a time: the move is claimed on the row for two

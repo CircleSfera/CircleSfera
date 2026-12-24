@@ -3906,7 +3906,7 @@
       "empty_title": "No hay disputas",
       "empty_description": "Cuando un cliente dispute un pago con su banco, aparecerá aquí con su plazo.",
       "load_failed": "No se pudieron cargar las disputas",
-      "stops_buying": "Esta persona no puede comprar nada en CircleSfera hasta que se resuelva.",
+      "stops_buying": "Hasta que se resuelva, esta persona no puede comprar publicidad y, si los anuncios llegaron a mostrarse, tampoco planes ni promociones.",
       "settle": "Marcar como resuelta",
       "settle_title": "Marcar como resuelta",
       "settle_hint": "La persona ha pagado lo que el banco devolvió, o habéis decidido no reclamarlo. Podrá volver a comprar publicidad.",

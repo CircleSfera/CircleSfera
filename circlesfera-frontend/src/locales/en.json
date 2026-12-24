@@ -3906,7 +3906,7 @@
       "empty_title": "No disputes",
       "empty_description": "When a customer disputes a payment with their bank, it shows here with its deadline.",
       "load_failed": "The disputes could not be loaded",
-      "stops_buying": "This person cannot buy anything on CircleSfera until it is settled.",
+      "stops_buying": "Until it is settled, this person cannot buy advertising or, if the ads were shown, plans and promotions.",
       "settle": "Mark as settled",
       "settle_title": "Mark as settled",
       "settle_hint": "The person has paid what the bank took back, or you have decided not to claim it. They will be able to buy advertising again.",

@@ -32,9 +32,11 @@ export const AD_VIEWS_PER_PERSON_PER_DAY = 3;
 const ADS_CONSIDERED = 30;
 const ADS_OF_ONE_ADVERTISER = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Who saw what is kept these days once the campaign is over, and never longer
-// than AD_IMPRESSION_KEPT_DAYS, what the privacy policy states for activity.
-const KEPT_DAYS_ONCE_OVER = 7;
+// Who saw what is kept these days once the campaign is over: as long as the
+// advertiser may question a charge, and views found to be false are given
+// back. Never longer than AD_IMPRESSION_KEPT_DAYS, what the privacy policy
+// states for activity.
+const KEPT_DAYS_ONCE_OVER = 60;
 
 // Who is looking, and at what. The caller has already made sure that they may
 // be shown ads at all: their age and their plan.

@@ -190,7 +190,7 @@ describe('DisputesTab', () => {
     renderWithProviders(<DisputesTab onToast={onToast} />);
 
     expect(
-      await screen.findByText(/cannot buy advertising until/),
+      await screen.findByText(/this person cannot buy advertising or/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mark as settled' }));
     const save = await screen.findByRole('button', { name: 'Save' });

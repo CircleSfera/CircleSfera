@@ -582,7 +582,7 @@ export interface AdminDispute {
     type: string;
     sender: { id: string; email: string } | null;
   } | null;
-  // Lost, and the person cannot buy anything until staff settle it.
+  // Lost, and what the person may buy is limited until staff settle it.
   stopsBuying: boolean;
 }
 

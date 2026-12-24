@@ -49,6 +49,7 @@ export type FakePayment = {
   refundAttempts: number | null;
   refundSkippedAt: Date | null;
   refundSkippedReason: string | null;
+  refundWaivedCents: number | null;
   refundedCents: number | null;
   creditNoteId: string | null;
   refundId: string | null;
@@ -124,6 +125,7 @@ export const NOT_GIVEN_BACK = {
   refundAttempts: null,
   refundSkippedAt: null,
   refundSkippedReason: null,
+  refundWaivedCents: null,
   refundedCents: null,
   creditNoteId: null,
   refundId: null,

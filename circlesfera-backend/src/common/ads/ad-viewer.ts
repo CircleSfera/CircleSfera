@@ -12,7 +12,7 @@ export const AD_VIEWER_SELECT = {
 // are nobody's.
 export function isAdViewer(
   user:
-    | { dateOfBirth: Date | null; botLabeledAt?: Date | null }
+    | { dateOfBirth: Date | null; botLabeledAt: Date | null }
     | null
     | undefined,
 ): boolean {

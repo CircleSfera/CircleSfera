@@ -55,18 +55,31 @@ export function bankSideFrom(
 // the money of advertising that was shown: they settle it with us first. An
 // open dispute stops only more advertising (hasUnsettledAdDispute).
 export async function assertNothingTakenBack(
-  db: Pick<Prisma.TransactionClient, 'paymentDispute'>,
+  db: Pick<Prisma.TransactionClient, 'paymentDispute' | 'adCampaignPayment'>,
   userId: string,
 ): Promise<void> {
-  const lost = await db.paymentDispute.findFirst({
+  const lost = await db.paymentDispute.findMany({
     where: {
       status: 'lost',
       settledAt: null,
       transaction: { type: 'AD_CAMPAIGN_PAYMENT', senderId: userId },
     },
-    select: { id: true },
+    select: { transaction: { select: { adPaymentId: true } } },
   });
-  if (!lost) return;
+  if (lost.length === 0) return;
+  const payments = await db.adCampaignPayment.findMany({
+    where: {
+      id: { in: lost.flatMap((one) => one.transaction?.adPaymentId ?? []) },
+    },
+    select: { status: true, budgetCents: true, refundBudgetCents: true },
+  });
+  // Nothing is owed of one whose ads were never shown, nor of one that never
+  // paid for its campaign.
+  const isOwed = payments.some(
+    ({ status, budgetCents, refundBudgetCents }) =>
+      status === 'PAID' && budgetCents > (refundBudgetCents ?? 0),
+  );
+  if (!isOwed) return;
   throw AppException.Conflict(
     ErrorCode.PAYMENT_TAKEN_BACK,
     'The bank took back an advertising payment that is not settled yet',

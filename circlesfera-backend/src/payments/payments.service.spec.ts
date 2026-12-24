@@ -45,6 +45,18 @@ const written = (stripeSubscriptionId: string) => ({
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: PrismaService;
+
+  // The bank gave back to the buyer the money of ads that were shown.
+  const takenBack = () => {
+    prisma.paymentDispute.findMany = vi
+      .fn()
+      .mockResolvedValue([{ transaction: { adPaymentId: 'ad-1' } }]);
+    prisma.adCampaignPayment.findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { status: 'PAID', budgetCents: 1000, refundBudgetCents: 600 },
+      ]);
+  };
   let eventEmitter: { emit: ReturnType<typeof vi.fn> };
   let emailService: any;
   let stripeService: any;
@@ -91,7 +103,8 @@ describe('PaymentsService', () => {
             creatorSubscription: {
               updateMany: vi.fn().mockResolvedValue({ count: 0 }),
             },
-            paymentDispute: { findFirst: vi.fn().mockResolvedValue(null) },
+            paymentDispute: { findMany: vi.fn().mockResolvedValue([]) },
+            adCampaignPayment: { findMany: vi.fn().mockResolvedValue([]) },
             platformPlan: {
               findUnique: vi.fn(),
               findFirst: vi.fn(),
@@ -393,9 +406,7 @@ describe('PaymentsService', () => {
     });
 
     it('sells no plan to whoever has with them the money of advertising that was shown', async () => {
-      prisma.paymentDispute.findFirst = vi.fn().mockResolvedValue({
-        id: 'd-1',
-      });
+      takenBack();
       await expect(
         service.createCheckout('u_1', 'plan_1', 'MONTHLY', 'prof_1'),
       ).rejects.toMatchObject({ errorCode: 'PAYMENT_TAKEN_BACK' });
@@ -2581,6 +2592,15 @@ describe('PaymentsService', () => {
         .fn()
         .mockResolvedValue({ count: 1 });
       stripeService.switchSubscriptionPrice = vi.fn();
+    });
+
+    it('charges no year to whoever has with them the money of advertising that was shown', async () => {
+      prisma.platformSubscription.findFirst = vi.fn().mockResolvedValue(row());
+      takenBack();
+      await expect(
+        service.switchPlanToYearly('u_1', 'prof_1'),
+      ).rejects.toMatchObject({ errorCode: 'PAYMENT_TAKEN_BACK' });
+      expect(stripeService.switchSubscriptionPrice).not.toHaveBeenCalled();
     });
 
     it('moves the monthly plan to its yearly price now, crediting the rest of the month, and keeps it yearly on the row', async () => {

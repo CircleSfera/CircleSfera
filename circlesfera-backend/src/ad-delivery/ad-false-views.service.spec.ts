@@ -177,6 +177,27 @@ describe('AdFalseViewsService', () => {
     ]);
   });
 
+  it('takes a click off the place it was counted in', async () => {
+    pay();
+    seen(1, true);
+    db.dayStats.push(
+      ...['FEED', 'FRAMES'].map((placement) => ({
+        ...db.stamp(),
+        adId: ad.id,
+        day: TUESDAY,
+        placement,
+        views: 5,
+        clicks: placement === 'FEED' ? 0 : 1,
+        spentCents: 2,
+      })),
+    );
+    await service.takeOff();
+    expect(db.dayStats).toMatchObject([
+      { views: 4, clicks: 0 },
+      { views: 5, clicks: 0 },
+    ]);
+  });
+
   describe('once the campaign is over', () => {
     beforeEach(() => {
       campaign.status = 'COMPLETED';
@@ -202,6 +223,40 @@ describe('AdFalseViewsService', () => {
       await service.takeOff();
       expect(payment.refundBudgetCents).toBe(995);
       expect(error).not.toHaveBeenCalled();
+      // The next run finds them: nothing was taken off yet.
+      expect(db.impressions).toHaveLength(4);
+      expect(adSet).toMatchObject({ viewCount: 10, spentCents: 5 });
+    });
+
+    it.each([
+      ['staff settled in part', { refundWaivedCents: 100 }, false],
+      ['the bank took back in part', {}, true],
+    ])('leaves them to staff of a payment %s', async (_how, change, lost) => {
+      const payment = pay({
+        refundBudgetCents: 0,
+        closedAt: new Date(),
+        ...change,
+      });
+      if (lost) {
+        db.disputes.push({
+          id: 'dispute',
+          stripePaymentIntentId: `pi-${payment.id}`,
+          status: 'lost',
+          amountCents: 500,
+          currency: 'EUR',
+        });
+      }
+      // Enough to owe more than what staff gave up.
+      Object.assign(adSet, { viewCount: 400, spentCents: 200 });
+      seen(396, true);
+      await service.takeOff();
+      expect(payment).toMatchObject({
+        refundBudgetCents: 200,
+        closedAt: null,
+        refundSkippedAt: expect.any(Date),
+        refundSkippedReason: 'views_not_real',
+      });
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
     });
 
     it('has the app give them back of one that was spent whole', async () => {
@@ -266,8 +321,9 @@ describe('AdFalseViewsService', () => {
       await service.takeOff();
       expect(first).toMatchObject({ refundBudgetCents: 2, closedAt: null });
       expect(again.refundBudgetCents).toBeNull();
-      // What it counts since then is not touched.
-      expect(campaign).toMatchObject({ spentCents: 5, peopleReached: 10 });
+      // What it has spent since then is not touched; the people reached are
+      // those of both payments.
+      expect(campaign).toMatchObject({ spentCents: 5, peopleReached: 6 });
     });
   });
 
