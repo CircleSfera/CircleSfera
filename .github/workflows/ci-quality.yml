@@ -91,30 +91,33 @@ jobs:
           npm run check:deps
 
       # The server makes and reads real videos with it. Without it the tests
-      # that do so could only be skipped.
-      - name: "Backend: Install FFmpeg"
-        timeout-minutes: 14
-        # Tried again when the package mirror does not answer, or stops
-        # answering halfway: a deploy waits for these tests too. Each try has
-        # its own limit, so that one that hangs leaves time for the next.
+      # that do so could only be skipped. The copy is kept between runs, so
+      # that they do not wait for the package mirror: a deploy waits for these
+      # tests too. The one a run on main keeps is read by pull requests and by
+      # the merge queue. Another release of the system, or a change to the
+      # script, makes a new one.
+      - name: "Backend: Where FFmpeg Is Kept"
+        id: ffmpeg
         run: |
-          apt() {
-            sudo timeout --kill-after=10 "$1" apt-get -qq \
-              -o DPkg::Lock::Timeout=30 \
-              -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "${@:2}" || {
-              local code=$?
-              echo "apt-get $2 ended with $code (124 or 137: it hung)."
-              return "$code"
-            }
-          }
-          for try in 1 2 3; do
-            apt 75 update && apt 120 install -y --fix-broken --no-install-recommends ffmpeg && break
-            [ "$try" = 3 ] && exit 1
-            sleep $((try * 10))
-            # One cut short may leave packages half set up.
-            sudo timeout --kill-after=10 30 dpkg --configure -a || true
-          done
-          ffmpeg -version | head -1
+          . /etc/os-release
+          echo "release=$ID-$VERSION_ID-$(dpkg --print-architecture)" >> "$GITHUB_OUTPUT"
+          echo "folder=$HOME/.cache/circlesfera-ffmpeg" >> "$GITHUB_OUTPUT"
+
+      - name: "Backend: Read the Kept FFmpeg"
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # Without it the program is installed: this is no reason to stop.
+        continue-on-error: true
+        with:
+          path: ${{ steps.ffmpeg.outputs.folder }}
+          key: ffmpeg-${{ steps.ffmpeg.outputs.release }}-${{ hashFiles('scripts/ci-ffmpeg.sh') }}
+
+      - name: "Backend: Prepare FFmpeg"
+        timeout-minutes: 14
+        env:
+          FOLDER: ${{ steps.ffmpeg.outputs.folder }}
+        run: |
+          bash scripts/ci-ffmpeg.sh "$FOLDER"
+          echo "$FOLDER/bin" >> "$GITHUB_PATH"
 
       - name: "Backend: Install, Build, Lint and Test (Enforce Coverage Thresholds)"
         run: |
