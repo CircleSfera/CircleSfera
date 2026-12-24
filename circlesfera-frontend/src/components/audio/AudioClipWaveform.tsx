@@ -193,7 +193,7 @@ export default function AudioClipWaveform({
 
         {isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-neutral-950/40">
-            <span className="text-[11px] font-medium text-neutral-300">
+            <span className="text-xs font-medium text-neutral-300">
               {t('modals.audio.waveform_loading')}
             </span>
           </div>

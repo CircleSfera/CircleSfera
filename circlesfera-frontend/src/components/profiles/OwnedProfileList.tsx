@@ -120,7 +120,7 @@ function ProfileRow({
           {t('settings.profiles.current')}
         </span>
       ) : restriction ? (
-        <span className="px-2 py-0.5 rounded-full bg-brand-secondary/10 border border-brand-secondary/30 text-[11px] font-medium text-brand-secondary shrink-0">
+        <span className="px-2 py-0.5 rounded-full bg-brand-secondary/10 border border-brand-secondary/30 text-xs font-medium text-brand-secondary shrink-0">
           {restriction}
         </span>
       ) : null}

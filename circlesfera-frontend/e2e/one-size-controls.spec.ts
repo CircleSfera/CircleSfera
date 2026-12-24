@@ -1,5 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
-import { prepareAuthenticatedSession } from './helpers/session';
+import {
+  prepareAuthenticatedSession,
+  prepareGuestSession,
+} from './helpers/session';
 
 /**
  * Every action and every box of one line is 48 px tall, wherever it stands,
@@ -90,3 +93,36 @@ for (const [label, viewport] of [
     }
   });
 }
+
+/** What an empty list says takes the width of its words, in the middle. */
+for (const [label, viewport] of [
+  ['on a phone', { width: 390, height: 844 }],
+  ['on desktop', { width: 1280, height: 800 }],
+] as const) {
+  test(`an empty list is as wide as its words, ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await staff(page);
+    await page.goto('http://admin.localhost:5173/reports');
+    const main = page.locator('#admin-content');
+    const card = main.locator('.w-fit.mx-auto.rounded-xl').first();
+    await expect(card).toBeVisible();
+    const [outer, inner] = [await main.boundingBox(), await card.boundingBox()];
+    if (!outer || !inner) throw new Error('not drawn');
+    expect(inner.width).toBeLessThan(340);
+    const left = inner.x - outer.x;
+    const right = outer.x + outer.width - (inner.x + inner.width);
+    expect(Math.abs(left - right)).toBeLessThan(2);
+  });
+}
+
+test('the public pages are written in the typeface of the brand', async ({
+  page,
+}) => {
+  await prepareGuestSession(page);
+  await page.goto('/pricing');
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toBeVisible();
+  expect(
+    await title.evaluate((node) => getComputedStyle(node).fontFamily),
+  ).toMatch(/^"?Inter/);
+});

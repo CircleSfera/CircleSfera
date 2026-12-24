@@ -42,7 +42,7 @@ export default function HelpCentre() {
         description={t('helpCentre.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-2xl px-4 pb-10 sm:px-5 sm:pb-12">
+      <div className="mx-auto w-full max-w-2xl px-6 pb-10 sm:pb-12">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
           eyebrow={t('helpCentre.badge')}
@@ -109,7 +109,7 @@ export default function HelpCentre() {
           )}
         </div>
 
-        <section className="mt-10 rounded-3xl glass-panel p-6 text-center sm:mt-14">
+        <section className="mx-auto mt-10 w-fit max-w-full rounded-3xl glass-panel p-6 text-center sm:mt-14">
           <h2 className="text-xl font-black tracking-tight text-white">
             {t('helpCentre.contact_title')}
           </h2>

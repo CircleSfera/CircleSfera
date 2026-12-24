@@ -3,9 +3,11 @@ import type { LucideIcon } from 'lucide-react';
 import { Inbox } from 'lucide-react';
 import { createContext, useContext } from 'react';
 
-// The one card of a page list while it has no rows to show.
+// The one card of a page list while it has no rows to show: as wide as what
+// it says. The rows it draws while loading say nothing, so they have a width
+// of their own.
 export const ADMIN_PAGE_LIST_STATE =
-  'bg-white/5 border border-white/10 rounded-xl overflow-hidden';
+  'mx-auto w-fit max-w-full has-data-skeleton:w-full has-data-skeleton:max-w-lg bg-white/5 border border-white/10 rounded-xl overflow-hidden';
 
 // True inside a list that stands on the page with no pane around it: what
 // it shows instead of rows is then drawn as that one card.
@@ -39,11 +41,11 @@ export function AdminEmptyState({
   const state = (
     <div
       className={clsx(
-        'flex flex-col mx-auto max-w-xs w-full',
+        'flex flex-col mx-auto max-w-xs w-fit',
         isStart
           ? 'items-start text-left'
           : 'items-center justify-center text-center',
-        compact ? 'py-4 px-2 gap-1.5' : 'py-6 px-3 gap-2',
+        compact ? 'py-4 px-4 gap-1.5' : 'py-6 px-6 gap-2',
         className,
       )}
     >
@@ -57,7 +59,7 @@ export function AdminEmptyState({
       </div>
       <p className="text-xs font-semibold text-white/70">{title}</p>
       {description && (
-        <p className="text-[11px] text-white/50 max-w-xs leading-snug">
+        <p className="text-xs text-white/50 max-w-xs leading-snug">
           {description}
         </p>
       )}

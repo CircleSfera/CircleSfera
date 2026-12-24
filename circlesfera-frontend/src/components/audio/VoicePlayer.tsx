@@ -164,13 +164,13 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({
       </div>
 
       {/* Speed & Timer */}
-      <div className="flex items-center space-x-1.5 text-[11px] font-bold text-gray-300 shrink-0">
+      <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-300 shrink-0">
         <span>{formatTime(currentTime > 0 ? currentTime : duration)}</span>
         <button
           type="button"
           onClick={cycleSpeed}
           aria-label={t('voice.speed', { speed: speeds[speedIndex] })}
-          className="min-h-11 min-w-11 px-1.5 py-0.5 bg-white/10 hover:bg-white/20 active:scale-95 rounded-md text-[10px] text-accent-blue font-extrabold transition-all"
+          className="min-h-11 min-w-11 px-1.5 py-0.5 bg-white/10 hover:bg-white/20 active:scale-95 rounded-md text-xs text-accent-blue font-extrabold transition-all"
         >
           {speeds[speedIndex]}x
         </button>

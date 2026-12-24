@@ -88,7 +88,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
                 size={10}
               />
             </span>
-            <span className="text-[10px] text-zinc-400 font-bold tracking-wider truncate">
+            <span className="text-xs text-zinc-400 truncate">
               {user.fullName || t('suggestions.suggested')}
             </span>
           </div>
@@ -97,7 +97,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
           type="button"
           onClick={handleFollow}
           disabled={loading}
-          className="text-xs font-black uppercase tracking-wider text-brand-primary-text hover:text-brand-secondary transition-colors pl-2 disabled:opacity-50"
+          className="min-h-11 shrink-0 rounded-xl px-3 -mr-3 text-sm font-semibold text-brand-primary-text hover:bg-white/5 transition-colors disabled:opacity-50"
         >
           {loading ? '...' : t('suggestions.follow')}
         </button>
@@ -142,7 +142,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
             size={12}
           />
         </span>
-        <span className="text-xs text-zinc-400 font-bold tracking-wider truncate w-full text-center mb-4">
+        <span className="text-xs text-zinc-400 truncate w-full text-center mb-4">
           {user.fullName || t('suggestions.suggested')}
         </span>
       </Link>
@@ -150,7 +150,7 @@ export const SuggestedUserCard: React.FC<SuggestedUserCardProps> = ({
         type="button"
         onClick={handleFollow}
         disabled={loading}
-        className="w-full py-1.5 bg-brand-primary/10 hover:bg-brand-primary text-brand-primary-text hover:text-white text-xs font-black tracking-wider rounded-lg px-4 disabled:opacity-50 transition-all active:scale-95 border border-brand-primary/20 hover:border-transparent"
+        className="min-h-11 w-full rounded-xl border border-brand-primary/20 bg-brand-primary/10 px-4 text-sm font-semibold text-brand-primary-text transition-all hover:border-transparent hover:bg-brand-primary hover:text-white active:scale-95 disabled:opacity-50"
       >
         {loading ? '...' : t('suggestions.follow')}
       </button>

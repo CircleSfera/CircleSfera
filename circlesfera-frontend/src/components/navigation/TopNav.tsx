@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import logoSrc from '../../assets/logo.png';
 import { useNotificationsStore } from '../../stores/notificationsStore';
+import { CountBadge } from '../ui/CountBadge';
 
 // Height: 52px (var(--nav-top-height), within 48–56px range)
 // Compact: logo center, notifications + DMs right
@@ -65,19 +66,10 @@ export default function TopNav() {
           style={{ width: 44, height: 44 }}
         >
           <Bell size={20} strokeWidth={1.8} />
-          {unreadCount > 0 && (
-            <span
-              className="absolute top-1.5 right-1.5 min-w-4 h-4 flex items-center justify-center font-bold text-white rounded-full"
-              style={{
-                fontSize: '9px',
-                background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                boxShadow: '0 2px 6px rgba(239,68,68,0.5)',
-                padding: '0 3px',
-              }}
-            >
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </span>
-          )}
+          <CountBadge
+            count={unreadCount}
+            className="absolute top-0.5 right-0.5 flex"
+          />
         </Link>
 
         {/* Messages */}
@@ -89,19 +81,10 @@ export default function TopNav() {
           style={{ width: 44, height: 44 }}
         >
           <MessageCircle size={20} strokeWidth={1.8} />
-          {unreadMessagesCount > 0 && (
-            <span
-              className="absolute top-1.5 right-1.5 min-w-4 h-4 flex items-center justify-center font-bold text-white rounded-full"
-              style={{
-                fontSize: '9px',
-                background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                boxShadow: '0 2px 6px rgba(239,68,68,0.5)',
-                padding: '0 3px',
-              }}
-            >
-              {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-            </span>
-          )}
+          <CountBadge
+            count={unreadMessagesCount}
+            className="absolute top-0.5 right-0.5 flex"
+          />
         </Link>
       </div>
     </div>

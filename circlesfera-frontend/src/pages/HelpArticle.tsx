@@ -40,7 +40,7 @@ export default function HelpArticle() {
         noIndex={missing}
       />
 
-      <article className="mx-auto w-full max-w-2xl px-4 pt-8 pb-10 sm:px-5 sm:pt-12 sm:pb-12">
+      <article className="mx-auto w-full max-w-2xl px-6 pt-8 pb-10 sm:pt-12 sm:pb-12">
         <Link
           to="/help"
           className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-white/70 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
@@ -77,7 +77,7 @@ export default function HelpArticle() {
           </div>
         )}
 
-        <section className="mt-10 rounded-3xl glass-panel p-6 text-center sm:mt-14">
+        <section className="mx-auto mt-10 w-fit max-w-full rounded-3xl glass-panel p-6 text-center sm:mt-14">
           <h2 className="text-xl font-black tracking-tight text-white">
             {t('helpCentre.contact_title')}
           </h2>

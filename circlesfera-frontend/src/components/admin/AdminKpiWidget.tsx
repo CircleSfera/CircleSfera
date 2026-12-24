@@ -27,7 +27,7 @@ export function AdminKpiWidget({
     <div className="glass-panel p-2 sm:p-2.5 rounded-lg relative overflow-hidden">
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-white/50 text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-0.5 leading-tight line-clamp-2">
+          <p className="text-white/60 text-xs font-medium mb-0.5 leading-tight line-clamp-2">
             {title}
           </p>
           {/* From sm the trend sits on the line of the figure, so a row of
@@ -37,7 +37,7 @@ export function AdminKpiWidget({
               {value}
             </p>
             {trend && (
-              <p className="flex items-baseline gap-1.5 mt-0.5 sm:mt-0 text-[10px] sm:text-xs">
+              <p className="flex items-baseline gap-1.5 mt-0.5 sm:mt-0 text-xs">
                 <span
                   className={`font-bold ${
                     trend.value >= 0 ? 'text-emerald-400' : 'text-rose-400'

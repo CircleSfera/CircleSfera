@@ -47,7 +47,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
             {description && (
               <span
                 id={descriptionId}
-                className={`text-white/45 ${compact ? 'text-[11px] leading-snug' : 'text-xs text-gray-300'}`}
+                className={`text-white/45 ${compact ? 'text-xs leading-snug' : 'text-xs text-gray-300'}`}
               >
                 {description}
               </span>

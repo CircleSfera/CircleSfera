@@ -9,6 +9,8 @@ import {
   visibleSettingsNavGroups,
 } from './settingsNav';
 
+import { SettingsPageTitle } from './settingsPageTitle';
+
 interface SettingsShellProps {
   section: SettingsSectionId | null;
   children: React.ReactNode;
@@ -36,7 +38,7 @@ export default function SettingsShell({
     <div className="min-h-dvh pb-[calc(var(--nav-bottom-height)+env(safe-area-inset-bottom,0px)+1rem)] md:pb-12 pt-2 md:pt-6">
       <div
         data-testid="settings-column"
-        className={`px-4 md:px-6 ${isHub ? 'max-w-xl mx-auto' : 'max-w-5xl'}`}
+        className={`px-4 md:px-6 ${isHub ? 'max-w-md mx-auto' : 'max-w-3xl mx-auto'}`}
       >
         {/* Page header */}
         <div className="mb-4 md:mb-6 flex items-center gap-3">
@@ -122,7 +124,9 @@ export default function SettingsShell({
             id="settings-main"
             className="flex-1 min-w-0 outline-none"
           >
-            {children}
+            <SettingsPageTitle.Provider value={section ? title : null}>
+              {children}
+            </SettingsPageTitle.Provider>
           </div>
         </div>
       </div>

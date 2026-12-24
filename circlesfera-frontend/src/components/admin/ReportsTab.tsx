@@ -445,7 +445,7 @@ export default function ReportsTab({ onToast }: Props) {
                         <span className="flex flex-col gap-0.5">
                           <span>{targetName(report.targetType)}</span>
                           {assignee && (
-                            <span className="text-[11px] text-brand-primary-text/80">
+                            <span className="text-xs text-brand-primary-text/80">
                               {t('admin.reports.assigned_to', {
                                 username: assignee,
                               })}
@@ -466,7 +466,7 @@ export default function ReportsTab({ onToast }: Props) {
                             {formatWaiting(report.createdAt, i18n.language, t)}
                           </span>
                           {report.resolvedAt && (
-                            <span className="text-[11px] text-white/50">
+                            <span className="text-xs text-white/50">
                               {t('admin.reports.resolved_at', {
                                 date: formatDay(
                                   report.resolvedAt,
@@ -794,7 +794,7 @@ export default function ReportsTab({ onToast }: Props) {
                           </div>
                         )}
                         <div className="text-center space-y-1">
-                          <p className="text-[11px] font-semibold text-white/50 uppercase tracking-wide">
+                          <p className="text-xs font-semibold text-white/50 uppercase tracking-wide">
                             {selectedReport.targetType === 'USER'
                               ? t('admin.reports.target_user')
                               : t('admin.reports.target_message')}

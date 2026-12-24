@@ -169,7 +169,7 @@ export default function UserVerificationTab({
         subtitle={t('admin.verification.subtitle')}
       />
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 shrink-0">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 shrink-0">
         <StatCard
           compact
           label={t('admin.verification.kyc_completed', 'Verified users')}
@@ -369,7 +369,7 @@ export default function UserVerificationTab({
 
                 <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-6">
                   <section>
-                    <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-3">
+                    <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
                       {t('admin.verification.kyc_status_title')}
                     </h4>
 
@@ -377,7 +377,7 @@ export default function UserVerificationTab({
                       <div className="flex flex-wrap items-center gap-2">
                         {selectedUser.identityVerifiedAt ? (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-green-500/10 text-green-400 text-[11px] font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-green-500/10 text-green-400 text-xs font-semibold uppercase tracking-wide">
                               <CheckCircle2 size={13} />
                               {t('admin.verification.kyc_verified_title')}
                             </span>
@@ -395,7 +395,7 @@ export default function UserVerificationTab({
                           </>
                         ) : selectedUser.stripeIdentitySessionId ? (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-yellow-500/10 text-yellow-400 text-[11px] font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-yellow-500/10 text-yellow-400 text-xs font-semibold uppercase tracking-wide">
                               <Clock size={13} />
                               {t('admin.verification.kyc_session_title')}
                             </span>
@@ -405,7 +405,7 @@ export default function UserVerificationTab({
                           </>
                         ) : (
                           <>
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 text-white/70 text-[11px] font-semibold uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/5 text-white/70 text-xs font-semibold uppercase tracking-wide">
                               <UserX size={13} />
                               {t('admin.verification.kyc_not_started_title')}
                             </span>
@@ -468,7 +468,7 @@ export default function UserVerificationTab({
 
                   {canEdit ? (
                     <section>
-                      <h4 className="text-[11px] font-semibold text-white/50 uppercase tracking-wide mb-3">
+                      <h4 className="text-xs font-semibold text-white/50 uppercase tracking-wide mb-3">
                         {t('admin.verification.level_controls_title')}
                       </h4>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-3">

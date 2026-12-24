@@ -14,6 +14,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
 import { hasCreatorTools } from '../../utils/creatorTools';
+import { CountBadge } from '../ui/CountBadge';
 
 // A capsule of glass, whole, a little above the bottom edge. Under it the
 // page ends: a floor of the page's own colour rises behind the capsule, so
@@ -137,7 +138,7 @@ export default function BottomNav() {
 
                 {/* Label — always visible for native feel */}
                 <span
-                  className={`relative z-10 text-[10px] leading-none ${
+                  className={`relative z-10 text-xs leading-none ${
                     isActive ? 'font-semibold' : 'font-medium'
                   }`}
                 >
@@ -145,18 +146,10 @@ export default function BottomNav() {
                 </span>
 
                 {/* Notification badge */}
-                {item.badge > 0 && (
-                  <span
-                    className="absolute -top-0.5 right-0 min-w-4 h-4 flex items-center justify-center font-bold text-white rounded-full px-1"
-                    style={{
-                      fontSize: '9px',
-                      background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                      boxShadow: '0 2px 6px rgba(239,68,68,0.5)',
-                    }}
-                  >
-                    {item.badge > 99 ? '99+' : item.badge}
-                  </span>
-                )}
+                <CountBadge
+                  count={item.badge}
+                  className="absolute -top-0.5 right-0 flex"
+                />
               </motion.div>
             );
 

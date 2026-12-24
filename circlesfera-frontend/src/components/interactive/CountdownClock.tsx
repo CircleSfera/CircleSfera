@@ -52,7 +52,7 @@ export function CountdownClock({ endsAt }: { endsAt: string }) {
           <span className="block text-lg font-black tabular-nums leading-tight text-white">
             {String(value).padStart(2, '0')}
           </span>
-          <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/55">
+          <span className="block text-xs font-semibold uppercase tracking-wider text-white/55">
             {unit}
           </span>
         </div>

@@ -156,7 +156,7 @@ export default function CompanySettings() {
           {t('settings.company.needs_identity')}
         </p>
         <Button
-          variant="white"
+          variant="primary"
           onClick={() => promptIdentityVerification(t)}
           className="self-start"
         >
@@ -468,7 +468,7 @@ function DetailsForm({
       ) : null}
       <Button
         type="submit"
-        variant="white"
+        variant="primary"
         isLoading={save.isPending}
         className="self-start"
       >
@@ -646,7 +646,7 @@ function DraftSteps({
                 ) : null,
               )}
               <Button
-                variant="white"
+                variant="primary"
                 onClick={() => checkDomain.mutate()}
                 isLoading={checkDomain.isPending}
                 className="self-start"
@@ -708,7 +708,7 @@ function DraftSteps({
                     maxLength={6}
                   />
                   <Button
-                    variant="white"
+                    variant="primary"
                     onClick={() => confirmCode.mutate()}
                     isLoading={confirmCode.isPending}
                     disabled={code.trim().length !== 6}

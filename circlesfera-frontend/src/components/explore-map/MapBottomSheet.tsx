@@ -102,7 +102,7 @@ export default function MapBottomSheet({
                   {title}
                 </h2>
                 {subtitle ? (
-                  <p className="text-[11px] text-white/50 mt-0.5 truncate">
+                  <p className="text-xs text-white/50 mt-0.5 truncate">
                     {subtitle}
                   </p>
                 ) : null}

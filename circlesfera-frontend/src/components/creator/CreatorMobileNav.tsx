@@ -122,7 +122,7 @@ export function CreatorMobileDrawer({ isOpen, onClose }: Props) {
         >
           {CREATOR_NAV_GROUPS.map((group) => (
             <div key={group.labelKey} className="space-y-1.5">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-white/40 px-1 mb-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white/40 px-1 mb-2">
                 {t(group.labelKey)}
               </h3>
               <div className="grid grid-cols-2 gap-2">

@@ -274,7 +274,7 @@ export default function Onboarding() {
                   maxLength={160}
                   className=" resize-none"
                 />
-                <div className="text-right text-[10px] text-white/40 font-medium mt-1">
+                <div className="text-right text-xs text-white/40 font-medium mt-1">
                   {bio.length}/160
                 </div>
               </div>

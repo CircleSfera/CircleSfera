@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { Card } from '../ui';
+import { SettingsPageTitle } from './settingsPageTitle';
 
 interface SettingsSectionProps {
   title: string;
@@ -17,10 +18,19 @@ export default function SettingsSection({
   className = '',
   card = true,
 }: SettingsSectionProps) {
+  // Still there for a screen reader, which goes from heading to heading.
+  const isPageTitle = useContext(SettingsPageTitle) === title;
+
   return (
     <section className={`space-y-3 ${className}`}>
       <div>
-        <h2 className="text-lg font-semibold text-white tracking-tight">
+        <h2
+          className={
+            isPageTitle
+              ? 'sr-only'
+              : 'text-lg font-semibold text-white tracking-tight'
+          }
+        >
           {title}
         </h2>
         {description ? (

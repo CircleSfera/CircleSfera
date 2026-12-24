@@ -3,6 +3,9 @@
 @import "tailwindcss";
 
 @theme {
+  /* The typeface of the brand, also for what asks for the sans one by class. */
+  --font-sans: "Inter", system-ui, Avenir, Helvetica, Arial, sans-serif;
+
   --color-brand-primary: var(--brand-primary);
   --color-brand-primary-text: var(--brand-primary-text);
   --color-brand-secondary: var(--brand-secondary);
@@ -244,6 +247,7 @@
      purple fills; this tone is what is written in purple. */
   --brand-primary-text: #a97eff;
   --brand-secondary: #ff5757; /* Coral red */
+  --brand-secondary-fill: #d93340; /* The coral under white text */
   --brand-accent: #ff7657; /* Soft Coral */
   --brand-blue: #5271ff; /* Electric Blue */
 
@@ -779,7 +783,7 @@ video {
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: linear-gradient(90deg, #dc2626, #b91c1c);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -801,12 +805,18 @@ video {
 
 /* Gradient Button */
 
+/* The brand gradient under white text: both ends darker than the brand
+   colours, so the text reads at 4.5 to 1 or more all along it. */
+.brand-fill,
 .btn-gradient-brand {
   background: linear-gradient(
     90deg,
-    var(--brand-secondary) 0%,
-    var(--brand-primary) 100%
+    var(--brand-secondary-fill) 0%,
+    color-mix(in srgb, var(--brand-primary) 88%, black) 100%
   );
+}
+
+.btn-gradient-brand {
   color: white;
   border: none;
   font-weight: 700;

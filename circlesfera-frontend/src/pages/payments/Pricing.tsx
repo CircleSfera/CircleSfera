@@ -258,7 +258,7 @@ export default function Pricing() {
   return (
     <MarketingPage withFooter={!isAuthenticated}>
       {consent.dialog}
-      <div className="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6 sm:pb-20">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
         <MarketingPageHeader
           align="center"
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"

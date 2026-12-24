@@ -22,6 +22,7 @@ import {
   type PasskeyInfo,
 } from '../../services/passkey.service';
 import { logger } from '../../utils/logger';
+import { Button } from '../ui';
 
 export const PasskeySettings: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -139,8 +140,8 @@ export const PasskeySettings: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6">
-        <div className="flex items-start md:items-center gap-3">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start gap-3">
           <div className="p-3 bg-brand-primary/10 rounded-2xl text-brand-primary-text border border-brand-primary/20">
             <Fingerprint size={24} />
           </div>
@@ -161,11 +162,10 @@ export const PasskeySettings: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
+        <Button
           onClick={handleRegister}
           disabled={loading || loadingPasskeys || loadFailed || atLimit}
-          className="flex items-center justify-center gap-2 px-4 py-2 bg-brand-primary hover:bg-brand-primary/90 text-white min-h-11 text-xs font-semibold rounded-full transition-all shadow-lg shadow-brand-primary/20 disabled:opacity-50 shrink-0"
+          className="button-alone"
         >
           {loading ? (
             <Loader2 size={16} className="animate-spin" />
@@ -173,7 +173,7 @@ export const PasskeySettings: React.FC = () => {
             <Plus size={16} />
           )}
           {t('settings.passkey_settings.add_new')}
-        </button>
+        </Button>
       </div>
 
       {atLimit && !error && (

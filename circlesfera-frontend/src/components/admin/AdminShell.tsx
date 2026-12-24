@@ -79,7 +79,7 @@ export default function AdminShell({
   }, []);
 
   return (
-    <div className="admin-shell min-h-dvh px-3 pb-5 pt-3 sm:px-5 sm:pt-4 sm:pb-6 lg:px-6 lg:pt-5 max-w-425 mx-auto text-white">
+    <div className="admin-shell min-h-dvh px-4 pb-5 pt-3 sm:px-5 sm:pt-4 sm:pb-6 lg:px-6 lg:pt-5 max-w-425 mx-auto text-white">
       {/* The first stop of the keyboard: past the search and the list of
           sections, straight to the section. Seen only while it has focus. */}
       <button
@@ -125,12 +125,12 @@ export default function AdminShell({
                 </h1>
                 <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-brand-primary/15 border border-brand-primary/25 shrink-0">
                   <ShieldCheck size={10} className="text-brand-primary-text" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-brand-primary-text">
+                  <span className="text-xs font-bold uppercase tracking-widest text-brand-primary-text">
                     {t('adminPanel.staff')}
                   </span>
                 </span>
               </div>
-              <p className="text-[11px] text-white/50 truncate leading-tight">
+              <p className="text-xs text-white/50 truncate leading-tight">
                 {activeItem ? t(activeItem.labelKey) : activeTab}
               </p>
             </div>
@@ -151,7 +151,7 @@ export default function AdminShell({
                     : 'admin.search_placeholder',
                 )}
               </span>
-              <kbd className="hidden md:flex items-center gap-1 text-[10px] font-mono font-bold border border-white/10 bg-white/10 text-white/70 rounded px-1.5 py-0.5">
+              <kbd className="hidden md:flex items-center gap-1 text-xs font-mono font-bold border border-white/10 bg-white/10 text-white/70 rounded px-1.5 py-0.5">
                 <Command size={10} /> K
               </kbd>
             </button>
@@ -173,7 +173,7 @@ export default function AdminShell({
           ref={contentRef}
           id="admin-content"
           tabIndex={-1}
-          className="flex-1 w-full min-w-0 space-y-1 focus:outline-none"
+          className="flex-1 w-full min-w-0 space-y-1 max-sm:px-4 focus:outline-none"
         >
           <StaffPasswordNotice />
           <StaffPasskeyNotice />
@@ -243,7 +243,7 @@ function AdminAccountMenu() {
             <p className="text-xs font-semibold text-white truncate">
               {admin.displayName}
             </p>
-            <p className="text-[11px] text-white/50 truncate">{admin.email}</p>
+            <p className="text-xs text-white/50 truncate">{admin.email}</p>
           </div>
           <a
             href={

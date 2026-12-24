@@ -179,14 +179,14 @@ export default function CreateBottomSheet() {
 
         <span
           className={`font-semibold text-white mt-0.5 ${
-            compact ? 'text-[11px] md:text-sm' : 'text-xs md:text-[15px]'
+            compact ? 'text-xs md:text-sm' : 'text-xs md:text-[15px]'
           }`}
         >
           {item.label}
         </span>
 
         {item.badge && (
-          <span className="absolute top-2 right-2 bg-blue-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-[0_0_10px_rgba(37,99,235,0.5)]">
+          <span className="absolute top-2 right-2 bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full shadow-[0_0_10px_rgba(37,99,235,0.5)]">
             {item.badge}
           </span>
         )}
@@ -245,7 +245,7 @@ export default function CreateBottomSheet() {
 
             <div className="overflow-y-auto overscroll-contain px-3.5 pt-4 pb-6 md:pb-10 space-y-5">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
                   {t('create_menu.section_content')}
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 md:gap-3">
@@ -254,7 +254,7 @@ export default function CreateBottomSheet() {
               </div>
 
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-white/35 px-1 mb-2.5">
                   {t('create_menu.section_more')}
                 </p>
                 <div className="grid grid-cols-3 gap-2 md:gap-2.5">

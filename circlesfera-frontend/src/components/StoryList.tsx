@@ -105,13 +105,13 @@ export default function StoryList() {
             <div className="text-center w-full">
               <span
                 className="block whitespace-nowrap text-gray-300 font-medium"
-                style={{ fontSize: 'var(--text-badge, 11px)' }}
+                style={{ fontSize: 'var(--text-badge, 12px)' }}
               >
                 {stream.host.profile?.username}
               </span>
               <span
                 className="uppercase font-bold text-red-500 block truncate w-full"
-                style={{ fontSize: '9px', letterSpacing: '0.04em' }}
+                style={{ fontSize: '12px' }}
               >
                 {t('live.badge')}
               </span>
@@ -177,7 +177,7 @@ export default function StoryList() {
                 </div>
                 <span
                   className={`truncate w-full text-center ${allViewed ? 'text-gray-500' : 'text-gray-300'}`}
-                  style={{ fontSize: 'var(--text-badge, 11px)' }}
+                  style={{ fontSize: 'var(--text-badge, 12px)' }}
                 >
                   {t('story.you')}
                 </span>
@@ -238,7 +238,7 @@ export default function StoryList() {
               </div>
               <span
                 className="text-gray-400 group-hover:text-white transition-colors text-center whitespace-nowrap"
-                style={{ fontSize: 'var(--text-badge, 11px)' }}
+                style={{ fontSize: 'var(--text-badge, 12px)' }}
               >
                 {t('story.yours')}
               </span>
@@ -306,7 +306,7 @@ export default function StoryList() {
                 </div>
                 <span
                   className={`truncate w-full text-center ${allViewed ? 'text-gray-600' : 'text-gray-300'}`}
-                  style={{ fontSize: 'var(--text-badge, 11px)' }}
+                  style={{ fontSize: 'var(--text-badge, 12px)' }}
                 >
                   {group.profile?.username}
                 </span>

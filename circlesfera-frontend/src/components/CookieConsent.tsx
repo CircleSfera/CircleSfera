@@ -123,11 +123,7 @@ export default function CookieConsent() {
                 type="button"
                 onClick={() => decide(true)}
                 whileTap={{ scale: 0.97 }}
-                className="h-11 flex items-center justify-center px-3 sm:w-44 rounded-xl text-sm font-semibold text-white"
-                style={{
-                  background:
-                    'linear-gradient(90deg, #ff5757 0%, #884cff 100%)',
-                }}
+                className="brand-fill h-11 flex items-center justify-center px-3 sm:w-44 rounded-xl text-sm font-semibold text-white"
               >
                 <span className="truncate">{t('cookieConsent.accept')}</span>
               </motion.button>
