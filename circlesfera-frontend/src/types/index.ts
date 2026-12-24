@@ -70,6 +70,8 @@ export type Story = IStory & {
   qnaBox?: StoryStickerRef | null;
   /** Polls, questions and the rest, where the creator placed them. */
   stickers?: FeedSticker[];
+  /** The post of an ad that plays between stories, as one more of them. */
+  adPost?: Post;
 };
 export type Collection = ICollection & {
   description?: string | null;

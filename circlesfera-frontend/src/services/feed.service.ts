@@ -15,6 +15,12 @@ export const feedApi = {
       params: { page, limit },
     }),
 
+  // The ads to show between the stories of one person and the next.
+  getBetweenStories: (places: number) =>
+    apiClient
+      .get<{ data: Post[] }>('feed/between-stories', { params: { places } })
+      .then((response) => response.data.data),
+
   // Posts of the Profiles one keeps as Favorites, newest first.
   getFavorites: (page = 1, limit = 10) =>
     apiClient.get<PaginatedResponse<Post>>('feed/favorites', {

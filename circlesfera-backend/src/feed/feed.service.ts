@@ -1,12 +1,13 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Visibility } from '@prisma/client';
+import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { AIService } from '../ai/ai.service.js';
 import {
   loadViewerContent,
   matureWhere,
   shouldBlur,
+  type ViewerContent,
 } from '../common/content/viewer-content.js';
 import {
   createPaginatedResult,
@@ -852,20 +853,43 @@ export class FeedService {
       page.data,
       profileId,
       'FEED',
-      async (where, content) => {
-        const posts = await this.prisma.post.findMany({
-          where,
-          include: this.postHydrationInclude(profileId),
-        });
-        return posts.map(({ likes, media, ...post }) => ({
-          ...post,
-          collaborator: shownCollaborator(post.collaborator),
-          media: media.map(resolveMediaFields),
-          isLiked: Array.isArray(likes) && likes.length > 0,
-          shouldBlurSensitive: shouldBlur(post, content, profileId),
-        }));
-      },
+      (where, content) => this.loadPaidPosts(where, content, profileId),
     );
     return { ...page, data };
+  }
+
+  // The ads to show between the stories of one person and the next. Not one
+  // that would show blurred: a story has nothing to uncover it with.
+  async betweenStories(profileId: string, places: number) {
+    return this.paidPosts.choose(
+      [],
+      places,
+      profileId,
+      'STORIES',
+      (where, content) =>
+        this.loadPaidPosts(
+          { AND: [where, { contentRating: 'GENERAL' }] },
+          content,
+          profileId,
+        ),
+    );
+  }
+
+  private async loadPaidPosts(
+    where: Prisma.PostWhereInput,
+    content: ViewerContent,
+    profileId: string,
+  ) {
+    const posts = await this.prisma.post.findMany({
+      where,
+      include: { ...this.postHydrationInclude(profileId), audio: true },
+    });
+    return posts.map(({ likes, media, ...post }) => ({
+      ...post,
+      collaborator: shownCollaborator(post.collaborator),
+      media: media.map(resolveMediaFields),
+      isLiked: Array.isArray(likes) && likes.length > 0,
+      shouldBlurSensitive: shouldBlur(post, content, profileId),
+    }));
   }
 }

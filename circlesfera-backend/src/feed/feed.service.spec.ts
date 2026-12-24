@@ -1323,6 +1323,47 @@ describe('FeedService', () => {
         });
       });
 
+      it('gives those between stories, never one that would show blurred', async () => {
+        mockAdDelivery.candidates
+          .mockClear()
+          .mockResolvedValueOnce([adOf('a'), adOf('b'), adOf('c')]);
+        mockAdDelivery.keepGiven.mockClear();
+        mockPrismaService.promotion.findMany.mockClear();
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
+        });
+        mockPrismaService.post.findMany.mockResolvedValueOnce(
+          ['a', 'b', 'c'].map((id) => ({
+            id: `post-of-${id}`,
+            likes: [],
+            media: [],
+          })),
+        );
+
+        const between = await service.betweenStories('viewer-prof', 2);
+
+        expect(between).toMatchObject([
+          { id: 'post-of-a', isPromoted: true, ad: { id: 'a' } },
+          { id: 'post-of-b', isPromoted: true, ad: { id: 'b' } },
+        ]);
+        expect(mockAdDelivery.candidates).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: 'viewer-user' }),
+          'STORIES',
+          [],
+        );
+        expect(mockAdDelivery.keepGiven).toHaveBeenCalledWith(
+          ['a', 'b'],
+          'viewer-user',
+          'STORIES',
+        );
+        // Promotions are of the feed only.
+        expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+        expect(
+          mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where.AND,
+        ).toContainEqual({ contentRating: 'GENERAL' });
+      });
+
       it('looks for none for someone under 18 or on a plan without them', async () => {
         mockAdDelivery.candidates.mockClear();
         await feedSeenBy('BASIC', false, {}, [], null);

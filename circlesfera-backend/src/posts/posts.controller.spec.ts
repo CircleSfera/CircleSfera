@@ -151,6 +151,20 @@ describe('PostsController', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('gives a team member the Frames without the ads', async () => {
+    mockService.getFramesFeed.mockResolvedValue({
+      data: [{ id: 'frame' }, { id: 'ad', isPromoted: true }],
+    });
+    const controller = app.get(PostsController);
+    const idsFor = async (user: typeof TEST_USER) =>
+      (await controller.getFrames(user, { page: 1, limit: 10 })).data.map(
+        ({ id }) => id,
+      );
+    expect(await idsFor(TEST_USER)).toEqual(['frame', 'ad']);
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    expect(await idsFor(member)).toEqual(['frame']);
+  });
+
   it('never gives a team member the "promoted" reason', async () => {
     mockWhy.why.mockResolvedValue({
       reasons: [
