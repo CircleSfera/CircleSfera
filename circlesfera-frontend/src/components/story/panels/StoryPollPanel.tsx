@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { BarChart2, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { CREATE_PRIMARY } from '../../create-post/createStyles';
+import { Button } from '../../ui';
+import { buttonLook } from '../../ui/buttonLook';
 import {
   POLL_MAX_OPTIONS,
   POLL_MIN_OPTIONS,
@@ -122,14 +123,14 @@ export default function StoryPollPanel({
           </div>
         ))}
         {pollOptions.length < POLL_MAX_OPTIONS ? (
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => onPollOptionsChange([...pollOptions, ''])}
-            className="min-h-11 px-3 inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-white/80 bg-white/6 border border-white/10 hover:bg-white/10"
           >
             <Plus size={16} aria-hidden />
             {t('createPost.storyComposer.poll_add_option')}
-          </button>
+          </Button>
         ) : null}
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
@@ -151,7 +152,7 @@ export default function StoryPollPanel({
         type="button"
         onClick={onAddPoll}
         disabled={!pollQuestion.trim()}
-        className={`button-alone ${CREATE_PRIMARY}`}
+        className={`button-alone ${buttonLook('primary')}`}
       >
         {t('createPost.storyComposer.add_poll')}
       </button>

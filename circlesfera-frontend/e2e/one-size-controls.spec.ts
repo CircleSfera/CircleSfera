@@ -1,7 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  createScenarioUser,
   prepareAuthenticatedSession,
   prepareGuestSession,
+  testProfile,
 } from './helpers/session';
 
 /**
@@ -125,4 +127,44 @@ test('the public pages are written in the typeface of the brand', async ({
   expect(
     await title.evaluate((node) => getComputedStyle(node).fontFamily),
   ).toMatch(/^"?Inter/);
+});
+
+test.describe('on a phone, two actions side by side', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Follow and Message are as wide as each other', async ({ page }) => {
+    await prepareAuthenticatedSession(page);
+    const host = createScenarioUser({
+      scenario: 'pair',
+      username: 'ana.costa',
+    });
+    await page.route('**/api/v1/profiles/ana.costa', (route) =>
+      route.fulfill({ json: testProfile({ id: 'pair-1' }, host) }),
+    );
+    await page.goto('/ana.costa');
+    const boxes = [];
+    for (const name of ['Seguir', 'Mensaje']) {
+      const button = page.getByRole('button', { name, exact: true }).last();
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      if (!box) throw new Error('not drawn');
+      boxes.push(box);
+    }
+    expect(Math.abs(boxes[0].width - boxes[1].width)).toBeLessThan(1);
+    expect(boxes.map((box) => Math.round(box.height))).toEqual([48, 48]);
+  });
+
+  test('the public pages do not stretch their main action', async ({
+    page,
+  }) => {
+    await prepareGuestSession(page);
+    await page.goto('/explore');
+    const action = page.locator('main').getByRole('link', {
+      name: 'Crear cuenta',
+    });
+    await expect(action.first()).toBeVisible();
+    const box = await action.first().boundingBox();
+    expect(box?.width).toBeLessThan(240);
+    expect(Math.round(box?.height ?? 0)).toBe(48);
+  });
 });

@@ -17,11 +17,8 @@ import { useBackGuard } from '../../hooks/useBackGuard';
 import type { StoryElement } from '../../types';
 import { PHOTO_FILTERS } from '../photo-editor/photoEditor.constants';
 import type { StoryStroke } from '../story/Editor/StoryCanvas';
-import {
-  CREATE_FULL_SCREEN,
-  CREATE_GLASS_ICON,
-  CREATE_PRIMARY,
-} from './createStyles';
+import { buttonLook } from '../ui/buttonLook';
+import { CREATE_FULL_SCREEN, CREATE_GLASS_ICON } from './createStyles';
 import { formatClipClock } from './FrameClipControls';
 import FrameClipsOrder from './FrameClipsOrder';
 import FrameClipTrimBar from './FrameClipTrimBar';
@@ -249,7 +246,7 @@ export default function FrameClipsEditor({
             })
           }
           disabled={!ready}
-          className={`${CREATE_PRIMARY} min-h-11 px-5 disabled:opacity-40`}
+          className={buttonLook('primary')}
         >
           {t('createPost.header.next')}
         </button>

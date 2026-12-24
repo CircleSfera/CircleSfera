@@ -24,19 +24,10 @@ export function LandingCta() {
           <div
             className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row sm:justify-center`}
           >
-            <MarketingCTA
-              to="/accounts/signup"
-              variant="primary"
-              className="w-full px-8 sm:w-auto"
-            >
+            <MarketingCTA to="/accounts/signup" variant="primary">
               {t('landing.cta.button')}
             </MarketingCTA>
-            <MarketingCTA
-              to="/explore"
-              variant="secondary"
-              size="lg"
-              className="w-full px-8 sm:w-auto"
-            >
+            <MarketingCTA to="/explore" variant="secondary">
               {t('landing.hero.explore_demo')}
             </MarketingCTA>
           </div>

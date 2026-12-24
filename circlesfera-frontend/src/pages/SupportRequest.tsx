@@ -186,7 +186,6 @@ export function SupportRequest() {
               <MarketingCTA
                 type="submit"
                 variant="primary"
-                className="w-full sm:w-auto"
                 disabled={!reply.trim() || replyMutation.isPending}
               >
                 {replyMutation.isPending

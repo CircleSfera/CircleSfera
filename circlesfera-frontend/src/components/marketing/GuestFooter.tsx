@@ -72,7 +72,7 @@ export function GuestFooter() {
             <p className="text-sm text-white/50 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>
-            <MarketingCTA to="/accounts/signup" variant="primary" size="md">
+            <MarketingCTA to="/accounts/signup" variant="primary">
               {t('landing.nav.sign_up')}
             </MarketingCTA>
           </div>

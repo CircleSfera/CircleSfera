@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '../services/auth.service';
 import { useAuthStore } from '../stores/authStore';
+import { Button } from './ui';
 
 export function TwoFactorSettings() {
   const { t } = useTranslation();
@@ -111,11 +112,12 @@ export function TwoFactorSettings() {
       </div>
 
       {!is2FAEnabled && !qrCodeDataUrl && (
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={() => generateMutation.mutate()}
           disabled={generateMutation.isPending}
-          className="min-h-11 px-5 bg-brand-blue/10 text-brand-blue rounded-full font-semibold text-sm hover:bg-brand-blue/20 transition-colors flex items-center gap-2"
+          className="button-alone"
         >
           {generateMutation.isPending ? (
             <Loader2 size={16} className="animate-spin" />
@@ -123,7 +125,7 @@ export function TwoFactorSettings() {
             <QrCode size={16} />
           )}
           {t('settings.security.2fa.setup_btn')}
-        </button>
+        </Button>
       )}
 
       {qrCodeDataUrl && !is2FAEnabled && (
@@ -153,31 +155,31 @@ export function TwoFactorSettings() {
               aria-label={t('settings.security.2fa.code_label')}
               className="flex-1 min-w-0 min-h-12 bg-zinc-900/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
             />
-            <button
+            <Button
+              variant="primary"
               type="submit"
               disabled={
                 verificationCode.length !== 6 || enableMutation.isPending
               }
-              className="min-h-12 px-5 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl disabled:opacity-50 transition-colors"
             >
               {enableMutation.isPending ? (
                 <Loader2 size={20} className="animate-spin" />
               ) : (
                 t('settings.security.2fa.verify_btn')
               )}
-            </button>
+            </Button>
           </form>
         </div>
       )}
 
       {is2FAEnabled && !isDisabling && (
-        <button
+        <Button
+          variant="danger"
           type="button"
           onClick={() => setIsDisabling(true)}
-          className="min-h-11 px-5 bg-red-500/10 text-red-400 border border-red-500/20 rounded-xl font-bold text-xs uppercase tracking-wide hover:bg-red-500 hover:text-white transition-colors"
         >
           {t('settings.security.2fa.disable_btn')}
-        </button>
+        </Button>
       )}
 
       {is2FAEnabled && isDisabling && (
@@ -200,15 +202,15 @@ export function TwoFactorSettings() {
               aria-label={t('settings.security.2fa.code_label')}
               className="flex-1 min-w-0 min-h-12 bg-zinc-900/50 border border-white/10 rounded-xl px-2 text-base text-white text-center tracking-[0.5em] font-mono focus:border-blue-500/50 outline-none"
             />
-            <button
+            <Button
+              variant="danger"
               type="submit"
               disabled={disableCode.length !== 6 || disableMutation.isPending}
-              className="min-h-12 px-5 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl text-sm disabled:opacity-50 transition-colors"
             >
               {disableMutation.isPending
                 ? t('settings.security.2fa.disabling')
                 : t('settings.security.2fa.disable_btn')}
-            </button>
+            </Button>
           </form>
           <button
             type="button"

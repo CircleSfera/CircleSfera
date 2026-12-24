@@ -1,5 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { renderWithProviders } from '../../test/test-utils';
 
 const fetchMock = vi.fn();
@@ -73,6 +81,12 @@ async function renderLocation(options: {
 }
 
 describe('language of places', () => {
+  // The first load of the screen is slow on a busy computer: it is done here,
+  // out of the time of the tests, which load it again for its settings.
+  beforeAll(async () => {
+    await import('./LocationSubScreen');
+  }, 60_000);
+
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv('VITE_MAPBOX_ACCESS_TOKEN', 'test-token');

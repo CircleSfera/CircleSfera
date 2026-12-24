@@ -117,7 +117,7 @@ export default function HelpCentre() {
             {t('helpCentre.contact_desc')}
           </p>
           <div className="mt-5 flex justify-center">
-            <MarketingCTA to="/support" variant="secondary" size="lg">
+            <MarketingCTA to="/support" variant="secondary">
               {t('helpCentre.contact_cta')}
             </MarketingCTA>
           </div>

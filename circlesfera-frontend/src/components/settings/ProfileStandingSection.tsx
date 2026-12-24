@@ -7,6 +7,7 @@ import {
 } from '../../services/appeals.service';
 import { formatDate } from '../../utils/format';
 import { LoadingSpinner } from '../LoadingStates';
+import { Button } from '../ui';
 import SettingsSection from './SettingsSection';
 
 interface ProfileStandingSectionProps {
@@ -160,13 +161,13 @@ function StrikeRow({
             {t('settings.appeals.status_pending')}
           </p>
         ) : (
-          <button
+          <Button
+            variant="secondary"
             type="button"
             onClick={() => onAppeal(strike.id)}
-            className="inline-flex min-h-11 items-center rounded-full border border-white/10 bg-white/5 px-4 text-xs font-semibold text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
           >
             {t('settings.appeals.strike_appeal')}
-          </button>
+          </Button>
         )
       ) : null}
     </li>

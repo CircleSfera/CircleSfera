@@ -55,19 +55,10 @@ export function LandingHero() {
             transition={{ duration: 0.6, delay: 0.18, ease: EASE }}
             className={`mt-8 ${BUTTON_STACK} mx-auto sm:flex sm:flex-row lg:mx-0`}
           >
-            <MarketingCTA
-              to="/accounts/signup"
-              variant="primary"
-              className="w-full px-8 sm:w-auto"
-            >
+            <MarketingCTA to="/accounts/signup" variant="primary">
               {t('landing.hero.get_started')}
             </MarketingCTA>
-            <MarketingCTA
-              to="/explore"
-              variant="secondary"
-              size="lg"
-              className="w-full px-8 sm:w-auto"
-            >
+            <MarketingCTA to="/explore" variant="secondary">
               {t('landing.hero.explore_demo')}
             </MarketingCTA>
           </motion.div>

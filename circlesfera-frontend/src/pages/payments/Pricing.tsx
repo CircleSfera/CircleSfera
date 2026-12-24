@@ -425,8 +425,7 @@ export default function Pricing() {
                   ) : (
                     <MarketingCTA
                       variant={isPopular ? 'primary' : 'secondary'}
-                      size="lg"
-                      className="mt-6 w-full"
+                      className="mt-6"
                       disabled={
                         loadingPlanId !== null ||
                         notForThisProfile ||
@@ -577,7 +576,6 @@ export default function Pricing() {
                 ) : (
                   <MarketingCTA
                     variant="secondary"
-                    size="lg"
                     disabled={loadingPlanId !== null}
                     onClick={() => handleTierClick(addOn)}
                   >
@@ -623,7 +621,7 @@ export default function Pricing() {
           </h2>
           <PricingQuestions />
           <div className="mt-6 flex justify-center">
-            <MarketingCTA to="/help" variant="secondary" size="lg">
+            <MarketingCTA to="/help" variant="secondary">
               {t('pricingPage.all_questions')}
             </MarketingCTA>
           </div>

@@ -3,6 +3,7 @@ import { Radio, UserPlus, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { liveApi } from '../../services/live';
+import { Button } from '../ui';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 
 interface CoHostInvite {
@@ -112,21 +113,13 @@ export default function CoHostInviteBanner({
             </div>
 
             <div className={`${BUTTON_PAIR}`}>
-              <button
-                type="button"
-                onClick={handleAccept}
-                className="flex items-center justify-center gap-2 min-h-12 px-4 bg-linear-to-r from-brand-primary to-brand-blue hover:opacity-95 text-white text-sm font-semibold rounded-full transition-all shadow-lg shadow-brand-primary/20 active:scale-95"
-              >
+              <Button variant="primary" type="button" onClick={handleAccept}>
                 <UserPlus size={16} />
                 {t('live.cohost_invite.join')}
-              </button>
-              <button
-                type="button"
-                onClick={handleDecline}
-                className="min-h-12 px-4 bg-white/10 hover:bg-white/15 text-white/70 text-sm font-medium rounded-full transition-all active:scale-95"
-              >
+              </Button>
+              <Button variant="secondary" type="button" onClick={handleDecline}>
                 {t('live.cohost_invite.decline')}
-              </button>
+              </Button>
             </div>
           </div>
         </motion.div>

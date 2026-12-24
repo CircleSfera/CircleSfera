@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { StoryElement } from '../../types';
 import { logger } from '../../utils/logger';
+import { Button } from '../ui';
 import DraggableStoryElement from './DraggableStoryElement';
 import {
   StoryCanvas,
@@ -338,13 +339,13 @@ export default function StoryComposerStage(p: StoryComposerStageProps) {
               <p className="text-sm font-semibold text-white/50 text-center">
                 {t('createPost.storyComposer.pick_background')}
               </p>
-              <button
+              <Button
+                variant="secondary"
                 type="button"
                 onClick={() => p.setActiveTab('background')}
-                className="min-h-12 px-6 rounded-full bg-white/10 border border-white/12 text-sm font-semibold text-white"
               >
                 {t('createPost.storyComposer.open_backgrounds')}
-              </button>
+              </Button>
             </div>
           )}
 

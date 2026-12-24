@@ -141,14 +141,15 @@ export default function ExportModal({
                 percent: Math.round(exportProgress),
               })}
             </p>
-            <button
+            <Button
+              variant="outline"
               type="button"
               onClick={onCancelExport}
               data-testid="studio-export-cancel"
-              className="mt-6 min-h-11 px-4 rounded-xl border border-white/15 text-white/70 hover:text-white hover:bg-white/5 text-sm font-semibold transition-colors"
+              className="mt-6"
             >
               {t('studio.export_cancel')}
-            </button>
+            </Button>
           </>
         ) : exportedBlob ? (
           <>

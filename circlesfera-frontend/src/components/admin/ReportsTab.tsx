@@ -533,7 +533,8 @@ export default function ReportsTab({ onToast }: Props) {
                         selectedReport.targetType === 'USER') && (
                         <div className="mt-2 flex flex-wrap gap-2">
                           {originalAddress(selectedReport) && (
-                            <button
+                            <Button
+                              variant="outline"
                               type="button"
                               onClick={() => {
                                 const address = originalAddress(selectedReport);
@@ -544,13 +545,13 @@ export default function ReportsTab({ onToast }: Props) {
                                     'noopener,noreferrer',
                                   );
                               }}
-                              className="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold text-white border border-white/12 hover:bg-white/6 transition-colors"
                             >
                               {t('admin.reports.view_original')}
-                            </button>
+                            </Button>
                           )}
                           {selectedReport.targetType === 'USER' && (
-                            <button
+                            <Button
+                              variant="outline"
                               type="button"
                               onClick={() =>
                                 navigate(
@@ -560,10 +561,9 @@ export default function ReportsTab({ onToast }: Props) {
                                   ),
                                 )
                               }
-                              className="inline-flex items-center justify-center min-h-11 px-4 rounded-xl text-sm font-semibold text-white border border-white/12 hover:bg-white/6 transition-colors"
                             >
                               {t('admin.reports.open_user')}
-                            </button>
+                            </Button>
                           )}
                         </div>
                       )}

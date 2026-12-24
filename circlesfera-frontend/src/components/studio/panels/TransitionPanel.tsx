@@ -14,6 +14,7 @@ import {
   TRANSITION_STEP_SEC,
   transitionOf,
 } from '../../../utils/studioTransitions';
+import { Button } from '../../ui';
 import StudioSlider from './StudioSlider';
 
 const chip = (on: boolean) =>
@@ -116,14 +117,14 @@ export default function TransitionPanel() {
           />
         </div>
       )}
-      <button
+      <Button
+        variant="secondary"
         type="button"
         disabled={!!current && PRO_TRANSITIONS.has(current.kind) && !pro}
         onClick={() => setAllTransitions(current)}
-        className="disabled:opacity-40 inline-flex min-h-11 items-center rounded-full bg-white/5 px-4 text-sm font-semibold text-white hover:bg-white/10"
       >
         {t('studio.transitions.apply_all')}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useWhenLeftBehind } from '../../../hooks/useWhenLeftBehind';
 import { audioApi } from '../../../services/audio.service';
 import type { Audio } from '../../../types';
+import { Button } from '../../ui';
 import { formatClock } from '../editor/EditorTimeline';
 
 interface AudioPanelProps {
@@ -95,14 +96,15 @@ export default function AudioPanel({
             className="h-12 w-full rounded-full border border-white/10 bg-white/5 pl-9 pr-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
           />
         </label>
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-white/5 px-3 text-sm font-semibold text-white hover:bg-white/10"
+          className="shrink-0"
         >
           <Upload size={16} aria-hidden />
           {t('studio.audio.upload')}
-        </button>
+        </Button>
       </div>
 
       <h3 className="text-xs font-bold uppercase tracking-wider text-white/50">
@@ -161,7 +163,8 @@ export default function AudioPanel({
                 {audio.artist} · {formatClock(audio.duration)}
               </span>
             </span>
-            <button
+            <Button
+              variant="secondary"
               type="button"
               onClick={() => {
                 previewRef.current?.pause();
@@ -169,11 +172,11 @@ export default function AudioPanel({
                 onAddLibraryAudio(audio);
               }}
               aria-label={t('studio.audio.use', { title: audio.title })}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white px-3 text-sm font-semibold text-black"
+              className="shrink-0"
             >
               <Plus size={16} aria-hidden />
               {t('studio.audio.add')}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

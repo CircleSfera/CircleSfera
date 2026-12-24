@@ -11,12 +11,9 @@ import {
 import type { ScheduledLive } from '../../services/live';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatLiveStart } from '../../utils/liveSchedule';
-import {
-  CREATE_PANEL,
-  CREATE_PRIMARY,
-  CREATE_SECONDARY,
-} from '../create-post/createStyles';
+import { CREATE_PANEL } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
+import { buttonLook } from '../ui/buttonLook';
 
 interface ProfileUpcomingLivesProps {
   profileId: string;
@@ -112,7 +109,7 @@ export default function ProfileUpcomingLives({
               <button
                 type="button"
                 onClick={() => setToCancel(live)}
-                className={`${CREATE_SECONDARY} w-full md:w-auto`}
+                className={buttonLook('secondary')}
               >
                 {t('live.schedule.cancel')}
               </button>
@@ -121,9 +118,7 @@ export default function ProfileUpcomingLives({
                 type="button"
                 onClick={() => toggleReminder(live)}
                 disabled={reminder.isPending}
-                className={`${
-                  live.reminded ? CREATE_SECONDARY : CREATE_PRIMARY
-                } w-full md:w-auto`}
+                className={buttonLook(live.reminded ? 'secondary' : 'primary')}
               >
                 {live.reminded ? (
                   <Check size={18} aria-hidden />

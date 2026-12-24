@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from '../create-post/createStyles';
+import { buttonLook } from '../ui/buttonLook';
+import { BUTTON_PAIR } from '../ui/buttonWidth';
+
 import { type CoverPlace, frameCoverImage } from './frameCoverImage';
 
 interface FrameCoverImageCropProps {
@@ -71,8 +73,12 @@ export default function FrameCoverImageCrop({
       <p className="text-center text-xs text-white/60">
         {t('frames.cover.image_drag')}
       </p>
-      <div className="flex justify-center gap-3">
-        <button type="button" onClick={onCancel} className={CREATE_SECONDARY}>
+      <div className={BUTTON_PAIR}>
+        <button
+          type="button"
+          onClick={onCancel}
+          className={buttonLook('secondary')}
+        >
           {t('common.cancel')}
         </button>
         <button
@@ -86,7 +92,7 @@ export default function FrameCoverImageCrop({
               setBusy(false);
             }
           }}
-          className={CREATE_PRIMARY}
+          className={buttonLook('primary')}
         >
           {t('frames.cover.image_use')}
         </button>

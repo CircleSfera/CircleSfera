@@ -169,6 +169,7 @@ export default function StoryStickersPanel({
               <button
                 type="button"
                 key={cat.label}
+                aria-pressed={activeStickerCategory === idx}
                 onClick={() => onActiveStickerCategoryChange(idx)}
                 className={`min-h-11 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
                   activeStickerCategory === idx

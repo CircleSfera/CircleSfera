@@ -252,16 +252,17 @@ export function ChangePasswordSettings({
       )}
 
       {!open && (
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={() => {
             setDone(false);
             setOpen(true);
           }}
-          className="min-h-11 rounded-full bg-brand-primary/10 px-5 text-sm font-semibold text-brand-primary-text transition-colors hover:bg-brand-primary/20"
+          className="button-alone"
         >
           {t('settings.security.password.open')}
-        </button>
+        </Button>
       )}
 
       {open && (

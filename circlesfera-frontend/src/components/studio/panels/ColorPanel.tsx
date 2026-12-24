@@ -8,6 +8,7 @@ import {
 } from '../../../utils/studioEffects';
 import { clipAt } from '../../../utils/studioKeyframes';
 import { locateClip } from '../../../utils/studioTimeline';
+import { Button } from '../../ui';
 import StudioSlider from './StudioSlider';
 
 /** Brightness, contrast and the rest of the chosen video or photo. */
@@ -43,14 +44,14 @@ export default function ColorPanel() {
           />
         ))}
       </div>
-      <button
+      <Button
+        variant="secondary"
         type="button"
         disabled={COLOR_KEYS.every((key) => color[key] === 0)}
         onClick={() => set(NO_COLOR, true)}
-        className="self-start inline-flex min-h-11 items-center rounded-full bg-white/5 px-4 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-40"
       >
         {t('studio.color.reset')}
-      </button>
+      </Button>
     </div>
   );
 }

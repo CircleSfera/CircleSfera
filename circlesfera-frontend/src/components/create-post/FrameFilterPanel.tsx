@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { PHOTO_RANGE_CLASS } from '../photo-editor/photoEditor.look';
-import { CREATE_PRIMARY, createThumbRatio } from './createStyles';
+import { buttonLook } from '../ui/buttonLook';
+import { createThumbRatio } from './createStyles';
 import type { FrameClip } from './frameClips';
 import { FRAME_FILTER_STRENGTH_MAX } from './frameLook';
 import QuickFilterRow from './QuickFilterRow';
@@ -79,7 +80,7 @@ export default function FrameFilterPanel({
         <button
           type="button"
           onClick={onDone}
-          className={`${CREATE_PRIMARY} min-h-11 px-5`}
+          className={buttonLook('primary')}
         >
           {t('frames.clips.filters_done')}
         </button>

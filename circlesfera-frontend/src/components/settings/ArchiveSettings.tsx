@@ -24,6 +24,7 @@ import { LoadingSpinner } from '../LoadingStates';
 import ConfirmModal from '../modals/ConfirmModal';
 import CreateHighlightModal from '../modals/CreateHighlightModal';
 import { Button, Switch } from '../ui';
+import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_STACK } from '../ui/buttonWidth';
 import { Dialog } from '../ui/Dialog';
 import SettingsRow from './SettingsRow';
@@ -468,7 +469,7 @@ function PostsTab({ kind }: { kind: 'POST' | 'FRAME' }) {
               </Button>
               <Link
                 to={`/p/${selected.id}`}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/15 px-4 text-sm font-semibold text-white hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60"
+                className={`${buttonLook('outline')} w-full`}
               >
                 {t('settings.archive.open_post')}
               </Link>

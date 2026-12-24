@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { initSentry } from '../sentry';
 import { getCookieConsent, persistCookieConsent } from '../utils/cookieConsent';
+import { Button } from './ui';
 
 // Cookie consent banner. Persists choice to `cs_cookie_consent`.
 // Sentry is only initialized when analytics is accepted.
@@ -105,28 +106,23 @@ export default function CookieConsent() {
                 visible as saying yes. Halves of the card on a phone;
                 centred, each as wide as the other, on a wider screen. */}
             <div className="grid grid-cols-2 gap-2 mt-4 sm:flex sm:justify-center">
-              <button
+              <Button
+                variant="secondary"
                 type="button"
                 onClick={() => decide(false)}
-                className="h-11 flex items-center justify-center gap-1.5 px-3 sm:w-44 rounded-xl text-sm font-semibold text-white hover:bg-white/10 transition-colors"
-                style={{
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                }}
+                className="min-w-0"
               >
-                <ShieldCheck size={16} className="shrink-0" />
-                <span className="truncate">
-                  {t('cookieConsent.essential_only')}
-                </span>
-              </button>
-              <motion.button
+                <ShieldCheck size={16} className="hidden shrink-0 sm:block" />
+                <span>{t('cookieConsent.essential_only')}</span>
+              </Button>
+              <Button
+                variant="primary"
                 type="button"
                 onClick={() => decide(true)}
-                whileTap={{ scale: 0.97 }}
-                className="brand-fill h-11 flex items-center justify-center px-3 sm:w-44 rounded-xl text-sm font-semibold text-white"
+                className="min-w-0"
               >
-                <span className="truncate">{t('cookieConsent.accept')}</span>
-              </motion.button>
+                {t('cookieConsent.accept')}
+              </Button>
             </div>
           </div>
         </motion.div>

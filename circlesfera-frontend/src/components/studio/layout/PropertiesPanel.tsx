@@ -490,6 +490,10 @@ export default function PropertiesPanel() {
                         { history: true },
                       )
                     }
+                    aria-pressed={
+                      ((selectedClip as MediaClip).filter ?? '') ===
+                      (filter.value ?? '')
+                    }
                     className={`px-2 py-2 text-xs font-semibold rounded-xl border transition-all min-h-11 ${
                       (selectedClip as MediaClip).filter === filter.value ||
                       (!filter.value && !(selectedClip as MediaClip).filter)

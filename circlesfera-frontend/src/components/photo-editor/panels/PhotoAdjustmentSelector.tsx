@@ -38,6 +38,7 @@ export default function PhotoAdjustmentSelector({
             <button
               type="button"
               key={adj.key}
+              aria-pressed={isActive}
               onClick={() => setActiveAdjustment(adj.key)}
               className={`px-4 min-h-11 text-sm font-semibold whitespace-nowrap rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/20 ${
                 isActive

@@ -1,4 +1,6 @@
 import type { LiveChatMessage } from '@circlesfera/shared';
+import { buttonLook } from '../../components/ui/buttonLook';
+import { BUTTON_STACK } from '../../components/ui/buttonWidth';
 import '@livekit/components-styles';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -8,10 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  CREATE_PRIMARY,
-  CREATE_SECONDARY,
-} from '../../components/create-post/createStyles';
+
 import CinematicStage from '../../components/live/CinematicStage';
 import CoHostInviteBanner from '../../components/live/CoHostInviteBanner';
 import {
@@ -449,14 +448,14 @@ function WatchedLive({ streamId }: { streamId?: string }) {
               {t('live.viewer_ended_body', { username: hostName })}
             </p>
           </div>
-          <div className="flex w-full flex-col gap-3">
+          <div className={`${BUTTON_STACK} mx-auto`}>
             {streamDetails?.host?.profile?.username && (
               <button
                 type="button"
                 onClick={() =>
                   navigate(`/${streamDetails.host.profile.username}`)
                 }
-                className={CREATE_PRIMARY}
+                className={buttonLook('primary')}
               >
                 {t('live.viewer_ended_profile')}
               </button>
@@ -464,7 +463,7 @@ function WatchedLive({ streamId }: { streamId?: string }) {
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className={`w-full ${CREATE_SECONDARY}`}
+              className={buttonLook('secondary')}
             >
               {t('common.close')}
             </button>

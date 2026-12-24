@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useStudioStore } from '../../../stores/studioStore';
+import { Button } from '../../ui';
 
 interface EditorTopbarProps {
   onClose: () => void;
@@ -74,15 +75,16 @@ export default function EditorTopbar({
         <Settings2 size={16} className="shrink-0 text-white/50" aria-hidden />
       </button>
       <SaveState />
-      <button
+      <Button
+        variant="primary"
         type="button"
         onClick={onExport}
         disabled={busy}
-        className="ml-1 min-h-11 flex items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-black disabled:opacity-50"
+        className="ml-1"
       >
         <Check size={16} aria-hidden />
         {t('studio.export')}
-      </button>
+      </Button>
     </header>
   );
 }

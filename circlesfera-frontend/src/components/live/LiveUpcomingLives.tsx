@@ -9,8 +9,8 @@ import {
 import type { ScheduledLive } from '../../services/live';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatLiveStart } from '../../utils/liveSchedule';
-import { CREATE_PRIMARY, CREATE_SECONDARY } from '../create-post/createStyles';
 import ConfirmModal from '../modals/ConfirmModal';
+import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
 import { LiveSheet } from './LivePieces';
 
@@ -105,7 +105,7 @@ export default function LiveUpcomingLives({
                   type="button"
                   onClick={() => onStart(live)}
                   disabled={startingId !== null}
-                  className={`${CREATE_PRIMARY} px-4`}
+                  className={buttonLook('primary')}
                 >
                   {startingId === live.id
                     ? t('live.starting')
@@ -115,7 +115,7 @@ export default function LiveUpcomingLives({
                   type="button"
                   onClick={() => setToCancel(live)}
                   disabled={startingId !== null}
-                  className={`${CREATE_SECONDARY} px-4`}
+                  className={buttonLook('secondary')}
                 >
                   {t('live.schedule.cancel')}
                 </button>

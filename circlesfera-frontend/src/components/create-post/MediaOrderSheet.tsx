@@ -2,7 +2,8 @@ import { GripVertical } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { CREATE_FULL_SCREEN, CREATE_PRIMARY } from './createStyles';
+import { buttonLook } from '../ui/buttonLook';
+import { CREATE_FULL_SCREEN } from './createStyles';
 import { dropIndex } from './frameTimeline';
 
 /** One card of the order sheet: what it shows and how it is named. */
@@ -63,7 +64,7 @@ export default function MediaOrderSheet({
         <button
           type="button"
           onClick={onDone}
-          className={`${CREATE_PRIMARY} min-h-11 px-5`}
+          className={buttonLook('primary')}
         >
           {t('createPost.edit.done')}
         </button>

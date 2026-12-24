@@ -23,6 +23,7 @@ import { promptIdentityVerification } from '../../utils/identityVerification';
 import { ErrorState } from '../ErrorEmptyStates';
 import { LoadingSpinner } from '../LoadingStates';
 import { Button, Input } from '../ui';
+import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_GROUP } from '../ui/buttonWidth';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Select } from '../ui/Select';
@@ -141,10 +142,7 @@ export default function CompanySettings() {
         <p className="text-sm text-white/70">
           {t('settings.company.needs_plan')}
         </p>
-        <Link
-          to="/pricing"
-          className="inline-flex min-h-11 items-center rounded-xl bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white/15"
-        >
+        <Link to="/pricing" className={buttonLook('secondary')}>
           {t('settings.company.see_plans')}
         </Link>
       </div>
