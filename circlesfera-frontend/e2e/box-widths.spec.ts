@@ -29,6 +29,20 @@ const PLAN = {
   addOn: false,
 };
 
+// The notice of cookies, which only who comes for the first time sees.
+for (const [label, viewport, limit] of [
+  ['phone', { width: 390, height: 844 }, 330],
+  ['desktop', { width: 1280, height: 800 }, 480],
+] as const) {
+  test(`the notice of cookies on a ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const notice = page.locator('[aria-labelledby="cookie-consent-title"]');
+    await expect(notice).toBeVisible();
+    expect(await wideBoxes(page, limit)).toEqual([]);
+  });
+}
+
 async function wideBoxes(page: Page, limit: number) {
   return page.evaluate((max) => {
     const seen = (colour: string) => !/, 0\)$|^transparent$/.test(colour);
