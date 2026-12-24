@@ -38,7 +38,7 @@ const adSet = {
 };
 const ad = { name: 'Photo', postId: TEST_UUID, political: false };
 const payment = {
-  termsVersion: 'draft-1',
+  termsVersion: '2026-12-23',
   address: { line1: 'Calle Mayor 1', city: 'Madrid', postalCode: '28001' },
 };
 

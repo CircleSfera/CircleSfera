@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import { ChevronDown } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/authStore';
 import SEO from '../common/SEO';
 import { BRAND_SMALL_TEXT } from './eyebrow';
@@ -96,6 +97,14 @@ function LegalBody({
   wide?: boolean;
 }) {
   const { t } = useTranslation();
+  const { hash } = useLocation();
+
+  // An address may name one section. The page is drawn after the browser has
+  // looked for it, so it is taken there once it is.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
+
   return (
     <div
       className={`grid gap-8 ${wide ? 'lg:grid-cols-[18rem_1fr] lg:gap-12' : ''}`}

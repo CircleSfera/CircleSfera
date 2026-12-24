@@ -76,6 +76,7 @@ export const LEGAL_PATHS = [
   '/privacy',
   '/terms',
   '/guidelines',
+  '/advertising-terms',
   '/report-illegal-content',
   '/legal-notice',
 ] as const;

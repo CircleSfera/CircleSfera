@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import type { CreatorPost } from '../../services/creator.service';
 import { creatorApi, NOT_PROMOTABLE } from '../../services/creator.service';
 import type { PaginatedResponse, Post } from '../../types';
@@ -336,7 +337,18 @@ export default function PromoteModal({ post, onClose, onToast }: Props) {
                   {t('creator.promote.pay', { total })}
                 </Button>
                 <p className="text-center text-xs text-white/60">
-                  {t('creator.promote.terms')}
+                  <Trans
+                    i18nKey="creator.promote.terms"
+                    components={{
+                      terms: (
+                        <Link
+                          to="/terms#promotions"
+                          target="_blank"
+                          className="text-brand-primary-text underline hover:text-white"
+                        />
+                      ),
+                    }}
+                  />
                 </p>
               </div>
             </>
