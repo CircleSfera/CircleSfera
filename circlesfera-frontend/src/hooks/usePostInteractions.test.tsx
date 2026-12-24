@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { FormEvent, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bookmarksApi, creatorApi, postsApi } from '../services';
+import { bookmarksApi, creatorApi, placementsApi, postsApi } from '../services';
 import { createTestQueryClient } from '../test/test-utils';
 import type { Post } from '../types';
 import { telemetry } from '../utils/telemetry';
@@ -23,6 +23,7 @@ vi.mock('./usePromotionsOnSale', () => ({
 vi.mock('../services', () => ({
   bookmarksApi: { check: vi.fn(), toggle: vi.fn() },
   creatorApi: { recordPromotionView: vi.fn(), recordPromotionClick: vi.fn() },
+  placementsApi: { seen: vi.fn(), opened: vi.fn() },
   postsApi: { delete: vi.fn(), update: vi.fn() },
 }));
 vi.mock('../utils/telemetry', () => ({ telemetry: { track: vi.fn() } }));
@@ -242,6 +243,15 @@ describe('usePostInteractions', () => {
       await both();
       for (const one of told) expect(one).toHaveBeenCalledTimes(3);
       vi.useRealTimers();
+    });
+
+    it('tells an ad was opened as an ad, once, and not as a promotion', () => {
+      vi.mocked(placementsApi.opened).mockResolvedValue({} as never);
+      const ad = setup(post({ isPromoted: true, ad: { id: 'ad-1' } } as never));
+      act(() => ad.on().recordOpened());
+      act(() => ad.on().recordOpened());
+      expect(vi.mocked(placementsApi.opened).mock.calls).toEqual([['ad-1']]);
+      expect(creatorApi.recordPromotionClick).not.toHaveBeenCalled();
     });
 
     it('does not count a view for a post that is not promoted', () => {

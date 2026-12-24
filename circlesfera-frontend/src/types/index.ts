@@ -23,6 +23,7 @@ import type {
   UpdateProfileDto as IUpdateProfileDto,
   User as IUser,
   PostShape,
+  ShownAd,
   StoryStickerInput,
 } from '@circlesfera/shared';
 import type { ChatGif } from '../services/gifs.service';
@@ -43,6 +44,8 @@ export type Post = IPost & {
   promotionId?: string;
   // The countries a promoted post is aimed at; empty for everywhere.
   promotionCountries?: string[];
+  // Set when it is shown as an ad of a campaign.
+  ad?: ShownAd;
   recommendationReason?: string;
   recommendationSignals?: string[];
   shouldBlurSensitive?: boolean;

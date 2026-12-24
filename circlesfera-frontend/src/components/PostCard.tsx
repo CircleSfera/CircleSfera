@@ -9,6 +9,7 @@ import type { Post } from '../types';
 import { postAspectClass } from '../utils/postShape';
 import { recommendationSignalTexts } from '../utils/recommendationSignals';
 import { PollWidget } from './interactive/PollWidget';
+import AdStrip from './post/AdStrip';
 import PostActions from './post/PostActions';
 import PostContent from './post/PostContent';
 import PostHeader from './post/PostHeader';
@@ -178,6 +179,8 @@ export default memo(function PostCard({ post, priority }: PostCardProps) {
           objectFit="cover"
           priority={priority}
         />
+
+        {post.ad && <AdStrip post={post} ad={post.ad} onOpen={recordOpened} />}
 
         {post.poll?.id && (
           <div className="px-3 pb-2 md:px-4 md:pb-3">

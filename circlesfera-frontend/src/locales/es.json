@@ -1629,6 +1629,22 @@
       "likes_count": "{{count}} me gusta",
       "comments_count": "{{count}} comentarios"
     },
+    "ad": {
+      "label": "Publicidad",
+      "advertiser": "Anuncio de {{name}}",
+      "payer": "Lo paga {{name}}",
+      "visit": "Visitar la web",
+      "profile": "Ver perfil",
+      "message": "Enviar mensaje",
+      "why_open": "Publicidad. ¿Por qué veo este anuncio?",
+      "why_title": "¿Por qué veo este anuncio?",
+      "why_country": "Se dirige a personas de {{country}}, el país que elegiste en ajustes o desde el que te registraste.",
+      "why_interests": "Elegiste estos temas en tus intereses: {{list}}.",
+      "why_context": "Estás viendo publicaciones de estos temas: {{list}}.",
+      "why_everyone": "Se muestra a personas de 18 años o más, sin elegirlas por nada más.",
+      "why_limits": "El mismo anuncio se te muestra como mucho tres veces al día, y quien se anuncia no sabe a quién se lo enseñamos.",
+      "why_settings": "Cambiar cómo se eligen tus anuncios"
+    },
     "why": {
       "open": "Promocionado. ¿Por qué veo esto?",
       "title": "¿Por qué veo esto?",

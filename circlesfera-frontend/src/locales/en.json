@@ -1629,6 +1629,22 @@
       "likes_count": "{{count}} likes",
       "comments_count": "{{count}} comments"
     },
+    "ad": {
+      "label": "Ad",
+      "advertiser": "Ad from {{name}}",
+      "payer": "Paid for by {{name}}",
+      "visit": "Visit website",
+      "profile": "View profile",
+      "message": "Send a message",
+      "why_open": "Ad. Why am I seeing this ad?",
+      "why_title": "Why am I seeing this ad?",
+      "why_country": "It is aimed at people in {{country}}, the country you chose in settings or signed up from.",
+      "why_interests": "You chose these topics in your interests: {{list}}.",
+      "why_context": "You are looking at posts about these topics: {{list}}.",
+      "why_everyone": "It is shown to people aged 18 or older, chosen by nothing else.",
+      "why_limits": "The same ad is shown to you at most three times a day, and the advertiser does not know who we show it to.",
+      "why_settings": "Change how your ads are chosen"
+    },
     "why": {
       "open": "Promoted. Why am I seeing this?",
       "title": "Why am I seeing this?",
