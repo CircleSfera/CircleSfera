@@ -6500,11 +6500,12 @@
       "title_part1": "Your World,",
       "title_part2": "Connected.",
       "lead": "Siempre sabes por qué lo ves.",
-      "subtitle": "CircleSfera es una red social nueva. En cualquier publicación puedes preguntar por qué la ves, y te lo dice.",
+      "subtitle": "CircleSfera es una red social nueva. Se lo preguntas y te contesta: porque sigues a Marta, porque te gustan las fotos de montaña o porque alguien ha pagado.",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
-      "explore_demo": "Explorar"
+      "explore_demo": "Explorar",
+      "question": "¿Por qué me sale esto?"
     },
     "features": {
       "badge": "Funciones",
@@ -6621,25 +6622,49 @@
       "tag_2": "viajes"
     },
     "controls": {
-      "title": "¿No te convence el motivo? Cámbialo.",
-      "subtitle": "Desde el menú de la publicación o en Ajustes, y cuando quieras.",
+      "title": "¿No te gusta? Quítalo.",
+      "subtitle": "Desde la propia publicación o en Ajustes.",
       "items": {
         "not_interested": {
           "name": "No me interesa",
-          "desc": "La publicación desaparece de Para ti y de Explorar."
+          "desc": "Esa publicación deja de salirte en Para ti y en Explorar."
         },
         "author": {
           "name": "Ocultar autor",
-          "desc": "Para ti y Explorar dejan de mostrarte lo que publica."
+          "desc": "No te salen más publicaciones suyas en Para ti ni en Explorar."
         },
         "words": {
           "name": "Palabras silenciadas",
-          "desc": "Escribe un tema que no quieras ver y se filtra en Para ti y en Explorar."
+          "desc": "Escribe «fútbol» y lo que lo mencione no te sale en Para ti ni en Explorar."
         },
         "following": {
           "name": "Siguiendo",
-          "desc": "La otra forma de ver Inicio: la gente a la que elegiste seguir."
+          "desc": "Cambia a esta pestaña y ves a la gente que sigues."
         }
+      }
+    },
+    "app": {
+      "title": "Fotos, vídeos, mensajes y directos.",
+      "items": {
+        "feed": "Publica una foto, un vídeo o una historia que dura 24 horas.",
+        "frames": "Vídeos cortos a pantalla completa.",
+        "direct": "Chats, notas de voz y videollamadas.",
+        "live": "Emite en directo, solo o con invitados.",
+        "creator": "Mira cómo va lo que publicas y a qué hora hay más gente."
+      }
+    },
+    "promises": {
+      "reach": {
+        "title": "Nada a escondidas",
+        "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo."
+      },
+      "appeal": {
+        "title": "Si nos equivocamos, reclama",
+        "desc": "Las normas son públicas. Si te quitamos algo, puedes apelar desde Ajustes."
+      },
+      "leave": {
+        "title": "Vete cuando quieras",
+        "desc": "Descarga tus datos o borra tu cuenta desde Ajustes, sin pedírselo a nadie."
       }
     }
   },
@@ -7235,6 +7260,7 @@
     "error": "No se ha podido guardar. Inténtalo de nuevo.",
     "cta": "Únete a la Waitlist",
     "email_invalid": "Escribe un email válido, como ana@ejemplo.com.",
-    "closing": "Te escribiremos cuando puedas crear tu cuenta."
+    "closing": "Deja tu email y te avisamos cuando puedas crear tu cuenta.",
+    "closing_title": "¿Te guardamos un sitio?"
   }
 }

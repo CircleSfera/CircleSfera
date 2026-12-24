@@ -24,7 +24,7 @@ export function LandingHero() {
       <div className="mx-auto grid max-w-6xl items-center gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <h1 className="text-balance text-5xl font-black leading-[0.98] tracking-tighter text-white sm:text-7xl lg:text-[5.25rem]">
-            {t('landing.hero.lead')}
+            {t('landing.hero.question')}
           </h1>
           <p className="mt-5 max-w-md text-lg leading-relaxed text-pretty text-white/80 sm:text-xl">
             {t('landing.hero.subtitle')}

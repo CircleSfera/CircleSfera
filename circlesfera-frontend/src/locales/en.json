@@ -6500,11 +6500,12 @@
       "title_part1": "Your World,",
       "title_part2": "Connected.",
       "lead": "You always know why you see it.",
-      "subtitle": "CircleSfera is a new social network. On any post you can ask why you see it, and it tells you.",
+      "subtitle": "CircleSfera is a new social network. You ask, and it answers: because you follow Marta, because you like mountain photos, or because someone paid.",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
-      "explore_demo": "Explore"
+      "explore_demo": "Explore",
+      "question": "Why am I seeing this?"
     },
     "features": {
       "badge": "Features",
@@ -6621,25 +6622,49 @@
       "tag_2": "travel"
     },
     "controls": {
-      "title": "Not convinced by the reason? Change it.",
-      "subtitle": "From the menu of the post or in Settings, whenever you want.",
+      "title": "Don’t like it? Get rid of it.",
+      "subtitle": "From the post itself or in Settings.",
       "items": {
         "not_interested": {
           "name": "Not interested",
-          "desc": "The post goes away from For you and Explore."
+          "desc": "That post stops showing up in For you and Explore."
         },
         "author": {
           "name": "Hide author",
-          "desc": "For you and Explore stop showing you what they post."
+          "desc": "No more of their posts in For you or Explore."
         },
         "words": {
           "name": "Muted words",
-          "desc": "Write a topic you do not want to see and it is filtered in For you and Explore."
+          "desc": "Type “football” and whatever mentions it stays out of For you and Explore."
         },
         "following": {
           "name": "Following",
-          "desc": "The other way to see Home: the people you chose to follow."
+          "desc": "Switch to this tab and see the people you follow."
         }
+      }
+    },
+    "app": {
+      "title": "Photos, videos, messages and lives.",
+      "items": {
+        "feed": "Post a photo, a video or a story that lasts 24 hours.",
+        "frames": "Short videos, full screen.",
+        "direct": "Chats, voice notes and video calls.",
+        "live": "Go live, alone or with guests.",
+        "creator": "See how your posts are doing and when most people are around."
+      }
+    },
+    "promises": {
+      "reach": {
+        "title": "Nothing behind your back",
+        "desc": "If we limit your profile, we tell you, and we tell you why."
+      },
+      "appeal": {
+        "title": "If we get it wrong, say so",
+        "desc": "The rules are public. If we take something down, you can appeal in Settings."
+      },
+      "leave": {
+        "title": "Leave whenever you want",
+        "desc": "Download your data or delete your account in Settings, without asking anyone."
       }
     }
   },
@@ -7235,6 +7260,7 @@
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
     "email_invalid": "Enter a valid email, such as ana@example.com.",
-    "closing": "We will write to you when you can create your account."
+    "closing": "Leave your email and we will tell you when you can create your account.",
+    "closing_title": "Shall we save you a spot?"
   }
 }

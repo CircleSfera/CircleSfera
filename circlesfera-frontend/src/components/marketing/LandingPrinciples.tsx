@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-const PROMISES = ['no_suppression', 'moderation', 'data'] as const;
+const PROMISES = ['reach', 'appeal', 'leave'] as const;
 
 /** What anyone can hold CircleSfera to, in large words. */
 export function LandingPrinciples() {
@@ -12,10 +12,10 @@ export function LandingPrinciples() {
         {PROMISES.map((key) => (
           <li key={key}>
             <h3 className="text-2xl font-black leading-tight tracking-tight text-white sm:text-3xl">
-              {t(`landing.principles.items.${key}.title`)}
+              {t(`landing.promises.${key}.title`)}
             </h3>
             <p className="mt-3 max-w-md text-base leading-relaxed text-white/60">
-              {t(`landing.principles.items.${key}.desc`)}
+              {t(`landing.promises.${key}.desc`)}
             </p>
           </li>
         ))}

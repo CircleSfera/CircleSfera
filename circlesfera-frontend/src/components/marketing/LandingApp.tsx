@@ -15,7 +15,7 @@ export function LandingApp() {
     <section className="py-16 sm:py-24 lg:px-6">
       <div className="mx-auto max-w-6xl px-6 lg:px-0">
         <h2 className="max-w-2xl text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
-          {t('landing.features.title')}
+          {t('landing.app.title')}
         </h2>
       </div>
       <ul className="mx-auto mt-10 flex max-w-6xl snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-6 px-6 pb-2 no-scrollbar lg:px-0 lg:grid lg:grid-cols-5 lg:gap-5 lg:overflow-visible">
@@ -32,7 +32,7 @@ export function LandingApp() {
                 {t(`landing.chapters.items.${key}.title`)}
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-white/60">
-                {t(`landing.chapters.items.${key}.desc`)}
+                {t(`landing.app.items.${key}`)}
               </p>
             </Link>
           </li>
