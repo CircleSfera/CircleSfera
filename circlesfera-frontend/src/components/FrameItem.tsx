@@ -35,7 +35,9 @@ import FrameOverlayInfo from './frames/FrameOverlayInfo';
 import ConfirmModal from './modals/ConfirmModal';
 import ReportModal from './modals/ReportModal';
 import EditCaptionDialog from './post/EditCaptionDialog';
+import SensitiveCover, { SENSITIVE_BLUR } from './post/SensitiveCover';
 import WhyAdDialog from './post/WhyAdDialog';
+
 import WhySeeingDialog from './post/WhySeeingDialog';
 import { buildPostElement } from './story/storyComposer.append';
 import { storyStartRoute } from './story/storyStart';
@@ -82,6 +84,11 @@ export default function FrameItem({
     null,
   );
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
+  // Sensitive content stays covered, still and without sound, until the person
+  // who asked for the blur presses on it.
+  const [revealed, setRevealed] = useState(false);
+  const isCovered = !!post.shouldBlurSensitive && !revealed;
+  const isPlaying = isActive && !isCovered;
   const [showReportModal, setShowReportModal] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -259,7 +266,7 @@ export default function FrameItem({
   const libraryTrack = libraryTrackUrl(post);
 
   useEffect(() => {
-    if (isActive && videoRef.current) {
+    if (isPlaying && videoRef.current) {
       // When a library track is played over it, the video's own sound is
       // muted; one with the song already mixed in keeps its sound.
       const hasLibraryAudio = Boolean(libraryTrack);
@@ -282,10 +289,10 @@ export default function FrameItem({
         watchTimeRef.current = 0;
       }
     }
-  }, [isActive, post.id, libraryTrack, isMuted, setMuted]);
+  }, [isPlaying, post.id, libraryTrack, isMuted, setMuted]);
 
   useSyncedLibraryAudio({
-    enabled: isActive,
+    enabled: isPlaying,
     trackUrl: libraryTrack,
     audioStartMs: post.audioStartMs,
     isMuted,
@@ -317,7 +324,7 @@ export default function FrameItem({
   }, []);
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isPlaying) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -347,7 +354,7 @@ export default function FrameItem({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive, toggleMute, later]);
+  }, [isPlaying, toggleMute, later]);
 
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
@@ -479,6 +486,7 @@ export default function FrameItem({
         type="button"
         className="absolute inset-0 w-full h-full border-none p-0 z-10 focus:outline-none bg-transparent"
         onClick={handleVideoClick}
+        disabled={isCovered}
         aria-label={t('frames.playback_area')}
       >
         <HlsVideoPlayer
@@ -489,7 +497,7 @@ export default function FrameItem({
               ? videoMedia.standardUrl
               : undefined
           }
-          className="w-full h-full object-cover bg-black rounded-[20px] transition-all duration-300"
+          className={`w-full h-full object-cover bg-black rounded-[20px] transition-all duration-300 ${isCovered ? SENSITIVE_BLUR : ''}`}
           loop
           playsInline
           muted={isMuted}
@@ -521,6 +529,7 @@ export default function FrameItem({
           </div>
         )}
       </button>
+      {isCovered && <SensitiveCover onReveal={() => setRevealed(true)} />}
 
       <div className="absolute top-4 right-4 z-30 pointer-events-auto">
         <button
