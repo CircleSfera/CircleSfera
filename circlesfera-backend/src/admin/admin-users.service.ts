@@ -28,7 +28,11 @@ import {
   encodeKeysetCursor,
   keysetBeforeDesc,
 } from '../common/pagination/keyset.util.js';
-import { containsIgnoringCase } from '../common/utils/like-filter.util.js';
+import { normalizeEmail } from '../common/utils/email.util.js';
+import {
+  containsIgnoringCase,
+  emailEquals,
+} from '../common/utils/like-filter.util.js';
 import { EmailService } from '../email/email.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -1119,15 +1123,16 @@ export class AdminUsersService {
   }
 
   async createWaitlist(adminId: string, data: AdminCreateWaitlistEntryDto) {
-    const existing = await this.prisma.waitlist.findUnique({
-      where: { email: data.email.toLowerCase() },
+    const existing = await this.prisma.waitlist.findFirst({
+      where: emailEquals(data.email),
+      select: { id: true },
     });
     if (existing) {
       throw new BadRequestException('Email already on waitlist');
     }
     const result = await this.prisma.waitlist.create({
       data: {
-        email: data.email.toLowerCase(),
+        email: normalizeEmail(data.email),
         name: data.name,
       },
     });
@@ -1136,7 +1141,8 @@ export class AdminUsersService {
       AdminAction.UPDATE_WAITLIST,
       'waitlist',
       result.id,
-      `Created: ${result.email}`,
+      // Not the email: the log outlives it on the list.
+      'Created',
     );
     return result;
   }
@@ -1148,14 +1154,17 @@ export class AdminUsersService {
   ) {
     const result = await this.prisma.waitlist.update({
       where: { id },
-      data: data as Prisma.WaitlistUpdateInput,
+      data: {
+        ...data,
+        ...(data.email && { email: normalizeEmail(data.email) }),
+      },
     });
     await this.logAction(
       adminId,
       AdminAction.UPDATE_WAITLIST,
       'waitlist',
       id,
-      JSON.stringify(data),
+      `Changed: ${Object.keys(data).join(', ')}`,
     );
     return result;
   }

@@ -66,6 +66,16 @@ describe('WaitlistForm', () => {
     ).toHaveAttribute('href', '/privacy');
   });
 
+  it('asks for a valid email before anything is sent', () => {
+    renderWithProviders(<WaitlistForm />);
+    type('Your email', 'ana@example');
+    fireEvent.click(screen.getByRole('button', { name: 'Save my spot' }));
+    expect(toast.error).toHaveBeenCalledWith(
+      'Enter a valid email, such as ana@example.com.',
+    );
+    expect(join).not.toHaveBeenCalled();
+  });
+
   it('keeps what was written when it could not be saved', async () => {
     join.mockRejectedValue(new Error('no'));
     renderWithProviders(<WaitlistForm />);

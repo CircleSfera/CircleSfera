@@ -55,7 +55,7 @@ const cases: Case[] = [
     'auth.registration',
     () => authApi.registration(),
     'get',
-    ['/auth/registration'],
+    ['/auth/registration', { timeout: 4000 }],
   ],
   [
     'waitlist.join',

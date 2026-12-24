@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -43,5 +44,38 @@ describe('Waitlist (e2e)', () => {
     const rows = await prisma.waitlist.findMany({ where: { email } });
     expect(rows).toMatchObject([{ email, locale: 'en', status: 'VALID' }]);
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the newsletters logged as changes of the list their own action', async () => {
+    const logged = (targetType: string, targetId: string) =>
+      prisma.adminAuditLog.create({
+        data: { action: 'UPDATE_WAITLIST', targetType, targetId },
+      });
+    const rows = await Promise.all([
+      logged('NEWSLETTER', 'GLOBAL'),
+      logged('whitelist', 'entry-1'),
+    ]);
+    const ids = rows.map(({ id }) => id);
+    const sql = readFileSync(
+      new URL(
+        '../prisma/migrations/20270125110100_audit_log_names/migration.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    try {
+      for (const statement of sql.replace(/^--.*$/gm, '').split(';')) {
+        if (statement.trim()) await prisma.$executeRawUnsafe(statement);
+      }
+      const find = (id: string) =>
+        prisma.adminAuditLog.findUniqueOrThrow({ where: { id } });
+      expect(await find(ids[0])).toMatchObject({ action: 'NEWSLETTER_SENT' });
+      expect(await find(ids[1])).toMatchObject({
+        action: 'UPDATE_WAITLIST',
+        targetType: 'waitlist',
+      });
+    } finally {
+      await prisma.adminAuditLog.deleteMany({ where: { id: { in: ids } } });
+    }
   });
 });

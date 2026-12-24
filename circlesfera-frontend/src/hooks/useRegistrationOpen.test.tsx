@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignupCTA } from '../components/marketing/SignupCTA';
 import { authApi } from '../services/auth.service';
@@ -38,6 +38,19 @@ describe('the way in of the public pages', () => {
 });
 
 describe('the way in while no account can be created', () => {
+  it('stays the Waitlist when a later answer does not come', async () => {
+    registration.mockResolvedValueOnce({ data: { open: false } } as never);
+    const { queryClient } = renderWithProviders(
+      <SignupCTA>Create account</SignupCTA>,
+    );
+    await waitFor(() => expect(wayIn()).toHaveTextContent('Join the Waitlist'));
+
+    registration.mockRejectedValue(new Error('offline'));
+    await act(() => queryClient.refetchQueries());
+    expect(registration).toHaveBeenCalledTimes(2);
+    expect(wayIn()).toHaveTextContent('Join the Waitlist');
+  });
+
   it('is the Waitlist', async () => {
     registration.mockResolvedValue({ data: { open: false } } as never);
     renderWithProviders(<SignupCTA>Create account</SignupCTA>);

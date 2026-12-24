@@ -3,8 +3,10 @@ import type { AuthResponse, LoginDto, RegisterDto } from '../types';
 import { apiClient } from './api';
 
 export const authApi = {
-  // Whether an account can be created now, or only the waitlist joined.
-  registration: () => apiClient.get<{ open: boolean }>('/auth/registration'),
+  // Whether an account can be created now, or only the Waitlist joined. The
+  // public pages wait for it, so it gives up soon.
+  registration: () =>
+    apiClient.get<{ open: boolean }>('/auth/registration', { timeout: 4000 }),
 
   // Says which legal texts this app shows: the ones the person accepts.
   register: (data: RegisterDto) =>

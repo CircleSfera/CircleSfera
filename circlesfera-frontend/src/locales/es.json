@@ -7201,6 +7201,7 @@
     "done_body": "Te escribiremos a {{email}} cuando puedas crear tu cuenta.",
     "error": "No se ha podido guardar. Inténtalo de nuevo.",
     "cta": "Únete a la Waitlist",
-    "seo_description": "Únete a la Waitlist de CircleSfera, una red social nueva que te dice por qué ves cada publicación."
+    "seo_description": "Únete a la Waitlist de CircleSfera, una red social nueva que te dice por qué ves cada publicación.",
+    "email_invalid": "Escribe un email válido, como ana@ejemplo.com."
   }
 }

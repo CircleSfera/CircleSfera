@@ -136,6 +136,7 @@ describe('AuthService', () => {
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) =>
       fn(mockPrismaService),
     ),
+    waitlist: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     // Renewing locks the token and its family's live tokens.
     $queryRaw: vi.fn().mockResolvedValue([]),
     // Signing up locks the username it takes.
@@ -1325,7 +1326,10 @@ describe('AuthService', () => {
 
   describe('verifyEmail', () => {
     it('verifies the email and reads the Profiles of that sign-in to drop their cached view', async () => {
-      mockPrismaService.user.findUnique.mockResolvedValue({ id: '1' });
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'bob@example.com',
+      });
       mockPrismaService.profile.findMany.mockResolvedValueOnce([
         { username: 'bob' },
       ]);
@@ -1338,13 +1342,25 @@ describe('AuthService', () => {
       // The token is looked for, and the verification written, on the sign-in.
       expect(mockPrismaService.signIn.findUnique).toHaveBeenCalledWith({
         where: { verificationToken: 'token' },
-        select: { id: true, userId: true },
+        select: { id: true, userId: true, email: true },
       });
       expect(mockPrismaService.signIn.update).toHaveBeenCalledWith({
         where: { id: 'sign-in-1' },
         data: { emailVerified: expect.any(Date), verificationToken: null },
       });
       expect(result.message).toContain('successfully');
+    });
+
+    it('takes the confirmed email off the Waitlist, in whatever case it was left', async () => {
+      mockPrismaService.signIn.findUnique.mockResolvedValueOnce({
+        id: 'sign-in-1',
+        userId: '1',
+        email: 'ana@example.com',
+      } as never);
+      await service.verifyEmail({ token: 'token' });
+      expect(mockPrismaService.waitlist.deleteMany).toHaveBeenCalledWith({
+        where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
+      });
     });
 
     it('should throw BadRequestException for invalid token', async () => {

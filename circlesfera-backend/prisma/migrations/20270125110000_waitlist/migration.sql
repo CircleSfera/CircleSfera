@@ -1,8 +1,9 @@
 -- The list of who asked to be told when they can create an account is the
 -- waitlist, and everything that holds it is called that. Only names change:
 -- every row stays. The version of the app before this one knew them by the
--- old names only in the team's panel (the list and the audit log): those two
--- sections fail if the app goes back to it.
+-- old names, only in the team's panel. If the app goes back to it, the list
+-- and the audit log fail there, and sending a newsletter says it failed
+-- after it was sent: none is to be sent until the app is brought forward.
 ALTER TABLE "whitelist_entries" RENAME TO "waitlist";
 ALTER TABLE "waitlist" RENAME CONSTRAINT "whitelist_entries_pkey" TO "waitlist_pkey";
 ALTER INDEX "whitelist_entries_email_key" RENAME TO "waitlist_email_key";

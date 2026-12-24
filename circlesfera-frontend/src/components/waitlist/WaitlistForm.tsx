@@ -10,6 +10,10 @@ import TurnstileWidget from '../auth/TurnstileWidget';
 import { Button, Input } from '../ui';
 import { BUTTON_FIT, BUTTON_ROW } from '../ui/buttonWidth';
 
+// What the server takes for an email, near enough: a browser also takes one
+// with no dot in its domain.
+const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
+
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
 /** Leaves an email to be told when an account can be created. */
@@ -42,6 +46,10 @@ export function WaitlistForm() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!LOOKS_LIKE_EMAIL.test(email.trim())) {
+      toast.error(t('waitlist.email_invalid'));
+      return;
+    }
     if (SITE_KEY && !captchaToken) {
       toast.error(t('auth.captcha_required'));
       return;

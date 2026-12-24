@@ -87,6 +87,7 @@ describe('MaintenanceService', () => {
     dataExportRequest: { deleteMany: vi.fn() },
     adCampaignPayment: { deleteMany: vi.fn() },
     companyVerification: { deleteMany: vi.fn() },
+    waitlist: { deleteMany: vi.fn() },
     interactionEvent: {
       deleteMany: vi.fn(),
     },
@@ -1146,6 +1147,7 @@ describe('MaintenanceService', () => {
         'adminAuditLog',
         'dataExportRequest',
         'companyVerification',
+        'waitlist',
         'adCampaignPayment',
         'promotion',
       ] as const) {
@@ -1258,6 +1260,14 @@ describe('MaintenanceService', () => {
       expect(
         mockPrismaService.appeal.deleteMany.mock.calls[0][0].where.status,
       ).toEqual({ in: ['APPROVED', 'REJECTED', 'WITHDRAWN'] });
+    });
+
+    it('deletes an email on the Waitlist 12 months after it was left', async () => {
+      vi.setSystemTime(new Date('2027-05-10T03:00:00Z'));
+      await service.purgeExpiredRecords();
+      expect(mockPrismaService.waitlist.deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: new Date('2026-05-10T03:00:00Z') } },
+      });
     });
 
     it('one failing job does not stop the others', async () => {
