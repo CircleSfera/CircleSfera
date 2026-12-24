@@ -6500,12 +6500,12 @@
       "title_part1": "Your World,",
       "title_part2": "Connected.",
       "lead": "You always know why you see it.",
-      "subtitle": "CircleSfera is a new social network. You ask, and it answers: because you follow Marta, because you like mountain photos, or because someone paid.",
+      "subtitle": "Photos, videos, messages and lives with your people. And on every post, the answer to “why am I seeing this?”",
       "get_started": "Create account",
       "log_in": "Log in",
       "already": "Already have an account?",
       "explore_demo": "Explore",
-      "question": "Why am I seeing this?"
+      "title": "The social network that explains itself."
     },
     "features": {
       "badge": "Features",
@@ -6582,8 +6582,8 @@
       "title": "Frequently asked questions"
     },
     "cta": {
-      "title": "Start on CircleSfera today",
-      "subtitle": "Create your free account and share with the people you care about.",
+      "title": "Create your account. It’s free.",
+      "subtitle": "You must be 16 or older.",
       "button": "Create account"
     },
     "pages": {
@@ -6622,49 +6622,50 @@
       "tag_2": "travel"
     },
     "controls": {
-      "title": "Don’t like it? Get rid of it.",
-      "subtitle": "From the post itself or in Settings.",
+      "title": "Don’t like it? Gone.",
+      "subtitle": "How to fix what shows up in For you and Explore.",
       "items": {
         "not_interested": {
           "name": "Not interested",
-          "desc": "That post stops showing up in For you and Explore."
+          "desc": "That post does not come back."
         },
         "author": {
           "name": "Hide author",
-          "desc": "No more of their posts in For you or Explore."
+          "desc": "Not that one, nor any other of theirs."
         },
         "words": {
           "name": "Muted words",
-          "desc": "Type “football” and whatever mentions it stays out of For you and Explore."
+          "desc": "Type “football” and goodbye to whatever mentions it."
         },
         "following": {
           "name": "Following",
-          "desc": "Switch to this tab and see the people you follow."
+          "desc": "Want to see the people you follow? Switch tabs."
         }
       }
     },
     "app": {
-      "title": "Photos, videos, messages and lives.",
+      "title": "Everything in one account.",
       "items": {
-        "feed": "Post a photo, a video or a story that lasts 24 hours.",
+        "feed": "Tell your day with a photo, a video or a story that lasts 24 hours.",
         "frames": "Short videos, full screen.",
         "direct": "Chats, voice notes and video calls.",
         "live": "Go live, alone or with guests.",
-        "creator": "See how your posts are doing and when most people are around."
+        "creator": "See what works and when most people are around."
       }
     },
     "promises": {
+      "title": "No tricks.",
       "reach": {
-        "title": "Nothing behind your back",
-        "desc": "If we limit your profile, we tell you, and we tell you why."
+        "title": "If we limit you, you will know.",
+        "desc": "We tell you, and we tell you why."
       },
       "appeal": {
-        "title": "If we get it wrong, say so",
-        "desc": "The rules are public. If we take something down, you can appeal in Settings."
+        "title": "If we get it wrong, appeal.",
+        "desc": "The rules are public and you can appeal in Settings."
       },
       "leave": {
-        "title": "Leave whenever you want",
-        "desc": "Download your data or delete your account in Settings, without asking anyone."
+        "title": "If you want to go, go.",
+        "desc": "Download your data and delete your account in Settings."
       }
     }
   },
@@ -7260,7 +7261,7 @@
     "error": "It could not be saved. Try again.",
     "cta": "Join the Waitlist",
     "email_invalid": "Enter a valid email, such as ana@example.com.",
-    "closing": "Leave your email and we will tell you when you can create your account.",
-    "closing_title": "Shall we save you a spot?"
+    "closing": "Sign-ups are not open yet. Leave your email and we will let you know.",
+    "closing_title": "Save your spot."
   }
 }

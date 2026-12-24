@@ -8,10 +8,13 @@ export function LandingPrinciples() {
 
   return (
     <section className="border-y border-white/10 bg-surface-elevated px-6 py-16 sm:py-24">
-      <ul className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-3 lg:gap-12">
+      <h2 className="mx-auto max-w-6xl text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
+        {t('landing.promises.title')}
+      </h2>
+      <ul className="mx-auto mt-10 grid max-w-6xl gap-10 lg:grid-cols-3 lg:gap-12">
         {PROMISES.map((key) => (
           <li key={key}>
-            <h3 className="text-2xl font-black leading-tight tracking-tight text-white sm:text-3xl">
+            <h3 className="text-balance text-2xl font-bold leading-tight tracking-tight text-white">
               {t(`landing.promises.${key}.title`)}
             </h3>
             <p className="mt-3 max-w-md text-base leading-relaxed text-white/60">

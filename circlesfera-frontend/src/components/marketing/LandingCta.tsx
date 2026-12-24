@@ -16,7 +16,7 @@ export function LandingCta() {
       <h2 className="mx-auto max-w-2xl text-balance text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-6xl">
         {t(waiting ? 'waitlist.closing_title' : 'landing.cta.title')}
       </h2>
-      <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-white/60 sm:text-lg">
+      <p className="mx-auto mt-4 max-w-md text-balance text-base leading-relaxed text-white/60 sm:text-lg">
         {t(waiting ? 'waitlist.closing' : 'landing.cta.subtitle')}
       </p>
       <div className="mx-auto mt-8 flex max-w-md justify-center">

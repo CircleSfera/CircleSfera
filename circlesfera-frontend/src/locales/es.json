@@ -6500,12 +6500,12 @@
       "title_part1": "Your World,",
       "title_part2": "Connected.",
       "lead": "Siempre sabes por qué lo ves.",
-      "subtitle": "CircleSfera es una red social nueva. Se lo preguntas y te contesta: porque sigues a Marta, porque te gustan las fotos de montaña o porque alguien ha pagado.",
+      "subtitle": "Fotos, vídeos, mensajes y directos con tu gente. Y en cada publicación, la respuesta a «¿por qué me sale esto?».",
       "get_started": "Crear cuenta",
       "log_in": "Entrar",
       "already": "¿Ya tienes cuenta?",
       "explore_demo": "Explorar",
-      "question": "¿Por qué me sale esto?"
+      "title": "La red social que da explicaciones."
     },
     "features": {
       "badge": "Funciones",
@@ -6582,8 +6582,8 @@
       "title": "Preguntas frecuentes"
     },
     "cta": {
-      "title": "Empieza hoy en CircleSfera",
-      "subtitle": "Crea tu cuenta gratis y comparte con la gente que te importa.",
+      "title": "Crea tu cuenta. Es gratis.",
+      "subtitle": "Debes tener 16 años o más.",
       "button": "Crear cuenta"
     },
     "pages": {
@@ -6622,49 +6622,50 @@
       "tag_2": "viajes"
     },
     "controls": {
-      "title": "¿No te gusta? Quítalo.",
-      "subtitle": "Desde la propia publicación o en Ajustes.",
+      "title": "¿No te gusta? Fuera.",
+      "subtitle": "Así arreglas lo que te sale en Para ti y en Explorar.",
       "items": {
         "not_interested": {
           "name": "No me interesa",
-          "desc": "Esa publicación deja de salirte en Para ti y en Explorar."
+          "desc": "Esa publicación no vuelve."
         },
         "author": {
           "name": "Ocultar autor",
-          "desc": "No te salen más publicaciones suyas en Para ti ni en Explorar."
+          "desc": "Ni esa, ni ninguna otra suya."
         },
         "words": {
           "name": "Palabras silenciadas",
-          "desc": "Escribe «fútbol» y lo que lo mencione no te sale en Para ti ni en Explorar."
+          "desc": "Escribe «fútbol» y adiós a lo que lo mencione."
         },
         "following": {
           "name": "Siguiendo",
-          "desc": "Cambia a esta pestaña y ves a la gente que sigues."
+          "desc": "¿Quieres ver a la gente que sigues? Cambia de pestaña."
         }
       }
     },
     "app": {
-      "title": "Fotos, vídeos, mensajes y directos.",
+      "title": "Todo en una cuenta.",
       "items": {
-        "feed": "Publica una foto, un vídeo o una historia que dura 24 horas.",
+        "feed": "Cuenta tu día con una foto, un vídeo o una historia que dura 24 horas.",
         "frames": "Vídeos cortos a pantalla completa.",
         "direct": "Chats, notas de voz y videollamadas.",
-        "live": "Emite en directo, solo o con invitados.",
-        "creator": "Mira cómo va lo que publicas y a qué hora hay más gente."
+        "live": "Ponte en directo, a solas o con invitados.",
+        "creator": "Mira qué funciona y a qué hora hay más gente."
       }
     },
     "promises": {
+      "title": "Sin trucos.",
       "reach": {
-        "title": "Nada a escondidas",
-        "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo."
+        "title": "Si te limitamos, lo sabrás.",
+        "desc": "Te avisamos y te decimos el motivo."
       },
       "appeal": {
-        "title": "Si nos equivocamos, reclama",
-        "desc": "Las normas son públicas. Si te quitamos algo, puedes apelar desde Ajustes."
+        "title": "Si nos equivocamos, reclama.",
+        "desc": "Las normas son públicas y puedes apelar desde Ajustes."
       },
       "leave": {
-        "title": "Vete cuando quieras",
-        "desc": "Descarga tus datos o borra tu cuenta desde Ajustes, sin pedírselo a nadie."
+        "title": "Si te quieres ir, te vas.",
+        "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
       }
     }
   },
@@ -7260,7 +7261,7 @@
     "error": "No se ha podido guardar. Inténtalo de nuevo.",
     "cta": "Únete a la Waitlist",
     "email_invalid": "Escribe un email válido, como ana@ejemplo.com.",
-    "closing": "Deja tu email y te avisamos cuando puedas crear tu cuenta.",
-    "closing_title": "¿Te guardamos un sitio?"
+    "closing": "El registro aún no está abierto. Deja tu email y te avisamos.",
+    "closing_title": "Guarda tu sitio."
   }
 }
