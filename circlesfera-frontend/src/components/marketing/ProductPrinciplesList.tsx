@@ -13,20 +13,17 @@ export function ProductPrinciplesList() {
   const { t } = useTranslation();
 
   return (
-    <ul className="divide-y divide-white/10 border-y border-white/10">
+    <ul className="space-y-14 text-center sm:space-y-20">
       {PRINCIPLES.map((key) => (
-        <li
-          key={key}
-          className="grid gap-3 py-8 sm:py-10 lg:grid-cols-2 lg:gap-16"
-        >
+        <li key={key}>
           <h2 className="text-balance text-3xl font-black leading-[1.08] tracking-tight text-white sm:text-4xl">
             {t(`landing.principles.items.${key}.title`)}
           </h2>
-          <div>
-            <p className="max-w-lg text-base leading-relaxed text-white/80 sm:text-lg">
+          <div className="mt-3">
+            <p className="mx-auto max-w-lg text-balance text-base leading-relaxed text-white/80 sm:text-lg">
               {t(`landing.principles.items.${key}.desc`)}
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-white/60">
+            <p className="mt-2 text-balance text-sm leading-relaxed text-white/60">
               {t('landing.principles.where')}{' '}
               <span className="font-semibold text-white">
                 {t(`landing.principles.items.${key}.where`)}

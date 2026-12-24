@@ -53,7 +53,7 @@ function TeamsParagraph() {
   }
 
   return (
-    <div className="mt-5 max-w-prose rounded-2xl border border-brand-primary/25 bg-brand-primary/8 p-4">
+    <div className="mt-5 max-w-prose border-l-2 border-brand-primary/50 pl-4">
       <p className="text-sm font-semibold text-brand-primary-text">
         {t('legal.terms.announced_from', {
           date: legalTextsDay(LEGAL_TEXTS_IN_FORCE_FROM, i18n.language),

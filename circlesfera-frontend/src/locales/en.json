@@ -1098,7 +1098,6 @@
       "reset": "Reset the security check"
     },
     "login": {
-      "title": "CircleSfera",
       "welcome": "Good to see you again.",
       "identifier_label": "Email or username",
       "identifier_placeholder": "you@example.com",
@@ -1133,7 +1132,6 @@
       "suspended_compromised": "This profile is paused to protect it, because someone else may have got into it. Write to support to get it back."
     },
     "register": {
-      "title": "CircleSfera",
       "subtitle": "Your world, connected.",
       "email_label": "Email",
       "email_placeholder": "you@example.com",
@@ -6459,32 +6457,32 @@
       }
     },
     "principles": {
-      "title": "Five promises.",
-      "subtitle": "And where to check each one in the app.",
+      "title": "The rules apply to us too.",
+      "subtitle": "Five principles, and where to see each one in the app.",
       "where": "Check it in:",
       "items": {
         "control": {
-          "title": "You set the limits.",
+          "title": "User Control",
           "desc": "You choose who can mention you, tag you or write to you. And you mute or hide what you can do without.",
           "where": "Settings › Privacy"
         },
         "transparency": {
-          "title": "Nothing shows up here just because.",
+          "title": "Algorithmic Transparency",
           "desc": "What you see in For you and Explore has a reason. Ask, and it tells you.",
           "where": "Post menu › Why am I seeing this?"
         },
         "no_suppression": {
-          "title": "Nothing behind your back.",
+          "title": "No Hidden Suppression",
           "desc": "If we limit your profile, we tell you, and we tell you why.",
           "where": "Notifications"
         },
         "moderation": {
-          "title": "If we get it wrong, appeal.",
+          "title": "Explainable Moderation",
           "desc": "The rules are public. If we take something down, you can ask us to look again.",
           "where": "Settings › Appeals"
         },
         "data": {
-          "title": "If you want to go, go.",
+          "title": "Responsible Data Handling",
           "desc": "Download your data and delete your account whenever you want, without asking anyone.",
           "where": "Settings › Account"
         }
@@ -6505,7 +6503,7 @@
       },
       "principles": {
         "seo_title": "Principles — CircleSfera",
-        "seo_desc": "Five promises CircleSfera makes, and where to check each one in the app. You always know why you see it."
+        "seo_desc": "The five principles of CircleSfera, and where to check each one in the app. You always know why you see it."
       }
     },
     "footer": {
@@ -6563,17 +6561,17 @@
       }
     },
     "promises": {
-      "title": "No tricks.",
+      "title": "Our principles.",
       "reach": {
-        "title": "If we limit you, you will know.",
-        "desc": "We tell you, and we tell you why."
+        "title": "No Hidden Suppression",
+        "desc": "If we limit your profile, we tell you, and we tell you why."
       },
       "appeal": {
-        "title": "If we get it wrong, appeal.",
+        "title": "Explainable Moderation",
         "desc": "The rules are public and you can appeal in Settings."
       },
       "leave": {
-        "title": "If you want to go, go.",
+        "title": "Responsible Data Handling",
         "desc": "Download your data and delete your account in Settings."
       }
     }

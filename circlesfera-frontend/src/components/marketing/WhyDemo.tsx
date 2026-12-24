@@ -62,7 +62,7 @@ export function WhyDemo() {
             aria-pressed={key === shown}
             onClick={() => setShown(key)}
             className={clsx(
-              'h-11 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60',
+              'h-11 whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60',
               key === shown
                 ? 'bg-white text-black'
                 : 'text-white/80 hover:bg-white/10 hover:text-white',
@@ -75,8 +75,8 @@ export function WhyDemo() {
 
       {/* As tall with the longest answer as with the shortest, so nothing
           below moves when another example is picked. */}
-      <div className="min-h-[calc(100vw+3rem)] sm:min-h-124">
-        <div className="relative aspect-square overflow-hidden rounded-2xl border border-white/10">
+      <div className="mx-auto min-h-132 w-76 max-w-full sm:min-h-148 sm:w-88">
+        <div className="relative aspect-4/5 overflow-hidden rounded-2xl border border-white/10">
           {EXAMPLES.map(({ key, picture }) => (
             <img
               key={key}
@@ -95,7 +95,7 @@ export function WhyDemo() {
 
         <div
           aria-live="polite"
-          className="relative z-10 mx-4 -mt-32 rounded-2xl border border-white/10 bg-surface-raised p-4 text-left text-sm leading-relaxed text-white/80 shadow-2xl shadow-black/60 sm:mx-6 sm:p-5"
+          className="relative z-10 mx-4 -mt-24 rounded-2xl border border-white/10 bg-surface-raised p-4 text-left text-sm leading-relaxed text-white/80 shadow-2xl shadow-black/60 sm:p-5"
         >
           <p className="mb-3 text-lg font-bold tracking-tight text-white">
             {t('post.why_seeing.title')}

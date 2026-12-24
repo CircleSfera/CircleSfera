@@ -10,7 +10,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
-import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
+import { BrandName } from '../components/ui/BrandName';
+import {
+  BUTTON_FIT,
+  BUTTON_ROW,
+  FORM_COLUMN,
+} from '../components/ui/buttonWidth';
 import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
 import LayoutWrapper from '../layouts/LayoutWrapper';
 import { authApi, profileApi } from '../services';
@@ -133,13 +138,11 @@ function RegisterForm() {
   return (
     <LayoutWrapper showNavigation={false}>
       <div className="min-h-dvh flex items-center justify-center py-3">
-        <div className="modal-glass p-4 rounded-xl w-full max-w-sm relative overflow-hidden group">
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-brand-primary via-brand-secondary to-brand-accent opacity-90" />
-
-          <h1 className="brand-wordmark text-xl font-bold text-center mb-2 tracking-tighter">
-            {t('auth.register.title')}
+        <div className={FORM_COLUMN}>
+          <h1 className="mb-3 flex justify-center">
+            <BrandName size="lg" />
           </h1>
-          <p className="text-white/60 text-center font-medium mb-6 text-xs">
+          <p className="mb-8 text-center text-base text-white/60">
             {t('auth.register.subtitle')}
           </p>
 

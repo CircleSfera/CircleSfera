@@ -8,10 +8,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import TurnstileWidget from '../components/auth/TurnstileWidget';
 import { Button } from '../components/ui';
+import { BrandName } from '../components/ui/BrandName';
 import {
   BUTTON_FIT,
   BUTTON_FIT_WIDE,
   BUTTON_ROW,
+  FORM_COLUMN,
 } from '../components/ui/buttonWidth';
 import { useRegistrationOpen } from '../hooks/useRegistrationOpen';
 import LayoutWrapper from '../layouts/LayoutWrapper';
@@ -226,14 +228,11 @@ export default function Login() {
   return (
     <LayoutWrapper showNavigation={false}>
       <div className="min-h-dvh flex items-center justify-center p-4">
-        <div className="modal-glass p-4 rounded-xl w-full max-w-sm relative overflow-hidden group border border-white/5 shadow-2xl backdrop-blur-2xl">
-          {/* Brand Accent Line */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-linear-to-r from-brand-secondary via-brand-primary to-brand-blue opacity-90" />
-
-          <h1 className="brand-wordmark text-xl md:text-2xl font-bold text-center mb-2 tracking-tighter">
-            {t('auth.login.title')}
+        <div className={FORM_COLUMN}>
+          <h1 className="mb-3 flex justify-center">
+            <BrandName size="lg" />
           </h1>
-          <p className="text-white/60 text-center font-bold mb-6 text-xs">
+          <p className="mb-8 text-center text-base text-white/60">
             {t('auth.login.welcome')}
           </p>
 

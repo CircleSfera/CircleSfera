@@ -74,7 +74,7 @@ export function LegalDocumentLayout({
           description={t(quoteKey)}
         />
 
-        <LegalDocumentChips />
+        <LegalDocumentChips centered />
 
         <div className="mt-10 sm:mt-14">
           <LegalBody sections={sections} wide />
@@ -130,7 +130,7 @@ function LegalBody({
 
         <nav
           aria-label={t('legal.toc_label')}
-          className={`hidden rounded-2xl glass-panel p-3 ${wide ? 'lg:block' : ''}`}
+          className={`hidden ${wide ? 'lg:block' : ''}`}
         >
           <p className="px-3 pb-2 pt-1 text-xs font-bold uppercase tracking-[0.14em] text-white/60">
             {t('legal.toc_label')}
@@ -152,13 +152,9 @@ function LegalBody({
         </nav>
       </aside>
 
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 max-w-prose space-y-14">
         {sections.map((section, index) => (
-          <section
-            id={section.id}
-            key={section.id}
-            className="scroll-mt-24 rounded-2xl glass-panel p-6 sm:p-8"
-          >
+          <section id={section.id} key={section.id} className="scroll-mt-24">
             <div className="flex items-center gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-primary/15 text-brand-primary-text">
                 <section.icon size={22} strokeWidth={1.75} aria-hidden />
@@ -179,7 +175,7 @@ function LegalBody({
           </section>
         ))}
 
-        <section className="mx-auto w-fit max-w-full rounded-2xl border border-brand-primary/25 bg-brand-primary/8 p-6 sm:p-8">
+        <section className="w-fit max-w-full">
           <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
             {t('legal.help_title')}
           </h2>

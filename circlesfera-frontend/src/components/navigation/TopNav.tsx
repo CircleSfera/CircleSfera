@@ -2,8 +2,8 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Bell, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import logoSrc from '../../assets/logo.png';
 import { useNotificationsStore } from '../../stores/notificationsStore';
+import { BrandName } from '../ui/BrandName';
 import { CountBadge } from '../ui/CountBadge';
 
 // Height: 52px (var(--nav-top-height), within 48–56px range)
@@ -48,11 +48,7 @@ export default function TopNav() {
         className="min-h-11 flex items-center justify-center gap-1.5 flex-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 rounded-lg"
         aria-label={t('nav.home_logo')}
       >
-        {/* The wordmark beside it already says the name. */}
-        <img src={logoSrc} alt="" className="h-6 w-auto object-contain" />
-        <span className="brand-wordmark text-base font-bold tracking-tight">
-          CircleSfera
-        </span>
+        <BrandName />
       </Link>
 
       {/* Right: Notifications + Messages */}

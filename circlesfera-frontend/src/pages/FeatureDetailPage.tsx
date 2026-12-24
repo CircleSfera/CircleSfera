@@ -52,7 +52,7 @@ export default function FeatureDetailPage() {
         description={t(`explore.features.${slug}.seo_desc`)}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 pb-16 sm:pb-24">
+      <div className="mx-auto w-full max-w-4xl px-6 pb-16 sm:pb-24">
         <Link
           to="/features"
           className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full text-sm font-semibold text-white/60 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 sm:mt-6"
@@ -61,15 +61,18 @@ export default function FeatureDetailPage() {
           {t('explore.features.common.back')}
         </Link>
 
-        <div className="grid gap-10 pt-6 sm:pt-10 md:grid-cols-[1fr_18rem] md:items-center md:gap-16 lg:gap-24">
-          <div>
-            <MarketingPageHeader
-              title={t(`landing.chapters.items.${slug}.title`)}
-              description={t(`landing.app.items.${slug}`)}
-            />
-            <ul className="mt-10 divide-y divide-white/10 border-y border-white/10">
+        <div className="pt-6 sm:pt-10">
+          <MarketingPageHeader
+            title={t(`landing.chapters.items.${slug}.title`)}
+            description={t(`landing.app.items.${slug}`)}
+          />
+          <div className="mx-auto mt-12 grid w-fit items-center gap-12 md:grid-cols-[15rem_22rem] md:gap-16">
+            <div className="mx-auto w-60 overflow-hidden rounded-2xl border border-white/10 bg-black">
+              <AppCapture screen={FEATURE_SCREENS[slug]} eager />
+            </div>
+            <ul className="mx-auto max-w-76 space-y-8 md:mx-0 md:max-w-none">
               {FEATURE_POINTS.map((point) => (
-                <li key={point} className="py-5">
+                <li key={point}>
                   <h2 className="text-xl font-bold tracking-tight text-white">
                     {t(`explore.features.${slug}.points.${point}.title`)}
                   </h2>
@@ -80,26 +83,26 @@ export default function FeatureDetailPage() {
               ))}
             </ul>
           </div>
-          <div className="mx-auto w-full max-w-72 overflow-hidden rounded-2xl border border-white/10 bg-black">
-            <AppCapture screen={FEATURE_SCREENS[slug]} eager />
-          </div>
         </div>
 
-        <nav aria-labelledby="features-more-heading" className="mt-16 sm:mt-24">
+        <nav
+          aria-labelledby="features-more-heading"
+          className="mx-auto mt-16 max-w-2xl sm:mt-24"
+        >
           <h2
             id="features-more-heading"
-            className="mb-4 text-3xl font-black tracking-tight text-white sm:text-4xl"
+            className="mb-4 text-center text-3xl font-black tracking-tight text-white sm:text-4xl"
           >
             {t('explore.features.common.more_title')}
           </h2>
-          <ul className="divide-y divide-white/10 border-y border-white/10">
+          <ul className="divide-y divide-white/10">
             {others.map((key) => (
               <li key={key}>
                 <Link
                   to={`/features/${key}`}
                   className="group flex min-h-16 items-center gap-4 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50"
                 >
-                  <span className="grid flex-1 gap-1 sm:grid-cols-[16rem_1fr] sm:gap-6">
+                  <span className="grid flex-1 gap-1 ">
                     <span className="text-lg font-bold tracking-tight text-white">
                       {t(`landing.chapters.items.${key}.title`)}
                     </span>

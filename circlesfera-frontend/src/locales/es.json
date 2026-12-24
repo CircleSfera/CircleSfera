@@ -1098,7 +1098,6 @@
       "reset": "Reiniciar la comprobación de seguridad"
     },
     "login": {
-      "title": "CircleSfera",
       "welcome": "Qué bien verte de nuevo.",
       "identifier_label": "Email o nombre de usuario",
       "identifier_placeholder": "tu@ejemplo.com",
@@ -1133,7 +1132,6 @@
       "suspended_compromised": "Este perfil está en pausa para protegerlo, porque otra persona puede haber entrado en él. Escribe a soporte para recuperarlo."
     },
     "register": {
-      "title": "CircleSfera",
       "subtitle": "Tu mundo, conectado.",
       "email_label": "Email",
       "email_placeholder": "tu@ejemplo.com",
@@ -6459,32 +6457,32 @@
       }
     },
     "principles": {
-      "title": "Cinco promesas.",
-      "subtitle": "Y dónde comprobar cada una en la app.",
+      "title": "Las reglas también son para nosotros.",
+      "subtitle": "Cinco principios, y dónde ver cada uno en la app.",
       "where": "Compruébalo en:",
       "items": {
         "control": {
-          "title": "Tú pones los límites.",
+          "title": "Control del usuario",
           "desc": "Eliges quién puede mencionarte, etiquetarte o escribirte. Y silencias u ocultas lo que te sobra.",
           "where": "Ajustes › Privacidad"
         },
         "transparency": {
-          "title": "Aquí nada te sale porque sí.",
+          "title": "Transparencia algorítmica",
           "desc": "Lo que ves en Para ti y en Explorar tiene un motivo. Pregúntalo y te lo dice.",
           "where": "Menú de la publicación › ¿Por qué veo esto?"
         },
         "no_suppression": {
-          "title": "Nada a escondidas.",
+          "title": "Sin supresión oculta",
           "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo.",
           "where": "Notificaciones"
         },
         "moderation": {
-          "title": "Si nos equivocamos, reclama.",
+          "title": "Moderación explicable",
           "desc": "Las normas son públicas. Si te quitamos algo, puedes pedir que lo revisemos.",
           "where": "Ajustes › Apelaciones"
         },
         "data": {
-          "title": "Si te quieres ir, te vas.",
+          "title": "Datos tratados con responsabilidad",
           "desc": "Descarga tus datos y borra tu cuenta cuando quieras, sin pedírselo a nadie.",
           "where": "Ajustes › Cuenta"
         }
@@ -6505,7 +6503,7 @@
       },
       "principles": {
         "seo_title": "Principios — CircleSfera",
-        "seo_desc": "Cinco promesas de CircleSfera y dónde comprobar cada una en la app. Siempre sabes por qué lo ves."
+        "seo_desc": "Los cinco principios de CircleSfera y dónde comprobar cada uno en la app. Siempre sabes por qué lo ves."
       }
     },
     "footer": {
@@ -6563,17 +6561,17 @@
       }
     },
     "promises": {
-      "title": "Sin trucos.",
+      "title": "Nuestros principios.",
       "reach": {
-        "title": "Si te limitamos, lo sabrás.",
-        "desc": "Te avisamos y te decimos el motivo."
+        "title": "Sin supresión oculta",
+        "desc": "Si limitamos tu perfil, te avisamos y te decimos el motivo."
       },
       "appeal": {
-        "title": "Si nos equivocamos, reclama.",
+        "title": "Moderación explicable",
         "desc": "Las normas son públicas y puedes apelar desde Ajustes."
       },
       "leave": {
-        "title": "Si te quieres ir, te vas.",
+        "title": "Datos tratados con responsabilidad",
         "desc": "Descarga tus datos y borra tu cuenta desde Ajustes."
       }
     }

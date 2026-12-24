@@ -63,7 +63,7 @@ export const Support = () => {
         description={t('supportPage.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 pb-14 sm:px-6 sm:pb-20">
+      <div className="mx-auto w-full max-w-4xl px-6 pb-16 sm:pb-24">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-12"
           title={t('supportPage.title')}
@@ -73,8 +73,8 @@ export const Support = () => {
         {/* What they already wrote, before the form to write again */}
         {userEmail && <MyRequests />}
 
-        <div className="grid gap-12 lg:grid-cols-[1.2fr_1fr] lg:gap-20">
-          <div className="rounded-2xl glass-panel p-5 sm:p-8">
+        <div className="mx-auto grid w-fit max-w-full gap-14 lg:grid-cols-[22rem_20rem] lg:gap-20">
+          <div className="mx-auto w-76 max-w-full lg:w-full">
             <p className="mb-6 text-base leading-relaxed text-white/60">
               {userEmail
                 ? t('supportPage.write_desc')
@@ -155,6 +155,7 @@ export const Support = () => {
                 <MarketingCTA
                   type="submit"
                   variant="primary"
+                  className="button-alone"
                   disabled={status === 'loading'}
                 >
                   {status === 'loading'
@@ -165,13 +166,13 @@ export const Support = () => {
             )}
           </div>
 
-          <section>
+          <section className="mx-auto w-76 max-w-full lg:w-full">
             <h2 className="text-2xl font-bold tracking-tight text-white">
               {t('supportPage.steps_title')}
             </h2>
-            <ol className="mt-4 divide-y divide-white/10 border-y border-white/10">
+            <ol className="mt-4 space-y-5">
               {STEPS.map((step) => (
-                <li key={step} className="py-5">
+                <li key={step}>
                   <h3 className="text-lg font-bold tracking-tight text-white">
                     {t(`supportPage.steps.${step}_title`)}
                   </h3>

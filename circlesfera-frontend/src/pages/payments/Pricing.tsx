@@ -282,7 +282,7 @@ export default function Pricing() {
         />
 
         {hasYearlyPlans && !isLoading && !isError && (
-          <div className="mb-8 flex">
+          <div className="mb-10 flex justify-center">
             <SegmentedControl
               id="billingCyclePill"
               label={t('pricingPage.billing_cycle_label')}
@@ -314,7 +314,7 @@ export default function Pricing() {
         ) : (
           <div
             // Signed in, the menu at the side leaves less room for the four.
-            className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${isAuthenticated ? '2xl:grid-cols-4' : 'lg:grid-cols-4'}`}
+            className={`mx-auto grid w-fit max-w-full grid-cols-[19rem] gap-5 md:grid-cols-[19rem_19rem] ${isAuthenticated ? '2xl:grid-cols-[repeat(4,15rem)]' : 'xl:grid-cols-[repeat(4,15rem)]'}`}
           >
             {tierPlans.map((plan, index) => {
               const isPopular =
@@ -508,20 +508,20 @@ export default function Pricing() {
 
         {addOn && !isLoading && !isError && (
           <section
-            className="mt-10 sm:mt-14"
+            className="mt-16 text-center sm:mt-24"
             aria-labelledby="pricing-add-on"
             data-testid="pricing-add-on"
           >
             <h2
               id="pricing-add-on"
-              className="text-2xl font-bold tracking-tight text-white"
+              className="text-3xl font-black tracking-tight text-white sm:text-4xl"
             >
               {t('pricingPage.add_on.heading')}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
+            <p className="mx-auto mt-3 max-w-md text-balance text-base leading-relaxed text-white/60">
               {t('pricingPage.add_on.subtitle')}
             </p>
-            <article className="mt-4 flex flex-col gap-6 rounded-2xl glass-panel border p-6 md:flex-row md:items-start md:justify-between">
+            <article className="mx-auto mt-8 flex w-76 max-w-full flex-col gap-6 rounded-2xl glass-panel border p-6 text-left sm:w-96">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xl font-bold tracking-tight text-white">
@@ -555,8 +555,8 @@ export default function Pricing() {
                   ))}
                 </ul>
               </div>
-              <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-2 md:justify-end">
+              <div className="flex shrink-0 flex-col items-start gap-3">
+                <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-2">
                   <span className="text-4xl font-bold tracking-tight text-white">
                     {formatCents(
                       addOnYearly
@@ -621,28 +621,25 @@ export default function Pricing() {
         )}
 
         {/* What holds for every plan */}
-        <dl className="mt-16 divide-y divide-white/10 border-y border-white/10 sm:mt-24">
+        <dl className="mx-auto mt-16 grid max-w-3xl gap-10 text-center sm:mt-24 md:grid-cols-2 md:gap-x-16">
           {ASSURANCES.map((key) => (
-            <div
-              key={key}
-              className="grid gap-1 py-5 md:grid-cols-[20rem_1fr] md:gap-6"
-            >
+            <div key={key}>
               <dt className="text-lg font-bold tracking-tight text-white">
                 {t(`pricingPage.assurances.${key}_title`)}
               </dt>
-              <dd className="text-base leading-relaxed text-white/60">
+              <dd className="mt-1 text-balance text-base leading-relaxed text-white/60">
                 {t(`pricingPage.assurances.${key}_desc`)}
               </dd>
             </div>
           ))}
         </dl>
 
-        <section className="mt-16 sm:mt-24">
-          <h2 className="text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
+        <section className="mx-auto mt-16 max-w-lg sm:mt-24">
+          <h2 className="text-balance text-center text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
             {t('landing.faq.title')}
           </h2>
           <PricingQuestions />
-          <div className="mt-6 flex">
+          <div className="mt-6 flex justify-center">
             <MarketingCTA to="/help" variant="secondary">
               {t('pricingPage.all_questions')}
             </MarketingCTA>

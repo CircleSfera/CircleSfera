@@ -18,7 +18,7 @@ export default function PrinciplesPage() {
         description={t('landing.pages.principles.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6">
+      <div className="mx-auto w-full max-w-4xl px-6">
         <MarketingPageHeader
           className="pt-12 pb-10 sm:pt-20 sm:pb-14"
           title={t('landing.principles.title')}

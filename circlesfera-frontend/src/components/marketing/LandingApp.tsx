@@ -14,7 +14,7 @@ export function LandingApp() {
   return (
     <section className="py-16 sm:py-24 lg:px-6">
       <div className="mx-auto max-w-6xl px-6 lg:px-0">
-        <h2 className="max-w-2xl text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
+        <h2 className="text-center text-4xl font-black leading-[1.04] tracking-tight text-white sm:text-5xl">
           {t('landing.app.title')}
         </h2>
       </div>

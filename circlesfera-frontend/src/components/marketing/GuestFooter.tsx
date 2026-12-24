@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import logoSrc from '../../assets/logo.png';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { sellsInApp } from '../../utils/sellsInApp';
+import { BrandName } from '../ui/BrandName';
 import { hasLegalNotice, LEGAL_NOTICE } from './LegalSubscreen';
 
 // Guest footer — brand + sitemap. Four columns on desktop, stacked on mobile.
@@ -62,17 +62,7 @@ export function GuestFooter() {
       <div className="mx-auto max-w-6xl px-4 sm:px-5 py-8 sm:py-10">
         <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
           <div className="lg:max-w-xs shrink-0">
-            <div className="flex items-center gap-2 mb-3">
-              <img
-                src={logoSrc}
-                alt=""
-                className="h-6 w-auto object-contain"
-                aria-hidden
-              />
-              <span className="brand-wordmark text-base font-black tracking-tight">
-                CircleSfera
-              </span>
-            </div>
+            <BrandName className="mb-3" />
             <p className="text-sm text-white/60 leading-relaxed mb-4">
               {t('landing.footer.desc')}
             </p>

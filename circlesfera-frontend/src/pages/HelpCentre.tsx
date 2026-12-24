@@ -39,14 +39,14 @@ export default function HelpCentre() {
         description={t('helpCentre.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6 pb-16 sm:pb-24">
+      <div className="mx-auto w-full max-w-4xl px-6 pb-16 sm:pb-24">
         <MarketingPageHeader
           className="pt-12 pb-8 sm:pt-20 sm:pb-10"
           title={t('helpCentre.title')}
           description={t('helpCentre.subtitle')}
         />
 
-        <search className="block max-w-2xl">
+        <search className="mx-auto block w-76 max-w-full sm:w-96">
           <Input
             id="help-search"
             type="search"
@@ -59,7 +59,14 @@ export default function HelpCentre() {
           />
         </search>
 
-        <div className="mt-10" aria-live="polite">
+        <div
+          className={
+            searching || isError || isPending || articles.length === 0
+              ? 'mx-auto mt-10 max-w-md text-center'
+              : 'mt-14'
+          }
+          aria-live="polite"
+        >
           {isError ? (
             <p className="text-base text-white/60" role="alert">
               {t('helpCentre.load_error')}
@@ -85,7 +92,7 @@ export default function HelpCentre() {
           ) : articles.length === 0 ? (
             <p className="text-base text-white/60">{t('helpCentre.empty')}</p>
           ) : (
-            <div className="grid gap-x-16 gap-y-10 lg:grid-cols-2">
+            <div className="mx-auto grid max-w-md gap-x-16 gap-y-12 lg:max-w-none lg:grid-cols-2">
               {TOPICS.map((topic) => {
                 const ofTopic = articles.filter((one) => one.topic === topic);
                 if (ofTopic.length === 0) return null;

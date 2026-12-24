@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Button } from '../components/ui';
-import { BUTTON_FIT, BUTTON_ROW } from '../components/ui/buttonWidth';
+import {
+  BUTTON_FIT,
+  BUTTON_ROW,
+  FORM_COLUMN,
+} from '../components/ui/buttonWidth';
 import { authApi } from '../services';
 import { apiErrorMessage } from '../utils/apiErrorMessage';
 
@@ -36,7 +40,7 @@ export default function ForgotPassword() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-panel p-4 rounded-lg max-w-md w-full text-center"
+          className={`${FORM_COLUMN} text-center`}
         >
           <div className="bg-green-500/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-8 h-8 text-green-500" />
@@ -64,7 +68,7 @@ export default function ForgotPassword() {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="modal-glass p-6 rounded-2xl max-w-sm w-full border border-white/8 shadow-2xl backdrop-blur-2xl"
+        className={FORM_COLUMN}
       >
         <Link
           to="/accounts/login"

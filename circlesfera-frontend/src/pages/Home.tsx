@@ -3,7 +3,6 @@ import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import logoSrc from '../assets/logo.png';
 import SEO from '../components/common/SEO';
 import { EmptyState, ErrorState } from '../components/ErrorEmptyStates';
 import {
@@ -15,6 +14,7 @@ import PostCard from '../components/PostCard';
 import StoryList from '../components/StoryList';
 import { SuggestionsList } from '../components/suggestions/SuggestionsList';
 import { PullToRefresh } from '../components/ui';
+import { BrandName } from '../components/ui/BrandName';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll';
 import { feedApi } from '../services';
@@ -121,14 +121,7 @@ export default function Home() {
                 to="/"
                 className="min-h-11 flex items-center gap-2.5 group focus:outline-none"
               >
-                <img
-                  src={logoSrc}
-                  alt="CircleSfera"
-                  className="h-8 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-[0_0_12px_rgba(136,76,255,0.4)]"
-                />
-                <span className="brand-wordmark text-2xl sm:text-3xl font-bold tracking-tight">
-                  CircleSfera
-                </span>
+                <BrandName size="lg" />
               </Link>
             </div>
             {/* Which feed is shown; it leaves with the page. */}

@@ -5,7 +5,7 @@ import type { HelpArticleLine } from '../../services/helpCentre.service';
 /** Articles of the help centre, as a list of links to each one. */
 export function ArticleLinks({ articles }: { articles: HelpArticleLine[] }) {
   return (
-    <ul className="divide-y divide-white/10 border-y border-white/10">
+    <ul className="divide-y divide-white/10">
       {articles.map((article) => (
         <li key={article.slug}>
           <Link

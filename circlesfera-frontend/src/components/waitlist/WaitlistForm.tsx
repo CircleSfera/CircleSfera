@@ -81,7 +81,7 @@ export function WaitlistForm({ beside = false }: { beside?: boolean }) {
     <form onSubmit={submit} className="w-full space-y-4">
       {/* The box and its button in one line where there is room. */}
       <div className="flex flex-col items-center gap-3 sm:flex-row">
-        <div className="w-full sm:flex-1">
+        <div className="w-76 max-w-full sm:w-auto sm:flex-1">
           <Input
             type="email"
             value={email}

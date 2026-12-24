@@ -2,9 +2,9 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import logoSrc from '../../assets/logo.png';
 import { useRegistrationOpen } from '../../hooks/useRegistrationOpen';
 import { useAuthStore } from '../../stores/authStore';
+import { BrandName } from '../ui/BrandName';
 import { SignupCTA } from './SignupCTA';
 
 interface GuestAppChromeProps {
@@ -64,15 +64,7 @@ export function GuestAppChrome({ showLinks = true }: GuestAppChromeProps) {
           className="min-h-11 flex items-center gap-2 min-w-0 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60 rounded-lg"
           aria-label="CircleSfera"
         >
-          <img
-            src={logoSrc}
-            alt=""
-            className="h-6 w-auto object-contain"
-            aria-hidden
-          />
-          <span className="brand-wordmark text-sm sm:text-base font-black tracking-tight truncate">
-            CircleSfera
-          </span>
+          <BrandName />
         </Link>
 
         <div className="flex items-center gap-1.5 sm:gap-2">

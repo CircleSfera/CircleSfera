@@ -20,7 +20,7 @@ export function MyRequests() {
   if (!data || data.data.length === 0) return null;
 
   return (
-    <section aria-labelledby="my-requests" className="mt-10 sm:mt-14">
+    <section aria-labelledby="my-requests" className="mx-auto mb-14 max-w-md">
       <h2
         id="my-requests"
         className="text-xl font-bold tracking-tight text-white sm:text-2xl"

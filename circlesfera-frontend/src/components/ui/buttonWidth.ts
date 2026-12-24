@@ -42,6 +42,13 @@ export const BUTTON_GROUP = 'flex w-full flex-wrap justify-center gap-3 *:w-48';
 export const FIELD_COLUMN = 'mx-auto w-64 max-w-full space-y-4 sm:w-80';
 
 /**
+ * The column of a form that is a page of its own, or part of a public one:
+ * in the middle of the screen and short of its edges, with no panel around
+ * it. The bot check fits in it.
+ */
+export const FORM_COLUMN = 'mx-auto w-76 max-w-full';
+
+/**
  * Two or more buttons of one form that are not next to each other in the
  * page (a line or a field sits between them): the same floor for each, wide
  * enough for the longest of them, so they still line up.

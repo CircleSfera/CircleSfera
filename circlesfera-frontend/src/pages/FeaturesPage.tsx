@@ -5,7 +5,6 @@ import SEO from '../components/common/SEO';
 import {
   AppCapture,
   FEATURE_KEYS,
-  FEATURE_POINTS,
   FEATURE_SCREENS,
   LandingCta,
   MarketingPage,
@@ -26,17 +25,17 @@ export default function FeaturesPage() {
         description={t('landing.pages.features.seo_desc')}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-6">
+      <div className="mx-auto w-full max-w-4xl px-6">
         <MarketingPageHeader
           className="pt-12 pb-10 sm:pt-20 sm:pb-14"
           title={t('landing.features.title')}
           description={t('landing.features.subtitle')}
         />
-        <ul className="divide-y divide-white/10 border-y border-white/10">
+        <ul className="space-y-16 sm:space-y-24">
           {FEATURE_KEYS.map((key) => (
             <li
               key={key}
-              className="grid grid-cols-[7rem_1fr] items-center gap-6 py-10 sm:grid-cols-[13rem_1fr] sm:gap-16 sm:py-14 lg:grid-cols-[13rem_1.2fr_1fr]"
+              className="mx-auto grid w-fit grid-cols-[7rem_minmax(0,11.5rem)] items-center gap-6 sm:grid-cols-[13rem_22rem] sm:gap-14"
             >
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
                 <AppCapture screen={FEATURE_SCREENS[key]} />
@@ -57,13 +56,6 @@ export default function FeaturesPage() {
                   <ArrowRight size={18} aria-hidden />
                 </Link>
               </div>
-              <ul className="hidden divide-y divide-white/10 lg:block">
-                {FEATURE_POINTS.map((point) => (
-                  <li key={point} className="py-4 text-lg text-white/80">
-                    {t(`explore.features.${key}.points.${point}.title`)}
-                  </li>
-                ))}
-              </ul>
             </li>
           ))}
         </ul>

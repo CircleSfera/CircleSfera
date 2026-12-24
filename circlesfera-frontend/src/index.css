@@ -720,8 +720,12 @@ video {
   animation: gradient-x 8s ease infinite;
 }
 
-/* CircleSfera wordmark — silver metallic (login / register / home / nav) */
+/* CircleSfera wordmark — one weight, one spacing, silver */
 .brand-wordmark {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
   background: linear-gradient(
     180deg,
     #ffffff 0%,
