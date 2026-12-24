@@ -263,7 +263,8 @@ export interface AdFigures {
 
 /**
  * What a campaign got for its money. A figure is null when it is of fewer
- * people than AD_FIGURES_MIN_PEOPLE; the views and their cost are always told.
+ * people than AD_FIGURES_MIN_PEOPLE, or would tell another that is; the views
+ * of the whole campaign and their cost are always told.
  */
 export interface AdCampaignFigures {
   views: number;
@@ -300,10 +301,11 @@ export interface AdRetention {
   withAds: AdRetentionGroup;
   withoutAds: AdRetentionGroup;
   /**
-   * How many more of every hundred came back with ads than without, and how
-   * far from that it may be; null while too few people have been counted.
+   * How many more of every hundred came back with ads than without, and
+   * between what it may really be, 95 of every 100 times; null while too few
+   * people have been counted.
    */
-  difference: { points: number; margin: number } | null;
+  difference: { points: number; low: number; high: number } | null;
 }
 
 /** One ad between stories each time this many people's have been watched. */

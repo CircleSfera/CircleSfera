@@ -240,7 +240,8 @@ export default function StoryViewer({
     if (!adPost) return;
     const video = videos.current.get(currentStory.id);
     video?.play().catch((error) => {
-      if (error?.name !== 'NotAllowedError') return;
+      // One refused without sound too is not for its sound.
+      if (error?.name !== 'NotAllowedError' || video.muted) return;
       mutedForAd.current = true;
       setIsMuted(true);
       video.muted = true;

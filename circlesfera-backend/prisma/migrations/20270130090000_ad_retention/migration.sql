@@ -7,6 +7,7 @@ CREATE TABLE "ad_retention" (
     "id" TEXT NOT NULL,
     "userId" TEXT,
     "withheld" BOOLEAN NOT NULL,
+    "percentage" INTEGER NOT NULL,
     "startedOn" DATE NOT NULL,
     "cameBack" BOOLEAN,
 
@@ -28,7 +29,7 @@ VALUES (
     gen_random_uuid()::text,
     'ads_withheld',
     'Personas sin anuncios',
-    'Porcentaje de personas a las que no se enseña nada pagado, para comparar cuántas vuelven al cabo de un mes. Al apagarlo termina la prueba.',
+    'Porcentaje de personas a las que no se enseña nada pagado, para comparar cuántas vuelven al cabo de un mes. Entra gente nueva durante 90 días. La prueba termina la noche en que está apagado; para hacer otra, cambia el porcentaje.',
     false,
     10,
     CURRENT_TIMESTAMP

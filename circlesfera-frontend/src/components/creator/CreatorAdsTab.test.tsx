@@ -6,7 +6,13 @@ import type {
   AdView,
 } from '@circlesfera/shared';
 import { AD_TERMS_VERSION } from '@circlesfera/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { campaignsApi } from '../../services/campaigns.service';
 import { renderWithProviders } from '../../test/test-utils';
@@ -472,11 +478,26 @@ describe('CreatorAdsTab', () => {
           ?.parentElement as HTMLElement,
       );
 
-    it.each(['DRAFT', 'IN_REVIEW', 'REJECTED'] as const)(
-      'is not asked of one that nobody has seen: %s',
+    it('is not asked of a draft', async () => {
+      await showCampaign();
+      expect(api.figures).not.toHaveBeenCalled();
+    });
+
+    it.each(['IN_REVIEW', 'REJECTED'] as const)(
+      'is told of one that ran before, and not of one that never did: %s',
       async (status) => {
         await showCampaign({ status });
-        expect(api.figures).not.toHaveBeenCalled();
+        expect(
+          await screen.findByRole('heading', { name: 'Results' }),
+        ).toBeInTheDocument();
+        expect(result().getByText('850')).toBeInTheDocument();
+        cleanup();
+        api.figures.mockResolvedValue(figures({ views: 0 }));
+        await showCampaign({ status });
+        await waitFor(() => expect(api.figures).toHaveBeenCalledTimes(2));
+        expect(
+          screen.queryByRole('heading', { name: 'Results' }),
+        ).not.toBeInTheDocument();
       },
     );
 
@@ -510,9 +531,9 @@ describe('CreatorAdsTab', () => {
       );
       await showCampaign({ status: 'COMPLETED' });
       expect(await result().findByText('40')).toBeInTheDocument();
-      expect(
-        result().getAllByText('Too few people to give figures'),
-      ).toHaveLength(3);
+      expect(result().getAllByText('Kept back to protect people')).toHaveLength(
+        3,
+      );
       expect(result().queryByText('0')).not.toBeInTheDocument();
     });
 

@@ -12,11 +12,15 @@ import { ExperimentsService } from '../experiments/experiments.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const DAY_MS = 86_400_000;
-// The results stay this long, without the person once the test is over.
+// The person is known this long, as with the rest of what they do. The test
+// takes nobody new after as long, or whoever is forgotten would come in again
+// and count twice.
+const KNOWN_DAYS = 90;
+// The results stay this long, of nobody.
 const KEPT_DAYS = 365;
 // Under so many people counted in a group, a difference says nothing.
 const LEAST_COUNTED = 100;
-// How sure the margin of the difference is: 95 of every 100 times.
+// How sure the ends of the difference are: 95 of every 100 times.
 const SURE = 1.96;
 
 // Whether ads make people leave. While its switch is on, some people are shown
@@ -34,20 +38,32 @@ export class AdRetentionService {
 
   // Whether this person is shown nothing that is paid for. Asked only when
   // there is something to show them: both groups are people who would have
-  // seen it, and each stays in its own until the test ends.
+  // seen it, and each stays in its own while they are known.
   async withholdsFrom(userId: string, day: string): Promise<boolean> {
-    if (!(await this.isOn())) return false;
+    const flag = await this.experiments.flag(AD_RETENTION_FLAG);
+    if (!flag.isEnabled) return false;
     const kept = await this.prisma.adRetention.findUnique({
       where: { userId },
       select: { withheld: true },
     });
     if (kept) return kept.withheld;
+    const { percentage } = flag;
+    if (percentage === 0) return false;
+    const startedOn = new Date(`${day}T00:00:00.000Z`);
+    const isOver = await this.prisma.adRetention.findFirst({
+      where: {
+        percentage,
+        startedOn: { lt: new Date(startedOn.getTime() - KNOWN_DAYS * DAY_MS) },
+      },
+      select: { id: true },
+    });
+    if (isOver) return false;
     const withheld = await this.experiments.isFeatureEnabled(
       AD_RETENTION_FLAG,
       userId,
     );
     await this.prisma.adRetention.createMany({
-      data: [{ userId, withheld, startedOn: new Date(`${day}T00:00:00.000Z`) }],
+      data: [{ userId, withheld, percentage, startedOn }],
       skipDuplicates: true,
     });
     return withheld;
@@ -60,7 +76,8 @@ export class AdRetentionService {
     const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
     const before = (days: number) => new Date(today - days * DAY_MS);
     try {
-      if (await this.isOn()) {
+      const isOn = (await this.experiments.flag(AD_RETENTION_FLAG)).isEnabled;
+      if (isOn) {
         await this.prisma.$executeRaw`
           UPDATE "ad_retention" r
           SET "cameBack" = EXISTS (
@@ -73,14 +90,16 @@ export class AdRetentionService {
             AND r."startedOn" < ${utcDay(before(AD_RETENTION_TO_DAY))}::date
         `;
       } else {
-        // Over: it says nothing of whoever had not had the time, and it is
-        // nobody's any more.
+        // Over: it says nothing of whoever had not had the time.
         await this.prisma.adRetention.deleteMany({ where: { cameBack: null } });
-        await this.prisma.adRetention.updateMany({
-          where: { userId: { not: null } },
-          data: { userId: null },
-        });
       }
+      await this.prisma.adRetention.updateMany({
+        where: {
+          userId: { not: null },
+          ...(isOn ? { startedOn: { lt: before(KNOWN_DAYS) } } : {}),
+        },
+        data: { userId: null },
+      });
       await this.prisma.adRetention.deleteMany({
         where: { startedOn: { lt: before(KEPT_DAYS) } },
       });
@@ -89,9 +108,13 @@ export class AdRetentionService {
     }
   }
 
+  // Of the percentage there is now: at another one the two groups were made
+  // up of people of other days, and that alone would look like a difference.
   async results(): Promise<AdRetention> {
+    const { percentage } = await this.experiments.flag(AD_RETENTION_FLAG);
     const rows = await this.prisma.adRetention.groupBy({
       by: ['withheld', 'cameBack'],
+      where: { percentage },
       _count: { _all: true },
     });
     const groupOf = (withheld: boolean): AdRetentionGroup => {
@@ -109,28 +132,39 @@ export class AdRetentionService {
     const withoutAds = groupOf(true);
     return { withAds, withoutAds, difference: between(withAds, withoutAds) };
   }
-
-  private async isOn(): Promise<boolean> {
-    const flag = await this.experiments.flag(AD_RETENTION_FLAG);
-    return flag.isEnabled && flag.percentage > 0;
-  }
 }
 
-// How many more of every hundred came back with ads than without, and how far
-// from that it may really be; null while too few have been counted.
+// How many more of every hundred came back with ads than without, and between
+// what it may really be (Newcombe's interval, which holds when nearly nobody
+// or nearly everybody comes back); null while too few have been counted.
 function between(
   withAds: AdRetentionGroup,
   withoutAds: AdRetentionGroup,
 ): AdRetention['difference'] {
   const groups = [withAds, withoutAds];
   if (groups.some(({ counted }) => counted < LEAST_COUNTED)) return null;
-  const [one, other] = groups.map(({ cameBack, counted }) => {
-    const share = cameBack / counted;
-    return { share, spread: (share * (1 - share)) / counted };
-  });
+  const [one, other] = groups.map(shareOf);
+  const points = one.share - other.share;
   const inPoints = (value: number) => Math.round(value * 1000) / 10;
   return {
-    points: inPoints(one.share - other.share),
-    margin: inPoints(SURE * Math.sqrt(one.spread + other.spread)),
+    points: inPoints(points),
+    low: inPoints(
+      points - Math.hypot(one.share - one.low, other.high - other.share),
+    ),
+    high: inPoints(
+      points + Math.hypot(one.high - one.share, other.share - other.low),
+    ),
   };
+}
+
+// The share that came back, and between what it may really be (Wilson's).
+function shareOf({ cameBack, counted }: AdRetentionGroup) {
+  const share = cameBack / counted;
+  const square = SURE ** 2;
+  const middle = share + square / (2 * counted);
+  const reach =
+    SURE *
+    Math.sqrt((share * (1 - share)) / counted + square / (4 * counted ** 2));
+  const all = 1 + square / counted;
+  return { share, low: (middle - reach) / all, high: (middle + reach) / all };
 }

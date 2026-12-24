@@ -66,33 +66,31 @@ export class AdFiguresService {
       ),
     );
     const total = byAd.map(totalsOf).reduce(added, NOTHING);
-    const enough = campaign.peopleReached >= AD_FIGURES_MIN_PEOPLE;
+    const enough = isCrowd(campaign.peopleReached);
+    const ads = shownOf(byAd, ({ adId }) => reached.get(adId) ?? 0);
+    const placements = shownOf(byPlacement, (group) =>
+      // The only place is where everybody saw it.
+      byPlacement.length === 1 ? campaign.peopleReached : atLeastIn(group),
+    );
+    const days = shownOf(byDay, atLeastIn);
     return {
       // What was paid for is always told.
       views: total.views,
       spentCents: total.spentCents,
       people: enough ? campaign.peopleReached : null,
       clicks: enough ? total.clicks : null,
-      byAd: byAd.map((group) => {
-        const people = reached.get(group.adId) ?? 0;
-        const shown = people >= AD_FIGURES_MIN_PEOPLE;
-        return {
-          adId: group.adId,
-          people: shown ? people : null,
-          figures: shown ? totalsOf(group) : null,
-        };
-      }),
+      byAd: byAd.map((group) => ({
+        adId: group.adId,
+        people: ads.has(group) ? (reached.get(group.adId) ?? 0) : null,
+        figures: ads.has(group) ? totalsOf(group) : null,
+      })),
       byPlacement: byPlacement.map((group) => ({
         placement: group.placement,
-        // The only place is where everybody saw it.
-        figures: figuresOf(
-          group,
-          byPlacement.length === 1 ? campaign.peopleReached : 0,
-        ),
+        figures: placements.has(group) ? totalsOf(group) : null,
       })),
       byDay: byDay.map((group) => ({
         day: utcDay(group.day),
-        figures: figuresOf(group),
+        figures: days.has(group) ? totalsOf(group) : null,
       })),
     };
   }
@@ -115,7 +113,20 @@ const added = (one: AdFigures, other: AdFigures): AdFigures => ({
 // Of several days or ads together, how many people there are is not kept. Each
 // one counts once a day for an ad, so there are at least as many as the views
 // of the ad most seen in a day.
-const figuresOf = (group: Group, people = 0): AdFigures | null =>
-  Math.max(group._max.views ?? 0, people) >= AD_FIGURES_MIN_PEOPLE
-    ? totalsOf(group)
-    : null;
+const atLeastIn = (group: Group): number => group._max.views ?? 0;
+
+const isCrowd = (people: number): boolean => people >= AD_FIGURES_MIN_PEOPLE;
+
+// The groups whose figures are told. When one is too small, the smallest of
+// the others is kept back too: what is missing from the total would tell it.
+function shownOf<T extends Group>(
+  groups: T[],
+  peopleIn: (group: T) => number,
+): Set<T> {
+  const shown = groups.filter((group) => isCrowd(peopleIn(group)));
+  if (shown.length < groups.length) {
+    shown.sort((one, other) => totalsOf(other).views - totalsOf(one).views);
+    shown.pop();
+  }
+  return new Set(shown);
+}
