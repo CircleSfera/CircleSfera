@@ -50,31 +50,39 @@ export class AdFiguresService {
     const where = {
       ad: { adSet: { campaignId: id } },
     } satisfies Prisma.AdDayStatWhereInput;
-    const [byAd, byPlacement, byDay, rows] = await Promise.all([
-      this.prisma.adDayStat.groupBy({
-        by: ['adId'],
-        where,
-        _sum: OF_A_GROUP._sum,
-        _min: { day: true },
-        _max: { views: true, day: true },
-      }),
-      this.prisma.adDayStat.groupBy({
-        by: ['placement'],
-        where,
-        ...OF_A_GROUP,
-      }),
-      this.prisma.adDayStat.groupBy({
-        by: ['day'],
-        where,
-        ...OF_A_GROUP,
-        orderBy: { day: 'desc' },
-      }),
-      // Each ad in each place each day: the smallest groups there are.
-      this.prisma.adDayStat.findMany({
-        where: { ...where, OR: [{ views: { gt: 0 } }, { clicks: { gt: 0 } }] },
-        select: { adId: true, placement: true, day: true, views: true },
-      }),
-    ]);
+    // All of the same moment: an ad deleted between two of them would be in the
+    // figures and not in what decides whether they can be told.
+    const [byAd, byPlacement, byDay, rows] = await this.prisma.$transaction(
+      [
+        this.prisma.adDayStat.groupBy({
+          by: ['adId'],
+          where,
+          _sum: OF_A_GROUP._sum,
+          _min: { day: true },
+          _max: { views: true, day: true },
+        }),
+        this.prisma.adDayStat.groupBy({
+          by: ['placement'],
+          where,
+          ...OF_A_GROUP,
+        }),
+        this.prisma.adDayStat.groupBy({
+          by: ['day'],
+          where,
+          ...OF_A_GROUP,
+          orderBy: { day: 'desc' },
+        }),
+        // Each ad in each place each day: the smallest groups there are.
+        this.prisma.adDayStat.findMany({
+          where: {
+            ...where,
+            OR: [{ views: { gt: 0 } }, { clicks: { gt: 0 } }],
+          },
+          select: { adId: true, placement: true, day: true, views: true },
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
 
     const reached = new Map(
       campaign.adSets.flatMap(({ ads }) =>

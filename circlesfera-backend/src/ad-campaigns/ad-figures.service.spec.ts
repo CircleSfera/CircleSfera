@@ -13,7 +13,9 @@ describe('the figures of a campaign', () => {
   const findFirst = vi.fn();
   const groupBy = vi.fn();
   const findMany = vi.fn();
+  const $transaction = vi.fn((reads: Promise<unknown>[]) => Promise.all(reads));
   const service = new AdFiguresService({
+    $transaction,
     adCampaign: { findFirst },
     adDayStat: { groupBy, findMany },
   } as unknown as PrismaService);
@@ -51,6 +53,14 @@ describe('the figures of a campaign', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     kept({});
+  });
+
+  it('are read all of the same moment, or a deleted ad would be in some and not in others', async () => {
+    campaign(200, { a: 200 });
+    await service.of(owner, 'c-1');
+    expect($transaction).toHaveBeenCalledWith(expect.any(Array), {
+      isolationLevel: 'RepeatableRead',
+    });
   });
 
   it('are of the owner of the campaign only', async () => {

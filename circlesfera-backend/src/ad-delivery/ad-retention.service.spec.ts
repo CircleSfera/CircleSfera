@@ -159,6 +159,10 @@ describe('whether ads make people leave', () => {
         where: others,
         data: { endedOn: expect.any(Date), userId: null },
       });
+      // Whoever had had the time was counted first.
+      expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        table.deleteMany.mock.invocationCallOrder[0],
+      );
     });
 
     it('goes on counting while it is on for nobody new', async () => {
@@ -172,7 +176,6 @@ describe('whether ads make people leave', () => {
     it('once it is off, keeps the totals and nobody’s name', async () => {
       turn(false);
       await service.countDue();
-      expect(executeRaw).not.toHaveBeenCalled();
       expect(table.deleteMany).toHaveBeenCalledWith({
         where: { endedOn: null, cameBack: null },
       });

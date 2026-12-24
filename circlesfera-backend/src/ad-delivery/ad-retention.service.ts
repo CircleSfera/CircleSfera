@@ -23,6 +23,9 @@ const LEAST_COUNTED = 100;
 // How sure the ends of the difference are: 95 of every 100 times.
 const SURE = 1.96;
 
+const daysAgo = (days: number) =>
+  new Date((Math.floor(Date.now() / DAY_MS) - days) * DAY_MS);
+
 // Whether ads make people leave. While its switch is on, some people are shown
 // nothing that is paid for; of them and of the rest it is kept when they first
 // would have seen something, and whether they came back a month later.
@@ -70,39 +73,21 @@ export class AdRetentionService {
     return withheld;
   }
 
-  // Counts whoever has had the time to come back, the same way in both groups:
-  // an account that was closed did not. Only when each person was last here is
-  // kept, so it is asked once, on the day after the last one.
+  // Every day: who came back is counted, a test that is over is ended, and
+  // nothing is kept longer than it should.
   @Cron(CronExpression.EVERY_DAY_AT_5AM)
   async countDue(): Promise<void> {
-    const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
-    const before = (days: number) => new Date(today - days * DAY_MS);
     try {
-      const { isEnabled, percentage } =
-        await this.experiments.flag(AD_RETENTION_FLAG);
-      if (isEnabled) {
-        await this.prisma.$executeRaw`
-          UPDATE "ad_retention" r
-          SET "cameBack" = EXISTS (
-            SELECT 1 FROM "users" u
-            WHERE u."id" = r."userId"
-              AND u."isActive" = true
-              AND u."lastSeenAt" >= r."startedOn" + ${AD_RETENTION_FROM_DAY}::int
-          )
-          WHERE r."cameBack" IS NULL
-            AND r."startedOn" < ${utcDay(before(AD_RETENTION_TO_DAY))}::date
-        `;
-      }
-      await this.endOthersThan({ isEnabled, percentage });
+      await this.endOthersThan(await this.experiments.flag(AD_RETENTION_FLAG));
       await this.prisma.adRetention.updateMany({
         where: {
           userId: { not: null },
-          startedOn: { lt: before(KNOWN_DAYS) },
+          startedOn: { lt: daysAgo(KNOWN_DAYS) },
         },
         data: { userId: null },
       });
       await this.prisma.adRetention.deleteMany({
-        where: { endedOn: { lt: before(KEPT_DAYS) } },
+        where: { endedOn: { lt: daysAgo(KEPT_DAYS) } },
       });
     } catch (error) {
       this.logger.error('Who came back was not counted', error);
@@ -110,8 +95,9 @@ export class AdRetentionService {
   }
 
   // One test ends when it is turned off or its percentage changes, as soon as
-  // staff do it: put back as it was, it is another. At nought it takes nobody
-  // and goes on counting.
+  // staff do it: put back as it was, it is another. Whoever has had the time to
+  // come back is counted first, or they would be lost with the rest. At nought
+  // it takes nobody and goes on counting.
   async endOthersThan({
     isEnabled,
     percentage,
@@ -119,6 +105,7 @@ export class AdRetentionService {
     isEnabled: boolean;
     percentage: number;
   }): Promise<void> {
+    await this.countWhoCameBack();
     if (isEnabled && percentage === 0) return;
     const ends = {
       endedOn: null,
@@ -132,6 +119,23 @@ export class AdRetentionService {
       where: ends,
       data: { endedOn: new Date(`${utcDay()}T00:00:00.000Z`), userId: null },
     });
+  }
+
+  // Counts whoever has had the time to come back, the same way in both groups:
+  // an account that was closed did not. Only when each person was last here is
+  // kept, so it is asked once, on the day after the last one.
+  private async countWhoCameBack(): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "ad_retention" r
+      SET "cameBack" = EXISTS (
+        SELECT 1 FROM "users" u
+        WHERE u."id" = r."userId"
+          AND u."isActive" = true
+          AND u."lastSeenAt" >= r."startedOn" + ${AD_RETENTION_FROM_DAY}::int
+      )
+      WHERE r."cameBack" IS NULL
+        AND r."startedOn" < ${utcDay(daysAgo(AD_RETENTION_TO_DAY))}::date
+    `;
   }
 
   // Of the test that goes on, or of the last one: two together are made up of
