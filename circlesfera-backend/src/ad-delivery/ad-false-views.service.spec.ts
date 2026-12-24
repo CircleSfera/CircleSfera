@@ -318,12 +318,14 @@ describe('AdFalseViewsService', () => {
       });
       const again = pay({ paidAt: new Date('2026-03-15T10:00:00Z') });
       campaign.status = 'ACTIVE';
+      // Half a cent is given back as a whole one.
+      seen(1, true);
       await service.takeOff();
-      expect(first).toMatchObject({ refundBudgetCents: 2, closedAt: null });
+      expect(first).toMatchObject({ refundBudgetCents: 3, closedAt: null });
       expect(again.refundBudgetCents).toBeNull();
       // What it has spent since then is not touched; the people reached are
       // those of both payments.
-      expect(campaign).toMatchObject({ spentCents: 5, peopleReached: 6 });
+      expect(campaign).toMatchObject({ spentCents: 5, peopleReached: 5 });
     });
   });
 

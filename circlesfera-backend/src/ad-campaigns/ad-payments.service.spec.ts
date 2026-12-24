@@ -1269,6 +1269,20 @@ describe('paying a campaign', () => {
       },
     );
 
+    it('is left to staff when the bank decides for us and they had settled a part', async () => {
+      const { campaign, session } = await paid();
+      Object.assign(campaign, { spentCents: 1000 });
+      await dispute(session, 'lost');
+      Object.assign(paymentRow(), { refundWaivedCents: 100 });
+      await dispute(session, 'won');
+      await refunds.refundWhatIsDue();
+      expect(provider.refundWithCreditNote).not.toHaveBeenCalled();
+      expect(paymentRow()).toMatchObject({
+        closedAt: null,
+        refundSkippedAt: expect.any(Date),
+      });
+    });
+
     it('is left to staff when the bank decides for us and they had sent a part', async () => {
       const { campaign, session } = await paid();
       Object.assign(campaign, { spentCents: 1000 });
