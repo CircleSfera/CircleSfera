@@ -70,7 +70,8 @@ export default function SettingsShell({
               aria-label={t('settings.hub.nav_label')}
               className="hidden md:block w-56 shrink-0"
             >
-              <div className="sticky top-24 space-y-5">
+              {/* Taller than the window, it scrolls by itself. */}
+              <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto no-scrollbar space-y-5">
                 {navGroups.map((group) => (
                   <div key={group.id}>
                     <p className="text-xs font-semibold text-white/45 mb-1.5 px-2">

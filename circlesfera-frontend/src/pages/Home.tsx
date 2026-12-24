@@ -131,8 +131,8 @@ export default function Home() {
                 </span>
               </Link>
             </div>
-            {/* Feed Header — Centered Floating Glass Pill Switcher */}
-            <div className="sticky top-0 z-30 py-2.5 px-4 flex justify-center backdrop-blur-md">
+            {/* Which feed is shown; it leaves with the page. */}
+            <div className="relative z-30 py-2.5 px-4 flex justify-center">
               <SegmentedControl
                 id="feedTabPill"
                 value={activeTab}
