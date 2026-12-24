@@ -106,7 +106,7 @@ export function WaitlistForm() {
         {t('waitlist.note')}{' '}
         <Link
           to="/privacy"
-          className="font-semibold text-white/80 underline underline-offset-2 hover:text-white"
+          className="-my-3 inline-flex min-h-11 items-center font-semibold text-white/80 underline underline-offset-2 hover:text-white"
         >
           {t('waitlist.privacy')}
         </Link>
