@@ -1,8 +1,13 @@
 import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, Visibility } from '@prisma/client';
+import { type Prisma, type Promotion, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
+import {
+  AdDeliveryService,
+  type AdToShow,
+} from '../ad-delivery/ad-delivery.service.js';
+import { byTurns } from '../ad-delivery/ad-turn.js';
 import { AIService } from '../ai/ai.service.js';
 import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
 import {
@@ -50,6 +55,9 @@ import { FeedPreferencesService } from './feed-preferences.service.js';
 // The most promotions looked at to fill the places of a page.
 const PROMOTIONS_CONSIDERED = 30;
 
+const postIdOf = (one: Promotion | AdToShow): string =>
+  'ad' in one ? one.postId : one.targetId;
+
 @Injectable()
 export class FeedService {
   private readonly logger = new Logger(FeedService.name);
@@ -64,6 +72,7 @@ export class FeedService {
     private readonly feedPreferences: FeedPreferencesService,
     @Inject(ExperimentsService)
     private readonly experiments: ExperimentsService,
+    @Inject(AdDeliveryService) private readonly adDelivery: AdDeliveryService,
   ) {}
 
   private postHydrationInclude(profileId: string) {
@@ -890,11 +899,12 @@ export class FeedService {
     return result;
   }
 
-  // Helper to inject active promotions into a feed
+  // Puts what is paid for into a feed: the promotions of posts and the ads of
+  // campaigns, which share its places by turns.
   private async injectPromotions(posts: any[], profileId: string) {
     if (posts.length === 0) return posts;
 
-    // We want to inject 1 promotion every 5 posts.
+    // One place every 5 posts.
     const neededPromotions = Math.floor(posts.length / 5);
     if (neededPromotions === 0) return posts;
 
@@ -909,6 +919,7 @@ export class FeedService {
             signupCountry: true,
             settings: { select: { country: true } },
             adContextObjection: { select: { userId: true } },
+            adInterests: { select: { topics: true } },
           },
         },
       },
@@ -970,7 +981,21 @@ export class FeedService {
       })
       .slice(0, PROMOTIONS_CONSIDERED);
 
-    if (candidates.length === 0) return posts;
+    const objects = !!viewer?.user?.adContextObjection;
+    const ads = viewerUserId
+      ? await this.adDelivery.candidates(
+          {
+            profileId,
+            userId: viewerUserId,
+            country: viewerCountry,
+            interests: objects ? [] : (viewer?.user?.adInterests?.topics ?? []),
+            objects,
+          },
+          'FEED',
+          posts.map((post) => post.id),
+        )
+      : [];
+    if (candidates.length === 0 && ads.length === 0) return posts;
 
     const [content, hidden, isTestAccount] = await Promise.all([
       this.getViewerContentSettings(profileId),
@@ -981,7 +1006,10 @@ export class FeedService {
     // whole feed fail, and the call alone does not check it.
     const shownToViewer: Prisma.PostWhereInput = {
       id: {
-        in: candidates.map((p) => p.targetId),
+        in: [
+          ...candidates.map((p) => p.targetId),
+          ...ads.map(({ postId }) => postId),
+        ],
         notIn: hidden.hiddenPostIds,
       },
       profileId: { notIn: hidden.hiddenAuthorIds },
@@ -1033,10 +1061,26 @@ export class FeedService {
         };
       });
     const promotedPostsDict = new Map(promotedPosts.map((p) => [p.id, p]));
-    // One whose post this person is not shown leaves its place to the next.
-    const activePromotions = candidates
-      .filter((promo) => promotedPostsDict.has(promo.targetId))
+    // One whose post this person is not shown leaves its place to the next,
+    // and a post both promoted and advertised is shown once.
+    const placed = new Set<string>();
+    const shown = byTurns<Promotion, AdToShow>(
+      candidates,
+      ads,
+      `${profileId}:${day}:${posts[0].id}`,
+    )
+      .filter((one) => {
+        const postId = postIdOf(one);
+        if (placed.has(postId) || !promotedPostsDict.has(postId)) return false;
+        placed.add(postId);
+        return true;
+      })
       .slice(0, neededPromotions);
+    const activePromotions = shown.flatMap((one) => ('ad' in one ? [] : [one]));
+    const adIds = shown.flatMap((one) => ('ad' in one ? [one.ad.id] : []));
+    if (viewerUserId) {
+      await this.adDelivery.keepGiven(adIds, viewerUserId, 'FEED');
+    }
 
     // Kept as shown, not yet seen: a view is only charged to a person the
     // promotion was shown to. Without it they are not charged.
@@ -1065,17 +1109,21 @@ export class FeedService {
     for (let i = 0; i < posts.length; i++) {
       finalPosts.push(posts[i]);
       // Inject after every 5th post (index 4, 9, 14)
-      if ((i + 1) % 5 === 0 && promoIndex < activePromotions.length) {
-        const promo = activePromotions[promoIndex];
-        const postToInject = promotedPostsDict.get(promo.targetId);
+      if ((i + 1) % 5 === 0 && promoIndex < shown.length) {
+        const one = shown[promoIndex];
+        const postToInject = promotedPostsDict.get(postIdOf(one));
         if (postToInject) {
           finalPosts.push({
             ...postToInject,
-            promotionId: promo.id,
-            // For "Why am I seeing this?": the countries it is aimed at.
-            promotionCountries: promo.countries
-              ? promo.countries.split(',')
-              : [],
+            ...('ad' in one
+              ? { ad: one.ad }
+              : {
+                  promotionId: one.id,
+                  // For "Why am I seeing this?": the countries it is aimed at.
+                  promotionCountries: one.countries
+                    ? one.countries.split(',')
+                    : [],
+                }),
           });
         }
         promoIndex++;

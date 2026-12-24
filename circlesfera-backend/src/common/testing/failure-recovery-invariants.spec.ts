@@ -502,6 +502,7 @@ describe('Failure Injection & Recovery Invariants', () => {
         mockFeedInbox,
         mockFeedPreferences as never,
         mockExperiments as never,
+        {} as never,
       );
     });
 

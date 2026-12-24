@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -106,6 +107,10 @@ describe('FeedService', () => {
     }),
   };
 
+  const mockAdDelivery = {
+    candidates: vi.fn().mockResolvedValue([]),
+    keepGiven: vi.fn().mockResolvedValue(undefined),
+  };
   const mockExperiments = {
     isFeatureEnabled: vi.fn().mockResolvedValue(false),
   };
@@ -120,6 +125,7 @@ describe('FeedService', () => {
         { provide: FeedInboxService, useValue: mockFeedInboxService },
         { provide: FeedPreferencesService, useValue: mockFeedPreferences },
         { provide: ExperimentsService, useValue: mockExperiments },
+        { provide: AdDeliveryService, useValue: mockAdDelivery },
       ],
     }).compile();
 
@@ -1170,6 +1176,123 @@ describe('FeedService', () => {
       const promoted = shown.filter((p: any) => p.isPromoted);
       expect(promoted).toHaveLength(1);
       expect(promoted[0].id).toBe('promoted-p1');
+    });
+
+    describe('with ads of campaigns', () => {
+      const adOf = (id: string, postId = `post-of-${id}`) => ({
+        postId,
+        ad: { id, advertiser: 'Acme SL' },
+      });
+      // A page of ten posts: two places, for what is given.
+      async function pageWith(
+        ads: ReturnType<typeof adOf>[],
+        promotions: string[] = [],
+        user: object = {},
+        notShown: string[] = [],
+      ) {
+        mockAdDelivery.candidates.mockClear().mockResolvedValueOnce(ads);
+        mockAdDelivery.keepGiven.mockClear();
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: {
+            dateOfBirth: OF_AGE,
+            signupCountry: 'ES',
+            settings: null,
+            ...user,
+          },
+        });
+        mockPrismaService.promotion.findMany.mockResolvedValueOnce(
+          promotions.map((id) => ({
+            id,
+            targetId: `post-of-${id}`,
+            countries: null,
+          })),
+        );
+        mockPrismaService.post.findMany.mockImplementationOnce(
+          async ({ where }: any) =>
+            where.id.in
+              .filter((id: string) => !notShown.includes(id))
+              .map((id: string) => ({ id, likes: [], media: [] })),
+        );
+        const page = Array.from({ length: 10 }, (_, i) => ({
+          id: `post-${i + 1}`,
+        }));
+        const shown = await (service as any).injectPromotions(
+          page,
+          'viewer-prof',
+        );
+        return shown.filter((post: any) => post.isPromoted);
+      }
+
+      it('shows each in a place of its own, marked as paid for, and keeps to whom', async () => {
+        const [first, second, ...none] = await pageWith([
+          adOf('a'),
+          adOf('b'),
+          adOf('c'),
+        ]);
+        expect(none).toEqual([]);
+        expect(first).toMatchObject({
+          id: 'post-of-a',
+          isPromoted: true,
+          ad: { id: 'a', advertiser: 'Acme SL' },
+        });
+        expect(first).not.toHaveProperty('promotionId');
+        expect(second.ad.id).toBe('b');
+        expect(mockAdDelivery.keepGiven).toHaveBeenCalledWith(
+          ['a', 'b'],
+          'viewer-user',
+          'FEED',
+        );
+      });
+
+      it('shares the places with the promotions, by turns', async () => {
+        const shown = await pageWith([adOf('a'), adOf('b')], ['p', 'q']);
+        expect(shown.map((post: any) => !!post.ad).sort()).toEqual([
+          false,
+          true,
+        ]);
+      });
+
+      it('gives the place of one whose post is not shown to the next, and shows no post twice', async () => {
+        const hidden = await pageWith([adOf('a'), adOf('b')], [], {}, [
+          'post-of-a',
+        ]);
+        expect(hidden.map((post: any) => post.ad.id)).toEqual(['b']);
+        const twice = await pageWith([adOf('a', 'post-of-p')], ['p']);
+        expect(twice).toHaveLength(1);
+      });
+
+      it('chooses by the country and the interests of the person, unless they object', async () => {
+        const adInterests = { topics: ['travel'] };
+        await pageWith([adOf('a')], [], { adInterests });
+        expect(mockAdDelivery.candidates).toHaveBeenCalledWith(
+          {
+            profileId: 'viewer-prof',
+            userId: 'viewer-user',
+            country: 'ES',
+            interests: ['travel'],
+            objects: false,
+          },
+          'FEED',
+          expect.arrayContaining(['post-1', 'post-10']),
+        );
+        await pageWith([adOf('a')], [], {
+          adInterests,
+          adContextObjection: { userId: 'viewer-user' },
+        });
+        expect(mockAdDelivery.candidates.mock.calls[0][0]).toMatchObject({
+          country: null,
+          interests: [],
+          objects: true,
+        });
+      });
+
+      it('looks for none for someone under 18 or on a plan without them', async () => {
+        mockAdDelivery.candidates.mockClear();
+        await feedSeenBy('BASIC', false, {}, [], null);
+        await feedSeenBy('VERIFIED', false, {}, ['no_promoted_content']);
+        expect(mockAdDelivery.candidates).not.toHaveBeenCalled();
+      });
     });
 
     it('counts no promoted post among the posts there are', async () => {

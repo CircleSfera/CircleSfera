@@ -62,6 +62,10 @@ export type FakeAdSet = {
   budgetType: AdBudgetType;
   budgetCents: number;
   notChargedCents?: number;
+  viewCount?: number;
+  spentCents?: number;
+  spendDay?: Date | null;
+  spentTodayCents?: number;
   startsOn: Date;
   endsOn: Date;
   countries: string[];
@@ -90,6 +94,14 @@ export type FakeAd = {
   createdAt: Date;
   updatedAt: Date;
 };
+// How an ad set starts: nobody has seen its ads.
+const NOTHING_SPENT = {
+  notChargedCents: 0,
+  viewCount: 0,
+  spentCents: 0,
+  spendDay: null,
+  spentTodayCents: 0,
+} satisfies Partial<FakeAdSet>;
 // How an ad starts: nobody has reviewed it.
 export const NOT_REVIEWED = {
   reviewStatus: 'PENDING',
@@ -113,6 +125,15 @@ export const NOT_GIVEN_BACK = {
   refundId: null,
   closedAt: null,
 } satisfies Partial<FakePayment>;
+export type FakeImpression = {
+  id: string;
+  adId: string;
+  userId: string;
+  day: Date;
+  placement: AdPlacement;
+  views: number;
+  clicked: boolean;
+};
 export type FakePost = {
   id: string;
   profileId: string;
@@ -163,6 +184,9 @@ export class FakeAdCampaigns {
 
   // The permission each search for another member of staff asked for, and
   // whether there is one.
+  impressions: FakeImpression[] = [];
+  dayStats: Array<Record<string, unknown> & { id: string }> = [];
+
   staffAsked: string[] = [];
   staffAlone = false;
 
@@ -181,6 +205,7 @@ export class FakeAdCampaigns {
       profile: [this.profiles, row.profileId],
       campaign: [this.campaigns, row.campaignId],
       adSet: [this.adSets, row.adSetId],
+      ad: [this.ads, row.adId],
       transaction: [this.transactions, row.transactionId],
     }[name] as [Row[], unknown] | undefined;
     return from?.[0].find((other) => other.id === from[1]);
@@ -204,7 +229,7 @@ export class FakeAdCampaigns {
         return (wanted as Where[]).every((one) => this.matches(row, one));
       }
       if (key === 'NOT') return !this.matches(row, wanted as Where);
-      if (['profile', 'campaign', 'adSet', 'transaction'].includes(key)) {
+      if (['profile', 'campaign', 'adSet', 'ad', 'transaction'].includes(key)) {
         const other = this.related(row, key);
         return !!other && this.matches(other, wanted as Where);
       }
@@ -306,6 +331,15 @@ export class FakeAdCampaigns {
         for (const row of rowsFound) Object.assign(row, data);
         return { count: rowsFound.length };
       },
+      // The rows that are not there yet, as `skipDuplicates` does.
+      createMany: async ({ data }: { data: object[] }) => {
+        await turn();
+        for (const one of data) {
+          // The place is no part of what makes a row of its own.
+          if (found({ ...one, placement: undefined }).length > 0) continue;
+          rows().push({ ...this.stamp(), ...defaults, ...one } as unknown as T);
+        }
+      },
       deleteMany: async ({ where }: { where: Where }) => {
         await turn();
         const rowsFound = found(where);
@@ -350,7 +384,7 @@ export class FakeAdCampaigns {
   }
 
   private withAds = (adSet: FakeAdSet) => ({
-    notChargedCents: 0,
+    ...NOTHING_SPENT,
     ...adSet,
     ads: this.ads
       .filter((ad) => ad.adSetId === adSet.id)
@@ -372,6 +406,7 @@ export class FakeAdCampaigns {
   private withCampaign = (adSet: FakeAdSet | undefined) => {
     const campaign = this.campaigns.find((one) => one.id === adSet?.campaignId);
     return {
+      ...NOTHING_SPENT,
       ...adSet,
       campaign: campaign && {
         ...campaign,
@@ -507,6 +542,20 @@ export class FakeAdCampaigns {
           this.ads = this.ads.filter((row) => row.id !== id);
         },
         NOT_REVIEWED,
+      ),
+      adImpression: this.table(
+        () => this.impressions,
+        (row) => ({ ...row }),
+        (id) => {
+          this.impressions = this.impressions.filter((row) => row.id !== id);
+        },
+        { views: 0, clicked: false },
+      ),
+      adDayStat: this.table(
+        () => this.dayStats,
+        (row) => ({ ...row }),
+        undefined,
+        { views: 0, clicks: 0, spentCents: 0 },
       ),
     };
   }
