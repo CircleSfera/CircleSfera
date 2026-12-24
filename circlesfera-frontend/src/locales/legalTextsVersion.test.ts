@@ -17,8 +17,9 @@ const TEXTS_OF_VERSION: Record<string, string> = {
   // of a support request sent without an account: it changes nothing for
   // account holders, so it joins this version and no notice is shown again.
   // Privacy section 5 also says what search engines and shared links show of
-  // a public profile and its posts.
-  '2026-12-27': '49288486',
+  // a public profile and its posts. And sections 2, 3 and 6 name the emails
+  // left on the Waitlist, by people who have no account yet.
+  '2026-12-27': '390a2583',
 };
 
 // FNV-1a, 32 bits: enough to tell one set of texts from another.
