@@ -1,8 +1,4 @@
-import {
-  LEGAL_NOTICE_NEXT,
-  LEGAL_NOTICE_SEEN,
-  LEGAL_TEXTS_VERSION,
-} from '@circlesfera/shared';
+import { LEGAL_NOTICE_SEEN, LEGAL_TEXTS_VERSION } from '@circlesfera/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -166,17 +162,20 @@ describe('LegalTextsNotice', () => {
   });
 
   // An app not updated, or one that went back a version.
-  it('shows nothing to a person told of later texts than those of this app', async () => {
-    for (const server of ['current', 'old'] as const) {
-      ownProfile({ legalNoticeSeenVersion: LEGAL_NOTICE_NEXT }, server);
-      const { unmount } = renderWithProviders(<LegalTextsNotice />);
+  it.each(['2027-01-20', '2027-01-20#2', '2031-06-01'])(
+    'shows nothing to a person told of later texts than those of this app (%s)',
+    async (later) => {
+      for (const server of ['current', 'old'] as const) {
+        ownProfile({ legalNoticeSeenVersion: later }, server);
+        const { unmount } = renderWithProviders(<LegalTextsNotice />);
 
-      await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
-      await act(() => Promise.resolve());
-      expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
-      unmount();
-    }
-  });
+        await waitFor(() => expect(profileApi.getMyProfile).toHaveBeenCalled());
+        await act(() => Promise.resolve());
+        expect(screen.queryByRole('button', { name: 'Got it' })).toBeNull();
+        unmount();
+      }
+    },
+  );
 
   // An earlier notice of the texts of 27 December 2026 said only that the
   // Terms change; a person who saw it, recorded as the version alone and not

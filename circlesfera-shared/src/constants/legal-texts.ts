@@ -78,16 +78,15 @@ export const LEGAL_NOTICES: readonly string[] = [
 
 /**
  * Whether `recorded`, a recorded legalNoticeSeenVersion, is the notice this
- * app shows or a later one: there is nothing left to tell that person here.
+ * app shows or one of a later version, whatever its revision and even if this
+ * app does not know it: there is nothing left to tell that person here.
  */
 export function toldOfCurrentNotice(
   recorded: string | null | undefined,
 ): boolean {
   return (
-    !!recorded &&
-    LEGAL_NOTICES.slice(LEGAL_NOTICES.indexOf(LEGAL_NOTICE_SEEN)).includes(
-      recorded,
-    )
+    recorded === LEGAL_NOTICE_SEEN ||
+    (recorded ?? '').split('#')[0] > LEGAL_TEXTS_VERSION
   );
 }
 
