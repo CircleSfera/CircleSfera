@@ -18,7 +18,6 @@
  */
 
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
 import {
   appendFileSync,
   mkdirSync,
@@ -112,25 +111,22 @@ const reading = () => ({
 
 /** Asks the live service something, as the backend does. */
 async function ask(method, body) {
-  const part = (value) =>
-    Buffer.from(JSON.stringify(value)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const claims = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({
-    iss: process.env.LIVEKIT_API_KEY,
-    nbf: now - 10,
-    exp: now + 600,
-    video: { roomAdmin: true, roomRecord: true, room: body.room },
-  })}`;
-  const signed = createHmac('sha256', process.env.LIVEKIT_API_SECRET)
-    .update(claims)
-    .digest('base64url');
+  const { stdout: token } = await run('lk', [
+    'token',
+    'create',
+    '--token-only',
+    '--admin',
+    '--egress',
+    '--room',
+    body.room ?? body.room_name,
+  ]);
   const answer = await fetch(
     `${process.env.LIVEKIT_URL.replace(/^ws/, 'http')}/twirp/livekit.${method}`,
     {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        authorization: `Bearer ${claims}.${signed}`,
+        authorization: `Bearer ${token.trim()}`,
       },
       body: JSON.stringify(body),
     },
