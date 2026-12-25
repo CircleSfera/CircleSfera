@@ -96,7 +96,7 @@ export default function LegalTextsNotice() {
   };
 
   const linkClass =
-    'inline-flex h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-secondary hover:bg-white/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60';
+    'inline-flex h-11 items-center rounded-xl px-2 text-sm font-semibold text-brand-secondary hover:bg-white/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/60';
 
   return (
     <section
@@ -139,7 +139,7 @@ export default function LegalTextsNotice() {
         <p className="mt-1 pl-8 text-sm leading-5 text-white/60">
           {t(toldOfPrevious ? 'legalNotice.about' : 'legalNotice.about_both')}
         </p>
-        <div className="mt-2 flex flex-wrap gap-1 pl-5">
+        <div className="mt-2 flex flex-wrap gap-1 pl-6">
           <Link to="/privacy" className={linkClass} onClick={dismiss}>
             {t('legalNotice.privacy')}
           </Link>
