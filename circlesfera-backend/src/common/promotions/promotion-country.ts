@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client';
+
 // How a promotion is aimed: by country, from the closed list, and by the
 // language people use the app in.
 
@@ -50,4 +52,30 @@ export function promotionReaches(
   const countries = (promotion.countries ?? '').split(',').filter(Boolean);
   if (countries.length === 0) return true;
   return !!viewer.country && countries.includes(viewer.country);
+}
+
+/**
+ * Whether what is paid for is aimed at a person now. It is asked before a view
+ * is charged: whom it is aimed at, or the language they use, may have changed
+ * since it was given to them.
+ */
+export async function stillReaches(
+  db: Pick<Prisma.TransactionClient, 'user'>,
+  userId: string,
+  aimed: { countries: string[]; languages: string[] },
+): Promise<boolean> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: {
+      locale: true,
+      signupCountry: true,
+      settings: { select: { country: true } },
+      adContextObjection: { select: { userId: true } },
+    },
+  });
+  if (!user) return false;
+  return promotionReaches(
+    { countries: aimed.countries.join(','), languages: aimed.languages },
+    { country: adCountryOf(user), language: user.locale },
+  );
 }

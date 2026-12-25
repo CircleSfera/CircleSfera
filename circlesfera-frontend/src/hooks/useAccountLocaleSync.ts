@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usersApi } from '../services/users.service';
@@ -5,10 +6,12 @@ import { useAuthStore } from '../stores/authStore';
 import { toAppLocale } from '../utils/appLocale';
 
 // Keeps the account language on the server equal to the language the app is
-// shown in, so emails and notices arrive in the same language. Runs when the
-// session is confirmed and whenever the language changes.
+// shown in, so emails, notices and ads arrive in the same language. Runs when
+// the session is confirmed and whenever the language changes. The lists with
+// ads that were read meanwhile are read again.
 export function useAccountLocaleSync() {
   const { i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isSessionChecked = useAuthStore((state) => state.isSessionChecked);
   const accountLocale = useAuthStore((state) => state.profile?.user?.locale);
@@ -27,9 +30,18 @@ export function useAccountLocaleSync() {
             user: { ...profile.user, locale: appLocale },
           });
         }
+        for (const list of ['feed', 'frames']) {
+          void queryClient.invalidateQueries({ queryKey: [list] });
+        }
       })
       .catch(() => {
         // Not critical: the next app load or language change tries again.
       });
-  }, [isAuthenticated, isSessionChecked, accountLocale, appLocale]);
+  }, [
+    isAuthenticated,
+    isSessionChecked,
+    accountLocale,
+    appLocale,
+    queryClient,
+  ]);
 }

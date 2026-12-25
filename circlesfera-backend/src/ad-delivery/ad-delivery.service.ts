@@ -13,6 +13,7 @@ import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
 import { mayBeShownAds } from '../common/ads/ad-viewer.js';
 import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
+import { stillReaches } from '../common/promotions/promotion-country.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { verifiedCompanyNames } from '../company-verification/company-mark.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -255,7 +256,8 @@ export class AdDeliveryService {
   // It counts, and costs, the first time that person sees it on a day, and
   // nothing after; never more on a day than its budget, nor more than what is
   // left. One of an ad that was not given to them, of an account that is shown
-  // no ads, or of one that may no longer be shown does nothing.
+  // no ads, or of one that may no longer be shown or is no longer aimed at them
+  // does nothing.
   async recordView(
     adId: string,
     userId: string,
@@ -314,6 +316,7 @@ export class AdDeliveryService {
       if (!ad || !last || last.views > 0) return refused;
       const { adSet } = ad;
       if (!mayStillSpend(adSet, day)) return refused;
+      if (!(await stillReaches(tx, userId, adSet))) return refused;
 
       const mine = { userId, views: { gt: 0 } };
       const [seenAd, seenCampaign] = await Promise.all([

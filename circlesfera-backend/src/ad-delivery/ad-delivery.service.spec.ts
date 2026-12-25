@@ -530,6 +530,22 @@ describe('AdDeliveryService', () => {
       expect(adSet.viewCount ?? 0).toBe(0);
     });
 
+    it.each([
+      ['language', { languages: ['en' as const] }],
+      ['country', { countries: ['FR'] }],
+    ])(
+      'does nothing once it is of another %s than the person',
+      async (_, aimed) => {
+        const { ad, adSet } = onTheAir();
+        await give(ad.id);
+        Object.assign(adSet, aimed);
+        expect(await see(ad.id)).toEqual({ success: false });
+        expect(adSet.viewCount ?? 0).toBe(0);
+        Object.assign(adSet, { languages: ['es'], countries: [] });
+        expect(await see(ad.id)).toEqual({ success: true });
+      },
+    );
+
     it('never spends more than the day has, nor than the campaign paid', async () => {
       const { ad, adSet, campaign } = onTheAir({
         adSet: { budgetCents: 3, startsOn: TODAY, endsOn: day('2026-03-11') },

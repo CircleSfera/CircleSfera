@@ -561,7 +561,7 @@ export class FakeAdCampaigns {
       ),
       user: this.table(
         () => this.users,
-        (row) => ({ ...row }),
+        (row) => ({ locale: 'es', ...row }),
       ),
       promotion: this.table(
         () => this.promotions,

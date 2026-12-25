@@ -331,7 +331,12 @@ async function drawn(
         const middle = top + height / 2;
         return middle > seen.top && middle < seen.bottom;
       });
-      return pictures.every((one) => one.complete && one.naturalWidth > 0);
+      return pictures.every(
+        (one) =>
+          one.complete &&
+          one.naturalWidth > 0 &&
+          !one.matches('.transition-opacity.opacity-0'),
+      );
     });
   await expect.poll(arePicturesHere, { timeout: 15_000 }).toBe(true);
   await guest.waitForTimeout(400);

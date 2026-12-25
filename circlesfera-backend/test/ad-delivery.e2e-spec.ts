@@ -235,6 +235,10 @@ describe('Ads of campaigns (e2e)', () => {
     const { ad, adSet, campaign } = await advertise({ budgetCents: 5 });
     const people: string[] = [];
     for (let at = 0; at < 24; at += 1) people.push((await person()).userId);
+    await prisma.userSettings.updateMany({
+      where: { userId: { in: people } },
+      data: { country },
+    });
     for (const userId of people) {
       await delivery.keepGiven([ad.id], userId, 'FEED');
     }
