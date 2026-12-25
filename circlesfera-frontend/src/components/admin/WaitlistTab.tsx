@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { WaitlistEntry } from '../../services/admin.service';
 import { adminApi } from '../../services/admin.service';
+import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import type { PaginatedResponse } from '../../types';
 import { formatDay } from '../../utils/format';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -19,10 +20,13 @@ import { AdminSplitView } from './AdminSplitView';
 import { Pagination, SearchInput, StatusBadge } from './AdminTable';
 import { adminToast } from './adminToast';
 import { usePageInRange } from './usePageInRange';
+import WaitlistOpening from './WaitlistOpening';
 
 export default function WaitlistTab() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  // Writing to many people at once is a permission of its own.
+  const canTell = useAdminAuthStore((s) => s.hasPermission('system'));
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -107,6 +111,8 @@ export default function WaitlistTab() {
         }
       />
 
+      {canTell && <WaitlistOpening />}
+
       <AdminFilterBar>
         <div className="flex-1 min-w-0">
           <SearchInput
@@ -146,7 +152,13 @@ export default function WaitlistTab() {
                     title={entry.name || t('admin.waitlist.no_name')}
                     subtitle={entry.email}
                     badge={<StatusBadge status={entry.status} />}
-                    meta={formatDay(entry.createdAt, i18n.language)}
+                    meta={
+                      entry.toldOpenAt
+                        ? t('admin.waitlist.told_on', {
+                            date: formatDay(entry.toldOpenAt, i18n.language),
+                          })
+                        : formatDay(entry.createdAt, i18n.language)
+                    }
                     secondaryActions={[
                       {
                         label: t('admin.waitlist.action_delete'),

@@ -63,6 +63,8 @@ import { GetModerationQueueQuery } from './use-cases/content/queries/get-moderat
 import { GetPostsQuery } from './use-cases/content/queries/get-posts.query.js';
 import { GetPromotionsQuery } from './use-cases/content/queries/get-promotions.query.js';
 import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.js';
+import { WaitlistOpeningController } from './waitlist-opening.controller.js';
+import { WaitlistOpeningService } from './waitlist-opening.service.js';
 
 @Module({
   imports: [
@@ -100,6 +102,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     AdminSystemController,
     AdminUsersController,
     AdminRiskCasesController,
+    WaitlistOpeningController,
   ],
   providers: [
     AdminProfileSuspensionService,
@@ -115,6 +118,7 @@ import { GetReportsQuery } from './use-cases/content/queries/get-reports.query.j
     AdminRiskCasesService,
     AdminStatsService,
     RecurringIncomeService,
+    WaitlistOpeningService,
     // Content Use Cases & Queries
     DeleteCommentUseCase,
     BulkDeleteContentUseCase,

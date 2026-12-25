@@ -4302,7 +4302,8 @@
         "AD_ACCESS_RESTORED": "Devolvió acceso a anuncios",
         "REFUND_SETTLED": "Anotó una devolución",
         "DISPUTE_SETTLED": "Resolvió una disputa",
-        "NEWSLETTER_SENT": "Envió una newsletter"
+        "NEWSLETTER_SENT": "Envió una newsletter",
+        "WAITLIST_TOLD_OPEN": "Avisó de la apertura"
       },
       "targets": {
         "USER": "Cuenta",
@@ -4769,7 +4770,24 @@
       "toast_saved": "Registro guardado",
       "toast_save_error": "No se pudo guardar el registro",
       "toast_deleted": "Registro eliminado",
-      "toast_delete_error": "No se pudo eliminar el registro"
+      "toast_delete_error": "No se pudo eliminar el registro",
+      "told_on": "Avisado el {{date}}",
+      "opening": {
+        "closed": "El registro está cerrado. Cuando lo abras en Configuración, podrás avisar aquí a la Waitlist.",
+        "waiting_one": "{{count}} persona aún no sabe que puede crear su cuenta.",
+        "waiting_other": "{{count}} personas aún no saben que pueden crear su cuenta.",
+        "button": "Avisarles",
+        "confirm_title": "¿Avisar a la Waitlist?",
+        "confirm_all_one": "Se enviará un correo a {{count}} persona. No se puede deshacer.",
+        "confirm_all_other": "Se enviará un correo a {{count}} personas. No se puede deshacer.",
+        "confirm_first_one": "Se enviará un correo a la persona que más tiempo lleva esperando. Quedarán {{left}} por avisar. No se puede deshacer.",
+        "confirm_first_other": "Se enviará un correo a las {{count}} personas que más tiempo llevan esperando. Quedarán {{left}} por avisar. No se puede deshacer.",
+        "confirm": "Enviar",
+        "told_one": "{{count}} persona avisada",
+        "told_other": "{{count}} personas avisadas",
+        "stopped": "No se ha podido avisar a todas. Inténtalo de nuevo.",
+        "error": "No se ha podido avisar. Inténtalo de nuevo."
+      }
     },
     "verification": {
       "title": "Verificación de identidad",

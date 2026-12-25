@@ -1160,11 +1160,21 @@ export class AdminUsersService {
         select: { id: true },
       }));
     if (taken) throw new BadRequestException('Email already on waitlist');
+    const email = data.email && normalizeEmail(data.email);
+    const before =
+      email &&
+      (await this.prisma.waitlist.findUnique({
+        where: { id },
+        select: { email: true },
+      }));
     const result = await this.prisma.waitlist.update({
       where: { id },
       data: {
         ...data,
-        ...(data.email && { email: normalizeEmail(data.email) }),
+        ...(email && { email }),
+        // Another address has not been told of anything.
+        ...(before &&
+          normalizeEmail(before.email) !== email && { toldOpenAt: null }),
       },
     });
     await this.logAction(

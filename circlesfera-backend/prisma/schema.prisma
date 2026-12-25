@@ -2855,6 +2855,8 @@ model Waitlist {
   // The language it was joined in, for its emails. Null when the team added
   // it, or before it was kept.
   locale    Locale?
+  // When they were told that accounts can be created. Null until then.
+  toldOpenAt DateTime?
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
 
@@ -3569,6 +3571,7 @@ enum AdminAction {
   UPDATE_WAITLIST
   DELETE_WAITLIST
   NEWSLETTER_SENT
+  WAITLIST_TOLD_OPEN
   ACCOUNT_WARNED
   ACCOUNT_SUSPENDED
   ACCOUNT_RESTORED

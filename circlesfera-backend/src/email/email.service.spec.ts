@@ -252,6 +252,22 @@ describe('EmailService', () => {
       ).not.toHaveBeenCalled();
     });
 
+    it('tells the Waitlist that accounts can be created, with the way in and the way out', async () => {
+      await service.sendWaitlistOpenEmail('test@example.com', 'en');
+      const mail = mockEmailQueue.add.mock.calls[0][1];
+      expect(mail).toMatchObject({
+        to: 'test@example.com',
+        subject: 'You can create your CircleSfera account',
+        headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+      });
+      expect(mail.html).toContain(
+        'href="http://localhost:5173/accounts/signup"',
+      );
+      expect(mail.html).toContain(
+        'href="http://localhost:5173/waitlist/leave?token=leave.token"',
+      );
+    });
+
     it('should enqueue a verification email', async () => {
       await service.sendVerificationEmail('test@example.com', 'randomToken123');
       expect(mockEmailQueue.add).toHaveBeenCalledWith(

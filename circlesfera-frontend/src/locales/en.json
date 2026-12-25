@@ -4302,7 +4302,8 @@
         "AD_ACCESS_RESTORED": "Gave back access to ads",
         "REFUND_SETTLED": "Recorded a refund",
         "DISPUTE_SETTLED": "Settled a dispute",
-        "NEWSLETTER_SENT": "Sent a newsletter"
+        "NEWSLETTER_SENT": "Sent a newsletter",
+        "WAITLIST_TOLD_OPEN": "Told the Waitlist of the opening"
       },
       "targets": {
         "USER": "Account",
@@ -4769,7 +4770,24 @@
       "toast_saved": "Entry saved",
       "toast_save_error": "Could not save the entry",
       "toast_deleted": "Entry deleted",
-      "toast_delete_error": "Could not delete the entry"
+      "toast_delete_error": "Could not delete the entry",
+      "told_on": "Told on {{date}}",
+      "opening": {
+        "closed": "Sign-ups are closed. Once you open them in Settings, you can tell the Waitlist here.",
+        "waiting_one": "{{count}} person does not know yet that they can create their account.",
+        "waiting_other": "{{count}} people do not know yet that they can create their account.",
+        "button": "Tell them",
+        "confirm_title": "Tell the Waitlist?",
+        "confirm_all_one": "An email will be sent to {{count}} person. It cannot be undone.",
+        "confirm_all_other": "An email will be sent to {{count}} people. It cannot be undone.",
+        "confirm_first_one": "An email will be sent to the person who has waited longest. {{left}} will still have to be told. It cannot be undone.",
+        "confirm_first_other": "An email will be sent to the {{count}} people who have waited longest. {{left}} will still have to be told. It cannot be undone.",
+        "confirm": "Send",
+        "told_one": "{{count}} person told",
+        "told_other": "{{count}} people told",
+        "stopped": "Not everyone could be told. Try again.",
+        "error": "They could not be told. Try again."
+      }
     },
     "verification": {
       "title": "Identity verification",

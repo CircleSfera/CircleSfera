@@ -537,8 +537,19 @@ export interface WaitlistEntry {
   email: string;
   name: string | null;
   status: 'VALID' | 'REGISTERED';
+  /** When they were told that accounts can be created. */
+  toldOpenAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WaitlistOpeningState {
+  /** Whether accounts can be created now. */
+  open: boolean;
+  /** Who is still to be told. */
+  waiting: number;
+  /** How many of them the next time tells. */
+  next: number;
 }
 
 export interface FirewallSignature {
@@ -1452,6 +1463,14 @@ export const adminApi = {
 
   updateWaitlist: (id: string, data: Partial<WaitlistEntry>) =>
     apiClient.patch<WaitlistEntry>(`admin/waitlist/${id}`, data),
+
+  getWaitlistOpening: () =>
+    apiClient.get<WaitlistOpeningState>('admin/waitlist/opening'),
+
+  tellWaitlistOpen: () =>
+    apiClient.post<{ told: number; failed: boolean; waiting: number }>(
+      'admin/waitlist/opening',
+    ),
 
   deleteWaitlist: (id: string) => apiClient.delete(`admin/waitlist/${id}`),
 

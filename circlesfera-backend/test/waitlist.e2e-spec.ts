@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WaitlistOpeningService } from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
 import { EmailService } from '../src/email/email.service.js';
 import { WaitlistLeave } from '../src/email/waitlist-leave.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -64,6 +66,56 @@ describe('Waitlist (e2e)', () => {
       expect(await prisma.waitlist.count({ where: { email: other } })).toBe(1);
     } finally {
       await prisma.waitlist.deleteMany({ where: { email: other } });
+    }
+  });
+
+  it('tells once that accounts can be created, and not who has one', async () => {
+    const suffix = uniqueSuffix();
+    const address = (name: string) => `waitlist_${name}_${suffix}@example.com`;
+    const sent: string[] = [];
+    vi.spyOn(app.get(EmailService), 'sendWaitlistOpenEmail').mockImplementation(
+      async (to) => {
+        sent.push(to);
+      },
+    );
+    vi.spyOn(app.get(SystemSettingsService), 'isEnabled').mockResolvedValue(
+      true,
+    );
+    const opening = app.get(WaitlistOpeningService);
+    // The oldest of the list, so that others left by another test do not
+    // fill the turn.
+    await prisma.waitlist.createMany({
+      data: ['ana', 'eva', 'leo'].map((name) => ({
+        email: address(name),
+        createdAt: new Date(0),
+      })),
+    });
+    const user = await prisma.user.create({
+      data: {
+        email: address('LEO'),
+        dateOfBirth: new Date('2000-01-01'),
+      },
+    });
+    try {
+      await Promise.all([opening.tellNext(null!), opening.tellNext(null!)]);
+      const ours = sent.filter((to) => to.includes(suffix)).sort();
+      expect(ours).toEqual([address('ana'), address('eva')]);
+      expect(
+        await prisma.waitlist.count({
+          where: {
+            email: { endsWith: `${suffix}@example.com` },
+            toldOpenAt: null,
+          },
+        }),
+      ).toBe(1);
+    } finally {
+      await prisma.waitlist.deleteMany({
+        where: { email: { endsWith: `${suffix}@example.com` } },
+      });
+      await prisma.user.delete({ where: { id: user.id } });
+      await prisma.adminAuditLog.deleteMany({
+        where: { action: 'WAITLIST_TOLD_OPEN' },
+      });
     }
   });
 

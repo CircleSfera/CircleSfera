@@ -105,6 +105,17 @@ describe('WaitlistTab', () => {
     expect(screen.getByText('Total: 0 interested')).toBeInTheDocument();
   });
 
+  it('says when each was told that accounts can be created', async () => {
+    api.getWaitlist.mockResolvedValue(
+      list([entry('ana', { toldOpenAt: '2026-04-02T11:00:00Z' })]) as never,
+    );
+    renderWithProviders(<WaitlistTab />);
+    await screen.findByText('Person ana');
+    expect(
+      within(rowOf('Person ana')).getByText(/^Told on .*2026/),
+    ).toBeInTheDocument();
+  });
+
   it('lists each person with their state, and searches from the first page', async () => {
     api.getWaitlist.mockImplementation((pageNumber = 1, _limit, search) =>
       Promise.resolve(
