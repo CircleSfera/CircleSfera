@@ -1,9 +1,9 @@
 import { EyeOff, UserX, X } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import aurora from '../../assets/marketing/scenes/aurora.svg';
-import coffee from '../../assets/marketing/scenes/coffee.svg';
-import sunset from '../../assets/marketing/scenes/sunset.svg';
+import cake from '../../assets/marketing/photos/cake.webp';
+import clouds from '../../assets/marketing/photos/clouds.webp';
+import lake from '../../assets/marketing/photos/lake.webp';
 import UserAvatar from '../UserAvatar';
 import { ITEM_TITLE, SECTION_TITLE } from './titles';
 import { type Motion, revealOnScroll, useMotion } from './useMotion';
@@ -55,9 +55,9 @@ function ControlPicture({ control }: { control: (typeof CONTROLS)[number] }) {
     case 'not_interested':
       return (
         <TakenAway icon={EyeOff}>
-          <Picture src={sunset} />
-          <Picture src={coffee} />
-          <Picture src={aurora} />
+          <Picture src={clouds} />
+          <Picture src={cake} />
+          <Picture src={lake} />
         </TakenAway>
       );
     case 'author':
@@ -129,12 +129,12 @@ export function LandingControls() {
   useMotion(root, useThem);
 
   return (
-    <section ref={root} className="px-6 py-14 text-center sm:py-20">
+    <section ref={root} className="px-6 py-16 text-center sm:py-24">
       <h2 className={SECTION_TITLE}>{t('landing.controls.title')}</h2>
       <p className="mx-auto mt-3 max-w-md text-balance text-base leading-relaxed text-white/60 sm:text-lg">
         {t('landing.controls.subtitle')}
       </p>
-      <ul className="mx-auto mt-10 grid w-76 max-w-full gap-4 sm:w-fit sm:grid-cols-[19rem_19rem] sm:gap-5">
+      <ul className="mx-auto mt-10 grid w-76 max-w-full gap-4 sm:w-fit sm:grid-cols-[17rem_17rem] xl:grid-cols-[repeat(4,17rem)]">
         {CONTROLS.map((key) => (
           <li key={key} className="app-card rounded-2xl p-6">
             <div

@@ -513,6 +513,12 @@ video {
   text-align: left;
 }
 
+/* A photo across the page, with no edge: it comes out of the page's colour and
+   goes back to it. */
+.photo-fade {
+  mask-image: linear-gradient(transparent, #000 40%, #000 75%, transparent);
+}
+
 /* What the app's panels are filled with on a phone. */
 .phone-panel {
   background: rgb(20, 16, 28);

@@ -1,7 +1,7 @@
 import { CircleQuestionMark, Heart, X } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import stage from '../../../assets/marketing/scenes/stage.svg';
+import concert from '../../../assets/marketing/photos/concert.webp';
 import { LiveCommentLine, LiveHost, LiveStatus } from '../../live/LivePieces';
 import { PhoneStatusBar } from '../LandingPhone';
 import { useScene } from '../useMotion';
@@ -92,7 +92,7 @@ export function LandingLiveScreen({ playing }: { playing: boolean }) {
       {/* Upright and whole, as the camera takes it, with black around it. */}
       <div className="absolute inset-x-0 top-1/2 aspect-9/16 -translate-y-1/2 overflow-hidden">
         <img
-          src={stage}
+          src={concert}
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
         />

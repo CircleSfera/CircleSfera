@@ -1,5 +1,6 @@
 import {
   type RefObject,
+  startTransition,
   useEffect,
   useRef,
   useState,
@@ -128,21 +129,47 @@ export function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
   return onScreen;
 }
 
-/** Whether an element has come within a screen of being seen. */
+let lastTurn: Promise<void> = Promise.resolve();
+
+/** Waits for the page to have nothing else to do, one after another. */
+function myTurn(): Promise<void> {
+  lastTurn = lastTurn.then(
+    () =>
+      new Promise((resolve) => {
+        // Not every browser says when it is idle.
+        if (window.requestIdleCallback)
+          window.requestIdleCallback(() => resolve(), { timeout: 200 });
+        else setTimeout(resolve);
+      }),
+  );
+  return lastTurn;
+}
+
+/**
+ * Whether an element has come within a screen of being seen. Those that come
+ * at once are told in turn, so that what is drawn for each does not hold the
+ * page together with the rest.
+ */
 export function useNear(ref: RefObject<HTMLElement | null>): boolean {
   const [near, setNear] = useState(false);
   useEffect(() => {
     if (!ref.current) return;
+    let gone = false;
     const observer = new IntersectionObserver(
       ([entry], self) => {
         if (!entry.isIntersecting) return;
-        setNear(true);
         self.disconnect();
+        void myTurn().then(() => {
+          if (!gone) startTransition(() => setNear(true));
+        });
       },
       { rootMargin: '100%' },
     );
     observer.observe(ref.current);
-    return () => observer.disconnect();
+    return () => {
+      gone = true;
+      observer.disconnect();
+    };
   }, [ref]);
   return near;
 }

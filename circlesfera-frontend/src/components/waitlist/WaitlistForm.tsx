@@ -16,10 +16,10 @@ const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 
 /**
- * Leaves an email to be told when an account can be created. `beside` a
- * picture, on desktop, its words start where the box does.
+ * Leaves an email to be told when an account can be created. `overPhoto`, its
+ * box and its words stand out from what is behind.
  */
-export function WaitlistForm({ beside = false }: { beside?: boolean }) {
+export function WaitlistForm({ overPhoto = false }: { overPhoto?: boolean }) {
   const { t, i18n } = useTranslation();
   const [email, setEmail] = useState('');
   // The bot check loads when the person starts to write, not for everyone
@@ -81,7 +81,9 @@ export function WaitlistForm({ beside = false }: { beside?: boolean }) {
     <form onSubmit={submit} className="w-full space-y-4">
       {/* The box and its button in one line where there is room. */}
       <div className="flex flex-col items-center gap-3 sm:flex-row">
-        <div className="w-76 max-w-full sm:w-auto sm:flex-1">
+        <div
+          className={`w-76 max-w-full rounded-xl sm:w-auto sm:flex-1 ${overPhoto ? 'bg-surface-raised' : ''}`}
+        >
           <Input
             type="email"
             value={email}
@@ -108,7 +110,7 @@ export function WaitlistForm({ beside = false }: { beside?: boolean }) {
       </div>
       {started && <TurnstileWidget key={attempt} onToken={onToken} />}
       <p
-        className={`text-center text-xs leading-relaxed text-white/60 ${beside ? 'lg:text-left' : ''}`}
+        className={`text-center text-xs leading-relaxed ${overPhoto ? 'text-white/80' : 'text-white/60'}`}
       >
         {t('waitlist.note')}{' '}
         <Link

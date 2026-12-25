@@ -8,9 +8,9 @@ export function ProductPrinciplesList() {
   const { t } = useTranslation();
 
   return (
-    <ul className="mx-auto max-w-xl space-y-10 sm:space-y-12">
+    <ul className="mx-auto max-w-xl divide-y divide-white/10">
       {PRINCIPLES.map((key) => (
-        <li key={key} className="flex gap-4 sm:gap-6">
+        <li key={key} className="flex gap-4 py-8 first:pt-0 last:pb-0 sm:gap-6">
           <IconTile icon={PRINCIPLE_ICONS[key]} />
           <div className="min-w-0">
             <h2 className={ITEM_TITLE}>
@@ -19,7 +19,7 @@ export function ProductPrinciplesList() {
             <p className="mt-2 text-base leading-relaxed text-white/80">
               {t(`landing.principles.items.${key}.desc`)}
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">
+            <p className="mt-3 text-sm leading-relaxed text-white/60">
               {t('landing.principles.where')}{' '}
               <span className="font-semibold text-white">
                 {t(`landing.principles.items.${key}.where`)}

@@ -6718,10 +6718,16 @@
       "rights": "© 2026 CircleSfera. Todos los derechos reservados."
     },
     "why": {
-      "next": "Siguiente publicación",
       "tag_1": "montaña",
       "tag_2": "viajes",
-      "post_by": "Publicación de @{{username}}"
+      "post_by": "Publicación de @{{username}}",
+      "title": "Siempre sabes por qué lo ves.",
+      "subtitle": "Elige una publicación y mira qué responde la app.",
+      "posts": {
+        "marta": "Alguien a quien sigues",
+        "norte": "Una publicación pagada",
+        "sara": "Un tema que te gusta"
+      }
     },
     "controls": {
       "title": "¿No te gusta? Fuera.",
@@ -6776,8 +6782,8 @@
     "screens": {
       "frames": {
         "hills": "Un día en la sierra",
-        "sea": "El mar cuando anochece",
-        "dunes": "Caminar hasta la última duna"
+        "sea": "Un mar de nubes",
+        "dunes": "La carretera hasta el final"
       },
       "chat": {
         "m1": "¿Quedamos el sábado?",
@@ -6787,7 +6793,7 @@
         "m5": "¡Allí nos vemos!"
       },
       "live": {
-        "title": "Concierto en casa",
+        "title": "Concierto en directo",
         "c1": "Qué bien suena",
         "c2": "¿Tocas otra?",
         "c3": "Esta me encanta",
@@ -6795,7 +6801,7 @@
       },
       "feed": {
         "marta": "La última luz del día",
-        "norte": "Hoy, tarta de manzana",
+        "norte": "Hoy, tarta de frambuesa",
         "sara": "Un día en la sierra"
       }
     },

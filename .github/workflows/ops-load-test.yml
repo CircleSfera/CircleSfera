@@ -18,6 +18,7 @@ on:
     branches: [main]
     paths:
       - load-tests/**
+      - '!load-tests/live/**'
       - .github/workflows/ops-load-test.yml
 
 concurrency:

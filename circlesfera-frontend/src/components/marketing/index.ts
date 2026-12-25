@@ -1,3 +1,4 @@
+export { FeaturePhones } from './FeaturePhones';
 export {
   FEATURE_ICONS,
   FEATURE_KEYS,
@@ -6,12 +7,12 @@ export {
 } from './features';
 export { GuestAppChrome } from './GuestAppChrome';
 export { GuestFooter } from './GuestFooter';
-export { LandingApp } from './LandingApp';
 export { LandingControls } from './LandingControls';
 export { LandingCta } from './LandingCta';
 export { LandingHero } from './LandingHero';
 export { LandingPrinciples } from './LandingPrinciples';
 export { LandingScreen } from './LandingScreen';
+export { LandingWhy } from './LandingWhy';
 export {
   LegalDocumentLayout,
   type LegalSection,
