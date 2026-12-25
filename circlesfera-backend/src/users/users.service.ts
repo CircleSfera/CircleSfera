@@ -361,6 +361,8 @@ export class UsersService {
                   invitedAt: true,
                   joinedAt: true,
                   endedAt: true,
+                  // Whether they were told of the recording, and so recorded.
+                  toldRecorded: true,
                   stream: {
                     select: {
                       title: true,

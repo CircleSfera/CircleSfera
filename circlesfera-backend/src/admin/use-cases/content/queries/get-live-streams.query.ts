@@ -24,7 +24,18 @@ export class GetLiveStreamsQuery {
         skip,
         take: limit,
         orderBy: { startedAt: 'desc' },
-        include: {
+        select: {
+          id: true,
+          title: true,
+          audience: true,
+          status: true,
+          viewerCount: true,
+          startedAt: true,
+          endedAt: true,
+          hlsUrl: true,
+          replayUrl: true,
+          publishedAt: true,
+          endedByStaff: true,
           host: {
             select: {
               id: true,
@@ -56,6 +67,9 @@ export class GetLiveStreamsQuery {
       const first = guests.find((guest) => guest.status === 'ON_AIR');
       return {
         ...stream,
+        // One its host keeps to themselves is not staff's to watch.
+        replayUrl:
+          stream.endedByStaff || stream.publishedAt ? stream.replayUrl : null,
         host: stream.host
           ? {
               id: stream.host.id,

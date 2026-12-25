@@ -206,8 +206,8 @@ describe('LiveRecordingService', () => {
 
   describe('diskNearlyFull', () => {
     it.each([
-      [7, true],
-      [8, false],
+      [16, true],
+      [17, false],
     ])('with %i of 100 blocks free: %s', async (bavail, full) => {
       diskWith(bavail);
       await expect(service.diskNearlyFull()).resolves.toBe(full);

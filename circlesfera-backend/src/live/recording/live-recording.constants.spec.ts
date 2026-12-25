@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { DISK_ALERT_RATIO } from '../../health/resource-budgets.js';
 import {
   isPartFile,
   isTrackId,
   PART_EXTENSIONS,
   partFileName,
+  RECORDING_FREE_DISK_SHARE,
+  REPLAY_FREE_DISK_SHARE,
 } from './live-recording.constants.js';
+
+describe('the disk left free', () => {
+  it('is more than the health check asks for, so recordings never stop a deploy', () => {
+    expect(REPLAY_FREE_DISK_SHARE).toBeGreaterThan(1 - DISK_ALERT_RATIO);
+    // A replay still has room once nothing more is recorded.
+    expect(RECORDING_FREE_DISK_SHARE).toBeGreaterThan(REPLAY_FREE_DISK_SHARE);
+  });
+});
 
 describe("the recorder's file names", () => {
   const stream = '11111111-2222-4333-8444-555555555555';

@@ -21,11 +21,12 @@ export const TRACK_TRIES_MAX = 30;
 export const UNRECORDED_TRIES = 3;
 
 /**
- * The share of the disk kept free: below it nothing more is recorded, as a
- * full disk stops the database, and with it the whole app. Staff are alerted
- * before (DISK_ALERT_RATIO).
+ * The share of the disk kept free: below it nothing more is recorded. Well
+ * above what the health check asks for (DISK_ALERT_RATIO): past that check no
+ * new version of the app can go out, and recordings alone must never get
+ * there.
  */
-export const RECORDING_FREE_DISK_SHARE = 0.08;
+export const RECORDING_FREE_DISK_SHARE = 0.17;
 
 /**
  * The share of the disk a replay leaves free. Less than what stops the
@@ -33,7 +34,14 @@ export const RECORDING_FREE_DISK_SHARE = 0.08;
  * must still have room once nothing more is recorded. One larger than the
  * difference, of a very long live, waits until something else is deleted.
  */
-export const REPLAY_FREE_DISK_SHARE = 0.03;
+export const REPLAY_FREE_DISK_SHARE = 0.12;
+
+/**
+ * The file, in the folder of a replay being made, that says so and names its
+ * broadcast. It goes once the replay is saved. A folder that still has it
+ * when its broadcast waits for nothing is what a try cut short left behind.
+ */
+export const REPLAY_BEING_MADE_FILE = '.being-made';
 
 /** How long a recording the host neither published nor deleted is kept. */
 export const RECORDING_KEPT_DAYS = 30;

@@ -33,6 +33,11 @@ describe('EndLiveStreamUseCase', () => {
     const ended = { id: 'live-1', status: 'ENDED' };
     prisma.liveStream.findUnique.mockResolvedValue(ended);
     await expect(useCase.execute('admin-1', 'live-1')).resolves.toBe(ended);
+    expect(prisma.liveStream.findUnique.mock.calls[0][0].select).toEqual({
+      id: true,
+      status: true,
+      endedAt: true,
+    });
     expect(prisma.liveStream.update).not.toHaveBeenCalled();
   });
 
@@ -49,6 +54,7 @@ describe('EndLiveStreamUseCase', () => {
     expect(prisma.liveStream.update).toHaveBeenCalledWith({
       where: { id: 'live-1' },
       data: { status: 'ENDED', endedAt: expect.any(Date), endedByStaff: true },
+      select: { id: true, status: true, endedAt: true },
     });
     // Its guests invited or on air are out of it.
     expect(prisma.liveGuest.updateMany).toHaveBeenCalledWith({

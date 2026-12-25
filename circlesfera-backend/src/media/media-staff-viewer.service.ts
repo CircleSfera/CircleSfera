@@ -50,12 +50,12 @@ export class MediaStaffViewerService {
     }
   }
 
-  // Whether a staff session holds the permission to moderate content.
-  moderatesContent(staff: CurrentAdminData | null): boolean {
-    return !!staff && staffHoldsPermission(staff, 'content');
+  // Whether a staff session moderates content, or lives.
+  moderates(staff: CurrentAdminData | null, what: 'content' | 'live'): boolean {
+    return !!staff && staffHoldsPermission(staff, what);
   }
 
   async isContentStaff(req: Pick<Request, 'cookies'>): Promise<boolean> {
-    return this.moderatesContent(await this.session(req));
+    return this.moderates(await this.session(req), 'content');
   }
 }

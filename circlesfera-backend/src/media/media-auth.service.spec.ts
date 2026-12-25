@@ -1351,13 +1351,29 @@ describe('MediaAuthService', () => {
       );
     });
 
-    it('gives the recording of a broadcast ended by staff to no one, not even its host', async () => {
+    it('gives the recording of a broadcast ended by staff to staff who moderate lives only, not even to its host', async () => {
       mockPrismaService.liveStream.findMany.mockResolvedValue([
-        replay({ endedByStaff: true }),
+        replay({ endedByStaff: true, publishedAt: null }),
       ]);
       expect(await service.isAccessAllowed(segment, 'u-1', 'host-1')).toBe(
         false,
       );
+      const staffFor = (permission: string) => async (what: string) =>
+        what === permission;
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('live')),
+      ).toBe(true);
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('content')),
+      ).toBe(false);
+      // Another row naming the file still decides for itself.
+      mockPrismaService.liveStream.findMany.mockResolvedValue([
+        replay({ endedByStaff: true }),
+        replay({ publishedAt: null }),
+      ]);
+      expect(
+        await service.isAccessAllowed(segment, null, null, staffFor('live')),
+      ).toBe(false);
     });
 
     it('hides a published recording across a block', async () => {

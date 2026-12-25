@@ -92,7 +92,8 @@ interface MessageAccess {
 
  * Live recording: its host's only until published; once published, the
  * Profile's audience (blocks hide it both ways; a private Profile's is its
- * accepted followers). A broadcast ended by staff is no one's here.
+ * accepted followers). That of a broadcast ended by staff is for staff who
+ * moderate lives only.
  */
 // What a post's access is decided on, its moderation included.
 const POST_ACCESS_SELECT = {
@@ -103,6 +104,9 @@ const POST_ACCESS_SELECT = {
   archivedAt: true,
   profile: { select: { privacyLevel: true } },
 } as const;
+
+/** What a file only staff see belongs to: each has its own permission. */
+type StaffArea = 'content' | 'live';
 
 // The name of a video's stream folder: the UUID of the video file.
 export const STREAM_FOLDER =
@@ -217,7 +221,8 @@ export class MediaAuthService {
     uploadPath: string,
     viewerUserId: string | null,
     viewerProfileId: string | null,
-    isStaff: () => Promise<boolean> = () => Promise.resolve(false),
+    isStaff: (what: StaffArea) => Promise<boolean> = () =>
+      Promise.resolve(false),
   ): Promise<boolean> {
     // Normalised before ever touching the database (canonicalUploadPath).
     const canonical = canonicalUploadPath(uploadPath, this.logger);
@@ -240,7 +245,8 @@ export class MediaAuthService {
     uploadPath: string,
     viewerUserId: string | null,
     viewerProfileId: string | null,
-    isStaff: () => Promise<boolean> = () => Promise.resolve(false),
+    isStaff: (what: StaffArea) => Promise<boolean> = () =>
+      Promise.resolve(false),
   ): Promise<boolean> {
     const normalised = uploadPath;
 
@@ -382,11 +388,21 @@ export class MediaAuthService {
         isRemoved(item.post) ||
         (!!item.parent && isRemoved(item.parent)),
     );
+    const endedByStaff = liveStream.filter((item) => item.endedByStaff);
+    if (endedByStaff.length > 0) {
+      if (!(await isStaff('live'))) {
+        this.logger.debug(
+          `A live ended by staff, not for this viewer: ${uploadPath}`,
+        );
+        return false;
+      }
+      liveStream = liveStream.filter((item) => !item.endedByStaff);
+    }
     if (
       removedPostMedia.length + removedStories.length + removedComments.length >
       0
     ) {
-      if (!(await isStaff())) {
+      if (!(await isStaff('content'))) {
         this.logger.debug(
           `Removed content, not for this viewer: ${uploadPath}`,
         );
@@ -397,18 +413,24 @@ export class MediaAuthService {
       );
       story = story.filter((item) => !removedStories.includes(item));
       comment = comment.filter((item) => !removedComments.includes(item));
-      if (
-        postMedia.length +
-          story.length +
-          message.length +
-          comment.length +
-          collection.length +
-          editProject.length +
-          liveStream.length ===
+    }
+    // Named only by what staff were just let see.
+    if (
+      endedByStaff.length +
+        removedPostMedia.length +
+        removedStories.length +
+        removedComments.length >
+        0 &&
+      postMedia.length +
+        story.length +
+        message.length +
+        comment.length +
+        collection.length +
+        editProject.length +
+        liveStream.length ===
         0
-      ) {
-        return true;
-      }
+    ) {
+      return true;
     }
 
     // A file of a post or story its author deleted: theirs only, while it

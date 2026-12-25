@@ -133,7 +133,7 @@ describe('LiveReplayMaker', () => {
   });
 
   describe('hasRoom', () => {
-    // A disk of 1000 blocks of 1 MB; 30 of them are always kept free. A
+    // A disk of 1000 blocks of 1 MB; 120 of them are always kept free. A
     // replay of 90 seconds takes 15.75 MB at most.
     const diskWith = (bavail: number) =>
       vi
@@ -141,8 +141,8 @@ describe('LiveReplayMaker', () => {
         .mockResolvedValue({ bavail, blocks: 1000, bsize: 1e6 } as fs.StatsFs);
 
     it.each([
-      [45, false],
-      [46, true],
+      [135, false],
+      [136, true],
     ])('for 90 seconds with %i MB free: %s', async (free, room) => {
       diskWith(free);
       await expect(maker.hasRoom(STREAM)).resolves.toBe(room);
@@ -200,6 +200,23 @@ describe('LiveReplayMaker', () => {
     await maker.make(STREAM);
     expect(fs.existsSync(path.join(elsewhere, FILE))).toBe(false);
     expect(fs.existsSync(path.join(recordings, FILE))).toBe(true);
+  });
+
+  it('says whose the folder is while the replay is made, for one cut short', async () => {
+    const marks = () =>
+      folders().map((name) => {
+        const mark = path.join(root, 'uploads', name, '.being-made');
+        return fs.existsSync(mark) ? fs.readFileSync(mark, 'utf8') : null;
+      });
+    const during: (string | null)[][] = [];
+    vi.mocked(runFfmpeg).mockImplementation(async (args) => {
+      listsIn(args);
+      during.push(marks());
+    });
+    await maker.make(STREAM);
+    expect(during).toEqual([[STREAM], [STREAM]]);
+    // Saved: it is the replay's folder and nothing else.
+    expect(marks()).toEqual([null]);
   });
 
   it("makes the stream and its cover, saves them as the host's and deletes the recorder's file", async () => {
@@ -299,6 +316,15 @@ describe('LiveReplayMaker', () => {
     await expect(maker.make(STREAM)).rejects.toThrow('ffmpeg died');
     expect(folders()).toEqual([]);
     expect(fs.existsSync(path.join(recordings, FILE))).toBe(true);
+  });
+
+  it('is saved all the same when the mark of its folder cannot be taken away', async () => {
+    vi.spyOn(fs.promises, 'rm').mockImplementation(async (target) => {
+      if (String(target).endsWith('.being-made')) throw new Error('busy');
+    });
+    await maker.make(STREAM);
+    expect(storedFiles.record).toHaveBeenCalledTimes(1);
+    expect(folders()).toHaveLength(1);
   });
 
   it("goes on when the recorder's file cannot be deleted", async () => {
