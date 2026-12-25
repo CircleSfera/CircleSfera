@@ -254,6 +254,8 @@ describe('Logging & Telemetry Sensitive Data Redaction', () => {
         },
       });
       expect(JSON.stringify(event)).not.toContain('secret.link');
+      // And out of a trace, which only this list filters.
+      expect(SENTRY_DENIED_FIELDS).toContain('referer');
     });
 
     it('scrubs breadcrumb messages and data', () => {

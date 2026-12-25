@@ -105,6 +105,8 @@ export const SENTRY_DENIED_FIELDS = [
   // The address of a stored file the proxy asks about, which may carry a
   // grant to read the file.
   'original-uri',
+  // The page a call comes from: opened from an email, its address has a token.
+  'referer',
   // What tells a renewal sent again from a stolen session.
   'renewal-id',
 ];
