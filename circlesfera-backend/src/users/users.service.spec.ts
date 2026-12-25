@@ -571,6 +571,7 @@ describe('UsersService', () => {
         joinedAt: true,
         endedAt: true,
         toldRecorded: true,
+        wasOnAir: true,
         stream: {
           select: {
             title: true,

@@ -9,6 +9,10 @@ import { DeletePostUseCase } from './delete-post.use-case.js';
 import { EndLiveStreamUseCase } from './end-live-stream.use-case.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
+// The class of the locks that take down one live at a time; the second key is
+// the hash of the live's id, so different lives do not wait for each other.
+const REMOVAL_LOCK = 7_340_013;
+
 /**
  * Takes a live down, as its state asks for: one on air is ended, the
  * recording of one that is over leaves its host's archive, and the post it was
@@ -47,10 +51,11 @@ export class RemoveLiveUseCase {
       data: { endedByStaff: true, takenDownAt: new Date() },
     });
     // One removal of a live at a time: a second one waits here, and then finds
-    // the host already told.
+    // the host already told. No row is held: its post is changed meanwhile by
+    // another connection, which whoever waits for the row could be holding.
     await this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "live_streams" WHERE "id" = ${streamId} FOR UPDATE`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${REMOVAL_LOCK}::int4, hashtext(${streamId}::text))`;
         await this.settle(adminId, streamId, live.hostId);
       },
       { timeout: 30_000, maxWait: 10_000 },

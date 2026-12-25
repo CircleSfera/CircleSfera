@@ -363,6 +363,7 @@ export class UsersService {
                   endedAt: true,
                   // Whether they were told of the recording, and so recorded.
                   toldRecorded: true,
+                  wasOnAir: true,
                   stream: {
                     select: {
                       title: true,

@@ -568,6 +568,8 @@ function WatchedLive({ streamId }: { streamId?: string }) {
             .get(`/live/${activeStreamId}`)
             .then((res: any) => {
               if (res.data?.status === 'ENDED') {
+                // The one that ended may be another than the one opened.
+                setStreamDetails(res.data);
                 setHasEnded(true);
                 return;
               }

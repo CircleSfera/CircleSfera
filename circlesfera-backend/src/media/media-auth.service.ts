@@ -91,8 +91,9 @@ interface MessageAccess {
  * and so are those of the comments on such a post.
 
  * Reported and not settled yet: staff who moderate content see the files of a
- * post whatever its audience, and staff who moderate lives those of a post a
- * reported live was shared as. Without them the report cannot be judged.
+ * post whoever it is for, and staff who moderate lives those of a post a
+ * reported live was shared as. Without them the report cannot be judged. Not
+ * while its author has it archived or deleted: it is nobody else's then.
  *
  * Live recording: its host's only. Shared, it is a post and is decided as
  * one. That of a broadcast staff ended is for staff who moderate lives only.

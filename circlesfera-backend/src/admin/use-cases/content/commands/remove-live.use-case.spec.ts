@@ -11,7 +11,7 @@ describe('RemoveLiveUseCase', () => {
   const prisma = {
     liveStream: { findUnique: vi.fn(), updateMany: vi.fn() },
     notification: { findFirst: vi.fn() },
-    $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
     $transaction: vi.fn(),
   };
   const endLive = { execute: vi.fn() };
@@ -123,8 +123,10 @@ describe('RemoveLiveUseCase', () => {
   it('holds the live while it looks whether the host was told, so two at once tell them once', async () => {
     live('ENDED');
     await useCase.execute('admin-1', 'live-1');
-    expect(prisma.$queryRaw.mock.calls[0][0].join('')).toContain('FOR UPDATE');
-    expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(prisma.$executeRaw.mock.calls[0][0].join('')).toContain(
+      'pg_advisory_xact_lock',
+    );
+    expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.notification.findFirst.mock.invocationCallOrder[0],
     );
   });

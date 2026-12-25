@@ -904,6 +904,23 @@ describe('LiveViewer on the live connection', () => {
     expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
   });
 
+  it('names the host of the live that ended, also of one they were a guest in', async () => {
+    await watch();
+    fire('live:guest_invite', { streamId: 'stream-2', host: {} });
+    fireEvent.click(screen.getByRole('button', { name: 'accept invite' }));
+    await waitFor(() => expect(live.room).toMatchObject({ video: true }));
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { status: 'ENDED', host: { profile: { username: 'bruno' } } },
+    } as never);
+    await act(async () => (live.room.onDisconnected as () => void)());
+
+    expect(
+      await screen.findByText('@bruno is no longer live.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }));
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-2');
+  });
+
   it('keeps a report being written when the live ends', async () => {
     await watch();
     openReport();
