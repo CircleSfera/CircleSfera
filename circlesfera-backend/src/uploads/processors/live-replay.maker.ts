@@ -6,6 +6,7 @@ import { LIVE_GUESTS_MAX } from '@circlesfera/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { UnrecoverableError } from 'bullmq';
 import {
+  RefusedFileError,
   runFfmpeg,
   screenshotArgs,
   stretchesOf,
@@ -575,8 +576,9 @@ export class LiveReplayMaker {
   }
 
   /**
-   * Makes the replay of a broadcast. A file that cannot be read stops it, for
-   * another try, but on the last one: then it is made without that file.
+   * Makes the replay of a broadcast, without the files that are damaged. One
+   * that cannot be read for another reason stops it, for another try, but on
+   * the last one: then it is made without that file too.
    */
   async make(
     streamId: string | undefined,
@@ -750,8 +752,9 @@ export class LiveReplayMaker {
   /**
    * Reads when each file holds something. The recorder says when it began to
    * listen, and the file how long after that something came. One with nothing
-   * in it is nothing of the replay. Nor is one that cannot be read, on the
-   * last try, which is kept, added to `leftOut`: the others are worth a replay.
+   * in it is nothing of the replay. Nor is one that is damaged, or that no
+   * try could read, which is kept, added to `leftOut`: the others are worth a
+   * replay.
    */
   private async readFiles(
     parts: RecordedPart[],
@@ -765,8 +768,10 @@ export class LiveReplayMaker {
       const stretches = await stretchesOf(part.file, PICTURE_PAUSE_SEC, {
         signal,
       }).catch((error: unknown) => {
-        // Out of time, or it may be read the next time.
-        if (signal.aborted || !lastTry) throw error;
+        // Out of time, or something else than the file: it may be read the
+        // next time.
+        const damaged = error instanceof RefusedFileError;
+        if (signal.aborted || !(damaged || lastTry)) throw error;
         this.logger.warn(
           `The recording ${path.basename(part.file)} cannot be read: left out`,
         );

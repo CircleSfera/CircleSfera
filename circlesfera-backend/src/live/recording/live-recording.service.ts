@@ -147,7 +147,6 @@ interface Part {
   file: string;
   status: LiveRecordingPartStatus;
   startedAt: Date;
-  endedAt: Date | null;
 }
 
 const PART_SELECT = {
@@ -158,12 +157,15 @@ const PART_SELECT = {
   file: true,
   status: true,
   startedAt: true,
-  endedAt: true,
 } as const;
 
-// How long a job is looked for after its start was given up: the recorder may
-// have begun it all the same.
-const STRAY_LOOKED_FOR_MS = 10 * 60 * 1000;
+// A broadcast of whose host nothing is kept, nor being kept.
+const NOTHING_OF_HOST = {
+  recordingParts: { none: { role: 'HOST', status: { not: 'FAILED' } } },
+} satisfies Prisma.LiveStreamWhereInput;
+
+// How long what a part may have left behind is looked for once it ended.
+const LEFT_LOOKED_FOR_MS = 10 * 60 * 1000;
 
 // How many parts of broadcasts not recorded any more are let go a minute.
 const LET_GO_PAGE = 200;
@@ -932,6 +934,40 @@ export class LiveRecordingService {
         this.notStopped(stream.id, error);
       }
     }
+    await this.clearWhatWasLeft(now);
+  }
+
+  /**
+   * Of the parts that ended a moment ago, however their broadcast is by now:
+   * stops the job of one whose start was given up, which the recorder may
+   * have begun later all the same, and deletes the file of one that finished
+   * while its broadcast came to count as not recorded. A broadcast that only
+   * lost its replay, with something of its host's kept, is left as it is.
+   */
+  private async clearWhatWasLeft(now: Date): Promise<void> {
+    const parts = await this.prisma.liveRecordingPart.findMany({
+      where: {
+        endedAt: { gt: new Date(now.getTime() - LEFT_LOOKED_FOR_MS) },
+        OR: [
+          { status: 'FAILED', egressId: null },
+          {
+            status: 'DONE',
+            stream: { recordingStatus: 'FAILED', ...NOTHING_OF_HOST },
+          },
+        ],
+      },
+      select: { streamId: true, status: true, file: true },
+      orderBy: { endedAt: 'desc' },
+      take: LET_GO_PAGE,
+    });
+    const givenUp = new Map<string, string[]>();
+    for (const { streamId, status, file } of parts) {
+      if (status === 'DONE') await this.removeFiles([file]);
+      else givenUp.set(streamId, [...(givenUp.get(streamId) ?? []), file]);
+    }
+    for (const [streamId, files] of givenUp) {
+      await this.stopStrayJobs(streamId, files);
+    }
   }
 
   // Whether some recording is still running, or waits for its replay.
@@ -1011,24 +1047,9 @@ export class LiveRecordingService {
       part.status = await this.checkPart(stream, part, over, now);
     }
     if (over) return this.finish(stream.id);
-    const givenUp = stream.recordingParts.filter(
-      ({ status, egressId, endedAt }) =>
-        status === 'FAILED' &&
-        egressId === null &&
-        endedAt !== null &&
-        now.getTime() - endedAt.getTime() < STRAY_LOOKED_FOR_MS,
-    );
-    if (givenUp.length > 0) {
-      await this.stopStrayJobs(
-        stream.id,
-        givenUp.map((part) => part.file),
-      );
-    }
     if (this.nothingOfHost(stream.recordingParts)) {
       // Unless something of theirs has begun to be kept since it was read.
-      const { count } = await this.markFailed(stream.id, {
-        recordingParts: { none: { role: 'HOST', status: { not: 'FAILED' } } },
-      });
+      const { count } = await this.markFailed(stream.id, NOTHING_OF_HOST);
       if (count === 0) return false;
       this.logger.error(
         `Broadcast ${stream.id} is not being recorded: nothing of its host could be`,

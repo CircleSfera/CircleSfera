@@ -70,6 +70,9 @@ export function stderrTail(stderr: string): string {
   return message.join('\n');
 }
 
+/** The program ran and gave up by itself: the file it was given is at fault. */
+export class RefusedFileError extends Error {}
+
 interface RunResult {
   stdout: string;
   /** Its reader had enough, or could not read it: it did not finish. */
@@ -157,7 +160,9 @@ function run(
         settle(new Error(`${name} was killed with signal ${killedBy}`));
       } else if (code) {
         settle(
-          new Error(`${name} exited with code ${code}: ${stderrTail(stderr)}`),
+          new RefusedFileError(
+            `${name} exited with code ${code}: ${stderrTail(stderr)}`,
+          ),
         );
       } else {
         if (typeof output === 'function' && stdout) output(stdout);

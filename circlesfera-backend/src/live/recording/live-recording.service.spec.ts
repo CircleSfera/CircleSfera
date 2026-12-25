@@ -108,6 +108,8 @@ describe('LiveRecordingService', () => {
   let own: { trackId: string; status: string }[];
   // What still runs of broadcasts that count as not recorded.
   let lost: Record<string, unknown>[];
+  // The parts that ended a moment ago and may have left something behind.
+  let ended: { streamId: string; status: string; file: string }[];
   let service: LiveRecordingService;
   let recordings: string;
   const raw = (file: string) => path.join(recordings, file);
@@ -132,6 +134,7 @@ describe('LiveRecordingService', () => {
     stored = [];
     own = [];
     lost = [];
+    ended = [];
     settings = {
       LIVE_RECORDING_ENABLED: 'true',
       LIVEKIT_URL: 'wss://live.example.com',
@@ -154,8 +157,10 @@ describe('LiveRecordingService', () => {
         })),
         findMany: vi.fn(
           async (args: {
+            where: { OR?: object[] };
             select: { role?: boolean; trackId?: boolean; stream?: object };
           }) => {
+            if (args.where.OR) return ended;
             if (args.select.stream) return lost;
             if (args.select.trackId) return own;
             return args.select.role ? stored : held;
@@ -1121,7 +1126,6 @@ describe('LiveRecordingService', () => {
               file: true,
               status: true,
               startedAt: true,
-              endedAt: true,
             },
             orderBy: { startedAt: 'asc' },
           },
@@ -1250,28 +1254,39 @@ describe('LiveRecordingService', () => {
         );
       });
 
-      it('looks again for a job whose start was given up a moment ago', async () => {
-        const given = (over: object) =>
-          hostPart({ status: 'FAILED', egressId: null, ...over });
+      it('clears what a part that ended a moment ago left, however its broadcast is', async () => {
         prisma.liveStream.findMany.mockReset().mockResolvedValue([]);
-        prisma.liveStream.findMany.mockResolvedValueOnce([
-          running({
-            recordingParts: [
-              given({ endedAt: minutesAgo(1) }),
-              given({ endedAt: minutesAgo(30), file: 'long-ago' }),
-            ],
-          }),
-        ]);
+        ended = [
+          { streamId: 's1', status: 'FAILED', file: HOST_PART },
+          { streamId: 's9', status: 'DONE', file: CO_FILE },
+        ];
+        fs.writeFileSync(raw(CO_FILE), 'raw');
         sdk.listEgress.mockResolvedValue([
           job('EG_LATE', { fileResults: [{ filename: `/out/${HOST_PART}` }] }),
         ]);
         fs.writeFileSync(raw(HOST_FILE), 'raw');
         await service.check(NOW);
-        expect(sdk.stopEgress).toHaveBeenCalledWith('EG_LATE');
+        expect(sdk.stopEgress.mock.calls).toEqual([['EG_LATE']]);
         expect(fs.existsSync(raw(HOST_FILE))).toBe(false);
+        expect(fs.existsSync(raw(CO_FILE))).toBe(false);
         expect(prisma.liveRecordingPart.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: expect.objectContaining({ file: { notIn: [HOST_PART] } }),
+            where: {
+              endedAt: { gt: minutesAgo(10) },
+              OR: [
+                { status: 'FAILED', egressId: null },
+                {
+                  status: 'DONE',
+                  // Not one that only lost its replay, whose files are kept.
+                  stream: {
+                    recordingStatus: 'FAILED',
+                    recordingParts: {
+                      none: { role: 'HOST', status: { not: 'FAILED' } },
+                    },
+                  },
+                },
+              ],
+            },
           }),
         );
       });

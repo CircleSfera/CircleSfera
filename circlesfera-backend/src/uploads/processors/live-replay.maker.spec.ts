@@ -3,7 +3,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { UnrecoverableError } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runFfmpeg, stretchesOf } from '../../common/media/ffmpeg-runner.js';
+import {
+  RefusedFileError,
+  runFfmpeg,
+  stretchesOf,
+} from '../../common/media/ffmpeg-runner.js';
 import { RECORDING_FREE_DISK_SHARE } from '../../live/recording/live-recording.constants.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { StoredFilesService } from '../services/stored-files.service.js';
@@ -685,20 +689,28 @@ describe('LiveReplayMaker', () => {
       expect(graph).toContain('d=50.000');
     });
 
-    it('is made without a file that cannot be read, which is kept', async () => {
-      const guest = guestFile(ANA, 'V1');
-      recorded(hostPart(FILE), guestPart(guest, later(1000), ANA));
-      vi.mocked(stretchesOf).mockImplementation(async (file) => {
-        if (file.endsWith(guest)) throw new Error('Invalid data');
-        return [{ from: 0, to: 90 }];
-      });
-      // It may be read the next time: only on the last try is it left out.
-      await expect(maker.make(STREAM)).rejects.toThrow('Invalid data');
-      expect(runFfmpeg).not.toHaveBeenCalled();
-      await maker.make(STREAM, { lastTry: true });
-      expect(graph).not.toContain('drawbox');
-      expect(fs.readdirSync(recordings)).toEqual([guest]);
-    });
+    it.each([
+      ['is damaged', new RefusedFileError('Invalid data'), false],
+      ['no try could read', new Error('killed'), true],
+    ])(
+      'is made without a file that %s, which is kept',
+      async (_label, error, lastTry) => {
+        const guest = guestFile(ANA, 'V1');
+        recorded(hostPart(FILE), guestPart(guest, later(1000), ANA));
+        vi.mocked(stretchesOf).mockImplementation(async (file) => {
+          if (file.endsWith(guest)) throw error;
+          return [{ from: 0, to: 90 }];
+        });
+        if (lastTry) {
+          // It may be read the next time.
+          await expect(maker.make(STREAM)).rejects.toThrow('killed');
+          expect(runFfmpeg).not.toHaveBeenCalled();
+        }
+        await maker.make(STREAM, { lastTry });
+        expect(graph).not.toContain('drawbox');
+        expect(fs.readdirSync(recordings)).toEqual([guest]);
+      },
+    );
 
     it('has in order what is heard in a silence of another file', async () => {
       const other = SOUND.replace('A1', 'A2');

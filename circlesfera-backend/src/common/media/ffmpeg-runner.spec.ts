@@ -36,6 +36,7 @@ vi.mock('node:child_process', () => ({
 import {
   ffprobe,
   momentAtPercent,
+  RefusedFileError,
   runFfmpeg,
   screenshotArgs,
   stderrTail,
@@ -115,6 +116,8 @@ describe('ffmpeg runner', () => {
       await expect(running).rejects.toThrow(
         'ffmpeg was killed with signal SIGTERM',
       );
+      // Which says nothing of the file.
+      await expect(running).rejects.not.toBeInstanceOf(RefusedFileError);
     });
 
     it('rejects with the start error when the program cannot be started', async () => {
@@ -413,6 +416,7 @@ describe('ffmpeg runner', () => {
       await expect(probing).rejects.toThrow(
         'ffprobe exited with code 1: missing.mp4: No such file or directory\n',
       );
+      await expect(probing).rejects.toBeInstanceOf(RefusedFileError);
     });
 
     it('passes the signal on to the program', async () => {
