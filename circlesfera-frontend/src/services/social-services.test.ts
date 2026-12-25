@@ -1019,7 +1019,13 @@ const cases: Case[] = [
     'live.acceptGuestInvite',
     () => liveApi.acceptGuestInvite('l1'),
     'post',
-    ['/live/l1/guests/accept'],
+    ['/live/l1/guests/accept', {}],
+  ],
+  [
+    'live.acceptGuestInvite, told of the recording',
+    () => liveApi.acceptGuestInvite('l1', true),
+    'post',
+    ['/live/l1/guests/accept', { toldRecorded: true }],
   ],
   [
     'live.declineGuestInvite',

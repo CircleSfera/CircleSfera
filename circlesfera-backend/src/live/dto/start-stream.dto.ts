@@ -4,7 +4,14 @@ import {
   type LiveAudience,
 } from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class StartStreamDto {
   @ApiProperty({
@@ -31,4 +38,13 @@ export class StartStreamDto {
   @IsOptional()
   @IsUUID()
   scheduledLiveId?: string;
+
+  /**
+   * Whether the app told the host that the live is recorded. One not told is
+   * not recorded.
+   */
+  @ApiProperty({ required: false, type: () => Boolean })
+  @IsOptional()
+  @IsBoolean()
+  toldRecorded?: boolean;
 }

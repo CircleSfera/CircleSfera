@@ -562,10 +562,19 @@ describe('UsersService', () => {
         replayUrl: true,
         publishedAt: true,
       });
-      expect(profilesArgs.liveGuestPlaces.select).toMatchObject({
+      // What became of the recording is the host's to know.
+      expect(profilesArgs.liveGuestPlaces.select).toEqual({
+        status: true,
+        invitedAt: true,
         joinedAt: true,
         endedAt: true,
-        stream: { select: { host: { select: { username: true } } } },
+        stream: {
+          select: {
+            title: true,
+            startedAt: true,
+            host: { select: { username: true } },
+          },
+        },
       });
       expect(profilesArgs.scheduledLives.select).toEqual({
         title: true,

@@ -264,7 +264,13 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.updateMany.mockResolvedValue({ count: 1 });
       mockPrismaService.liveStream.create.mockResolvedValue(mockStream);
 
-      const result = await service.startStream('user-1', 'Test Stream');
+      const result = await service.startStream(
+        'user-1',
+        'Test Stream',
+        undefined,
+        undefined,
+        true,
+      );
 
       expect(mockPrismaService.liveStream.updateMany).toHaveBeenCalledWith({
         where: { hostId: 'user-1', status: 'LIVE' },
@@ -382,7 +388,7 @@ describe('LiveService', () => {
           audience,
         });
 
-        await service.startStream('host-1', 'x', audience);
+        await service.startStream('host-1', 'x', audience, undefined, true);
 
         expect(mockPrismaService.liveStream.create).toHaveBeenLastCalledWith({
           data: expect.objectContaining({ audience }),
@@ -398,16 +404,38 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-full' });
       mockRecording.place.mockResolvedValueOnce({ status: 'FAILED' });
 
-      const result = await service.startStream('host-1', 'x');
+      const result = await service.startStream(
+        'host-1',
+        'x',
+        undefined,
+        undefined,
+        true,
+      );
 
       expect(result.recording).toBe('FAILED');
       expect(mockRecording.begin).not.toHaveBeenCalled();
     });
 
+    it('records nobody whose app did not tell them', async () => {
+      mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-old' });
+      mockRecording.place.mockClear();
+
+      const result = await service.startStream('host-1', 'x');
+
+      expect(result.recording).toBe('OFF');
+      expect(mockRecording.place).not.toHaveBeenCalled();
+    });
+
     it('a practice says it is not recorded', async () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-p' });
 
-      const result = await service.startStream('host-1', 'x', 'PRACTICE');
+      const result = await service.startStream(
+        'host-1',
+        'x',
+        'PRACTICE',
+        undefined,
+        true,
+      );
 
       expect(result.recording).toBe('OFF');
     });
@@ -1327,11 +1355,22 @@ describe('LiveService', () => {
     });
 
     describe('accepting', () => {
+      it('puts on air, unrecorded, a guest whose app did not tell them', async () => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+        profilesFound(null);
+        mockRecording.startCoHost.mockClear();
+
+        await service.acceptGuestInvite('stream-1', 'ana');
+
+        expect(guests[0]).toMatchObject({ status: 'ON_AIR' });
+        expect(mockRecording.startCoHost).not.toHaveBeenCalled();
+      });
+
       it('puts the invited Profile on air with a token that may publish, recorded as themself', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await service.acceptGuestInvite('stream-1', 'ana', true);
 
         expect(typeof result.token).toBe('string');
         expect(result.streamId).toBe('stream-1');

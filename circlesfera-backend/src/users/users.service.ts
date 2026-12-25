@@ -365,8 +365,6 @@ export class UsersService {
                     select: {
                       title: true,
                       startedAt: true,
-                      recordingStatus: true,
-                      publishedAt: true,
                       host: { select: { username: true } },
                     },
                   },

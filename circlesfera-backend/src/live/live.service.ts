@@ -205,12 +205,15 @@ export class LiveService {
    * Starts a live of the host's. From a scheduled live of their own, still
    * upcoming, the live takes its title and audience, and the scheduled live
    * is started and points to it; any other id is answered "not found".
+   * Recorded only when the app says it told the host: one left open since
+   * before lives were recorded does not.
    */
   async startStream(
     hostProfileId: string,
     title?: string,
     audience: LiveAudience = DEFAULT_LIVE_AUDIENCE,
     scheduledLiveId?: string,
+    toldRecorded = false,
   ) {
     await this.assertLiveEnabled();
 
@@ -288,7 +291,7 @@ export class LiveService {
         // is told whether the live is recorded; asking the recorder is
         // not waited for: the host is on air whether or not it has started.
         let recording: RecordingStart = 'OFF';
-        if (audience !== 'PRACTICE') {
+        if (toldRecorded && audience !== 'PRACTICE') {
           const place = await this.recording.place(stream.id);
           recording = place.status;
           if (place.partId) {
@@ -736,10 +739,15 @@ export class LiveService {
 
   /**
    * The invited Profile goes on air: answered with a token that may publish
-   * video and sound, and recorded as a part of its own. A guest already on
-   * air asks again for a token to rejoin, and nothing else changes.
+   * video and sound, and recorded as a part of its own when the app says it
+   * told them. A guest already on air asks again for a token to rejoin, and
+   * nothing else changes.
    */
-  async acceptGuestInvite(streamId: string, profileId: string) {
+  async acceptGuestInvite(
+    streamId: string,
+    profileId: string,
+    toldRecorded = false,
+  ) {
     await this.assertLiveEnabled();
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
@@ -798,7 +806,7 @@ export class LiveService {
 
     // Not waited for: the guest is on air whether or not the recorder has
     // started. One already recorded is not recorded twice.
-    void this.recording.startCoHost(streamId, profileId);
+    if (toldRecorded) void this.recording.startCoHost(streamId, profileId);
 
     if (wentOnAir) {
       // Those in a block with the guest leave the live's room before it is

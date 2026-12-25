@@ -127,6 +127,29 @@ describe('LiveBroadcaster scheduling', () => {
     expect(hint()).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['a live', 'EVERYONE', { toldRecorded: true }],
+    ['a practice', 'PRACTICE', {}],
+  ])(
+    'starting %s, the server hears whether the host was told of the recording',
+    async (_, audience, told) => {
+      const { i18n } = renderWithProviders(<LiveBroadcaster />);
+      const t = i18n!.t;
+      fireEvent.click(
+        screen.getByRole('button', { name: t(`live.audience.${audience}`) }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: t('live.start_button') }),
+      );
+      await screen.findByRole('button', { name: t('live.end_stream') });
+      expect(apiClient.post).toHaveBeenCalledWith('/live/start', {
+        title: t('live.default_title'),
+        audience,
+        ...told,
+      });
+    },
+  );
+
   it('explains instead of scheduling while practice is chosen', async () => {
     const { i18n } = renderWithProviders(<LiveBroadcaster />);
     const t = i18n!.t;
@@ -173,6 +196,7 @@ describe('LiveBroadcaster scheduling', () => {
     ).toBeInTheDocument();
     expect(apiClient.post).toHaveBeenCalledWith('/live/start', {
       scheduledLiveId: 'sl-1',
+      toldRecorded: true,
     });
     expect(live.listScheduled).toHaveBeenCalledWith('me');
   });

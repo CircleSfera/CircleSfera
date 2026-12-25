@@ -205,16 +205,25 @@ export default function LiveBroadcaster() {
   // The title as it is used: the one written, or the default one.
   const liveTitle = titleInput.trim() || t('live.default_title');
 
+  // Whether the setup tells the host that the live is recorded: a practice
+  // never is.
+  const isTold = LIVES_RECORDED && audience !== 'PRACTICE';
+
   // Goes live with what the setup says, or from an upcoming live, which
   // brings its own title and audience.
   const goLive = async (
     body:
       | { title: string; audience: LiveAudience }
       | { scheduledLiveId: string },
+    toldRecorded: boolean,
   ) => {
     setIsStarting(true);
     try {
-      const res: any = await api.post('/live/start', body);
+      const res: any = await api.post('/live/start', {
+        ...body,
+        // The server records only a host who was told of it before.
+        ...(toldRecorded ? { toldRecorded } : {}),
+      });
       setToken(res.data.token);
       setStreamId(res.data.stream.id);
       preview.stop();
@@ -236,12 +245,13 @@ export default function LiveBroadcaster() {
 
   const handleStart = (e: React.FormEvent) => {
     e.preventDefault();
-    void goLive({ title: liveTitle, audience });
+    void goLive({ title: liveTitle, audience }, isTold);
   };
 
   const handleStartScheduled = (live: ScheduledLive) => {
     setStartingId(live.id);
-    void goLive({ scheduledLiveId: live.id });
+    // Its sheet tells of the recording.
+    void goLive({ scheduledLiveId: live.id }, LIVES_RECORDED);
   };
 
   // Scheduling closes the setup and says when the live will be.
@@ -608,7 +618,7 @@ export default function LiveBroadcaster() {
           <p className="px-1 text-center text-xs text-white/80">
             {t(`live.audience.hint_${audience}`)} {t('live.setup_hint')}
           </p>
-          {LIVES_RECORDED && audience !== 'PRACTICE' && (
+          {isTold && (
             <p className="px-1 text-center text-xs font-semibold text-white">
               {t('live.recorded_hint')}
             </p>

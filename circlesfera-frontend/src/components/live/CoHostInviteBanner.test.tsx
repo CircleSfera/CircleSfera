@@ -40,7 +40,7 @@ describe('CoHostInviteBanner', () => {
       );
     });
 
-    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1');
+    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1', false);
     expect(onAccepted).toHaveBeenCalledWith('guest-token', 'stream-1');
   });
 
@@ -71,11 +71,21 @@ describe('CoHostInviteBanner', () => {
     expect(onDismiss).toHaveBeenCalled();
   });
 
-  it('tells the guest, before they answer, that they are recorded', () => {
+  it('tells the guest, before they answer, that they are recorded, and the server that it did', async () => {
+    vi.mocked(liveApi.acceptGuestInvite).mockResolvedValue({
+      token: 'guest-token',
+      streamId: 'stream-1',
+    });
     const { t } = open({ recorded: true });
     expect(
       screen.getByText(t('live.cohost_invite.recorded')),
     ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: t('live.cohost_invite.join') }),
+      );
+    });
+    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1', true);
   });
 
   it('says nothing of a recording where none is made', () => {

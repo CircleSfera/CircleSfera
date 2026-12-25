@@ -52,10 +52,15 @@ export const liveApi = {
   },
 
   // The Profile invited goes on air: answers the token that may publish.
+  // The server records them only if they were told of it.
   acceptGuestInvite: async (
     streamId: string,
+    toldRecorded = false,
   ): Promise<{ token: string; streamId: string }> => {
-    const response = await api.post(`/live/${streamId}/guests/accept`);
+    const response = await api.post(
+      `/live/${streamId}/guests/accept`,
+      toldRecorded ? { toldRecorded } : {},
+    );
     return response.data;
   },
 
