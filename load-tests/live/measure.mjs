@@ -105,11 +105,22 @@ const reading = () => ({
   machine: machineTimes(),
 });
 
+/** How many recordings are being made now. */
+async function recordingsGoingOn() {
+  const { stdout } = await run('lk', ['egress', 'list', '--active', '--json']);
+  return (JSON.parse(stdout) ?? []).filter(
+    ({ status }) => status === 'EGRESS_ACTIVE' || status === 1,
+  ).length;
+}
+
 let scene = 0;
 
 async function measure({ lives, onScreen, watching, recorded = 0 }) {
   scene += 1;
-  const joining = Math.ceil((onScreen + watching) / JOINS_PER_SECOND);
+  // Whoever is on screen watches the others there, which the people made up do
+  // not: as many as they are, less one, watch in their place.
+  const receiving = watching + onScreen - 1;
+  const joining = Math.ceil((onScreen + receiving) / JOINS_PER_SECOND);
   const seconds = SETTLE_SECONDS + HOLD_SECONDS + 10;
   const crowds = Array.from({ length: lives }, (_, index) => {
     const room = `scene-${scene}-${index}`;
@@ -122,9 +133,12 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
         `--identity-prefix=${room}`,
         `--video-publishers=${onScreen}`,
         `--audio-publishers=${onScreen}`,
-        `--subscribers=${watching}`,
+        `--subscribers=${receiving}`,
         '--video-codec=vp8',
-        '--layout=3x3',
+        // The app sends everybody the whole picture. The tool asks for it of
+        // one person only, so with several each sends no smaller ones.
+        '--layout=speaker',
+        ...(onScreen > 1 ? ['--no-simulcast'] : []),
         `--num-per-second=${JOINS_PER_SECOND}`,
         `--duration=${seconds}s`,
       ],
@@ -144,17 +158,19 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
   await wait((joining + SETTLE_SECONDS) * 1000);
 
   const jobs = [];
+  let refused = 0;
   for (const { room } of crowds.slice(0, recorded)) {
     const request = join(OUT, `${room}.json`);
-    // As the app asks for a recording.
+    // As the app asks for a recording, but lying down, as the picture of the
+    // tool is: standing up, most of it would be black and cost nothing.
     writeFileSync(
       request,
       JSON.stringify({
         room_name: room,
         identity: `${room}_pub_0`,
         advanced: {
-          width: 720,
-          height: 1280,
+          width: 1280,
+          height: 720,
           framerate: 30,
           video_codec: 'H264_MAIN',
           video_bitrate: Number(process.env.RECORDING_KBPS ?? 1500),
@@ -171,13 +187,18 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
         ],
       }),
     );
-    const { stdout, stderr } = await run('lk', [
-      'egress',
-      'start',
-      '--type=participant',
-      request,
-    ]);
-    jobs.push(`${stdout}${stderr}`);
+    try {
+      const { stdout, stderr } = await run('lk', [
+        'egress',
+        'start',
+        '--type=participant',
+        request,
+      ]);
+      jobs.push(`${stdout}${stderr}`);
+    } catch (error) {
+      refused += 1;
+      jobs.push(String(error));
+    }
   }
   if (recorded > 0) await wait(5000);
 
@@ -188,6 +209,7 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
     live: memoryMb(groups.live),
     recorder: memoryMb(groups.recorder),
   };
+  const goingOn = recorded > 0 ? await recordingsGoingOn() : 0;
   const ends = await Promise.all(crowds.map(({ ended }) => ended));
   writeFileSync(
     join(OUT, `scene-${scene}.txt`),
@@ -214,6 +236,8 @@ async function measure({ lives, onScreen, watching, recorded = 0 }) {
     machine,
     ...lossOf(ends.map(({ said }) => said)),
     failed: ends.filter(({ code }) => code !== 0).length,
+    refused,
+    broken: recorded - refused - goingOn,
   };
 }
 
@@ -239,15 +263,15 @@ say(
 const all = [];
 for (const { name, steps } of FAMILIES) {
   say(
-    `### ${name}\n\n| Lives | On screen | Watching each | Recorded | Live service: processors | memory | Recorder: processors | memory | Whole machine | Received, Mbps | Lost |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
+    `### ${name}\n\n| Lives | On screen | Watching each | Recorded | Live service: processors | memory | Recorder: processors | memory | Whole machine | Received, Mbps | Arrived | Lost |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
   );
   for (const step of steps) {
     const got = await measure(step);
-    all.push({ family: name, ...got });
-    say(
-      `| ${got.lives} | ${got.onScreen} | ${got.watching} | ${got.recorded} | ${got.liveCores.toFixed(2)} | ${got.liveMb.toFixed(0)} MB | ${got.recorderCores.toFixed(2)} | ${got.recorderMb.toFixed(0)} MB | ${(got.machine * 100).toFixed(0)}% | ${got.mbps.toFixed(1)} | ${got.lost === null ? '-' : `${got.lost.toFixed(2)}%`} |`,
-    );
     const stop = judge(got);
+    all.push({ family: name, stop, ...got });
+    say(
+      `| ${got.lives} | ${got.onScreen} | ${got.watching} | ${got.recorded} | ${got.liveCores.toFixed(2)} | ${got.liveMb.toFixed(0)} MB | ${got.recorderCores.toFixed(2)} | ${got.recorderMb.toFixed(0)} MB | ${(got.machine * 100).toFixed(0)}% | ${got.mbps.toFixed(1)} | ${got.arrived} of ${got.expected} | ${got.lost === null ? '-' : `${got.lost.toFixed(2)}%`} |`,
+    );
     if (stop) {
       say(`\nNot raised further: ${stop}.`);
       break;
@@ -258,6 +282,8 @@ for (const { name, steps } of FAMILIES) {
 }
 writeFileSync(join(OUT, 'figures.json'), JSON.stringify(all, null, 2));
 const each = perUnit(all);
+const said = (value, digits) =>
+  Number.isFinite(value) ? value.toFixed(digits) : 'not known';
 say(
-  `### Of one processor of this machine\n\n- Each person on screen: ${each.onScreen.toFixed(4)}\n- Each picture and sound sent to someone watching: ${each.sent.toFixed(4)}\n- Each person recorded: ${each.recorded.toFixed(2)}`,
+  `### Of one processor of this machine\n\n- Each person on screen: ${said(each.onScreen, 4)}\n- Each picture and sound sent to someone watching: ${said(each.sent, 4)}\n- Each person recorded: ${said(each.recorded, 2)}`,
 );
