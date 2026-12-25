@@ -14,6 +14,7 @@ import {
 } from '../../common/media/ffmpeg-runner.js';
 import {
   isPartFile,
+  REPLAY_BEING_MADE_FILE,
   REPLAY_FREE_DISK_SHARE,
   recordingsFolder,
 } from '../../live/recording/live-recording.constants.js';
@@ -632,7 +633,11 @@ export class LiveReplayMaker {
     const work = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), 'live-replay-'),
     );
+    const mark = path.join(outputDir, REPLAY_BEING_MADE_FILE);
     try {
+      // A try cut short by a server that stops deletes nothing: this says
+      // whose the folder was to whoever clears it.
+      await fs.promises.writeFile(mark, stream.id);
       // Up to twice the recording's length: the replay is encoded again.
       const limitMs = Math.max(
         REPLAY_MIN_MS,
@@ -707,6 +712,8 @@ export class LiveReplayMaker {
       });
       keepOutput = written > 0;
       if (!keepOutput) return;
+      // Left there, it is taken away with the folder kept.
+      await fs.promises.rm(mark, { force: true }).catch(() => undefined);
     } finally {
       await fs.promises
         .rm(work, { recursive: true, force: true })

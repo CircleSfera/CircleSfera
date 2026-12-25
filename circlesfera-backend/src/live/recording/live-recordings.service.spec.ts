@@ -447,6 +447,50 @@ describe('LiveRecordingsService', () => {
       );
     });
 
+    it('clears what tries cut short left of a replay, and nothing else', async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'half-made-'));
+      const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+      const names = ['a', 'b', 'c', 'd', 'e', 'f'].map(
+        (letter) => `${letter.repeat(8)}-1111-4222-8333-444444444444`,
+      );
+      const [gone, failed, waiting, saved, whole, stuck] = names;
+      const file = (name: string, of: string) =>
+        path.join(root, 'uploads', name, of);
+      for (const name of [...names, 'folder']) {
+        fs.mkdirSync(path.join(root, 'uploads', name), { recursive: true });
+        fs.writeFileSync(file(name, '0.ts'), 'video');
+        if (name !== whole) fs.writeFileSync(file(name, '.being-made'), name);
+      }
+      const streams: Record<string, unknown> = {
+        [failed]: { recordingStatus: 'FAILED', replayUrl: null },
+        [waiting]: { recordingStatus: 'PROCESSING', replayUrl: null },
+        [saved]: {
+          recordingStatus: 'READY',
+          replayUrl: `/uploads/${saved}/master.m3u8`,
+        },
+      };
+      prisma.liveStream.findMany.mockResolvedValue([]);
+      prisma.liveStream.findUnique.mockImplementation(async ({ where }) => {
+        if (where.id === stuck) throw new Error('down');
+        return streams[where.id] ?? null;
+      });
+      try {
+        await service.eraseExpired(NOW);
+        expect(fs.readdirSync(path.join(root, 'uploads')).sort()).toEqual(
+          [waiting, saved, whole, stuck, 'folder'].sort(),
+        );
+        expect(fs.existsSync(file(gone, '0.ts'))).toBe(false);
+        // Saved after all: only its mark goes.
+        expect(fs.readdirSync(path.join(root, 'uploads', saved))).toEqual([
+          '0.ts',
+        ]);
+        expect(fs.existsSync(file(waiting, '.being-made'))).toBe(true);
+      } finally {
+        cwd.mockRestore();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it('keeps a recording whose row is gone or no longer of its kind', async () => {
       prisma.liveStream.findMany
         .mockResolvedValueOnce([

@@ -5,6 +5,10 @@ import { LiveRecordingService } from '../../../../live/recording/live-recording.
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { LogAdminActionUseCase } from './log-admin-action.use-case.js';
 
+// What staff are answered. The whole row holds more than an answer can carry,
+// as the size of its recording.
+const ANSWERED = { id: true, status: true, endedAt: true } as const;
+
 @Injectable()
 export class EndLiveStreamUseCase {
   constructor(
@@ -18,6 +22,7 @@ export class EndLiveStreamUseCase {
   async execute(adminId: string, streamId: string) {
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
+      select: ANSWERED,
     });
     if (!stream) throw new NotFoundException('Live stream not found');
     if (stream.status === 'ENDED') {
@@ -30,6 +35,7 @@ export class EndLiveStreamUseCase {
       // host. No replay address is set here: there is no file behind one
       // until the recording is made into its replay.
       data: { status: 'ENDED', endedAt: new Date(), endedByStaff: true },
+      select: ANSWERED,
     });
     // Its guests invited or on air are out of it.
     await this.prisma.liveGuest.updateMany({

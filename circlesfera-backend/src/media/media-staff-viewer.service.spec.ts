@@ -126,8 +126,12 @@ describe('MediaStaffViewerService', () => {
     expect(staff).toEqual(
       expect.objectContaining({ adminId: 'admin-1', permissions: ['users'] }),
     );
-    expect(service.moderatesContent(staff)).toBe(false);
-    expect(service.moderatesContent(null)).toBe(false);
+    expect(service.moderates(staff, 'content')).toBe(false);
+    expect(service.moderates(null, 'content')).toBe(false);
+    // Each permission is its own.
+    const lives = { permissions: ['live'], roles: [] } as never;
+    expect(service.moderates(lives, 'live')).toBe(true);
+    expect(service.moderates(lives, 'content')).toBe(false);
   });
 
   it('reads no staff session from a bad, early or missing staff token', async () => {

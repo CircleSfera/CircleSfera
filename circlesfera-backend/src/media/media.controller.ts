@@ -86,8 +86,8 @@ export class MediaController {
     const viewerProfileId = req.user?.profileId ?? null;
 
     // The staff session is read at most once a request: on a staff site, to
-    // let the request in at all, and for a file of removed content, which
-    // only staff who moderate content see.
+    // let the request in at all, and for a file only staff see: of removed
+    // content, or of a live ended by staff.
     let staffSession: Promise<CurrentAdminData | null> | undefined;
     const staff = () => {
       staffSession ??= this.staffViewer.session(req);
@@ -103,7 +103,7 @@ export class MediaController {
       originalUri,
       viewerUserId,
       viewerProfileId,
-      async () => this.staffViewer.moderatesContent(await staff()),
+      async (what) => this.staffViewer.moderates(await staff(), what),
     );
 
     if (!allowed) {

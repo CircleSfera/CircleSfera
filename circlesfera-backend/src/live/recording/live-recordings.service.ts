@@ -17,6 +17,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { UploadsService } from '../../uploads/uploads.service.js';
 import {
   RECORDING_KEPT_DAYS,
+  REPLAY_BEING_MADE_FILE,
   recordingsFolder,
 } from './live-recording.constants.js';
 
@@ -34,6 +35,8 @@ const RAW_ID_AT = 'live-'.length;
 const RAW_ID_LENGTH = 36;
 // The recorder's own description of one of its jobs, named by the job's id.
 const JOB_FILE = /^(EG_[0-9A-Za-z]{12})\.json$/;
+// The folder of a replay: the name of the video it stands for.
+const REPLAY_FOLDER = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ERASE_PAGE = 100;
 const PAGE_MAX = 50;
 
@@ -295,6 +298,7 @@ export class LiveRecordingsService {
       );
       await this.eraseOldRecorderFiles(now);
       await this.eraseJobFiles();
+      await this.eraseHalfMadeReplays();
     } catch (error: unknown) {
       this.logger.error(
         `Deleting expired recordings stopped: ${error instanceof Error ? error.message : String(error)}`,
@@ -419,6 +423,39 @@ export class LiveRecordingsService {
       } catch (error: unknown) {
         this.logger.warn(
           `The recorder file ${name} could not be cleared; it is tried again tomorrow: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
+
+  // The folders of replays a server that stopped left half made: each says
+  // whose it was, and goes unless that broadcast still waits for its replay.
+  // One saved after all only loses what marked it.
+  private async eraseHalfMadeReplays(): Promise<void> {
+    const uploads = path.join(process.cwd(), 'uploads');
+    const names = await fs.promises.readdir(uploads).catch(() => []);
+    for (const name of names) {
+      if (!REPLAY_FOLDER.test(name)) continue;
+      const folder = path.join(uploads, name);
+      const mark = path.join(folder, REPLAY_BEING_MADE_FILE);
+      const streamId = await fs.promises
+        .readFile(mark, 'utf8')
+        .catch(() => null);
+      if (streamId === null) continue;
+      try {
+        const stream = await this.prisma.liveStream.findUnique({
+          where: { id: streamId },
+          select: { recordingStatus: true, replayUrl: true },
+        });
+        if (stream?.recordingStatus === 'PROCESSING') continue;
+        const saved = stream?.replayUrl?.startsWith(`/uploads/${name}/`);
+        await fs.promises.rm(saved ? mark : folder, {
+          recursive: true,
+          force: true,
+        });
+      } catch (error: unknown) {
+        this.logger.warn(
+          `The half-made replay ${name} could not be cleared; it is tried again tomorrow: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }

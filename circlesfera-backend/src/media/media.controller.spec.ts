@@ -35,7 +35,7 @@ describe('MediaController (HTTP integration)', () => {
   };
   const mockStaffViewer = {
     session: vi.fn(),
-    moderatesContent: vi.fn(),
+    moderates: vi.fn(),
   };
   // What a grant's viewer is checked against: the account, its Profiles,
   // its team memberships and its sign-ins.
@@ -89,7 +89,7 @@ describe('MediaController (HTTP integration)', () => {
     mockMediaAuthService.isAccessAllowed.mockResolvedValue(true);
     mockMediaAuthService.isPathAllowed.mockResolvedValue(true);
     mockStaffViewer.session.mockResolvedValue(null);
-    mockStaffViewer.moderatesContent.mockReturnValue(false);
+    mockStaffViewer.moderates.mockReturnValue(false);
     mockPrisma.user.findUnique.mockResolvedValue({
       id: VIEWER.userId,
       isActive: true,
@@ -199,14 +199,14 @@ describe('MediaController (HTTP integration)', () => {
 
     it('asks whether staff moderate content only through the check it hands over, reading the staff session once', async () => {
       mockStaffViewer.session.mockResolvedValue(TEST_ADMIN);
-      mockStaffViewer.moderatesContent.mockReturnValue(true);
+      mockStaffViewer.moderates.mockReturnValue(true);
       mockMediaAuthService.isAccessAllowed.mockImplementationOnce(
         async (
           _uri: string,
           _user: string | null,
           _profile: string | null,
-          isStaff: () => Promise<boolean>,
-        ) => isStaff(),
+          isStaff: (what: 'content') => Promise<boolean>,
+        ) => isStaff('content'),
       );
 
       await request(app.getHttpServer())
@@ -216,7 +216,10 @@ describe('MediaController (HTTP integration)', () => {
         .expect(204);
 
       expect(mockStaffViewer.session).toHaveBeenCalledTimes(1);
-      expect(mockStaffViewer.moderatesContent).toHaveBeenCalledWith(TEST_ADMIN);
+      expect(mockStaffViewer.moderates).toHaveBeenCalledWith(
+        TEST_ADMIN,
+        'content',
+      );
     });
 
     it("reads the staff session for a removed file asked with a person's session", async () => {
@@ -225,8 +228,8 @@ describe('MediaController (HTTP integration)', () => {
           _uri: string,
           _user: string | null,
           _profile: string | null,
-          isStaff: () => Promise<boolean>,
-        ) => isStaff(),
+          isStaff: (what: 'content') => Promise<boolean>,
+        ) => isStaff('content'),
       );
 
       await request(app.getHttpServer())
@@ -236,7 +239,7 @@ describe('MediaController (HTTP integration)', () => {
         .expect(403);
 
       expect(mockStaffViewer.session).toHaveBeenCalledTimes(1);
-      expect(mockStaffViewer.moderatesContent).toHaveBeenCalledWith(null);
+      expect(mockStaffViewer.moderates).toHaveBeenCalledWith(null, 'content');
     });
 
     it('returns 403 when access is denied', async () => {
