@@ -173,3 +173,31 @@ recording is, how many a host schedules and how far ahead. `max_concurrent_lives
   (90% used) reaches staff before recordings stop (92%). A replay may use the disk up to 97%:
   making it is what lets the recorder's files go. A replay larger than that 5% of the disk (about
   8 hours of live for each 5 GB) waits until something else is deleted.
+
+## Update (2026-12-25): what a live and a recording take, measured
+
+`.github/workflows/ops-live-load-test.yml` starts the live service and the recorder of production
+(same images, same ceilings) on a machine of GitHub (4 processors, AMD EPYC 9V74) and raises lives,
+people watching and recordings until something is lost or refused. Two runs of the same model of
+machine, whose speed is told apart by a fixed piece of work each run does first:
+
+| Of one processor | Run 1 (7.44 s) | Run 2 (9.52 s) | Run 2 at the speed of run 1 |
+| --- | --- | --- | --- |
+| A person on screen | 0.011 | 0.012 | 0.010 |
+| The picture and sound of one person, sent to one watching (about 2.1 Mbps) | 0.0043 | 0.0056 | 0.0044 |
+| A person recorded | 0.66, and 300 MB | 0.84, and 300 MB | 0.66 |
+
+- **People watching:** about 400 in all, over every live, with one person on screen in each: what
+  90% of the live service's 2 processors gives. A live of four counts four times. In the test 200
+  watching one live lost nothing, and 300 lost 17% with the machine itself at 85%, so the last step
+  says as much of the machine as of the live service.
+- **People recorded at once:** 3 or 4. The recorder took 4 in the first run and refused the fourth
+  in the second. A host with three guests is four. One refused goes on unrecorded, and the host is
+  told.
+- **Recording is the first thing to run out**, by far, because the recorder encodes again what each
+  person already sends encoded. PD-018 asks for no second encoding during the broadcast: that is
+  the next change.
+- **Memory of the live service:** between 145 and 925 MB of its 1 GB, going up and down with no
+  relation to the load. It never went over in the test. It is what to watch next.
+- **What is not known:** the speed of the server's own processors, which it shares with other
+  projects, and of its network. These are figures of the test's machine.
