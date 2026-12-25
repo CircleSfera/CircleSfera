@@ -1360,7 +1360,9 @@ describe('UsersService', () => {
           id: 'u_legal',
           OR: [
             { legalNoticeSeenVersion: null },
-            { legalNoticeSeenVersion: { notIn: ['2027-01-20'] } },
+            {
+              legalNoticeSeenVersion: { notIn: ['2026-12-27#3', '2027-01-20'] },
+            },
           ],
         },
         data: { legalNoticeSeenVersion: LEGAL_NOTICE_SEEN },
@@ -1389,7 +1391,9 @@ describe('UsersService', () => {
             OR: [
               { legalNoticeSeenVersion: null },
               {
-                legalNoticeSeenVersion: { notIn: ['2027-01-20', '2027-06-01'] },
+                legalNoticeSeenVersion: {
+                  notIn: ['2026-12-27#3', '2027-01-20', '2027-06-01'],
+                },
               },
             ],
           },
@@ -1402,10 +1406,14 @@ describe('UsersService', () => {
 
     // Each notice an app in use may name stays known: without it, an app not
     // updated could neither sign anyone up nor close its card. A new notice
-    // is added to this list, never put in place of another. The next one is
-    // known beforehand, so going back from the next version refuses nothing.
-    it('knows every notice ever named, and the next one', () => {
-      expect(LEGAL_NOTICES).toEqual(['2026-12-27#2', '2027-01-20']);
+    // is added to this list, never put in place of another. Those to come are
+    // known beforehand, so going back from a later version refuses nothing.
+    it('knows every notice ever named, and those to come', () => {
+      expect(LEGAL_NOTICES).toEqual([
+        '2026-12-27#2',
+        '2026-12-27#3',
+        '2027-01-20',
+      ]);
       expect(LEGAL_NOTICES[0]).toBe(LEGAL_NOTICE_SEEN);
       expect(new Set(LEGAL_NOTICES).size).toBe(LEGAL_NOTICES.length);
     });
