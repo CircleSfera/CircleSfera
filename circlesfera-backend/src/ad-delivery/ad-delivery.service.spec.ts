@@ -20,6 +20,8 @@ const day = (text: string) => new Date(`${text}T00:00:00.000Z`);
 const NOON = new Date('2026-03-10T12:00:00.000Z');
 const LATE = new Date('2026-03-10T23:30:00.000Z');
 const TODAY = day('2026-03-10');
+// A day on which posts have topics and ads may be chosen by them.
+const TOPICS_IN_FORCE = day('2027-01-20');
 
 describe('AdDeliveryService', () => {
   let db: FakeAdCampaigns;
@@ -269,7 +271,21 @@ describe('AdDeliveryService', () => {
       expect(await shownTo(viewer(), day('2026-03-11'))).toEqual([]);
     });
 
+    it('reaches nobody by what they are watching before topics are in force', async () => {
+      onTheAir({ adSet: { topics: ['travel'] } });
+      db.posts.push(postOf('page-1', { topic: 'travel' }));
+      vi.useFakeTimers({
+        toFake: ['Date'],
+        now: day('2027-01-20').getTime() - 1,
+      });
+      expect(await shownTo()).toEqual([]);
+      expect(await shownTo(viewer({ interests: ['travel'] }))).toHaveLength(1);
+      vi.setSystemTime(TOPICS_IN_FORCE);
+      expect(await shownTo()).toHaveLength(1);
+    });
+
     it('reaches by the interests a person chose and by what they are watching', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: TOPICS_IN_FORCE });
       const { ad } = onTheAir({ adSet: { topics: ['travel', 'fashion'] } });
       const why = async (who: AdViewer) =>
         (await service.candidates(who, 'FEED', page, NOON)).map(
@@ -296,6 +312,7 @@ describe('AdDeliveryService', () => {
     });
 
     it('shows whoever objects only what is aimed at everyone, and reads nothing of what they watch', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: TOPICS_IN_FORCE });
       const { ad: forAll } = onTheAir();
       onTheAir({ adSet: { countries: ['ES'] } });
       onTheAir({ adSet: { topics: ['travel'] } });

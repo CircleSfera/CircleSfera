@@ -14,7 +14,6 @@ import {
   parseVector,
   TOPIC_SWEEP_CURSOR_KEY,
   type TopicAnchor,
-  topicsInForce,
 } from './post-topics.service.js';
 
 // The anchors the service embeds, in its order: the topics, then the
@@ -201,13 +200,6 @@ describe('parseVector', () => {
     expect(parseVector('[]')).toBeNull();
     expect(parseVector('["a"]')).toBeNull();
     expect(parseVector('not a vector')).toBeNull();
-  });
-});
-
-describe('topicsInForce', () => {
-  it('starts at midnight UTC of the day the Privacy Policy says so', () => {
-    expect(topicsInForce(Date.parse('2027-01-19T23:59:59.999Z'))).toBe(false);
-    expect(topicsInForce(Date.parse('2027-01-20T00:00:00.000Z'))).toBe(true);
   });
 });
 

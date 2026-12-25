@@ -1,11 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import {
-  POST_TOPIC_FALLBACK,
-  POST_TOPICS_IN_FORCE_FROM,
-  type PostTopic,
-} from '@circlesfera/shared';
+import { POST_TOPIC_FALLBACK, type PostTopic } from '@circlesfera/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
+import { topicsInForce } from '../../common/ads/post-topics-in-force.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.module.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AIService } from '../ai.service.js';
@@ -43,11 +40,6 @@ export const TOPIC_SWEEP = {
 // and posts still waiting for their embedding would be read again each time.
 export const TOPIC_SWEEP_CURSOR_KEY = 'post-topics:sweep:after';
 const TOPIC_SWEEP_CURSOR_TTL_SECONDS = 7 * 24 * 60 * 60;
-
-// Whether posts may be given a topic: from the day the Privacy Policy says so.
-export function topicsInForce(now: number = Date.now()): boolean {
-  return now >= Date.parse(`${POST_TOPICS_IN_FORCE_FROM}T00:00:00.000Z`);
-}
 
 // A vector a post's embedding is compared with: a topic's description, or
 // one of the excluded subjects (topic null).
