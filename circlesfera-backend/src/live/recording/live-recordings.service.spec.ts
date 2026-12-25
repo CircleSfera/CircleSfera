@@ -255,12 +255,12 @@ describe('LiveRecordingsService', () => {
       });
     });
 
-    it('keeps the audience of the live, and its title when nothing is written', async () => {
-      found(ready({ audience: 'CLOSE_FRIENDS', thumbnailUrl: null }));
+    it('takes the title of the live when nothing is written', async () => {
+      found(ready({ thumbnailUrl: null }));
       await service.publish('host', 's1');
       expect(posts.create).toHaveBeenCalledWith(
         'host',
-        expect.objectContaining({ caption: 'Hello', visibility: 'PRIVATE' }),
+        expect.objectContaining({ caption: 'Hello', visibility: 'PUBLIC' }),
         expect.objectContaining({ stream: { standardUrl: REPLAY } }),
       );
       found(ready({ title: null }));
@@ -283,13 +283,16 @@ describe('LiveRecordingsService', () => {
       });
     });
 
-    it('never shares a practice', async () => {
-      found(ready({ audience: 'PRACTICE' }));
-      await expect(service.publish('host', 's1')).rejects.toMatchObject({
-        status: 409,
-      });
-      expect(posts.create).not.toHaveBeenCalled();
-    });
+    it.each(['CLOSE_FRIENDS', 'PRACTICE'])(
+      'never shares a live that was not for everyone: %s',
+      async (audience) => {
+        found(ready({ audience }));
+        await expect(service.publish('host', 's1')).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(posts.create).not.toHaveBeenCalled();
+      },
+    );
 
     it("refuses another's recording, or one of a broadcast ended by staff, as missing", async () => {
       prisma.liveStream.findFirst.mockResolvedValue(null);

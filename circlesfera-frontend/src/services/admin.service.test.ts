@@ -457,6 +457,7 @@ const cases: Case[] = [
       }),
     ],
   ],
+  ['removeLive', () => adminApi.removeLive('l1'), 'delete', ['admin/live/l1']],
   ['deletePost', () => adminApi.deletePost('p1'), 'delete', ['admin/posts/p1']],
   [
     'bulkDeletePosts',

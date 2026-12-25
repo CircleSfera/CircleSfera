@@ -47,6 +47,7 @@ export function replayFileKey(replayUrl: string | null): string | null {
 
 const RECORDING_SELECT = {
   id: true,
+  audience: true,
   title: true,
   startedAt: true,
   endedAt: true,
@@ -186,8 +187,9 @@ export class LiveRecordingsService {
 
   /**
    * Shares the recording: from then on it is a post of the host, a Frame with
-   * their words, for whoever the broadcast was for, and the archive has it no
-   * more. Asked twice, there is one post.
+   * their words, and the archive has it no more. Asked twice, there is one
+   * post. A broadcast for some people only is not shared: a post has no way
+   * to be for them alone.
    */
   async publish(hostId: string, streamId: string, caption?: string) {
     const shared = await this.prisma.liveStream.findFirst({
@@ -197,7 +199,7 @@ export class LiveRecordingsService {
     if (shared) return shared;
     const row = await this.ownReady(hostId, streamId);
     const video = replayFileKey(row.replayUrl);
-    if (!video || !row.replayUrl || row.audience === 'PRACTICE') {
+    if (!video || !row.replayUrl || row.audience !== 'EVERYONE') {
       throw this.notReady();
     }
     const publishedAt = new Date();
@@ -206,10 +208,7 @@ export class LiveRecordingsService {
       {
         type: 'FRAME',
         caption: caption ?? row.title ?? undefined,
-        visibility:
-          row.audience === 'CLOSE_FRIENDS'
-            ? Visibility.PRIVATE
-            : Visibility.PUBLIC,
+        visibility: Visibility.PUBLIC,
         media: [{ url: video, type: 'video' }],
       },
       {

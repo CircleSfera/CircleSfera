@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { liveRecordingsApi, recordingLength } from './liveRecordings';
+import {
+  liveRecordingsApi,
+  recordingFile,
+  recordingLength,
+} from './liveRecordings';
 
 const client = vi.hoisted(() => ({
   get: vi.fn(),
@@ -23,20 +27,19 @@ describe('liveRecordingsApi', () => {
     await liveRecordingsApi.listMine();
     expect(client.get).toHaveBeenLastCalledWith('/live-recordings/mine');
 
-    await liveRecordingsApi.listPublished('p1');
-    expect(client.get).toHaveBeenLastCalledWith('/live-recordings/profile/p1', {
-      params: {},
+    expect(await liveRecordingsApi.share('s1', 'Hello')).toBe('posted');
+    expect(client.post).toHaveBeenCalledWith('/live-recordings/s1/publish', {
+      caption: 'Hello',
     });
-    await liveRecordingsApi.listPublished('p1', 'c1');
-    expect(client.get).toHaveBeenLastCalledWith('/live-recordings/profile/p1', {
-      params: { cursor: 'c1' },
-    });
-
-    expect(await liveRecordingsApi.publish('s1')).toBe('posted');
-    expect(client.post).toHaveBeenCalledWith('/live-recordings/s1/publish');
 
     expect(await liveRecordingsApi.remove('s1')).toBe('deleted');
     expect(client.delete).toHaveBeenCalledWith('/live-recordings/s1');
+  });
+});
+
+describe('recordingFile', () => {
+  it('is the one video beside the folder of the pieces', () => {
+    expect(recordingFile('/uploads/x/master.m3u8')).toBe('/uploads/x.mp4');
   });
 });
 

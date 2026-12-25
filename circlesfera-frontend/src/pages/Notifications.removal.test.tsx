@@ -103,7 +103,7 @@ describe('Notifications: content staff removed', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('a removed story or comment says why, with nothing to appeal', async () => {
+  it('a removed story, comment or live says why, with nothing to appeal', async () => {
     list(
       removal({
         id: 'n-story',
@@ -119,12 +119,20 @@ describe('Notifications: content staff removed', () => {
         targetId: 'comment-1',
         appealable: false,
       }),
+      removal({
+        id: 'n-live',
+        content: 'Moderation removed your live. Reason: Hate.',
+        targetType: 'live_removed',
+        targetId: 'live-1',
+        appealable: false,
+      }),
     );
 
     renderWithProviders(<Notifications />);
 
     expect(await screen.findByText(/Reason: Nudity/)).toBeInTheDocument();
     expect(screen.getByText(/Reason: Insults/)).toBeInTheDocument();
+    expect(screen.getByText(/Reason: Hate/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /appeal/i })).toBeNull();
   });
 });

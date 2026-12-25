@@ -7,6 +7,8 @@ export type LiveRecordingStatus =
 export interface LiveRecording {
   id: string;
   title: string | null;
+  // Who the live was for: only one for everyone can be shared.
+  audience: 'EVERYONE' | 'CLOSE_FRIENDS' | 'PRACTICE';
   startedAt: string;
   endedAt: string | null;
   recordingStatus: LiveRecordingStatus;
@@ -14,13 +16,10 @@ export interface LiveRecording {
   replayUrl: string | null;
   thumbnailUrl: string | null;
   publishedAt: string | null;
-  // Days before a recording not published is deleted; null once published.
+  // The post it was shared as.
+  postId: string | null;
+  // Days before a recording not shared is deleted; null once shared.
   daysLeft: number | null;
-}
-
-export interface LiveRecordingsPage {
-  data: LiveRecording[];
-  nextCursor: string | null;
 }
 
 export const liveRecordingsApi = {
@@ -28,23 +27,16 @@ export const liveRecordingsApi = {
   get: async (streamId: string) =>
     (await api.get<LiveRecording>(`/live-recordings/${streamId}`)).data,
 
-  /** The host's archive: recordings not published, with the days left. */
+  /** The host's archive: recordings not shared, with the days left. */
   listMine: async () =>
     (await api.get<LiveRecording[]>('/live-recordings/mine')).data,
 
-  /** A Profile's published recordings, a page at a time. */
-  listPublished: async (profileId: string, cursor?: string) =>
+  /** Makes a post of the recording, with those words. */
+  share: async (streamId: string, caption: string) =>
     (
-      await api.get<LiveRecordingsPage>(
-        `/live-recordings/profile/${profileId}`,
-        { params: cursor ? { cursor } : {} },
-      )
-    ).data,
-
-  publish: async (streamId: string) =>
-    (
-      await api.post<{ publishedAt: string }>(
+      await api.post<{ publishedAt: string; postId: string | null }>(
         `/live-recordings/${streamId}/publish`,
+        { caption },
       )
     ).data,
 
@@ -52,6 +44,15 @@ export const liveRecordingsApi = {
     (await api.delete<{ success: boolean }>(`/live-recordings/${streamId}`))
       .data,
 };
+
+/** Whether its host can make a post of it, which anyone may see. */
+export const canShareRecording = ({ audience }: LiveRecording) =>
+  audience === 'EVERYONE';
+
+/** The recording as one video, to download it. */
+export function recordingFile(replayUrl: string): string {
+  return replayUrl.replace(/\/[^/]*\.m3u8$/, '.mp4');
+}
 
 /** A length as m:ss or h:mm:ss. */
 export function recordingLength(ms: number | null): string {

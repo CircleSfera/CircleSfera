@@ -340,6 +340,17 @@ describe('FrameItem', () => {
       expect(useFrameStore.getState().isMuted).toBe(true);
     });
 
+    it('always shows how far a long video is, as the recording of a live', () => {
+      show(frame());
+      const bar = screen.getByRole('slider', {
+        name: 'Video progress',
+      }).parentElement;
+      reportTime(5, 180);
+      expect(bar).toHaveClass('opacity-0');
+      reportTime(5, 2525);
+      expect(bar).not.toHaveClass('opacity-0');
+    });
+
     it('moves the video when the progress bar is dragged', () => {
       show(frame());
       Object.defineProperty(video(), 'duration', {

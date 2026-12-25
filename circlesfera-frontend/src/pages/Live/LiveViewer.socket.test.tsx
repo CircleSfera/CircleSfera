@@ -71,6 +71,11 @@ vi.mock('../../components/live/MirrorOwnCamera', () => ({
 vi.mock('../../components/live/CinematicStage', () => ({
   default: () => null,
 }));
+vi.mock('../../components/modals/ReportModal', () => ({
+  default: ({ targetId }: { targetId: string }) => (
+    <span data-testid="reports">{targetId}</span>
+  ),
+}));
 vi.mock('../../components/live/LivePinnedComment', () => ({
   default: ({
     pinnedComment,
@@ -580,6 +585,14 @@ describe('LiveViewer on the live connection', () => {
         expect.objectContaining({ username: 'Viewer', avatar: undefined }),
       );
     });
+  });
+
+  it('reports the live on the screen, also once a guest in another', async () => {
+    await watch();
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-1');
+    fire('live:guest_invite', { streamId: 'stream-2', host: {} });
+    fireEvent.click(screen.getByRole('button', { name: 'accept invite' }));
+    expect(screen.getByTestId('reports')).toHaveTextContent('stream-2');
   });
 
   it('goes on air with camera and microphone when an invitation to co-host is accepted', async () => {

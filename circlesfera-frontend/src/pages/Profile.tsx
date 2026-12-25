@@ -15,7 +15,6 @@ import HighlightBubble from '../components/HighlightBubble';
 import { ProfileSkeleton, Skeleton } from '../components/LoadingStates';
 import PostGrid from '../components/profile/PostGrid';
 import ProfileHeader from '../components/profile/ProfileHeader';
-import ProfileLives from '../components/profile/ProfileLives';
 import ProfileTabs, { type TabType } from '../components/profile/ProfileTabs';
 import ProfileUpcomingLives from '../components/profile/ProfileUpcomingLives';
 import { profileTabFromParam } from '../components/profile/profileTabUtils';
@@ -639,14 +638,6 @@ export default function Profile() {
                   showPins
                   hasMore={!!hasNextFrames}
                   isLoadingMore={isFetchingNextFrames}
-                />
-              )}
-
-              {activeTab === 'lives' && (
-                <ProfileLives
-                  profileId={profile.data.id}
-                  host={profile.data}
-                  isMe={isMe}
                 />
               )}
 

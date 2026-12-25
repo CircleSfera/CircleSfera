@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { archiveApi, postsApi, storiesApi, usersApi } from '../../services';
+import type { LiveRecording } from '../../services/liveRecordings';
 import { useAuthStore } from '../../stores/authStore';
 import { renderWithProviders } from '../../test/test-utils';
 import ArchiveSettings from './ArchiveSettings';
@@ -21,6 +22,18 @@ vi.mock('react-hot-toast', () => {
   const fn = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { toast: fn, default: fn };
 });
+
+const recorded = vi.hoisted(() => ({ LIVES_RECORDED: true }));
+vi.mock('../../utils/livesRecorded', () => recorded);
+const recordings = vi.hoisted(() => ({
+  listMine: vi.fn(),
+  share: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock('../../services/liveRecordings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/liveRecordings')>()),
+  liveRecordingsApi: recordings,
+}));
 
 const archive = vi.mocked(archiveApi);
 const posts = vi.mocked(postsApi);
@@ -374,5 +387,124 @@ describe('ArchiveSettings', () => {
 
     await waitFor(() => expect(archive.listPosts).not.toHaveBeenCalled());
     expect(stories.getArchive).not.toHaveBeenCalled();
+  });
+
+  describe('the recordings of lives', () => {
+    const live = (over: Partial<LiveRecording> = {}): LiveRecording => ({
+      id: 'l1',
+      title: 'Sunday chat',
+      audience: 'EVERYONE',
+      startedAt: '2026-10-27T10:00:00Z',
+      endedAt: '2026-10-27T11:00:00Z',
+      recordingStatus: 'READY',
+      recordingDurationMs: 125_000,
+      replayUrl: '/uploads/x/master.m3u8',
+      thumbnailUrl: '/uploads/x/thumb.jpg',
+      publishedAt: null,
+      postId: null,
+      daysLeft: 12,
+      ...over,
+    });
+    const open = async () => {
+      show();
+      openTab('Lives');
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Play Sunday chat' }),
+      );
+      return screen.findByRole('dialog', { name: 'Sunday chat' });
+    };
+    beforeEach(() => {
+      recorded.LIVES_RECORDED = true;
+      useAuthStore.setState({
+        profile: { id: 'me', username: 'ana' } as never,
+      });
+      recordings.listMine.mockResolvedValue([live()]);
+      recordings.share.mockResolvedValue({ postId: 'p1' });
+      recordings.remove.mockResolvedValue({ success: true });
+    });
+
+    it('are not there where lives are not recorded', () => {
+      recorded.LIVES_RECORDED = false;
+      show();
+      expect(screen.queryByRole('tab', { name: 'Lives' })).toBeNull();
+    });
+
+    it('show their length and the days left, and one being prepared does not open', async () => {
+      recordings.listMine.mockResolvedValue([
+        live(),
+        live({ id: 'l2', title: null, recordingStatus: 'PROCESSING' }),
+      ]);
+      show();
+      openTab('Lives');
+      const ready = await screen.findByRole('button', {
+        name: 'Play Sunday chat',
+      });
+      expect(ready).toHaveTextContent('2:05');
+      expect(ready).toHaveTextContent('12 days left');
+      const other = screen.getByRole('button', { name: 'Play Live' });
+      expect(other).toHaveTextContent('Preparing');
+      expect(other).toBeDisabled();
+    });
+
+    it('say there are none, or that they could not be loaded', async () => {
+      recordings.listMine.mockResolvedValue([]);
+      const { unmount } = show();
+      openTab('Lives');
+      expect(await screen.findByText('No lives')).toBeInTheDocument();
+      unmount();
+
+      recordings.listMine.mockRejectedValue(new Error('down'));
+      show();
+      openTab('Lives');
+      expect(
+        await screen.findByText('Your archive could not be loaded'),
+      ).toBeInTheDocument();
+    });
+
+    it('are shared as a post from their own screen, which closes', async () => {
+      const player = await open();
+      fireEvent.click(within(player).getByRole('button', { name: 'Share' }));
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Share your live',
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Share' }));
+      await waitFor(() => expect(player).not.toBeInTheDocument());
+      expect(recordings.share).toHaveBeenCalledWith('l1', 'Sunday chat');
+      expect(toast.success).toHaveBeenCalledWith('Shared on your profile.');
+    });
+
+    it('are downloaded as one video, or deleted once confirmed', async () => {
+      const player = await open();
+      expect(
+        within(player).getByRole('link', { name: 'Download' }),
+      ).toHaveAttribute('href', '/uploads/x.mp4');
+      fireEvent.click(within(player).getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Delete this recording?',
+      });
+      expect(recordings.remove).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(player).not.toBeInTheDocument());
+      expect(recordings.remove).toHaveBeenCalledWith('l1');
+    });
+
+    it('do not let the page move under them, also once a question is closed', async () => {
+      const player = await open();
+      fireEvent.click(within(player).getByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      expect(player).toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('hidden');
+      fireEvent.click(within(player).getByRole('button', { name: 'Close' }));
+      expect(document.body.style.overflow).toBe('');
+    });
+
+    it('say so when one cannot be played', async () => {
+      const player = await open();
+      const video = player.querySelector('video') as HTMLVideoElement;
+      fireEvent.error(video);
+      expect(within(player).getByRole('alert')).toHaveTextContent(
+        /couldn’t be played/,
+      );
+    });
   });
 });

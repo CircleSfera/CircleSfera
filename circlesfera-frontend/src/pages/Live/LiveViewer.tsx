@@ -807,12 +807,12 @@ function WatchedLive({ streamId }: { streamId?: string }) {
           </LiveSheet>
         </LiveFrame>
       </LiveKitRoom>
-      {streamId && (
+      {activeStreamId && (
         <ReportModal
           isOpen={isReporting}
           onClose={() => setIsReporting(false)}
           targetType="LIVE"
-          targetId={streamId}
+          targetId={activeStreamId}
         />
       )}
       <style>{`

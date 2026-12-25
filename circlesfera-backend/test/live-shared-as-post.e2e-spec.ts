@@ -128,9 +128,11 @@ describe('The recording of a live shared as a post (e2e)', () => {
     for (const file of files) expect(await seenBy('viewer', file)).toBe(true);
   });
 
-  it('keeps a live for close friends for them', async () => {
+  it('makes no post of a live for close friends, for others to see', async () => {
     const live = await recorded({ audience: 'CLOSE_FRIENDS' });
-    await recordings.publish(people.host.profile, live.id);
+    await expect(
+      recordings.publish(people.host.profile, live.id),
+    ).rejects.toMatchObject({ status: 409 });
     expect(await seenBy('viewer', `/uploads/${live.name}.mp4`)).toBe(false);
   });
 

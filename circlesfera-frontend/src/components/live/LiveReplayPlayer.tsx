@@ -1,8 +1,8 @@
 import {
-  Flag,
+  Download,
   Loader2,
-  MoreHorizontal,
   Play,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -12,24 +12,29 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
+  canShareRecording,
   type LiveRecording,
+  recordingFile,
   recordingLength,
 } from '../../services/liveRecordings';
 import HlsVideoPlayer from '../common/HlsVideoPlayer';
-import ReportModal from '../modals/ReportModal';
-import { OptionRow } from '../sheets/OptionsSheet';
-import { LiveControl, LiveFrame, LiveHost, LiveSheet } from './LivePieces';
+import { buttonLook } from '../ui/buttonLook';
+import { LiveControl, LiveFrame, LiveHost } from './LivePieces';
+import { useRecordingActions } from './useRecordingActions';
 
 interface LiveReplayPlayerProps {
   recording: LiveRecording | null;
   onClose: () => void;
-  // Whose live it was.
+  onShared: (postId: string | null) => void;
+  onDeleted: () => void;
+  // Whose live it was: theirs, as only its host sees it here.
   host: { username: string; avatar?: string | null };
-  // Whether it is the viewer's own, which they do not report.
-  isMine?: boolean;
 }
 
-/** The recording of a live, on the same screen the live was watched on. */
+/**
+ * The recording of a live for its host, on the same screen the live was
+ * watched on, with what they can do with it.
+ */
 export default function LiveReplayPlayer({
   recording,
   ...rest
@@ -49,8 +54,9 @@ function Replay({
   recording,
   replayUrl,
   onClose,
+  onShared,
+  onDeleted,
   host,
-  isMine = false,
 }: LiveReplayPlayerProps & { recording: LiveRecording; replayUrl: string }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -61,19 +67,24 @@ function Replay({
   const [length, setLength] = useState(
     (recording.recordingDurationMs ?? 0) / 1000,
   );
-  const [areOptionsOpen, setAreOptionsOpen] = useState(false);
-  const [isReporting, setIsReporting] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const { share, askDelete, isAsking, dialogs } = useRecordingActions({
+    onShared,
+    onDeleted,
+  });
   const screenRef = useFocusTrap<HTMLDivElement>(true, undefined, {
     onEscape: onClose,
   });
 
-  // The page under it does not scroll while it plays.
+  // The page under it does not scroll while it plays, nor once a dialog
+  // over it, which lets the page go as it closes, is gone.
   useEffect(() => {
+    if (isAsking) return;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.removeProperty('overflow');
     };
-  }, []);
+  }, [isAsking]);
 
   const togglePlay = () => {
     const video = videoRef.current;
@@ -85,6 +96,12 @@ function Replay({
   const seek = (to: number) => {
     if (videoRef.current) videoRef.current.currentTime = to;
     setSeconds(to);
+  };
+
+  // What is asked over it is asked with the video quiet.
+  const ask = (what: (recording: LiveRecording) => void) => {
+    videoRef.current?.pause();
+    what(recording);
   };
 
   return (
@@ -115,7 +132,10 @@ function Replay({
                 onWaiting={() => setIsWaiting(true)}
                 onPlaying={() => setIsWaiting(false)}
                 onCanPlay={() => setIsWaiting(false)}
-                onError={() => setIsWaiting(false)}
+                onError={() => {
+                  setIsWaiting(false);
+                  setHasFailed(true);
+                }}
                 onLoadedMetadata={(event) => {
                   setIsWaiting(false);
                   const { duration } = event.currentTarget;
@@ -137,7 +157,11 @@ function Replay({
               onClick={togglePlay}
               className="pointer-events-auto absolute inset-0 flex items-center justify-center text-white outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
             >
-              {isWaiting ? (
+              {hasFailed ? (
+                <span role="alert" className="live-text max-w-64 text-sm">
+                  {t('live.recording.play_failed')}
+                </span>
+              ) : isWaiting ? (
                 <Loader2 className="h-8 w-8 animate-spin" aria-hidden />
               ) : (
                 !isPlaying && (
@@ -176,26 +200,17 @@ function Replay({
                     {recordingLength(length * 1000)}
                   </span>
                 </p>
-                <div className="pointer-events-auto flex items-center">
-                  <LiveControl
-                    label={isMuted ? t('frames.unmute') : t('frames.mute')}
-                    onClick={() => setIsMuted((muted) => !muted)}
-                  >
-                    {isMuted ? (
-                      <VolumeX className="h-6 w-6" aria-hidden />
-                    ) : (
-                      <Volume2 className="h-6 w-6" aria-hidden />
-                    )}
-                  </LiveControl>
-                  {!isMine && (
-                    <LiveControl
-                      label={t('live.more_options')}
-                      onClick={() => setAreOptionsOpen(true)}
-                    >
-                      <MoreHorizontal className="h-6 w-6" aria-hidden />
-                    </LiveControl>
+                <LiveControl
+                  label={isMuted ? t('frames.unmute') : t('frames.mute')}
+                  onClick={() => setIsMuted((muted) => !muted)}
+                  className="pointer-events-auto"
+                >
+                  {isMuted ? (
+                    <VolumeX className="h-6 w-6" aria-hidden />
+                  ) : (
+                    <Volume2 className="h-6 w-6" aria-hidden />
                   )}
-                </div>
+                </LiveControl>
               </div>
               {/* As tall as a finger needs, without taking that room. */}
               <div className="pointer-events-auto relative -my-2.5 flex h-11 items-center">
@@ -219,34 +234,43 @@ function Replay({
                   />
                 </div>
               </div>
+              <div className="pointer-events-auto relative z-20 mt-1 flex items-center justify-between gap-2">
+                {canShareRecording(recording) ? (
+                  <button
+                    type="button"
+                    onClick={() => ask(share)}
+                    className={buttonLook('primary')}
+                  >
+                    {t('live.recording.share')}
+                  </button>
+                ) : (
+                  <p className="live-text text-xs text-white/80">
+                    {t('live.recording.not_shareable')}
+                  </p>
+                )}
+                <div className="flex items-center">
+                  <a
+                    href={recordingFile(replayUrl)}
+                    download
+                    aria-label={t('live.recording.download')}
+                    className="live-icon flex h-11 w-11 items-center justify-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  >
+                    <Download className="h-6 w-6" aria-hidden />
+                  </a>
+                  <LiveControl
+                    label={t('live.recording.delete')}
+                    onClick={() => ask(askDelete)}
+                  >
+                    <Trash2 className="h-6 w-6" aria-hidden />
+                  </LiveControl>
+                </div>
+              </div>
             </div>
-
-            <LiveSheet
-              isOpen={areOptionsOpen}
-              onClose={() => setAreOptionsOpen(false)}
-              title={t('live.more_options')}
-            >
-              <OptionRow
-                icon={Flag}
-                label={t('report.title')}
-                onClick={() => {
-                  videoRef.current?.pause();
-                  setAreOptionsOpen(false);
-                  setIsReporting(true);
-                }}
-                variant="danger"
-              />
-            </LiveSheet>
           </LiveFrame>
         </div>,
         document.body,
       )}
-      <ReportModal
-        isOpen={isReporting}
-        onClose={() => setIsReporting(false)}
-        targetType="LIVE"
-        targetId={recording.id}
-      />
+      {dialogs}
     </>
   );
 }
