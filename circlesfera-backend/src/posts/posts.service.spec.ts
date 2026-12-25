@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIService } from '../ai/ai.service.js';
 import { AnalyticsService } from '../analytics/analytics.service.js';
 import { assertVideoUrlDuration } from '../common/utils/media-duration.util.js';
+import { PaidPostsService } from '../feed/paid-posts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StudioTemplatesService } from '../studio-templates/studio-templates.service.js';
 import { SystemSettingsService } from '../system-settings/system-settings.service.js';
@@ -128,6 +129,11 @@ describe('PostsService', () => {
     usable: vi.fn(async (_profileId: string, id: string) => ({ id })),
   };
 
+  // Nothing paid for among the Frames, unless a test says so.
+  const mockPaidPosts = {
+    among: vi.fn<PaidPostsService['among']>(async (posts) => posts),
+  };
+
   const mockAnalyticsService = {
     trackPostView: vi.fn().mockResolvedValue(undefined),
   };
@@ -160,6 +166,7 @@ describe('PostsService', () => {
         { provide: FrameCoverService, useValue: mockFrameCover },
         { provide: EventEmitter2, useValue: mockEventEmitter },
         { provide: StudioTemplatesService, useValue: mockStudioTemplates },
+        { provide: PaidPostsService, useValue: mockPaidPosts },
       ],
     }).compile();
 
@@ -1140,6 +1147,55 @@ describe('PostsService', () => {
   });
 
   describe('getFramesFeed', () => {
+    it('brings the ads among Frames as any other Frame, and whether their authors are followed', async () => {
+      const frame = (id: string, profileId: string) => ({
+        id,
+        type: 'FRAME',
+        profileId,
+        profile: { id: profileId, privacyLevel: Visibility.PUBLIC },
+        media: [],
+        likes: [{ profileId: 'viewer-1' }],
+      });
+      mockPrismaService.post.findMany
+        .mockResolvedValueOnce([frame('frame-1', 'author')])
+        .mockResolvedValueOnce([frame('ad-frame', 'shop')]);
+      mockPrismaService.post.count.mockResolvedValueOnce(1);
+      mockPrismaService.follow.findMany.mockResolvedValueOnce([
+        { followingId: 'shop', status: 'ACCEPTED' },
+      ]);
+      const where = { id: { in: ['ad-frame'] } };
+      mockPaidPosts.among.mockImplementationOnce(
+        async (frames, _viewer, _place, load) => [
+          ...frames,
+          ...(await load(where, {
+            allowMature: false,
+            blurSensitiveContent: true,
+          })),
+        ],
+      );
+
+      const { data, meta } = await service.getFramesFeed(
+        { page: 1, limit: 10 },
+        'viewer-1',
+      );
+
+      expect(mockPaidPosts.among).toHaveBeenCalledWith(
+        expect.any(Array),
+        'viewer-1',
+        'FRAMES',
+        expect.any(Function),
+      );
+      expect(mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where).toBe(
+        where,
+      );
+      expect(data).toMatchObject([
+        { id: 'frame-1', followStatus: 'NONE' },
+        { id: 'ad-frame', isLiked: true, followStatus: 'ACCEPTED' },
+      ]);
+      // An ad is no Frame of the count: the pages stay as they are.
+      expect(meta.total).toBe(1);
+    });
+
     it('brings each Frame’s template and credit, as the viewer may see them', async () => {
       mockPrismaService.post.findMany.mockResolvedValueOnce([
         {

@@ -10,6 +10,7 @@ import {
   vi,
 } from 'vitest';
 import { AdDeliveryService } from '../ad-delivery/ad-delivery.service.js';
+import { AdRetentionService } from '../ad-delivery/ad-retention.service.js';
 import { AIService } from '../ai/ai.service.js';
 import { LISTED_POST } from '../common/policies/removed-content.policy.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
@@ -18,6 +19,7 @@ import { FeedService } from './feed.service.js';
 import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
+import { PaidPostsService } from './paid-posts.service.js';
 
 // A viewer who turned 18 today (UTC), and one a day short of it. On 29
 // February of a leap year, someone born on 28 February 18 years ago.
@@ -37,6 +39,10 @@ const MINOR = new Date(OF_AGE.getTime() + 24 * 60 * 60 * 1000);
 
 describe('FeedService', () => {
   let service: FeedService;
+  let paidPosts: PaidPostsService;
+  // A page of the feed with what is paid for in its places.
+  const withPaidPosts = async (page: { id: string }[], viewer: string) =>
+    (await (service as any).withPaidPosts({ data: page }, viewer, true)).data;
 
   beforeAll(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: TODAY });
@@ -110,6 +116,7 @@ describe('FeedService', () => {
     candidates: vi.fn().mockResolvedValue([]),
     keepGiven: vi.fn().mockResolvedValue(undefined),
   };
+  const mockRetention = { withholdsFrom: vi.fn().mockResolvedValue(false) };
   const mockExperiments = {
     isFeatureEnabled: vi.fn().mockResolvedValue(false),
   };
@@ -124,11 +131,14 @@ describe('FeedService', () => {
         { provide: FeedInboxService, useValue: mockFeedInboxService },
         { provide: FeedPreferencesService, useValue: mockFeedPreferences },
         { provide: ExperimentsService, useValue: mockExperiments },
+        PaidPostsService,
         { provide: AdDeliveryService, useValue: mockAdDelivery },
+        { provide: AdRetentionService, useValue: mockRetention },
       ],
     }).compile();
 
     service = module.get<FeedService>(FeedService);
+    paidPosts = module.get<PaidPostsService>(PaidPostsService);
     vi.clearAllMocks();
   });
 
@@ -928,7 +938,7 @@ describe('FeedService', () => {
     });
   });
 
-  describe('getTrendingFeed and injectPromotions', () => {
+  describe('getTrendingFeed and what is paid for', () => {
     it('returns cached trending feed if present', async () => {
       // Nothing ranked for the viewer: the trending feed, cached for them.
       mockCache.get
@@ -951,7 +961,7 @@ describe('FeedService', () => {
     it('chooses what is paid for each time a page is read, and never caches it', async () => {
       const posts = Array.from({ length: 5 }, (_, i) => ({ id: `post-${i}` }));
       const inject = vi
-        .spyOn(service as any, 'injectPromotions')
+        .spyOn(paidPosts, 'among')
         .mockImplementation(async (page: any) => [...page, { id: 'paid' }]);
       const ids = async () =>
         (
@@ -985,15 +995,17 @@ describe('FeedService', () => {
       expect(await ids()).toEqual(all);
 
       // And the posts alone when it fails.
+      inject.mockRestore();
       const log = vi
-        .spyOn((service as any).logger, 'error')
+        .spyOn((paidPosts as any).logger, 'error')
         .mockImplementation(() => undefined);
-      inject.mockRejectedValueOnce(new Error('down'));
+      vi.spyOn(paidPosts as any, 'viewerOf').mockRejectedValueOnce(
+        new Error('down'),
+      );
       mockCache.get.mockResolvedValueOnce({ data: posts });
       expect(await ids()).toEqual(all.slice(0, 5));
       expect(log).toHaveBeenCalled();
       log.mockRestore();
-      inject.mockRestore();
     });
 
     // A feed of five posts, seen by a Profile on the given plan level.
@@ -1171,6 +1183,18 @@ describe('FeedService', () => {
       expect(res.data.some((p: any) => p.isPromoted)).toBe(true);
     });
 
+    it('shows nothing paid for to who is in the test without ads, asked only when there is something', async () => {
+      mockRetention.withholdsFrom.mockResolvedValueOnce(true);
+      const res = await feedSeenBy('BASIC', true);
+      expect(res.data.some((p: any) => p.isPromoted)).toBe(false);
+      expect(mockRetention.withholdsFrom).toHaveBeenCalledTimes(1);
+      // Nor is it kept as given: it cannot be charged.
+      expect(mockPrismaService.promotionView.createMany).not.toHaveBeenCalled();
+
+      await feedSeenBy('BASIC', false);
+      expect(mockRetention.withholdsFrom).toHaveBeenCalledTimes(1);
+    });
+
     it('shows one post once, though it has two promotions, and none of a post already on the page', async () => {
       // Ten posts: room for two promoted ones.
       const page = Array.from({ length: 10 }, (_, i) => ({
@@ -1189,10 +1213,7 @@ describe('FeedService', () => {
         ['post-1', 'promoted-p1'].map((id) => ({ id, likes: [], media: [] })),
       );
 
-      const shown = await (service as any).injectPromotions(
-        page,
-        'viewer-prof',
-      );
+      const shown = await withPaidPosts(page, 'viewer-prof');
 
       const promoted = shown.filter((p: any) => p.isPromoted);
       expect(promoted).toHaveLength(1);
@@ -1239,10 +1260,7 @@ describe('FeedService', () => {
         const page = Array.from({ length: 10 }, (_, i) => ({
           id: `post-${i + 1}`,
         }));
-        const shown = await (service as any).injectPromotions(
-          page,
-          'viewer-prof',
-        );
+        const shown = await withPaidPosts(page, 'viewer-prof');
         return shown.filter((post: any) => post.isPromoted);
       }
 
@@ -1320,6 +1338,57 @@ describe('FeedService', () => {
         });
       });
 
+      it('gives those between stories, never one that would show blurred', async () => {
+        mockAdDelivery.candidates
+          .mockClear()
+          .mockResolvedValueOnce([adOf('a'), adOf('b'), adOf('c')]);
+        mockAdDelivery.keepGiven.mockClear();
+        mockPrismaService.promotion.findMany.mockClear();
+        mockPrismaService.profile.findUnique.mockResolvedValueOnce({
+          userId: 'viewer-user',
+          user: { dateOfBirth: OF_AGE, signupCountry: 'ES', settings: null },
+        });
+        mockPrismaService.post.findMany.mockResolvedValueOnce(
+          ['a', 'b', 'c'].map((id) => ({
+            id: `post-of-${id}`,
+            likes: [],
+            media: [],
+            profileId: 'shop',
+            hideLikes: id === 'a',
+            _count: { likes: 7 },
+          })),
+        );
+
+        const between = await service.betweenStories('viewer-prof', 2);
+
+        expect(between).toMatchObject([
+          // The likes its author hides are hidden here too.
+          {
+            id: 'post-of-a',
+            isPromoted: true,
+            ad: { id: 'a' },
+            _count: { likes: null },
+          },
+          { id: 'post-of-b', ad: { id: 'b' }, _count: { likes: 7 } },
+        ]);
+        expect(mockAdDelivery.candidates).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: 'viewer-user' }),
+          'STORIES',
+          [],
+        );
+        expect(mockAdDelivery.keepGiven).toHaveBeenCalledWith(
+          ['a', 'b'],
+          'viewer-user',
+          'STORIES',
+        );
+        // Promotions are of the feed only.
+        expect(mockPrismaService.promotion.findMany).not.toHaveBeenCalled();
+        const { AND } =
+          mockPrismaService.post.findMany.mock.calls.at(-1)?.[0].where ?? {};
+        expect(AND).toContainEqual({ contentRating: 'GENERAL' });
+        expect(AND).toContainEqual({ media: { some: {} } });
+      });
+
       it('looks for none for someone under 18 or on a plan without them', async () => {
         mockAdDelivery.candidates.mockClear();
         await feedSeenBy('BASIC', false, {}, [], null);
@@ -1350,10 +1419,7 @@ describe('FeedService', () => {
           ids.map((id) => ({ id, likes: [], media: [] })),
         );
         const page = [firstPost, 'b', 'c', 'd', 'e'].map((id) => ({ id }));
-        const shown = await (service as any).injectPromotions(
-          page,
-          'viewer-prof',
-        );
+        const shown = await withPaidPosts(page, 'viewer-prof');
         return shown.find((p: any) => p.isPromoted).id;
       };
 
@@ -1398,6 +1464,25 @@ describe('FeedService', () => {
       );
     });
 
+    it.each([
+      [true, 'GENERAL'],
+      [false, undefined],
+    ])(
+      'gives nothing paid for that would show blurred: blurring is %s',
+      async (blurSensitiveContent, contentRating) => {
+        mockPrismaService.userSettings.findUnique.mockResolvedValue({
+          contentPreference: 'MATURE',
+          blurSensitiveContent,
+        });
+        await feedSeenBy('BASIC', true);
+        expect(
+          mockPrismaService.post.findMany.mock.lastCall?.[0].where
+            .contentRating,
+        ).toBe(contentRating);
+        mockPrismaService.userSettings.findUnique.mockReset();
+      },
+    );
+
     it('shows promoted posts to someone who turned 18 today', async () => {
       const res = await feedSeenBy('BASIC', true, {}, [], OF_AGE);
 
@@ -1440,7 +1525,7 @@ describe('FeedService', () => {
             signupCountry: 'ES',
             settings: { country: null },
           },
-        }); // injectPromotions
+        }); // who is looking
 
       const today = new Date().toISOString().slice(0, 10);
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
@@ -1555,7 +1640,7 @@ describe('FeedService', () => {
             signupCountry: 'ES',
             settings: { country: null },
           },
-        }); // injectPromotions
+        }); // who is looking
 
       mockPrismaService.promotion.findMany.mockResolvedValueOnce([
         {

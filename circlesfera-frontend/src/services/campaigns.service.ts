@@ -1,4 +1,5 @@
 import type {
+  AdCampaignFigures,
   AdCampaignPage,
   AdCampaignView,
   AdCheckout,
@@ -58,6 +59,9 @@ export const campaignsApi = {
     ),
   get: (id: string) =>
     dataOf<AdCampaignView>(apiClient.get(`${CAMPAIGNS}/${id}`)),
+  /** What it got for its money. */
+  figures: (id: string) =>
+    dataOf<AdCampaignFigures>(apiClient.get(`${CAMPAIGNS}/${id}/figures`)),
   create: (input: CampaignInput) =>
     dataOf<AdCampaignView>(apiClient.post(CAMPAIGNS, input)),
   update: (id: string, input: Partial<CampaignInput>) =>

@@ -21,6 +21,7 @@ import {
 } from '../common/testing/http-controller.js';
 import { AdCampaignsController } from './ad-campaigns.controller.js';
 import { AdCampaignsService } from './ad-campaigns.service.js';
+import { AdFiguresService } from './ad-figures.service.js';
 import { AdPaymentsService } from './ad-payments.service.js';
 import { AdSetsService } from './ad-sets.service.js';
 import { AdsService } from './ads.service.js';
@@ -49,6 +50,7 @@ describe('AdCampaignsController', () => {
   const campaigns = { ...crud(), list: vi.fn(), get: vi.fn() };
   const adSets = crud();
   const ads = { ...crud(), posts: vi.fn() };
+  const figures = { of: vi.fn() };
   const payments = {
     pay: vi.fn(),
     raiseBudget: vi.fn(),
@@ -73,6 +75,7 @@ describe('AdCampaignsController', () => {
       controllers: [AdCampaignsController],
       providers: [
         { provide: AdsAccessService, useValue: access },
+        { provide: AdFiguresService, useValue: figures },
         { provide: AdCampaignsService, useValue: campaigns },
         { provide: AdSetsService, useValue: adSets },
         { provide: AdsService, useValue: ads },
@@ -160,7 +163,7 @@ describe('AdCampaignsController', () => {
     );
 
   it('has no path an ad blocker would cut', () => {
-    expect(routes).toHaveLength(19);
+    expect(routes).toHaveLength(20);
     const base = Reflect.getMetadata(PATH_METADATA, AdCampaignsController);
     for (const { handler } of routes) {
       const path = `/${base}/${Reflect.getMetadata(PATH_METADATA, handler)}`;
@@ -185,6 +188,7 @@ describe('AdCampaignsController', () => {
 
   it.each([
     ['get', '/not-an-id'],
+    ['get', '/not-an-id/figures'],
     ['patch', '/not-an-id'],
     ['delete', '/not-an-id'],
     ['post', '/not-an-id/sets'],

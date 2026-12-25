@@ -27,6 +27,7 @@ import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { OwnershipGuard } from '../auth/guards/ownership.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
+import { isShownPaid } from '../feed/paid-posts-for-members.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
 import { RecordsActivity } from '../team/records-activity.decorator.js';
 import { CreatePostDto } from './dto/create-post.dto.js';
@@ -85,7 +86,11 @@ export class PostsController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return this.postsService.getFramesFeed(pagination, user.profileId);
+    return this.postsService.getFramesFeed(
+      pagination,
+      user.profileId,
+      isShownPaid(user),
+    );
   }
 
   // Get posts by a specific user's username.

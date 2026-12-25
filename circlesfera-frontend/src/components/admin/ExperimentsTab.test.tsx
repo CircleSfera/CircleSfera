@@ -10,6 +10,7 @@ vi.mock('../../services/admin.service', () => ({
     getFeatureFlags: vi.fn(),
     upsertFeatureFlag: vi.fn(),
     deleteFeatureFlag: vi.fn(),
+    getAdRetention: vi.fn(),
     getUserExperiments: vi.fn(),
     assignUserExperiment: vi.fn(),
     removeUserExperiment: vi.fn(),
@@ -91,6 +92,92 @@ describe('ExperimentsTab', () => {
     api.assignUserExperiment.mockResolvedValue({} as never);
     api.removeUserExperiment.mockResolvedValue({} as never);
     api.getUsers.mockResolvedValue(list([]) as never);
+  });
+
+  describe('whether ads make people leave', () => {
+    const group = (people: number, counted: number, cameBack: number) => ({
+      people,
+      counted,
+      cameBack,
+    });
+    const showTest = async (over: object) => {
+      api.getFeatureFlags.mockResolvedValue({
+        data: [flag('a'), flag('b', { key: 'ads_withheld' })],
+      } as never);
+      api.getAdRetention.mockResolvedValue({
+        data: {
+          withAds: group(1800, 1500, 600),
+          withoutAds: group(200, 160, 80),
+          difference: { points: -10, low: -18, high: -2 },
+          ...over,
+        },
+      } as never);
+      show();
+      await screen.findByText('With ads');
+    };
+
+    it('is told in the card of its switch only, with what it means', async () => {
+      await showTest({});
+      expect(screen.getAllByText('With ads')).toHaveLength(1);
+      expect(
+        screen.getByText('40% come back (600 of 1,500)'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('50% come back (80 of 160)')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'With ads fewer people come back: 10 points fewer (between 2 and 18).',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('is asked again once its switch is saved', async () => {
+      await showTest({});
+      expect(api.getAdRetention).toHaveBeenCalledTimes(1);
+      fireEvent.change(screen.getAllByRole('slider')[1], {
+        target: { value: '20' },
+      });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[1]);
+      await waitFor(() => expect(api.getAdRetention).toHaveBeenCalledTimes(2));
+    });
+
+    it.each([
+      [
+        { points: -5, low: -13, high: 3 },
+        /^No difference seen .*between -13 and 3 points/,
+      ],
+      [
+        { points: 9.5, low: 1.5, high: 17 },
+        /^With ads more people come back: 9.5 points more \(between 1.5 and 17/,
+      ],
+      [null, /^Too few people to compare yet/],
+    ])('says what the difference %j means', async (difference, words) => {
+      await showTest({ difference });
+      expect(screen.getByText(words)).toBeInTheDocument();
+    });
+
+    it('waits for a month to pass before it says how many came back', async () => {
+      await showTest({ withoutAds: group(1, 0, 0), difference: null });
+      expect(
+        screen.getByText('1 person; a month has not passed yet'),
+      ).toBeInTheDocument();
+    });
+
+    it('says when it could not be loaded, and asks for it only where there is a test', async () => {
+      api.getFeatureFlags.mockResolvedValue({ data: [flag('a')] } as never);
+      const { unmount } = show();
+      await screen.findByText('Flag a');
+      expect(api.getAdRetention).not.toHaveBeenCalled();
+      unmount();
+
+      api.getFeatureFlags.mockResolvedValue({
+        data: [flag('b', { key: 'ads_withheld' })],
+      } as never);
+      api.getAdRetention.mockRejectedValue(new Error('down'));
+      show();
+      expect(
+        await screen.findByText('We could not load the results of the test.'),
+      ).toBeInTheDocument();
+    });
   });
 
   describe('feature flags', () => {

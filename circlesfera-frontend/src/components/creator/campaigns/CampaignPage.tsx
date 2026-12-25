@@ -22,6 +22,7 @@ import { BUTTON_GROUP } from '../../ui/buttonWidth';
 import { CreatorBadge, CreatorRow, CreatorSection } from '../CreatorPieces';
 import { creatorToast } from '../creatorToast';
 import AdSetForm from './AdSetForm';
+import CampaignFigures from './CampaignFigures';
 import CampaignForm from './CampaignForm';
 import CampaignPayments from './CampaignPayments';
 import { ConfirmDialog, Hint, RowsLoading } from './CampaignPieces';
@@ -163,6 +164,10 @@ function Campaign({
       ) : null}
       {campaign.status === 'REJECTED' ? (
         <Notice text={t('creator.campaigns.rejected')} />
+      ) : null}
+
+      {!draft || campaign.payments.some(({ status }) => status === 'PAID') ? (
+        <CampaignFigures campaign={campaign} />
       ) : null}
 
       {campaign.adSets.map((adSet) => (

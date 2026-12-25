@@ -22,6 +22,24 @@ export class ExperimentsService {
     return intValue % 100;
   }
 
+  // Whether a flag is on and for how many of every hundred people; one that
+  // does not exist is off. Kept for 5 minutes, unless staff change it.
+  async flag(key: string): Promise<{ isEnabled: boolean; percentage: number }> {
+    const cacheKey = `feature_flag:${key}`;
+    const cached = await this.cacheManager.get<{
+      isEnabled: boolean;
+      percentage: number;
+    }>(cacheKey);
+    if (cached) return cached;
+    const row = await this.prisma.featureFlag.findUnique({ where: { key } });
+    const flag = {
+      isEnabled: row?.isEnabled ?? false,
+      percentage: row?.percentage ?? 0,
+    };
+    await this.cacheManager.set(cacheKey, flag, 300000);
+    return flag;
+  }
+
   async isFeatureEnabled(
     key: string,
     userId?: string | null,
@@ -39,24 +57,7 @@ export class ExperimentsService {
     }
 
     // 2. Fallback to FeatureFlag percentage
-    const cacheKey = `feature_flag:${key}`;
-    let flag = await this.cacheManager.get<{
-      isEnabled: boolean;
-      percentage: number;
-    }>(cacheKey);
-
-    if (!flag) {
-      const dbFlag = await this.prisma.featureFlag.findUnique({
-        where: { key },
-      });
-      if (dbFlag) {
-        flag = { isEnabled: dbFlag.isEnabled, percentage: dbFlag.percentage };
-        // Cache for 5 minutes
-        await this.cacheManager.set(cacheKey, flag, 300000);
-      } else {
-        return false;
-      }
-    }
+    const flag = await this.flag(key);
 
     if (!flag.isEnabled) return false;
     if (flag.percentage === 100) return true;

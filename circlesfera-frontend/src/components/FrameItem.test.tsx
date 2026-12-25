@@ -17,6 +17,7 @@ import {
   postsApi,
 } from '../services';
 import { creatorApi } from '../services/creator.service';
+import { placementsApi } from '../services/placements.service';
 import { studioTemplatesApi } from '../services/studioTemplates.service';
 import { useFrameStore } from '../stores/frameStore';
 import { renderWithProviders } from '../test/test-utils';
@@ -51,7 +52,6 @@ vi.mock('../services/creator.service', () => ({
     getPromotionsOnSale: vi.fn(async () => ({ data: { onSale: true } })),
     trackFrameWatch: vi.fn(),
     trackFrameLoop: vi.fn(),
-    recordPromotionView: vi.fn(),
   },
 }));
 
@@ -593,25 +593,77 @@ describe('FrameItem', () => {
       expect(creatorApi.trackFrameLoop).not.toHaveBeenCalled();
     });
 
-    it('counts a promoted frame as seen once, when half of it is visible', () => {
-      vi.mocked(creatorApi.recordPromotionView).mockResolvedValue({} as never);
-      show(frame({ isPromoted: true, promotionId: 'promo-1' } as never));
-      const seen = (isIntersecting: boolean) =>
-        observers[0].callback(
-          [{ isIntersecting } as IntersectionObserverEntry],
-          {} as IntersectionObserver,
+    describe('of an ad', () => {
+      const ad = {
+        id: 'ad-1',
+        placement: 'FRAMES',
+        objective: 'REACH',
+        advertiser: 'Acme SL',
+        payer: null,
+        destinationUrl: null,
+        reasons: { country: null, interests: [], context: [] },
+      } as const;
+      const adFrame = () => frame({ isPromoted: true, ad } as never);
+
+      it('is told as seen once, after a second with half of it on screen', () => {
+        vi.useFakeTimers();
+        const seen = vi
+          .spyOn(placementsApi, 'seen')
+          .mockResolvedValue({} as never);
+        show(adFrame());
+        const onScreen = (intersectionRatio: number) =>
+          observers[0].callback(
+            [{ intersectionRatio } as IntersectionObserverEntry],
+            {} as IntersectionObserver,
+          );
+
+        onScreen(0.6);
+        vi.advanceTimersByTime(900);
+        onScreen(0.1);
+        vi.advanceTimersByTime(2000);
+        expect(seen).not.toHaveBeenCalled();
+
+        for (let times = 0; times < 2; times += 1) {
+          onScreen(1);
+          vi.advanceTimersByTime(1000);
+          onScreen(0);
+        }
+        expect(seen).toHaveBeenCalledTimes(1);
+        expect(seen).toHaveBeenCalledWith('ad-1', 'FRAMES');
+        vi.useRealTimers();
+      });
+
+      it('is told as opened when its comments are', () => {
+        const opened = vi
+          .spyOn(placementsApi, 'opened')
+          .mockResolvedValue({} as never);
+        show(adFrame());
+        fireEvent.click(screen.getByText('share'));
+        expect(opened).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('comments'));
+        expect(opened).toHaveBeenCalledWith('ad-1', 'FRAMES');
+      });
+
+      it('can have its advertiser hidden from the menu, and no other Frame can', async () => {
+        const hide = vi
+          .spyOn(placementsApi, 'hide')
+          .mockResolvedValue({} as never);
+        const register = vi.fn();
+        show(adFrame(), { onRegisterMenuActions: register });
+        const actions = register.mock.calls.at(-1)?.[0] as FrameMenuActions;
+        expect(actions.advertiser).toBe('ana');
+        act(() => actions.onHideAdvertiser?.());
+        await waitFor(() => expect(hide).toHaveBeenCalledWith('author'));
+        cleanup();
+
+        show(frame(), { onRegisterMenuActions: register });
+        expect(register.mock.calls.at(-1)?.[0].onHideAdvertiser).toBe(
+          undefined,
         );
-
-      seen(false);
-      expect(creatorApi.recordPromotionView).not.toHaveBeenCalled();
-
-      seen(true);
-      seen(true);
-      expect(creatorApi.recordPromotionView).toHaveBeenCalledTimes(1);
-      expect(creatorApi.recordPromotionView).toHaveBeenCalledWith('promo-1');
+      });
     });
 
-    it('does not watch a frame that is not promoted', () => {
+    it('does not watch a frame that is no ad', () => {
       show(frame());
 
       expect(observers).toHaveLength(0);

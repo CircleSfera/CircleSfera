@@ -31,8 +31,44 @@ const show = (
       follow={follow}
       isCaptionExpanded={false}
       onCaptionExpandedChange={vi.fn()}
+      onWhy={onWhy}
+      onAdOpen={vi.fn()}
     />,
   );
+const onWhy = vi.fn();
+
+describe('an ad among Frames', () => {
+  it('says it is one, who it is for and who pays, and why it is shown', () => {
+    show(
+      frame({
+        isPromoted: true,
+        ad: {
+          id: 'ad-1',
+          placement: 'FRAMES',
+          objective: 'LINK_CLICKS',
+          advertiser: 'Acme SL',
+          payer: 'Acme Group',
+          destinationUrl: 'https://www.acme.test/sale',
+          reasons: { country: null, interests: [], context: [] },
+        },
+      }),
+    );
+    expect(screen.getByText('Ad from Acme SL')).toBeInTheDocument();
+    expect(screen.getByText('Paid for by Acme Group')).toBeInTheDocument();
+    expect(screen.getByText('acme.test')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Visit website' })).toHaveAttribute(
+      'href',
+      'https://www.acme.test/sale',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Ad\./ }));
+    expect(onWhy).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing of the sort on any other Frame', () => {
+    show(frame());
+    expect(screen.queryByText(/^Ad/)).toBeNull();
+  });
+});
 
 describe('following from a Frame', () => {
   it('offers to follow', () => {

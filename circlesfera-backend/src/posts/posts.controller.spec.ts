@@ -151,6 +151,18 @@ describe('PostsController', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it('gives a team member the Frames without the ads', async () => {
+    mockService.getFramesFeed.mockReset();
+    const page = { page: 1, limit: 10 };
+    const member = { ...TEST_USER, memberRole: 'EDITOR' as const };
+    await app.get(PostsController).getFrames(member, page);
+    expect(mockService.getFramesFeed).toHaveBeenCalledWith(
+      page,
+      TEST_USER.profileId,
+      false,
+    );
+  });
+
   it('never gives a team member the "promoted" reason', async () => {
     mockWhy.why.mockResolvedValue({
       reasons: [
@@ -184,6 +196,7 @@ describe('PostsController', () => {
     expect(mockService.getFramesFeed).toHaveBeenCalledWith(
       expect.objectContaining({ page: 1, limit: 10 }),
       TEST_USER.profileId,
+      true,
     );
   });
 

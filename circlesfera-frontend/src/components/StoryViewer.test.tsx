@@ -4,8 +4,11 @@ import { toast } from 'react-hot-toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi, storiesApi } from '../services';
 import { apiClient } from '../services/api';
+import { feedApi } from '../services/feed.service';
+import { placementsApi } from '../services/placements.service';
 import { renderWithProviders } from '../test/test-utils';
-import type { Story } from '../types';
+import type { Post, Story } from '../types';
+import { logger } from '../utils/logger';
 import { useTabLeftBehind } from '../utils/sharedSession';
 import StoryViewer from './StoryViewer';
 
@@ -41,6 +44,7 @@ vi.mock('react-hot-toast', () => ({
 const player = vi.hoisted(() => ({
   play: vi.fn(() => Promise.resolve()),
   pause: vi.fn(),
+  muted: false,
   /** The video starts by itself, as when it has loaded. */
   starts: () => {},
 }));
@@ -51,12 +55,17 @@ vi.mock('./common/HlsVideoPlayer', async () => {
       src,
       ref,
       onPlay,
+      muted,
     }: {
       src: string;
+      muted?: boolean;
       ref?: React.Ref<unknown>;
       onPlay?: (event: { currentTarget: unknown }) => void;
     }) => {
-      useImperativeHandle(ref, () => player);
+      useImperativeHandle(ref, () => {
+        player.muted = !!muted;
+        return player;
+      });
       player.starts = () => onPlay?.({ currentTarget: player });
       return <div data-testid="story-video" data-src={src} />;
     },
@@ -128,13 +137,14 @@ const reactionsOf = (rows: unknown[]) =>
 const settle = () => act(async () => {});
 
 /** Opens the viewer, and lets the requests of its first story come back. */
-async function show(stories: Story[], initialIndex = 0) {
+async function show(stories: Story[], initialIndex = 0, adsBetween = false) {
   const onClose = vi.fn();
   const view = renderWithProviders(
     <StoryViewer
       stories={stories}
       initialIndex={initialIndex}
       onClose={onClose}
+      adsBetween={adsBetween}
     />,
   );
   await settle();
@@ -551,6 +561,233 @@ describe('StoryViewer', () => {
         false,
       );
       expect(await offered(mentionsMe())).toBe(true);
+    });
+  });
+
+  describe('the ads between stories', () => {
+    const people = ['ana', 'bea', 'carla', 'dani'].map((name) =>
+      story(name, {
+        profileId: name,
+        profile: { id: name, username: name } as Story['profile'],
+      }),
+    );
+    const adPost = (media: object = { type: 'image', url: 'ad.jpg' }) =>
+      ({
+        id: 'ad-post',
+        profileId: 'shop',
+        profile: { id: 'shop', username: 'acme' },
+        caption: 'Breakfast by the sea',
+        createdAt: new Date().toISOString(),
+        media: [{ id: 'm', order: 0, ...media }],
+        isPromoted: true,
+        ad: {
+          id: 'ad-1',
+          placement: 'STORIES',
+          objective: 'LINK_CLICKS',
+          advertiser: 'Acme SL',
+          payer: null,
+          destinationUrl: 'https://acme.test/menu',
+          reasons: { country: null, interests: [], context: [] },
+        },
+      }) as unknown as Post;
+    let ask: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      ask = vi
+        .spyOn(feedApi, 'getBetweenStories')
+        .mockResolvedValue([adPost()]);
+      player.play.mockImplementation(() => Promise.resolve());
+    });
+    const isAd = () => screen.queryByText('Breakfast by the sea') !== null;
+
+    it('plays one after the stories of three people, then goes on', async () => {
+      await show(people, 0, true);
+      expect(ask).toHaveBeenCalledWith(1);
+      for (let at = 0; at < 3; at += 1) {
+        expect(isAd()).toBe(false);
+        tapAt(250);
+        await settle();
+      }
+
+      expect(isAd()).toBe(true);
+      expect(
+        screen.getAllByText('Ad from Acme SL').length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getByRole('link', { name: 'Visit website' }),
+      ).toHaveAttribute('href', 'https://acme.test/menu');
+      // It is no story: nothing of one is asked or told of it.
+      expect(storiesApi.markViewed).toHaveBeenCalledTimes(3);
+      expect(storiesApi.getReactions).toHaveBeenCalledTimes(3);
+      expect(screen.queryAllByRole('button', { name: 'Like' })).toHaveLength(0);
+
+      tapAt(250);
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from dani');
+    });
+
+    it('asks for none where there is no room for one, nor out of the feed', async () => {
+      await show(people.slice(0, 3), 0, true);
+      await show(people, 0);
+      expect(ask).not.toHaveBeenCalled();
+    });
+
+    it('plays the stories all the same when they do not come', async () => {
+      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      ask.mockRejectedValue(new Error('offline'));
+      await show(people, 0, true);
+      expect(ask).toHaveBeenCalledTimes(1);
+      for (let at = 0; at < 3; at += 1) {
+        tapAt(250);
+        await settle();
+      }
+      expect(position()).toBe('Story 1 of 1 from dani');
+    });
+
+    const openAd = async () => {
+      await show(people, 0, true);
+      for (let at = 0; at < 3; at += 1) {
+        tapAt(250);
+        await settle();
+      }
+    };
+
+    it('tells it was opened as its link is pressed', async () => {
+      const opened = vi
+        .spyOn(placementsApi, 'opened')
+        .mockResolvedValue({} as never);
+      await openAd();
+      fireEvent.click(screen.getByRole('link', { name: 'Visit website' }));
+      expect(opened).toHaveBeenCalledTimes(1);
+      expect(opened).toHaveBeenCalledWith('ad-1', 'STORIES');
+    });
+
+    it('is told as seen once it has been on screen for a second', async () => {
+      vi.useFakeTimers();
+      const watched = new Map<Element, IntersectionObserverCallback>();
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          private readonly callback: IntersectionObserverCallback;
+          constructor(callback: IntersectionObserverCallback) {
+            this.callback = callback;
+          }
+          observe = (element: Element) => watched.set(element, this.callback);
+          disconnect = vi.fn();
+        },
+      );
+      const seen = vi
+        .spyOn(placementsApi, 'seen')
+        .mockResolvedValue({} as never);
+      await openAd();
+      const frames = screen.getAllByTestId('story-frame');
+      const [callback] = frames.flatMap((frame) => watched.get(frame) ?? []);
+      callback(
+        [{ intersectionRatio: 1 } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+      act(() => void vi.advanceTimersByTime(900));
+      expect(seen).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(200));
+      expect(seen.mock.calls).toEqual([['ad-1', 'STORIES']]);
+      vi.unstubAllGlobals();
+    });
+
+    it('one that comes late does not go before what already plays', async () => {
+      let come: (ads: Post[]) => void = () => undefined;
+      ask.mockReturnValue(
+        new Promise((resolve) => {
+          come = resolve;
+        }),
+      );
+      await openAd();
+      expect(position()).toBe('Story 1 of 1 from dani');
+      await act(async () => come([adPost()]));
+      expect(isAd()).toBe(false);
+      expect(position()).toBe('Story 1 of 1 from dani');
+    });
+
+    it('goes on once its advertiser is hidden', async () => {
+      const hide = vi
+        .spyOn(placementsApi, 'hide')
+        .mockResolvedValue({} as never);
+      await openAd();
+      fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+      fireEvent.click(screen.getByRole('button', { name: /Hide ads from/ }));
+      await settle();
+      expect(hide).toHaveBeenCalledWith('shop');
+      expect(position()).toBe('Story 1 of 1 from dani');
+
+      // Nor is it met again going back, or forth after it.
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await settle();
+      expect(position()).toMatch(/^Story/);
+      expect(position()).not.toContain('dani');
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from dani');
+    });
+
+    it('waits while why it is shown is being read', async () => {
+      vi.useFakeTimers();
+      await openAd();
+      fireEvent.click(screen.getByRole('button', { name: /^Ad\./ }));
+      expect(screen.getByText('Why am I seeing this ad?')).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(20_000));
+      await settle();
+      // The story of the next person would say which one it is.
+      expect(screen.queryByText(/^Story \d+ of/)).not.toBeInTheDocument();
+      expect(isAd()).toBe(true);
+    });
+
+    const openRefusedVideo = async () => {
+      ask.mockResolvedValue([adPost({ type: 'video', url: 'ad.mp4' })]);
+      const refused = Object.assign(new Error('no'), {
+        name: 'NotAllowedError',
+      });
+      player.play.mockRejectedValueOnce(refused);
+      await openAd();
+    };
+    // The one of what plays now: what it follows is still leaving.
+    const sound = () =>
+      screen
+        .getAllByRole('button', { name: /^(Mute|Unmute)$/ })
+        .at(-1) as Element;
+
+    it('starts its video without sound where the phone asks for it, and gives it back after', async () => {
+      await openRefusedVideo();
+      expect(player.play).toHaveBeenCalledTimes(2);
+      expect(sound()).toHaveAccessibleName('Unmute');
+      tapAt(250);
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from dani');
+      expect(sound()).toHaveAccessibleName('Mute');
+    });
+
+    it('leaves the sound off for whoever had none, though the phone plays nothing', async () => {
+      const refused = Object.assign(new Error('no'), {
+        name: 'NotAllowedError',
+      });
+      ask.mockResolvedValue([adPost({ type: 'video', url: 'ad.mp4' })]);
+      await show(people, 0, true);
+      fireEvent.click(sound());
+      player.play.mockRejectedValue(refused);
+      for (let at = 0; at < 4; at += 1) {
+        tapAt(250);
+        await settle();
+      }
+      expect(position()).toBe('Story 1 of 1 from dani');
+      expect(sound()).toHaveAccessibleName('Unmute');
+    });
+
+    it('leaves the sound off after it for whoever turned it off', async () => {
+      await openRefusedVideo();
+      fireEvent.click(sound());
+      expect(sound()).toHaveAccessibleName('Mute');
+      fireEvent.click(sound());
+      tapAt(250);
+      await settle();
+      expect(position()).toBe('Story 1 of 1 from dani');
+      expect(sound()).toHaveAccessibleName('Unmute');
     });
   });
 

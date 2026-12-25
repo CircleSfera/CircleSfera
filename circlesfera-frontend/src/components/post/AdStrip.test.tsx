@@ -25,6 +25,7 @@ const post = {
 } as unknown as Post;
 const ad = (change: Partial<ShownAd> = {}): ShownAd => ({
   id: 'ad-1',
+  placement: 'FEED',
   objective: 'REACH',
   advertiser: 'Acme SL',
   payer: null,

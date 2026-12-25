@@ -1,48 +1,31 @@
-import { ADS_MIN_AGE } from '@circlesfera/shared';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type Prisma, type Promotion, Visibility } from '@prisma/client';
+import { type Prisma, Visibility } from '@prisma/client';
 import type { Cache } from 'cache-manager';
-import {
-  AdDeliveryService,
-  type AdToShow,
-} from '../ad-delivery/ad-delivery.service.js';
-import { byTurns } from '../ad-delivery/ad-turn.js';
 import { AIService } from '../ai/ai.service.js';
-import { PROMOTION_VIEWS_PER_PERSON_PER_DAY } from '../common/constants/promotion.constants.js';
 import {
   loadViewerContent,
   matureWhere,
   shouldBlur,
+  type ViewerContent,
 } from '../common/content/viewer-content.js';
 import {
   createPaginatedResult,
   PaginationDto,
 } from '../common/dto/pagination.dto.js';
 import { getBlockedProfileIds } from '../common/policies/block.policy.js';
+import { withLikeCountAsSeenBy } from '../common/policies/public-post-list.policy.js';
 import {
   LISTED_POST,
-  MODERATION_PASSED_POST,
   SHOWN_COMMENTS_COUNT,
 } from '../common/policies/removed-content.policy.js';
 import {
   isTestViewerProfile,
   viewerAudienceWhere,
 } from '../common/policies/test-account.policy.js';
-import {
-  adCountryOf,
-  promotionReaches,
-} from '../common/promotions/promotion-country.js';
-import {
-  dailyBudgetReached,
-  utcDay,
-} from '../common/promotions/promotion-pacing.js';
-import { inTurn } from '../common/promotions/promotion-turn.js';
 import { PUBLIC_PROFILE_SELECT } from '../common/selects/public-profile.select.js';
-import { adAgeFrom } from '../common/utils/ad-age.util.js';
 import { resolveMediaFields } from '../common/utils/media-lifecycle.util.js';
 import { ExperimentsService } from '../experiments/experiments.service.js';
-import { profilePlanFeatures } from '../payments/plan-features.js';
 import {
   ACCEPTED_COLLABORATOR_INCLUDE,
   shownCollaborator,
@@ -51,16 +34,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { FEED_HOME_FOLLOWING_FIRST } from './feed-experiments.js';
 import { FeedInboxService } from './feed-inbox.service.js';
 import { FeedPreferencesService } from './feed-preferences.service.js';
-
-// The most promotions looked at to fill the places of a page.
-const PROMOTIONS_CONSIDERED = 30;
+import { PaidPostsService } from './paid-posts.service.js';
 
 // The part of a cached feed's key that what its viewer asked for changes.
 const viewerCacheKey = ({ allowMature }: { allowMature: boolean }) =>
   `mature_${allowMature}`;
-
-const postIdOf = (one: Promotion | AdToShow): string =>
-  'ad' in one ? one.postId : one.targetId;
 
 @Injectable()
 export class FeedService {
@@ -76,7 +54,7 @@ export class FeedService {
     private readonly feedPreferences: FeedPreferencesService,
     @Inject(ExperimentsService)
     private readonly experiments: ExperimentsService,
-    @Inject(AdDeliveryService) private readonly adDelivery: AdDeliveryService,
+    @Inject(PaidPostsService) private readonly paidPosts: PaidPostsService,
   ) {}
 
   private postHydrationInclude(profileId: string) {
@@ -156,6 +134,7 @@ export class FeedService {
     profileId: string,
     pagination: PaginationDto,
     accountUserId?: string | null,
+    hasPaid = true,
   ) {
     const { page = 1, limit = 10 } = pagination;
     const skip = (page - 1) * limit;
@@ -172,7 +151,7 @@ export class FeedService {
         accountUserId,
       );
       if (followingFirst) {
-        return this.getFollowingFeed(profileId, pagination);
+        return this.getFollowingFeed(profileId, pagination, hasPaid);
       }
     }
 
@@ -187,7 +166,7 @@ export class FeedService {
       ? `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}:asOf_${asOf.toISOString()}`
       : `feed:hybrid:v4:user_${profileId}:page_${page}:limit_${limit}:${viewerKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
-    if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId);
+    if (cachedFeed) return this.withPaidPosts(cachedFeed, profileId, hasPaid);
 
     // Build the hybrid feed
     try {
@@ -361,6 +340,7 @@ export class FeedService {
           skip,
           profileId,
           asOf,
+          hasPaid,
         );
         return { ...fallback, asOf: asOf.toISOString() };
       }
@@ -415,7 +395,7 @@ export class FeedService {
       const ttl = process.env.NODE_ENV === 'production' ? 180000 : 1000;
       await this.cacheManager.set(cacheKey, result, ttl);
 
-      return await this.withPaidPosts(result, profileId);
+      return await this.withPaidPosts(result, profileId, hasPaid);
     } catch (error) {
       console.error('Error generating Hybrid Feed:', error);
       const fallback = await this.getTrendingFeed(
@@ -424,6 +404,7 @@ export class FeedService {
         skip,
         profileId,
         asOf,
+        hasPaid,
       );
       return { ...fallback, asOf: asOf.toISOString() };
     }
@@ -432,7 +413,11 @@ export class FeedService {
   // Chronological feed from Followed users.
   // Sensitive (`MATURE`) posts are not hidden here: Following is who the
   // Viewer chose. Blur still applies. Discovery feeds filter separately.
-  async getFollowingFeed(profileId: string, pagination: PaginationDto) {
+  async getFollowingFeed(
+    profileId: string,
+    pagination: PaginationDto,
+    hasPaid = true,
+  ) {
     const { page = 1, limit = 10 } = pagination;
     const skip = (page - 1) * limit;
     const viewerSettings = await this.getViewerContentSettings(profileId);
@@ -635,6 +620,7 @@ export class FeedService {
     return this.withPaidPosts(
       createPaginatedResult(formattedPosts, total, page, limit),
       profileId,
+      hasPaid,
     );
   }
 
@@ -775,7 +761,8 @@ export class FeedService {
     limit: number,
     skip: number,
     currentProfileId: string,
-    asOf?: Date,
+    asOf: Date | undefined,
+    hasPaid: boolean,
   ) {
     const viewerSettings =
       await this.getViewerContentSettings(currentProfileId);
@@ -785,7 +772,9 @@ export class FeedService {
     const viewerKey = viewerCacheKey(viewerSettings);
     const cacheKey = `feed:trending:v4:user_${currentProfileId}:page_${page}:limit_${limit}:${viewerKey}${snapshotKey}`;
     const cachedFeed = await this.cacheManager.get<{ data: any[] }>(cacheKey);
-    if (cachedFeed) return this.withPaidPosts(cachedFeed, currentProfileId);
+    if (cachedFeed) {
+      return this.withPaidPosts(cachedFeed, currentProfileId, hasPaid);
+    }
 
     const mutes = await this.prisma.mute.findMany({
       where: {
@@ -863,267 +852,61 @@ export class FeedService {
     const ttl = process.env.NODE_ENV === 'production' ? 300000 : 1000;
     await this.cacheManager.set(cacheKey, result, ttl);
 
-    return this.withPaidPosts(result, currentProfileId);
+    return this.withPaidPosts(result, currentProfileId, hasPaid);
   }
 
   // A page of posts with what is paid for in its places. It is chosen each
-  // time the page is read, never cached with it: what stopped being shown, was
-  // seen often enough or is no longer wanted by the person leaves at once.
+  // time the page is read, never cached with it. A team member who browses as
+  // the Profile is given none, and none is chosen for its owner meanwhile.
   private async withPaidPosts<T extends { data: any[] }>(
     page: T,
     profileId: string,
+    hasPaid: boolean,
   ): Promise<T> {
-    try {
-      const data = await this.injectPromotions(page.data, profileId);
-      return { ...page, data };
-    } catch (error) {
-      // The posts are shown all the same, with nothing paid for among them.
-      this.logger.error('Could not add the paid posts to a feed', error);
-      return page;
-    }
+    if (!hasPaid) return page;
+    const data = await this.paidPosts.among<any>(
+      page.data,
+      profileId,
+      'FEED',
+      (where, content) => this.loadPaidPosts(where, content, profileId),
+    );
+    return { ...page, data };
   }
 
-  // Puts what is paid for into a feed: the promotions of posts and the ads of
-  // campaigns, which share its places by turns.
-  private async injectPromotions(posts: any[], profileId: string) {
-    if (posts.length === 0) return posts;
-
-    // One place every 5 posts.
-    const neededPromotions = Math.floor(posts.length / 5);
-    if (neededPromotions === 0) return posts;
-
-    // No promoted post, nor any other ad, for anyone under ADS_MIN_AGE or
-    // whose account has no date of birth.
-    const viewer = await this.prisma.profile.findUnique({
-      where: { id: profileId },
-      include: {
-        user: {
-          select: {
-            dateOfBirth: true,
-            signupCountry: true,
-            settings: { select: { country: true } },
-            adContextObjection: { select: { userId: true } },
-            adInterests: { select: { topics: true } },
-          },
-        },
-      },
-    });
-    if (!adAgeFrom(viewer?.user?.dateOfBirth, ADS_MIN_AGE).ofAge) {
-      return posts;
-    }
-    // A Profile whose plan includes it (Premium, Elite Creator, Business)
-    // sees no promoted posts.
-    const features = await profilePlanFeatures(this.prisma, profileId);
-    if (features.has('no_promoted_content')) {
-      return posts;
-    }
-    const viewerCountry = adCountryOf(viewer?.user);
-    const viewerUserId = viewer?.userId;
-
-    const activePromotionsRaw = await this.prisma.promotion.findMany({
-      where: {
-        status: 'ACTIVE',
-        chargedAt: { not: null },
-        disputedAt: null,
-        targetType: 'POST',
-        budgetCents: { gt: 0 },
-        endDate: { gt: new Date() },
-        ...(viewerUserId ? { userId: { not: viewerUserId } } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    // Not one whose budget for today is spent, nor one this person has
-    // already seen as often as a day allows.
-    const day = utcDay();
-    const seenEnough = new Set<string>();
-    if (viewerUserId && activePromotionsRaw.length > 0) {
-      const seen = await this.prisma.promotionView.findMany({
-        where: {
-          userId: viewerUserId,
-          day: new Date(`${day}T00:00:00.000Z`),
-          promotionId: { in: activePromotionsRaw.map((p) => p.id) },
-          views: { gte: PROMOTION_VIEWS_PER_PERSON_PER_DAY },
-        },
-        select: { promotionId: true },
-      });
-      for (const row of seen) seenEnough.add(row.promotionId);
-    }
-
-    // Two promotions of one post are one post to who sees it, and one
-    // already on this page needs no promoting to them.
-    const taken = new Set(posts.map((post) => post.id));
-    const running = activePromotionsRaw
-      .filter((promo) => promotionReaches(promo.countries, viewerCountry))
-      .filter((promo) => !dailyBudgetReached(promo, day))
-      .filter((promo) => !seenEnough.has(promo.id));
-    const candidates = inTurn(running, profileId, day, posts[0].id)
-      .filter((promo) => {
-        if (taken.has(promo.targetId)) return false;
-        taken.add(promo.targetId);
-        return true;
-      })
-      .slice(0, PROMOTIONS_CONSIDERED);
-
-    const objects = !!viewer?.user?.adContextObjection;
-    const ads = viewerUserId
-      ? await this.adDelivery.candidates(
+  // The ads to show between the stories of one person and the next. Not one
+  // of sensitive content, nor of words alone: a story is a picture.
+  async betweenStories(profileId: string, places: number) {
+    return this.paidPosts.choose(
+      [],
+      places,
+      profileId,
+      'STORIES',
+      (where, content) =>
+        this.loadPaidPosts(
           {
-            profileId,
-            userId: viewerUserId,
-            country: viewerCountry,
-            interests: objects ? [] : (viewer?.user?.adInterests?.topics ?? []),
-            objects,
+            AND: [where, { contentRating: 'GENERAL' }, { media: { some: {} } }],
           },
-          'FEED',
-          posts.map((post) => post.id),
-        )
-      : [];
-    if (candidates.length === 0 && ads.length === 0) return posts;
+          content,
+          profileId,
+        ),
+    );
+  }
 
-    const [content, hidden, isTestAccount] = await Promise.all([
-      this.getViewerContentSettings(profileId),
-      this.feedPreferences.getFilterSets(profileId),
-      isTestViewerProfile(this.prisma, profileId),
-    ]);
-    // Its type is written out: a field the posts do not have would make the
-    // whole feed fail, and the call alone does not check it.
-    const shownToViewer: Prisma.PostWhereInput = {
-      id: {
-        in: [
-          ...candidates.map((p) => p.targetId),
-          ...ads.map(({ postId }) => postId),
-        ],
-        notIn: hidden.hiddenPostIds,
-      },
-      profileId: { notIn: hidden.hiddenAuthorIds },
-      // The same as when it was bought: not one that moderation hid or has
-      // yet to check again, nor one its author deleted, archived or keeps
-      // from everyone since.
-      ...MODERATION_PASSED_POST,
-      visibility: 'PUBLIC',
-      ...matureWhere(content),
-      profile: {
-        privacyLevel: 'PUBLIC',
-        isAccountBanned: false,
-        user: {
-          isActive: true,
-          isTestAccount,
-        },
-        blockedBy: { none: { blockerId: profileId } },
-        blocking: { none: { blockedId: profileId } },
-        // Whoever hides an advertiser is shown nothing it pays for.
-        ...(viewerUserId && {
-          adsHiddenBy: { none: { userId: viewerUserId } },
-        }),
-        // A mute that has ended no longer hides the author's promotions.
-        mutedBy: {
-          none: {
-            muterId: profileId,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-        },
-      },
-    };
-    const promotedPostsRaw = await this.prisma.post.findMany({
-      where: shownToViewer,
-      include: this.postHydrationInclude(profileId),
+  private async loadPaidPosts(
+    where: Prisma.PostWhereInput,
+    content: ViewerContent,
+    profileId: string,
+  ) {
+    const posts = await this.prisma.post.findMany({
+      where,
+      include: { ...this.postHydrationInclude(profileId), audio: true },
     });
-
-    const saysMutedWord = (caption: string | null) =>
-      hidden.mutedKeywords.some((word) =>
-        (caption ?? '').toLowerCase().includes(word),
-      );
-    const promotedPosts = promotedPostsRaw
-      .filter((p) => !saysMutedWord(p.caption))
-      .map((p) => {
-        const { likes, media, ...rest } = p;
-        const isLiked = Array.isArray(likes) ? likes.length > 0 : false;
-        return {
-          ...rest,
-          collaborator: shownCollaborator(rest.collaborator),
-          media: media.map(resolveMediaFields),
-          isLiked,
-          shouldBlurSensitive: shouldBlur(p, content, profileId),
-          isPromoted: true,
-        };
-      });
-    const promotedPostsDict = new Map(promotedPosts.map((p) => [p.id, p]));
-    // One whose post this person is not shown leaves its place to the next,
-    // a post both promoted and advertised is shown once, and so is each
-    // advertiser.
-    const placed = new Set<string>();
-    const advertisers = new Set<string>();
-    const shown = byTurns<Promotion, AdToShow>(
-      candidates,
-      ads,
-      `${profileId}:${day}:${posts[0].id}`,
-    )
-      .filter((one) => {
-        const postId = postIdOf(one);
-        if (placed.has(postId) || !promotedPostsDict.has(postId)) return false;
-        if ('ad' in one) {
-          if (advertisers.has(one.advertiserId)) return false;
-          advertisers.add(one.advertiserId);
-        }
-        placed.add(postId);
-        return true;
-      })
-      .slice(0, neededPromotions);
-    const activePromotions = shown.flatMap((one) => ('ad' in one ? [] : [one]));
-    const adIds = shown.flatMap((one) => ('ad' in one ? [one.ad.id] : []));
-    if (viewerUserId) {
-      await this.adDelivery.keepGiven(adIds, viewerUserId, 'FEED');
-    }
-
-    // Kept as shown, not yet seen: a view is only charged to a person the
-    // promotion was shown to. Without it they are not charged.
-    if (viewerUserId && activePromotions.length > 0) {
-      // Always in the same order: two pages of one person written at once
-      // would otherwise wait for each other.
-      const given = activePromotions.map((promo) => promo.id).sort();
-      await this.prisma.promotionView
-        .createMany({
-          data: given.map((promotionId) => ({
-            promotionId,
-            userId: viewerUserId,
-            day: new Date(`${day}T00:00:00.000Z`),
-            views: 0,
-          })),
-          skipDuplicates: true,
-        })
-        .catch((error) =>
-          this.logger.error('Could not keep the promotions shown', error),
-        );
-    }
-
-    const finalPosts = [];
-    let promoIndex = 0;
-
-    for (let i = 0; i < posts.length; i++) {
-      finalPosts.push(posts[i]);
-      // Inject after every 5th post (index 4, 9, 14)
-      if ((i + 1) % 5 === 0 && promoIndex < shown.length) {
-        const one = shown[promoIndex];
-        const postToInject = promotedPostsDict.get(postIdOf(one));
-        if (postToInject) {
-          finalPosts.push({
-            ...postToInject,
-            ...('ad' in one
-              ? { ad: one.ad }
-              : {
-                  promotionId: one.id,
-                  // For "Why am I seeing this?": the countries it is aimed at.
-                  promotionCountries: one.countries
-                    ? one.countries.split(',')
-                    : [],
-                }),
-          });
-        }
-        promoIndex++;
-      }
-    }
-
-    return finalPosts;
+    return posts.map(({ likes, media, ...post }) => ({
+      ...withLikeCountAsSeenBy(post, profileId),
+      collaborator: shownCollaborator(post.collaborator),
+      media: media.map(resolveMediaFields),
+      isLiked: Array.isArray(likes) && likes.length > 0,
+      shouldBlurSensitive: shouldBlur(post, content, profileId),
+    }));
   }
 }

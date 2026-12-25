@@ -84,6 +84,13 @@ export function useCampaign(id: string) {
   });
 }
 
+export function useCampaignFigures(id: string) {
+  return useQuery({
+    queryKey: [...CAMPAIGNS_KEY, id, 'figures'],
+    queryFn: () => campaignsApi.figures(id),
+  });
+}
+
 /**
  * A change to a campaign or to something in it: every read of the campaigns
  * is asked again, also after a refusal, which may mean that what is on the

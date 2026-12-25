@@ -21,6 +21,8 @@ interface UseStoryPlaybackProps {
   getAudioClip?: (index: number) => StoryAudioClip | null | undefined;
   /** The one that plays after another; the next in the list when absent. */
   getNextIndex?: (index: number) => number;
+  /** The one gone back to from another; the previous one when absent. */
+  getPreviousIndex?: (index: number) => number;
   isPausedOverride?: boolean;
 }
 
@@ -33,6 +35,7 @@ export function useStoryPlayback({
   getDurationMs,
   getAudioClip,
   getNextIndex,
+  getPreviousIndex,
   isPausedOverride = false,
 }: UseStoryPlaybackProps) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -47,6 +50,8 @@ export function useStoryPlayback({
   getDurationMsRef.current = getDurationMs;
   const getNextIndexRef = useRef(getNextIndex);
   getNextIndexRef.current = getNextIndex;
+  const getPreviousIndexRef = useRef(getPreviousIndex);
+  getPreviousIndexRef.current = getPreviousIndex;
 
   const resolveDurationMs = useCallback(
     (index: number) => {
@@ -76,7 +81,9 @@ export function useStoryPlayback({
 
   const handlePrev = useCallback(() => {
     if (currentIndex > 0) {
-      setCurrentIndex((prev) => prev - 1);
+      setCurrentIndex(
+        getPreviousIndexRef.current?.(currentIndex) ?? currentIndex - 1,
+      );
       setProgress(0);
     }
   }, [currentIndex]);

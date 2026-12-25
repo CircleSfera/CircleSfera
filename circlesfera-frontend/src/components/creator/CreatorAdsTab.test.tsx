@@ -1,11 +1,18 @@
 import type {
+  AdCampaignFigures,
   AdCampaignView,
   AdPaymentView,
   AdSetView,
   AdView,
 } from '@circlesfera/shared';
 import { AD_TERMS_VERSION } from '@circlesfera/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { campaignsApi } from '../../services/campaigns.service';
 import { renderWithProviders } from '../../test/test-utils';
@@ -23,6 +30,7 @@ vi.mock('../../services/campaigns.service', () => ({
     list: vi.fn(),
     posts: vi.fn(),
     get: vi.fn(),
+    figures: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
@@ -106,6 +114,21 @@ const campaign = (over: Partial<AdCampaignView> = {}): AdCampaignView => ({
   ...over,
 });
 
+const figures = (over: Partial<AdCampaignFigures> = {}): AdCampaignFigures => {
+  const group = { views: 1200, clicks: 34, spentCents: 600 };
+  return {
+    ...group,
+    people: 850,
+    byAd: [{ adId: 'ad-1', people: 850, figures: group }],
+    byPlacement: [{ placement: 'FRAMES', figures: group }],
+    byDay: Array.from({ length: 9 }, (_, n) => ({
+      day: universalDay(-n),
+      figures: n === 0 ? null : group,
+    })),
+    ...over,
+  };
+};
+
 const goTo = vi.fn();
 const onToast = vi.fn();
 const LIST = '/creator/ads?view=campaigns';
@@ -136,6 +159,7 @@ describe('CreatorAdsTab', () => {
     });
     api.access.mockResolvedValue({ open: true, allowed: true, reason: null });
     api.list.mockResolvedValue({ data: [campaign()] });
+    api.figures.mockResolvedValue(figures());
     api.posts.mockResolvedValue({
       data: [
         {
@@ -480,6 +504,109 @@ describe('CreatorAdsTab', () => {
       await waitFor(() =>
         expect(vi.mocked(api[method]).mock.calls[0][0]).toBe(id),
       );
+    });
+  });
+
+  describe('what a campaign got for its money', () => {
+    const result = () =>
+      within(
+        screen.getByRole('heading', { name: 'Results' }).parentElement
+          ?.parentElement as HTMLElement,
+      );
+
+    it('is not asked of a draft', async () => {
+      await showCampaign();
+      expect(api.figures).not.toHaveBeenCalled();
+    });
+
+    it.each(['IN_REVIEW', 'REJECTED'] as const)(
+      'is told of one that ran before, and not of one that never did: %s',
+      async (status) => {
+        await showCampaign({ status });
+        expect(
+          await screen.findByRole('heading', { name: 'Results' }),
+        ).toBeInTheDocument();
+        expect(result().getByText('850')).toBeInTheDocument();
+        cleanup();
+        api.figures.mockResolvedValue(figures({ views: 0 }));
+        await showCampaign({ status });
+        await waitFor(() => expect(api.figures).toHaveBeenCalledTimes(2));
+        expect(
+          screen.queryByRole('heading', { name: 'Results' }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it('is its totals, and the same by ad, by place and by day', async () => {
+      await showCampaign({ status: 'ACTIVE' });
+      expect(await result().findByText('850')).toBeInTheDocument();
+      expect(result().getByText('1,200')).toBeInTheDocument();
+      expect(result().getByText('34')).toBeInTheDocument();
+      expect(
+        result().getByText('€6.00', { selector: 'p' }),
+      ).toBeInTheDocument();
+      expect(result().getByText(ad().name)).toBeInTheDocument();
+      expect(result().getByText('850 people')).toBeInTheDocument();
+      press('By place');
+      expect(result().getByText('Frames')).toBeInTheDocument();
+      expect(result().getByText('1,200 views')).toBeInTheDocument();
+      press('By day');
+      expect(result().getAllByText('1,200 views')).toHaveLength(6);
+      press('See every day');
+      expect(result().getAllByText('1,200 views')).toHaveLength(8);
+    });
+
+    it('says so of a group too small to tell, never a nought', async () => {
+      api.figures.mockResolvedValue(
+        figures({
+          views: 40,
+          people: null,
+          clicks: null,
+          byAd: [{ adId: 'ad-1', people: null, figures: null }],
+        }),
+      );
+      await showCampaign({ status: 'COMPLETED' });
+      expect(await result().findByText('40')).toBeInTheDocument();
+      expect(result().getAllByText('Kept back to protect people')).toHaveLength(
+        3,
+      );
+      expect(result().queryByText('0')).not.toBeInTheDocument();
+    });
+
+    it.each(['IN_REVIEW', 'REJECTED'] as const)(
+      'of one that ran before and is %s can be asked for again when they fail',
+      async (status) => {
+        api.figures.mockRejectedValueOnce(new Error('down'));
+        api.figures.mockResolvedValue(figures());
+        await showCampaign({ status });
+        await screen.findByRole('heading', { name: 'Results' });
+        fireEvent.click(result().getByRole('button', { name: /again/i }));
+        expect(await result().findByText('Views')).toBeInTheDocument();
+      },
+    );
+
+    it('says when its people cannot be counted, which is not that they are few', async () => {
+      api.figures.mockResolvedValue(figures({ people: null, clicks: 40 }));
+      await showCampaign({ status: 'COMPLETED' });
+      expect(
+        await screen.findByText("Can't be counted in this campaign"),
+      ).toBeInTheDocument();
+      expect(
+        result().queryByText('Kept back to protect people'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('is nothing yet, or could not be loaded', async () => {
+      api.figures.mockRejectedValueOnce(new Error('down'));
+      api.figures.mockResolvedValue(figures({ views: 0 }));
+      await showCampaign({ status: 'ACTIVE' });
+      expect(
+        await result().findByText('We could not load the results.'),
+      ).toBeInTheDocument();
+      fireEvent.click(result().getByRole('button', { name: /again/i }));
+      expect(
+        await result().findByText(/Nobody has seen it yet/),
+      ).toBeInTheDocument();
     });
   });
 

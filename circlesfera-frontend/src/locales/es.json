@@ -3064,6 +3064,31 @@
         "CANCELLED": "Cancelada"
       },
       "stopped": "Sin mostrarse",
+      "figures": {
+        "title": "Resultados",
+        "load_failed": "No hemos podido cargar los resultados.",
+        "none": "Aún no lo ha visto nadie. Los resultados aparecerán aquí en cuanto empiece a mostrarse.",
+        "views": "Vistas",
+        "people": "Personas",
+        "clicks": "Clics",
+        "spent": "Gastado",
+        "few": "Reservado para proteger a la gente",
+        "uncounted": "No se puede contar en esta campaña",
+        "group": "Ver los resultados por",
+        "by": {
+          "ads": "Por anuncio",
+          "places": "Por lugar",
+          "days": "Por día"
+        },
+        "views_of_one": "{{formatted}} vista",
+        "views_of_other": "{{formatted}} vistas",
+        "people_of_one": "{{formatted}} persona",
+        "people_of_other": "{{formatted}} personas",
+        "clicks_of_one": "{{formatted}} clic",
+        "clicks_of_other": "{{formatted}} clics",
+        "all_days": "Ver todos los días",
+        "about": "Una vista cuenta cuando medio anuncio está un segundo en pantalla, una vez por persona y día. El gasto no incluye el IVA. Para proteger a la gente, no damos cifras de grupos de menos de 100 personas, y a veces tampoco las de otros grupos por los que se sabrían."
+      },
       "objective_hint": {
         "REACH": "Que te vea cuanta más gente, mejor.",
         "PROFILE_VISITS": "Que la gente entre en tu perfil.",
@@ -4732,6 +4757,19 @@
     },
     "experiments": {
       "flags_title": "Activación de funciones",
+      "retention": {
+        "withAds": "Con anuncios",
+        "withoutAds": "Sin anuncios",
+        "verdict": "Conclusión",
+        "waiting_one": "{{formatted}} persona; aún no ha pasado un mes",
+        "waiting_other": "{{formatted}} personas; aún no ha pasado un mes",
+        "came_back": "Vuelve el {{percent}} % ({{cameBack}} de {{counted}})",
+        "too_few": "Aún hay muy poca gente para comparar: hacen falta 100 personas contadas en cada grupo.",
+        "no_difference": "No se ve diferencia entre los dos grupos (entre {{from}} y {{to}} puntos).",
+        "fewer": "Con anuncios vuelve menos gente: {{points}} puntos menos (entre {{from}} y {{to}}).",
+        "more": "Con anuncios vuelve más gente: {{points}} puntos más (entre {{from}} y {{to}}).",
+        "failed": "No hemos podido cargar los resultados de la prueba."
+      },
       "flags_subtitle": "Activa una función para un porcentaje de la gente",
       "create_flag": "Nueva función",
       "flags_empty": "No hay funciones configuradas.",
@@ -5576,7 +5614,7 @@
       "places": {
         "FEED": "Feed",
         "FRAMES": "Frames",
-        "STORIES": "Stories"
+        "STORIES": "Historias"
       },
       "paid": "Pagado",
       "paid_with_vat": "{{total}} ({{vat}} de IVA)",

@@ -239,6 +239,8 @@ export interface AdReasons {
 /** What comes with a post that is shown as an ad. */
 export interface ShownAd {
   id: string;
+  /** Where it is shown: said again when it is seen or opened. */
+  placement: AdPlacement;
   objective: AdObjective;
   /** The legal name of the verified company it is shown for. */
   advertiser: string;
@@ -248,6 +250,72 @@ export interface ShownAd {
   destinationUrl: string | null;
   reasons: AdReasons;
 }
+
+/** Of fewer people than these, an advertiser is told no figure. */
+export const AD_FIGURES_MIN_PEOPLE = 100;
+
+/** What a group of views adds up to. Money in integer cents of euro. */
+export interface AdFigures {
+  views: number;
+  clicks: number;
+  spentCents: number;
+}
+
+/**
+ * What a campaign got for its money. A figure is null when it is of fewer
+ * people than AD_FIGURES_MIN_PEOPLE, or would tell another that is; the views
+ * of the whole campaign and their cost are always told. How many people there
+ * are is also null when it cannot be counted, as in a very long campaign.
+ */
+export interface AdCampaignFigures {
+  views: number;
+  spentCents: number;
+  /** How many people saw any of its ads. */
+  people: number | null;
+  clicks: number | null;
+  byAd: { adId: string; people: number | null; figures: AdFigures | null }[];
+  byPlacement: { placement: AdPlacement; figures: AdFigures | null }[];
+  /** The latest first; YYYY-MM-DD, in universal time. */
+  byDay: { day: string; figures: AdFigures | null }[];
+}
+
+/**
+ * The switch of the test on whether ads make people leave. Its percentage is
+ * of the people who are shown nothing that is paid for.
+ */
+export const AD_RETENTION_FLAG = 'ads_withheld';
+
+/**
+ * Whoever comes back from the first of these days after they came in counts;
+ * it is looked at once the last one is over.
+ */
+export const AD_RETENTION_FROM_DAY = 30;
+export const AD_RETENTION_TO_DAY = 36;
+
+export interface AdRetentionGroup {
+  /** How many are in it. */
+  people: number;
+  /** Of those, the ones who have had the time to come back. */
+  counted: number;
+  cameBack: number;
+}
+
+/** What GET /admin/experiments/retention answers. */
+export interface AdRetention {
+  withAds: AdRetentionGroup;
+  withoutAds: AdRetentionGroup;
+  /**
+   * How many more of every hundred came back with ads than without, and
+   * between what it may really be, 95 of every 100 times; null while too few
+   * people have been counted.
+   */
+  difference: { points: number; low: number; high: number } | null;
+}
+
+/** One ad between stories each time this many people's have been watched. */
+export const PEOPLE_BETWEEN_STORY_ADS = 3;
+/** The most ads asked for at once to show between stories. */
+export const ADS_BETWEEN_STORIES_MAX = 10;
 
 /** The most advertisers one person can hide. */
 export const HIDDEN_ADVERTISERS_MAX = 1000;

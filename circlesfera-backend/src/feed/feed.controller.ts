@@ -7,27 +7,9 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { MemberAllowed } from '../team/member-allowed.decorator.js';
+import { BetweenStoriesDto } from './dto/between-stories.dto.js';
 import { FeedService } from './feed.service.js';
-
-/**
- * A team member browses as the Business Profile they work on, so the feed is
- * built, and cached, for that Profile and its owner's date of birth. The
- * member's own age is not the owner's: they see no promoted post.
- */
-export function withoutPromotionsForMembers<T>(
-  user: CurrentUserData | null,
-  feed: T,
-): T {
-  if (!user?.memberRole) return feed;
-  const page = feed as { data?: unknown };
-  if (!Array.isArray(page?.data)) return feed;
-  return {
-    ...page,
-    data: page.data.filter(
-      (item) => !(item as { isPromoted?: boolean } | null)?.isPromoted,
-    ),
-  } as T;
-}
+import { isShownPaid } from './paid-posts-for-members.js';
 
 @Controller('feed')
 export class FeedController {
@@ -42,13 +24,11 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return withoutPromotionsForMembers(
-      user,
-      await this.feedService.getHybridFeed(
-        user.profileId,
-        pagination,
-        user.userId,
-      ),
+    return this.feedService.getHybridFeed(
+      user.profileId,
+      pagination,
+      user.userId,
+      isShownPaid(user),
     );
   }
 
@@ -61,10 +41,26 @@ export class FeedController {
     @CurrentUser() user: CurrentUserData,
     @Query() pagination: PaginationDto,
   ) {
-    return withoutPromotionsForMembers(
-      user,
-      await this.feedService.getFollowingFeed(user.profileId, pagination),
+    return this.feedService.getFollowingFeed(
+      user.profileId,
+      pagination,
+      isShownPaid(user),
     );
+  }
+
+  // The ads to show between the stories of one person and the next.
+  @Get('between-stories')
+  @MemberAllowed('browse')
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({ status: 200 })
+  async getBetweenStories(
+    @CurrentUser() user: CurrentUserData,
+    @Query() { places }: BetweenStoriesDto,
+  ) {
+    if (!isShownPaid(user)) return { data: [] };
+    return {
+      data: await this.feedService.betweenStories(user.profileId, places),
+    };
   }
 
   // Posts of the Profiles the viewer keeps as Favorites, newest first.

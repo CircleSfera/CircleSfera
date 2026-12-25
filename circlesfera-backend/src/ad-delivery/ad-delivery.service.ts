@@ -10,6 +10,7 @@ import type { Prisma } from '@prisma/client';
 import { ADVERTISABLE_POST } from '../ad-campaigns/ad-post.js';
 import { dayOf } from '../ad-campaigns/ad-schedule.js';
 import { holdAdCampaign } from '../common/ads/ad-review.js';
+import { AD_IMPRESSION_KEPT_DAYS } from '../common/constants/promotion.constants.js';
 import { CryptoService } from '../common/services/crypto.service.js';
 import { adAgeOf } from '../common/utils/ad-age.util.js';
 import { verifiedCompanyNames } from '../company-verification/company-mark.js';
@@ -33,9 +34,8 @@ const ADS_CONSIDERED = 30;
 const ADS_OF_ONE_ADVERTISER = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Who saw what is kept these days once the campaign is over, and never longer
-// than what the privacy policy states for activity.
+// than AD_IMPRESSION_KEPT_DAYS, what the privacy policy states for activity.
 const KEPT_DAYS_ONCE_OVER = 7;
-const KEPT_DAYS_AT_MOST = 90;
 
 // Who is looking, and at what. The caller has already made sure that they may
 // be shown ads at all: their age and their plan.
@@ -106,6 +106,10 @@ export class AdDeliveryService {
         AND: [
           onTheAir(viewer.userId, now),
           { adSet: { placements: { has: placement }, ...within(viewer) } },
+          // Among Frames there are only Frames.
+          ...(placement === 'FRAMES'
+            ? [{ post: { type: 'FRAME' } } as const]
+            : []),
         ],
       },
       select: {
@@ -189,6 +193,7 @@ export class AdDeliveryService {
         advertiserId: profile.id,
         ad: {
           id: ad.id,
+          placement,
           objective,
           advertiser,
           payer: ad.payerName,
@@ -235,17 +240,6 @@ export class AdDeliveryService {
         data: given.map((adId) => ({ adId, userId, day, placement })),
         skipDuplicates: true,
       });
-      // One given earlier that day somewhere else, and not seen there.
-      await this.prisma.adImpression.updateMany({
-        where: {
-          adId: { in: given },
-          userId,
-          day,
-          views: 0,
-          placement: { not: placement },
-        },
-        data: { placement },
-      });
     } catch (error) {
       this.logger.error('Could not keep the ads given', error);
     }
@@ -259,6 +253,9 @@ export class AdDeliveryService {
   async recordView(
     adId: string,
     userId: string,
+    // Where they saw it: one page may have given it to them and another,
+    // opened later and left, given it too.
+    shownIn: AdPlacement,
     // Read again once it is its turn, unless one is given: a view that waited
     // past midnight is of the new day.
     now?: Date,
@@ -319,7 +316,7 @@ export class AdDeliveryService {
           where: { ...mine, ad: { adSet: { campaignId } } },
         }),
       ]);
-      const { placement } = last;
+      const placement = placeOf(shownIn, adSet, last);
       // Given before midnight and seen after it: a row of the new day, which
       // another page may be writing at the same moment.
       await tx.adImpression.createMany({
@@ -328,7 +325,7 @@ export class AdDeliveryService {
       });
       await tx.adImpression.updateMany({
         where: { adId, userId, day },
-        data: { views: { increment: 1 } },
+        data: { views: { increment: 1 }, placement },
       });
 
       // What people see does not change when the advertiser last edited it.
@@ -375,12 +372,14 @@ export class AdDeliveryService {
   async recordClick(
     adId: string,
     userId: string,
+    // Where they opened it.
+    openedIn: AdPlacement,
     now?: Date,
   ): Promise<{ success: boolean }> {
     const refused = { success: false };
     const ad = await this.prisma.ad.findUnique({
       where: { id: adId },
-      select: { adSet: { select: { campaignId: true } } },
+      select: { adSet: { select: { campaignId: true, placements: true } } },
     });
     if (!ad || !(await this.mayBeShownAds(userId))) return refused;
     return this.prisma.$transaction(async (tx) => {
@@ -393,7 +392,7 @@ export class AdDeliveryService {
         where: { id: given.id },
         data: { clicked: true },
       });
-      const { placement } = given;
+      const placement = placeOf(openedIn, ad.adSet, given);
       await this.addToDay(
         tx,
         { adId, day: given.day, placement },
@@ -456,7 +455,7 @@ export class AdDeliveryService {
       await this.prisma.adImpression.deleteMany({
         where: {
           OR: [
-            { day: { lt: before(KEPT_DAYS_AT_MOST) } },
+            { day: { lt: before(AD_IMPRESSION_KEPT_DAYS) } },
             {
               day: { lt: before(KEPT_DAYS_ONCE_OVER) },
               ad: {
@@ -509,4 +508,14 @@ function reasonsFor(
     return null;
   }
   return { country, interests, context };
+}
+
+// Where a view or a click counts: where the app says, if the ad is bought for
+// that place, or else where it was given.
+function placeOf(
+  said: AdPlacement,
+  adSet: { placements: AdPlacement[] },
+  given: { placement: AdPlacement },
+): AdPlacement {
+  return adSet.placements.includes(said) ? said : given.placement;
 }
