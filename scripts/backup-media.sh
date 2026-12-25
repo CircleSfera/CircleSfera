@@ -33,7 +33,7 @@ there() { "${REACH[@]}" sh -c "cd \"\$1\" || exit 1; $1" sh "$MEDIA_DIR"; }
 # Runs it, and keeps in the file named what it says but its last line, which
 # is only written when nothing was left out.
 whole() {
-  there "$1" > "$2.raw"
+  there "$1" > "$2.raw" || true
   if [ "$(tail -n 1 "$2.raw")" != end ]; then
     echo "Not all of the media could be read" >&2
     return 1

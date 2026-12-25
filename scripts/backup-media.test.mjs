@@ -174,7 +174,9 @@ describe('backup-media.sh', () => {
     assert.deepEqual(copies(), ['uploads_1']);
 
     // Nor one of a container that does not answer, or of no media at all.
-    assert.equal(run([], { MEDIA_REACH: 'false' }).status, 1);
+    const silent = run([], { MEDIA_REACH: 'false' });
+    assert.equal(silent.status, 1);
+    assert.match(silent.stderr, /Not all of the media could be read/);
     rmSync(media('image'), { recursive: true });
     rmSync(media('video'), { recursive: true });
     assert.equal(run().status, 1);
