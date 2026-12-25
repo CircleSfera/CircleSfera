@@ -9,15 +9,16 @@ const RECORDER_CEILING = 4 * 0.9;
 
 /**
  * What the crowds received, how many of the pictures and sounds sent to them
- * arrived, and the most that was lost on the way to one of them. It is all in
- * the row of totals each crowd ends with; one in which nobody watches has
- * none.
+ * arrived, the most that was lost on the way to one of them, and how many
+ * crowds were let in and received nothing. It is all in the row of totals each
+ * crowd ends with; one in which nobody watches has none.
  */
 export function lossOf(texts) {
   let mbps = 0;
   let arrived = 0;
   let expected = 0;
   let lost = null;
+  let silent = 0;
   for (const text of texts) {
     const row = text
       .split('\n')
@@ -30,8 +31,9 @@ export function lossOf(texts) {
     if (speed) mbps += Number(speed[1]) * MBPS[speed[2]];
     const share = /\(([\d.]+)%\)/.exec(row);
     if (share) lost = Math.max(lost ?? 0, Number(share[1]));
+    if (!share || !speed || Number(speed[1]) === 0) silent += 1;
   }
-  return { mbps, arrived, expected, lost };
+  return { mbps, arrived, expected, lost, silent };
 }
 
 /** Why a scene is not to be raised further, or nothing. */
@@ -44,6 +46,7 @@ export function judge({
   arrived,
   expected,
   lost,
+  silent,
   failed,
   refused,
   broken,
@@ -53,6 +56,7 @@ export function judge({
   if (broken > 0) return `${broken} of the recordings did not go on`;
   if (arrived < expected)
     return `${expected - arrived} of ${expected} pictures and sounds never arrived`;
+  if (silent > 0) return `${silent} of the crowds received nothing`;
   if (lost !== null && lost > 2) return 'more than 2% was lost on the way';
   if (liveHeld > 0.1 || liveCores > LIVE_CEILING)
     return 'the live service reached its ceiling';

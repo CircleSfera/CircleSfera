@@ -12,7 +12,7 @@ test('what every crowd received is added up, whatever its unit', () => {
       ended('Total │ 2/2 │ 500.0kbps (250.0kbps avg) │ 0 (0%) │ 0'),
       'nobody was watching',
     ]),
-    { mbps: 9, arrived: 12, expected: 12, lost: 0.5 },
+    { mbps: 9, arrived: 12, expected: 12, lost: 0.5, silent: 0 },
   );
   assert.equal(lossOf(['nobody']).lost, null);
 });
@@ -20,12 +20,20 @@ test('what every crowd received is added up, whatever its unit', () => {
 test('who could not come in, or received nothing, is told', () => {
   assert.deepEqual(
     lossOf([ended('Total │ 2/200 │ 1.7mbps (8.5kbps avg) │ 0 (0%) │ 199')]),
-    { mbps: 1.7, arrived: 2, expected: 200, lost: 0 },
+    { mbps: 1.7, arrived: 2, expected: 200, lost: 0, silent: 0 },
   );
   assert.deepEqual(
     lossOf([ended('Total │ 0/10 │ NaNmbps (NaNmbps avg) │  -  │ 5')]),
-    { mbps: 0, arrived: 0, expected: 10, lost: null },
+    { mbps: 0, arrived: 0, expected: 10, lost: null, silent: 1 },
   );
+});
+
+test('a crowd that was let in and received nothing does not hide', () => {
+  const { silent } = lossOf([
+    ended('Total │ 10/10 │ 8.5mbps (1.7mbps avg) │ 0 (0%) │ 0'),
+    ended('Total │ 10/10 │ 0bps (0bps avg) │  -  │ 0'),
+  ]);
+  assert.equal(silent, 1);
 });
 
 test('a scene is raised until something falls short', () => {
@@ -38,6 +46,7 @@ test('a scene is raised until something falls short', () => {
     arrived: 10,
     expected: 10,
     lost: 0.1,
+    silent: 0,
     failed: 0,
     refused: 0,
     broken: 0,
@@ -49,6 +58,7 @@ test('a scene is raised until something falls short', () => {
     [{ refused: 1 }, /refused 1/],
     [{ broken: 1 }, /recordings did not go on/],
     [{ arrived: 9 }, /1 of 10 .* never arrived/],
+    [{ silent: 1 }, /received nothing/],
     [{ lost: 3 }, /lost/],
     [{ liveHeld: 0.2 }, /live service/],
     [{ liveCores: 1.9 }, /live service/],
