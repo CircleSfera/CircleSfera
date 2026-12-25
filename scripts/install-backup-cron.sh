@@ -9,10 +9,10 @@ BACKUP_DIR="${BACKUP_DIR:-/srv/circlesfera/backups}"
 CRON_MARKER="# circlesfera-backups"
 
 mkdir -p "${BACKUP_DIR}/postgres/full" "${BACKUP_DIR}/uploads" "${BACKUP_DIR}/etl"
-# Dumps and media archives are readable by the deploy user only.
+# Dumps and copies of the media are readable by the deploy user only.
 chmod 700 "${BACKUP_DIR}"
 
-# Wrapper: dump Postgres via compose (host has no published 5432), then uploads tarball.
+# Wrapper: dump Postgres via compose (host has no published 5432), then copy the media.
 WRAPPER="${ROOT}/scripts/.run-daily-backups.sh"
 cat > "${WRAPPER}" <<EOF
 #!/usr/bin/env bash
@@ -29,8 +29,6 @@ TIMESTAMP="\$(date -u +%Y%m%d_%H%M%S)"
 OUT_DIR="${BACKUP_DIR}/postgres/full"
 mkdir -p "\${OUT_DIR}" "${BACKUP_DIR}/uploads"
 DUMP="\${OUT_DIR}/pg_backup_\${TIMESTAMP}.dump"
-UP_DIR="${BACKUP_DIR}/uploads"
-UP_ARCHIVE="\${UP_DIR}/uploads_\${TIMESTAMP}.tar"
 DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
 FAILED=0
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -45,20 +43,14 @@ ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
   fi
   find "\${OUT_DIR}" -type f -name 'pg_backup_*.dump' -mtime "+\${RETENTION_DAYS}" -delete || true
 
-  # Media lives in the uploads_data Docker volume, mounted only inside the
-  # containers, so the archive is streamed from the backend container. Media
-  # files are already compressed, so the archive is plain tar. It is read back
-  # before it replaces the partial file, and old archives are pruned only after
-  # a good one exists.
-  echo "[\$(ts)] Starting media backup → \${UP_ARCHIVE}"
-  if \${DC} exec -T backend tar -cf - -C /app/circlesfera-backend uploads > "\${UP_ARCHIVE}.partial" \\
-    && tar -tf "\${UP_ARCHIVE}.partial" > /dev/null; then
-    mv "\${UP_ARCHIVE}.partial" "\${UP_ARCHIVE}"
-    echo "[\$(ts)] Media backup OK (\$(du -h "\${UP_ARCHIVE}" | cut -f1), \$(tar -tf "\${UP_ARCHIVE}" | grep -vc '/\$') files)"
-    find "\${UP_DIR}" -type f \\( -name 'uploads_*.tar' -o -name 'uploads_*.tar.gz' \\) -mtime "+\${RETENTION_DAYS}" -delete || true
+  # The media is read through the backend container, the only one that mounts
+  # its volume to write it. Each copy shares with the one before what did not
+  # change, and is kept only when it is whole. One run at a time.
+  echo "[\$(ts)] Starting media backup"
+  if MEDIA_REACH="\${DC} exec -T backend" flock -w 3600 "${BACKUP_DIR}/uploads/.lock" ./scripts/backup-media.sh; then
+    echo "[\$(ts)] Media backup OK"
   else
     echo "[\$(ts)] Media backup FAILED" >&2
-    rm -f "\${UP_ARCHIVE}.partial" || true
     FAILED=1
   fi
 

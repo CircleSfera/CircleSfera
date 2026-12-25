@@ -4,7 +4,7 @@ name: Ops — install backup cron
 # scripts/install-backup-cron.sh (every production deploy does too),
 # then runs one backup straight away and prints the result lines from
 # backups/backup.log.
-# The run adds one database dump and one media archive; it deletes nothing
+# The run adds one database dump and one copy of the media; it deletes nothing
 # newer than the retention period. Actions logs are public, so it prints only
 # status lines, sizes and file counts.
 on:
