@@ -48,13 +48,22 @@ describe('WhySeeingDialog', () => {
 
   it('explains a promotion with who paid and where it is aimed', async () => {
     vi.mocked(postsApi.getWhy).mockResolvedValue(
-      reply([{ code: 'promoted', username: 'shop', countries: ['ES'] }]),
+      reply([
+        {
+          code: 'promoted',
+          username: 'shop',
+          countries: ['ES'],
+          languages: ['en'],
+        },
+      ]),
     );
     renderWithProviders(
       <WhySeeingDialog postId="post-1" isOpen onClose={vi.fn()} />,
     );
 
-    expect(await screen.findByText(/@shop .*Spain/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/@shop .*Spain.*in English/),
+    ).toBeInTheDocument();
   });
 
   it('says so when there is no specific reason', async () => {

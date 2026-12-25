@@ -156,6 +156,12 @@ describe('Promoted posts in the feed (e2e)', () => {
       where: { id: postId },
       data: { deletedAt: new Date() },
     });
+    // In another language than the one they use the app in.
+    const inEnglish = await promote(advertiser);
+    await prisma.promotion.update({
+      where: { id: inEnglish.promotionId },
+      data: { languages: ['en'] },
+    });
     // Nobody paid for it.
     const unpaid = await promote(advertiser);
     await prisma.promotion.update({
@@ -188,6 +194,17 @@ describe('Promoted posts in the feed (e2e)', () => {
 
     await hidden.show(viewerUserId, other.profileId);
     expect(await promotedIn()).toEqual(both);
+    // Given to them, and moved to another language before they saw it.
+    const speaks = (languages: ('es' | 'en')[]) =>
+      prisma.promotion.update({
+        where: { id: promotionId },
+        data: { languages },
+      });
+    await speaks(['en']);
+    expect(await views.recordView(promotionId, viewerUserId)).toEqual({
+      success: false,
+    });
+    await speaks(['es']);
     expect(await views.recordView(promotionId, viewerUserId)).toEqual({
       success: true,
     });

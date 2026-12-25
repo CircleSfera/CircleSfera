@@ -47,6 +47,7 @@ const ad = (over: Partial<AdReviewItem> = {}): AdReviewItem => ({
     startsOn: '2027-01-10',
     endsOn: '2027-01-16',
     countries: ['ES', 'PT'],
+    languages: ['es'],
     topics: ['fashion'],
     placements: ['FEED', 'STORIES'],
   },
@@ -238,6 +239,7 @@ describe('CreativesTab', () => {
       'ObjectiveClicks on a link',
       'DaysJan 10, 2027 – Jan 16, 2027',
       'CountriesSpain and Portugal',
+      'LanguageSpanish',
       'InterestsFashion',
       'Shown inFeed and Stories',
       'Paid€121.00 (€21.00 of VAT)',
@@ -254,12 +256,18 @@ describe('CreativesTab', () => {
         payments: [],
         destinationUrl: null,
         payerName: 'Another company',
-        adSet: { ...ad().adSet, countries: [], topics: [] },
+        adSet: {
+          ...ad().adSet,
+          countries: [],
+          languages: ['es', 'en'],
+          topics: [],
+        },
         blockers: ['POST_NOT_AVAILABLE'],
       }),
     );
     expect(box).toHaveTextContent('The post of this ad was erased.');
     expect(box).toHaveTextContent('CountriesEverywhere');
+    expect(box).toHaveTextContent('LanguageAny');
     expect(box).toHaveTextContent('InterestsAny');
     expect(box).toHaveTextContent('Paid byAnother company');
   });

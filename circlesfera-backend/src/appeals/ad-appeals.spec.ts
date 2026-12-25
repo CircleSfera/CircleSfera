@@ -73,6 +73,7 @@ describe('the appeal of a rejected ad', () => {
       startsOn: new Date('2026-03-10'),
       endsOn: new Date('2026-03-19'),
       countries: [],
+      languages: ['es' as const],
       topics: [],
       placements: ['FEED'],
     });

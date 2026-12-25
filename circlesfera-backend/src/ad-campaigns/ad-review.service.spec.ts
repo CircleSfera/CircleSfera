@@ -62,6 +62,7 @@ describe('the review of ads', () => {
       startsOn: new Date('2026-03-10'),
       endsOn: new Date('2026-03-19'),
       countries: ['ES', 'PT'],
+      languages: ['es' as const],
       topics: ['travel'],
       placements: ['FEED' as const],
     };
@@ -214,6 +215,7 @@ describe('the review of ads', () => {
           startsOn: '2026-03-10',
           endsOn: '2026-03-19',
           countries: ['ES', 'PT'],
+          languages: ['es' as const],
           topics: ['travel'],
           placements: ['FEED'],
         },
@@ -577,6 +579,7 @@ describe('the review of ads', () => {
 
     it.each([
       { countries: ['ES'] },
+      { languages: ['es' as const, 'en' as const] },
       { topics: [] },
       { placements: ['FEED' as const, 'STORIES' as const] },
     ])('of the audience stops every ad of the set: %o', async (change) => {
@@ -592,6 +595,13 @@ describe('the review of ads', () => {
         name: 'Iberia',
         countries: ['PT', 'ES'],
       });
+      expect(made[0].reviewStatus).toBe('APPROVED');
+    });
+
+    it('of no language to every language, which is the same, changes nothing', async () => {
+      const { ads: made, adSet } = await approved();
+      adSet.languages = [];
+      await adSets.update(owner, adSet.id, { languages: ['es', 'en'] });
       expect(made[0].reviewStatus).toBe('APPROVED');
     });
 

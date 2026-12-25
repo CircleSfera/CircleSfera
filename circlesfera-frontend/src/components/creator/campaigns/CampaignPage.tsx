@@ -12,6 +12,7 @@ import {
 import { campaignsApi } from '../../../services/campaigns.service';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { countryName } from '../../../utils/countries';
+import { aimedLanguages, languageName } from '../../../utils/languages';
 import { formatCents } from '../../../utils/money';
 import { sellsInApp } from '../../../utils/sellsInApp';
 import { formatUniversalDay } from '../../../utils/universalDay';
@@ -394,6 +395,11 @@ function Campaign({
       adSet.countries.length > 0
         ? adSet.countries.map((code) => countryName(code, language)).join(', ')
         : t('creator.promote.countries_everywhere'),
+      ...aimedLanguages(adSet.languages).map((code) =>
+        t('creator.promote.in_language', {
+          language: languageName(code, language),
+        }),
+      ),
       ...(adSet.topics.length > 0
         ? [
             adSet.topics

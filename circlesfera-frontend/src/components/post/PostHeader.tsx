@@ -216,6 +216,7 @@ export default function PostHeader({
           onClose={() => setWhyOpen(false)}
           username={post.profile.username}
           countries={post.promotionCountries ?? []}
+          languages={post.promotionLanguages}
         />
       )}
     </div>

@@ -77,6 +77,7 @@ const adSet = (over: Partial<AdSetView> = {}): AdSetView => ({
   days: 7,
   costCents: 7000,
   countries: ['ES'],
+  languages: ['es'],
   topics: ['fashion'],
   placements: ['FEED'],
   createdAt: AT,
@@ -411,6 +412,7 @@ describe('CreatorAdsTab', () => {
         startsOn: universalDay(1),
         endsOn: universalDay(4),
         countries: ['PT'],
+        languages: ['en'],
         topics: ['travel'],
         placements: ['FEED', 'FRAMES'],
       });
@@ -698,14 +700,32 @@ describe('CreatorAdsTab', () => {
       press('Edit Cities');
       expect(screen.queryByLabelText('Euros a day')).not.toBeInTheDocument();
       press('Frames');
+      press('Both');
       press('Save');
       await waitFor(() =>
         expect(api.updateSet).toHaveBeenCalledWith('set-1', {
           name: 'Cities',
           countries: ['ES'],
+          languages: ['es', 'en'],
           topics: ['fashion'],
           placements: ['FEED', 'FRAMES'],
         }),
+      );
+    });
+
+    it('takes an ad set that names no language as one for all of them', async () => {
+      api.updateSet.mockResolvedValue(adSet());
+      await showCampaign({
+        status: 'ACTIVE',
+        adSets: [adSet({ languages: [] })],
+      });
+      press('Edit Cities');
+      press('Save');
+      await waitFor(() =>
+        expect(api.updateSet).toHaveBeenCalledWith(
+          'set-1',
+          expect.objectContaining({ languages: ['es', 'en'] }),
+        ),
       );
     });
 

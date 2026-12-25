@@ -13,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { PostWhyReason } from '../../services/posts.service';
 import { countryName } from '../../utils/countries';
+import { aimedLanguages, languageName } from '../../utils/languages';
 
 const ICONS: Record<PostWhyReason['code'], LucideIcon> = {
   own: User,
@@ -54,7 +55,12 @@ export function WhyReasons({ reasons }: { reasons: PostWhyReason[] }) {
               ),
             })
           : t('post.why.everywhere');
-        return `${paid} ${where}`;
+        const inTheirs = aimedLanguages(reason.languages).map((code) =>
+          t('post.why.language', {
+            language: languageName(code, i18n.language),
+          }),
+        );
+        return [paid, where, ...inTheirs].join(' ');
       }
       default:
         return t(`post.why_seeing.${reason.code}`);

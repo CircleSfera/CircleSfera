@@ -19,6 +19,8 @@ function promo(over: Record<string, unknown> = {}) {
     spentTodayCents: 10,
     // The next view completes a cent.
     reach: 21,
+    countries: null,
+    languages: [],
     ...over,
   };
 }
@@ -44,6 +46,7 @@ const POST = {
 describe('RecordPromotionInteractionUseCase.recordView', () => {
   let tx: {
     post: { findUnique: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     promotion: { update: ReturnType<typeof vi.fn> };
     promotionView: { findFirst: ReturnType<typeof vi.fn> };
@@ -64,6 +67,14 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
     tx = {
       $queryRaw: vi.fn(),
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          locale: 'es',
+          signupCountry: 'ES',
+          settings: null,
+          adContextObjection: null,
+        }),
+      },
       post: { findUnique: vi.fn().mockResolvedValue(POST) },
       promotion: { update: vi.fn() },
       // Not seen on an earlier day, unless a test says so.
@@ -270,6 +281,24 @@ describe('RecordPromotionInteractionUseCase.recordView', () => {
     // Nor does it use up one of the views of the day.
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['in their language', { languages: ['es'] }, true],
+    ['in another language', { languages: ['en'] }, false],
+    ['in their country', { countries: 'PT,ES' }, true],
+    ['in another country', { countries: 'PT' }, false],
+  ])(
+    'charges a promotion given before only if it is still aimed at the person: %s',
+    async (_, aimed, success) => {
+      answers(promo(aimed));
+      expect(await useCase.recordView('promo-1', 'viewer')).toEqual({
+        success,
+      });
+      expect(tx.promotion.update).toHaveBeenCalledTimes(success ? 1 : 0);
+      // Refused, it does not use up one of the views of the day.
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(success ? 2 : 1);
+    },
+  );
 
   it('charges nothing once its end date has passed', async () => {
     answers(promo({ endDate: new Date(`${TODAY}T11:59:59Z`) }));

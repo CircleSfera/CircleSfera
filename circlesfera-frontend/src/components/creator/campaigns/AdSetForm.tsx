@@ -1,11 +1,13 @@
 import {
   AD_BUDGET_TYPES,
   AD_INTEREST_TOPICS,
+  AD_LANGUAGES,
   AD_NAME_MAX_LENGTH,
   AD_PLACEMENTS,
   AD_SET_DAYS_MAX,
   AD_SET_START_DAYS_AHEAD_MAX,
   type AdCampaignView,
+  type AdLanguage,
   type AdPlacement,
   type AdSetView,
   adViewsForBudget,
@@ -17,6 +19,7 @@ import {
   type AdSetInput,
   campaignsApi,
 } from '../../../services/campaigns.service';
+import { toAppLocale } from '../../../utils/appLocale';
 import { formatNumber } from '../../../utils/format';
 import { formatCents, parseCents } from '../../../utils/money';
 import {
@@ -28,6 +31,7 @@ import { Button, Dialog, Input } from '../../ui';
 import ChipPicker from '../ChipPicker';
 import CountryPicker from '../CountryPicker';
 import { CreatorViewChoice } from '../CreatorPieces';
+import LanguageChoice from '../LanguageChoice';
 import { Choice, Field, FormActions, Hint } from './CampaignPieces';
 
 interface Props {
@@ -64,6 +68,14 @@ export default function AdSetForm({
   const [startsOn, setStartsOn] = useState(adSet?.startsOn ?? universalDay(1));
   const [endsOn, setEndsOn] = useState(adSet?.endsOn ?? universalDay(7));
   const [countries, setCountries] = useState(adSet?.countries ?? []);
+  // One that names none is for all of them.
+  const [languages, setLanguages] = useState<AdLanguage[]>(
+    !adSet
+      ? [toAppLocale(language)]
+      : adSet.languages.length > 0
+        ? adSet.languages
+        : [...AD_LANGUAGES],
+  );
   const [topics, setTopics] = useState(adSet?.topics ?? []);
   const [placements, setPlacements] = useState<AdPlacement[]>(
     adSet?.placements ?? [...AD_PLACEMENTS],
@@ -71,10 +83,10 @@ export default function AdSetForm({
 
   const save = useCampaignChange((input: AdSetInput) => {
     if (!adSet) return campaignsApi.createSet(campaign.id, input);
-    const { name, countries, topics, placements } = input;
+    const { name, countries, languages, topics, placements } = input;
     return campaignsApi.updateSet(
       adSet.id,
-      draft ? input : { name, countries, topics, placements },
+      draft ? input : { name, countries, languages, topics, placements },
     );
   }, onSaved);
 
@@ -118,6 +130,7 @@ export default function AdSetForm({
             startsOn,
             endsOn,
             countries,
+            languages,
             topics,
             placements,
           });
@@ -238,6 +251,10 @@ export default function AdSetForm({
             />
           )}
         </Field>
+        <Choice label={t('creator.promote.language')}>
+          <LanguageChoice value={languages} onChange={setLanguages} />
+          <Hint>{t('creator.promote.language_hint')}</Hint>
+        </Choice>
         <Field
           label={t('creator.campaigns.set_form.topics')}
           hint={t('creator.campaigns.set_form.topics_hint')}

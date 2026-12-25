@@ -9,6 +9,7 @@ import {
   PROMOTABLE_POST_SELECT,
   whyNotPromotable,
 } from '../../../../common/promotions/promotable-post.js';
+import { stillReaches } from '../../../../common/promotions/promotion-country.js';
 import {
   dailyBudgetReached,
   spentOn,
@@ -27,8 +28,8 @@ export class RecordPromotionInteractionUseCase {
   // ADS_MIN_AGE, or without a date of birth, is never shown one: a
   // view they report is neither counted nor charged, nor is one of a person
   // the feed did not show it to, or of a promotion already ended, whose
-  // payment the bank disputes, whose post is no longer shown or whose
-  // advertiser the person has hidden since.
+  // payment the bank disputes, whose post is no longer shown, whose
+  // advertiser the person has hidden since or that is no longer aimed at them.
   async recordView(promotionId: string, viewerId: string) {
     if (
       !viewerId ||
@@ -52,12 +53,14 @@ export class RecordPromotionInteractionUseCase {
           spendDay: string | null;
           spentTodayCents: number;
           reach: number;
+          countries: string | null;
+          languages: string[];
         }>
       >`
         SELECT id, "budgetCents", "userId", "targetId", status::text AS status, "endDate",
                "disputedAt",
                "dailyBudgetCents", "spendDay"::text AS "spendDay",
-               "spentTodayCents", "reach"
+               "spentTodayCents", "reach", "countries", "languages"::text[]
         FROM promotions
         WHERE id = ${promotionId}
         FOR NO KEY UPDATE
@@ -76,6 +79,11 @@ export class RecordPromotionInteractionUseCase {
       }
       // A page opened before it was removed is still on somebody's screen.
       if (!(await this.isStillShown(tx, promo.targetId, viewerId))) {
+        return { success: false };
+      }
+      const countries = (promo.countries ?? '').split(',').filter(Boolean);
+      const aimed = { countries, languages: promo.languages };
+      if (!(await stillReaches(tx, viewerId, aimed))) {
         return { success: false };
       }
       if (promo.budgetCents <= 0) {

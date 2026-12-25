@@ -2,6 +2,7 @@ import type { ShownAd } from '@circlesfera/shared';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { countryName } from '../../utils/countries';
+import { languageName } from '../../utils/languages';
 import { Dialog } from '../ui/Dialog';
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
 // is true for them of whom it is aimed at, as the server found it.
 export default function WhyAdDialog({ ad, isOpen, onClose }: Props) {
   const { t, i18n } = useTranslation();
-  const { country, interests, context } = ad.reasons;
+  const { language, country, interests, context } = ad.reasons;
   const topics = (codes: string[]) =>
     new Intl.ListFormat(i18n.language, {
       style: 'long',
@@ -25,6 +26,10 @@ export default function WhyAdDialog({ ad, isOpen, onClose }: Props) {
       ),
     );
   const reasons = [
+    language &&
+      t('post.ad.why_language', {
+        language: languageName(language, i18n.language),
+      }),
     country &&
       t('post.ad.why_country', {
         country: countryName(country, i18n.language),

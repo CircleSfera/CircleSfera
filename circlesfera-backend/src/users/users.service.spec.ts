@@ -922,6 +922,7 @@ describe('UsersService', () => {
             startsOn: true,
             endsOn: true,
             countries: true,
+            languages: true,
             topics: true,
             placements: true,
             ads: {

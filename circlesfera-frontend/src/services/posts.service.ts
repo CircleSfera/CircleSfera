@@ -1,3 +1,4 @@
+import type { AdLanguage } from '@circlesfera/shared';
 import type { CreatePostDto, PaginatedResponse, Post } from '../types';
 import { apiClient } from './api';
 
@@ -9,7 +10,13 @@ export type PostWhyReason =
   | { code: 'similar_content' }
   | { code: 'popular' }
   | { code: 'new' }
-  | { code: 'promoted'; username: string; countries: string[] };
+  | {
+      code: 'promoted';
+      username: string;
+      countries: string[];
+      // Left out by a server from before it could be chosen.
+      languages?: AdLanguage[];
+    };
 
 export interface PostWhy {
   reasons: PostWhyReason[];

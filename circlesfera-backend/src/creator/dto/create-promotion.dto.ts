@@ -1,8 +1,13 @@
-import { COUNTRY_CODES } from '@circlesfera/shared';
+import {
+  AD_LANGUAGES,
+  type AdLanguage,
+  COUNTRY_CODES,
+} from '@circlesfera/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
   ArrayUnique,
   Equals,
   IsArray,
@@ -12,6 +17,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   PROMOTION_DAILY_BUDGETS_EUROS,
@@ -29,6 +35,9 @@ const upperCaseEach = ({ value }: { value: unknown }) =>
   Array.isArray(value)
     ? value.map((v) => (typeof v === 'string' ? v.toUpperCase() : v))
     : value;
+
+// A null is refused, not taken for nothing.
+const whenGiven = (_dto: unknown, value: unknown) => value !== undefined;
 
 export class CreatePromotionDto {
   @ApiProperty({ required: true, enum: PROMOTION_TARGETS })
@@ -84,6 +93,22 @@ export class CreatePromotionDto {
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
 
+  // Those the people it reaches use the app in. Left out, by an app from
+  // before it could be chosen, it reaches everybody.
+  @ApiProperty({
+    required: false,
+    enum: AD_LANGUAGES,
+    isArray: true,
+    uniqueItems: true,
+    minItems: 1,
+  })
+  @ValidateIf(whenGiven)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages?: AdLanguage[];
+
   // The buyer consents to start at once and acknowledges losing the right of
   // withdrawal; without it the purchase is refused.
   @ApiProperty({ required: true, type: () => Boolean })
@@ -107,6 +132,20 @@ export class UpdatePromotionDto {
   @ArrayMaxSize(COUNTRY_CODES.length)
   @IsIn(COUNTRY_CODES, { each: true })
   countries?: string[];
+
+  @ApiProperty({
+    required: false,
+    enum: AD_LANGUAGES,
+    isArray: true,
+    uniqueItems: true,
+    minItems: 1,
+  })
+  @ValidateIf(whenGiven)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(AD_LANGUAGES, { each: true })
+  languages?: AdLanguage[];
 
   @ApiProperty({ required: false, type: () => String })
   @IsOptional()

@@ -30,7 +30,7 @@ const ad = (change: Partial<ShownAd> = {}): ShownAd => ({
   advertiser: 'Acme SL',
   payer: null,
   destinationUrl: null,
-  reasons: { country: null, interests: [], context: [] },
+  reasons: { language: null, country: null, interests: [], context: [] },
   ...change,
 });
 
@@ -114,10 +114,16 @@ describe('the label of an ad', () => {
   it('opens every reason it is shown for, and where to change it', async () => {
     const dialog = await why({
       payer: 'Acme Group',
-      reasons: { country: 'ES', interests: ['travel'], context: ['music'] },
+      reasons: {
+        language: 'en',
+        country: 'ES',
+        interests: ['travel'],
+        context: ['music'],
+      },
     });
     for (const text of [
       'Ad from Acme SL. Paid for by Acme Group.',
+      /aimed at people who use the app in English/,
       /aimed at people in Spain/,
       /in your interests: Travel\./,
       /looking at posts about these topics: Music\./,
@@ -133,6 +139,8 @@ describe('the label of an ad', () => {
     const dialog = await why();
     expect(dialog).toHaveTextContent('Ad from Acme SL. Paid for by Acme SL.');
     expect(dialog).toHaveTextContent('people aged 18 or older');
-    expect(dialog).not.toHaveTextContent(/your interests|looking at posts/);
+    expect(dialog).not.toHaveTextContent(
+      /your interests|looking at posts|use the app in/,
+    );
   });
 });

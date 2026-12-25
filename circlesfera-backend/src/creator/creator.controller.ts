@@ -163,7 +163,7 @@ export class CreatorController {
   }
 
   // Before a promotion is bought: a range of the people it can be shown to
-  // in the countries chosen, the exact most times its budget can show it, and
+  // in the countries and languages chosen, the exact most times its budget can show it, and
   // whether the post can be promoted at all.
   @Get('promotions/audience')
   @UseGuards(CreatorAccountGuard)
@@ -176,6 +176,7 @@ export class CreatorController {
       query.dailyBudget,
       query.durationDays,
       query.countries,
+      query.languages,
       query.postId
         ? { postId: query.postId, userId: req.user.userId }
         : undefined,
@@ -216,6 +217,7 @@ export class CreatorController {
       body.dailyBudget,
       body.currency,
       body.countries,
+      body.languages,
     ) as Promise<unknown>;
   }
 

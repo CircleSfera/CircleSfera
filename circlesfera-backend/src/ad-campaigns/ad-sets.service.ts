@@ -1,6 +1,8 @@
 import {
+  AD_LANGUAGES,
   AD_SETS_PER_CAMPAIGN_MAX,
   type AdBudgetType,
+  type AdLanguage,
   type AdPlacement,
   type AdSetView,
   ErrorCode,
@@ -34,15 +36,23 @@ export type AdSetInput = {
   startsOn: string;
   endsOn: string;
   countries?: string[];
+  languages: AdLanguage[];
   topics?: string[];
   placements: AdPlacement[];
 };
 
-// Who sees its ads and where, in any order.
-const sameAudience = (a: AdSetRow, b: AdSetRow) =>
-  (['countries', 'topics', 'placements'] as const).every(
-    (field) => [...a[field]].sort().join() === [...b[field]].sort().join(),
+// Who sees its ads and where, in any order. No language is every language.
+const audienceOf = (one: AdSetRow) =>
+  JSON.stringify(
+    [
+      one.countries,
+      one.languages.length > 0 ? one.languages : AD_LANGUAGES,
+      one.topics,
+      one.placements,
+    ].map((list) => [...list].sort()),
   );
+const sameAudience = (a: AdSetRow, b: AdSetRow) =>
+  audienceOf(a) === audienceOf(b);
 
 // The ad sets of a campaign: where, when and for how much its ads show. What
 // they cost is worked out here from the budget and the days, never taken
@@ -90,6 +100,7 @@ export class AdSetsService {
           name: input.name,
           ...plan,
           countries: input.countries ?? [],
+          languages: input.languages,
           topics: input.topics ?? [],
           placements: input.placements,
         },
@@ -148,6 +159,7 @@ export class AdSetsService {
           name: input.name,
           ...plan,
           countries: input.countries,
+          languages: input.languages,
           topics: input.topics,
           placements: input.placements,
         },

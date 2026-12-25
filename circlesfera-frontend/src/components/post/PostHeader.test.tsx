@@ -104,11 +104,16 @@ describe('PostHeader', () => {
       screen.getByRole('button', { name: i18n!.t('common.back') }),
     ).toBeInTheDocument();
   });
-  it('says why a promoted post is shown: who paid and the countries', async () => {
+  it('says why a promoted post is shown: who paid, the countries and the language', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <PostHeader
-        post={{ ...post, isPromoted: true, promotionCountries: ['ES', 'PT'] }}
+        post={{
+          ...post,
+          isPromoted: true,
+          promotionCountries: ['ES', 'PT'],
+          promotionLanguages: ['en'],
+        }}
         menuButtonRef={createRef<HTMLButtonElement>()}
         onMenuToggle={vi.fn()}
       />,
@@ -122,7 +127,9 @@ describe('PostHeader', () => {
       screen.getByText('@alice paid to promote this post.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('It is shown to people in Spain and Portugal.'),
+      screen.getByText(
+        'It is shown to people in Spain and Portugal. Only people who use the app in English see it.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change it' })).toHaveAttribute(
       'href',
@@ -134,7 +141,11 @@ describe('PostHeader', () => {
     const user = userEvent.setup();
     renderWithProviders(
       <PostHeader
-        post={{ ...post, isPromoted: true }}
+        post={{
+          ...post,
+          isPromoted: true,
+          promotionLanguages: ['es', 'en'],
+        }}
         menuButtonRef={createRef<HTMLButtonElement>()}
         onMenuToggle={vi.fn()}
       />,

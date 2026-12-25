@@ -198,7 +198,7 @@ describe('PostWhyService', () => {
   it('explains a promotion the feed gave this person, with who paid and where', async () => {
     prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
     prisma.promotionView.findFirst.mockResolvedValue({
-      promotion: { countries: 'ES,PT' },
+      promotion: { countries: 'ES,PT', languages: ['es'] },
     });
 
     const { reasons } = await service.why('post-1', 'viewer');
@@ -207,6 +207,7 @@ describe('PostWhyService', () => {
       code: 'promoted',
       username: 'ana',
       countries: ['ES', 'PT'],
+      languages: ['es'],
     });
     // Of this post, and shown to the person who asks.
     expect(prisma.promotionView.findFirst).toHaveBeenCalledWith(
@@ -222,7 +223,7 @@ describe('PostWhyService', () => {
   it('says no country for a promotion aimed everywhere', async () => {
     prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
     prisma.promotionView.findFirst.mockResolvedValue({
-      promotion: { countries: null },
+      promotion: { countries: null, languages: [] },
     });
 
     const { reasons } = await service.why('post-1', 'viewer');
@@ -231,13 +232,14 @@ describe('PostWhyService', () => {
       code: 'promoted',
       username: 'ana',
       countries: [],
+      languages: [],
     });
   });
 
   it('never says "promoted" to a Profile whose plan has no promoted posts', async () => {
     prisma.profile.findUnique.mockResolvedValue({ userId: 'viewer-user' });
     prisma.promotionView.findFirst.mockResolvedValue({
-      promotion: { countries: null },
+      promotion: { countries: null, languages: [] },
     });
     prisma.platformSubscription.findMany.mockResolvedValue([
       { plan: { features: ['no_promoted_content'] } },

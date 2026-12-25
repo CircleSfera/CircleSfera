@@ -31,6 +31,7 @@ export interface AdSetInput {
   startsOn: string;
   endsOn: string;
   countries: string[];
+  languages: AdSetView['languages'];
   topics: string[];
   placements: AdPlacement[];
 }

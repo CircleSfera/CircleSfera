@@ -1,4 +1,5 @@
 import type {
+  AdLanguage,
   Audio as IAudio,
   Collection as ICollection,
   Comment as IComment,
@@ -44,6 +45,8 @@ export type Post = IPost & {
   promotionId?: string;
   // The countries a promoted post is aimed at; empty for everywhere.
   promotionCountries?: string[];
+  // Those the people it is aimed at use the app in; empty for any.
+  promotionLanguages?: AdLanguage[];
   // Set when it is shown as an ad of a campaign.
   ad?: ShownAd;
   recommendationReason?: string;
