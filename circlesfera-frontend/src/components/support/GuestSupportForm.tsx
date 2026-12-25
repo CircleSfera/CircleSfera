@@ -220,7 +220,7 @@ export function GuestSupportForm() {
         {t('supportPage.guest.sign_in_hint')}{' '}
         <Link
           to={SIGN_IN_TO_SUPPORT}
-          className="-my-3 inline-flex min-h-11 items-center font-semibold text-white underline-offset-4 hover:text-brand-primary-text hover:underline"
+          className="-my-3 inline-flex min-h-11 min-w-11 items-center justify-center font-semibold text-white underline-offset-4 hover:text-brand-primary-text hover:underline"
         >
           {t('supportPage.guest.sign_in_link')}
         </Link>

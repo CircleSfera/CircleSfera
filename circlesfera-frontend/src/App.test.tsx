@@ -2,8 +2,8 @@ import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import {
+  FeaturePhones,
   GuestAppChrome,
-  LandingApp,
   LandingCta,
   LandingHero,
   LandingPrinciples,
@@ -112,7 +112,7 @@ describe('Landing product surface', () => {
   });
 
   it('shows the five parts of the app, each linking to its page', () => {
-    renderWithProviders(<LandingApp />);
+    renderWithProviders(<FeaturePhones />);
     expect(
       screen.getAllByRole('link').map((link) => link.getAttribute('href')),
     ).toEqual([

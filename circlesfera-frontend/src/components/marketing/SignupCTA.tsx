@@ -9,14 +9,21 @@ import { MarketingCTA } from './MarketingCTA';
  * has the form in the place of this button. It keeps its place, unseen, until
  * it is known which.
  */
-export function SignupCTA({ children }: { children: ReactNode }) {
+export function SignupCTA({
+  children,
+  variant = 'primary',
+}: {
+  children: ReactNode;
+  /** Not the main one where the page has its own way in. */
+  variant?: 'primary' | 'secondary';
+}) {
   const { t } = useTranslation();
   const open = useRegistrationOpen();
 
   return (
     <MarketingCTA
       to={open === false ? '/' : '/accounts/signup'}
-      variant="primary"
+      variant={variant}
       className={open === undefined ? 'invisible' : undefined}
     >
       {open === false ? t('waitlist.cta') : children}
