@@ -30,6 +30,7 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
         count: 3,
         amountCents: 1500,
         refundedCents: 0,
+        takenBackCents: 300,
       },
       {
         type: 'PROMOTION_PAYMENT',
@@ -37,6 +38,7 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
         count: 1,
         amountCents: 500,
         refundedCents: 500,
+        takenBackCents: 0,
       },
       {
         type: 'PROMOTION_PAYMENT',
@@ -44,6 +46,7 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
         count: 4,
         amountCents: 2000,
         refundedCents: 0,
+        takenBackCents: 0,
       },
     ],
     disputes: { needs_response: 1 },
@@ -245,6 +248,8 @@ describe('ReviewBusinessTab', () => {
       screen.getByText('4 payments', { selector: 'span' }),
     ).toBeInTheDocument();
     expect(screen.getByText('1 dispute')).toBeInTheDocument();
+    // What went back by refunds, and by the bank.
+    expect(screen.getByText('€8.00')).toBeInTheDocument();
   });
 
   it('shows the payments by kind and state, in totals', async () => {
@@ -256,6 +261,9 @@ describe('ReviewBusinessTab', () => {
       screen.getByText('Refunded', { selector: 'div' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/refunded$/)).toBeInTheDocument();
+    expect(
+      screen.getByText('€3.00 taken back by the bank'),
+    ).toBeInTheDocument();
   });
 
   it('says when there are no payments, or they cannot load', async () => {

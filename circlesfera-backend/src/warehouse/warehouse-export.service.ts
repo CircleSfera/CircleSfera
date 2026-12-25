@@ -42,9 +42,11 @@ const TRANSACTION_HEADERS = [
   'id',
   'type',
   'amount',
-  // The VAT inside amount, and what the buyer got back of it by refunds.
+  // The VAT inside amount, what the buyer got back of it by refunds, and what
+  // the bank took back of it in disputes.
   'vatCents',
   'refundedCents',
+  'takenBackCents',
   'currency',
   'status',
   'senderId',
@@ -137,6 +139,7 @@ export class WarehouseExportService {
             amount: true,
             vatCents: true,
             refundedCents: true,
+            takenBackCents: true,
             currency: true,
             status: true,
             senderId: true,

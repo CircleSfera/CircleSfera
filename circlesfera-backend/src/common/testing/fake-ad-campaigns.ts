@@ -547,7 +547,7 @@ export class FakeAdCampaigns {
         () => this.transactions,
         (row) => ({ ...row }),
         undefined,
-        { stripePaymentIntentId: null },
+        { stripePaymentIntentId: null, takenBackCents: 0 },
       ),
       paymentDispute: this.table(
         () => this.disputes,

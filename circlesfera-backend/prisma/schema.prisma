@@ -2497,6 +2497,9 @@ model Transaction {
   // What the buyer got back of amount by refunds, in cents. A payment
   // refunded in full is REFUNDED; one refunded in part keeps the rest.
   refundedCents Int               @default(0)
+  // What the bank took back of amount in disputes it was given, in cents. One
+  // taken back whole is REFUNDED; one taken back in part keeps the rest.
+  takenBackCents Int              @default(0)
   currency      String            @default("EUR")
   status        TransactionStatus @default(COMPLETED)
 

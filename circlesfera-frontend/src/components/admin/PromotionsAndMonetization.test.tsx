@@ -487,6 +487,8 @@ describe('MonetizationTab', () => {
     currency: 'EUR',
     status: 'COMPLETED',
     description: `Plan ${id}`,
+    refundedCents: 0,
+    takenBackCents: 0,
     createdAt: '2026-03-10T11:00:00Z',
     sender: {
       email: `${id}@example.com`,
@@ -619,6 +621,8 @@ describe('MonetizationTab', () => {
         tx('c', {
           status: 'REFUNDED',
           description: 'Refund c',
+          refundedCents: 600,
+          takenBackCents: 399,
         }),
         tx('d', { status: 'PENDING', sender: null, description: 'Wait d' }),
         tx('e', { status: 'weird', description: 'Odd e' }),
@@ -640,6 +644,10 @@ describe('MonetizationTab', () => {
     expect(b).not.toHaveTextContent('→');
     expect(within(b).getByText('Failed')).toHaveClass('text-red-400');
 
+    // What went back, by whom, only where some did.
+    expect(row('Refund c')).toHaveTextContent('€6.00 refunded');
+    expect(row('Refund c')).toHaveTextContent('€3.99 taken back by the bank');
+    expect(a).not.toHaveTextContent(/refunded|taken back/);
     expect(row('Refund c')).toHaveTextContent('@payer_c');
     expect(row('Refund c')).not.toHaveTextContent('→');
     expect(within(row('Refund c')).getByText('Refunded')).toHaveClass(

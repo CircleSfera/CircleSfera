@@ -101,6 +101,7 @@ describe('WarehouseExportService', () => {
         promotionId: 'promo-1',
         vatCents: 17,
         refundedCents: 40,
+        takenBackCents: 25,
         createdAt: new Date('2026-08-01T10:00:00Z'),
         updatedAt: new Date('2026-08-03T10:00:00Z'),
       },
@@ -147,6 +148,7 @@ describe('WarehouseExportService', () => {
       'amount',
       'vatCents',
       'refundedCents',
+      'takenBackCents',
       'currency',
       'status',
       'senderId',
@@ -159,6 +161,7 @@ describe('WarehouseExportService', () => {
     // What was VAT and what went back to the buyer, and when it last changed.
     expect(cells[columns.indexOf('vatCents')]).toBe('17');
     expect(cells[columns.indexOf('refundedCents')]).toBe('40');
+    expect(cells[columns.indexOf('takenBackCents')]).toBe('25');
     expect(cells[columns.indexOf('updatedAt')]).toBe(
       '2026-08-03T10:00:00.000Z',
     );
@@ -393,7 +396,7 @@ describe('ClickHouseLoadService', () => {
       new URL(address).searchParams.get('query'),
     );
     expect(drop).toBe(
-      `ALTER TABLE transactions ${RETIRED_PAYMENT_COLUMNS.map((c) => `DROP COLUMN IF EXISTS ${c}`).join(', ')}`,
+      `ALTER TABLE transactions ADD COLUMN IF NOT EXISTS takenBackCents Int32 DEFAULT 0, ${RETIRED_PAYMENT_COLUMNS.map((c) => `DROP COLUMN IF EXISTS ${c}`).join(', ')}`,
     );
     expect(drop).toContain('DROP COLUMN IF EXISTS receiverId');
     expect(insert).toBe('INSERT INTO transactions FORMAT CSVWithNames');

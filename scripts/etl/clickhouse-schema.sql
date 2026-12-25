@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS circlesfera_analytics.transactions (
   amount Int32,
   vatCents Int32 DEFAULT 0,
   refundedCents Int32 DEFAULT 0,
+  takenBackCents Int32 DEFAULT 0,
   currency String,
   status String,
   senderId Nullable(String),
@@ -67,6 +68,7 @@ TTL toDateTime(createdAt) + INTERVAL 24 MONTH;
 ALTER TABLE circlesfera_analytics.transactions
   ADD COLUMN IF NOT EXISTS vatCents Int32 DEFAULT 0 AFTER amount,
   ADD COLUMN IF NOT EXISTS refundedCents Int32 DEFAULT 0 AFTER vatCents,
+  ADD COLUMN IF NOT EXISTS takenBackCents Int32 DEFAULT 0 AFTER refundedCents,
   ADD COLUMN IF NOT EXISTS updatedAt DateTime64(3) DEFAULT createdAt AFTER createdAt,
   DROP COLUMN IF EXISTS receiverId,
   DROP COLUMN IF EXISTS receiverProfileId,

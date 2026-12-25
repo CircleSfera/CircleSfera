@@ -70,13 +70,13 @@ describe('ReviewService', () => {
           type: 'PROMOTION_PAYMENT',
           status: 'COMPLETED',
           _count: { _all: 3 },
-          _sum: { amount: 600, refundedCents: null },
+          _sum: { amount: 600, refundedCents: null, takenBackCents: 200 },
         },
         {
           type: 'STRIPE_SUBSCRIPTION',
           status: 'REFUNDED',
           _count: { _all: 1 },
-          _sum: { amount: null, refundedCents: 500 },
+          _sum: { amount: null, refundedCents: 500, takenBackCents: null },
         },
       ]);
       prisma.report.groupBy.mockResolvedValue([
@@ -97,6 +97,7 @@ describe('ReviewService', () => {
             count: 3,
             amountCents: 600,
             refundedCents: 0,
+            takenBackCents: 200,
           },
           {
             type: 'STRIPE_SUBSCRIPTION',
@@ -104,6 +105,7 @@ describe('ReviewService', () => {
             count: 1,
             amountCents: 0,
             refundedCents: 500,
+            takenBackCents: 0,
           },
         ],
         reports: { RESOLVED: 7 },

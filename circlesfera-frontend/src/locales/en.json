@@ -5392,7 +5392,7 @@
         "payments": "Payments made",
         "payments_hint_one": "{{count}} payment",
         "payments_hint_other": "{{count}} payments",
-        "refunds_disputes": "Refunded",
+        "refunds_disputes": "Given back",
         "disputes_hint_one": "{{count}} dispute",
         "disputes_hint_other": "{{count}} disputes"
       },
@@ -5477,6 +5477,7 @@
       "payments_count_one": "{{count}} payment",
       "payments_count_other": "{{count}} payments",
       "refunded": "{{amount}} refunded",
+      "taken_back": "{{amount}} taken back by the bank",
       "closed_on": "Closed {{date}}"
     },
     "company_verifications": {
