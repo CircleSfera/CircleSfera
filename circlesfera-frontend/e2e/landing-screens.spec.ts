@@ -321,7 +321,18 @@ async function drawn(
   await phone.scrollIntoViewIfNeeded();
   await phone.locator('.landing-phone-screen > *').first().waitFor();
   await guest.evaluate(() => document.fonts.ready);
-  await guest.waitForTimeout(300);
+  // The pictures on the screen of the phone are asked for when they are about
+  // to be seen, and someone's picture is only shown once it has arrived.
+  await phone.locator('.landing-phone-screen').evaluate(async (screen) => {
+    const seen = screen.getBoundingClientRect();
+    const pictures = [...screen.querySelectorAll('img')].filter((picture) => {
+      const { top, height } = picture.getBoundingClientRect();
+      const middle = top + height / 2;
+      return middle > seen.top && middle < seen.bottom;
+    });
+    await Promise.all(pictures.map((picture) => picture.decode()));
+  });
+  await guest.waitForTimeout(400);
   const found = await pieces(guest, '#measured .landing-phone-screen');
   await context.close();
   return found;
