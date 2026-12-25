@@ -57,12 +57,13 @@ export function promotionReaches(
 /**
  * Whether what is paid for is aimed at a person now. It is asked before a view
  * is charged: whom it is aimed at, or the language they use, may have changed
- * since it was given to them.
+ * since it was given to them, or they may object now to ads chosen by context,
+ * as those with topics are.
  */
 export async function stillReaches(
   db: Pick<Prisma.TransactionClient, 'user'>,
   userId: string,
-  aimed: { countries: string[]; languages: string[] },
+  aimed: { countries: string[]; languages: string[]; topics?: string[] },
 ): Promise<boolean> {
   const user = await db.user.findUnique({
     where: { id: userId },
@@ -74,6 +75,7 @@ export async function stillReaches(
     },
   });
   if (!user) return false;
+  if (user.adContextObjection && aimed.topics?.length) return false;
   return promotionReaches(
     { countries: aimed.countries.join(','), languages: aimed.languages },
     { country: adCountryOf(user), language: user.locale },

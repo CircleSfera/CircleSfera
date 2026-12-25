@@ -22,7 +22,7 @@ export function useAccountLocaleSync() {
     if (accountLocale === appLocale) return;
     usersApi
       .updateLocale(appLocale)
-      .then(() => {
+      .then(async () => {
         const { profile, setProfile } = useAuthStore.getState();
         if (profile?.user) {
           setProfile({
@@ -31,6 +31,8 @@ export function useAccountLocaleSync() {
           });
         }
         for (const list of ['feed', 'frames']) {
+          // One on its way may be of the language before.
+          await queryClient.cancelQueries({ queryKey: [list] });
           void queryClient.invalidateQueries({ queryKey: [list] });
         }
       })

@@ -546,6 +546,18 @@ describe('AdDeliveryService', () => {
       },
     );
 
+    it('chosen by its topics does nothing once the person objects to it', async () => {
+      const { ad, adSet } = onTheAir({ adSet: { topics: ['travel'] } });
+      const ofEveryone = onTheAir();
+      await give(ad.id);
+      await give(ofEveryone.ad.id);
+      const eva = db.users.find(({ id }) => id === 'eva');
+      Object.assign(eva ?? {}, { adContextObjection: { userId: 'eva' } });
+      expect(await see(ad.id)).toEqual({ success: false });
+      expect(adSet.viewCount ?? 0).toBe(0);
+      expect(await see(ofEveryone.ad.id)).toEqual({ success: true });
+    });
+
     it('never spends more than the day has, nor than the campaign paid', async () => {
       const { ad, adSet, campaign } = onTheAir({
         adSet: { budgetCents: 3, startsOn: TODAY, endsOn: day('2026-03-11') },

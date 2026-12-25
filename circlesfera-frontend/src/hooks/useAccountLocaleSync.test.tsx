@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -60,6 +64,31 @@ describe('useAccountLocaleSync', () => {
       true,
     ]);
     expect(isOld(['stories'])).toBe(false);
+  });
+
+  it('reads again a list that was on its way when the account changed', async () => {
+    signedIn('es');
+    queryClient.removeQueries({ queryKey: ['feed'] });
+    const answers: ((list: string) => void)[] = [];
+    const read = vi.fn(
+      () => new Promise<string>((resolve) => answers.push(resolve)),
+    );
+    const { result } = renderHook(
+      () => useQuery({ queryKey: ['feed', 'foryou'], queryFn: read }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      },
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+    setup('en');
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    answers[0]('in Spanish');
+    answers[1]('in English');
+    await waitFor(() => expect(result.current.data).toBe('in English'));
   });
 
   it('does nothing when the account already matches', async () => {
