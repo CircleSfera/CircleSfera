@@ -692,18 +692,34 @@ describe('LiveReplayMaker', () => {
         if (file.endsWith(guest)) throw new Error('Invalid data');
         return [{ from: 0, to: 90 }];
       });
-      await maker.make(STREAM);
+      // It may be read the next time: only on the last try is it left out.
+      await expect(maker.make(STREAM)).rejects.toThrow('Invalid data');
+      expect(runFfmpeg).not.toHaveBeenCalled();
+      await maker.make(STREAM, { lastTry: true });
       expect(graph).not.toContain('drawbox');
       expect(fs.readdirSync(recordings)).toEqual([guest]);
     });
 
-    it('is tried again when nothing of the host can be read', async () => {
-      recorded(hostPart(FILE));
-      vi.mocked(stretchesOf).mockRejectedValue(new Error('Invalid data'));
-      const made = maker.make(STREAM);
-      await expect(made).rejects.toThrow('cannot be read');
-      await expect(made).rejects.not.toBeInstanceOf(UnrecoverableError);
-      expect(fs.readdirSync(recordings)).toEqual([FILE]);
+    it('has in order what is heard in a silence of another file', async () => {
+      const other = SOUND.replace('A1', 'A2');
+      holds = {
+        [SOUND]: [
+          [0, 10],
+          [100, 110],
+        ],
+        [other]: [[0, 10]],
+      };
+      recorded(hostPart(FILE), hostPart(SOUND), hostPart(other, later(50_000)));
+      await maker.make(STREAM);
+      const list = lists['host-AUDIO.ogg.txt'];
+      expect(list).not.toContain('-50.000');
+      expect(list.match(/(?<=\/|\\)[^/\\']+(?=')/g)).toEqual([
+        'host-0.ogg',
+        'silence.ogg',
+        other,
+        'silence.ogg',
+        'host-1.ogg',
+      ]);
     });
 
     it('has the first twenty guests, and keeps the files of the others', async () => {

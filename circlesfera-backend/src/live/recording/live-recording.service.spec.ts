@@ -69,6 +69,14 @@ const CO_FILE = `${CO_PART}.webm`;
 
 type Mock = ReturnType<typeof vi.fn>;
 
+// A job as the recorder tells of it.
+const job = (egressId: string, over: object = {}) => ({
+  egressId,
+  request: { case: undefined },
+  fileResults: [],
+  ...over,
+});
+
 describe('LiveRecordingService', () => {
   let settings: Record<string, string | undefined>;
   let prisma: {
@@ -538,9 +546,9 @@ describe('LiveRecordingService', () => {
       sdk.startEgress.mockRejectedValue(new Error('timed out'));
       held = [{ egressId: 'EG_KEPT' }];
       sdk.listEgress.mockResolvedValue([
-        { egressId: 'EG_A' },
-        { egressId: 'EG_KEPT' },
-        { egressId: 'EG_B' },
+        job('EG_A'),
+        job('EG_KEPT'),
+        job('EG_B'),
       ]);
       sdk.stopEgress.mockRejectedValueOnce(
         new ServerError('twirp', 'EGRESS_ENDING', 412, 'failed_precondition'),
@@ -565,16 +573,30 @@ describe('LiveRecordingService', () => {
 
     it('leaves the job of another part that waits for its own', async () => {
       sdk.startEgress.mockRejectedValue(new Error('refused'));
-      // The microphone, asked for at the same moment.
-      held = [{ egressId: null }];
-      const writes = (name: string) => [{ filename: `/out/${name}` }];
-      sdk.listEgress.mockResolvedValue([
-        { egressId: 'EG_OTHER', fileResults: writes('live-s1-host-TR_A1-1') },
-        { egressId: 'EG_OWN', fileResults: writes(HOST_PART) },
-        { egressId: 'EG_UNSAID', fileResults: [] },
-      ]);
+      const writes = (name: string) => [{ filename: `/out/${name}.webm` }];
+      const askedFor = (name: string) => ({
+        case: 'egress',
+        value: {
+          outputs: [
+            { config: { case: 'file', value: { filepath: `/out/${name}` } } },
+          ],
+        },
+      });
+      sdk.listEgress.mockImplementation(async () => {
+        // The microphone, asked for at the same moment: read once the jobs
+        // are, or its own would be taken for a stray one.
+        held = [{ egressId: null }];
+        return [
+          job('EG_OTHER', { fileResults: writes('live-s1-host-TR_A1-1') }),
+          job('EG_SAYS', { fileResults: writes(HOST_PART) }),
+          job('EG_ASKED', { request: askedFor(HOST_PART) }),
+          job('EG_UNSAID'),
+        ];
+      });
+      // One that cannot be stopped leaves the others.
+      sdk.stopEgress.mockRejectedValueOnce(new Error('unreachable'));
       await service.recordTrack('s1', 'host-1', camera);
-      expect(sdk.stopEgress.mock.calls).toEqual([['EG_OWN']]);
+      expect(sdk.stopEgress.mock.calls).toEqual([['EG_SAYS'], ['EG_ASKED']]);
     });
 
     it('stops the job when the check gave the part up before the recorder answered', async () => {
@@ -986,6 +1008,7 @@ describe('LiveRecordingService', () => {
       file: HOST_PART,
       status: 'RECORDING',
       startedAt: minutesAgo(10),
+      endedAt: null,
       ...over,
     });
     const coPart = (over: Record<string, unknown> = {}) => ({
@@ -996,6 +1019,7 @@ describe('LiveRecordingService', () => {
       file: CO_PART,
       status: 'RECORDING',
       startedAt: minutesAgo(5),
+      endedAt: null,
       ...over,
     });
     const running = (over: Record<string, unknown> = {}) => ({
@@ -1097,6 +1121,7 @@ describe('LiveRecordingService', () => {
               file: true,
               status: true,
               startedAt: true,
+              endedAt: true,
             },
             orderBy: { startedAt: 'asc' },
           },
@@ -1223,6 +1248,65 @@ describe('LiveRecordingService', () => {
             data: expect.objectContaining({ file: 'live-s1-host-TR_V1-2' }),
           }),
         );
+      });
+
+      it('looks again for a job whose start was given up a moment ago', async () => {
+        const given = (over: object) =>
+          hostPart({ status: 'FAILED', egressId: null, ...over });
+        prisma.liveStream.findMany.mockReset().mockResolvedValue([]);
+        prisma.liveStream.findMany.mockResolvedValueOnce([
+          running({
+            recordingParts: [
+              given({ endedAt: minutesAgo(1) }),
+              given({ endedAt: minutesAgo(30), file: 'long-ago' }),
+            ],
+          }),
+        ]);
+        sdk.listEgress.mockResolvedValue([
+          job('EG_LATE', { fileResults: [{ filename: `/out/${HOST_PART}` }] }),
+        ]);
+        fs.writeFileSync(raw(HOST_FILE), 'raw');
+        await service.check(NOW);
+        expect(sdk.stopEgress).toHaveBeenCalledWith('EG_LATE');
+        expect(fs.existsSync(raw(HOST_FILE))).toBe(false);
+        expect(prisma.liveRecordingPart.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ file: { notIn: [HOST_PART] } }),
+          }),
+        );
+      });
+
+      it('deletes what was kept of the guests of a broadcast not recorded, unless something of its host is', async () => {
+        const unrecorded = () =>
+          running({
+            recordingParts: [
+              ...Array.from({ length: 3 }, () =>
+                hostPart({ status: 'FAILED' }),
+              ),
+              coPart({ status: 'DONE', file: CO_FILE }),
+            ],
+          });
+        fs.writeFileSync(raw(CO_FILE), 'raw');
+        prisma.liveStream.findMany.mockReset().mockResolvedValue([]);
+        // Something of the host began to be kept meanwhile.
+        prisma.liveStream.findMany.mockResolvedValueOnce([unrecorded()]);
+        prisma.liveStream.updateMany.mockResolvedValueOnce({ count: 0 });
+        await service.check(NOW);
+        expect(fs.existsSync(raw(CO_FILE))).toBe(true);
+
+        prisma.liveStream.findMany.mockResolvedValueOnce([unrecorded()]);
+        await service.check(NOW);
+        expect(prisma.liveStream.updateMany).toHaveBeenLastCalledWith({
+          where: {
+            id: 's1',
+            recordingStatus: 'RECORDING',
+            recordingParts: {
+              none: { role: 'HOST', status: { not: 'FAILED' } },
+            },
+          },
+          data: { recordingStatus: 'FAILED' },
+        });
+        expect(fs.existsSync(raw(CO_FILE))).toBe(false);
       });
 
       it.each([
@@ -1549,7 +1633,7 @@ describe('LiveRecordingService', () => {
           ],
         }),
       ]);
-      sdk.listEgress.mockResolvedValue([{ egressId: 'EG_LATE' }]);
+      sdk.listEgress.mockResolvedValue([job('EG_LATE')]);
       fs.writeFileSync(raw(HOST_FILE), 'raw');
       fs.writeFileSync(raw(CO_FILE), 'raw');
       // s2's part was given up by another server first.

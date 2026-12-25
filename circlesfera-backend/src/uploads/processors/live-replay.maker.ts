@@ -574,7 +574,14 @@ export class LiveReplayMaker {
     }
   }
 
-  async make(streamId: string | undefined): Promise<void> {
+  /**
+   * Makes the replay of a broadcast. A file that cannot be read stops it, for
+   * another try, but on the last one: then it is made without that file.
+   */
+  async make(
+    streamId: string | undefined,
+    { lastTry = false }: { lastTry?: boolean } = {},
+  ): Promise<void> {
     if (!streamId) {
       throw new UnrecoverableError('Missing broadcast for its replay');
     }
@@ -633,7 +640,11 @@ export class LiveReplayMaker {
         limitMs,
         `The replay of broadcast ${stream.id} timed out`,
         async (signal) => {
-          const files = await this.readFiles(parts, leftOut, signal);
+          const files = await this.readFiles(
+            parts,
+            { lastTry, signal },
+            leftOut,
+          );
           const { host, guests, lastsMs } = await this.layOut(
             files,
             parts,
@@ -739,13 +750,13 @@ export class LiveReplayMaker {
   /**
    * Reads when each file holds something. The recorder says when it began to
    * listen, and the file how long after that something came. One with nothing
-   * in it is nothing of the replay. Nor is one that cannot be read, which is
-   * kept, added to `leftOut`: the others are worth a replay.
+   * in it is nothing of the replay. Nor is one that cannot be read, on the
+   * last try, which is kept, added to `leftOut`: the others are worth a replay.
    */
   private async readFiles(
     parts: RecordedPart[],
+    { lastTry, signal }: { lastTry: boolean; signal: AbortSignal },
     leftOut: Set<string>,
-    signal: AbortSignal,
   ): Promise<RecordedFile[]> {
     const files: RecordedFile[] = [];
     for (const part of parts) {
@@ -754,8 +765,8 @@ export class LiveReplayMaker {
       const stretches = await stretchesOf(part.file, PICTURE_PAUSE_SEC, {
         signal,
       }).catch((error: unknown) => {
-        // Out of time, and not the file's fault.
-        if (signal.aborted) throw error;
+        // Out of time, or it may be read the next time.
+        if (signal.aborted || !lastTry) throw error;
         this.logger.warn(
           `The recording ${path.basename(part.file)} cannot be read: left out`,
         );
@@ -794,10 +805,7 @@ export class LiveReplayMaker {
   ): Promise<{ host: ReplayPerson; guests: ReplayGuest[]; lastsMs: number }> {
     const ofHost = files.filter((file) => file.profileId === null);
     if (ofHost.length === 0) {
-      // One that could not be read may be the next time.
-      throw leftOut.size > 0
-        ? new Error('What was recorded of the host cannot be read')
-        : new UnrecoverableError('Nothing was recorded of the host');
+      throw new UnrecoverableError('Nothing was recorded of the host');
     }
     const startMs = Math.min(...files.map(begins));
     const hostThereMs = Math.max(
@@ -970,7 +978,8 @@ export class LiveReplayMaker {
         heard.push({ ...file, file: piece, zeroMs: fromMs, shown });
       }
     }
-    return heard;
+    // One of them may have been heard in a silence of another.
+    return heard.toSorted((a, b) => begins(a) - begins(b));
   }
 
   // A file with nothing to be heard, made once for each replay.

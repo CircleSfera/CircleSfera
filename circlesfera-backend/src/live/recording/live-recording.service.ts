@@ -6,6 +6,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import type {
   LiveRecordingPartStatus,
   LiveRecordingRole,
+  Prisma,
 } from '@prisma/client';
 import {
   EgressClient,
@@ -103,6 +104,20 @@ const alreadyStopped = (error: unknown): boolean =>
       error.message,
     ));
 
+// The files a job writes, as it was asked for them and as it says, without
+// what the recorder adds to their names.
+const filesOf = ({ request, fileResults }: EgressInfo): string[] => {
+  const asked =
+    request.case === 'egress'
+      ? request.value.outputs.flatMap(({ config }) =>
+          config.case === 'file' ? [config.value.filepath] : [],
+        )
+      : [];
+  return [...asked, ...fileResults.map(({ filename }) => filename)].map(
+    (file) => path.posix.parse(file).name,
+  );
+};
+
 /** An answer of the live service, given up after a while. */
 async function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -132,6 +147,7 @@ interface Part {
   file: string;
   status: LiveRecordingPartStatus;
   startedAt: Date;
+  endedAt: Date | null;
 }
 
 const PART_SELECT = {
@@ -142,7 +158,12 @@ const PART_SELECT = {
   file: true,
   status: true,
   startedAt: true,
+  endedAt: true,
 } as const;
+
+// How long a job is looked for after its start was given up: the recorder may
+// have begun it all the same.
+const STRAY_LOOKED_FOR_MS = 10 * 60 * 1000;
 
 // How many parts of broadcasts not recorded any more are let go a minute.
 const LET_GO_PAGE = 200;
@@ -329,24 +350,25 @@ export class LiveRecordingService {
     files: string[],
   ): Promise<void> {
     try {
+      // The jobs first: a part is there before its job is, so one that starts
+      // meanwhile is not taken for a stray one.
+      const jobs = await this.egress().listEgress({
+        roomName: streamId,
+        active: true,
+      });
       const held = await this.prisma.liveRecordingPart.findMany({
         where: { streamId, status: 'RECORDING', file: { notIn: files } },
         select: { egressId: true },
       });
       const kept = new Set(held.map((part) => part.egressId));
-      const writesThem = ({ fileResults }: EgressInfo) =>
-        fileResults.some(({ filename }) =>
-          files.some((file) => filename.includes(file)),
-        );
-      const jobs = await this.egress().listEgress({
-        roomName: streamId,
-        active: true,
-      });
       for (const job of jobs) {
         if (kept.has(job.egressId)) continue;
-        if (!kept.has(null) || writesThem(job)) {
-          await this.stopJob(job.egressId);
+        if (kept.has(null) && !filesOf(job).some((f) => files.includes(f))) {
+          continue;
         }
+        await this.stopJob(job.egressId).catch((error: unknown) =>
+          this.notStopped(streamId, error),
+        );
       }
     } catch (error: unknown) {
       this.logger.warn(
@@ -989,12 +1011,34 @@ export class LiveRecordingService {
       part.status = await this.checkPart(stream, part, over, now);
     }
     if (over) return this.finish(stream.id);
+    const givenUp = stream.recordingParts.filter(
+      ({ status, egressId, endedAt }) =>
+        status === 'FAILED' &&
+        egressId === null &&
+        endedAt !== null &&
+        now.getTime() - endedAt.getTime() < STRAY_LOOKED_FOR_MS,
+    );
+    if (givenUp.length > 0) {
+      await this.stopStrayJobs(
+        stream.id,
+        givenUp.map((part) => part.file),
+      );
+    }
     if (this.nothingOfHost(stream.recordingParts)) {
+      // Unless something of theirs has begun to be kept since it was read.
+      const { count } = await this.markFailed(stream.id, {
+        recordingParts: { none: { role: 'HOST', status: { not: 'FAILED' } } },
+      });
+      if (count === 0) return false;
       this.logger.error(
         `Broadcast ${stream.id} is not being recorded: nothing of its host could be`,
       );
-      await this.markFailed(stream.id);
       await this.stop(stream.id);
+      await this.removeFiles(
+        stream.recordingParts
+          .filter((part) => part.status === 'DONE')
+          .map((part) => part.file),
+      );
       return false;
     }
     await this.recordWhatIsMissed(stream.id, stream.recordingParts);
@@ -1166,9 +1210,12 @@ export class LiveRecordingService {
     });
   }
 
-  private markFailed(streamId: string) {
+  private markFailed(
+    streamId: string,
+    where: Prisma.LiveStreamWhereInput = {},
+  ) {
     return this.prisma.liveStream.updateMany({
-      where: { id: streamId, recordingStatus: 'RECORDING' },
+      where: { id: streamId, recordingStatus: 'RECORDING', ...where },
       data: { recordingStatus: 'FAILED' },
     });
   }

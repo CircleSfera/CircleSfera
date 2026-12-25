@@ -43,13 +43,11 @@ export class LiveReplayProcessor extends WorkerHost {
       await job.moveToDelayed(Date.now() + ROOM_WAIT_MS, token);
       throw new DelayedError();
     }
+    const lastTry = (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
     try {
-      await this.replays.make(streamId);
+      await this.replays.make(streamId, { lastTry });
     } catch (error) {
-      const finalAttempt =
-        error instanceof UnrecoverableError ||
-        (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
-      if (finalAttempt) {
+      if (lastTry || error instanceof UnrecoverableError) {
         await this.replays.markFailed(streamId).catch(() => undefined);
       }
       throw error;
