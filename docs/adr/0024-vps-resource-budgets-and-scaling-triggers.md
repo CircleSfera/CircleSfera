@@ -238,3 +238,27 @@ Measured on the same kind of machine as above, with what the two ways take of th
   sent above, or their recordings 70% of the 80 cameras and microphones of those 40 people
   (`circlesfera-backend/src/health/resource-budgets.ts`). Nothing is refused by it.
 - **What is not known** stays as above: the speed of the server's own processors and network.
+
+## Update (2026-12-25): what ads take of the database, measured
+
+`.github/workflows/ops-ad-queries.yml` fills an empty Postgres on a machine of GitHub with 200,000
+people, 2,000 campaigns on the air with 3 ads each, 40,000 over and 1.8 million rows of who saw what,
+and times the app's own services. It fails when one goes over its budget
+(`circlesfera-backend/test/load/ad-queries.load-spec.ts`).
+
+| What | Half of the runs under | Budget |
+| --- | --- | --- |
+| Choosing the ads of a page: feed, Frames, someone who objects, someone who hid 200 advertisers | 29, 26, 21 and 25 ms | 60 ms |
+| Charging a view | 14 ms | 60 ms |
+| Counting the people there are to reach, by country and language (every ten minutes at most) | 76 ms | 3 s |
+| Looking for views that were not real, each hour: with none | 1 ms | 3 s |
+| The same, with 30 accounts labelled as automated (50 campaigns, one run) | 347 ms | none |
+| Erasing who saw what, each night, with nothing to erase | under 1 ms | 60 s |
+
+- **Choosing the ads of a page took 146 ms before**, with 4,000 campaigns over: it read every ad on
+  the air with its post and its advertiser. Now the ad sets are drawn first, by the budget they have
+  left, and only the ads of the first 60 are read; more when too few of those can be shown.
+- **What grows:** the first read brings every ad set on the air that reaches the person, so it grows
+  with the campaigns running at once, not with those over. Past some 5,000 at once, measure again.
+- **What is not known:** the speed of the server's own processors, what many pages asked for at the
+  same time take, and an erasure with rows to erase.

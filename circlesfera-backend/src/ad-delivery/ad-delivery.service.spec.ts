@@ -406,6 +406,86 @@ describe('AdDeliveryService', () => {
       expect(await shownTo()).toEqual([ad.id]);
     });
 
+    it('looks further when none of the first ones can be shown', async () => {
+      for (let i = 0; i < 400; i++) onTheAir({ company: null });
+      const { ad } = onTheAir({ adSet: { budgetCents: 1 } });
+      expect(await shownTo()).toEqual([ad.id]);
+    });
+
+    it('reads the ads of a few ad sets, however many are on the air', async () => {
+      for (let i = 0; i < 300; i++) onTheAir();
+      const prisma = db.prisma();
+      const read = vi.spyOn(prisma.ad, 'findMany');
+      const counted = new AdDeliveryService(
+        prisma as never,
+        { decrypt: (text: string) => text } as never,
+      );
+      const given = await counted.candidates(viewer(), 'FEED', page, NOON);
+      expect(given).toHaveLength(30);
+      expect(read).toHaveBeenCalledTimes(1);
+      const [[{ where }]] = read.mock.calls as unknown as [
+        [{ where: { AND: [{ adSetId: { in: string[] } }] } }],
+      ];
+      expect(where.AND[0].adSetId.in.length).toBeLessThanOrEqual(60);
+    });
+
+    it('stops once each advertiser has all the ads it may, however many sets they have', async () => {
+      for (let i = 0; i < 400; i++) onTheAir({ shop: `shop-${i % 4}` });
+      const prisma = db.prisma();
+      const read = vi.spyOn(prisma.ad, 'findMany');
+      const counted = new AdDeliveryService(
+        prisma as never,
+        { decrypt: (text: string) => text } as never,
+      );
+      const given = await counted.candidates(viewer(), 'FEED', page, NOON);
+      expect(given).toHaveLength(12);
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the turn of an ad set for its next ad when one cannot be shown', async () => {
+      const { adSet } = onTheAir({
+        shop: 'large',
+        adSet: { budgetCents: 100_000 },
+      });
+      onTheAir({ shop: 'large' }).ad.adSetId = adSet.id;
+      for (let i = 0; i < 40; i++) onTheAir();
+      let together = 0;
+      for (let i = 0; i < 100; i++) {
+        const given = await service.candidates(
+          viewer(),
+          'FEED',
+          [`p-${i}`],
+          NOON,
+        );
+        const places = given.flatMap((one, at) =>
+          one.advertiserId === 'large' ? [at] : [],
+        );
+        if (places.length === 2 && places[1] === places[0] + 1) together++;
+      }
+      expect(together).toBeGreaterThan(95);
+    });
+
+    it('gives an ad set no more turns for having more ads', async () => {
+      const { adSet } = onTheAir({ shop: 'many' });
+      for (let i = 0; i < 9; i++) {
+        onTheAir({ shop: 'many' }).ad.adSetId = adSet.id;
+      }
+      // Left without ads, these sets take no place.
+      const { ad: only } = onTheAir({ shop: 'one' });
+      let first = 0;
+      for (let i = 0; i < 400; i++) {
+        const [one] = await service.candidates(
+          viewer(),
+          'FEED',
+          [`p-${i}`],
+          NOON,
+        );
+        if (one.ad.id === only.id) first++;
+      }
+      expect(first / 400).toBeGreaterThan(0.4);
+      expect(first / 400).toBeLessThan(0.6);
+    });
+
     it('reads the companies of a page at once, however many there are', async () => {
       for (let i = 0; i < 12; i++) onTheAir();
       const prisma = db.prisma();

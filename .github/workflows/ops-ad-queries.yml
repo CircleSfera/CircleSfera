@@ -1,0 +1,84 @@
+name: Ops — ad queries measured
+
+# Measures what choosing an ad, charging its view and the jobs around it take
+# of a database with many people, campaigns and views, all of them made up, on
+# a Postgres of this job alone. It never touches production, staging or real
+# users' data. It runs on pull requests that change those queries, and by
+# hand; the figures are in the summary of the run.
+on:
+  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths:
+      - circlesfera-backend/src/ad-delivery/**
+      - circlesfera-backend/src/creator/use-cases/promotions/queries/estimate-promotion-reach.query.ts
+      - circlesfera-backend/test/load/**
+      - circlesfera-backend/vitest.load.config.ts
+      - .github/workflows/ops-ad-queries.yml
+
+concurrency:
+  group: ad-queries-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # The pinned images the jobs start from are kept in this repository's
+  # own registry.
+  packages: read
+
+jobs:
+  measure:
+    name: What ads take of the database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # Our own copy of the pinned image (see scripts/mirror-images.txt).
+        image: ghcr.io/circlesfera/circlesfera/mirror/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_USER: prisma
+          POSTGRES_PASSWORD: prisma
+          POSTGRES_DB: ad_queries
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prisma -d ad_queries"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://prisma:prisma@localhost:5432/ad_queries
+      AD_QUERIES_DATABASE_IS_DISPOSABLE: 'yes'
+      NODE_ENV: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: "Shared: Install and Build"
+        run: |
+          cd circlesfera-shared
+          npm ci
+          npm run build
+
+      - name: "Backend: Install and Migrate"
+        run: |
+          cd circlesfera-backend
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Measure
+        run: |
+          cd circlesfera-backend
+          npx vitest run --config ./vitest.load.config.ts

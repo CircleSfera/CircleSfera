@@ -582,7 +582,10 @@ export class FakeAdCampaigns {
       ),
       adSet: this.table(
         () => this.adSets,
-        this.withAds,
+        (adSet) => ({
+          ...this.withAds(adSet),
+          campaign: this.campaigns.find(({ id }) => id === adSet.campaignId),
+        }),
         (id) => this.dropAdSets((adSet) => adSet.id === id),
       ),
       ad: this.table(
