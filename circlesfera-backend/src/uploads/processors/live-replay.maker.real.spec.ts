@@ -101,7 +101,9 @@ describe.skipIf(!hasFfmpeg)(
       });
       fs.writeFileSync(list, ['ffconcat version 1.0', ...lines].join('\n'));
       const read = ['-f', 'concat', '-safe', '0', '-i', list];
-      recorded(who, 'AUDIO', atSec, ...read, '-c:a', 'copy');
+      // Every piece of sound says when it is.
+      const pages = ['-page_duration', '20000'];
+      recorded(who, 'AUDIO', atSec, ...read, '-c:a', 'copy', ...pages);
     };
 
     // Makes the replay of what was recorded, and starts anew.

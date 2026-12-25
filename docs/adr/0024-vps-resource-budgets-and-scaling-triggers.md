@@ -231,4 +231,7 @@ Measured on the same kind of machine as above, with what the two ways take of th
 - **A replay takes more to be made** than when the host's file was used nearly as it was, but it is
   made afterwards, one at a time. 93 seconds of live with a guest took 23 seconds on the machine of
   the test.
+- **What a replay takes of the backend's memory:** 0.9 GB with 20 guests, the most it has; the files
+  of any other are left out of it. A microphone turned off for an hour takes 70 MB, given to the
+  converter as a sound; left for it to fill, it took 3.2 GB and put what came next out of place.
 - **What is not known** stays as above: the speed of the server's own processors and network.

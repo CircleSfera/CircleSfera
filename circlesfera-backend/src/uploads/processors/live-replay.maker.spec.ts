@@ -662,8 +662,8 @@ describe('LiveReplayMaker', () => {
         .mock.calls.map(([args]) => args.join(' '))
         .filter((args) => args.includes('-c copy'));
       expect(cuts).toEqual([
-        `-y -seek_timestamp 1 -ss 1.995 -i ${path.join(recordings, SOUND)} -t 18.005 -c copy ${path.join(work, 'host-0.ogg')}`,
-        `-y -seek_timestamp 1 -ss 1499.995 -i ${path.join(recordings, SOUND)} -t 10.005 -c copy ${path.join(work, 'host-1.ogg')}`,
+        `-y -seek_timestamp 1 -ss 1.995 -i ${path.join(recordings, SOUND)} -t 18.005 -c copy -page_duration 20000 ${path.join(work, 'host-0.ogg')}`,
+        `-y -seek_timestamp 1 -ss 1499.995 -i ${path.join(recordings, SOUND)} -t 10.005 -c copy -page_duration 20000 ${path.join(work, 'host-1.ogg')}`,
       ]);
     });
 

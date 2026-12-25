@@ -942,8 +942,7 @@ export class LiveReplayMaker {
       for (const shown of pieces) {
         const fromMs = shown[0].fromMs;
         const lastsMs = shown[shown.length - 1].toMs - fromMs;
-        const extension = path.extname(file.file);
-        const piece = path.join(work, `${name}-${heard.length}${extension}`);
+        const piece = path.join(work, `${name}-${heard.length}.ogg`);
         // From a moment before, so that its first piece is not left out.
         const at = Math.max(0, fromMs - file.zeroMs - 5);
         await runFfmpeg(
@@ -959,6 +958,11 @@ export class LiveReplayMaker {
             seconds(lastsMs + 5),
             '-c',
             'copy',
+            // A page of the file for each piece of sound: only the end of a
+            // page says when it is, and one with a pause inside would move
+            // what comes before the pause to the end of it.
+            '-page_duration',
+            '20000',
             piece,
           ],
           { signal },
