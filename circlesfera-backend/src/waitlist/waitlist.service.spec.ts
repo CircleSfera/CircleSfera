@@ -6,11 +6,12 @@ import { WaitlistService } from './waitlist.service.js';
 describe('WaitlistService', () => {
   const findFirst = vi.fn();
   const createMany = vi.fn();
+  const updateMany = vi.fn();
   const $executeRaw = vi.fn();
   const sendWaitlistJoinedEmail = vi.fn();
   const service = new WaitlistService(
     {
-      waitlist: { findFirst, createMany },
+      waitlist: { findFirst, createMany, updateMany },
       $executeRaw,
     } as unknown as PrismaService,
     { sendWaitlistJoinedEmail } as unknown as EmailService,
@@ -36,12 +37,25 @@ describe('WaitlistService', () => {
   });
 
   it('leaves an email that is already there as it is, in whatever case', async () => {
-    findFirst.mockResolvedValue({ id: 'w-1' });
+    findFirst.mockResolvedValue({ id: 'w-1', toldOpenAt: null });
     await service.join('ana@example.com', 'es');
 
     expect(findFirst).toHaveBeenCalledWith({
       where: { email: { in: ['ana@example.com'], mode: 'insensitive' } },
-      select: { id: true },
+      select: { id: true, toldOpenAt: true },
+    });
+    expect(createMany).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+    expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();
+  });
+
+  it('tells again, the next time, one who joins after having been told', async () => {
+    findFirst.mockResolvedValue({ id: 'w-1', toldOpenAt: new Date() });
+    await service.join('ana@example.com', 'es');
+
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'w-1' },
+      data: { toldOpenAt: null },
     });
     expect(createMany).not.toHaveBeenCalled();
     expect(sendWaitlistJoinedEmail).not.toHaveBeenCalled();

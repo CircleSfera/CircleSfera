@@ -70,6 +70,10 @@ describe('EmailProcessor', () => {
       data: { to: 'x@example.com', subject: 's', html: 'h' },
     } as Job<any, void, string>;
 
-    await expect(processor.process(job)).rejects.toThrow(UnrecoverableError);
+    const error = await processor.process(job).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnrecoverableError);
+    // Kept with the failed job and logged: never the whole address.
+    expect((error as Error).message).toContain('bad request');
+    expect((error as Error).message).not.toContain('x@example.com');
   });
 });

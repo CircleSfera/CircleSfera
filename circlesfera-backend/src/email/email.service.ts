@@ -103,6 +103,12 @@ export class EmailService {
     return this.mustQueue.exit(act);
   }
 
+  /** Whether emails leave at all: without a key each is skipped, and only a
+   * line in the log says so. */
+  get sends(): boolean {
+    return this.brevo !== null;
+  }
+
   constructor(
     @Inject(ConfigService) private configService: ConfigService,
     @InjectQueue(QUEUE_NAMES.EMAIL_PROCESSING)
@@ -172,11 +178,24 @@ export class EmailService {
   // they can create an account. In the language they joined in, since there
   // is no account to read it from. It carries the link that leaves the list.
   async sendWaitlistJoinedEmail(email: string, locale: EmailContext['locale']) {
+    await this.sendToWaitlist(email, locale, EmailTemplates.waitlistJoined);
+  }
+
+  // Accounts can be created now: what the Waitlist was joined for.
+  async sendWaitlistOpenEmail(email: string, locale: EmailContext['locale']) {
+    await this.sendToWaitlist(email, locale, EmailTemplates.waitlistOpen);
+  }
+
+  private async sendToWaitlist(
+    email: string,
+    locale: EmailContext['locale'],
+    write: (ctx: EmailContext, leaveUrl: string) => RenderedEmail,
+  ) {
     const frontendUrl = this.frontendUrl();
     const token = encodeURIComponent(this.waitlistLeave.tokenForEmail(email));
     await this.send(
       email,
-      EmailTemplates.waitlistJoined(
+      write(
         { locale, frontendUrl },
         `${frontendUrl}/waitlist/leave?token=${token}`,
       ),

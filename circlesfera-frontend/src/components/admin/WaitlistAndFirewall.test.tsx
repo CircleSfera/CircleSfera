@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import catalog from '../../locales/en.json';
 import { adminApi } from '../../services/admin.service';
+import { useAdminAuthStore } from '../../stores/adminAuthStore';
 import { renderWithProviders } from '../../test/test-utils';
 import FirewallTab from './FirewallTab';
 import WaitlistTab from './WaitlistTab';
@@ -13,6 +14,7 @@ vi.mock('../../services/admin.service', () => ({
     createWaitlist: vi.fn(),
     updateWaitlist: vi.fn(),
     deleteWaitlist: vi.fn(),
+    getWaitlistOpening: vi.fn(),
   },
 }));
 vi.mock('../../hooks/useDebouncedValue', () => ({
@@ -103,6 +105,44 @@ describe('WaitlistTab', () => {
     ).toBeInTheDocument();
     expect(api.getWaitlist).toHaveBeenCalledWith(1, 10, undefined);
     expect(screen.getByText('Total: 0 interested')).toBeInTheDocument();
+  });
+
+  it('says when each was told that accounts can be created', async () => {
+    api.getWaitlist.mockResolvedValue(
+      list([entry('ana', { toldOpenAt: '2026-04-02T11:00:00Z' })]) as never,
+    );
+    renderWithProviders(<WaitlistTab />);
+    await screen.findByText('Person ana');
+    expect(
+      within(rowOf('Person ana')).getByText(/^Told on .*2026/),
+    ).toBeInTheDocument();
+  });
+
+  it('offers to tell the list only to staff who may write to many at once', async () => {
+    api.getWaitlistOpening.mockResolvedValue({
+      data: { open: true, waiting: 2, next: 2 },
+    } as never);
+    const signedInWith = (permissions: string[]) =>
+      useAdminAuthStore.setState({
+        admin: { roles: [], permissions } as never,
+      });
+    try {
+      signedInWith(['users']);
+      const { unmount } = renderWithProviders(<WaitlistTab />);
+      await screen.findByText('Nobody on the Waitlist');
+      expect(api.getWaitlistOpening).not.toHaveBeenCalled();
+      unmount();
+
+      signedInWith(['system']);
+      renderWithProviders(<WaitlistTab />);
+      expect(
+        await screen.findByRole('button', {
+          name: catalog.admin.waitlist.opening.button,
+        }),
+      ).toBeInTheDocument();
+    } finally {
+      useAdminAuthStore.setState({ admin: null });
+    }
   });
 
   it('lists each person with their state, and searches from the first page', async () => {

@@ -170,6 +170,23 @@ export const EmailTemplates = {
     };
   },
 
+  waitlistOpen: (ctx: EmailContext, leaveUrl: string): RenderedEmail => {
+    const copy = EMAIL_COPY[ctx.locale];
+    return {
+      subject: copy.waitlistOpen.subject,
+      html: layout(ctx, copy, {
+        title: copy.waitlistOpen.title,
+        content: copy.waitlistOpen.body,
+        button: {
+          text: copy.waitlistOpen.button,
+          url: `${ctx.frontendUrl}/accounts/signup`,
+        },
+        note: copy.waitlistOpen.footer,
+        leave: { text: copy.waitlistLeave, url: leaveUrl },
+      }),
+    };
+  },
+
   verification: (ctx: EmailContext, url: string): RenderedEmail => {
     const copy = EMAIL_COPY[ctx.locale];
     return {

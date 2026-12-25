@@ -125,7 +125,8 @@ describe('EmailService', () => {
         ],
       }).compile();
       const devService = module.get<EmailService>(EmailService);
-      expect(devService).toBeDefined();
+      expect(devService.sends).toBe(false);
+      expect(service.sends).toBe(true);
 
       // Attempting to send an email without API key should exit early without error
       await devService.sendWaitlistJoinedEmail('test@example.com', 'en');
@@ -250,6 +251,22 @@ describe('EmailService', () => {
       expect(
         mBrevoInstance.transactionalEmails.sendTransacEmail,
       ).not.toHaveBeenCalled();
+    });
+
+    it('tells the Waitlist that accounts can be created, with the way in and the way out', async () => {
+      await service.sendWaitlistOpenEmail('test@example.com', 'en');
+      const mail = mockEmailQueue.add.mock.calls[0][1];
+      expect(mail).toMatchObject({
+        to: 'test@example.com',
+        subject: 'You can create your CircleSfera account',
+        headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+      });
+      expect(mail.html).toContain(
+        'href="http://localhost:5173/accounts/signup"',
+      );
+      expect(mail.html).toContain(
+        'href="http://localhost:5173/waitlist/leave?token=leave.token"',
+      );
     });
 
     it('should enqueue a verification email', async () => {

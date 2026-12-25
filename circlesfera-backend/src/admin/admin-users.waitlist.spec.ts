@@ -5,7 +5,12 @@ import { AdminUsersService } from './admin-users.service.js';
 // What the team does with the Waitlist from the panel.
 describe('AdminUsersService: the Waitlist', () => {
   const prisma = {
-    waitlist: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    waitlist: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+    },
     adminAuditLog: { create: vi.fn() },
   };
   const none = {} as never;
@@ -23,6 +28,7 @@ describe('AdminUsersService: the Waitlist', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.waitlist.findFirst.mockResolvedValue(null);
+    prisma.waitlist.findUnique.mockResolvedValue({ email: 'ana@example.com' });
     prisma.waitlist.create.mockResolvedValue({ id: 'w-1' });
     prisma.waitlist.update.mockResolvedValue({ id: 'w-1' });
   });
@@ -73,9 +79,20 @@ describe('AdminUsersService: the Waitlist', () => {
     });
     expect(prisma.waitlist.update).toHaveBeenCalledWith({
       where: { id: 'w-1' },
-      data: { email: 'eva@example.com', name: 'Eva' },
+      // The new address is still to be told of the opening.
+      data: { email: 'eva@example.com', name: 'Eva', toldOpenAt: null },
     });
     expect(logged().details).toBe('Changed: email, name');
+
+    // The panel sends the email also when only the name changes.
+    await service.updateWaitlist('admin-1', 'w-1', {
+      email: 'ana@example.com',
+      name: 'Ana',
+    });
+    expect(prisma.waitlist.update).toHaveBeenLastCalledWith({
+      where: { id: 'w-1' },
+      data: { email: 'ana@example.com', name: 'Ana' },
+    });
 
     await service.updateWaitlist('admin-1', 'w-1', { status: 'REGISTERED' });
     expect(prisma.waitlist.update).toHaveBeenLastCalledWith({

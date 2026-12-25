@@ -2,10 +2,15 @@ import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  TOLD_AT_ONCE,
+  WaitlistOpeningService,
+} from '../src/admin/waitlist-opening.service.js';
 import { AppModule } from '../src/app.module.js';
 import { EmailService } from '../src/email/email.service.js';
 import { WaitlistLeave } from '../src/email/waitlist-leave.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { SystemSettingsService } from '../src/system-settings/system-settings.service.js';
 import { WaitlistService } from '../src/waitlist/waitlist.service.js';
 import { uniqueSuffix } from './utils/unique-id.js';
 
@@ -64,6 +69,87 @@ describe('Waitlist (e2e)', () => {
       expect(await prisma.waitlist.count({ where: { email: other } })).toBe(1);
     } finally {
       await prisma.waitlist.deleteMany({ where: { email: other } });
+    }
+  });
+
+  it('tells once that accounts can be created, and not who has one', async () => {
+    const suffix = uniqueSuffix();
+    const address = (name: string) => `waitlist_${name}_${suffix}@example.com`;
+    const sent: string[] = [];
+    vi.spyOn(app.get(EmailService), 'sendWaitlistOpenEmail').mockImplementation(
+      async (to) => {
+        sent.push(to);
+      },
+    );
+    const open = vi
+      .spyOn(app.get(SystemSettingsService), 'isEnabled')
+      .mockResolvedValue(true);
+    const sends = vi
+      .spyOn(app.get(EmailService), 'sends', 'get')
+      .mockReturnValue(true);
+    const started = new Date();
+    const opening = app.get(WaitlistOpeningService);
+    // The oldest of the list, so that others left by another test do not
+    // fill the turn.
+    await prisma.waitlist.createMany({
+      data: ['ana', 'eva', 'leo', 'mia', 'noa'].map((name) => ({
+        email: address(name),
+        createdAt: new Date(0),
+        // Noa registered, as the team wrote down.
+        status: name === 'noa' ? 'REGISTERED' : 'VALID',
+      })),
+    });
+    // More than are told at a time, one after the other behind those.
+    const many = Array.from({ length: TOLD_AT_ONCE }, (_, i) =>
+      address(`n${String(i).padStart(3, '0')}`),
+    );
+    await prisma.waitlist.createMany({
+      data: many.map((to, i) => ({ email: to, createdAt: new Date(i + 1) })),
+    });
+    const user = await prisma.user.create({
+      data: {
+        email: address('LEO'),
+        dateOfBirth: new Date('2000-01-01'),
+        // Mia's is the email of a sign-in of the account, not its own.
+        signIns: { create: { email: address('MIA'), password: 'unused' } },
+      },
+    });
+    const ours = () => sent.filter((to) => to.includes(suffix)).sort();
+    try {
+      // Those who have waited longest, up to as many as are told at a time.
+      expect(await opening.tellNext(null!)).toMatchObject({
+        told: TOLD_AT_ONCE,
+      });
+      expect(ours()).toEqual([
+        address('ana'),
+        address('eva'),
+        ...many.slice(0, TOLD_AT_ONCE - 2),
+      ]);
+      // The rest, once each though told by two at the same moment.
+      await Promise.all([opening.tellNext(null!), opening.tellNext(null!)]);
+      expect(ours()).toEqual([address('ana'), address('eva'), ...many]);
+      expect(
+        await prisma.waitlist.count({
+          where: {
+            email: { endsWith: `${suffix}@example.com` },
+            toldOpenAt: null,
+          },
+        }),
+      ).toBe(3);
+    } finally {
+      open.mockRestore();
+      sends.mockRestore();
+      await prisma.waitlist.deleteMany({
+        where: { email: { endsWith: `${suffix}@example.com` } },
+      });
+      await prisma.user.delete({ where: { id: user.id } });
+      await prisma.adminAuditLog.deleteMany({
+        where: {
+          action: 'WAITLIST_TOLD_OPEN',
+          adminId: null,
+          createdAt: { gte: started },
+        },
+      });
     }
   });
 

@@ -6,7 +6,11 @@ import {
   QUEUE_NAMES,
 } from '../../common/constants/queue-policy.constants.js';
 import type { SendMailOptions } from '../email.service.js';
-import { EmailService, isTransientBrevoFailure } from '../email.service.js';
+import {
+  EmailService,
+  isTransientBrevoFailure,
+  maskEmail,
+} from '../email.service.js';
 
 @Processor(
   QUEUE_NAMES.EMAIL_PROCESSING,
@@ -35,11 +39,12 @@ export class EmailProcessor extends WorkerHost {
       // on retry -- don't burn the queue's remaining attempts on it.
       if (!isTransientBrevoFailure(error)) {
         const message = error instanceof Error ? error.message : String(error);
+        const to = maskEmail(job.data.to);
         this.logger.warn(
-          `Permanent Brevo failure for ${job.data.to}, not retrying: ${message}`,
+          `Permanent Brevo failure for ${to}, not retrying: ${message}`,
         );
         throw new UnrecoverableError(
-          `Permanent Brevo failure for ${job.data.to}: ${message}`,
+          `Permanent Brevo failure for ${to}: ${message}`,
         );
       }
       throw error;

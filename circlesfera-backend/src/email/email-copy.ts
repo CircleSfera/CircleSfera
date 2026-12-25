@@ -22,6 +22,13 @@ export interface EmailCopy {
     body: string;
     footer: string;
   };
+  waitlistOpen: {
+    subject: string;
+    title: string;
+    body: string;
+    button: string;
+    footer: string;
+  };
   verification: {
     subject: string;
     title: string;
@@ -173,6 +180,14 @@ const en: EmailCopy = {
     body: 'You are on the Waitlist of CircleSfera, the social network that tells you why you see every post. We will write to this address when you can create your account.',
     footer:
       'We only use this address for that. If you did not ask for it, or want to leave the list, use the link below and we will delete it.',
+  },
+  waitlistOpen: {
+    subject: 'You can create your CircleSfera account',
+    title: 'The door is open',
+    body: 'You are on the CircleSfera Waitlist to know when you could create your account. You can now. You must be 16 or older.',
+    button: 'Create my account',
+    footer:
+      'If you would rather not, use the link below and we will delete this address.',
   },
   verification: {
     subject: 'Verify your CircleSfera account',
@@ -359,6 +374,14 @@ const es: EmailCopy = {
     body: 'Estás en la Waitlist de CircleSfera, la red social que te dice por qué ves cada publicación. Te escribiremos a esta dirección cuando puedas crear tu cuenta.',
     footer:
       'Solo usamos esta dirección para eso. Si no lo has pedido tú, o quieres salir de la lista, usa el enlace de abajo y la borramos.',
+  },
+  waitlistOpen: {
+    subject: 'Ya puedes crear tu cuenta en CircleSfera',
+    title: 'La puerta está abierta',
+    body: 'Estás en la Waitlist de CircleSfera para saber cuándo podías crear tu cuenta. Ya puedes. Debes tener 16 años o más.',
+    button: 'Crear mi cuenta',
+    footer:
+      'Si prefieres no hacerlo, usa el enlace de abajo y borramos esta dirección.',
   },
   verification: {
     subject: 'Verifica tu cuenta en CircleSfera',
