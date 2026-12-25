@@ -16,6 +16,7 @@ import {
 } from '../auth/decorators/current-user.decorator.js';
 import { EmailVerifiedGuard } from '../auth/guards/email-verified.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { AcceptGuestDto } from './dto/accept-guest.dto.js';
 import { EndStreamDto } from './dto/end-stream.dto.js';
 import { InviteCoHostDto } from './dto/invite-cohost.dto.js';
 import { InviteGuestDto } from './dto/invite-guest.dto.js';
@@ -45,6 +46,7 @@ export class LiveController {
       dto.title,
       dto.audience,
       dto.scheduledLiveId,
+      dto.toldRecorded,
     );
     // The followers it is for are told once the live exists: none for a
     // practice. Not waited for: the host is on air whether or not everyone
@@ -130,8 +132,13 @@ export class LiveController {
   acceptGuestInvite(
     @CurrentUser() user: CurrentUserData,
     @Param('streamId') streamId: string,
+    @Body() dto: AcceptGuestDto,
   ) {
-    return this.liveService.acceptGuestInvite(streamId, user.profileId);
+    return this.liveService.acceptGuestInvite(
+      streamId,
+      user.profileId,
+      dto.toldRecorded,
+    );
   }
 
   @Post(':streamId/guests/decline')
@@ -181,7 +188,8 @@ export class LiveController {
     return { success: true, coHostId: invited.profileId };
   }
 
-  // Kept for the apps still installed that accept to be a co-host.
+  // Kept for the apps still installed that accept to be a co-host. They tell
+  // nobody of a recording, so none is made of the guest.
   @Post(':streamId/cohost/accept')
   @ApiResponse({ status: 201 })
   acceptCoHostInvite(

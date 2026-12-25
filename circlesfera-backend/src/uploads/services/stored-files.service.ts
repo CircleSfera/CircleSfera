@@ -91,12 +91,14 @@ export class StoredFilesService {
    * A file of another Profile, or with no owner, is never deleted by a
    * person's action; it is left, detached, to the orphan sweep. Given the
    * transaction that deletes the row, the files are settled with it: both
-   * happen, or neither.
+   * happen, or neither. The days they are kept count from `since`: now,
+   * unless an earlier moment is given.
    */
   async release(
     profileId: string,
     keys: Array<string | null | undefined>,
     client: ReleaseClient = this.prisma,
+    since: Date = new Date(),
   ): Promise<string[]> {
     const wanted = [
       ...new Set(keys.filter((k): k is string => !!k && k.length > 0)),
@@ -117,7 +119,7 @@ export class StoredFilesService {
           key: { in: unused.map((file) => file.key) },
           detachedAt: null,
         },
-        data: { detachedAt: new Date() },
+        data: { detachedAt: since },
       });
     }
     return unused

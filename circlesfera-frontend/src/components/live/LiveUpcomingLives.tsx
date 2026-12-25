@@ -9,6 +9,7 @@ import {
 import type { ScheduledLive } from '../../services/live';
 import { apiErrorMessage } from '../../utils/apiErrorMessage';
 import { formatLiveStart } from '../../utils/liveSchedule';
+import { LIVES_RECORDED } from '../../utils/livesRecorded';
 import ConfirmModal from '../modals/ConfirmModal';
 import { buttonLook } from '../ui/buttonLook';
 import { BUTTON_PAIR } from '../ui/buttonWidth';
@@ -77,6 +78,12 @@ export default function LiveUpcomingLives({
         title={t('live.schedule.upcoming_title')}
         icon={<CalendarClock size={20} className="shrink-0" aria-hidden />}
       >
+        {/* None of these is a practice: each is recorded once started. */}
+        {LIVES_RECORDED && (
+          <p className="pb-3 text-sm text-white/80">
+            {t('live.recorded_hint')}
+          </p>
+        )}
         {/* The sheet is the one surface: its lives are rows, not boxes. */}
         <ul className="flex flex-col divide-y divide-white/10 pb-2">
           {lives.map((live) => (

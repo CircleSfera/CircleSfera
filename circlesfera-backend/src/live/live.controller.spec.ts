@@ -80,7 +80,7 @@ describe('LiveController', () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/live/start')
       .set(BEARER)
-      .send({ title: 'My Stream' })
+      .send({ title: 'My Stream', toldRecorded: true })
       .expect(201);
 
     expect(res.body).toEqual({
@@ -92,6 +92,7 @@ describe('LiveController', () => {
       'My Stream',
       undefined,
       undefined,
+      true,
     );
     // Once the live exists, the people who follow the host are told.
     expect(mockStartNotice.tellFollowers).toHaveBeenCalledWith(
@@ -120,6 +121,7 @@ describe('LiveController', () => {
       TEST_USER.profileId,
       'Solo amigos',
       'CLOSE_FRIENDS',
+      undefined,
       undefined,
     );
     expect(mockStartNotice.tellFollowers).toHaveBeenCalledWith(
@@ -166,6 +168,7 @@ describe('LiveController', () => {
       undefined,
       undefined,
       scheduledLiveId,
+      undefined,
     );
     expect(mockSchedule.tellStarted).toHaveBeenCalledWith(
       scheduledLiveId,
@@ -316,6 +319,27 @@ describe('LiveController', () => {
       ]);
     });
 
+    it('hands on whether the guest was told they are recorded, a yes or a no only', async () => {
+      mockLiveService.acceptGuestInvite.mockResolvedValue({
+        token: 'jwt-guest',
+        streamId: 'stream-1',
+      });
+      const accept = (body: object) =>
+        request(app.getHttpServer())
+          .post('/api/v1/live/stream-1/guests/accept')
+          .set(BEARER)
+          .send(body);
+
+      await accept({ toldRecorded: true }).expect(201);
+      expect(mockLiveService.acceptGuestInvite).toHaveBeenCalledWith(
+        'stream-1',
+        TEST_USER.profileId,
+        true,
+      );
+      await accept({ toldRecorded: 'yes' }).expect(400);
+      expect(mockLiveService.acceptGuestInvite).toHaveBeenCalledTimes(1);
+    });
+
     it('accepts, declines and leaves as the session Profile', async () => {
       mockLiveService.acceptGuestInvite.mockResolvedValue({
         token: 'jwt-guest',
@@ -344,6 +368,7 @@ describe('LiveController', () => {
       expect(mockLiveService.acceptGuestInvite).toHaveBeenCalledWith(
         'stream-1',
         TEST_USER.profileId,
+        undefined,
       );
       expect(mockLiveService.declineGuestInvite).toHaveBeenCalledWith(
         'stream-1',

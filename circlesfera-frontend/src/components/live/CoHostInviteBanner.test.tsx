@@ -19,10 +19,10 @@ const invite = {
 describe('CoHostInviteBanner', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  function open() {
+  function open(over: { recorded?: boolean } = {}) {
     const props = { onAccepted: vi.fn(), onDismiss: vi.fn() };
     const view = renderWithProviders(
-      <CoHostInviteBanner invite={invite} {...props} />,
+      <CoHostInviteBanner invite={{ ...invite, ...over }} {...props} />,
     );
     return { ...props, t: view.i18n!.t };
   }
@@ -40,7 +40,7 @@ describe('CoHostInviteBanner', () => {
       );
     });
 
-    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1');
+    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1', false);
     expect(onAccepted).toHaveBeenCalledWith('guest-token', 'stream-1');
   });
 
@@ -69,6 +69,30 @@ describe('CoHostInviteBanner', () => {
 
     expect(liveApi.declineGuestInvite).toHaveBeenCalledWith('stream-1');
     expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it('tells the guest, before they answer, that they are recorded, and the server that it did', async () => {
+    vi.mocked(liveApi.acceptGuestInvite).mockResolvedValue({
+      token: 'guest-token',
+      streamId: 'stream-1',
+    });
+    const { t } = open({ recorded: true });
+    expect(
+      screen.getByText(t('live.cohost_invite.recorded')),
+    ).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: t('live.cohost_invite.join') }),
+      );
+    });
+    expect(liveApi.acceptGuestInvite).toHaveBeenCalledWith('stream-1', true);
+  });
+
+  it('says nothing of a recording where none is made', () => {
+    const { t } = open({ recorded: false });
+    expect(
+      screen.queryByText(t('live.cohost_invite.recorded')),
+    ).not.toBeInTheDocument();
   });
 
   it('renders nothing without an invite', () => {

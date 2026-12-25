@@ -200,6 +200,7 @@ describe('LiveService', () => {
   };
 
   const mockRecording = {
+    isEnabled: vi.fn(() => true),
     place: vi.fn<AnyFn>(async () => ({ status: 'RECORDING', partId: 'P1' })),
     begin: vi.fn(async () => 'RECORDING'),
     stop: vi.fn(async () => undefined),
@@ -263,7 +264,13 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.updateMany.mockResolvedValue({ count: 1 });
       mockPrismaService.liveStream.create.mockResolvedValue(mockStream);
 
-      const result = await service.startStream('user-1', 'Test Stream');
+      const result = await service.startStream(
+        'user-1',
+        'Test Stream',
+        undefined,
+        undefined,
+        true,
+      );
 
       expect(mockPrismaService.liveStream.updateMany).toHaveBeenCalledWith({
         where: { hostId: 'user-1', status: 'LIVE' },
@@ -381,7 +388,7 @@ describe('LiveService', () => {
           audience,
         });
 
-        await service.startStream('host-1', 'x', audience);
+        await service.startStream('host-1', 'x', audience, undefined, true);
 
         expect(mockPrismaService.liveStream.create).toHaveBeenLastCalledWith({
           data: expect.objectContaining({ audience }),
@@ -397,16 +404,38 @@ describe('LiveService', () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-full' });
       mockRecording.place.mockResolvedValueOnce({ status: 'FAILED' });
 
-      const result = await service.startStream('host-1', 'x');
+      const result = await service.startStream(
+        'host-1',
+        'x',
+        undefined,
+        undefined,
+        true,
+      );
 
       expect(result.recording).toBe('FAILED');
       expect(mockRecording.begin).not.toHaveBeenCalled();
     });
 
+    it('records nobody whose app did not tell them', async () => {
+      mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-old' });
+      mockRecording.place.mockClear();
+
+      const result = await service.startStream('host-1', 'x');
+
+      expect(result.recording).toBe('OFF');
+      expect(mockRecording.place).not.toHaveBeenCalled();
+    });
+
     it('a practice says it is not recorded', async () => {
       mockPrismaService.liveStream.create.mockResolvedValue({ id: 's-p' });
 
-      const result = await service.startStream('host-1', 'x', 'PRACTICE');
+      const result = await service.startStream(
+        'host-1',
+        'x',
+        'PRACTICE',
+        undefined,
+        true,
+      );
 
       expect(result.recording).toBe('OFF');
     });
@@ -1047,6 +1076,7 @@ describe('LiveService', () => {
       hostId: HOST,
       status: 'LIVE',
       title: 'Live!',
+      recordingStatus: 'RECORDING',
       ...over,
     });
     // The invitee is the Profile named; the host is found too.
@@ -1118,11 +1148,13 @@ describe('LiveService', () => {
           streamId: 'stream-1',
           streamTitle: 'Live!',
           host,
+          recorded: true,
         });
         expect(mockServer.emit).toHaveBeenCalledWith('live:cohost_invite', {
           streamId: 'stream-1',
           streamTitle: 'Live!',
           host,
+          recorded: true,
         });
         const guestList = [
           {
@@ -1324,11 +1356,22 @@ describe('LiveService', () => {
     });
 
     describe('accepting', () => {
+      it('puts on air, unrecorded, a guest whose app did not tell them', async () => {
+        seedGuest('stream-1', 'ana', 'INVITED');
+        profilesFound(null);
+        mockRecording.startCoHost.mockClear();
+
+        await service.acceptGuestInvite('stream-1', 'ana');
+
+        expect(guests[0]).toMatchObject({ status: 'ON_AIR' });
+        expect(mockRecording.startCoHost).not.toHaveBeenCalled();
+      });
+
       it('puts the invited Profile on air with a token that may publish, recorded as themself', async () => {
         seedGuest('stream-1', 'ana', 'INVITED');
         profilesFound(null);
 
-        const result = await service.acceptGuestInvite('stream-1', 'ana');
+        const result = await service.acceptGuestInvite('stream-1', 'ana', true);
 
         expect(typeof result.token).toBe('string');
         expect(result.streamId).toBe('stream-1');
@@ -2348,6 +2391,7 @@ describe('LiveService', () => {
           coHostId: 'stale-column',
           status: 'LIVE',
           audience: 'EVERYONE',
+          recordingStatus: 'RECORDING',
           host: shownHost,
           guests: [row('ana', 'ON_AIR'), row('bea', 'INVITED')],
         });
@@ -2356,7 +2400,7 @@ describe('LiveService', () => {
 
         const [args] = mockPrismaService.liveStream.findUnique.mock.calls[0];
         // Nothing of the recording, nor whether staff ended it: they are the
-        // host's.
+        // host's. Whether it is being recorded is read for who is invited.
         expect(Object.keys(args.select).sort()).toEqual([
           'audience',
           'endedAt',
@@ -2364,11 +2408,13 @@ describe('LiveService', () => {
           'host',
           'hostId',
           'id',
+          'recordingStatus',
           'startedAt',
           'status',
           'title',
           'viewerCount',
         ]);
+        expect(stream).not.toHaveProperty('recordingStatus');
         expect(args.select.guests).toEqual({
           where: { status: { in: ['INVITED', 'ON_AIR'] } },
           select: {
@@ -2428,11 +2474,13 @@ describe('LiveService', () => {
 
       it('to the one invited, their own invite while the live is on; to anyone else, that there is none', async () => {
         const invitedAt = new Date('2026-10-27T12:00:00Z');
+        let recordingStatus = 'RECORDING';
         const live = (status = 'LIVE') => ({
           id: 'stream-1',
           hostId: HOST,
           status,
           audience: 'EVERYONE',
+          recordingStatus,
           host: shownHost,
           guests: [
             { ...row('ana', 'ON_AIR'), invitedAt },
@@ -2451,7 +2499,17 @@ describe('LiveService', () => {
           return service.getStream('stream-1', viewer);
         };
 
-        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        expect((await answered('bea')).invitation).toEqual({
+          invitedAt,
+          recorded: true,
+        });
+        // Not recorded: a live whose host is not, and where none is.
+        for (recordingStatus of ['NONE', 'FAILED']) {
+          expect((await answered('bea')).invitation?.recorded).toBe(false);
+        }
+        recordingStatus = 'RECORDING';
+        mockRecording.isEnabled.mockReturnValueOnce(false);
+        expect((await answered('bea')).invitation?.recorded).toBe(false);
         // On air already, the host, a viewer, and nobody in particular.
         for (const viewer of ['ana', HOST, 'viewer', undefined]) {
           expect((await answered(viewer)).invitation).toBeNull();
@@ -2467,11 +2525,15 @@ describe('LiveService', () => {
           expect((await answered('bea')).invitation).toBeNull();
         }
         blocks = [['bea', 'someone-else']];
-        expect((await answered('bea')).invitation).toEqual({ invitedAt });
+        expect((await answered('bea')).invitation).toEqual({
+          invitedAt,
+          recorded: true,
+        });
         // Nobody else learns of it, not even when it was sent.
         const toViewer = JSON.stringify(await answered('viewer'));
         expect(toViewer).not.toContain('bea');
         expect(toViewer).not.toContain('invitedAt');
+        expect(toViewer).not.toContain('ecord');
       });
 
       it('in the list of lives, the invited only to the host, and never without a viewer', async () => {

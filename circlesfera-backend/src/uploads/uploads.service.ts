@@ -572,13 +572,15 @@ export class UploadsService {
    * (eraseExpiredDetachedFiles), not now: deleted content is kept that long.
    * Deletes nothing. Given the transaction that deletes the
    * content's row, the files are settled in it: if this fails, the content
-   * is not deleted, so its files can never be left public.
+   * is not deleted, so its files can never be left public. The 30 days
+   * count from `since`, when given, and from now otherwise.
    */
   async releaseContentFiles(
     addresses: Array<string | null | undefined>,
     client?: Parameters<StoredFilesService['release']>[2],
+    since?: Date,
   ): Promise<void> {
-    await this.storedFiles.release('', addresses, client);
+    await this.storedFiles.release('', addresses, client, since);
   }
 
   /**

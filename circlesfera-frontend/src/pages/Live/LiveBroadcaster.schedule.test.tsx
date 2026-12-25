@@ -47,6 +47,7 @@ vi.mock('../../stores/socketStore', () => ({
   useSocketStore: { getState: () => ({ socket: null }) },
 }));
 vi.mock('../../services/live', () => ({ liveApi: live }));
+vi.mock('../../utils/livesRecorded', () => ({ LIVES_RECORDED: true }));
 vi.mock('../../services/profile.service', () => ({
   profileApi: { getProfile: vi.fn() },
 }));
@@ -115,6 +116,40 @@ describe('LiveBroadcaster scheduling', () => {
     );
   });
 
+  it('tells the host the live is recorded, except a practice', () => {
+    const { i18n } = renderWithProviders(<LiveBroadcaster />);
+    const t = i18n!.t;
+    const hint = () => screen.queryByText(t('live.recorded_hint'));
+    expect(hint()).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: t('live.audience.PRACTICE') }),
+    );
+    expect(hint()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a live', 'EVERYONE', { toldRecorded: true }],
+    ['a practice', 'PRACTICE', {}],
+  ])(
+    'starting %s, the server hears whether the host was told of the recording',
+    async (_, audience, told) => {
+      const { i18n } = renderWithProviders(<LiveBroadcaster />);
+      const t = i18n!.t;
+      fireEvent.click(
+        screen.getByRole('button', { name: t(`live.audience.${audience}`) }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: t('live.start_button') }),
+      );
+      await screen.findByRole('button', { name: t('live.end_stream') });
+      expect(apiClient.post).toHaveBeenCalledWith('/live/start', {
+        title: t('live.default_title'),
+        audience,
+        ...told,
+      });
+    },
+  );
+
   it('explains instead of scheduling while practice is chosen', async () => {
     const { i18n } = renderWithProviders(<LiveBroadcaster />);
     const t = i18n!.t;
@@ -148,6 +183,10 @@ describe('LiveBroadcaster scheduling', () => {
     expect(
       within(sheet).getByText(t('live.schedule.reminders', { count: 2 })),
     ).toBeInTheDocument();
+    // Started from here, it is recorded whatever the setup has chosen.
+    expect(
+      within(sheet).getByText(t('live.recorded_hint')),
+    ).toBeInTheDocument();
     fireEvent.click(
       within(sheet).getByRole('button', { name: t('live.schedule.start_now') }),
     );
@@ -157,6 +196,7 @@ describe('LiveBroadcaster scheduling', () => {
     ).toBeInTheDocument();
     expect(apiClient.post).toHaveBeenCalledWith('/live/start', {
       scheduledLiveId: 'sl-1',
+      toldRecorded: true,
     });
     expect(live.listScheduled).toHaveBeenCalledWith('me');
   });

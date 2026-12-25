@@ -149,7 +149,12 @@ function WatchedLive({ streamId }: { streamId?: string }) {
           const { invitation, title, host } = res.data ?? {};
           setPendingInvite((shown) =>
             invitation
-              ? { streamId, streamTitle: title, host: host?.profile ?? {} }
+              ? {
+                  streamId,
+                  streamTitle: title,
+                  host: host?.profile ?? {},
+                  recorded: invitation.recorded,
+                }
               : shown?.streamId === streamId
                 ? null
                 : shown,

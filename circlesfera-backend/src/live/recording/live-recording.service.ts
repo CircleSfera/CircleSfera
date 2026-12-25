@@ -737,7 +737,6 @@ export class LiveRecordingService {
     streamId: string,
     only: { role: LiveRecordingRole; profileId: string } | null = null,
   ): Promise<void> {
-    if (!this.isEnabled()) return;
     try {
       const parts = await this.prisma.liveRecordingPart.findMany({
         where: {
@@ -760,21 +759,24 @@ export class LiveRecordingService {
   /**
    * Every minute, asks the recorder about each part of each running
    * recording: stops the parts of a broadcast that ended, or of every one
-   * when the disk is nearly full (and a co-host's once the host's is over),
+   * when the disk is nearly full or recording is switched off (and a co-host's once the host's is over),
    * takes the file of a
    * part that finished, and gives up a part that failed or was lost. A
    * recording whose parts are all over is made into its replay, when the
    * host's part holds a file. A recording still waiting for its replay with
    * no job kept for it is asked for again.
+   * Goes on where recording is switched off, for the recordings that had
+   * begun: left as they were, their files would never go.
    * Safe on two servers: each change is made only from the state it was
    * read in. Never throws.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   async check(now: Date = new Date()): Promise<number> {
-    if (!this.isEnabled() || this.checking) return 0;
+    if (this.checking) return 0;
     this.checking = true;
     let finished = 0;
     try {
+      if (!this.isEnabled() && !(await this.someUnfinished())) return 0;
       const diskNearlyFull = await this.diskNearlyFull();
       if (diskNearlyFull) {
         this.logger.error('The disk is nearly full: recordings are stopped');
@@ -809,6 +811,15 @@ export class LiveRecordingService {
       this.checking = false;
     }
     return finished;
+  }
+
+  // Whether some recording is still running, or waits for its replay.
+  private async someUnfinished(): Promise<boolean> {
+    const one = await this.prisma.liveStream.findFirst({
+      where: { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+      select: { id: true },
+    });
+    return one !== null;
   }
 
   // Every running recording, read a page at a time: however many there are,
@@ -871,7 +882,8 @@ export class LiveRecordingService {
     now: Date,
     diskNearlyFull: boolean,
   ): Promise<boolean> {
-    const over = stream.status === 'ENDED' || diskNearlyFull;
+    const over =
+      stream.status === 'ENDED' || diskNearlyFull || !this.isEnabled();
     // The host's part first: a co-host's is stopped once the host's is over.
     const host = stream.recordingParts.find((part) => part.role === 'HOST');
     let hostStatus = host?.status ?? 'FAILED';

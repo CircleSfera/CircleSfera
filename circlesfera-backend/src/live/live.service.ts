@@ -2,7 +2,12 @@ import type { UserSessionTerminateEvent } from '@circlesfera/shared';
 import { DEFAULT_LIVE_AUDIENCE, ErrorCode } from '@circlesfera/shared';
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { LiveAudience, LiveGuestStatus, Prisma } from '@prisma/client';
+import type {
+  LiveAudience,
+  LiveGuestStatus,
+  LiveRecordingStatus,
+  Prisma,
+} from '@prisma/client';
 import { AppException } from '../common/errors/app.exception.js';
 import {
   getBlockedProfileIds,
@@ -205,12 +210,15 @@ export class LiveService {
    * Starts a live of the host's. From a scheduled live of their own, still
    * upcoming, the live takes its title and audience, and the scheduled live
    * is started and points to it; any other id is answered "not found".
+   * Recorded only when the app says it told the host: one left open since
+   * before lives were recorded does not.
    */
   async startStream(
     hostProfileId: string,
     title?: string,
     audience: LiveAudience = DEFAULT_LIVE_AUDIENCE,
     scheduledLiveId?: string,
+    toldRecorded = false,
   ) {
     await this.assertLiveEnabled();
 
@@ -288,7 +296,7 @@ export class LiveService {
         // is told whether the live is recorded; asking the recorder is
         // not waited for: the host is on air whether or not it has started.
         let recording: RecordingStart = 'OFF';
-        if (audience !== 'PRACTICE') {
+        if (toldRecorded && audience !== 'PRACTICE') {
           const place = await this.recording.place(stream.id);
           recording = place.status;
           if (place.partId) {
@@ -516,6 +524,7 @@ export class LiveService {
           ...GUESTS_WITH_PLACE,
           select: { ...GUESTS_WITH_PLACE.select, invitedAt: true },
         },
+        recordingStatus: true,
       },
     });
 
@@ -527,7 +536,7 @@ export class LiveService {
     )
       throw streamNotFound();
 
-    const { guests, ...rest } = stream;
+    const { guests, recordingStatus, ...rest } = stream;
     // The invite this Profile has still to answer, for whoever was not on
     // the live's screen when it was sent. Only their own: that someone else
     // is invited is between that person and the host. One they could not
@@ -558,8 +567,19 @@ export class LiveService {
         guests,
         !!viewerProfileId && stream.hostId === viewerProfileId,
       ),
-      invitation: invited ? { invitedAt: invited.invitedAt } : null,
+      invitation: invited
+        ? {
+            invitedAt: invited.invitedAt,
+            recorded: this.isRecorded(recordingStatus),
+          }
+        : null,
     };
+  }
+
+  // Whether whoever goes on air in a live is recorded, as they are while its
+  // host is: told with the invitation, before it is answered.
+  private isRecorded(status: LiveRecordingStatus): boolean {
+    return status === 'RECORDING' && this.recording.isEnabled();
   }
 
   /** A live's guests with a place, as the app is told of them. */
@@ -614,7 +634,13 @@ export class LiveService {
     await this.assertLiveEnabled();
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
-      select: { id: true, hostId: true, status: true, title: true },
+      select: {
+        id: true,
+        hostId: true,
+        status: true,
+        title: true,
+        recordingStatus: true,
+      },
     });
     if (!stream) throw streamNotFound();
 
@@ -695,6 +721,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
+      recorded: this.isRecorded(stream.recordingStatus),
     });
     // Kept for the apps still installed that answer the invite of a
     // co-host.
@@ -702,6 +729,7 @@ export class LiveService {
       streamId,
       streamTitle: stream.title,
       host,
+      recorded: this.isRecorded(stream.recordingStatus),
     });
     await this.announceGuests(streamId);
 
@@ -717,10 +745,15 @@ export class LiveService {
 
   /**
    * The invited Profile goes on air: answered with a token that may publish
-   * video and sound, and recorded as a part of its own. A guest already on
-   * air asks again for a token to rejoin, and nothing else changes.
+   * video and sound, and recorded as a part of its own when the app says it
+   * told them. A guest already on air asks again for a token to rejoin, and
+   * nothing else changes.
    */
-  async acceptGuestInvite(streamId: string, profileId: string) {
+  async acceptGuestInvite(
+    streamId: string,
+    profileId: string,
+    toldRecorded = false,
+  ) {
     await this.assertLiveEnabled();
     const stream = await this.prisma.liveStream.findUnique({
       where: { id: streamId },
@@ -779,7 +812,7 @@ export class LiveService {
 
     // Not waited for: the guest is on air whether or not the recorder has
     // started. One already recorded is not recorded twice.
-    void this.recording.startCoHost(streamId, profileId);
+    if (toldRecorded) void this.recording.startCoHost(streamId, profileId);
 
     if (wentOnAir) {
       // Those in a block with the guest leave the live's room before it is

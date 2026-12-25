@@ -196,6 +196,7 @@ export class LiveRecordingsService {
       where: { id: streamId, hostId, endedByStaff: false },
       select: {
         status: true,
+        endedAt: true,
         recordingStatus: true,
         replayUrl: true,
         publishedAt: true,
@@ -236,7 +237,8 @@ export class LiveRecordingsService {
   /**
    * Deletes the recording, published or not. Its files are kept 30 days,
    * readable by the host only, then erased, as those of other deleted
-   * content.
+   * content. Those of one never published are kept no longer than if it had
+   * not been deleted: 30 days from the end of the broadcast.
    */
   async remove(hostId: string, streamId: string) {
     const row = await this.ownReady(hostId, streamId);
@@ -257,6 +259,7 @@ export class LiveRecordingsService {
           await this.uploads.releaseContentFiles(
             [replayFileKey(row.replayUrl)],
             tx,
+            row.publishedAt ? undefined : (row.endedAt ?? undefined),
           );
         }
       },

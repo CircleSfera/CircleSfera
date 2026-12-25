@@ -1,9 +1,10 @@
+import { LIVES_RECORDED } from '../../utils/livesRecorded';
+
 export type TabType = 'posts' | 'frames' | 'lives' | 'saved' | 'tagged';
 
-// The Lives tab shows only where broadcasts are recorded (set at build time
-// with VITE_LIVE_RECORDING_ENABLED); elsewhere it would always be empty.
-export const LIVES_TAB_SHOWN =
-  import.meta.env.VITE_LIVE_RECORDING_ENABLED === 'true';
+// The Lives tab shows only where broadcasts are recorded; elsewhere it would
+// always be empty.
+export const LIVES_TAB_SHOWN = LIVES_RECORDED;
 
 export const PROFILE_TABS: TabType[] = [
   'posts',

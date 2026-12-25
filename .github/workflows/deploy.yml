@@ -148,7 +148,21 @@ jobs:
             exit 1
           fi
 
+          # The web app shows recorded broadcasts when the server records them.
+          LIVE_RECORDING="$(sed -n 's/^ *- LIVE_RECORDING_ENABLED=//p' docker-compose.prod.yml)"
+          if [ "$LIVE_RECORDING" != "true" ] && [ "$LIVE_RECORDING" != "false" ]; then
+            echo "❌ LIVE_RECORDING_ENABLED must be true or false in docker-compose.prod.yml."
+            exit 1
+          fi
+          # As the server decides: a hosted live service is never recorded.
+          if [ "$LIVE_RECORDING" = "true" ] && [[ "$LIVEKIT_URL" == *.livekit.cloud* ]]; then
+            echo "::warning::Broadcasts are not recorded: the live service is not this server's own."
+            LIVE_RECORDING=false
+          fi
+          echo "Broadcasts recorded: $LIVE_RECORDING."
+
           {
+            echo "live_recording=$LIVE_RECORDING"
             echo "api_url=$API_URL"
             echo "livekit_url=$LIVEKIT_URL"
             echo "sentry_dsn=$SENTRY_DSN"
@@ -209,6 +223,7 @@ jobs:
             VITE_SENTRY_DSN=${{ steps.vite_args.outputs.sentry_dsn }}
             VITE_TURNSTILE_SITE_KEY=${{ steps.vite_args.outputs.turnstile_site_key }}
             VITE_MAPBOX_ACCESS_TOKEN=${{ steps.vite_args.outputs.mapbox_access_token }}
+            VITE_LIVE_RECORDING_ENABLED=${{ steps.vite_args.outputs.live_recording }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
             BUILD_RUN=${{ github.run_id }}-${{ github.run_attempt }}
           # Who provides the service, for the legal notice. As secrets of the

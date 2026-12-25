@@ -105,6 +105,10 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD}
       # DATABASE_URL mapped via postgres credentials
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      # Whether broadcasts are recorded: true only while the privacy policy
+      # says so. The deploy reads it here for the web app too, which then tells
+      # whoever goes on air and shows the recordings of a profile.
+      - LIVE_RECORDING_ENABLED=false
     volumes:
       - uploads_data:/app/circlesfera-backend/uploads
       # Analytics ETL CSV (BullMQ nightly job). A named volume, not a host

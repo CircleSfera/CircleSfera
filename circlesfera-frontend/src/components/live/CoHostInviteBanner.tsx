@@ -9,6 +9,8 @@ import { BUTTON_PAIR } from '../ui/buttonWidth';
 interface CoHostInvite {
   streamId: string;
   streamTitle?: string | null;
+  // Whether who goes on air is recorded, as the server says.
+  recorded?: boolean;
   host: {
     id?: string;
     username?: string;
@@ -31,7 +33,10 @@ export default function CoHostInviteBanner({
   const handleAccept = async () => {
     if (!invite) return;
     try {
-      const res = await liveApi.acceptGuestInvite(invite.streamId);
+      const res = await liveApi.acceptGuestInvite(
+        invite.streamId,
+        invite.recorded === true,
+      );
       onAccepted(res.token, res.streamId ?? invite.streamId);
     } catch {
       // Three are on air already, or the invite was taken back.
@@ -98,6 +103,11 @@ export default function CoHostInviteBanner({
                 {invite.streamTitle && (
                   <p className="text-white/60 text-xs mt-0.5 truncate">
                     "{invite.streamTitle}"
+                  </p>
+                )}
+                {invite.recorded && (
+                  <p className="text-white/80 text-xs mt-1">
+                    {t('live.cohost_invite.recorded')}
                   </p>
                 )}
               </div>

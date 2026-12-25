@@ -67,6 +67,7 @@ describe('LiveRecordingService', () => {
     $transaction: Mock;
     liveStream: {
       findUnique: Mock;
+      findFirst: Mock;
       findMany: Mock;
       update: Mock;
       updateMany: Mock;
@@ -124,6 +125,7 @@ describe('LiveRecordingService', () => {
       $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
       liveStream: {
         findUnique: vi.fn(),
+        findFirst: vi.fn(async () => null),
         findMany: vi.fn(async () => []),
         update: vi.fn(),
         updateMany: vi.fn(async () => ({ count: 1 })),
@@ -969,11 +971,11 @@ describe('LiveRecordingService', () => {
   });
 
   describe('stop and stopCoHost', () => {
-    it('do nothing where recording is off', async () => {
+    it('stop what is being recorded also once recording is switched off', async () => {
       settings.LIVE_RECORDING_ENABLED = 'false';
+      held = [{ egressId: 'EG_1' }];
       await service.stop('s1');
-      await service.stopCoHost('s1', 'co-1');
-      expect(prisma.liveRecordingPart.findMany).not.toHaveBeenCalled();
+      expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
 
     it('stops every job of a broadcast that ended', async () => {
@@ -1068,10 +1070,25 @@ describe('LiveRecordingService', () => {
       sizeBytes: 1_000_000n,
     };
 
-    it('does nothing where recording is off', async () => {
+    it('does nothing where recording is off and none had begun', async () => {
       settings.LIVE_RECORDING_ENABLED = undefined;
       expect(await service.check(NOW)).toBe(0);
+      expect(prisma.liveStream.findFirst).toHaveBeenCalledWith({
+        where: { recordingStatus: { in: ['RECORDING', 'PROCESSING'] } },
+        select: { id: true },
+      });
       expect(prisma.liveStream.findMany).not.toHaveBeenCalled();
+    });
+
+    it('goes on with those that had begun when recording was switched off', async () => {
+      settings.LIVE_RECORDING_ENABLED = 'false';
+      prisma.liveStream.findFirst.mockResolvedValueOnce({ id: 's1' });
+      prisma.liveStream.findMany.mockResolvedValueOnce([running()]);
+      jobs({ EG_1: { status: EgressStatus.EGRESS_ACTIVE } });
+      stored = [{ ...doneHost, status: 'RECORDING' }];
+      await service.check(NOW);
+      // Of a broadcast still on air: it is recorded no more.
+      expect(sdk.stopEgress).toHaveBeenCalledWith('EG_1');
     });
 
     it('reads each running recording with its parts', async () => {
