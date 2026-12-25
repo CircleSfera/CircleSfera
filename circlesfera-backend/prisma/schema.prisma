@@ -2320,6 +2320,8 @@ model AdSet {
   ads      Ad[]
 
   @@index([campaignId])
+  // Those that run now, among all that are over.
+  @@index([endsOn])
   @@map("ad_sets")
 }
 

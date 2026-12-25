@@ -80,6 +80,7 @@ const AD_SET_TURN = {
   spentCents: true,
   spendDay: true,
   spentTodayCents: true,
+  campaign: { select: { profileId: true } },
 } satisfies Prisma.AdSetSelect;
 
 // The days and the campaign of an ad set that runs: paid, with no payment in
@@ -196,52 +197,71 @@ export class AdDeliveryService {
       onPace.flatMap((adSet) => {
         const reasons = reasonsFor(adSet, viewer, watched);
         return reasons
-          ? [{ id: adSet.id, reasons, budgetLeft: adBudgetLeft(adSet) }]
+          ? [
+              {
+                id: adSet.id,
+                advertiserId: adSet.campaign.profileId,
+                reasons,
+                budgetLeft: adBudgetLeft(adSet),
+              },
+            ]
           : [];
       }),
       seed,
     );
 
-    let drawn: DrawnAd[] = [];
-    let read = 0;
+    const drawn: DrawnAd[] = [];
+    const taken = new Map<string, number>();
+    const hasRoom = (advertiserId: string) =>
+      (taken.get(advertiserId) ?? 0) < ADS_OF_ONE_ADVERTISER;
+    let left = inTurn;
     let next = AD_SETS_READ_FIRST;
-    const found: DrawnAd[][] = [];
-    while (read < inTurn.length && drawn.length < ADS_CONSIDERED) {
-      found.push(
-        ...(await this.adsOf(
-          inTurn.slice(read, read + next),
-          viewer,
-          placement,
-          leftOut,
-          seed,
-          now,
-        )),
+    while (left.length > 0 && drawn.length < ADS_CONSIDERED) {
+      const ads = await this.adsOf(
+        left.slice(0, next),
+        viewer,
+        placement,
+        leftOut,
+        seed,
+        now,
       );
-      read += next;
+      // The ads of a set keep its turn together: when the person is not shown
+      // the first, the next of the same set takes its place.
+      for (const ad of ads) {
+        const { id } = ad.adSet.campaign.profile;
+        if (!hasRoom(id)) continue;
+        taken.set(id, (taken.get(id) ?? 0) + 1);
+        drawn.push(ad);
+      }
+      // No more of an advertiser that already has all it may.
+      left = left
+        .slice(next)
+        .filter(({ advertiserId }) => hasRoom(advertiserId));
       next *= MORE_AD_SETS_EACH_TIME;
-      drawn = oneOfEachSetFirst(found);
     }
-    return drawn.map(({ id, postId, advertiser, reasons, ...ad }) => {
-      const { profile, objective } = ad.adSet.campaign;
-      return {
-        postId,
-        advertiserId: profile.id,
-        ad: {
-          id,
-          placement,
-          objective,
-          advertiser,
-          payer: ad.payerName,
-          destinationUrl:
-            objective === 'LINK_CLICKS' ? ad.destinationUrl : null,
-          reasons,
-        },
-      };
-    });
+    return drawn
+      .slice(0, ADS_CONSIDERED)
+      .map(({ id, postId, advertiser, reasons, ...ad }) => {
+        const { profile, objective } = ad.adSet.campaign;
+        return {
+          postId,
+          advertiserId: profile.id,
+          ad: {
+            id,
+            placement,
+            objective,
+            advertiser,
+            payer: ad.payerName,
+            destinationUrl:
+              objective === 'LINK_CLICKS' ? ad.destinationUrl : null,
+            reasons,
+          },
+        };
+      });
   }
 
-  // The ads of these ad sets that may go on the page, those of each set
-  // together and in the order drawn for them.
+  // The ads of these ad sets that may go on the page, in the order of their
+  // sets, and those of each set in the order drawn for them.
   private async adsOf(
     sets: Array<{ id: string; reasons: AdReasons }>,
     viewer: AdViewer,
@@ -249,7 +269,7 @@ export class AdDeliveryService {
     leftOut: LeftOut,
     seed: string,
     now: Date,
-  ): Promise<DrawnAd[][]> {
+  ): Promise<DrawnAd[]> {
     const read = await this.prisma.ad.findMany({
       where: {
         AND: [
@@ -281,7 +301,7 @@ export class AdDeliveryService {
     for (const ad of ads) {
       bySet.set(ad.adSetId, [...(bySet.get(ad.adSetId) ?? []), ad]);
     }
-    return sets.map(({ id, reasons }) =>
+    return sets.flatMap(({ id, reasons }) =>
       inTurnByBudget(
         (bySet.get(id) ?? []).map((ad) => ({ ...ad, budgetLeft: 1 })),
         seed,
@@ -619,23 +639,6 @@ function reasonsFor(
     return null;
   }
   return { language, country, interests, context };
-}
-
-// The ads of the sets in their turn, one of each set before the second of any,
-// and only some of one advertiser.
-function oneOfEachSetFirst(sets: DrawnAd[][]): DrawnAd[] {
-  const most = Math.max(0, ...sets.map((ads) => ads.length));
-  const taken = new Map<string, number>();
-  return Array.from({ length: most }, (_, i) =>
-    sets.flatMap((ads) => ads.slice(i, i + 1)),
-  )
-    .flat()
-    .filter(({ adSet: { campaign } }) => {
-      const ofTheirs = (taken.get(campaign.profile.id) ?? 0) + 1;
-      taken.set(campaign.profile.id, ofTheirs);
-      return ofTheirs <= ADS_OF_ONE_ADVERTISER;
-    })
-    .slice(0, ADS_CONSIDERED);
 }
 
 // Where a view or a click counts: where the app says, if the ad is bought for

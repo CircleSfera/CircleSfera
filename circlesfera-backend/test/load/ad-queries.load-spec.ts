@@ -18,7 +18,7 @@ const PEOPLE = 200_000;
 const CAMPAIGNS = 2_000;
 const ADS_EACH = 3;
 // Over, with the views they had.
-const CAMPAIGNS_OVER = 4_000;
+const CAMPAIGNS_OVER = 40_000;
 const VIEWS = 1_800_000;
 const DAYS_OF_VIEWS = 60;
 
